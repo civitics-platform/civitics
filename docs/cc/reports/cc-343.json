@@ -1,0 +1,58 @@
+{
+  "cc": "343",
+  "prompt": "cc-prompt-343-graph-and-officials-page-stop-serving-littlesis-edges-that-touch-an-official-until-bindings-are-rederived-one-switch-every-read-site-classified-scan-test-code-only.md",
+  "started_at": "2026-11-28T21:08:16Z",
+  "finished_at": "2026-11-28T22:01:14Z",
+  "head_before": "31a92654",
+  "head_after": "8fcacae3",
+  "commits": [
+    {
+      "sha": "5b197b73",
+      "subject": "[skip vercel] chore(fixes): file FIX-1470 (the graph and the official's page serve LittleSis edges bound to the wrong person) and FIX-1471 (show them again once FIX-1469 re-derives the bindings) (cc-343)"
+    },
+    {
+      "sha": "7797b162",
+      "subject": "[skip vercel] feat(db): withheld-edges — one switch, the PostgREST keep filter and its JS twin for LittleSis edges on officials (cc-343)"
+    },
+    {
+      "sha": "518773e3",
+      "subject": "fix(graph): FIX-1470 — every public entity_connections read stops serving LittleSis edges that touch an official; 32 read sites classified, a scan test fails on an unclassified one (cc-343)"
+    },
+    {
+      "sha": "d78433c0",
+      "subject": "feat(sources): one plain line under the LittleSis attribution — its connections are not shown on officials' pages or graphs while the name matching is re-checked (cc-343)"
+    },
+    {
+      "sha": "5cf59922",
+      "subject": "[skip vercel] docs(audits): the census gains cc-343's section — 69,845 external edges on officials by type, 97 EDGAR edges (none on an official), Panetta's read before and after, the 32-site table and the SQL readers that still serve withheld edges (find_entity_path, get_group_connections) (cc-343)"
+    },
+    {
+      "sha": "8fcacae3",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-343 — FIX-1470 closed local-only (518773e3), its prod receipt is Craig's look after the deploy; FIX-1470 and FIX-1471 filed; delta +1"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1470"
+  ],
+  "fixes_filed": [
+    "FIX-1470",
+    "FIX-1471"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "read 0 STOP row: external_relationships has a second source (97 edgar rows, written by the same arm) — W1 kept as written; none of the 97 touches an official",
+    "read 3 STOP row: find_entity_path (/api/graph/pathfinder, /api/graph/snapshot) returns path rows through withheld edges (Panetta to CIA is one appointment hop) — not edited (W5), Monday's first push",
+    "read 3 STOP row: get_group_connections (/api/graph/sunburst group mode) returns edge rows with no source column, 33 of 500 external for the Senate group — not edited; the route is not post-filtered, since its LIMIT 500 would still count withheld rows"
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1470",
+      "what": "Craig's look on prod after the deploy: /graph?addEntityIds=ca610f24-c365-4a9a-8415-6bdb581e9e14 shows no CIA, Department of Defense or Oracle on Rep. Jimmy Panetta; his officials page graph the same; /about/sources shows the line",
+      "after": "2026-11-28T22:00Z"
+    }
+  ]
+}
