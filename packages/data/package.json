@@ -173,6 +173,8 @@
     "data:vote-rolls:ci": "tsx src/pipelines/congress/vote-rolls.ts --apply --allow-prod",
     "data:votes-reread": "tsx --env-file=../../.env.local src/pipelines/congress/votes-reread.ts",
     "data:votes-reread:ci": "tsx src/pipelines/congress/votes-reread.ts --apply --allow-prod",
+    "data:former-members": "tsx --env-file=../../.env.local src/scripts/promote-former-members.ts",
+    "data:former-members:prod": "tsx --env-file=../../.env.local.prod src/scripts/promote-former-members.ts --allow-prod",
     "data:retitle-stubs": "tsx --env-file=../../.env.local src/scripts/retitle-procedural-bill-stubs.ts",
     "data:retitle-pn-stubs": "tsx --env-file=../../.env.local src/scripts/retitle-pn-stubs.ts",
     "data:box-health:series": "tsx --env-file=../../.env.local src/scripts/box-health-series.ts",
