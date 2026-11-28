@@ -86,6 +86,10 @@ clone apply after the measurement.
 FIX-1439 / FIX-1443). C16 gains the push's instant, prod's four md5s and prod's
 generic plans after it.
 
+**Extended 2026-11-28** with every stats pass since (cc-322, FIX-1443 recorded).
+C16 gains the four passes and the three read-half plans. The bounded windows'
+extra seconds follow the daily 14:35Z vacuum, not the branch.
+
 ---
 
 ## A. Data-shape regimes
@@ -1181,6 +1185,63 @@ Nothing is left over on either table. The donations windows' own share is 0,
 so the counters cannot yet tell "about the changed pairs" from 11-22's 5.25×.
 That waits for Sun 11-29's landing.
 *FIX-1443, FIX-1441 · cc-320 B1–B6*
+
+**Every pass since, and why a bounded window cost more (cc-322, read
+2026-11-28 19:48–19:53Z).** Three more full passes ran on the bounded body.
+The median is over windows 1–15 (cc-320's 16.7 s was over all sixteen):
+
+| pass (window 1 → 16) | w1 … w16 (s) | Σ | median 1–15 | w1 / median | w16 | upserted / deleted |
+|---|---|---:|---:|---:|---:|---:|
+| 11-25 07:37 → 14:47Z | 20.9 · 24.1 · 16.2 · 17.2 · 19.7 · 17.3 · 20.5 · 15.9 · 17.2 · 18.6 · 14.6 · 14.6 · 14.9 · 14.4 · 14.5 · 7.1 | 267.7 | 17.2 | 1.22 | 7.1 | 236 / 143 |
+| 11-27 03:39 → 11:23Z | 10.6 · 11.5 · 9.1 · 7.5 · 28.4 · 8.2 · 8.7 · 9.7 · 7.7 · 7.7 · 8.2 · 20.8 · 5.7 · 5.9 · 6.4 · 6.2 | 162.3 | 8.2 | 1.29 | 6.2 | 445 / 0 |
+| 11-27 18:03 → 11-28 01:17Z | 11.3 · 35.5 · 8.9 · 7.9 · 8.3 · 9.6 · 13.6 · 9.5 · 8.4 · 7.1 · 6.7 · 7.1 · 6.1 · 6.3 · 6.2 · 7.7 | 160.2 | 8.3 | 1.36 | 7.7 | 1,122 / 0 |
+| 11-28 07:51 → 15:17Z | 26.5 · 26.0 · 19.2 · 17.3 · 17.2 · 15.6 · 20.7 · 20.3 · 16.9 · 17.2 · 16.3 · 16.6 · 14.4 · 18.3 · 6.2 · 6.2 | 274.9 | 17.2 | 1.54 | 6.2 | 1,124 / 0 |
+
+- **The gap is not the branch.** `ec-vacuum-analyze` (`VACUUM (ANALYZE)
+  entity_connections`) runs daily at 14:35Z, on a 24 h floor. In both slow
+  passes, the windows that ran after it were fast: window 16 on 11-25 (7.1 s
+  against 14.4–24.1 s), and windows 15 **and** 16 on 11-28 (6.2 / 6.2 s
+  against 14.4–26.5 s). Window 15 is bounded. The two 11-27 passes ran their
+  bounded windows at 5.7–13.6 s, level with window 16.
+- **Time since the vacuum does not decide it alone.** The 11-27 03:39Z pass
+  ran 13–21 h after a vacuum and was fast. The 11-28 pass ran 17–24 h after
+  one and was slow. What decays between vacuums was not read per window.
+- **The firing's reads moved with it.** In the ring, the 2-minute sample
+  holding each 11-28 slow window read 3.4–3.9 GB from `nvme1n1` (29–34 MB/s).
+  Windows 15 and 16 read 1.1 / 0.9 GB, and the 11-27 evening pass read
+  1.1–2.0 GB a window. Background between firings was 2–4 MB/s. The sample
+  also holds the firing's fingerprint probe, so these reads are the firing's,
+  not the window's alone.
+
+**B3: the read half only** (the `agg` CTE verbatim with `count(*)` over it,
+no data-modifying CTE). It ran under db-query's READ ONLY transaction, with
+`work_mem` 64MB and the search_path as `SET LOCAL`, and
+`max_parallel_workers_per_gather` 0. The migration's body hashes to the live
+`0c60c85f…`. The run order was (ii) → (i) → (iii), so the custom plan read
+window 8 cold.
+
+| read | wall | entries (from + to) | heap fetches | shared hit / read | bounded scan's rows, est → actual |
+|---|---:|---:|---:|---:|---|
+| (ii) window 8, literals (custom) | 9,680 ms | 709,101 + 648,372 | 15,329 + 15,421 | 255,180 / 9,837 | 675,140 → 709,101 · 605,826 → 648,372 |
+| (i) window 8, `$1`/`$2` (generic) | 3,893 ms | 709,101 + 648,372 | 15,329 + 15,421 | 258,706 / 6,311 | **54,710** → 709,101 · **54,710** → 648,372 |
+| (iii) window 16, `$2` NULL (generic) | 2,593 ms | 709,143 + 510,938 | 15,073 + 13,064 | 271,442 / 5,062 | open: 3,647,313 → 709,143 · 3,647,313 → 510,938 |
+
+- **No node differs between (i) and (ii).** Both are the same two Index Only
+  Scans with both bounds in the `Index Cond`, under one HashAggregate. Every
+  plan estimates the aggregate at 200 groups (actual 314,328 / 309,099).
+- **The estimate is wrong and changes nothing.** The generic estimate is
+  12–13× low on a bounded scan and 5–7× high on an open one. It chooses the
+  same nodes as the plan that knows the bounds.
+- **Per entry, (i) and (iii) are level once cache is counted:** 2.87 against
+  2.13 µs, with (i) reading 1,249 more blocks from outside shared buffers.
+  (ii) is the same plan, read cold.
+- **The table was mostly visible when read.** `entity_connections` stood at
+  366,416 / 373,641 pages all-visible (98.1 %), with 21,385 dead tuples, 5 h
+  after the 11-28 14:35:06Z vacuum and with 0 modifications since it.
+- **Not filed.** Neither filing condition held: (ii) was not faster, and no
+  node's choice differs.
+
+*FIX-1443 · cc-322 B1–B4*
 
 ### C17. A sensor that reads load cannot see an idle, spent box. Replay a proposed hold against the ARMS, give a unit's stall to the box, and size the quiet after a spend from the spend.
 
