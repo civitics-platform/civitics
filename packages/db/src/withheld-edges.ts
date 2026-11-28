@@ -1,0 +1,74 @@
+/**
+ * FIX-1470 — LittleSis edges that touch an official are withheld from every
+ * public read until FIX-1469 re-derives the bindings behind them.
+ *
+ * The LittleSis matcher bound a LittleSis person to an official by surname,
+ * and cc-342 counted at least 31,354 of 41,443 such bindings on the wrong
+ * person (docs/audits/2026-11-28-name-keyed-resolvers-census.md §3c). The
+ * external arm (rebuild_entity_connections_external) writes one
+ * entity_connections row per binding's relationships with
+ * evidence_source = 'external_relationships', so Rep. Jimmy Panetta's graph
+ * carried Leon Panetta's CIA, Defense and Oracle positions. Nothing
+ * re-derives a binding, so until the repair the site does not show them.
+ *
+ * The rule (cc-343 W1): an edge is withheld when its evidence_source is
+ * 'external_relationships' AND either end is an official. An external edge
+ * between two non-officials stays — no name match stands behind it. The rule
+ * keys on the source, not the type: agency-leadership also writes
+ * `appointment`.
+ *
+ * Every `.from("entity_connections")` read under apps/civitics and
+ * packages/db/src either calls withoutWithheldEdges() in its WHERE (before
+ * any `.limit()`, so a cap counts only edges that will be shown — the
+ * FIX-1433 lesson) or is classified in
+ * apps/civitics/src/lib/withheld-edges-scan.allowlist.json; the scan test
+ * beside it fails on a read that is neither.
+ *
+ * Restoring the edges after the repair (FIX-1471): set the switch to false
+ * and deploy, then take the line off /about/sources.
+ *
+ * Pure (no imports), so the browser client, the server routes and the tsx
+ * unit suites all load it.
+ */
+
+export const WITHHOLD_OFFICIAL_EXTERNAL_EDGES = true;
+
+/** The evidence_source the LittleSis (and EDGAR) external arm writes. */
+export const WITHHELD_EVIDENCE_SOURCE = "external_relationships";
+
+/**
+ * The PostgREST `or` filter that keeps every row isWithheldEdge() does not
+ * withhold. `neq` is NULL on a NULL evidence_source, so `is.null` keeps that
+ * row; from_type and to_type are NOT NULL. withheld-edges.test.ts proves it
+ * agrees with isWithheldEdge() on every case.
+ */
+export const KEEP_SHOWN_EDGES_OR_FILTER = [
+  "evidence_source.is.null",
+  `evidence_source.neq.${WITHHELD_EVIDENCE_SOURCE}`,
+  "and(from_type.neq.official,to_type.neq.official)",
+].join(",");
+
+/** True when the row is one W1 withholds (and the switch is on). */
+export function isWithheldEdge(
+  row: { evidence_source: string | null; from_type: string; to_type: string },
+  enabled: boolean = WITHHOLD_OFFICIAL_EXTERNAL_EDGES,
+): boolean {
+  if (!enabled) return false;
+  return (
+    row.evidence_source === WITHHELD_EVIDENCE_SOURCE &&
+    (row.from_type === "official" || row.to_type === "official")
+  );
+}
+
+/**
+ * Put the keep filter in a read's WHERE; returns the query unchanged when the
+ * switch is off. A second `.or()` on one supabase-js query ANDs with the
+ * first (each is its own `or=` parameter), so a read that already filters on
+ * `.or(from_id…,to_id…)` keeps both.
+ */
+export function withoutWithheldEdges<Q extends { or(filters: string): Q }>(
+  query: Q,
+  enabled: boolean = WITHHOLD_OFFICIAL_EXTERNAL_EDGES,
+): Q {
+  return enabled ? query.or(KEEP_SHOWN_EDGES_OR_FILTER) : query;
+}

@@ -112,6 +112,15 @@ export {
 } from "./queries/entity-connections";
 export type { EntityPathSegment } from "./queries/entity-connections";
 
+// FIX-1470 — LittleSis edges on officials are withheld from every public read.
+export {
+  WITHHOLD_OFFICIAL_EXTERNAL_EDGES,
+  WITHHELD_EVIDENCE_SOURCE,
+  KEEP_SHOWN_EDGES_OR_FILTER,
+  isWithheldEdge,
+  withoutWithheldEdges,
+} from "./withheld-edges";
+
 export {
   getPromise,
   getPromiseSummary,
