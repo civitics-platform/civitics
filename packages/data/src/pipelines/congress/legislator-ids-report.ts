@@ -123,18 +123,20 @@ export const FEDERAL_ELECTED_POPULATION = {
 } as const;
 
 /** Floor on the current file: the roster floor reconcile-former-members uses. */
-const CURRENT_FLOOR = ROSTER_FLOOR;
+export const CURRENT_FLOOR = ROSTER_FLOOR;
 /** The historical file is ~12k members; anything near zero is a bad fetch. */
-const HISTORICAL_FLOOR = 10_000;
+export const HISTORICAL_FLOOR = 10_000;
 
 // ---------------------------------------------------------------------------
 // Reads
 // ---------------------------------------------------------------------------
 
-export interface Feed {
-  listings: Listing[];
+export interface FeedOf<T> {
+  listings: T[];
   ref: { url: string; etag: string | null; last_modified: string | null };
 }
+
+export type Feed = FeedOf<Listing>;
 
 /**
  * One fetch, one retry — a flake on the only external read should not cost the
@@ -142,12 +144,20 @@ export interface Feed {
  * current file once more in the congress phase.
  */
 export async function fetchFeed(url: string, floor: number): Promise<Feed> {
+  return fetchFeedWith(url, floor, parseLegislators);
+}
+
+/**
+ * `fetchFeed` with the caller's parser, under the same retry and floor. FIX-1464's
+ * former-members script needs every term, which `parseLegislators` drops.
+ */
+export async function fetchFeedWith<T>(url: string, floor: number, parse: (raw: unknown) => T[]): Promise<FeedOf<T>> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
-      const listings = parseLegislators(await res.json());
+      const listings = parse(await res.json());
       if (listings.length < floor) {
         throw new Error(`${url} parsed to ${listings.length} members, expected at least ${floor}`);
       }
