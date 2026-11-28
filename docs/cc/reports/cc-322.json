@@ -1,0 +1,33 @@
+{
+  "cc": "322",
+  "prompt": "cc-prompt-322-fri-fix1443-recorded-on-flatness-among-the-bounded-windows-why-a-bounded-window-costs-more-than-the-open-one-three-explain-analyze-reads-filing-if-the-estimate.md",
+  "started_at": "2026-11-28T19:45:50Z",
+  "finished_at": "2026-11-28T20:03:00Z",
+  "head_before": "8f7f1ffa",
+  "head_after": "92d336c7",
+  "commits": [
+    {
+      "sha": "ca2879e7",
+      "subject": "[skip vercel] docs: C16 gains every stats pass since 11-25 (267.7 / 162.3 / 160.2 / 274.9 s) and three read-half plans of window 8 and 16 — the bounded windows' extra seconds follow the daily 14:35Z ec-vacuum-analyze (11-28's bounded window 15 ran 6.2 s after it, level with window 16), and the generic plan picks the same nodes as the custom one (cc-322)"
+    },
+    {
+      "sha": "e6e7b883",
+      "subject": "[skip vercel] chore(fixes): record FIX-1443 on prod — 11-28's pass 274.9 s, window 1 26.5 s = 1.54x the bounded median 17.2 s, beside 470.2 s old and 11-25's 267.7 s; window 16, the open branch, ran faster (6.2 s) than windows 1-14, and so did bounded window 15, both after the 14:35Z ec vacuum; nothing filed (cc-322)"
+    },
+    {
+      "sha": "92d336c7",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-322 — FIX-1443 closed prod-only (e6e7b883), recorded on 11-28's bounded pass (274.9 s, window 1 1.54x the bounded median); nothing filed; delta -1"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1443"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
