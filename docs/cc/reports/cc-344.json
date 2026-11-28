@@ -1,0 +1,41 @@
+{
+  "cc": "344",
+  "prompt": "cc-prompt-344-fix1464-former-members-get-rows-by-promoting-their-own-fec-stub-manifest-script-adopt-insert-hold-classes-tests-clone-rehearsal-walker-fills-one-roll-locally-no-prod.md",
+  "started_at": "2026-11-28T21:08:21Z",
+  "finished_at": "2026-11-28T22:15:00Z",
+  "head_before": "31a92654",
+  "head_after": "7cd7907c",
+  "commits": [
+    {
+      "sha": "532fd9a1",
+      "subject": "[skip vercel] feat(congress): the former-members planner — the set from every term of legislators-historical, seven classes a member (adopt / insert / five holds), F5 by the stub's cycle and year (cc-344)"
+    },
+    {
+      "sha": "3b771cc3",
+      "subject": "[skip vercel] feat(scripts): promote-former-members — a manifest built on the database it applies to, adopt and insert applied one guarded transaction a member, a verify mode; data:former-members(:prod) (cc-344)"
+    },
+    {
+      "sha": "4f3c34c5",
+      "subject": "[skip vercel] chore(fixes): file FIX-1472 (fec-bulk's match index drops inactive claimants) and FIX-1473 (integrity-audit seat counts take a candidate row with a bioguide), both lane fec, both found by cc-344 read 0"
+    },
+    {
+      "sha": "7cd7907c",
+      "subject": "[skip vercel] docs: OPERATIONS §Former members' rows (the classes, what an adopt and an insert write, the guards, dry run / apply / verify / resume); the census note gains cc-344's clone rehearsal (181 adopt, 2 insert, 9 held); record-pages s5d done, s5g cc-344, s5h cc-345 (cc-344)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1472",
+    "FIX-1473"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "permission prompt, denied: `git push --force-with-lease origin feature/fix-344` (to refresh the branch after the second rebase). Not retried. The rebased head went to a new branch, feature/fix-344-r2, for branch CI; the item completed without it."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
