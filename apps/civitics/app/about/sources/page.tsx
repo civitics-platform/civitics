@@ -19,6 +19,7 @@ import type { Metadata } from "next";
 import {
   SOURCE_REGISTRY,
   LITTLESIS_ATTRIBUTION_TEXT,
+  WITHHOLD_OFFICIAL_EXTERNAL_EDGES,
   type SourceCategory,
   type SourceRegistryEntry,
 } from "@civitics/db";
@@ -117,6 +118,14 @@ export default function DataSourcesPage() {
             Creative Commons Attribution-ShareAlike 4.0 International deed ↗
           </a>
         </p>
+        {/* FIX-1470 — leaves with the switch in packages/db/src/withheld-edges.ts (FIX-1471). */}
+        {WITHHOLD_OFFICIAL_EXTERNAL_EDGES && (
+          <p className="mt-3 text-sm leading-relaxed text-ink">
+            Connections that LittleSis lists for a person are not shown on
+            officials&apos; pages or graphs while we re-check how we matched
+            those people to officials.
+          </p>
+        )}
       </section>
 
       {/* ─── License-method note ────────────────────────────────────────────── */}
