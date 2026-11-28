@@ -17,7 +17,7 @@
  * No auth required — all civic data is public.
  */
 
-import { createAdminClient, fetchIndustryTagsByEntityId } from "@civitics/db";
+import { createAdminClient, fetchIndustryTagsByEntityId, withoutWithheldEdges } from "@civitics/db";
 import type { Json } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import { fetchChunkedByIds } from "@/lib/paginate";
@@ -321,9 +321,10 @@ async function buildForceData(
   const { depth, filters, limit, includeProcedural } = req;
 
   // Fetch direct connections
-  let q = supabase
+  // withheld-edges (a): every type unless `filters` narrows it; the cut is in the WHERE.
+  let q = withoutWithheldEdges(supabase
     .from("entity_connections")
-    .select("id, from_id, from_type, to_id, to_type, connection_type, strength, amount_cents")
+    .select("id, from_id, from_type, to_id, to_type, connection_type, strength, amount_cents"))
     .order("strength", { ascending: false })
     .limit(limit);
 
@@ -345,18 +346,19 @@ async function buildForceData(
       ),
     ].slice(0, 20);
 
+    // withheld-edges (a): type-agnostic, so both depth-2 reads take the cut.
     const [fRes, tRes] = await Promise.all([
       withDbTimeout<{ data: ConnectionRow[] | null; error: unknown }>(
-        supabase
+        withoutWithheldEdges(supabase
           .from("entity_connections")
-          .select("id, from_id, from_type, to_id, to_type, connection_type, strength, amount_cents")
+          .select("id, from_id, from_type, to_id, to_type, connection_type, strength, amount_cents"))
           .in("from_id", neighborIds)
           .limit(Math.ceil(limit / 2))
       ),
       withDbTimeout<{ data: ConnectionRow[] | null; error: unknown }>(
-        supabase
+        withoutWithheldEdges(supabase
           .from("entity_connections")
-          .select("id, from_id, from_type, to_id, to_type, connection_type, strength, amount_cents")
+          .select("id, from_id, from_type, to_id, to_type, connection_type, strength, amount_cents"))
           .in("to_id", neighborIds)
           .limit(Math.ceil(limit / 2))
       ),
@@ -771,9 +773,10 @@ async function buildSunburstData(
   ring_samples: Record<string, string[]>;
   queries: number;
 }> {
-  let q = supabase
+  // withheld-edges (a): every type of the entity's outbound edges; the cut is in the WHERE.
+  let q = withoutWithheldEdges(supabase
     .from("entity_connections")
-    .select("connection_type, to_id")
+    .select("connection_type, to_id"))
     .limit(limit);
 
   if (entityId) q = q.eq("from_id", entityId);

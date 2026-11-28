@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import type { NextRequest } from "next/server";
-import { createAdminClient, noStoreFetch } from "@civitics/db";
+import { createAdminClient, noStoreFetch, withoutWithheldEdges } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 import { fetchChunkedByIds } from "@/lib/paginate";
 
@@ -63,9 +63,11 @@ export async function GET(req: NextRequest) {
   // Pull all appointment connections to this agency.
   // Note: per FIX-211 the canonical direction is from_type='official' →
   // to_type='agency' for appointment edges.
-  const { data: conns, error: cErr } = await supabase
+  // withheld-edges (a): official → agency `appointment`, a LittleSis type too; the
+  // cut is in the WHERE so the 500 cap counts only edges that will be shown.
+  const { data: conns, error: cErr } = await withoutWithheldEdges(supabase
     .from("entity_connections")
-    .select("from_id, metadata")
+    .select("from_id, metadata"))
     .eq("connection_type", "appointment")
     .eq("from_type", "official")
     .eq("to_type", "agency")

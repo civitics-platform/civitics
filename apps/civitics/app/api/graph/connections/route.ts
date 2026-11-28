@@ -1,4 +1,4 @@
-import { createAdminClient, noStoreFetch, fetchAllKeyset, afterKey } from "@civitics/db";
+import { createAdminClient, noStoreFetch, fetchAllKeyset, afterKey, withoutWithheldEdges } from "@civitics/db";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import { fetchChunkedByIds } from "@/lib/paginate";
@@ -283,6 +283,7 @@ export async function GET(request: Request) {
       // FIX-1433 — with the toggle off the advance tier is cut in this read's
       // WHERE, so votes_limit counts only edges that will be shown. cc-300: the
       // cut is exactly voteEdgeTier()'s advance, not every vote edge below 0.5.
+      // withheld-edges (b): the five vote types only; LittleSis writes none of them.
       let votesQuery = supabase
         .from("entity_connections")
         .select("*")
@@ -320,12 +321,15 @@ export async function GET(request: Request) {
         ),
         // Previously unbounded → silently MAX_ROWS-capped for contract-heavy
         // agencies. Amount-ordered cap keeps the biggest-dollar edges.
+        // withheld-edges (a): OVERSIGHT_TYPES holds `appointment`, LittleSis's
+        // biggest type, so the cut is in the WHERE and RAW_EDGE_CAP counts only
+        // edges that will be shown.
         withDbTimeout(
-          supabase
+          withoutWithheldEdges(supabase
             .from("entity_connections")
             .select("*")
             .in("connection_type", OVERSIGHT_TYPES)
-            .or(`from_id.eq.${entityId},to_id.eq.${entityId}`)
+            .or(`from_id.eq.${entityId},to_id.eq.${entityId}`))
             .order("amount_cents", { ascending: false, nullsFirst: false })
             .limit(RAW_EDGE_CAP),
           5000,
@@ -337,6 +341,7 @@ export async function GET(request: Request) {
         // type-bucketed fetches above. Fetching by evidence_source guarantees every
         // promoted edge touching this entity surfaces. The set is tiny
         // (hand-curated); the cap is a pure backstop (FIX-802 no-unbounded rule).
+        // withheld-edges (b): evidence_source = 'investigation' only.
         withDbTimeout(
           supabase
             .from("entity_connections")
@@ -466,6 +471,7 @@ export async function GET(request: Request) {
         // donations aren't keyed by it in the MV) or an official absent from
         // the MV. Capped + amount-ordered — never unbounded.
         const [donationsRes, oppositionRes] = await Promise.all([
+          // withheld-edges (b): donation only; LittleSis drops its donations (FEC is the source).
           withDbTimeout(
             supabase
               .from("entity_connections")
@@ -479,6 +485,7 @@ export async function GET(request: Request) {
           ),
           // FIX-747 — opposition (IE-against) edges are financial→official;
           // their own bucket so they surface on a focused official/PAC graph.
+          // withheld-edges (b): opposition only; LittleSis writes none.
           withDbTimeout(
             supabase
               .from("entity_connections")
@@ -579,17 +586,18 @@ export async function GET(request: Request) {
             break;
           }
           const chunk = autoExpandIds.slice(cursor, cursor + EXPAND_CHUNK);
+          // withheld-edges (a): type-agnostic, so both depth-2 reads take the cut.
           const [expandFromRes, expandToRes] = await Promise.all([
             fetchAllPaged<ConnectionRow>((after, limit) =>
               withDbTimeout(
-                afterKey(supabase.from("entity_connections").select("*").in("from_id", chunk)
+                afterKey(withoutWithheldEdges(supabase.from("entity_connections").select("*")).in("from_id", chunk)
                   .order("id", { ascending: true }).limit(limit), "id", after),
                 5000,
                 "connections:depth2-from",
               ), { label: "connections:depth2-from" }),
             fetchAllPaged<ConnectionRow>((after, limit) =>
               withDbTimeout(
-                afterKey(supabase.from("entity_connections").select("*").in("to_id", chunk)
+                afterKey(withoutWithheldEdges(supabase.from("entity_connections").select("*")).in("to_id", chunk)
                   .order("id", { ascending: true }).limit(limit), "id", after),
                 5000,
                 "connections:depth2-to",
@@ -651,6 +659,8 @@ export async function GET(request: Request) {
         count: number | null;
         error: { message: string } | null;
       }>(
+        // withheld-edges (c): the planner's estimate for the whole table; no
+        // client reads `count`, and a filter would make it a filtered estimate.
         supabase
           .from("entity_connections")
           .select("*", { count: "estimated", head: true }),
@@ -678,9 +688,10 @@ export async function GET(request: Request) {
         if (topRes.error) {
           console.warn("[graph/connections] get_top_connected_officials unavailable, falling back to capped sample:", topRes.error.message);
         }
+        // withheld-edges (a): a degree sample, so a withheld edge alone would rank an official.
         const [fromRes, toRes] = await Promise.all([
-          supabase.from("entity_connections").select("from_id").eq("from_type", "official").limit(1000),
-          supabase.from("entity_connections").select("to_id").eq("to_type", "official").limit(1000),
+          withoutWithheldEdges(supabase.from("entity_connections").select("from_id")).eq("from_type", "official").limit(1000),
+          withoutWithheldEdges(supabase.from("entity_connections").select("to_id")).eq("to_type", "official").limit(1000),
         ]);
         const officialCounts = new Map<string, number>();
         for (const r of fromRes.data ?? []) {
@@ -710,13 +721,15 @@ export async function GET(request: Request) {
       // .in() bounded: top10Ids is `.slice(0, 10)` of the degree-sorted
       // officials, max 10 — FIX-902
       const TOP10_EDGE_CEILING = MAX_ROWS * 5;
+      // withheld-edges (a): type-agnostic, so both top-10 reads take the cut
+      // and TOP10_EDGE_CEILING counts only edges that will be shown.
       const [expandFromRes, expandToRes] = await Promise.all([
         fetchAllPaged<ConnectionRow>((after, limit) =>
-          afterKey(supabase.from("entity_connections").select("*").in("from_id", top10Ids)
+          afterKey(withoutWithheldEdges(supabase.from("entity_connections").select("*")).in("from_id", top10Ids)
             .order("id", { ascending: true }).limit(limit), "id", after),
           { maxRows: TOP10_EDGE_CEILING, label: "connections:top10-from" }),
         fetchAllPaged<ConnectionRow>((after, limit) =>
-          afterKey(supabase.from("entity_connections").select("*").in("to_id", top10Ids)
+          afterKey(withoutWithheldEdges(supabase.from("entity_connections").select("*")).in("to_id", top10Ids)
             .order("id", { ascending: true }).limit(limit), "id", after),
           { maxRows: TOP10_EDGE_CEILING, label: "connections:top10-to" }),
       ]);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import type { NextRequest } from "next/server";
-import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId } from "@civitics/db";
+import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId, withoutWithheldEdges } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import type { GroupFilter } from "@civitics/graph";
 import { fetchChunkedByIds, ID_CHUNK_SIZE } from "@/lib/paginate";
@@ -443,6 +443,7 @@ export async function GET(req: NextRequest) {
         data: Array<{ connection_type: string | null; to_id: string; strength: number }> | null;
         error: { message: string } | null;
       }>(
+        // withheld-edges (b): the five vote types only; LittleSis writes none of them.
         supabase
           .from("entity_connections")
           .select("connection_type, to_id, strength")
@@ -503,9 +504,11 @@ export async function GET(req: NextRequest) {
       data: Array<{ connection_type: string | null; to_id: string; strength: number; amount_cents: number | null }> | null;
       error: { message: string } | null;
     }>(
-      supabase
+      // withheld-edges (a): every type of the entity's outbound edges; the cut is
+      // in the WHERE so the 200 cap counts only edges that will be shown.
+      withoutWithheldEdges(supabase
         .from("entity_connections")
-        .select("connection_type, to_id, strength, amount_cents")
+        .select("connection_type, to_id, strength, amount_cents"))
         .eq("from_id", entityId)
         .limit(200)
     );

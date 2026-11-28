@@ -1,4 +1,4 @@
-import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId } from "@civitics/db";
+import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId, withoutWithheldEdges } from "@civitics/db";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 
@@ -101,9 +101,11 @@ export async function GET(req: Request) {
   const allIds = rows.map((r) => r.id);
   if (allIds.length === 0) return withPublicCdnCache(Response.json([]));
 
+  // withheld-edges (c): ids only, but they become connectionCount and the sort,
+  // so a withheld edge alone would make an official look connected — cut applied.
   const [fromRes, toRes] = await Promise.all([
-    supabase.from("entity_connections").select("from_id").in("from_id", allIds),
-    supabase.from("entity_connections").select("to_id").in("to_id", allIds),
+    withoutWithheldEdges(supabase.from("entity_connections").select("from_id")).in("from_id", allIds),
+    withoutWithheldEdges(supabase.from("entity_connections").select("to_id")).in("to_id", allIds),
   ]);
 
   const countMap = new Map<string, number>();

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { createAdminClient, noStoreFetch, afterKey } from "@civitics/db";
+import { createAdminClient, noStoreFetch, afterKey, withoutWithheldEdges } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { fetchChunkedByIds } from "@/lib/paginate";
@@ -71,9 +71,10 @@ async function computeAgencyStatsLive(supabase: any, agencyIds: string[]): Promi
     // eslint-disable-next-line no-constant-condition
     while (true) {
       // FIX-984: keyset on the entity_connections pkey (also the .order() key).
-      const { data: appts, error: apptErr }: { data: Array<{ id: string; to_id: string }> | null; error: { message: string } | null } = await afterKey(supabase
+      // withheld-edges (a): `appointment` is a LittleSis type too, so the count takes the cut.
+      const { data: appts, error: apptErr }: { data: Array<{ id: string; to_id: string }> | null; error: { message: string } | null } = await afterKey(withoutWithheldEdges(supabase
         .from("entity_connections")
-        .select("id, to_id")
+        .select("id, to_id"))
         .eq("connection_type", "appointment")
         .eq("to_type", "agency")
         .in("to_id", batch)

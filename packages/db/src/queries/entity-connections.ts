@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../types/database";
+import { withoutWithheldEdges } from "../withheld-edges";
 type ConnectionType = Database["public"]["Tables"]["entity_connections"]["Row"]["connection_type"];
 
 type DB = SupabaseClient<Database>;
@@ -14,9 +15,10 @@ export async function getConnectionsFrom(
   fromId: string,
   connectionType?: ConnectionType
 ): Promise<Row[]> {
-  let query = db
+  // withheld-edges (a): any type unless connectionType narrows it.
+  let query = withoutWithheldEdges(db
     .from("entity_connections")
-    .select("*")
+    .select("*"))
     .eq("from_type", fromType)
     .eq("from_id", fromId)
     .order("strength", { ascending: false });
@@ -37,9 +39,10 @@ export async function getConnectionsTo(
   toId: string,
   connectionType?: ConnectionType
 ): Promise<Row[]> {
-  let query = db
+  // withheld-edges (a): any type unless connectionType narrows it.
+  let query = withoutWithheldEdges(db
     .from("entity_connections")
-    .select("*")
+    .select("*"))
     .eq("to_type", toType)
     .eq("to_id", toId)
     .order("strength", { ascending: false });
@@ -113,9 +116,11 @@ export async function listConnectionsByType(
   connectionType: ConnectionType,
   limit = 100
 ): Promise<Row[]> {
-  const { data, error } = await db
+  // withheld-edges (a): connectionType may be one of LittleSis's seven; the cut
+  // is in the WHERE so `limit` counts only edges that will be shown.
+  const { data, error } = await withoutWithheldEdges(db
     .from("entity_connections")
-    .select("*")
+    .select("*"))
     .eq("connection_type", connectionType)
     .order("strength", { ascending: false })
     .limit(limit);

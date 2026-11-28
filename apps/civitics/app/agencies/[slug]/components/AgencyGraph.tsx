@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createBrowserClient } from "@civitics/db";
+import { createBrowserClient, withoutWithheldEdges } from "@civitics/db";
 import { ForceGraph } from "@civitics/graph";
 import type { GraphNodeV2 as GraphNode, GraphEdgeV2 as GraphEdge } from "@civitics/graph";
 
@@ -82,10 +82,12 @@ export function AgencyGraph({
 
     const supabase = createBrowserClient();
 
-    supabase
+    // withheld-edges (a): every edge of the agency, any type — an official peer's
+    // external edge would be withheld; the cut is in the WHERE, before the cap.
+    withoutWithheldEdges(supabase
       .from("entity_connections")
       .select("id, from_type, from_id, to_type, to_id, connection_type, strength, amount_cents, occurred_at, metadata")
-      .or(`from_id.eq.${agencyId},to_id.eq.${agencyId}`)
+      .or(`from_id.eq.${agencyId},to_id.eq.${agencyId}`))
       .limit(200)
       .then(({ data }) => {
         if (cancelled) return;

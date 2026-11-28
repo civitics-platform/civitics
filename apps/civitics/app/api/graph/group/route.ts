@@ -844,6 +844,7 @@ export async function GET(req: NextRequest) {
       // instead of `for (const r of pacResults) pacData.push(...r.rows)` dropping
       // the per-page error. A timed-out recipient aggregation flags rather than
       // shipping an empty "no PAC recipients" payload.
+      // withheld-edges (b): donation only; LittleSis drops its donations (FEC is the source).
       const pacFetch = await fetchPagedConnections<{ id: string; to_id: string; amount_cents: number | null }>(
         pacChunks.map((batch) => (after: string | null, limit: number) =>
           afterKey(supabase
@@ -1072,6 +1073,7 @@ export async function GET(req: NextRequest) {
 
     // Propagate the per-page error (previously dropped by `r.data ?? []`) and
     // bound the aggregation with the JS budget.
+    // withheld-edges (b): oversight only; LittleSis writes none (its seven types exclude it).
     const oversightWork = Promise.all(
       agChunks.map(batch =>
         supabase
@@ -1279,6 +1281,7 @@ export async function GET(req: NextRequest) {
 
     const [donationFetch, contractFetch] = await Promise.all([
       // Cohort → official donations (entity_connections_from_id_connection_type).
+      // withheld-edges (b): donation only; LittleSis drops its donations (FEC is the source).
       fetchPagedConnections<{ id: string; to_id: string; amount_cents: number | null }>(
         finChunks.map((batch) => (after: string | null, limit: number) =>
           afterKey(supabase
@@ -1295,6 +1298,7 @@ export async function GET(req: NextRequest) {
         "financial-donations",
       ),
       // Agency → cohort contract awards (entity_connections_to).
+      // withheld-edges (b): contract_award only; LittleSis writes none.
       fetchPagedConnections<{ id: string; from_id: string; amount_cents: number | null }>(
         finChunks.map((batch) => (after: string | null, limit: number) =>
           afterKey(supabase

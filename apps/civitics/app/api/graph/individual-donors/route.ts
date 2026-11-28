@@ -61,6 +61,7 @@ export async function GET(request: Request): Promise<Response> {
 
     // Step 1: fetch entity_connections rows for this official's individual donors
     const { data: connRows, error: connErr } = await withDbTimeout(
+      // withheld-edges (b): donation only; LittleSis drops its donations (FEC is the source).
       supabase
         .from("entity_connections")
         .select("from_id, amount_cents")

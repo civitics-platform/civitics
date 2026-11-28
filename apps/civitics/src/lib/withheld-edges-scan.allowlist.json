@@ -1,0 +1,85 @@
+{
+  "_doc": "FIX-1470 — every .from(\"entity_connections\") read under apps/civitics and packages/db/src that does NOT call withoutWithheldEdges(), with its reason. withheld-edges-scan.test.ts fails on a read that neither calls the helper nor matches an entry here, and on an entry whose `reads` count no longer matches. `anchor` is text the read's own chain must contain. A (b) entry names the connection types (or evidence_source) it is pinned to; the test checks them against LittleSis's seven in packages/data/src/pipelines/littlesis/util.ts. An entry leaves when its read applies the helper.",
+  "entries": [
+    {
+      "file": "apps/civitics/app/api/graph/connections/route.ts",
+      "anchor": ".in(\"connection_type\", VOTE_EDGE_TYPES)",
+      "reads": 1,
+      "answer": "b",
+      "constant": "VOTE_EDGE_TYPES",
+      "types": ["vote_yes", "vote_no", "vote_abstain", "nomination_vote_yes", "nomination_vote_no"],
+      "reason": "the focused entity's vote edges; the five vote types are disjoint from LittleSis's seven"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/connections/route.ts",
+      "anchor": ".eq(\"evidence_source\", \"investigation\")",
+      "reads": 1,
+      "answer": "b",
+      "evidence_source": "investigation",
+      "reason": "investigation-promoted edges, read by source; never external_relationships"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/connections/route.ts",
+      "anchor": ".eq(\"connection_type\", \"donation\")",
+      "reads": 1,
+      "answer": "b",
+      "types": ["donation"],
+      "reason": "the raw donation fallback; LittleSis drops its donation category (FEC is the source)"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/connections/route.ts",
+      "anchor": ".eq(\"connection_type\", \"opposition\")",
+      "reads": 1,
+      "answer": "b",
+      "types": ["opposition"],
+      "reason": "the raw opposition fallback; LittleSis writes no opposition"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/connections/route.ts",
+      "anchor": "count: \"estimated\", head: true",
+      "reads": 1,
+      "answer": "c",
+      "reason": "the default view's whole-table planner estimate (FIX-1434); no rows, no client reads `count`, and a filter would turn it into a filtered estimate"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/group/route.ts",
+      "anchor": ".eq(\"connection_type\", \"donation\")",
+      "reads": 2,
+      "answer": "b",
+      "types": ["donation"],
+      "reason": "PAC and cohort donations to officials; LittleSis drops its donation category"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/group/route.ts",
+      "anchor": ".eq(\"connection_type\", \"oversight\")",
+      "reads": 1,
+      "answer": "b",
+      "types": ["oversight"],
+      "reason": "committee → agency oversight; not one of LittleSis's seven"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/group/route.ts",
+      "anchor": ".eq(\"connection_type\", \"contract_award\")",
+      "reads": 1,
+      "answer": "b",
+      "types": ["contract_award"],
+      "reason": "agency → cohort contract awards; not one of LittleSis's seven"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/sunburst/route.ts",
+      "anchor": ".in(\"connection_type\", [\"vote_yes\", \"vote_no\", \"vote_abstain\", \"nomination_vote_yes\", \"nomination_vote_no\"])",
+      "reads": 1,
+      "answer": "b",
+      "types": ["vote_yes", "vote_no", "vote_abstain", "nomination_vote_yes", "nomination_vote_no"],
+      "reason": "the vote_categories ring; the five vote types are disjoint from LittleSis's seven"
+    },
+    {
+      "file": "apps/civitics/app/api/graph/individual-donors/route.ts",
+      "anchor": ".eq(\"connection_type\", \"donation\")",
+      "reads": 1,
+      "answer": "b",
+      "types": ["donation"],
+      "reason": "an official's individual donors; LittleSis drops its donation category"
+    }
+  ]
+}

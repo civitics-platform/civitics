@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { createBrowserClient } from "@civitics/db";
+import { createBrowserClient, withoutWithheldEdges } from "@civitics/db";
 import { ForceGraph } from "@civitics/graph";
 import type { GraphNodeV2 as GraphNode, GraphEdgeV2 as GraphEdge } from "@civitics/graph";
 
@@ -250,10 +250,12 @@ export function OfficialGraph({
     const supabase = createBrowserClient();
 
     const [connRes, voteRes] = await Promise.all([
-      supabase
+      // withheld-edges (a): every edge of the official, any type; the cut is in
+      // the WHERE so the 200 cap counts only edges that will be shown.
+      withoutWithheldEdges(supabase
         .from("entity_connections")
         .select("id, from_type, from_id, to_type, to_id, connection_type, strength, amount_cents, occurred_at, metadata")
-        .or(`from_id.eq.${id},to_id.eq.${id}`)
+        .or(`from_id.eq.${id},to_id.eq.${id}`))
         .limit(200),
       supabase
         .from("votes")
