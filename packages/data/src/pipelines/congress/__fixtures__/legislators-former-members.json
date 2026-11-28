@@ -1,0 +1,75 @@
+[
+  {
+    "id": { "bioguide": "F000001", "fec": ["H0TX01001"], "lis": null },
+    "name": { "first": "Ada", "last": "Adopt", "official_full": "Ada B. Adopt" },
+    "terms": [
+      { "type": "rep", "start": "2019-01-03", "end": "2021-01-03", "state": "TX", "district": 1, "party": "Democrat" },
+      { "type": "rep", "start": "2021-01-03", "end": "2023-01-03", "state": "TX", "district": 1, "party": "Democrat" }
+    ]
+  },
+  {
+    "id": { "bioguide": "F000002", "fec": ["H0CA02002"] },
+    "name": { "first": "Ivo", "last": "Insert", "official_full": "Ivo Insert" },
+    "terms": [{ "type": "rep", "start": "2023-01-03", "end": "2025-01-03", "state": "CA", "district": 2, "party": "Republican" }]
+  },
+  {
+    "id": { "bioguide": "F000003" },
+    "name": { "first": "Nora", "last": "Nofec", "official_full": "Nora Nofec" },
+    "terms": [{ "type": "sen", "start": "2023-10-03", "end": "2024-12-08", "state": "CA", "party": "Democrat" }]
+  },
+  {
+    "id": { "bioguide": "F000004", "fec": ["H0NY04004", "S0NY04004"] },
+    "name": { "first": "Milo", "last": "Multi", "official_full": "Milo Multi" },
+    "terms": [
+      { "type": "rep", "start": "2017-01-03", "end": "2023-01-03", "state": "NY", "district": 4, "party": "Democrat" },
+      { "type": "sen", "start": "2023-01-03", "end": "2025-01-03", "state": "NY", "party": "Democrat" }
+    ]
+  },
+  {
+    "id": { "bioguide": "F000005", "fec": ["H0OH05005"] },
+    "name": { "first": "Ella", "last": "Elected", "official_full": "Ella Elected" },
+    "terms": [{ "type": "rep", "start": "2021-01-03", "end": "2023-01-03", "state": "OH", "district": 5, "party": "Republican" }]
+  },
+  {
+    "id": { "bioguide": "F000006", "fec": ["H0FL06006"] },
+    "name": { "first": "Paul", "last": "Plum", "official_full": "Paul Plum" },
+    "terms": [{ "type": "rep", "start": "2021-01-03", "end": "2025-01-20", "state": "FL", "district": 6, "party": "Republican" }]
+  },
+  {
+    "id": { "bioguide": "F000007", "fec": ["H0MO07007", "S0MO07007"] },
+    "name": { "first": "Otto", "last": "Office", "official_full": "Otto Office" },
+    "terms": [
+      { "type": "rep", "start": "2013-01-03", "end": "2019-01-03", "state": "MO", "district": 7, "party": "Republican" },
+      { "type": "sen", "start": "2019-01-03", "end": "2025-01-03", "state": "MO", "party": "Republican" }
+    ]
+  },
+  {
+    "id": { "bioguide": "F000008", "fec": ["H0AZ08008"] },
+    "name": { "first": "Cora", "last": "Cross", "official_full": "Cora Cross" },
+    "terms": [{ "type": "rep", "start": "2021-01-03", "end": "2023-01-03", "state": "AZ", "district": 8, "party": "Democrat" }]
+  },
+  {
+    "id": { "bioguide": "F000009", "fec": ["H0AZ08008"] },
+    "name": { "first": "Carl", "last": "Cross", "official_full": "Carl Cross" },
+    "terms": [{ "type": "rep", "start": "2011-01-03", "end": "2021-01-03", "state": "AZ", "district": 8, "party": "Democrat" }]
+  },
+  {
+    "id": { "bioguide": "F000010", "fec": ["H0WA10010"] },
+    "name": { "first": "Hana", "last": "Hasrow", "official_full": "Hana Hasrow" },
+    "terms": [{ "type": "rep", "start": "2021-01-03", "end": "2023-01-03", "state": "WA", "district": 10, "party": "Democrat" }]
+  },
+  {
+    "id": { "bioguide": "F000011", "fec": ["H0GA11011"] },
+    "name": { "first": "Cyd", "last": "Cycle", "official_full": "Cyd Cycle" },
+    "terms": [{ "type": "rep", "start": "2023-01-03", "end": "2025-01-03", "state": "GA", "district": 11, "party": "Republican" }]
+  },
+  {
+    "id": { "bioguide": "F000012" },
+    "name": { "first": "Noterms", "last": "Dropped" },
+    "terms": []
+  },
+  {
+    "name": { "first": "No", "last": "Bioguide" },
+    "terms": [{ "type": "rep", "start": "2021-01-03", "end": "2023-01-03", "state": "AK", "district": 0 }]
+  }
+]
