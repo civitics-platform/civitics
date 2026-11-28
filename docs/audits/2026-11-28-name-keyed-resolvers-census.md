@@ -559,3 +559,110 @@ class of every row either resolver key finds.
 | Y000033 | Don Young | House | AK | 2022-03-18 | 1 | — |
 | Y000062 | John A. Yarmuth | House | KY | 2023-01-03 | 1 | candidate stub |
 | Z000017 | Lee M. Zeldin | House | NY | 2023-01-03 | 1 | candidate stub + plum_id row |
+
+## cc-343 — what the public reads served, and the cut (FIX-1470)
+
+Read on the local clone, 2026-11-28. The bindings in §3c reach the site through
+the external arm (`rebuild_entity_connections_external`), which writes one
+`entity_connections` row per `external_relationships` group with
+`evidence_source = 'external_relationships'`. FIX-1470 withholds those edges from
+every public read that touches an official; FIX-1471 restores them after the
+repair.
+
+### The edges
+
+`external_relationships` holds 604,036 `littlesis` rows and **97 `edgar` rows**.
+The arm writes every source, so the 97 are external edges too. All 97 are
+`financial_entity → financial_entity` `appointment`, and none touches an official.
+
+| `connection_type` | external edges touching an official |
+|---|---|
+| `appointment` | 45,356 |
+| `affiliated_with` | 14,522 |
+| `member_of` | 6,660 |
+| `business_partner` | 1,960 |
+| `owns` | 1,229 |
+| `lobbying` | 118 |
+| **total** | **69,845** (870 of them official → official) |
+
+62,462 of the 69,845 sit on an official holding two or more LittleSis people
+(`external_source_refs`, source `littlesis`, entity_type `official`,
+`count(*) >= 2`). The prompt's figure was 62,369. 7,670 officials carry at least one, and 4,444 of
+those have no vote, no `financial_relationships` row and no other edge, so
+only the withheld edges make them content-bearing (see the SQL readers).
+
+### What the reads served (local dev, before → after)
+
+| read | before | after |
+|---|---|---|
+| `/api/graph/connections?entityId=` Rep. Jimmy Panetta (P000613, 9 LittleSis people) | 108 edges, 31 `external_relationships` appointments (CIA, Defense, Oracle, Raytheon, BP America among the 40 on his id) | 77 edges, 0 external; 50 vote and 27 donation edges unchanged |
+| the same, depth 2 | — | 9,713 edges, 0 external on an official |
+| OfficialGraph's own read (unordered `limit(200)`), Panetta | 200 rows, all donations, 0 withheld | the same 200 rows |
+| OfficialGraph's read, JULIUS GAMBLE, II (547 LittleSis people) | 200 rows, 199 withheld | 1 row (`plum_book` appointment) |
+| connections route, Gamble | 500 edges: the oversight bucket's cap, 499 external + 1 `plum_book` | 1 edge (`plum_book`) |
+| Aumua Amata Coleman Radewagen (sitting member) | 1 edge, external | empty graph |
+| OfficialGraph's read over 20 sampled officials with a LittleSis binding | 103 withheld rows on 9 of them | 0 withheld; 0 kept rows lost; 76 rows the cap had crowded out now shown |
+| SMITH, LANTY L → Wachovia Corporation (external, no official) | served | still served |
+
+### The rule (W1)
+
+An edge is withheld when `evidence_source = 'external_relationships'` AND
+(`from_type = 'official'` OR `to_type = 'official'`). The PostgREST filter is
+`evidence_source.is.null,evidence_source.neq.external_relationships,and(from_type.neq.official,to_type.neq.official)`,
+in `packages/db/src/withheld-edges.ts`. Its JS twin is `isWithheldEdge()`, and the switch is
+`WITHHOLD_OFFICIAL_EXTERNAL_EDGES`.
+
+### The read sites (W3)
+
+(a) the helper is in the WHERE · (b) pinned to types or a source LittleSis never
+writes · (c) a count or existence read. Line numbers are as of the FIX-1470 commit.
+
+| site | answer | why |
+|---|---|---|
+| `connections/route.ts:288` votes | b | the five vote types |
+| `connections/route.ts:329` oversight bucket | a | `OVERSIGHT_TYPES` holds `appointment` |
+| `connections/route.ts:347` investigation | b | `evidence_source = 'investigation'` |
+| `connections/route.ts:477` donation fallback | b | `donation` (LittleSis drops its donations) |
+| `connections/route.ts:491` opposition fallback | b | `opposition` |
+| `connections/route.ts:593`, `:600` depth 2 | a | every type |
+| `connections/route.ts:665` default-view estimate | c, not applied | whole-table planner estimate, no client reads `count` |
+| `connections/route.ts:693`, `:694` degree sample | a | a withheld edge alone would rank an official |
+| `connections/route.ts:728`, `:732` top 10 | a | every type |
+| `snapshot/route.ts:326`, `:353`, `:360`, `:778` | a | every type unless `filters` narrows it |
+| `group/route.ts:851`, `:1288` | b | `donation` |
+| `group/route.ts:1080` | b | `oversight` |
+| `group/route.ts:1305` | b | `contract_award` |
+| `search/route.ts:107`, `:108` | c, applied | the ids become `connectionCount` and the sort |
+| `sunburst/route.ts:448` | b | the five vote types |
+| `sunburst/route.ts:510` | a | every type of the entity's outbound edges |
+| `individual-donors/route.ts:66` | b | `donation` |
+| `agency-staffing/route.ts:76` | a | `appointment` |
+| `leadership-tenure/route.ts:69` | a | `appointment` |
+| `officials/components/OfficialGraph.tsx:256` | a | every edge of the official |
+| `agencies/[slug]/components/AgencyGraph.tsx:88` | a | every edge of the agency |
+| `packages/db/src/queries/entity-connections.ts:20`, `:44`, `:122` | a | any type (no live callers) |
+
+`apps/civitics/src/lib/withheld-edges-scan.test.ts` fails on a read that neither
+calls the helper nor matches `withheld-edges-scan.allowlist.json`. It also checks
+each (b) entry's types against LittleSis's map in `littlesis/util.ts`.
+
+### The SQL readers (W5 — censused, not changed)
+
+Every function whose current body reads `entity_connections` (45 on the clone;
+no materialized view reads it), restricted to the ones a public route or page
+calls, directly or through a table it fills:
+
+| reader | called by | returns | can a withheld edge be in it? |
+|---|---|---|---|
+| `find_entity_path` | `/api/graph/pathfinder`, `/api/graph/snapshot` | **rows**: one per path node, with the edge type that led into it | **yes**. Panetta → Central Intelligence Agency comes back as one `appointment` hop |
+| `get_group_connections` | `/api/graph/sunburst` (group mode) | **rows** of edges (type, to_id, strength, amount, from_id), no source column | **yes**. The Senate group's 500 rows hold 33 external, the House's 38 |
+| `official_is_content_bearing` | the official's page (`noindex` on an empty leaf, the `get_official_page` skip) | existence | yes. 4,444 officials are content-bearing only through withheld edges |
+| `refresh_official_content_ids` → `official_content_ids` | `sitemap.ts` | ids (existence) | yes, the same 4,444 class (6,846 of the 7,670 are in the table) |
+| `rebuild_entity_connection_stats_window` → `entity_connection_stats_mv` | connections depth 2 (auto-expand vs collapsed, the `+` count), `/api/graph/entities`, treemap, `/api/search/entity`, `/api/viewer/engagement` | counts | yes, the counts include them |
+| `entity_search_conn_window` → `entity_search_index` | search, typeahead, browse, group | counts | yes |
+| `get_top_connected_officials` | the default graph view's top 10 | ids ranked by degree | yes, degree includes them |
+| `get_agency_page_live` (via `get_agency_page`) | `/institutions/[id]` | rows of `appointment` edges to an agency | no today. The arm writes only `official` / `financial_entity` ends |
+| `agency_staffing_rebuild_agencies` → `agency_staffing_rollup` | `/api/graph/agency-staffing` | counts of `appointment` to an agency | no today, for the same reason |
+| `get_cohort_top_donors`, `refresh_group_donor_rollup` | `/api/graph/group` | donation rows / rollup | no (`donation` only) |
+| `get_connection_counts` | none live (comments only) | counts | yes, but nothing calls it |
+| `investigation_citation_target_exists` | the investigations desk | existence | out of scope |
