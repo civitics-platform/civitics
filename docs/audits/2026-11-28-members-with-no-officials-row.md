@@ -315,3 +315,40 @@ on `elected` / `candidate`.
   vacuum rules apply. The Senate needs its resolver changed first.
   `bill-details` stamps carry the bioguides, so cosponsors and sponsors
   re-resolve from the stamp with no GET.
+
+> **2026-11-28, cc-344 — the rehearsal on the local clone (FIX-1464).**
+> `promote-former-members.ts` built its manifest on the clone. The two feeds
+> were the same files cc-342 read (`Last-Modified: Thu, 24 Sep 2026 10:21:30
+> GMT`). The set is **192** (165 House, 27 Senate), as on prod.
+>
+> | class | members |
+> |---|---|
+> | `adopt` | **181** (0 current-cycle) |
+> | `insert` | 2: Laphonza R. Butler, George S. Helmy (no `id.fec`) |
+> | `hold_multi` | 5 |
+> | `hold_not_stub` | 4 |
+> | `hold_cross_bioguide`, `hold_office`, `hold_current_candidate` | 0 |
+>
+> The `hold_multi` five, each with the claimant that holds the last chamber's
+> id first:
+>
+> - Inhofe: S4OK00083, and an H6OK01102 stub.
+> - Robert Menendez: S6NJ00289, and the H2NJ13075 row. On prod that row is
+>   the sitting Rep. Rob Menendez.
+> - Mullin: S2OK00186, and H2OK02083.
+> - Romney: S8UT00176, and an S4MA00143 stub.
+> - Sinema: S8AZ00197, and H2AZ09019.
+>
+> The `hold_not_stub` four each carry a `plum_id`: Dan Bishop, Billy Long,
+> Marcus Molinaro and Michael Waltz.
+>
+> The apply wrote 183 rows in 6.2 s and refused none. A second dry run lists
+> only the nine held members. The re-read walker then ran on twenty local
+> 2022 House rolls (`2022-house-100` … `119`), which stored 260 each. It
+> inserted 3,306 votes. 2,646 of them went to 134 adopted rows. The other 660
+> went to 33 sitting members whose votes cc-341 had already restored on prod.
+> Each roll now stores 425–427, and only four File members stay unmatched:
+> Bishop, Long, Mullin and Waltz, all held.
+>
+> The clone's ids predate the 09-17 promotions, so prod's classes are prod's
+> own dry run (cc-345).
