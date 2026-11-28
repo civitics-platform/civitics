@@ -1370,6 +1370,103 @@ A blocked night adds `first HTTP 403 at GET n on roll r`.
 node scripts/db-query.mjs --prod "SELECT value, updated_at FROM pipeline_state WHERE key = 'congress_votes:senate_rolls:119'"
 ```
 
+### Former members' rows (FIX-1464)
+
+`members.ts` reads only sitting members, so a member who left after the
+platform started has no bioguide-keyed row. The House votes writer, the
+bill-details resolver and `officials.ts`' preload all key on the bioguide, so
+that member's casts, sponsorships and cosponsorships are dropped. Most such
+members already have a row: their own FEC candidate stub, which claims an
+`id.fec` that `unitedstates/congress-legislators` lists for them (cc-342). So
+the script promotes the stub. It inserts a row only where nothing claims the
+member. The plan is `packages/data/src/pipelines/congress/former-members.ts`
+(pure). The I/O is `packages/data/src/scripts/promote-former-members.ts`
+(`data:former-members`, `data:former-members:prod`). The sync row's pipeline
+is `officials_former_members`.
+
+**The set.** A `legislators-historical.json` listing qualifies when a term
+ends after 2021-01-03 (the 117th Congress on) and no `officials` row carries
+its bioguide. A listing the current file also has belongs to `officials.ts`,
+not this script.
+
+**The classes**, first match wins. Claims are read through `authoritativeClaims`:
+
+| class | when | written |
+|---|---|---|
+| `hold_cross_bioguide` | an id is listed for another bioguide too, or a claimant carries a bioguide | never |
+| `hold_multi` | two or more rows claim the member's ids (R2); the manifest names each, with its tier, live id, election year, cycle, and which holds the last chamber's id | never |
+| `hold_not_stub` | the one claimant is not `candidate`, or it carries a `plum_id`, a retired claim or `is_synthetic`, or its live id is not listed for the member, or its role may not hold that id | never |
+| `hold_office` | the stub's live id is for the other chamber than the last term; it needs FIX-1187's prior-office write | never |
+| `hold_current_candidate` | an F5 stub that promotion's pass 1 pairs today | never |
+| `adopt` | exactly one plain stub claims, and its office agrees | the stub |
+| `insert` | nothing claims any of the member's ids, or the dataset lists none | a new row |
+
+**What an adopt writes.** It writes `source_ids || {congress_gov}` as a
+merge, `website_url`, and the last term's `term_start` / `term_end`. It also
+writes `tier = 'former'`, `is_active = false`, `role_title` Senator /
+Representative, the chamber's body, the state's jurisdiction,
+`district_name` in `officials.ts`' form, the party, and the dataset's name.
+`metadata` keeps every key and gains `former_member_promotion` (the date, the
+feed's `Last-Modified`, the manifest, the mode and the stub's old
+`role_title`). Then come the `external_source_refs` row `officials.ts` writes
+for a member and the primary-source refresh. The FEC id slots are never
+touched.
+
+A stub is current-cycle (F5) when its `metadata.cycle` and
+`metadata.fec_election_yr` are both 2026 or later. Such a row keeps its tier,
+`is_active`, role and name, and gains only the bioguide, `website_url`, the
+xsr row and the provenance key. The year alone is not enough: the cn stage
+writes both keys at mint, and a 2024 file gives a sitting senator the seat's
+next election year (cc-344).
+
+**What an insert writes.** The same facts on a new `former`, inactive,
+unverified row.
+
+**The guards.** The adopt UPDATE asserts `tier = 'candidate'`, no
+`congress_gov`, the manifest's live id, and that no other row has the
+bioguide. The INSERT asserts that no row has the bioguide and none claims the
+member's ids. Zero rows written is a refusal, counted and named on the sync
+row, never retried. A target that already carries this bioguide counts as
+`already_applied`. Each member is one transaction.
+
+**Running it.**
+
+```bash
+pnpm --filter @civitics/data data:former-members -- --out <tsv> --cross-check   # dry run: two GETs, reads, a manifest, no write, no claim
+pnpm --filter @civitics/data data:former-members -- --apply --manifest <tsv>     # adopt + insert rows only, under the FIX-950 claim
+pnpm --filter @civitics/data data:former-members -- --verify --manifest <tsv>    # read-backs
+```
+
+The `:prod` script adds `--allow-prod`, which any non-local database
+requires. `--only <bioguide,…>` and `--limit <n>` bound either mode.
+
+The manifest's `# db:` line names the database it was built on, as
+`user@host:port/db`. The apply refuses a manifest from another database, so
+prod's manifest is built on prod. A clone manifest is a rehearsal only: the
+clone's ids predate the 09-17 promotions. The dry run also lists, without
+writing them:
+
+- the adopts whose stub holds 2026-cycle donation rows. This is R3's case the
+  metadata cannot show: a member re-running under the same CAND_ID.
+- the stubs whose year alone would have read current-cycle.
+
+**Resuming.** Re-run the same apply. Applied rows count as
+`already_applied`, and the rest are written.
+
+**Never by hand, and not by the script.** No vacuum, rebuild or refresh runs
+here. Each derived layer has its owner:
+
+- the House bioguide map and bill-details read the rows at their next run;
+- `rebuild_entity_search_index` and `rebuild_all_primary_sources` run in
+  `refresh-derived-mvs-daily`;
+- the page caches run in `rebuild-entity-connections.yml`;
+- `refresh_group_donor_rollup` is weekly.
+
+To land a member's votes, run the re-read walker (§The votes re-read
+walker). Until FIX-1472 lands, fec-bulk's weekly match index does not see an
+inactive claimant. An adopted `former` stub then stops taking new money for
+its CAND_ID.
+
 ### The official → bill vote edge (FIX-1409)
 
 **Prod is on this rule since 2026-11-18 (cc-288).** `20261117000000` was pushed

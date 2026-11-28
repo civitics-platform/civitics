@@ -16,7 +16,9 @@ steps:
   - {id: s5b, kind: cc, ref: "", title: "the officials page shows bills sponsored and cosponsored, after the fill is whole"}
   - {id: s5c, kind: cc, ref: "cc-340", title: "the vote-rolls walker reads first the Senate rolls whose list result reads against its count (FIX-1463); a prod census of the members with no officials row (FIX-1464) and the 54 short House rolls of 2026-05 (FIX-1465)"}
   - {id: s5f, kind: cc, ref: "cc-342", title: "guards first: irs990, plum-book and LittleSis resolve an official by name under a stated rule and a refusal, never by row order (FIX-1468); a prod census of today's collisions, of the existing bindings the rules would not choose (FIX-1469), and of the 192 members with no bioguide row"}
-  - {id: s5d, kind: design, ref: "", title: "former members get officials rows (FIX-1464): the design waits on the census — docs/audits/2026-11-28-members-with-no-officials-row.md lists what its first prompt decides"}
+  - {id: s5d, kind: design, ref: "", title: "former members get officials rows (FIX-1464): the design waits on the census — docs/audits/2026-11-28-members-with-no-officials-row.md lists what its first prompt decides", done: 2026-11-28}
+  - {id: s5g, kind: cc, ref: "cc-344", title: "former members get officials rows by promoting their own FEC stub (FIX-1464): the planner, promote-former-members.ts (a manifest built on the database it applies to), and the clone rehearsal — 181 adopts, 2 inserts, 9 held; the re-read walker fills the adopted members on twenty 2022 rolls"}
+  - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after FIX-1472 (fec-bulk does not see an inactive claimant) is decided"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -133,3 +135,15 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   with no bioguide row already have an `officials` row, the FEC candidate stub
   that claims their `id.fec`. So s5d is mostly a promotion of those stubs,
   not an insert.
+- **cc-344** built the promotion (FIX-1464). `former-members.ts` is the pure
+  plan: the set and seven classes. `promote-former-members.ts` builds a
+  manifest on the database it runs against, applies only `adopt` and
+  `insert` (one guarded transaction a member), and reads the result back.
+  The clone rehearsal put 181 stubs in `adopt`, 2 in `insert` and 9 in a
+  hold. The re-read walker then put 2,646 votes on 134 adopted rows across
+  twenty 2022 rolls.
+  - **F5** needs the stub's cn cycle as well as its year. A 2024 file gives a
+    sitting senator the seat's next election year.
+  - **FIX-1472.** fec-bulk's match index does not see an inactive claimant,
+    so an adopted `former` stub stops taking its CAND_ID's money. Decide
+    FIX-1472 before the prod apply (cc-345, s5h).
