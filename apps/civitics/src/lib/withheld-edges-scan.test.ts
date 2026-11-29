@@ -114,16 +114,22 @@ const READS = scan();
 
 test("FIX-1470 W4: the scan finds the read sites (a scan that finds nothing passes nothing)", () => {
   // 32 at FIX-1470 (cc-343's site table).
+  // 31 at FIX-1476 (cc-351, 2026-11-29): OfficialGraph's browser read went; it reads /api/graph/connections.
   assert.ok(READS.length >= 30, `only ${READS.length} reads found`);
   const files = new Set(READS.map((r) => r.file));
   for (const f of [
     "apps/civitics/app/api/graph/connections/route.ts",
-    "apps/civitics/app/officials/components/OfficialGraph.tsx",
     "apps/civitics/app/agencies/[slug]/components/AgencyGraph.tsx",
     "packages/db/src/queries/entity-connections.ts",
   ]) {
     assert.ok(files.has(f), `no read found in ${f}`);
   }
+});
+
+test("FIX-1476: the graph on an official's page holds no entity_connections read", () => {
+  const files = new Set(READS.map((r) => r.file));
+  assert.ok(!files.has("apps/civitics/app/officials/components/OfficialGraph.tsx"));
+  assert.ok(!files.has("apps/civitics/app/officials/components/official-graph-model.ts"));
 });
 
 test("FIX-1470 W4: every entity_connections read calls withoutWithheldEdges() or is allowlisted with its reason", () => {

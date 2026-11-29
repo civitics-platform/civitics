@@ -15,11 +15,7 @@ import { isFocusEntity, isFocusGroup } from '../types';
 import type { GraphNode, GraphEdge } from '../types';
 import { isFocusNode } from '../nodeId';
 import { graphGroupParams } from '../groupQuery';
-import {
-  VOTE_CONNECTION_TYPES,
-  DEFAULT_DONATION_LIMIT,
-  DEFAULT_VOTES_LIMIT,
-} from '../connections';
+import { graphConnectionsUrl, graphFetchLimits } from '../connectionsQuery';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const edgeKey = (e: GraphEdge) => `${e.fromId}:${e.toId}:${e.connectionType}`;
@@ -147,10 +143,7 @@ export function useGraphData(
   // FIX-802 — server-side fetch caps, read from the per-type connection
   // settings (donation row dropdown + shared vote control in ConnectionsTree)
   // so they round-trip through snapshots/presets.
-  const donationLimit = connections['donation']?.fetchLimit ?? DEFAULT_DONATION_LIMIT;
-  const votesLimit =
-    VOTE_CONNECTION_TYPES.map(t => connections[t]?.fetchLimit).find(v => v != null) ??
-    DEFAULT_VOTES_LIMIT;
+  const { donationLimit, votesLimit } = graphFetchLimits(connections);
 
   // Track values that require a full re-fetch when they change
   const prevIncludeProceduralRef   = useRef(focus.includeProcedural);
@@ -302,23 +295,18 @@ export function useGraphData(
     for (const entity of entities) {
       setLoadingEntityId(entity.id);
       try {
-        const params = new URLSearchParams({
+        // FIX-1476 — the shared builder; the officials page's graph sends the
+        // same string for one official at the default view.
+        const res = await fetch(graphConnectionsUrl({
           entityId: entity.id,
-          depth: String(entity.depth ?? focus.depth),
-          viz: 'force',
-          include_procedural: String(focus.includeProcedural),
+          depth: entity.depth ?? focus.depth,
+          includeProcedural: focus.includeProcedural,
           // FIX-802 — server-side fetch caps (whitelisted by the route)
-          limit: String(donationLimit),
-          votes_limit: String(votesLimit),
-        });
-        if (forceOptions?.individualDisplayMode) {
-          params.set('individualMode', forceOptions.individualDisplayMode);
-        }
-        if (forceOptions?.connectorMinRecipients != null) {
-          params.set('connectorMin', String(forceOptions.connectorMinRecipients));
-        }
-
-        const res = await fetch(`/api/graph/connections?` + params);
+          donationLimit,
+          votesLimit,
+          individualMode: forceOptions?.individualDisplayMode,
+          connectorMin: forceOptions?.connectorMinRecipients,
+        }));
         const data = await res.json();
 
         // FIX-852 — surface honest truncation. depth2Truncated (budget/read trip)
@@ -481,18 +469,15 @@ export function useGraphData(
     setLoading(true);
     setLoadingEntityId(originId);
     try {
-      const params = new URLSearchParams({
+      const res = await fetch(graphConnectionsUrl({
         entityId: cleanId,
-        depth: '1',
-        viz: 'force',
-        include_procedural: String(focus.includeProcedural),
-        limit: String(donationLimit),
-        votes_limit: String(votesLimit),
-      });
-      if (forceOptions?.individualDisplayMode) params.set('individualMode', forceOptions.individualDisplayMode);
-      if (forceOptions?.connectorMinRecipients != null) params.set('connectorMin', String(forceOptions.connectorMinRecipients));
-
-      const res = await fetch(`/api/graph/connections?` + params);
+        depth: 1,
+        includeProcedural: focus.includeProcedural,
+        donationLimit,
+        votesLimit,
+        individualMode: forceOptions?.individualDisplayMode,
+        connectorMin: forceOptions?.connectorMinRecipients,
+      }));
       const data = await res.json();
 
       const existingNodeIds = new Set(nodesRef.current.map((n) => n.id));
