@@ -642,6 +642,10 @@ writes · (c) a count or existence read. Line numbers are as of the FIX-1470 com
 | `agencies/[slug]/components/AgencyGraph.tsx:88` | a | every edge of the agency |
 | `packages/db/src/queries/entity-connections.ts:20`, `:44`, `:122` | a | any type (no live callers) |
 
+2026-11-29 (FIX-1476, cc-351): the `OfficialGraph.tsx` row is gone. The
+component reads `/api/graph/connections` and holds no table read; the scan
+finds 31 sites, down from 32.
+
 `apps/civitics/src/lib/withheld-edges-scan.test.ts` fails on a read that neither
 calls the helper nor matches `withheld-edges-scan.allowlist.json`. It also checks
 each (b) entry's types against LittleSis's map in `littlesis/util.ts`.

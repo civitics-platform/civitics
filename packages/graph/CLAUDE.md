@@ -185,6 +185,10 @@ occurredAt
 ```
 
 **API query params** (`/api/graph/connections`): `entityId` ← NOT `entity_id`.
+Build the URL with `graphConnectionsUrl()` (`connectionsQuery.ts`), never by
+hand: the graph on an official's page and `/graph` read this one route, and
+the page's request is `/graph`'s first one for that official, byte for byte,
+so both share one cached response (FIX-1476).
 
 **NodeType** — use the union in `types.ts`. `"governing_body"` does NOT exist
 in V2. Map it to `"agency"`.
