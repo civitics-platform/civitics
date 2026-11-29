@@ -7,11 +7,17 @@ export const officialsChecks: Check = async ({ query }) => {
   // congressional officials. State legislators (from OpenStates) carry
   // 'openstates_id' instead.
   const FED_FILTER = `source_ids ? 'congress_gov'`;
+  // FIX-1473: a seat is an elected row. A bioguide alone is not one: cc-344's
+  // current-cycle adopt keeps a `Candidate for Senator` stub active and gives it
+  // the member's bioguide, and ILIKE '%senator%' matches that role. The same
+  // predicate the President / VP checks below already use.
+  const SEAT_TIER = `tier = 'elected'`;
 
   const senators = await query<{ count: string }>(
     `SELECT COUNT(*)::text AS count
        FROM officials
       WHERE is_active = true
+        AND ${SEAT_TIER}
         AND role_title ILIKE '%senator%'
         AND ${FED_FILTER}`,
   );
@@ -34,6 +40,7 @@ export const officialsChecks: Check = async ({ query }) => {
        FROM officials o
        LEFT JOIN jurisdictions j ON j.id = o.jurisdiction_id
       WHERE o.is_active = true
+        AND o.${SEAT_TIER}
         AND o.role_title ILIKE '%senator%'
         AND o.source_ids ? 'congress_gov'
       GROUP BY 1`,
@@ -54,6 +61,7 @@ export const officialsChecks: Check = async ({ query }) => {
     `SELECT COUNT(*)::text AS count
        FROM officials
       WHERE is_active = true
+        AND ${SEAT_TIER}
         AND role_title ILIKE '%representative%'
         AND ${FED_FILTER}`,
   );
@@ -141,6 +149,7 @@ export const officialsChecks: Check = async ({ query }) => {
     `SELECT id, full_name, role_title
        FROM officials
       WHERE is_active = true
+        AND ${SEAT_TIER}
         AND party IS NULL
         AND (role_title ILIKE '%senator%' OR role_title ILIKE '%representative%')
         AND ${FED_FILTER}`,
