@@ -21,6 +21,9 @@ steps:
   - {id: s5i, kind: cc, ref: "cc-346", title: "fec-bulk's match index sees every row that holds a CAND_ID, active or not; the name pools stay active-only (FIX-1472); the integrity-audit seat counts take the elected tier (FIX-1473). It gates s5h"}
   - {id: s5j, kind: cc, ref: "cc-349", title: "ruling R3′ in the former-members script (FIX-1464): every adopt becomes the member's former row; the current-cycle branch and hold_current_candidate removed; a manifest format line --apply and --verify refuse to miss; the cycle-donation read behind --with-cycle-donations"}
   - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after s5i (cc-346, FIX-1472) and s5j (cc-349, R3′)"}
+  - {id: s5k, kind: cc, ref: "cc-350", title: "one page per person, the data half (FIX-1475): people + official_person_links as held DDL, the linker (K1 the feeds' FEC ids, K2 executive.json, never a name) and the clone rehearsal — 182 people, 379 links; the former-members apply refuses a bad manifest before its claim", done: 2026-11-29}
+  - {id: s5l, kind: cc, ref: "", title: "the tables into supabase/migrations and pushed (FIX-1475), then the linker's prod dry run and apply from a manifest built on prod, after s5h"}
+  - {id: s5m, kind: cc, ref: "", title: "the person page: the primary row's /officials/[id] shows every linked row's facts, each on its own row (FIX-1475), before s5b"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -167,3 +170,12 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   `--with-cycle-donations`. `--verify` reads one rule: every applied row is
   `former`, inactive, on one row, with its expected live id. cc-345 (s5h)
   runs it on prod.
+- **cc-350** built the data half of one page per person (FIX-1475, Craig's
+  P1–P6): two tables held at `supabase/held/`, and a linker that joins a
+  person's rows by the feeds' FEC ids or executive.json and never by a name. On
+  the clone it made 182 people with 379 links. Sanders' two presidential stubs
+  are not among them, because the feeds do not list those ids; they go to the
+  reviewed list, whose input is the 82-pair `--candidates` report.
+- The person page (s5m) comes before the officials page's bills sponsored
+  (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
+  (s5h), so the former members cc-345 adopts are already primaries when it runs.

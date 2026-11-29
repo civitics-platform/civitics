@@ -1501,6 +1501,128 @@ walker). Since FIX-1472 (cc-346), fec-bulk's weekly match index reads every
 row that holds a claim, active or not, so an adopted `former` stub keeps
 taking its CAND_ID's money.
 
+### Person links (FIX-1475)
+
+A row in `officials` is a role, and one person can hold several: a senator
+row and two FEC candidate stubs, a former member's row and the vice
+president's seed row. Craig's rulings of 2026-11-28 (P1–P6) link those rows
+to one person and move nothing. Every fact stays on the row that produced it.
+The person's page will be the primary row's existing `/officials/[id]`, and
+the primary is the row that carries the bioguide. The plan is
+`packages/data/src/pipelines/congress/person-links.ts` (pure). The I/O is
+`packages/data/src/scripts/link-official-persons.ts` (`data:person-links`,
+`data:person-links:prod`). The sync row's pipeline is `official_person_links`.
+
+**The tables are held DDL.** The file is
+`supabase/held/fix1475_people_official_person_links.sql`, outside
+`supabase/migrations/`, so no push carries it until a prompt moves it there
+with one `git mv` at the next free version. Nothing reads the tables yet.
+
+- `people` has one row a person: `primary_official_id` (unique) and the
+  `display_name` it had at link time.
+- `official_person_links` has one row an `officials` row that belongs to a
+  person. `official_id` is the primary key, so a row belongs to at most one
+  person, and the primary has a link too (at most one a person).
+- `evidence_kind` is what linked the row, and `evidence_ref` names that key:
+  the bioguide, the feed file and ids, or the executive.json term. Never a
+  uuid alone.
+- Both foreign keys to `officials` are `ON DELETE CASCADE`, and a link
+  cascades from its person. A delete of an `officials` row behaves as it did
+  before the tables. A deleted sibling takes its own link. A deleted primary
+  takes its person and every link. A promotion deletes the elected row, which
+  is the primary, so the person dissolves, and the linker's next run
+  re-derives it around the surviving row. The tables are deliberately not in
+  `promote_candidate_to_elected()`'s rewrite list.
+- RLS is on, with one SELECT policy to anon and authenticated. Writes go to
+  service_role (SELECT, INSERT, UPDATE, DELETE). The linker connects as
+  postgres.
+
+**What may link two rows** (`evidence_kind`):
+
+| kind | key |
+|---|---|
+| `primary_bioguide` | the person's primary, the one row that carries the bioguide |
+| `feed_fec_id` | K1: a `candidate` stub every one of whose `authoritativeClaims` the congress-legislators feeds list for that bioguide and no other |
+| `executive_bioguide` | K2: an executive seed row. Its seed id names the office (`potus_current` → `prez`, `vpotus_current` → `viceprez`), and executive.json's term of that office starting on the seed row's `term_start` names the holder's bioguide |
+| `reviewed` | K3: a reviewed list in the repo (not built yet) |
+
+**What may never link two rows:** a name. `full_name` rides in the manifest
+for the reader and decides nothing. Sanders' two presidential stubs claim
+`P60007168` and `P40019242`, which the feeds do not list for him, so K1 does
+not link them. Once a person has reviewed them, they belong to K3.
+
+**The classes**, first match wins, for each row the keys reach:
+
+| class | when | written |
+|---|---|---|
+| `primary` | the primary's own link, for a new person or one missing it | the person + the link |
+| `link` | a sibling every test passes | the link |
+| `dissolve` | an existing person under two links that gains none | the person removed |
+| `hold_no_primary` | no row carries the listing's bioguide, or two do, and two or more rows would be the person; or K2's holder has no bioguide, or no single term matches | never |
+| `hold_cross_bioguide` | the sibling carries a bioguide, or claims an id listed for another bioguide too | never |
+| `hold_unlisted_id` | the sibling claims an id the feeds list for no bioguide | never |
+| `hold_not_candidate` | the sibling's tier is not `candidate` | never |
+| `hold_other_person` | the sibling, or the primary, is linked to another person already | never |
+
+A listing whose ids only one row claims, with no bioguide row, has nobody to
+link. It is counted (`# single_row:`) and not listed.
+
+**Running it.**
+
+```bash
+pnpm --filter @civitics/data data:person-links -- --out <tsv>                  # dry run: three GETs, reads, a manifest, no write, no claim
+pnpm --filter @civitics/data data:person-links -- --apply --manifest <tsv>     # one transaction a person, under the FIX-950 claim
+pnpm --filter @civitics/data data:person-links -- --verify --manifest <tsv>    # the invariants and the read-backs
+pnpm --filter @civitics/data data:person-links -- --candidates <tsv>           # the reviewed list's input: pairs by NAME, never a link
+```
+
+The `:prod` script adds `--allow-prod`. `--only <bioguide,…>` bounds the apply
+and the verify. The dry run reads absent tables as empty and says so in
+`# tables:`. The apply and the verify refuse without them.
+
+**Prod.** After the tables are pushed and cc-345 has landed, run from the
+worktree's `packages\data` in PowerShell, with the primary's env file:
+
+```powershell
+pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod src/scripts/link-official-persons.ts --allow-prod --out ..\..\docs\audits\<date>-person-links-manifest.tsv
+pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod src/scripts/link-official-persons.ts --allow-prod --apply --manifest ..\..\docs\audits\<date>-person-links-manifest.tsv
+pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod src/scripts/link-official-persons.ts --allow-prod --verify --manifest ..\..\docs\audits\<date>-person-links-manifest.tsv
+```
+
+**The manifest.** `# format: person-links/1` and `# db:` carry the same rules
+as the former-members manifest. A missing file, another format and another
+database all exit 1 before the claim. Each person's apply locks its rows
+`FOR UPDATE` and re-reads what the manifest saw (`linkGuardFailure`):
+
+- K1: the tier, no bioguide, and the same claims;
+- K2: the same seed id and term start;
+- the primary: the bioguide it was keyed on, on exactly one row.
+
+A link already in place is `already_linked`, so a resumed run re-runs the same
+apply. A person left with fewer than two links at the end of its transaction
+is removed in it.
+
+**The invariants** (`--verify`, over every link, not only the manifest's):
+
+1. A person holds at most one bioguide.
+2. No non-primary link's row carries a bioguide, so no link joins a second
+   one.
+3. Every person's primary is one of its links, as its `primary_bioguide`.
+4. No person has fewer than two links.
+
+**The clone rehearsal (cc-350).** 182 people and 379 links: 182
+`primary_bioguide`, 196 `feed_fec_id`, 1 `executive_bioguide` (the vice
+president's seed on Vance's Senate row). The holds were 33 `hold_no_primary`
+rows over 17 keys:
+
+- the five former members cc-344 holds as `hold_multi`;
+- eleven pre-117th members with two stubs and no row;
+- `potus_current`, because executive.json gives the current president no
+  bioguide.
+
+Every other hold class was 0. The four invariants held, a second dry run
+listed nothing to write, and `--candidates` listed 82 pairs.
+
 ### The official → bill vote edge (FIX-1409)
 
 **Prod is on this rule since 2026-11-18 (cc-288).** `20261117000000` was pushed
