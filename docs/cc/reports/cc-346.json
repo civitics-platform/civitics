@@ -1,0 +1,51 @@
+{
+  "cc": "346",
+  "prompt": "cc-prompt-346-fix1472-fec-bulk-match-index-sees-every-row-that-holds-a-cand-id-active-or-not-name-pool-stays-active-fix1473-seat-counts-take-elected-tier-clone-proof-gates-cc345.md",
+  "started_at": "2026-11-29T04:25:32Z",
+  "finished_at": "2026-11-29T05:11:00Z",
+  "head_before": "d0f9b600",
+  "head_after": "b11fb90f",
+  "commits": [
+    {
+      "sha": "e72aedac",
+      "subject": "[skip vercel] fix(fec-bulk): the match index resolves a CAND_ID to whoever holds it, active or not; both name pools stay active-only; the run writes inactive_claimants_indexed (FIX-1472)"
+    },
+    {
+      "sha": "f295320f",
+      "subject": "[skip vercel] fix(integrity-audit): senator_count, senators_per_state, rep_count and missing_party take tier = 'elected' (FIX-1473)"
+    },
+    {
+      "sha": "8eea76d3",
+      "subject": "[skip vercel] chore(fixes): file FIX-1474 (an inactive claimant's CAND_ID already re-bound as another row's fec_id), lane fec, found by cc-346 read 2"
+    },
+    {
+      "sha": "b56c4c9a",
+      "subject": "[skip vercel] docs: the members audit gains cc-346's note (read 2 before and after, every fec-bulk is_active, the Brown trace, the re-bound ids); record-pages s5i cc-346, s5h after it (cc-346)"
+    },
+    {
+      "sha": "b11fb90f",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-346 — FIX-1472 and FIX-1473 closed local-only (e72aedac, f295320f), FIX-1472's prod receipt is the next Sunday fec-bulk run; FIX-1474 filed; delta -1"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1472",
+    "FIX-1473"
+  ],
+  "fixes_filed": [
+    "FIX-1474"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1472",
+      "what": "the first fec-bulk run on prod from a tree with this change (the Sunday fec-phase dispatched ~12-05 21:00Z): its sync row's metadata.inactive_claimants_indexed is above 0, and every FIX-941 collision line that marks a row inactive has that row KEEPING its own fec_candidate_id against another row's fec_id (FIX-1474's class; 5 on the clone), never an inactive row TAKING a slot from an active one",
+      "after": "2026-12-02T00:00Z"
+    }
+  ]
+}
