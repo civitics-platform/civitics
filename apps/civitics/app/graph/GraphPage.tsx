@@ -31,6 +31,7 @@ import {
 } from "@civitics/graph";
 import type { VizType, FocusEntity, FocusGroup, GroupFilter, GraphNodeV2 as GraphNode, GraphEdgeV2 as GraphEdge, GraphMeta, UserNodeInfo, IndividualDisplayMode, EdgeSheetData } from "@civitics/graph";
 import { isGraphSeedableKind } from "@/lib/graph-seedable-kinds";
+import { pairHandoffEntities } from "@/lib/graph-entity-handoff";
 import { SidebarBrowser } from "../search/components/explorer/SidebarBrowser";
 import { PorticoMark }     from "../components/brand/PorticoMark";
 import { SharePanel }      from "./SharePanel";
@@ -207,23 +208,18 @@ export function GraphPage({ initialCode, aiEnabled = true }: GraphPageProps = {}
     if (typeof window === "undefined") return;
 
     const params = new URL(window.location.href).searchParams;
-    const rawIds   = params.get("addEntityIds");
-    const rawTypes = params.get("addEntityTypes");
-    if (!rawIds || !rawTypes) return;
+    // FIX-1476 — ids alone add officials; a missing type at an index is `official`.
+    const handoff = pairHandoffEntities(params.get("addEntityIds"), params.get("addEntityTypes"), 5);
+    if (!handoff) return;
 
     entityHandoffRef.current = true;
-
-    const ids   = rawIds.split(",").map((s) => s.trim()).filter(Boolean);
-    const types = rawTypes.split(",").map((s) => s.trim()).filter(Boolean);
-    const MAX = 5;
 
     // FIX-472 — the search UI already filters un-graphable kinds before building
     // the handoff URL; this whitelist is the backstop for hand-built / stale URLs.
     // Warn (dev console) instead of dropping silently so a malformed handoff is
     // visible rather than a mysteriously-empty graph.
     const dropped: Array<{ id: string; type: string }> = [];
-    ids.slice(0, MAX).forEach((id, i) => {
-      const type = types[i] ?? "official";
+    handoff.forEach(({ id, type }) => {
       if (!isGraphSeedableKind(type)) {
         dropped.push({ id, type });
         return;

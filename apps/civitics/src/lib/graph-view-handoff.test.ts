@@ -26,6 +26,7 @@ import { useGraphView } from "../../../../packages/graph/src/hooks/useGraphView"
 import { BUILT_IN_PRESETS } from "../../../../packages/graph/src/presets";
 import { getGroupById } from "../../../../packages/graph/src/groups";
 import type { GraphView, GraphViewPreset } from "../../../../packages/graph/src/types";
+import { pairHandoffEntities } from "./graph-entity-handoff";
 
 const HOOK_SRC = readFileSync(
   join(__dirname, "..", "..", "..", "..", "packages", "graph", "src", "hooks", "useGraphView.ts"),
@@ -102,4 +103,31 @@ test("FIX-1435: no setView call in useGraphView.ts reads the render's `view`", (
   assert.ok(args.length >= 20, `found ${args.length} setView calls — the scan is reading the hook`);
   const offenders = args.filter((a) => /\bview\b/.test(a));
   assert.deepEqual(offenders, []);
+});
+
+// ── FIX-1476 — the entity handoff takes ids alone ─────────────────────────────
+
+const PAGE_SRC = readFileSync(join(__dirname, "..", "..", "app", "graph", "GraphPage.tsx"), "utf8");
+const A = "ca610f24-c365-4a9a-8415-6bdb581e9e14";
+const B = "094be99e-d059-4558-82a1-8a24c4b2c98c";
+
+test("FIX-1476: addEntityIds with no addEntityTypes adds each id as an official", () => {
+  assert.deepEqual(pairHandoffEntities(`${A},${B}`, null, 5), [
+    { id: A, type: "official" },
+    { id: B, type: "official" },
+  ]);
+});
+
+test("FIX-1476: a types list shorter than the ids keeps the per-index default", () => {
+  assert.deepEqual(pairHandoffEntities(`${A}, ${B}`, "agency", 5), [
+    { id: A, type: "agency" },
+    { id: B, type: "official" },
+  ]);
+  assert.equal(pairHandoffEntities(null, "official", 5), null);
+  assert.equal(pairHandoffEntities(`${A},${B},${A},${B},${A},${B}`, null, 5)?.length, 5);
+});
+
+test("FIX-1476: GraphPage's entity handoff decodes through the helper", () => {
+  assert.ok(PAGE_SRC.includes('pairHandoffEntities(params.get("addEntityIds"), params.get("addEntityTypes"), 5)'));
+  assert.ok(!/!rawIds \|\| !rawTypes/.test(PAGE_SRC), "the early return on a missing addEntityTypes is back");
 });
