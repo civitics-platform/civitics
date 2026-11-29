@@ -352,3 +352,82 @@ on `elected` / `candidate`.
 >
 > The clone's ids predate the 09-17 promotions, so prod's classes are prod's
 > own dry run (cc-345).
+
+> **2026-11-28, cc-346 — fec-bulk's match index sees every claimant
+> (FIX-1472).** `loadOfficials` read `is_active = true` only, so the 181
+> adopted `former` rows were in neither id pass. `loadOfficialsByFecIds`
+> still counted each one as its id's holder, so nothing re-minted them. The
+> loader now reads active rows plus every row that holds a claim
+> (`fec_candidate_id`, `fec_id`, `prior_fec_candidate_ids`). Both name pools
+> still drop inactive rows at construction. Read on the clone with the
+> tree's own `loadOfficials` + `buildMatchIndex`, before and after:
+>
+> | | before | after |
+> |---|---|---|
+> | rows loaded | 33,238 (all active) | 33,565 (33,238 active + 327 inactive) |
+> | inactive rows that hold a claim | 327: 181 rehearsal, 28 `candidate`, 115 `elected` Council Members, 3 `former` | same |
+> | their indexable keys | 212 (181 rehearsal + 31 other) | 212 |
+> | held by their own row | 0 (207 missing, 5 held by another active row) | **212** |
+> | `byFecId` size | 19,230 | 19,437 (+207; 5 keys change holder) |
+> | `inactive_claimants_indexed` | — | 212 |
+> | FIX-941 collision lines | 151 | 156 |
+> | name pools (surname keys / members / sha256) | 9,813 / 19,455 / `9cb977044fa096e3` | byte-identical |
+>
+> The 115 Council Members each hold only an H/S/P `fec_id`, which pass 2's
+> role gate refuses. That gate is unchanged, so they index nothing, and the
+> receipt counts 212, not 327.
+>
+> The five keys that change holder are the five new collisions. Each is an
+> inactive cn row's `fec_candidate_id` that an active candidate row also
+> holds as `fec_id`. Pass 1 outranks pass 2, so the owner keeps the slot:
+> H2CA01177 (Brian Hawkins), H2NJ01138 (Charles Park), H4FL07137 (Jennifer
+> Adams; the second row is Samuel Adams), H4IL09090 (Seth Cohen; the second
+> row is Jeff Cohen) and H6MT02150 (Brian Miller). No collision pairs an
+> inactive row with an active `elected` one, and none names a rehearsal row.
+>
+> **Ids already on another row.** 9 ids of inactive claimants sit as
+> `fec_id` on 10 other rows, none of them rehearsal rows. Five are the
+> collisions above. In the other four, a `Candidate for Senator`,
+> `Candidate for President` or Council Member row holds an H id that its
+> role does not admit. Those rows keep their past donation rows, because
+> the writer never retires a binding (FIX-934). Filed as FIX-1474; the prod
+> census and the repair are its own prompt's.
+>
+> **Every `is_active` under `pipelines/fec-bulk/`** (M5):
+>
+> | site | reads | answer |
+> |---|---|---|
+> | `index.ts` `loadOfficials` | `is_active = true` | (a) feeds the id passes: now active OR holds a claim |
+> | `index.ts` `buildMatchIndex` name pool | `is_active` (new) | (b) a name pool: active only, at construction |
+> | `index.ts` `perCycleNameFallback` | `is_active` (new) | (b) the second name pool: active only. Its has-an-id rule already excluded every claimant; the rule is now stated where the pool is built |
+> | `index.ts` Senate coverage line (end of run) | `is_active = true`, `role_title = 'Senator'` | (c) a console coverage metric of sitting senators, not a lookup; unchanged |
+> | `candidates.ts` cn insert, `mint-ie-targets.ts` IE-target insert | `is_active: true` | (c) a newly minted candidate row, a write; unchanged |
+>
+> Every consumer of an index hit writes correctly to an inactive row (M4).
+> The pas2, indiv and IE writers, the small-dollar replace and
+> `small_dollar_rebuild_officials`, and `persistNewFecIds` read no
+> activity. The only trigger on `financial_relationships` is `updated_at`.
+> `persistNewFecIds` is reached only by a name match, which can no longer
+> be an inactive row. The IE path's resolve step already reached inactive
+> rows through `existingByFecCandId`. One route moves: a former member's
+> ccl-linked committees now count as candidate-authorized, as every indexed
+> member's do. Their money then goes to the member's row rather than to the
+> committee route.
+>
+> **Sherrod Brown's stub** (`d758a091…`, `S6OH00163`), traced with the
+> functions (read 3):
+>
+> - **Before.** The loader did not return his row, so `S6OH00163` was in
+>   neither the index nor pas2's candidate set. The name fallback's OH
+>   Brown pool was M Brown (a merge stub) and Shontel M. Brown. The
+>   first-name gate refused both (`SHE`), so no row would have taken the
+>   id, and `persistNewFecIds` would have written nothing. For a default
+>   2020–2026 run his pas2 and indiv money would be skipped in 2020, 2022
+>   and 2024, and 2024's small-dollar slice would have been replaced
+>   without him. In 2024 the IE stage resolves his unmatched IE target
+>   through `existingByFecCandId` and adds the id to the index. Only from
+>   2026 on would his rows match by id.
+> - **After.** His row is loaded and `matchRow` hits by id
+>   (`byFecId: true`). The name fallback is never reached, so all four
+>   refusal counters read 0. Every cycle's pas2, indiv and IE writes to his
+>   row.

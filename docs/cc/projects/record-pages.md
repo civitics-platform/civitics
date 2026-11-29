@@ -18,7 +18,8 @@ steps:
   - {id: s5f, kind: cc, ref: "cc-342", title: "guards first: irs990, plum-book and LittleSis resolve an official by name under a stated rule and a refusal, never by row order (FIX-1468); a prod census of today's collisions, of the existing bindings the rules would not choose (FIX-1469), and of the 192 members with no bioguide row"}
   - {id: s5d, kind: design, ref: "", title: "former members get officials rows (FIX-1464): the design waits on the census — docs/audits/2026-11-28-members-with-no-officials-row.md lists what its first prompt decides", done: 2026-11-28}
   - {id: s5g, kind: cc, ref: "cc-344", title: "former members get officials rows by promoting their own FEC stub (FIX-1464): the planner, promote-former-members.ts (a manifest built on the database it applies to), and the clone rehearsal — 181 adopts, 2 inserts, 9 held; the re-read walker fills the adopted members on twenty 2022 rolls"}
-  - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after FIX-1472 (fec-bulk does not see an inactive claimant) is decided"}
+  - {id: s5i, kind: cc, ref: "cc-346", title: "fec-bulk's match index sees every row that holds a CAND_ID, active or not; the name pools stay active-only (FIX-1472); the integrity-audit seat counts take the elected tier (FIX-1473). It gates s5h"}
+  - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after s5i (cc-346, FIX-1472)"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -147,3 +148,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   - **FIX-1472.** fec-bulk's match index does not see an inactive claimant,
     so an adopted `former` stub stops taking its CAND_ID's money. Decide
     FIX-1472 before the prod apply (cc-345, s5h).
+- **cc-346** fixed FIX-1472. The match index now reads every row that holds a
+  claim, active or not, and both name pools drop an inactive row at
+  construction. On the clone all 212 indexable ids of the inactive
+  claimants (181 of them the rehearsal's) resolve to their own row, and
+  the name pools are byte-identical. Five ids an active row had taken as
+  `fec_id` go back to their inactive owner; FIX-1474 owns the money
+  already written there. The seat counts now take `tier = 'elected'`
+  (FIX-1473). The run writes `inactive_claimants_indexed` to its sync row.
