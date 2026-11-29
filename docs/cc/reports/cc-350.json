@@ -1,0 +1,52 @@
+{
+  "cc": "350",
+  "prompt": "cc-prompt-350-one-page-per-person-data-half-code-only-people-and-official-person-links-ddl-held-off-migrations-linker-k1-k2-clone-rehearsal-former-members-refusal-before-claim-fix1470-recorded.md",
+  "started_at": "2026-11-29T09:43:20Z",
+  "finished_at": "2026-11-29T10:40:00Z",
+  "head_before": "1f217d43",
+  "head_after": "771e6d25",
+  "commits": [
+    {
+      "sha": "385164c4",
+      "subject": "[skip vercel] chore(fixes): file FIX-1475 — a person who holds more than one officials row has a page per row and no page of their own; role rows link by the feeds' FEC ids, executive.json or a reviewed list, never by a name (cc-350)"
+    },
+    {
+      "sha": "64f30be4",
+      "subject": "[skip vercel] fix(data): promote-former-members refuses a bad --apply manifest before the FIX-950 claim — a missing file, another format, another database exit 1 with no claim and no statement; runCli carries the order, runApply keeps its own refusal (cc-350)"
+    },
+    {
+      "sha": "71ea299d",
+      "subject": "[skip vercel] feat(db): FIX-1475 people + official_person_links as held DDL — supabase/held/, not a migration; official_id the key, evidence_kind over primary_bioguide / feed_fec_id / executive_bioguide / reviewed, every FK ON DELETE CASCADE, vote_rolls' grants with DELETE to service_role; a clone test in a rolled-back transaction (cc-350)"
+    },
+    {
+      "sha": "2f61523e",
+      "subject": "[skip vercel] feat(data): FIX-1475 the person linker — person-links.ts plans K1 (the feeds' id.fec, a candidate stub whose every claim is listed for that one bioguide) and K2 (executive.json by office and term start), never a name; link-official-persons.ts in former-members' shape: dry run, --apply under the claim with every no-write refusal first, --verify's four invariants, --candidates (cc-350)"
+    },
+    {
+      "sha": "7c1e5422",
+      "subject": "[skip vercel] docs: §Person links (FIX-1475) — the two held tables, what may link two rows and what never (a name), the eight classes, the four command lines and the prod three, the guards, the four invariants, the clone rehearsal's 182 people / 379 links; record-pages s5k cc-350, s5l the push and prod apply, s5m the person page (cc-350)"
+    },
+    {
+      "sha": "48c782fa",
+      "subject": "chore(fixes): record FIX-1470 on prod — Craig's look 2026-11-29 01:30 PST: no CIA, Department of Defense or Oracle on Rep. Jimmy Panetta's graph (added by hand) or on his officials page; /about/sources shows the line (cc-350)"
+    },
+    {
+      "sha": "771e6d25",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-350 — FIX-1470 recorded prod-only (48c782fa, Craig's look); FIX-1475 filed and open; delta +1"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1470"
+  ],
+  "fixes_filed": [
+    "FIX-1475"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
