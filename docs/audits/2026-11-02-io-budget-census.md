@@ -964,3 +964,113 @@ credit is within 0.1 point at the nearest sample (23:00:22 / 23:36:22 /
   `disk_all_written_bytes` (FIX-1444 D12), so Sunday 11-29's landing can.
 - The day after a landing ran at 95 % of baseline, so nothing refills on it
   as scheduled. No bucket is claimed.
+
+## Sat 11-28: the first landing hold (cc-321, read-only prod)
+
+FIX-1444's landing hold (`dispatch_one_unit` `d0f5bf5b…`) ran in production
+for the first time on Saturday's nightly. That was one day before the Sunday
+it was built for.
+
+- **The ring** is the bank `ring-20261129T0830Z.json` (outside the repo):
+  900 samples, 2026-11-28T02:30:22Z → 2026-11-29T08:28:22Z.
+- **The rows** are `dispatch_log` and `data_sync_log`, read through
+  `scripts/fix1444-read-landing-hold.sql` at 08:36:44Z on 11-29.
+- **Units.** Decimal MB and GB from the `counters` deltas. In a 15-min
+  bucket of 7–8 samples, p95 is the max. Runs of three or more quiet
+  buckets (`io_time` < 10 %, load1 < 3) are merged, and a merged row's p95
+  is its worst bucket's.
+
+| 15-min bucket (Z) | samples | swap max MB | MemAvail min MB | all-disk read MB/s p95 / max | all-disk write MB/s p95 / max | io_time max % | load1 max |
+|---|---:|---:|---:|---|---|---:|---:|
+| 11-28 20:00 → 21:00 (4 buckets) | 30 | 508 | 323 | 11.7 / 11.7 | 4.7 / 4.7 | 4.6 | 0.85 |
+| 11-28 21:00 | 8 | 512 | 269 | 71.7 / 71.7 | 18.6 / 18.6 | 90.5 | 2.81 |
+| 11-28 21:15 | 7 | 482 | 348 | 36 / 36 | 1.9 / 1.9 | 91.2 | 1.13 |
+| 11-28 21:30 | 8 | 511 | 344 | 64.4 / 64.4 | 31 / 31 | 91.4 | 2.11 |
+| 11-28 21:45 | 7 | 499 | 312 | 6.8 / 6.8 | 1.8 / 1.8 | 1.8 | 0.22 |
+| 11-28 22:00 | 8 | 479 | 312 | 10.1 / 10.1 | 3.8 / 3.8 | 5.3 | 0.67 |
+| 11-28 22:15 | 7 | 467 | 303 | 26.8 / 26.8 | 6 / 6 | 55.2 | 1.33 |
+| 11-28 22:30 | 8 | 497 | 330 | 71.7 / 71.7 | 24.5 / 24.5 | 89.5 | 3.11 |
+| 11-28 22:45 → 03:30 (19 buckets; the hold) | 142 | 567 | 302 | 9.5 / 9.5 | 3.9 / 3.9 | 4.5 | 1.21 |
+| 11-29 03:30 | 8 | 473 | 310 | 78.6 / 78.6 | 12 / 12 | 58.4 | 2.6 |
+| 11-29 03:45 | 7 | 466 | 339 | 42.5 / 42.5 | 34.4 / 34.4 | 92.6 | 2.2 |
+| 11-29 04:00 → 06:00 (8 buckets) | 60 | 519 | 288 | 16.3 / 16.3 | 5.3 / 5.3 | 6.3 | 1.3 |
+| 11-29 06:00 | 8 | 487 | 347 | 43.3 / 43.3 | 22.9 / 22.9 | 53.6 | 2.07 |
+| 11-29 06:15 | 7 | 504 | 380 | 6.8 / 6.8 | 1.6 / 1.6 | 0.5 | 0.11 |
+| 11-29 06:30 | 8 | 455 | 294 | 31.9 / 31.9 | 8.3 / 8.3 | 97.3 | 1.43 |
+| 11-29 06:45 → 08:30 (7 buckets) | 52 | 540 | 248 | 9.8 / 9.8 | 4.9 / 4.9 | 8.2 | 1.03 |
+
+- The bank has no gap over 6 min, and no counter went backwards in 30 h.
+  There was no restart (below).
+- 12 samples read ≥ 90 % since 20:00Z. None of them is at ≤ 12 MB/s, and
+  no sample reached load1 5 (max 3.11, at 22:32:22Z).
+
+**The spans** run from sample to sample, in cc-314's shape. "disk_writes" is
+/data's writes completed, and the write GB covers every whole disk.
+
+| span (Z) | what | min | read GB | MB/s | read ops/s | disk_writes Δ | write ops/s | write GB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 11-28 21:06:22 → 22:36:22 | **the landing** (first phase start 21:05:50 → reap 22:37:00) | 90 | 120.2 | 22.3 | 1,045 | 961,018 | 178 | 19.9 |
+| 21:06:22 → 21:38:22 | … its first 32 min, no hold yet | 32 | 73.2 | 38.1 | 1,801 | 203,303 | 106 | 5.4 |
+| 21:40:22 → 22:36:22 | … under the provisional hold | 56 | 41.7 | 12.4 | 590 | 638,155 | 190 | 12.7 |
+| 22:38:22 → 11-29 03:06:22 | **the hold** (reap → `landing_until` 03:08:16) | 268 | 33.2 | 2.1 | 87 | 25,730 | 2 | 9.5 |
+| 03:08:22 → 04:06:22 | **the first 60 min after `landing_until`** (the ramp) | 58 | 29.3 | 8.4 | 309 | 313,372 | 90 | 10.0 |
+| 11-28 03:00:22 → 19:58:22 | Saturday before the landing (reference) | 1,018 | 257.9 | 4.2 | 142 | 427,903 | 7 | 50.7 |
+
+- **Saturday against Sunday 11-22.** The landing read 120.2 GB at 22.3 MB/s
+  over 90 min. 11-22's Sunday landing read 267.6 GB at 29.3 MB/s over
+  152 min.
+- **The hold** read 2.1 MB/s, below the day's 4.2 MB/s. Max `io_time` was
+  4.5 % and max load1 1.21.
+
+**The rows** (`dispatch_log`, 2026-11-28T20:00Z → 2026-11-29T09:00Z):
+
+- **By decision:** 45 armed, 44 reaped, 172 skipped, 161 nothing_due.
+- **The skips by class:** `hold: landing` 136, `hold: landing (provisional)`
+  29 and `box: io_saturated` 7.
+- **Where the box skips fell:** all seven between 21:17Z and 21:37Z, inside
+  the landing's first 32 min.
+
+| row | id | at (Z) | decision | job | reason | unit_ms |
+|---|---|---|---|---|---|---:|
+| the nightly's arm | 35373 | 11-28 21:01:01.244 | armed | nightly | by 0 21 * * * → -00:01:00; request gha_dispatch_request_nightly | |
+| the 30th minute's tick | 35395 | 21:37:00.377 | skipped | | box: io_saturated (its box: 91.4 % at 50.39 MB/s) | |
+| first `hold: landing` | 35396 | 21:39:00.355 | skipped | | hold: landing until 2026-11-29 02:05:50+00 (provisional: nightly live since 2026-11-28 21:05:50+00; its start + 18000 s budget) | |
+| last provisional | 35424 | 22:35:00.460 | skipped | | the same | |
+| the nightly's reap | 35425 | 22:37:00.288 | reaped | nightly | succeeded: GHA | 5,425,494 |
+| first hold after the reap | 35426 | 22:37:00.302 | skipped | | hold: landing until 2026-11-29 03:08:16+00 (nightly wall 5425 s × 3 from its reap) | |
+| last hold | 35561 | 11-29 03:07:00.189 | skipped | | the same | |
+| after it | 35562 | 03:09:01.545 | armed | fe-crawl | stale_after 25 minutes → -05:26:59; ramp until 2026-11-29 04:08:16+00 | |
+| | 35563 | 03:11:00.527 | reaped | fe-crawl | succeeded: CALL | 242 |
+| | 35564 | 03:11:00.660 | armed | ec-crawl | stale_after 25 minutes → -05:20:59; ramp until 2026-11-29 04:08:16+00 | |
+
+- **The nightly's phases:**
+  - fec 21:05:50 → 21:11:02 (312 s)
+  - enrichment-heavy 21:11:35 → 21:42:37 (1,862 s)
+  - enrichment-light 21:43:10 → 22:25:52 (2,562 s)
+  - enrichment-tail 22:26:17 → 22:36:16 (599 s)
+  - The wall was 5,425.5 s, below every Saturday in cc-303 read 2
+    (5,572–6,440 s).
+- **The key at the read:** `landing_until` 2026-11-29T03:08:16.682095Z,
+  `landing_set_by` "nightly wall 5425 s × 3 from its reap" and `ramp_until`
+  04:08:16.682095Z. It holds no strike fields.
+- **The ramp, 03:09–04:07Z.**
+  - 11 arms, each at `live_units` 0 and each ending
+    `; ramp until 2026-11-29 04:08:16+00`.
+  - 11 `nothing_due` rows read `units: 1 live of 1 (ramp)`.
+  - The heaviest unit was `donor-rollup-refresh`, 03:41 → 03:49Z: 336 s,
+    2,535 rows, against a 14-day median of 171 ms. It is the 03:45Z
+    bucket's 92.6 %.
+  - The first arm without the suffix came at 04:11:01Z. The first arm with
+    another unit live came at 04:25:00Z.
+
+**The seven checks** (cc-321):
+
+| # | check | verdict | rows |
+|---|---|---|---|
+| 1 | first `hold: landing` within two ticks of the 30th minute | MET | 30th min 21:35:50; the 21:37 tick was a box skip; 35396 at 21:39:00, +190 s |
+| 2 | no arm inside the hold; reaps ran | MET | 0 armed 21:39:00 → 03:08:16; the nightly's reap 35425 written under the provisional hold; 165 held ticks, 0 box skips inside |
+| 3 | `landing_until` = reap + 3 × wall, < 12 h, not provisional | MET | 22:37:00.288 + 3 × 5,425.494 s = 03:08:16.770; key 03:08:16.682 (−0.09 s); 4.52 h |
+| 4 | the hold stood across the restart | NOT EXERCISED | no restart: postmaster start 2026-11-23T02:03:20Z unchanged |
+| 5 | one unit at a time to `landing_until` + 60 min, each arm suffixed | MET | 11 arms, most live 1, 0 without the suffix |
+| 6 | no strike | MET | 0 strike rows, 0 `hold: stall` rows |
+| 7 | the hour after: 0 startup timeouts, no ≥ 90 % at ≤ 12 MB/s, load1 < 5 | MET | 0 startup timeouts in the window; 30 samples, 0 throttle-shaped; max 92.6 % at 48.48 MB/s; load1 2.6 |
