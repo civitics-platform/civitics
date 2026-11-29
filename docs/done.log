@@ -1994,3 +1994,4 @@
 2026-11-29 | FIX-1472 | e72aedac | local-only | [skip vercel] fix(fec-bulk): the match index resolves a CAND_ID to whoever holds it, active or not; both name pools stay active-only; the run writes inactive_claimants_indexed (FIX-1472)
 2026-11-29 | FIX-1473 | f295320f | local-only | [skip vercel] fix(integrity-audit): senator_count, senators_per_state, rep_count and missing_party take tier = 'elected' (FIX-1473)
 2026-11-29 | FIX-1470 | 48c782fa | prod-only | chore(fixes): record FIX-1470 on prod — Craig's look 2026-11-29 01:30 PST: no CIA, Department of Defense or Oracle on Rep. Jimmy Panetta's graph (added by hand) or on his officials page; /about/sources shows the line (cc-350)
+2026-11-29 | FIX-1476 | 6fa42313 | local-only | fix(officials): FIX-1476 the graph on an official's page reads /api/graph/connections, so every node carries its name
