@@ -1,0 +1,53 @@
+{
+  "cc": "351",
+  "prompt": "cc-prompt-351-officials-page-graph-reads-the-graph-connections-route-names-not-id-fragments-browser-reads-removed-failed-and-empty-states-apart-add-entity-ids-alone-adds-officials.md",
+  "started_at": "2026-11-29T19:45:48Z",
+  "finished_at": "2026-11-29T23:20:00Z",
+  "head_before": "ae2c50b2",
+  "head_after": "955f0e47",
+  "commits": [
+    {
+      "sha": "a4f0441e",
+      "subject": "[skip vercel] chore(fixes): file FIX-1476 — the graph on an official's page labels a connected node with the first eight characters of its id, and a failed read shows as Relationship data coming soon; lane app, Craig's look on Rep. Jimmy Panetta's page (cc-351)"
+    },
+    {
+      "sha": "6fa42313",
+      "subject": "fix(officials): FIX-1476 the graph on an official's page reads /api/graph/connections, so every node carries its name"
+    },
+    {
+      "sha": "d14be3d2",
+      "subject": "fix(graph): /graph?addEntityIds=… with no addEntityTypes adds each id as an official"
+    },
+    {
+      "sha": "1873a54c",
+      "subject": "[skip vercel] docs: the officials page's graph and /graph read one route with one request string (FIX-1476); the withheld-edges census's dated line — OfficialGraph's read is gone, 31 sites (cc-351)"
+    },
+    {
+      "sha": "955f0e47",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-351 — FIX-1476 recorded local-only (6fa42313; its prod receipt is Craig's look); delta 0"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1476"
+  ],
+  "fixes_filed": [
+    "FIX-1476"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "W6 'showing N of M' off the payload's count — not built: for a focused official count is the rows read before individual donors are grouped (Panetta 90 vs 77 edges), so the line would call grouped donors missing; the footer says 'the 50 most recent votes' at the vote cap instead (see Decisions)",
+    "Item 4 '@civitics/graph's unit suite' — the package has no test script or runner; its builder's tests run in the app suite (official-graph.test.ts), as graph-view-handoff.test.ts already does for the package's hooks",
+    "permission denied (auto-mode classifier) — powershell.exe Get-CimInstance Win32_Process -Filter 'ProcessId=28980', to read the command line of the node.exe left on :3000 after stopping pnpm dev; not retried. tasklist plus Phase 0's free-port read (nothing on :3000 before this run's pnpm dev) identified it as this run's orphaned dev server; taskkill stopped it"
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1476",
+      "what": "Craig's look after the deploy: Rep. Jimmy Panetta's officials page graph (Connections tab) shows names on every node, the preset buttons and pills filter it, and Open in the full graph lands on /graph with him on it",
+      "after": "2026-11-29T23:10Z"
+    }
+  ]
+}
