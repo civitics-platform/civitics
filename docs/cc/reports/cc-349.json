@@ -1,0 +1,28 @@
+{
+  "cc": "349",
+  "prompt": "cc-prompt-349-fix1464-ruling-r3-prime-every-adopted-former-member-becomes-former-inactive-the-current-cycle-branch-and-its-hold-class-removed-cycle-donation-read-behind-a-flag-code-only.md",
+  "started_at": "2026-11-29T05:45:41Z",
+  "finished_at": "2026-11-29T07:17:00Z",
+  "head_before": "92405e5c",
+  "head_after": "bee51b3b",
+  "commits": [
+    {
+      "sha": "461aa684",
+      "subject": "[skip vercel] feat(scripts): former-members R3′ — every adopt becomes the member's former row; the current-cycle branch, its SQL and hold_current_candidate removed; a manifest format line --apply and --verify refuse to miss; the cycle-donation read behind --with-cycle-donations (cc-349)"
+    },
+    {
+      "sha": "bee51b3b",
+      "subject": "[skip vercel] docs: former members' rows read R3′ — one adopt, six classes, the format line, --with-cycle-donations, one read-back rule, cc-345's three prod lines; record-pages s5j cc-349, s5h after it (cc-349)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
