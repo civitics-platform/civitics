@@ -1,19 +1,24 @@
 /**
- * FIX-1464 (cc-344 F1–F8) — former members of the 117th–119th Congresses get
- * their `officials` rows, mostly by PROMOTING their own FEC candidate stub.
+ * FIX-1464 (cc-344 F1–F8, cc-349 R3′) — former members of the 117th–119th
+ * Congresses get their `officials` rows, mostly by PROMOTING their own FEC
+ * candidate stub.
  *
- * The plan is `../pipelines/congress/former-members.ts` (pure): the set, the
- * six classes, the F5 mark. This file is its I/O: the two feed GETs, the reads,
- * the manifest, the writes, the sync row.
+ * The plan is `../pipelines/congress/former-members.ts` (pure): the set and the
+ * six classes. This file is its I/O: the two feed GETs, the reads, the
+ * manifest, the writes, the sync row.
  *
  * DRY RUN (the default). Two GETs (`legislators-historical.json`,
  * `legislators-current.json`) through the tree's `fetchFeedWith` and floors;
  * reads of `officials` on the database it is connected to; then a TSV manifest
- * (`--out`, one row a member) whose `# db:` line names that database, and the
- * class counts. Writes nothing — no row, no sync row, no session claim.
- * `--cross-check` also pages Congress.gov's `/member/congress/119` (members.ts'
- * fetch) and lists every 119th member with no row who is in neither file's set
- * (`not_in_feed`: a departure after the files' date). Report-only.
+ * (`--out`, one row a member) whose `# format:` line names this build's format
+ * and whose `# db:` line names that database, and the class counts. Writes
+ * nothing — no row, no sync row, no session claim. `--cross-check` also pages
+ * Congress.gov's `/member/congress/119` (members.ts' fetch) and lists every
+ * 119th member with no row who is in neither file's set (`not_in_feed`: a
+ * departure after the files' date). Report-only. `--with-cycle-donations`
+ * fills `current_cycle_donations`: each adopt stub's donation rows of cycle
+ * CYCLE_DONATIONS_FLOOR or later. It decides nothing and is the heaviest read,
+ * so it is off by default and the header says the column is empty (cc-349 E3).
  *
  * APPLY (`--apply --manifest <tsv>`). Only `adopt` and `insert` rows, each in
  * its own transaction, each re-checked by its own guard:
@@ -21,11 +26,10 @@
  *             AND NOT (source_ids ? 'congress_gov')
  *             AND source_ids->>'fec_candidate_id' = $expected_live
  *             AND no other row carries the bioguide
- *           F4: source_ids || {congress_gov} (a merge), website_url, term
- *           dates; and, unless the row is current-cycle (F5): tier 'former',
- *           is_active false, role_title, the chamber's body, the state's
- *           jurisdiction, district_name, party, the dataset's name. F5 rows
- *           gain only the bioguide and website_url. metadata keeps every key
+ *           F4, on every adopt (R3′): source_ids || {congress_gov} (a merge),
+ *           website_url, term dates, tier 'former', is_active false,
+ *           role_title, the chamber's body, the state's jurisdiction,
+ *           district_name, party, the dataset's name. metadata keeps every key
  *           and gains PROVENANCE_KEY. The FEC id slots are never touched.
  *   insert  INSERT … WHERE no row carries the bioguide AND no row claims one of
  *           the member's ids (F6)
@@ -33,22 +37,24 @@
  * the primary-source refresh for the row, in the same transaction. Zero rows
  * written is a refusal: counted and named, never retried — except a row that
  * already carries THIS bioguide, which is `already_applied` (a resumed run).
- * The run is refused whole when the manifest's `# db:` names another database.
- * The apply takes the FIX-950 supervised-session claim for its whole run, as
+ * The run is refused whole when the manifest's `# format:` is not this build's
+ * (run the dry run again) or its `# db:` names another database. The apply
+ * takes the FIX-950 supervised-session claim for its whole run, as
  * merge-same-person-official-dupes.ts does, and writes one sync row
  * (`officials_former_members`).
  *
- * VERIFY (`--verify --manifest <tsv>`). The read-backs, read-only: no bioguide
- * on two rows; every applied adopt's `fec_candidate_id` still its expected
- * live id; every F5 row still `candidate`; every former row `former` and
- * inactive; the House bioguide map has no collision.
+ * VERIFY (`--verify --manifest <tsv>`). The read-backs, read-only, under the
+ * same format and database refusal: the House bioguide map has no collision,
+ * and every applied adopt and insert is `former` and inactive, carries its
+ * bioguide on one row (an adopt's on its stub), and keeps `fec_candidate_id`
+ * equal to `expected_live` (cc-349 E5).
  *
  * Nothing here vacuums, rebuilds or refreshes a derived layer (F8); each has a
  * scheduled owner (cc-344 read 4). A second dry run lists none of the members
  * an apply wrote.
  *
  * Run (docs/OPERATIONS.md §Former members' rows):
- *   pnpm --filter @civitics/data data:former-members -- --out <tsv> [--cross-check]
+ *   pnpm --filter @civitics/data data:former-members -- --out <tsv> [--cross-check] [--with-cycle-donations]
  *   pnpm --filter @civitics/data data:former-members -- --apply --manifest <tsv>
  *   pnpm --filter @civitics/data data:former-members -- --verify --manifest <tsv>
  *   pnpm --filter @civitics/data data:former-members:prod -- …   (adds --allow-prod)
@@ -74,12 +80,9 @@ import {
 } from "../pipelines/congress/legislator-ids-report";
 import { fetchCongressApi, mapParty, type CongressMemberListResponse } from "../pipelines/congress/members";
 import { buildBioguideMap } from "../pipelines/congress/votes-maps";
-import { selectPromotionPairs, type CandidateInput, type ElectedInput } from "../pipelines/congress/promote-candidates";
-import type { Listing } from "../pipelines/congress/legislator-ids";
 import {
   APPLIED_CLASSES,
   buildNameIndex,
-  CURRENT_CYCLE_FLOOR,
   classCounts,
   districtName,
   FORMER_CLASSES,
@@ -99,6 +102,15 @@ import {
 export const PIPELINE = "officials_former_members";
 /** The one `metadata` key a written row gains. */
 export const PROVENANCE_KEY = "former_member_promotion";
+/**
+ * The manifest's `# format:` value. `--apply` and `--verify` refuse any other,
+ * and a manifest with none: cc-344's build wrote no format line, and its adopt
+ * rows could carry F5's `current_cycle`, which this build no longer reads
+ * (cc-349 E4).
+ */
+export const MANIFEST_FORMAT = "former-members/2";
+/** `--with-cycle-donations` counts an adopt stub's donation rows of this cycle or later. */
+export const CYCLE_DONATIONS_FLOOR = 2026;
 const TX_STATEMENT_TIMEOUT = "30s";
 const READ_STATEMENT_TIMEOUT = "120s";
 const SITTING = 119;
@@ -113,6 +125,8 @@ export interface CliArgs {
   out: string;
   allowProd: boolean;
   crossCheck: boolean;
+  /** Dry run only: fill `current_cycle_donations` (E3). */
+  withCycleDonations: boolean;
   limit: number | null;
   only: string[] | null;
 }
@@ -148,6 +162,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
     out: out ?? "former-members-manifest.tsv",
     allowProd: argv.includes("--allow-prod"),
     crossCheck: argv.includes("--cross-check"),
+    withCycleDonations: argv.includes("--with-cycle-donations"),
     limit,
     only,
   };
@@ -170,7 +185,7 @@ export function isLocalIdentity(identity: string): boolean {
 export const MANIFEST_COLUMNS = [
   "bioguide", "class", "name", "first_name", "last_name", "chamber", "role_title", "state",
   "district_name", "party", "term_start", "term_end", "official_id", "expected_live",
-  "current_cycle", "fec_election_yr", "fec_cycle", "current_cycle_donations", "fec_ids", "claimants", "name_collision", "reason",
+  "fec_election_yr", "fec_cycle", "current_cycle_donations", "fec_ids", "claimants", "name_collision", "reason",
 ] as const;
 
 export interface ManifestHeader {
@@ -190,16 +205,22 @@ export function renderManifest(
   plan: readonly PlanEntry[],
   members: ReadonlyMap<string, FeedMember>,
   collisions: ReadonlyMap<string, string>,
-  /** adopt stub id → its donation rows of cycle CURRENT_CYCLE_FLOOR or later. */
-  currentDonations: ReadonlyMap<string, number> = new Map(),
+  /**
+   * adopt stub id → its donation rows of cycle CYCLE_DONATIONS_FLOOR or later,
+   * or null when `--with-cycle-donations` was not passed (the column is empty).
+   */
+  cycleDonations: ReadonlyMap<string, number> | null = null,
 ): string {
   const counts = classCounts(plan);
   const lines = [
-    "# FIX-1464 former members' officials rows — scripts/promote-former-members.ts (cc-344)",
+    "# FIX-1464 former members' officials rows — scripts/promote-former-members.ts (cc-344, cc-349)",
+    `# format: ${MANIFEST_FORMAT}`,
     ...Object.entries(header).map(([k, v]) => `# ${k}: ${v ?? ""}`),
     `# counts: ${FORMER_CLASSES.map((c) => `${c}=${counts[c]}`).join(" ")}`,
-    `# current_cycle: ${plan.filter((e) => e.current_cycle).length}`,
-    "# --apply writes adopt and insert rows only; every hold is listed, never written.",
+    cycleDonations === null
+      ? "# current_cycle_donations: not read — the column is empty; --with-cycle-donations fills it"
+      : `# current_cycle_donations: each adopt stub's donation rows of cycle ${CYCLE_DONATIONS_FLOOR} or later (--with-cycle-donations)`,
+    "# --apply writes adopt and insert rows only; every hold is listed, never written. Every adopt becomes the member's former row.",
     MANIFEST_COLUMNS.join("\t"),
   ];
   for (const e of plan) {
@@ -220,10 +241,9 @@ export function renderManifest(
       term_end: e.term_end,
       official_id: e.official_id ?? "",
       expected_live: e.expected_live ?? "",
-      current_cycle: e.current_cycle ? "yes" : "",
       fec_election_yr: e.fec_election_yr === null ? "" : String(e.fec_election_yr),
       fec_cycle: e.fec_cycle === null ? "" : String(e.fec_cycle),
-      current_cycle_donations: e.official_id ? String(currentDonations.get(e.official_id) ?? 0) : "",
+      current_cycle_donations: cycleDonations !== null && e.official_id ? String(cycleDonations.get(e.official_id) ?? 0) : "",
       fec_ids: e.fec.join(","),
       claimants: e.claimants
         .map((c) => `${c.id}|${c.tier ?? ""}|${c.live ?? ""}|${c.fec_election_yr ?? ""}|${c.fec_cycle ?? ""}${c.holds_last_chamber_id ? "|last_chamber" : ""}`)
@@ -246,12 +266,18 @@ export function manifestComment(m: Pick<Manifest, "comments">, key: string): str
 }
 
 /**
- * F7 — refuse a manifest built on another database, or one missing the
- * columns the apply reads. Returns the refusal, or null.
+ * F7 — refuse a manifest of another format or none (E4), one built on another
+ * database, or one missing the columns the apply reads. Returns the refusal,
+ * or null.
  */
 export function manifestRefusal(m: Manifest, connected: string): string | null {
   const built = manifestComment(m, "db");
   if (!built) return `manifest ${m.path} has no '# db:' line; it was not built by this script`;
+  const format = manifestComment(m, "format");
+  if (format !== MANIFEST_FORMAT) {
+    return `manifest ${m.path} is ${format ? `format '${format}'` : "of no format (no '# format:' line)"}; ` +
+      `this build reads format '${MANIFEST_FORMAT}' only — run the dry run again to build one`;
+  }
   if (built !== connected) return `manifest ${m.path} was built on ${built}; this run is connected to ${connected}`;
   const missing = MANIFEST_COLUMNS.filter((c) => !m.header.includes(c));
   if (missing.length > 0) return `manifest ${m.path} lacks column(s) ${missing.join(", ")}`;
@@ -265,10 +291,10 @@ export function boundRows<T extends { bioguide: string }>(rows: readonly T[], on
 }
 
 // ---------------------------------------------------------------------------
-// The writes (F4, F5, F6)
+// The writes (F4, F6)
 // ---------------------------------------------------------------------------
 
-/** F4 for a member who is not a current-cycle candidate: the row becomes the member's, `former`. */
+/** F4, every adopt (R3′): the stub becomes the member's row, `former` and inactive. */
 export const ADOPT_FORMER_SQL = `
 UPDATE public.officials o
    SET source_ids        = o.source_ids || jsonb_build_object('congress_gov', $2::text),
@@ -292,21 +318,6 @@ UPDATE public.officials o
    AND o.tier = 'candidate'
    AND NOT (o.source_ids ? 'congress_gov')
    AND o.source_ids->>'fec_candidate_id' = $15
-   AND NOT EXISTS (SELECT 1 FROM public.officials x WHERE x.source_ids->>'congress_gov' = $2::text)
-RETURNING o.id::text AS id`;
-
-/** F5: a current-cycle candidate gains only the bioguide, website_url and the provenance key. */
-export const ADOPT_CURRENT_CYCLE_SQL = `
-UPDATE public.officials o
-   SET source_ids  = o.source_ids || jsonb_build_object('congress_gov', $2::text),
-       website_url = $3,
-       metadata    = COALESCE(o.metadata, '{}'::jsonb)
-                     || jsonb_build_object('${PROVENANCE_KEY}',
-                          $4::jsonb || jsonb_build_object('stub_role_title', o.role_title))
- WHERE o.id = $1::uuid
-   AND o.tier = 'candidate'
-   AND NOT (o.source_ids ? 'congress_gov')
-   AND o.source_ids->>'fec_candidate_id' = $5
    AND NOT EXISTS (SELECT 1 FROM public.officials x WHERE x.source_ids->>'congress_gov' = $2::text)
 RETURNING o.id::text AS id`;
 
@@ -387,7 +398,7 @@ export async function loadWriteContext(c: Client, provenance: WriteContext["prov
 }
 
 export type Outcome =
-  | { kind: "adopted"; id: string; current_cycle: boolean }
+  | { kind: "adopted"; id: string }
   | { kind: "inserted"; id: string }
   | { kind: "already_applied"; id: string }
   | { kind: "refused"; reason: string };
@@ -423,11 +434,7 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
   const cls = row["class"] as FormerClass;
   const bioguide = row["bioguide"]!;
   const url = memberUrl(bioguide);
-  const currentCycle = row["current_cycle"] === "yes";
-  const provenance = JSON.stringify({
-    ...ctx.provenance,
-    mode: cls === "insert" ? "insert" : currentCycle ? "adopt_current_cycle" : "adopt",
-  });
+  const provenance = JSON.stringify({ ...ctx.provenance, mode: cls === "insert" ? "insert" : "adopt" });
   const body = row["chamber"] === "Senate" ? ctx.senateId : ctx.houseId;
   const jurisdiction = ctx.stateIds.get(row["state"] ?? "") ?? ctx.federalId;
 
@@ -435,10 +442,7 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
   try {
     await c.query(`SET LOCAL statement_timeout = '${TX_STATEMENT_TIMEOUT}'`);
     let written: string | null = null;
-    if (cls === "adopt" && currentCycle) {
-      const r = await c.query<{ id: string }>(ADOPT_CURRENT_CYCLE_SQL, [row["official_id"], bioguide, url, provenance, row["expected_live"]]);
-      written = r.rows[0]?.id ?? null;
-    } else if (cls === "adopt") {
+    if (cls === "adopt") {
       const r = await c.query<{ id: string }>(ADOPT_FORMER_SQL, [
         row["official_id"], bioguide, url, row["term_start"], row["term_end"], row["role_title"], body, jurisdiction,
         orNull(row["district_name"]), orNull(row["party"]), row["name"], orNull(row["first_name"]), orNull(row["last_name"]),
@@ -462,7 +466,7 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
     await c.query(XSR_SQL, [bioguide, written, url]);
     await refreshPrimarySourceOn(c, "official", [written]);
     await tx.commit(c);
-    return cls === "insert" ? { kind: "inserted", id: written } : { kind: "adopted", id: written, current_cycle: currentCycle };
+    return cls === "insert" ? { kind: "inserted", id: written } : { kind: "adopted", id: written };
   } catch (err) {
     await tx.rollback(c).catch(() => undefined);
     throw err;
@@ -473,7 +477,6 @@ export interface ApplyResult {
   considered: number;
   held_listed: number;
   adopted: number;
-  adopted_current_cycle: number;
   inserted: number;
   already_applied: number;
   refused: number;
@@ -491,7 +494,7 @@ export async function applyManifest(opts: {
   const log = opts.log ?? ((l: string) => console.info(l));
   const t0 = Date.now();
   const out: ApplyResult = {
-    considered: opts.rows.length, held_listed: 0, adopted: 0, adopted_current_cycle: 0, inserted: 0,
+    considered: opts.rows.length, held_listed: 0, adopted: 0, inserted: 0,
     already_applied: 0, refused: 0, refused_named: [], wall_ms: 0,
   };
   for (const row of opts.rows) {
@@ -499,8 +502,8 @@ export async function applyManifest(opts: {
     const o = await applyEntry(opts.client, row, opts.ctx, opts.tx);
     const who = `${row["bioguide"]} ${row["name"]}`;
     if (o.kind === "adopted") {
-      if (o.current_cycle) out.adopted_current_cycle++; else out.adopted++;
-      log(`  adopt${o.current_cycle ? " (current cycle)" : ""}  ${who} → ${o.id}`);
+      out.adopted++;
+      log(`  adopt   ${who} → ${o.id}`);
     } else if (o.kind === "inserted") {
       out.inserted++;
       log(`  insert  ${who} → ${o.id}`);
@@ -554,34 +557,15 @@ async function readNameRows(c: Client): Promise<NameRow[]> {
 }
 
 /**
- * The candidate ids promotion pairs today: `loadPromotionInputs`' two
- * populations, read over pg, through the tree's `selectPromotionPairs` with the
- * dataset key's listing (both passes). An F5 adopt keeps every input the
- * candidate side reads, so today's pairing is its pairing after the write.
+ * E3 — each adopt stub's donation rows of cycle CYCLE_DONATIONS_FLOOR or later:
+ * an index scan over every donation row the stubs hold (about 387k on the
+ * clone), the dry run's heaviest read. It decides nothing, so it runs only
+ * under `--with-cycle-donations`.
  */
-async function readPromotionPairedStubs(c: Client, current: readonly FeedMember[]): Promise<Set<string>> {
-  const elected = (await c.query<{ id: string; full_name: string; role_title: string; fec: string | null; bioguide: string; short_name: string | null }>(
-    `SELECT o.id::text, o.full_name, o.role_title, o.source_ids->>'fec_candidate_id' AS fec,
-            o.source_ids->>'congress_gov' AS bioguide, j.short_name
-       FROM public.officials o LEFT JOIN public.jurisdictions j ON j.id = o.jurisdiction_id
-      WHERE o.source_ids->>'congress_gov' IS NOT NULL AND o.is_active`,
-  )).rows.map((r): ElectedInput => ({
-    id: r.id, full_name: r.full_name, role_title: r.role_title, state_short: r.short_name,
-    fec_candidate_id: r.fec, bioguide: r.bioguide,
-  }));
-  const candidates = (await c.query<{ id: string; full_name: string; role_title: string; state: string | null; fec: string }>(
-    `SELECT id::text, full_name, role_title, metadata->>'state' AS state, source_ids->>'fec_candidate_id' AS fec
-       FROM public.officials
-      WHERE tier = 'candidate' AND source_ids->>'fec_candidate_id' IS NOT NULL`,
-  )).rows.map((r): CandidateInput => ({
-    id: r.id, full_name: r.full_name, role_title: r.role_title, state: r.state ? r.state.toUpperCase() : null, fec_candidate_id: r.fec,
-  }));
-  const listing = new Map<string, Listing>(current.map((m) => {
-    const t = lastTerm(m);
-    return [m.bioguide, { bioguide: m.bioguide, name: m.full, fec: m.fec, currentType: t.type, state: t.state, district: t.district }];
-  }));
-  return new Set(selectPromotionPairs(elected, candidates, listing).pairs.map((p) => p.candidateId));
-}
+export const CYCLE_DONATIONS_SQL = `
+SELECT to_id::text AS id, count(*)::int AS n FROM public.financial_relationships
+ WHERE to_type = 'official' AND relationship_type = 'donation' AND cycle_year >= $2 AND to_id = ANY ($1::uuid[])
+ GROUP BY 1`;
 
 /** F2 — `/member/congress/119`, paged through members.ts' fetch. */
 async function fetchCongressMembers(apiKey: string, congress: number): Promise<Array<{ bioguideId: string; name: string }>> {
@@ -604,15 +588,28 @@ function connect(): { client: Client; identity: string } {
   return { client: new Client({ connectionString: dsn }), identity: dbIdentity(dsn) };
 }
 
-async function dryRun(args: CliArgs, c: Client, identity: string): Promise<void> {
-  const [historical, current] = await Promise.all([
+export interface DryRunDeps {
+  /** The two feeds, historical then current. The default is the two GETs. */
+  feeds?: () => Promise<[FeedOf<FeedMember>, FeedOf<FeedMember>]>;
+  log?: (line: string) => void;
+}
+
+/** The two congress-legislators GETs, through the tree's fetch and floors. */
+function fetchBothFeeds(): Promise<[FeedOf<FeedMember>, FeedOf<FeedMember>]> {
+  return Promise.all([
     fetchFeedWith(LEGISLATORS_HISTORICAL_URL, HISTORICAL_FLOOR, parseLegislatorTerms),
     fetchFeedWith(LEGISLATORS_CURRENT_URL, CURRENT_FLOOR, parseLegislatorTerms),
   ]);
+}
+
+/** The dry run. Writes the manifest file and nothing else; returns the exit code. */
+export async function runDryRun(args: CliArgs, c: Client, identity: string, deps: DryRunDeps = {}): Promise<number> {
+  const log = deps.log ?? ((l: string) => console.info(l));
+  const [historical, current] = await (deps.feeds ?? fetchBothFeeds)();
   const describe = (f: FeedOf<FeedMember>): string =>
     `${f.listings.length} listings, Last-Modified ${f.ref.last_modified ?? "?"}, etag ${f.ref.etag ?? "?"}`;
-  console.info(`  historical: ${describe(historical)}`);
-  console.info(`  current:    ${describe(current)}`);
+  log(`  historical: ${describe(historical)}`);
+  log(`  current:    ${describe(current)}`);
 
   await c.query(`SET statement_timeout = '${READ_STATEMENT_TIMEOUT}'`);
   const bioguideRows = await readBioguideRows(c);
@@ -620,7 +617,7 @@ async function dryRun(args: CliArgs, c: Client, identity: string): Promise<void>
   for (const r of bioguideRows) perBioguide.set(r.bioguide, (perBioguide.get(r.bioguide) ?? 0) + 1);
   const twice = [...perBioguide].filter(([, n]) => n > 1).map(([b]) => b);
   const candidateBioguide = bioguideRows.filter((r) => r.tier === "candidate").map((r) => `${r.bioguide} ${r.id}`);
-  console.info(
+  log(
     `  bioguide-keyed rows: ${bioguideRows.length}; bioguides on two or more rows: ${twice.length}` +
       `${twice.length ? ` (${twice.join(", ")})` : ""}; candidate-tier rows with one: ${candidateBioguide.length}` +
       `${candidateBioguide.length ? ` (${candidateBioguide.join(", ")})` : ""}`,
@@ -632,17 +629,17 @@ async function dryRun(args: CliArgs, c: Client, identity: string): Promise<void>
   const sitting = new Set(current.listings.map((l) => l.bioguide));
   const historicalOnly = historical.listings.filter((l) => !sitting.has(l.bioguide));
   if (historicalOnly.length !== historical.listings.length) {
-    console.info(`  ${historical.listings.length - historicalOnly.length} historical listing(s) also in the current file — left out`);
+    log(`  ${historical.listings.length - historicalOnly.length} historical listing(s) also in the current file — left out`);
   }
   const all = formerMemberSet(historicalOnly, withRows);
   const set = boundRows(all, args.only, args.limit);
   const currentNoRow = current.listings.filter((l) => !withRows.has(l.bioguide));
-  console.info(
+  log(
     `  the set: ${all.length} historical members with a term ending after 2021-01-03 and no bioguide-keyed row` +
       (set.length !== all.length ? ` (this run: ${set.length})` : ""),
   );
   if (currentNoRow.length > 0) {
-    console.info(
+    log(
       `  current members with no row (officials.ts' to insert, not this script's): ${currentNoRow.length} — ` +
         currentNoRow.map((l) => `${l.bioguide} ${l.full}`).join(", "),
     );
@@ -650,22 +647,15 @@ async function dryRun(args: CliArgs, c: Client, identity: string): Promise<void>
 
   const ids = [...new Set(set.flatMap((m) => m.fec))].sort();
   const claimRows = await readClaimRows(c, ids);
-  const paired = await readPromotionPairedStubs(c, current.listings);
-  const plan = planFormerMembers(set, [...historical.listings, ...current.listings], claimRows, paired);
+  const plan = planFormerMembers(set, [...historical.listings, ...current.listings], claimRows);
 
-  const nameRows = await readNameRows(c);
-  const nameIdx = buildNameIndex(nameRows);
-  const nameById = new Map(nameRows.map((r) => [r.id, r]));
+  const nameIdx = buildNameIndex(await readNameRows(c));
   const members = new Map(set.map((m) => [m.bioguide, m]));
   const collisions = new Map<string, string>();
   for (const e of plan) {
+    // Every written row takes the dataset's name.
     const m = members.get(e.bioguide)!;
-    // An F5 row keeps the stub's name; every other written row takes the dataset's.
-    const stub = e.current_cycle && e.official_id ? nameById.get(e.official_id) : undefined;
-    const name = stub
-      ? { full: stub.full_name, first: stub.first_name, last: stub.last_name }
-      : { full: m.full, first: m.first, last: m.last };
-    collisions.set(e.bioguide, nameCollisionClass(name, e.official_id, nameIdx));
+    collisions.set(e.bioguide, nameCollisionClass({ full: m.full, first: m.first, last: m.last }, e.official_id, nameIdx));
   }
 
   const xsr = (await c.query<{ external_id: string; entity_type: string; entity_id: string }>(
@@ -673,55 +663,51 @@ async function dryRun(args: CliArgs, c: Client, identity: string): Promise<void>
       WHERE source = 'congress_gov' AND external_id = ANY ($1::text[])`, [set.map((m) => m.bioguide)],
   )).rows;
   if (xsr.length > 0) {
-    console.info(`  congress_gov xsr rows already present for ${xsr.length} member(s) of the set (the apply re-points them):`);
-    for (const x of xsr) console.info(`    ${x.external_id} → ${x.entity_type} ${x.entity_id}`);
+    log(`  congress_gov xsr rows already present for ${xsr.length} member(s) of the set (the apply re-points them):`);
+    for (const x of xsr) log(`    ${x.external_id} → ${x.entity_type} ${x.entity_id}`);
   }
 
   const counts = classCounts(plan);
-  console.info(`\n  classes: ${FORMER_CLASSES.map((k) => `${k} ${counts[k]}`).join(" · ")}`);
-  const f5 = plan.filter((e) => e.current_cycle);
-  console.info(`  F5 — current-cycle adopts (keep candidate / active): ${f5.length}`);
-  for (const e of f5) console.info(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — stub ${e.official_id} ${e.expected_live} yr ${e.fec_election_yr} cycle ${e.fec_cycle}`);
-  // R3's case the stub's metadata cannot show: the cn stage writes fec_election_yr
-  // and cycle at mint only, so a member re-running under the same CAND_ID still
-  // reads its old cycle. The money is the one stored sign; listed, never a class.
-  const adoptIds = plan.filter((e) => e.cls === "adopt" && e.official_id).map((e) => e.official_id!);
-  const currentDonations = new Map(
-    (await c.query<{ id: string; n: number }>(
-      `SELECT to_id::text AS id, count(*)::int AS n FROM public.financial_relationships
-        WHERE to_type = 'official' AND relationship_type = 'donation' AND cycle_year >= $2 AND to_id = ANY ($1::uuid[])
-        GROUP BY 1`, [adoptIds, CURRENT_CYCLE_FLOOR],
-    )).rows.map((r) => [r.id, r.n] as [string, number]),
-  );
-  const withMoney = plan.filter((e) => e.cls === "adopt" && !e.current_cycle && (currentDonations.get(e.official_id!) ?? 0) > 0)
-    .sort((a, b) => currentDonations.get(b.official_id!)! - currentDonations.get(a.official_id!)!);
-  console.info(`  former adopts whose stub holds ${CURRENT_CYCLE_FLOOR}+ donation rows (R3's case the metadata cannot show): ${withMoney.length}`);
-  for (const e of withMoney) console.info(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${currentDonations.get(e.official_id!)} row(s), stub yr ${e.fec_election_yr ?? "-"} cycle ${e.fec_cycle ?? "-"}`);
-  const yearOnly = plan.filter((e) => e.cls === "adopt" && !e.current_cycle && e.fec_election_yr !== null && e.fec_election_yr >= CURRENT_CYCLE_FLOOR);
-  console.info(`  adopts whose stub reads fec_election_yr >= ${CURRENT_CYCLE_FLOOR} from an older cycle's file (not F5, adopted former): ${yearOnly.length}`);
-  for (const e of yearOnly) console.info(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — yr ${e.fec_election_yr}, cycle ${e.fec_cycle ?? "-"}`);
+  log(`\n  classes: ${FORMER_CLASSES.map((k) => `${k} ${counts[k]}`).join(" · ")}`);
+  // E3 — who has recent money, when asked. Every adopt becomes former either
+  // way (R3′), so the count is listed for the reviewer and never a class.
+  let cycleDonations: Map<string, number> | null = null;
+  if (args.withCycleDonations) {
+    const adoptIds = plan.filter((e) => e.cls === "adopt" && e.official_id).map((e) => e.official_id!);
+    cycleDonations = new Map(
+      (await c.query<{ id: string; n: number }>(CYCLE_DONATIONS_SQL, [adoptIds, CYCLE_DONATIONS_FLOOR]))
+        .rows.map((r) => [r.id, r.n] as [string, number]),
+    );
+    const counted = cycleDonations;
+    const withMoney = plan.filter((e) => e.cls === "adopt" && (counted.get(e.official_id!) ?? 0) > 0)
+      .sort((a, b) => counted.get(b.official_id!)! - counted.get(a.official_id!)!);
+    log(`  --with-cycle-donations: adopts whose stub holds ${CYCLE_DONATIONS_FLOOR}+ donation rows: ${withMoney.length}`);
+    for (const e of withMoney) log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${counted.get(e.official_id!)} row(s), stub yr ${e.fec_election_yr ?? "-"} cycle ${e.fec_cycle ?? "-"}`);
+  } else {
+    log("  current_cycle_donations: not read (--with-cycle-donations reads it); the column is empty");
+  }
   for (const k of FORMER_CLASSES.filter((x) => x.startsWith("hold_"))) {
     const held = plan.filter((e) => e.cls === k);
     if (held.length === 0) continue;
-    console.info(`  ${k}: ${held.length}`);
-    for (const e of held) console.info(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
+    log(`  ${k}: ${held.length}`);
+    for (const e of held) log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
   }
   const inserts = plan.filter((e) => e.cls === "insert");
-  console.info(`  insert: ${inserts.length}`);
-  for (const e of inserts) console.info(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
+  log(`  insert: ${inserts.length}`);
+  for (const e of inserts) log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
   const lis = set.filter((m) => lastTerm(m).type === "sen");
-  console.info(`  id.lis on the set's senators: ${lis.filter((m) => m.lis).length} of ${lis.length}`);
+  log(`  id.lis on the set's senators: ${lis.filter((m) => m.lis).length} of ${lis.length}`);
 
   if (args.crossCheck) {
     const key = process.env["CONGRESS_API_KEY"];
     if (!key) {
-      console.info("  --cross-check: CONGRESS_API_KEY is not set — skipped; the run carries on.");
+      log("  --cross-check: CONGRESS_API_KEY is not set — skipped; the run carries on.");
     } else {
       const listed = new Set([...historical.listings, ...current.listings].map((l) => l.bioguide));
       const roster = await fetchCongressMembers(key, SITTING);
       const notInFeed = roster.filter((r) => !withRows.has(r.bioguideId) && !listed.has(r.bioguideId));
-      console.info(`  --cross-check: /member/congress/${SITTING} lists ${roster.length}; not_in_feed (no row, in neither file): ${notInFeed.length}`);
-      for (const r of notInFeed) console.info(`    not_in_feed ${r.bioguideId} ${r.name}`);
+      log(`  --cross-check: /member/congress/${SITTING} lists ${roster.length}; not_in_feed (no row, in neither file): ${notInFeed.length}`);
+      for (const r of notInFeed) log(`    not_in_feed ${r.bioguideId} ${r.name}`);
     }
   }
 
@@ -733,17 +719,18 @@ async function dryRun(args: CliArgs, c: Client, identity: string): Promise<void>
     current_last_modified: current.ref.last_modified,
     current_etag: current.ref.etag,
   };
-  fs.writeFileSync(args.out, renderManifest(header, plan, members, collisions, currentDonations), "utf8");
-  console.info(`\n  manifest: ${path.resolve(args.out)} (${plan.length} rows; nothing was written to the database)`);
+  fs.writeFileSync(args.out, renderManifest(header, plan, members, collisions, cycleDonations), "utf8");
+  log(`\n  manifest: ${path.resolve(args.out)} (${plan.length} rows; nothing was written to the database)`);
+  return 0;
 }
 
-async function apply(args: CliArgs, c: Client, identity: string): Promise<void> {
+/** The apply. A refusal of the manifest reads and writes nothing; returns the exit code. */
+export async function runApply(args: CliArgs, c: Client, identity: string): Promise<number> {
   const m = readManifest(args.manifest!);
   const refusal = manifestRefusal(m, identity);
   if (refusal) {
     console.error(`✗ REFUSED — ${refusal}. Nothing was written.`);
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   const rows = boundRows(m.rows as Array<ManifestRow & { bioguide: string }>, args.only, args.limit);
   const ctx = await loadWriteContext(c, {
@@ -757,41 +744,70 @@ async function apply(args: CliArgs, c: Client, identity: string): Promise<void> 
     const r = await applyManifest({ client: c, rows, ctx });
     const counts = Object.fromEntries(FORMER_CLASSES.map((k) => [k, m.rows.filter((x) => x["class"] === k).length]));
     console.info(
-      `\n  applied: adopt ${r.adopted}, adopt (current cycle) ${r.adopted_current_cycle}, insert ${r.inserted}; ` +
+      `\n  applied: adopt ${r.adopted}, insert ${r.inserted}; ` +
         `already ${r.already_applied}; refused ${r.refused}; holds listed ${r.held_listed}; ${r.wall_ms} ms`,
     );
     await completeSync(logId, {
       inserted: r.inserted,
-      updated: r.adopted + r.adopted_current_cycle,
+      updated: r.adopted,
       failed: r.refused,
       estimatedMb: 0,
       metadata: {
         db: identity,
         manifest: path.basename(m.path),
+        manifest_format: MANIFEST_FORMAT,
         manifest_built_at: manifestComment(m, "built_at"),
         feed_last_modified: manifestComment(m, "historical_last_modified"),
         counts_by_class: counts,
         bounded: { only: args.only, limit: args.limit, considered: r.considered },
-        applied: { adopt: r.adopted, adopt_current_cycle: r.adopted_current_cycle, insert: r.inserted },
+        applied: { adopt: r.adopted, insert: r.inserted },
         already_applied: r.already_applied,
         refused: r.refused,
         refused_named: r.refused_named,
         wall_ms: r.wall_ms,
       },
     });
+    return 0;
   } catch (err) {
     await failSync(logId, err instanceof Error ? err.message : String(err));
     throw err;
   }
 }
 
-async function verify(args: CliArgs, c: Client, identity: string): Promise<void> {
+/** What `--verify` reads back for one applied manifest row: the rows that carry its bioguide. */
+export interface ReadBackRow {
+  id: string;
+  tier: string;
+  is_active: boolean;
+  live: string | null;
+}
+
+/**
+ * E5 — one rule for every applied adopt and insert: its bioguide on exactly one
+ * row (an adopt's on its stub), that row `former` and inactive, and its
+ * `fec_candidate_id` the manifest's `expected_live` (empty for an insert, which
+ * carries none). Returns the failures, empty when the row holds.
+ */
+export function readBackFailures(r: ManifestRow, got: readonly ReadBackRow[]): string[] {
+  const b = r["bioguide"];
+  if (got.length === 0) return [`${b}: no row carries it (not applied?)`];
+  if (got.length > 1) return [`${b}: ${got.length} rows carry it`];
+  const g = got[0]!;
+  const out: string[] = [];
+  if (r["class"] === "adopt" && g.id !== r["official_id"]) out.push(`${b}: carried by ${g.id}, not the stub ${r["official_id"]}`);
+  const expected = r["expected_live"] || null;
+  if (g.live !== expected) out.push(`${b}: fec_candidate_id ${g.live ?? "(none)"} ≠ ${expected ?? "(none)"}`);
+  if (g.tier !== "former" || g.is_active) out.push(`${b}: ${g.tier}/${g.is_active ? "active" : "inactive"}, not former/inactive`);
+  return out;
+}
+
+/** The read-backs, read-only; returns the exit code. */
+export async function runVerify(args: CliArgs, c: Client, identity: string): Promise<number> {
   const m = readManifest(args.manifest!);
   const refusal = manifestRefusal(m, identity);
   if (refusal) {
     console.error(`✗ REFUSED — ${refusal}.`);
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   const rows = boundRows(m.rows as Array<ManifestRow & { bioguide: string }>, args.only, args.limit)
     .filter((r) => APPLIED_CLASSES.has(r["class"] as FormerClass));
@@ -803,30 +819,21 @@ async function verify(args: CliArgs, c: Client, identity: string): Promise<void>
   if (map.collisions.length > 0) failures.push(`bioguide map: ${map.collisions.length} collision(s) — ${map.collisions.map((x) => x.key).join(", ")}`);
   let checked = 0;
   for (const r of rows) {
-    const got = (await c.query<{ id: string; tier: string; is_active: boolean; live: string | null }>(
+    const got = (await c.query<ReadBackRow>(
       `SELECT id::text, tier, is_active, source_ids->>'fec_candidate_id' AS live
          FROM public.officials WHERE source_ids->>'congress_gov' = $1`, [r["bioguide"]],
     )).rows;
-    if (got.length === 0) { failures.push(`${r["bioguide"]}: no row carries it (not applied?)`); continue; }
-    if (got.length > 1) { failures.push(`${r["bioguide"]}: ${got.length} rows carry it`); continue; }
-    const g = got[0]!;
-    checked++;
-    if (r["class"] === "adopt") {
-      if (g.id !== r["official_id"]) failures.push(`${r["bioguide"]}: carried by ${g.id}, not the stub ${r["official_id"]}`);
-      if (g.live !== r["expected_live"]) failures.push(`${r["bioguide"]}: fec_candidate_id ${g.live ?? "(none)"} ≠ ${r["expected_live"]}`);
-    }
-    const f5 = r["current_cycle"] === "yes";
-    if (f5 && g.tier !== "candidate") failures.push(`${r["bioguide"]}: F5 row is ${g.tier}, not candidate`);
-    if (!f5 && (g.tier !== "former" || g.is_active)) failures.push(`${r["bioguide"]}: ${g.tier}/${g.is_active ? "active" : "inactive"}, not former/inactive`);
+    if (got.length === 1) checked++;
+    failures.push(...readBackFailures(r, got));
   }
   console.info(`  verify: ${checked} of ${rows.length} applied rows read back; bioguide map ${map.map.size} entries, ${map.collisions.length} collisions`);
   if (failures.length > 0) {
     console.error(`✗ ${failures.length} read-back failure(s):`);
     for (const f of failures) console.error(`    ${f}`);
-    process.exitCode = 1;
-  } else {
-    console.info("  ✓ every read-back holds");
+    return 1;
   }
+  console.info("  ✓ every read-back holds");
+  return 0;
 }
 
 async function main(args: CliArgs): Promise<void> {
@@ -835,9 +842,10 @@ async function main(args: CliArgs): Promise<void> {
   console.info(`  db: ${identity}`);
   await client.connect();
   try {
-    if (args.mode === "dry-run") await dryRun(args, client, identity);
-    else if (args.mode === "apply") await apply(args, client, identity);
-    else await verify(args, client, identity);
+    const code = args.mode === "dry-run" ? await runDryRun(args, client, identity)
+      : args.mode === "apply" ? await runApply(args, client, identity)
+      : await runVerify(args, client, identity);
+    if (code !== 0) process.exitCode = code;
   } finally {
     await client.end();
   }

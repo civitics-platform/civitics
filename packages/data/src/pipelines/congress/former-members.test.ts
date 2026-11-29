@@ -1,7 +1,8 @@
 /**
- * FIX-1464 (cc-344 Item 1) — the former-members planner: the set, the six
- * classes, the F5 mark. Pure, one fixture (`__fixtures__/legislators-former-members.json`)
- * and hand-built `officials` rows; no database, no network.
+ * FIX-1464 (cc-344 Item 1, cc-349 R3′) — the former-members planner: the set
+ * and the six classes; a stub's year and cycle decide nothing. Pure, one
+ * fixture (`__fixtures__/legislators-former-members.json`) and hand-built
+ * `officials` rows; no database, no network.
  *
  * Runs via:  tsx --test src/pipelines/congress/former-members.test.ts
  */
@@ -13,10 +14,9 @@ import { join } from "node:path";
 import {
   buildNameIndex,
   classCounts,
-  CURRENT_CYCLE_FLOOR,
   districtName,
+  FORMER_CLASSES,
   formerMemberSet,
-  isCurrentCycleStub,
   lastTerm,
   nameCollisionClass,
   parseLegislatorTerms,
@@ -147,33 +147,30 @@ test("hold_cross_bioguide: an id two bioguides list; a claimant carrying another
   assert.equal(bound.get("F000001")!.cls, "hold_cross_bioguide");
 });
 
-test("F5: fec_election_yr 2026 marks a current-cycle adopt; 2024 does not", () => {
-  assert.equal(CURRENT_CYCLE_FLOOR, 2026);
-  const p = plan();
-  assert.equal(p.get("F000011")!.cls, "adopt");
-  assert.equal(p.get("F000011")!.current_cycle, true);
-  assert.equal(p.get("F000011")!.fec_election_yr, 2026);
-  assert.equal(p.get("F000001")!.current_cycle, false);
+test("R3′: a stub minted from the 2026 file for a 2026 election is adopt, and its entry carries no current-cycle mark", () => {
+  const e = plan().get("F000011")!;
+  assert.equal(e.cls, "adopt");
+  assert.equal(e.official_id, "00000000-0000-0000-0000-000000000011");
+  assert.equal(e.expected_live, "H0GA11011");
+  assert.deepEqual([e.fec_election_yr, e.fec_cycle], [2026, 2026], "the year and cycle ride as facts");
+  assert.ok(!("current_cycle" in e), "no current-cycle field on a plan entry");
+  const all = [...plan().values()];
+  assert.equal(all.length, 9);
+  assert.ok(all.every((x) => !("current_cycle" in x)), "nor on any other entry");
 });
 
-test("F5: a 2026 or later year on a stub minted from an older cycle's file is not current-cycle (the Rubio / Vance / Sasse shape)", () => {
-  assert.equal(isCurrentCycleStub({ fec_election_yr: 2028, fec_cycle: 2024 }), false, "a sitting senator in cn24, the seat's next election");
-  assert.equal(isCurrentCycleStub({ fec_election_yr: 2106, fec_cycle: 2024 }), false, "a typo year");
-  assert.equal(isCurrentCycleStub({ fec_election_yr: 2026, fec_cycle: null }), false, "an IE-minted stub carries no cycle");
-  assert.equal(isCurrentCycleStub({ fec_election_yr: 2026, fec_cycle: 2026 }), true);
+test("R3′: the year and cycle decide nothing — the Rubio / Vance / Sasse shape, a typo year, no cycle, a 2024 re-runner all adopt", () => {
   const cyd = "00000000-0000-0000-0000-000000000011";
-  const old = plan([...ROWS.filter((r) => r.id !== cyd), stub(cyd, "H0GA11011", "Candidate for Representative", 2026, {}, 2024)]);
-  assert.equal(old.get("F000011")!.cls, "adopt");
-  assert.equal(old.get("F000011")!.current_cycle, false);
+  const without = ROWS.filter((r) => r.id !== cyd);
+  for (const [yr, cycle] of [[2028, 2024], [2106, 2024], [2026, null], [2024, 2024], [null, null]] as Array<[number | null, number | null]>) {
+    const e = plan([...without, stub(cyd, "H0GA11011", "Candidate for Representative", yr, {}, cycle)]).get("F000011")!;
+    assert.equal(e.cls, "adopt", `yr ${yr} cycle ${cycle}`);
+    assert.deepEqual([e.fec_election_yr, e.fec_cycle], [yr, cycle]);
+  }
 });
 
-test("hold_current_candidate: an F5 stub promotion pairs today is held; a paired former stub still adopts", () => {
-  const set = formerMemberSet(listings, WITH_ROWS);
-  const paired = new Set(["00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000001"]);
-  const p = new Map(planFormerMembers(set, listings, ROWS, paired).map((e) => [e.bioguide, e]));
-  assert.equal(p.get("F000011")!.cls, "hold_current_candidate");
-  assert.equal(p.get("F000011")!.official_id, null, "a hold names no row to write");
-  assert.equal(p.get("F000001")!.cls, "adopt", "a former adopt leaves the candidate side, so its pairing ends with it");
+test("the six classes, in their precedence order", () => {
+  assert.deepEqual([...FORMER_CLASSES], ["hold_cross_bioguide", "hold_multi", "hold_not_stub", "hold_office", "adopt", "insert"]);
 });
 
 test("every member of the set lands in exactly one class", () => {
@@ -181,7 +178,7 @@ test("every member of the set lands in exactly one class", () => {
   const out = planFormerMembers(set, listings, ROWS);
   assert.equal(out.length, set.length);
   assert.deepEqual(classCounts(out), {
-    hold_cross_bioguide: 1, hold_multi: 1, hold_not_stub: 2, hold_office: 1, hold_current_candidate: 0, adopt: 2, insert: 2,
+    hold_cross_bioguide: 1, hold_multi: 1, hold_not_stub: 2, hold_office: 1, adopt: 2, insert: 2,
   });
 });
 

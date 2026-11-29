@@ -1,15 +1,21 @@
 /**
- * FIX-1464 (cc-344 Item 2) — promote-former-members: the CLI, the manifest's
- * database refusal, and the writes.
+ * FIX-1464 (cc-344 Item 2, cc-349 Item 1) — promote-former-members: the CLI,
+ * the manifest's format and database refusals, the dry run's statements, the
+ * read-back rule, and the writes.
  *
  * Pure: `--apply` without `--manifest` is refused; a manifest whose `# db:`
  * names another database is refused; a rendered manifest reads back through
- * `readManifest` with its header intact.
+ * `readManifest` with its header intact; `--apply` and `--verify` refuse a
+ * manifest of another format or of none (cc-344's) before any statement; the
+ * dry run, on a recording client, issues no statement against
+ * `financial_relationships` without `--with-cycle-donations` and reads no
+ * promotion population; `--verify` fails on an applied row still `candidate`.
  *
  * Clone (CIVITICS_CLONE_TESTS=1), every case inside one BEGIN … ROLLBACK with
  * the script's writes in SAVEPOINTs: an adopt writes exactly F4's fields and
- * leaves `fec_candidate_id` and every other `source_ids` / `metadata` key; an
- * F5 row keeps its tier, `is_active`, `role_title` and name; a guard miss (the
+ * leaves `fec_candidate_id` and every other `source_ids` / `metadata` key; a
+ * stub minted from the 2026 file for a 2026 election is written `former`,
+ * inactive, with the last chamber's `role_title` (R3′); a guard miss (the
  * stub already carries a bioguide; its live id moved) writes nothing and is
  * counted; an insert makes one row and a second attempt none.
  *
@@ -25,19 +31,28 @@ import { Client } from "pg";
 import {
   applyEntry,
   applyManifest,
+  CYCLE_DONATIONS_FLOOR,
+  CYCLE_DONATIONS_SQL,
   dbIdentity,
   isLocalIdentity,
   loadWriteContext,
   manifestRefusal,
   MANIFEST_COLUMNS,
+  MANIFEST_FORMAT,
   parseCliArgs,
   PROVENANCE_KEY,
+  readBackFailures,
   renderManifest,
+  runApply,
+  runDryRun,
+  runVerify,
+  type CliArgs,
   type TxControl,
   type WriteContext,
 } from "./promote-former-members";
 import { readManifest, type ManifestRow } from "./remediation-manifest";
-import { parseLegislatorTerms, planFormerMembers, formerMemberSet } from "../pipelines/congress/former-members";
+import { parseLegislatorTerms, planFormerMembers, formerMemberSet, type FeedMember } from "../pipelines/congress/former-members";
+import type { FeedOf } from "../pipelines/congress/legislator-ids-report";
 
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const LOCAL_ID = "postgres@127.0.0.1:54322/postgres";
@@ -54,6 +69,8 @@ test("cli: --apply without --manifest is refused; so are two modes at once", () 
   const d = parseCliArgs([]);
   assert.ok(!("error" in d));
   assert.equal(d.mode, "dry-run", "the default is the dry run");
+  assert.equal(d.withCycleDonations, false, "the cycle-donation read is off by default");
+  assert.equal((parseCliArgs(["--with-cycle-donations"]) as CliArgs).withCycleDonations, true);
   const a = parseCliArgs(["--apply", "--manifest", "m.tsv", "--only", "A000001,B000002", "--limit", "3", "--allow-prod"]);
   assert.ok(!("error" in a));
   assert.deepEqual([a.mode, a.manifest, a.only, a.limit, a.allowProd], ["apply", "m.tsv", ["A000001", "B000002"], 3, true]);
@@ -68,23 +85,45 @@ test("dbIdentity names user, host, port and database, never the password", () =>
   assert.ok(!isLocalIdentity(prod));
 });
 
-function fixtureManifest(db: string): string {
-  const listings = parseLegislatorTerms(
-    JSON.parse(fs.readFileSync(path.join(__dirname, "..", "pipelines", "congress", "__fixtures__", "legislators-former-members.json"), "utf8")),
-  );
-  const set = formerMemberSet(listings, new Set());
-  const plan = planFormerMembers(set, listings, []);
-  const text = renderManifest(
+const FIXTURE_LISTINGS = parseLegislatorTerms(
+  JSON.parse(fs.readFileSync(path.join(__dirname, "..", "pipelines", "congress", "__fixtures__", "legislators-former-members.json"), "utf8")),
+);
+
+function tmpFile(name: string, text?: string): string {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc349-")), name);
+  if (text !== undefined) fs.writeFileSync(file, text);
+  return file;
+}
+
+function fixtureManifestText(db: string): string {
+  const set = formerMemberSet(FIXTURE_LISTINGS, new Set());
+  const plan = planFormerMembers(set, FIXTURE_LISTINGS, []);
+  return renderManifest(
     { db, built_at: "2026-11-28T00:00:00.000Z", historical_last_modified: "Thu, 24 Sep 2026 10:21:30 GMT", historical_etag: null, current_last_modified: null, current_etag: null },
     plan, new Map(set.map((m) => [m.bioguide, m])), new Map(),
   );
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc344-")), "manifest.tsv");
-  fs.writeFileSync(file, text);
-  return file;
+}
+
+function fixtureManifest(db: string): string {
+  return tmpFile("manifest.tsv", fixtureManifestText(db));
+}
+
+/** A client that records every statement and answers from `answer` (no rows by default). */
+function recordingClient(answer: (sql: string, params: unknown[]) => unknown[] = () => []): { client: Client; statements: string[] } {
+  const statements: string[] = [];
+  const client = {
+    async query(sql: string, params: unknown[] = []) {
+      statements.push(sql);
+      const rows = answer(sql, params);
+      return { rows, rowCount: rows.length };
+    },
+  };
+  return { client: client as unknown as Client, statements };
 }
 
 test("a manifest whose header names another database is refused; its own is not", () => {
   const m = readManifest(fixtureManifest(LOCAL_ID));
+  assert.ok(!m.header.includes("current_cycle"), "the F5 column is gone");
   assert.deepEqual(m.header, [...MANIFEST_COLUMNS]);
   assert.equal(manifestRefusal(m, LOCAL_ID), null);
   assert.match(manifestRefusal(m, "postgres.xyz@aws-0-us-west-2.pooler.supabase.com:5432/postgres")!, /was built on postgres@127\.0\.0\.1:54322\/postgres/);
@@ -92,6 +131,100 @@ test("a manifest whose header names another database is refused; its own is not"
   assert.match(manifestRefusal(noHeader, LOCAL_ID)!, /no '# db:' line/);
   // With no claimant rows every member with an id inserts; the classes ride the manifest.
   assert.ok(m.rows.every((r) => r["class"] === "insert" || r["class"] === "hold_cross_bioguide"));
+});
+
+/** cc-344's build, verbatim in shape: no `# format:` line, the F5 `current_cycle` column, an F5 adopt. */
+const CC344_MANIFEST = [
+  "# FIX-1464 former members' officials rows — scripts/promote-former-members.ts (cc-344)",
+  `# db: ${LOCAL_ID}`,
+  "# built_at: 2026-11-28T21:31:16.146Z",
+  "# counts: hold_cross_bioguide=0 hold_multi=0 hold_not_stub=0 hold_office=0 hold_current_candidate=0 adopt=1 insert=0",
+  "# current_cycle: 1",
+  "# --apply writes adopt and insert rows only; every hold is listed, never written.",
+  ["bioguide", "class", "name", "first_name", "last_name", "chamber", "role_title", "state", "district_name", "party", "term_start", "term_end",
+    "official_id", "expected_live", "current_cycle", "fec_election_yr", "fec_cycle", "fec_ids", "claimants", "name_collision", "reason"].join("\t"),
+  ["F000011", "adopt", "Cyd Cycle", "Cyd", "Cycle", "House", "Representative", "GA", "District 11", "democrat", "2021-01-03", "2025-01-03",
+    "00000000-0000-0000-0000-000000000011", "H0GA11011", "yes", "2026", "2026", "H0GA11011", "", "—", ""].join("\t"),
+].join("\n") + "\n";
+
+test("E4: --apply and --verify refuse a manifest of another format, and cc-344's (no format line), before any statement", async () => {
+  const own = fixtureManifestText(LOCAL_ID);
+  assert.ok(own.split("\n").includes(`# format: ${MANIFEST_FORMAT}`), "this build writes its format line");
+  const other = tmpFile("other.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/1"));
+  const none = tmpFile("cc344.tsv", CC344_MANIFEST);
+  assert.match(manifestRefusal(readManifest(other), LOCAL_ID)!, /is format 'former-members\/1'; this build reads format 'former-members\/2' only — run the dry run again/);
+  assert.match(manifestRefusal(readManifest(none), LOCAL_ID)!, /of no format \(no '# format:' line\).*run the dry run again/);
+  for (const file of [other, none]) {
+    for (const [mode, run] of [["--apply", runApply], ["--verify", runVerify]] as const) {
+      const rec = recordingClient();
+      const code = await run(parseCliArgs([mode, "--manifest", file]) as CliArgs, rec.client, LOCAL_ID);
+      assert.equal(code, 1, `${mode} ${path.basename(file)} is refused`);
+      assert.deepEqual(rec.statements, [], `${mode} ${path.basename(file)} issued no statement`);
+    }
+  }
+});
+
+test("E5: --verify fails on an applied row still candidate; one rule for adopt and insert", async () => {
+  const stubId = "00000000-0000-0000-0000-000000000011";
+  const adopt: ManifestRow = { bioguide: "F000011", class: "adopt", official_id: stubId, expected_live: "H0GA11011" };
+  const good = { id: stubId, tier: "former", is_active: false, live: "H0GA11011" };
+  assert.deepEqual(readBackFailures(adopt, [good]), []);
+  assert.deepEqual(readBackFailures(adopt, [{ ...good, tier: "candidate", is_active: true }]), ["F000011: candidate/active, not former/inactive"]);
+  assert.deepEqual(readBackFailures(adopt, [{ ...good, live: "H0GA99999" }]), ["F000011: fec_candidate_id H0GA99999 ≠ H0GA11011"]);
+  assert.deepEqual(readBackFailures(adopt, [{ ...good, id: "other" }]), [`F000011: carried by other, not the stub ${stubId}`]);
+  assert.deepEqual(readBackFailures(adopt, [good, { ...good, id: "x" }]), ["F000011: 2 rows carry it"]);
+  assert.deepEqual(readBackFailures(adopt, []), ["F000011: no row carries it (not applied?)"]);
+  const insert: ManifestRow = { bioguide: "F000002", class: "insert", official_id: "", expected_live: "" };
+  assert.deepEqual(readBackFailures(insert, [{ id: "new", tier: "former", is_active: false, live: null }]), []);
+  assert.deepEqual(readBackFailures(insert, [{ id: "new", tier: "former", is_active: false, live: "H0CA02002" }]), ["F000002: fec_candidate_id H0CA02002 ≠ (none)"]);
+
+  // Through the mode: the fixture manifest's insert F000002, read back still candidate.
+  const file = fixtureManifest(LOCAL_ID);
+  const answer = (tier: string, active: boolean) => (sql: string, params: unknown[]): unknown[] => {
+    if (sql.includes("SELECT id::text, source_ids FROM public.officials")) return [{ id: "new", source_ids: { congress_gov: "F000002" } }];
+    if (sql.includes("source_ids->>'congress_gov' = $1") && params[0] === "F000002") return [{ id: "new", tier, is_active: active, live: null }];
+    return [];
+  };
+  const args = parseCliArgs(["--verify", "--manifest", file, "--only", "F000002"]) as CliArgs;
+  assert.equal(await runVerify(args, recordingClient(answer("candidate", true)).client, LOCAL_ID), 1, "a candidate read-back fails");
+  assert.equal(await runVerify(args, recordingClient(answer("former", false)).client, LOCAL_ID), 0, "a former, inactive read-back holds");
+});
+
+test("E2, E3: the dry run reads no promotion population, and touches financial_relationships only under --with-cycle-donations", async () => {
+  const stubId = "00000000-0000-0000-0000-000000000011";
+  const feed = (listings: FeedMember[]): FeedOf<FeedMember> => ({ listings, ref: { url: "fixture", etag: null, last_modified: "Thu, 24 Sep 2026 10:21:30 GMT" } });
+  const feeds = async (): Promise<[FeedOf<FeedMember>, FeedOf<FeedMember>]> => [feed(FIXTURE_LISTINGS), feed([])];
+  // Cyd Cycle's own stub, minted from the 2026 file for a 2026 election.
+  const answer = (sql: string): unknown[] => {
+    if (sql.includes("AS cyc")) {
+      return [{ id: stubId, tier: "candidate", role_title: "Candidate for Representative", is_synthetic: false, source_ids: { fec_candidate_id: "H0GA11011" }, yr: "2026", cyc: "2026" }];
+    }
+    if (sql.includes("financial_relationships")) return [{ id: stubId, n: 3 }];
+    return [];
+  };
+  const run = async (extra: string[]): Promise<{ statements: string[]; m: ReturnType<typeof readManifest> }> => {
+    const out = tmpFile("dry.tsv");
+    const rec = recordingClient(answer);
+    const code = await runDryRun(parseCliArgs(["--out", out, ...extra]) as CliArgs, rec.client, LOCAL_ID, { feeds, log: () => undefined });
+    assert.equal(code, 0);
+    return { statements: rec.statements, m: readManifest(out) };
+  };
+
+  const plain = await run([]);
+  assert.deepEqual(plain.statements.filter((s) => s.includes("financial_relationships")), [], "no statement against financial_relationships");
+  assert.deepEqual(plain.statements.filter((s) => s.includes("public.jurisdictions") || s.includes("tier = 'candidate'")), [], "no promotion population");
+  assert.equal(manifestRefusal(plain.m, LOCAL_ID), null, "the dry run's own manifest is appliable");
+  assert.ok(plain.m.comments.includes("# current_cycle_donations: not read — the column is empty; --with-cycle-donations fills it"));
+  const cyd = plain.m.rows.find((r) => r["bioguide"] === "F000011")!;
+  assert.deepEqual([cyd["class"], cyd["official_id"], cyd["fec_election_yr"], cyd["fec_cycle"], cyd["current_cycle_donations"]], ["adopt", stubId, "2026", "2026", ""]);
+  assert.ok(!("current_cycle" in cyd));
+
+  const flagged = await run(["--with-cycle-donations"]);
+  assert.deepEqual(flagged.statements.filter((s) => s.includes("financial_relationships")), [CYCLE_DONATIONS_SQL], "exactly the one read");
+  assert.deepEqual(flagged.statements.filter((s) => !s.includes("financial_relationships")), plain.statements, "and nothing else differs");
+  assert.ok(flagged.m.comments.includes(`# current_cycle_donations: each adopt stub's donation rows of cycle ${CYCLE_DONATIONS_FLOOR} or later (--with-cycle-donations)`));
+  assert.equal(flagged.m.rows.find((r) => r["bioguide"] === "F000011")!["current_cycle_donations"], "3");
+  assert.equal(flagged.m.rows.find((r) => r["bioguide"] === "F000002")!["current_cycle_donations"], "", "an insert names no stub");
 });
 
 // ---------------------------------------------------------------------------
@@ -114,25 +247,28 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
   return c;
 }
 
-/** A synthetic candidate stub, as fec_bulk_cn mints one. */
-async function insertStub(c: Client, ctx: WriteContext, live: string, yr: number): Promise<string> {
+/** A synthetic candidate stub, as fec_bulk_cn mints one (`cycle` is the cn{yy} file, when given). */
+async function insertStub(
+  c: Client, ctx: WriteContext, live: string, yr: number, cycle: number | null = null, role = "Candidate for Representative",
+): Promise<string> {
   const r = await c.query<{ id: string }>(
     `INSERT INTO public.officials (full_name, first_name, last_name, role_title, jurisdiction_id, tier, is_active, source_ids, metadata)
-     VALUES ('ZZTEST STUBNAME', 'ZZTEST', 'STUBNAME', 'Candidate for Representative', $1::uuid, 'candidate', true,
+     VALUES ('ZZTEST STUBNAME', 'ZZTEST', 'STUBNAME', $5, $1::uuid, 'candidate', true,
              jsonb_build_object('fec_candidate_id', $2::text, 'fec_bulk_cn', 'keep-me'),
-             jsonb_build_object('fec_election_yr', $3::int, 'state', 'TX', 'source', 'fec_bulk_cn'))
+             jsonb_build_object('fec_election_yr', $3::int, 'state', 'TX', 'source', 'fec_bulk_cn')
+               || CASE WHEN $4::int IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('cycle', $4::int) END)
      RETURNING id::text`,
-    [ctx.federalId, live, yr],
+    [ctx.federalId, live, yr, cycle, role],
   );
   return r.rows[0]!.id;
 }
 
-function adoptRow(bioguide: string, id: string, live: string, currentCycle = false): ManifestRow {
+function adoptRow(bioguide: string, id: string, live: string): ManifestRow {
   return {
     bioguide, class: "adopt", name: "Zed Q. Testmember", first_name: "Zed", last_name: "Testmember",
     chamber: "House", role_title: "Representative", state: "TX", district_name: "District 7", party: "democrat",
     term_start: "2021-01-03", term_end: "2023-01-03", official_id: id, expected_live: live,
-    current_cycle: currentCycle ? "yes" : "", fec_election_yr: "2022", fec_ids: live, claimants: "", name_collision: "", reason: "",
+    fec_election_yr: "2022", fec_cycle: "", current_cycle_donations: "", fec_ids: live, claimants: "", name_collision: "", reason: "",
   };
 }
 
@@ -158,7 +294,7 @@ test("clone: an adopt writes exactly F4's fields and keeps fec_candidate_id and 
       const id = await insertStub(c, ctx, "H9ZZ99001", 2022);
       const before = (await c.query(`SELECT * FROM public.officials WHERE id = $1`, [id])).rows[0];
       const o = await applyEntry(c, adoptRow("Z990001", id, "H9ZZ99001"), ctx, SAVEPOINT_TX);
-      assert.deepEqual(o, { kind: "adopted", id, current_cycle: false });
+      assert.deepEqual(o, { kind: "adopted", id });
       const after = (await c.query(`SELECT * FROM public.officials WHERE id = $1`, [id])).rows[0];
       assert.deepEqual(after.source_ids, { ...before.source_ids, congress_gov: "Z990001" }, "a merge: every old key kept");
       assert.equal(after.source_ids.fec_candidate_id, "H9ZZ99001");
@@ -194,24 +330,33 @@ test("clone: an adopt writes exactly F4's fields and keeps fec_candidate_id and 
   }
 });
 
-test("clone: an F5 row keeps its tier, is_active, role_title and name; gains the bioguide and website_url only", async (t) => {
+test("clone: R3′ — a stub minted from the 2026 file for a 2026 election is written former, inactive, with the last chamber's role_title", async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {
     await inRollback(c, async () => {
       const ctx = await ctxOf(c);
-      const id = await insertStub(c, ctx, "H9ZZ99002", 2026);
+      const id = await insertStub(c, ctx, "S9ZZ99002", 2026, 2026, "Candidate for Senator");
       const before = (await c.query(`SELECT * FROM public.officials WHERE id = $1`, [id])).rows[0];
-      const o = await applyEntry(c, adoptRow("Z990002", id, "H9ZZ99002", true), ctx, SAVEPOINT_TX);
-      assert.deepEqual(o, { kind: "adopted", id, current_cycle: true });
+      assert.deepEqual([before.tier, before.is_active, before.metadata.fec_election_yr, before.metadata.cycle], ["candidate", true, 2026, 2026]);
+      const row: ManifestRow = {
+        ...adoptRow("Z990002", id, "S9ZZ99002"), chamber: "Senate", role_title: "Senator", district_name: "",
+        term_start: "2019-01-03", term_end: "2025-01-03", fec_election_yr: "2026", fec_cycle: "2026",
+      };
+      const o = await applyEntry(c, row, ctx, SAVEPOINT_TX);
+      assert.deepEqual(o, { kind: "adopted", id });
       const after = (await c.query(`SELECT * FROM public.officials WHERE id = $1`, [id])).rows[0];
       assert.deepEqual(
-        [after.tier, after.is_active, after.role_title, after.full_name, after.first_name, after.last_name, after.governing_body_id, after.jurisdiction_id, after.term_start],
-        [before.tier, before.is_active, before.role_title, before.full_name, before.first_name, before.last_name, before.governing_body_id, before.jurisdiction_id, before.term_start],
+        [after.tier, after.is_active, after.role_title, after.governing_body_id, after.jurisdiction_id, after.district_name],
+        ["former", false, "Senator", ctx.senateId, ctx.stateIds.get("TX"), null],
       );
+      assert.deepEqual([after.full_name, after.first_name, after.last_name], ["Zed Q. Testmember", "Zed", "Testmember"], "the dataset's name");
       assert.deepEqual(after.source_ids, { ...before.source_ids, congress_gov: "Z990002" });
-      assert.equal(after.website_url, "https://www.congress.gov/member/Z990002");
-      assert.equal(after.metadata[PROVENANCE_KEY].mode, "adopt_current_cycle");
+      assert.equal(after.source_ids.fec_candidate_id, "S9ZZ99002", "the FEC slots are untouched");
+      assert.deepEqual([after.metadata.fec_election_yr, after.metadata.cycle], [2026, 2026], "the year and cycle are kept, not read");
+      assert.equal(after.metadata[PROVENANCE_KEY].mode, "adopt");
+      assert.equal(after.metadata[PROVENANCE_KEY].stub_role_title, "Candidate for Senator");
+      assert.deepEqual(readBackFailures(row, [{ id, tier: after.tier, is_active: after.is_active, live: after.source_ids.fec_candidate_id }]), [], "--verify's rule holds");
     });
   } finally {
     await c.end();

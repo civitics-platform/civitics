@@ -1,5 +1,5 @@
 /**
- * FIX-1464 (cc-344 F1, F3, F5) — former members' `officials` rows: the plan,
+ * FIX-1464 (cc-344 F1, F3; cc-349 R3′) — former members' `officials` rows: the plan,
  * as pure functions. The I/O half — the two feed GETs, the reads, the writes,
  * the manifest — is `../../scripts/promote-former-members.ts`.
  *
@@ -34,12 +34,6 @@
  *   hold_office          the stub's live id is for the other chamber than the
  *                        member's last term (an H id on a former senator) —
  *                        its FEC slots need FIX-1187's prior-office write
- *   hold_current_candidate  an F5 stub (below) that promotion's own pass 1
- *                        pairs with a sitting row today. A kept candidate stays
- *                        a promotion input, and the RPC keeps the candidate's
- *                        `source_ids` on conflict and deletes the elected row,
- *                        so the member's bioguide would replace the sitting
- *                        member's (cc-344 read 0, STOP row 2)
  *   adopt                exactly one plain stub claims, and its office agrees
  *   insert               no row claims any of the member's ids, or the
  *                        dataset lists none
@@ -47,14 +41,17 @@
  * WHO CLAIMS AN ID IS `authoritativeClaims()` (../fec-bulk/claims), never the
  * arrays, exactly as in `legislator-ids.ts`.
  *
- * F5 — an adopted stub minted from a cn{yy} file of CURRENT_CYCLE_FLOOR or
- * later (`metadata.cycle`) for an election of that year or later
- * (`metadata.fec_election_yr`) is a current-cycle candidate (R3): it keeps its
- * tier and gains only the bioguide. `current_cycle` marks it in the plan.
- * The year alone is not enough (cc-344, the clone): the cn stage writes both
- * keys at mint and never again (`candidates.ts` insert path), and a 2024-cycle
- * file lists a sitting senator with the seat's NEXT election year, so Rubio,
- * Vance and Sasse read 2028 / 2028 / 2026 and were never 2026 candidates.
+ * R3′ (cc-349) — every adopted stub becomes the member's `former` row. cc-344's
+ * F5 kept a current-cycle candidate's stub `candidate` / active, but no stored
+ * field says a stub is a 2026 candidate: the cn stage writes `metadata.cycle`
+ * and `fec_election_yr` at mint and never again (`candidates.ts` insert path),
+ * a 2024 file gives a sitting senator the seat's next election year (Rubio,
+ * Vance, Sasse), and the members who did run in 2026 read 2024. A winner is
+ * taken by bioguide when seated (`officials.ts`' preload reads every tier), and
+ * since FIX-1472 a `former` row keeps its CAND_ID in fec-bulk's match index.
+ * The stub's year and cycle ride in the plan as facts; they decide nothing.
+ * A `former` row is on neither side of a promotion pair, so the planner reads
+ * no promotion input.
  *
  * Deterministic: the output is sorted by bioguide, and a member's claimants by
  * row id, so the plan does not depend on the order rows were read in.
@@ -67,13 +64,6 @@ import { currentFecId } from "./legislator-ids";
 
 /** F1: a term must END strictly after this day (the 117th Congress opened then). */
 export const SET_TERM_END_AFTER = "2021-01-03";
-
-/**
- * F5 — an adopted stub of this FEC election year or later keeps `candidate`.
- * 2026's reports are still landing, and a winner is seated 2027-01-03, when
- * `officials.ts` takes the row by its bioguide and makes it `elected`.
- */
-export const CURRENT_CYCLE_FLOOR = 2026;
 
 // ---------------------------------------------------------------------------
 // The feed, with every term
@@ -179,7 +169,6 @@ export type FormerClass =
   | "hold_multi"
   | "hold_not_stub"
   | "hold_office"
-  | "hold_current_candidate"
   | "adopt"
   | "insert";
 
@@ -189,7 +178,6 @@ export const FORMER_CLASSES: readonly FormerClass[] = [
   "hold_multi",
   "hold_not_stub",
   "hold_office",
-  "hold_current_candidate",
   "adopt",
   "insert",
 ];
@@ -236,8 +224,6 @@ export interface PlanEntry {
   official_id: string | null;
   /** adopt: the stub's `fec_candidate_id`, asserted in the UPDATE's WHERE. */
   expected_live: string | null;
-  /** F5: an adopted current-cycle candidate. */
-  current_cycle: boolean;
   /** adopt: the stub's `metadata.fec_election_yr`. */
   fec_election_yr: number | null;
   /** adopt: the stub's `metadata.cycle`. */
@@ -252,14 +238,6 @@ function strOf(v: unknown): string | null {
 
 function carrier(r: ClaimRow): { source_ids: Record<string, string> } {
   return { source_ids: (r.source_ids ?? {}) as Record<string, string> };
-}
-
-/** F5 — minted from the current cycle's file, for an election of the current cycle or later. */
-export function isCurrentCycleStub(r: Pick<ClaimRow, "fec_election_yr" | "fec_cycle">): boolean {
-  return (
-    r.fec_election_yr !== null && r.fec_election_yr >= CURRENT_CYCLE_FLOOR &&
-    r.fec_cycle !== null && r.fec_cycle >= CURRENT_CYCLE_FLOOR
-  );
 }
 
 /** Why a lone claimant is not a plain stub, or null when it is. */
@@ -281,13 +259,11 @@ function notPlainStub(r: ClaimRow, m: FeedMember): string | null {
  * `listings` is every listing of both files (for the cross-bioguide test);
  * `rows` is at least every row that claims an id some member of `set` lists.
  * Extra rows are harmless: only claims of a member's own ids are read.
- * `promotionPaired` is the candidate ids `selectPromotionPairs` pairs today.
  */
 export function planFormerMembers(
   set: readonly FeedMember[],
   listings: readonly FeedMember[],
   rows: readonly ClaimRow[],
-  promotionPaired: ReadonlySet<string> = new Set(),
 ): PlanEntry[] {
   const listedFor = new Map<string, Set<string>>();
   for (const l of listings) {
@@ -344,7 +320,6 @@ export function planFormerMembers(
       fec: [...m.fec].sort(),
       official_id: null as string | null,
       expected_live: null as string | null,
-      current_cycle: false,
       fec_election_yr: null as number | null,
       fec_cycle: null as number | null,
       claimants,
@@ -389,25 +364,12 @@ export function planFormerMembers(
       });
       continue;
     }
-    const yr = row.fec_election_yr;
-    const currentCycle = isCurrentCycleStub(row);
-    if (currentCycle && promotionPaired.has(row.id)) {
-      out.push({
-        ...base,
-        cls: "hold_current_candidate",
-        fec_election_yr: yr,
-        fec_cycle: row.fec_cycle,
-        reason: `${row.id} (yr ${yr}) is paired by promotion's pass 1 today; a kept candidate with a bioguide would overwrite the sitting row's`,
-      });
-      continue;
-    }
     out.push({
       ...base,
       cls: "adopt",
       official_id: row.id,
       expected_live: live,
-      current_cycle: currentCycle,
-      fec_election_yr: yr,
+      fec_election_yr: row.fec_election_yr,
       fec_cycle: row.fec_cycle,
       reason: `${row.id} holds ${live}`,
     });
