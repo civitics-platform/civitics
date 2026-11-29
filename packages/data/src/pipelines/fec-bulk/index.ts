@@ -222,6 +222,13 @@ export interface OfficialRecord {
    * fallback `loadOfficialsByFecIds` uses.
    */
   tier?:      string | null;
+  /**
+   * FIX-1472 — `officials.is_active`. Optional for the same reason as `tier`;
+   * absent is read as active. `loadOfficials` returns inactive rows only when
+   * they hold a claim, for the id passes; both name pools drop them at
+   * construction.
+   */
+  is_active?: boolean;
 }
 
 /** Committee master (cm24) entry */
@@ -407,6 +414,26 @@ function normalizeLastName(name: string | null): string {
 // Match FEC rows to our officials
 // ---------------------------------------------------------------------------
 
+/**
+ * FIX-1472 — the rows the match index is built from: every active row, plus
+ * every inactive row that holds a CAND_ID claim.
+ *
+ * This read was `is_active = true`, so an inactive row was in neither id pass
+ * while `loadOfficialsByFecIds` (./candidates) still counted it as its id's
+ * holder and nothing re-minted it. A former member's money then stopped binding
+ * to the row that claims it, and the name fallback could bind the id to another
+ * active row, which `persistNewFecIds` wrote there as `fec_id`. An id is
+ * resolved by whoever holds it; activity is not part of holding. The claim arms
+ * are `loadOfficialsByFecIds`' two plus FIX-1187's prior-office array. Not
+ * "every row": an inactive row with no claim has nothing to resolve, and the
+ * name pools would only have to drop it again.
+ */
+const OFFICIALS_FOR_INDEX =
+  "is_active.eq.true," +
+  "source_ids->>fec_candidate_id.not.is.null," +
+  "source_ids->>fec_id.not.is.null," +
+  "source_ids->prior_fec_candidate_ids.not.is.null";
+
 export async function loadOfficials(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   db: any
@@ -417,8 +444,8 @@ export async function loadOfficials(
   while (true) {
     const { data, error } = await afterKey(db
       .from("officials")
-      .select("id, full_name, first_name, last_name, role_title, tier, source_ids, jurisdictions!jurisdiction_id(short_name)")
-      .eq("is_active", true)
+      .select("id, full_name, first_name, last_name, role_title, tier, is_active, source_ids, jurisdictions!jurisdiction_id(short_name)")
+      .or(OFFICIALS_FOR_INDEX)
       // FIX-760 total order / FIX-984 keyset key: the same unique column
       // must appear in .order(), in .limit()'s cursor, and in the seek.
       .order("id")
@@ -436,6 +463,7 @@ export async function loadOfficials(
         source_ids: (o.source_ids ?? {}) as Record<string, string>,
         state:      (o.jurisdictions?.short_name as string | null) ?? null,
         tier:       (o.tier as string | null) ?? null,
+        is_active:  o.is_active !== false,
       });
     }
     const page = (data ?? []) as Array<{ id: string }>;
@@ -521,7 +549,11 @@ export function buildMatchIndex(officials: OfficialRecord[]): MatchIndex {
   const byLastName = new Map<string, OfficialRecord[]>();
   /** key → tier currently holding it, so a later elected row can displace a stub. */
   const holderTier = new Map<string, string>();
+  /** key → the holder's printed label: its tier, and `inactive` when it is (FIX-1472). */
+  const holderLabel = new Map<string, string>();
   const collisions: string[] = [];
+  const label = (o: OfficialRecord, tier: string): string =>
+    o.is_active === false ? `${tier}, inactive` : tier;
 
   const claim = (key: string, o: OfficialRecord): void => {
     const tier = o.tier ?? "elected";
@@ -529,17 +561,20 @@ export function buildMatchIndex(officials: OfficialRecord[]): MatchIndex {
     if (held === undefined) {
       byFecId.set(key, o.id);
       holderTier.set(key, tier);
+      holderLabel.set(key, label(o, tier));
       return;
     }
     if (held === o.id) return;
 
     const heldTier = holderTier.get(key) ?? "elected";
+    const heldLabel = holderLabel.get(key) ?? heldTier;
     if (heldTier !== "elected" && tier === "elected") {
       byFecId.set(key, o.id);
       holderTier.set(key, tier);
-      collisions.push(`    ${key}: ${o.id} (elected) TAKES the slot from ${held} (${heldTier})`);
+      holderLabel.set(key, label(o, tier));
+      collisions.push(`    ${key}: ${o.id} (${label(o, tier)}) TAKES the slot from ${held} (${heldLabel})`);
     } else {
-      collisions.push(`    ${key}: ${held} (${heldTier}) KEEPS the slot; ${o.id} (${tier}) refused`);
+      collisions.push(`    ${key}: ${held} (${heldLabel}) KEEPS the slot; ${o.id} (${label(o, tier)}) refused`);
     }
   };
 
@@ -584,8 +619,15 @@ export function buildMatchIndex(officials: OfficialRecord[]): MatchIndex {
   // filter. A judge sitting in a surname pool inflates `firstPool.length` and
   // can suppress a legitimate lone match; dropping the judge is allowed to
   // reveal that match, because the judge was never a candidate for it.
+  //
+  // FIX-1472 — and active only, by the same construction-time rule. An inactive
+  // row is here for the id passes above, never as a name-match target: a former
+  // member's surname must not take a new candidate's CAND_ID, nor inflate a
+  // surname pool and suppress a legitimate lone match.
   let roleExcluded = 0;
+  let inactiveExcluded = 0;
   for (const o of officials) {
+    if (o.is_active === false) { inactiveExcluded++; continue; }
     if (!isFecElectableRole(o)) { roleExcluded++; continue; }
     const key  = normalizeLastName(o.last_name ?? o.full_name);
     const list = byLastName.get(key) ?? [];
@@ -594,8 +636,14 @@ export function buildMatchIndex(officials: OfficialRecord[]): MatchIndex {
   }
   if (roleExcluded > 0) {
     console.info(
-      `    FIX-937: ${roleExcluded} of ${officials.length} officials excluded from the ` +
+      `    FIX-937: ${roleExcluded} of ${officials.length - inactiveExcluded} active officials excluded from the ` +
         `name-match pool (role_title is not federally electable)`,
+    );
+  }
+  if (inactiveExcluded > 0) {
+    console.info(
+      `    FIX-1472: ${inactiveExcluded} inactive claimant row(s) in the id passes only, ` +
+        `never in the name-match pool`,
     );
   }
 
@@ -608,6 +656,23 @@ export function buildMatchIndex(officials: OfficialRecord[]): MatchIndex {
   }
 
   return { byFecId, byLastName };
+}
+
+/**
+ * FIX-1472 — how many inactive rows hold at least one `byFecId` slot: the rows
+ * that are in the id passes only because the loader reads inactive claimants.
+ * A row that lost every key it claims to an elected row (FIX-941) is not
+ * counted. Read off the index as built, before the per-cycle stages grow it;
+ * the run writes it to its sync row as `inactive_claimants_indexed`.
+ */
+export function countInactiveClaimantsIndexed(
+  officials: OfficialRecord[],
+  byFecId: Map<string, string>,
+): number {
+  const inactive = new Set(officials.filter((o) => o.is_active === false).map((o) => o.id));
+  const holding = new Set<string>();
+  for (const id of byFecId.values()) if (inactive.has(id)) holding.add(id);
+  return holding.size;
 }
 
 interface MatchResult {
@@ -832,6 +897,9 @@ export function perCycleNameFallback(
   const pool = officials
     .filter((o) => {
       if (alreadyIndexed.has(o.id)) return false;
+      // FIX-1472 — the same active-only rule as byLastName: `officials` now
+      // carries inactive claimants for the id passes, and none is a name target.
+      if (o.is_active === false) return false;
       // FIX-937 — same federal-electable gate buildMatchIndex applies to
       // byLastName. This loop takes `officials` directly rather than the index,
       // so it is a SECOND pool that has to be filtered independently; that is
@@ -1326,8 +1394,17 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
     console.info("\n  Loading officials and building match index...");
     const officials   = await loadOfficials(db);
     const index       = buildMatchIndex(officials);
-    console.info(`    Loaded ${officials.length} active officials`);
-    console.info(`    Initial FEC ID index size: ${index.byFecId.size}`);
+    // FIX-1472 — the prod receipt: inactive rows the id passes now resolve to.
+    const inactiveClaimantsIndexed = countInactiveClaimantsIndexed(officials, index.byFecId);
+    const inactiveLoaded = officials.filter((o) => o.is_active === false).length;
+    console.info(
+      `    Loaded ${officials.length} officials ` +
+        `(${officials.length - inactiveLoaded} active, ${inactiveLoaded} inactive claimants)`,
+    );
+    console.info(
+      `    Initial FEC ID index size: ${index.byFecId.size} ` +
+        `(${inactiveClaimantsIndexed} inactive row(s) hold a slot — FIX-1472)`,
+    );
 
     // ── Per-cycle loop ──────────────────────────────────────────────────────
     for (const CYCLE of CYCLES) {
@@ -2629,6 +2706,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
     }
 
     // Sanity check — federal Senate coverage (the main FIX-178 metric)
+    // FIX-1472: sitting senators only, by design — a coverage line, not an id lookup.
     // reads-ok: end-of-run console report; an empty result prints nothing and must not fail the sync
     const { data: senatorRows } = await db
       .from("officials")
@@ -2679,6 +2757,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
       failed:   totalFailed,
       estimatedMb: totalFileMb,
       seed_warnings: seedWarnings.length > 0 ? seedWarnings : undefined,
+      metadata: { inactive_claimants_indexed: inactiveClaimantsIndexed }, // FIX-1472
     };
     await completeSync(logId, result);
     return result;

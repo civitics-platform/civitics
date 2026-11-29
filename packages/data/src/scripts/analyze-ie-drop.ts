@@ -55,7 +55,7 @@ async function main(): Promise<void> {
   const index       = buildMatchIndex(officials);
   const candidateSet = new Set<string>(index.byFecId.keys());
   console.info(
-    `Loaded ${officials.length.toLocaleString()} active officials → ` +
+    `Loaded ${officials.length.toLocaleString()} officials (active + inactive claimants, FIX-1472) → ` +
     `${candidateSet.size.toLocaleString()} matched FEC candidate ids\n`,
   );
 

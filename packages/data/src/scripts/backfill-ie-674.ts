@@ -121,7 +121,7 @@ async function main(): Promise<void> {
   const index = buildMatchIndex(officials);
   const entityIdByCmte = await loadCommitteeEntityMap(db);
   console.info(
-    `Loaded ${officials.length.toLocaleString()} active officials → ${index.byFecId.size.toLocaleString()} FEC-keyed; ` +
+    `Loaded ${officials.length.toLocaleString()} officials (active + inactive claimants, FIX-1472) → ${index.byFecId.size.toLocaleString()} FEC-keyed; ` +
     `${existingByFecCandId.size.toLocaleString()} officials by-any-FEC-id; ${entityIdByCmte.size.toLocaleString()} committee entities\n`,
   );
 
