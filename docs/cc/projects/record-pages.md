@@ -19,7 +19,8 @@ steps:
   - {id: s5d, kind: design, ref: "", title: "former members get officials rows (FIX-1464): the design waits on the census — docs/audits/2026-11-28-members-with-no-officials-row.md lists what its first prompt decides", done: 2026-11-28}
   - {id: s5g, kind: cc, ref: "cc-344", title: "former members get officials rows by promoting their own FEC stub (FIX-1464): the planner, promote-former-members.ts (a manifest built on the database it applies to), and the clone rehearsal — 181 adopts, 2 inserts, 9 held; the re-read walker fills the adopted members on twenty 2022 rolls"}
   - {id: s5i, kind: cc, ref: "cc-346", title: "fec-bulk's match index sees every row that holds a CAND_ID, active or not; the name pools stay active-only (FIX-1472); the integrity-audit seat counts take the elected tier (FIX-1473). It gates s5h"}
-  - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after s5i (cc-346, FIX-1472)"}
+  - {id: s5j, kind: cc, ref: "cc-349", title: "ruling R3′ in the former-members script (FIX-1464): every adopt becomes the member's former row; the current-cycle branch and hold_current_candidate removed; a manifest format line --apply and --verify refuse to miss; the cycle-donation read behind --with-cycle-donations"}
+  - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after s5i (cc-346, FIX-1472) and s5j (cc-349, R3′)"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -156,3 +157,13 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   `fec_id` go back to their inactive owner; FIX-1474 owns the money
   already written there. The seat counts now take `tier = 'elected'`
   (FIX-1473). The run writes `inactive_claimants_indexed` to its sync row.
+- **cc-349** put ruling R3′ into the script (FIX-1464). Every adopted stub
+  becomes the member's `former` row. F5, its SQL and `hold_current_candidate`
+  are gone, because no stored field marks a 2026 candidate. There are six
+  classes now, and the dry run no longer reads promotion's populations. The
+  manifest carries `# format: former-members/2`, and `--apply` and `--verify`
+  refuse any other format or none, so cc-344's rehearsal manifest cannot be
+  applied. The cycle-donation count is filled only under
+  `--with-cycle-donations`. `--verify` reads one rule: every applied row is
+  `former`, inactive, on one row, with its expected live id. cc-345 (s5h)
+  runs it on prod.
