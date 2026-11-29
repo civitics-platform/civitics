@@ -1443,7 +1443,10 @@ pnpm --filter @civitics/data data:former-members -- --verify --manifest <tsv>   
 ```
 
 The `:prod` script adds `--allow-prod`, which any non-local database
-requires. `--only <bioguide,…>` and `--limit <n>` bound either mode.
+requires. `--only <bioguide,…>` and `--limit <n>` bound either mode. A refused
+`--apply` (a missing file, another `# format:`, another `# db:`) exits 1
+before the FIX-950 claim, so it neither claims nor releases the session
+(cc-350).
 
 **Prod (cc-345).** A worktree's `.env.local.prod` is a stub, so give tsx the
 primary's file. Run from the cc-345 worktree's `packages\data`, in

@@ -6,7 +6,9 @@
  * Pure: `--apply` without `--manifest` is refused; a manifest whose `# db:`
  * names another database is refused; a rendered manifest reads back through
  * `readManifest` with its header intact; `--apply` and `--verify` refuse a
- * manifest of another format or of none (cc-344's) before any statement; the
+ * manifest of another format or of none (cc-344's) before any statement, and
+ * through `runCli` an old format, another database and a missing file before
+ * the claim (cc-350 L8); the
  * dry run, on a recording client, issues no statement against
  * `financial_relationships` without `--with-cycle-donations` and reads no
  * promotion population; `--verify` fails on an applied row still `candidate`.
@@ -44,6 +46,7 @@ import {
   readBackFailures,
   renderManifest,
   runApply,
+  runCli,
   runDryRun,
   runVerify,
   type CliArgs,
@@ -162,6 +165,35 @@ test("E4: --apply and --verify refuse a manifest of another format, and cc-344's
       assert.deepEqual(rec.statements, [], `${mode} ${path.basename(file)} issued no statement`);
     }
   }
+});
+
+test("cc-350 L8: a refused --apply returns 1 before the claim — an old format, another database, a missing file", async () => {
+  const own = fixtureManifestText(LOCAL_ID);
+  const cases: Array<[string, string]> = [
+    ["an old-format manifest", tmpFile("old.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/1"))],
+    ["a manifest for another database", fixtureManifest("postgres.xyz@aws-0-us-west-2.pooler.supabase.com:5432/postgres")],
+    ["a missing file", path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc350-")), "absent.tsv")],
+  ];
+  for (const [what, file] of cases) {
+    const rec = recordingClient();
+    let claimed = false;
+    const code = await runCli(parseCliArgs(["--apply", "--manifest", file]) as CliArgs, LOCAL_ID, {
+      claim: async (run) => { claimed = true; await run(); },
+      main: async (a) => { await runApply(a, rec.client, LOCAL_ID); },
+    });
+    assert.equal(code, 1, `${what} is refused`);
+    assert.equal(claimed, false, `${what} never reaches the claim`);
+    assert.deepEqual(rec.statements, [], `${what} issues no statement`);
+  }
+  // Its own manifest passes the refusals and reaches the claim; the dry run and the verify never claim.
+  let claims = 0;
+  const good = fixtureManifest(LOCAL_ID);
+  const count = { claim: async () => { claims++; }, main: async () => undefined };
+  assert.equal(await runCli(parseCliArgs(["--apply", "--manifest", good]) as CliArgs, LOCAL_ID, count), 0);
+  assert.equal(claims, 1, "an appliable manifest reaches the claim");
+  assert.equal(await runCli(parseCliArgs(["--verify", "--manifest", good]) as CliArgs, LOCAL_ID, count), 0);
+  assert.equal(await runCli(parseCliArgs(["--out", tmpFile("d.tsv")]) as CliArgs, LOCAL_ID, count), 0);
+  assert.equal(claims, 1, "the verify and the dry run take no claim");
 });
 
 test("E5: --verify fails on an applied row still candidate; one rule for adopt and insert", async () => {

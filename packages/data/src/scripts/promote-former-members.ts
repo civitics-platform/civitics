@@ -38,7 +38,8 @@
  * written is a refusal: counted and named, never retried — except a row that
  * already carries THIS bioguide, which is `already_applied` (a resumed run).
  * The run is refused whole when the manifest's `# format:` is not this build's
- * (run the dry run again) or its `# db:` names another database. The apply
+ * (run the dry run again), its `# db:` names another database, or the file is
+ * missing — and refused before the claim below (cc-350 L8). The apply
  * takes the FIX-950 supervised-session claim for its whole run, as
  * merge-same-person-official-dupes.ts does, and writes one sync row
  * (`officials_former_members`).
@@ -851,6 +852,50 @@ async function main(args: CliArgs): Promise<void> {
   }
 }
 
+/**
+ * cc-350 L8 — the apply's refusals that need no database: a missing file, a
+ * manifest of another format or none, one built on another database (and
+ * `manifestRefusal`'s missing columns). Returns the refusal, or null.
+ */
+export function applyPreflight(args: CliArgs, identity: string): string | null {
+  if (!args.manifest || !fs.existsSync(args.manifest)) return `manifest ${args.manifest ?? "(none)"} does not exist`;
+  let m: Manifest;
+  try {
+    m = readManifest(args.manifest);
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+  return manifestRefusal(m, identity);
+}
+
+export interface CliDeps {
+  /** The FIX-950 claim around the apply. The default is `runUnderProdSession`. */
+  claim?: (run: () => Promise<void>) => Promise<void>;
+  /** The mode, past the refusals. The default connects and runs it. */
+  main?: (args: CliArgs) => Promise<void>;
+}
+
+/**
+ * The CLI after its arguments parse. A refused `--apply` returns 1 BEFORE the
+ * claim (cc-349 found the claim taken and released first); `runApply` keeps its
+ * own refusal for a caller that reaches it directly. Returns the exit code.
+ */
+export async function runCli(args: CliArgs, identity: string, deps: CliDeps = {}): Promise<number> {
+  if (args.mode === "apply") {
+    const refusal = applyPreflight(args, identity);
+    if (refusal) {
+      console.error(`✗ REFUSED — ${refusal}. Nothing was written.`);
+      return 1;
+    }
+  }
+  const run = (): Promise<void> => (deps.main ?? main)(args);
+  // FIX-950 — the apply holds the supervised-session claim for its whole run;
+  // the dry run and the verify write nothing and claim nothing (rule 141).
+  const claim = deps.claim ?? ((r: () => Promise<void>) => runUnderProdSession({ script: "promote-former-members", expectedMinutes: 15 }, r));
+  await (args.mode === "apply" ? claim(run) : run());
+  return 0;
+}
+
 if (require.main === module) {
   const parsed = parseCliArgs(process.argv.slice(2));
   if ("error" in parsed) {
@@ -862,14 +907,12 @@ if (require.main === module) {
     console.error(`✗ ${identity} is not the local clone; pass --allow-prod (data:former-members:prod) to run against it.`);
     process.exit(1);
   }
-  const run = (): Promise<void> => main(parsed);
-  // FIX-950 — the apply holds the supervised-session claim for its whole run;
-  // the dry run and the verify write nothing and claim nothing (rule 141).
-  const done = parsed.mode === "apply"
-    ? runUnderProdSession({ script: "promote-former-members", expectedMinutes: 15 }, run)
-    : run();
-  done.catch((err) => {
-    console.error("Fatal:", err instanceof Error ? err.message : String(err));
-    process.exit(1);
-  });
+  runCli(parsed, identity)
+    .then((code) => {
+      if (code !== 0) process.exitCode = code;
+    })
+    .catch((err) => {
+      console.error("Fatal:", err instanceof Error ? err.message : String(err));
+      process.exit(1);
+    });
 }
