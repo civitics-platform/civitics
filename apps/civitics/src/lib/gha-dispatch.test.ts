@@ -118,7 +118,8 @@ describe("resolveDispatchTarget — the allowlist", () => {
     assert.deepEqual(declared.sort(), Object.keys(t.inputs).sort());
     const only = /^ {6}only:\n([\s\S]*?)(?=^ {6}[a-z_]+:$)/m.exec(block)?.[1] ?? "";
     assert.match(only, /type: choice/);
-    assert.deepEqual([...only.matchAll(/^ {10}- ([a-z]+)$/gm)].map((m) => m[1]), ["voted", "all"]);
+    // cc-352 B8: `rereads` is a hand-run option; the dispatcher still sends "all".
+    assert.deepEqual([...only.matchAll(/^ {10}- ([a-z]+)$/gm)].map((m) => m[1]), ["voted", "all", "rereads"]);
   });
 
   it("FIX-1448 (cc-331): vote-rolls-request is the vote-rolls walker's request target — max_minutes 15, the one input vote-rolls.yml declares; no plain target", () => {
