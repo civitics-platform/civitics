@@ -1,0 +1,136 @@
+/**
+ * FIX-1478 (cc-347) — a former member of Congress stays in search.
+ *
+ * 20261201001000 changed rebuild_entity_search_index's officials block: it keeps
+ * a row when `o.is_active OR o.source_ids ? 'congress_gov'` (still behind
+ * FIX-939's merge-stub exclusion), and a row that is not active gets status
+ * 'former', secondary_label 'Former <role>', chamber NULL (the chamber facet
+ * counts stay the sitting bodies') and activity_at NULL (the landing's RECENTLY
+ * ACTIVE strip ranks by it; a flipped former member would top it). Every other
+ * column is the old body's.
+ *
+ * Text (always): the file's body against the revert file's old body, line by
+ * line — only those lines differ.
+ * Clone: the live body is the file's (this is its pin since work-mem-allowances'
+ * M1 check carved it out), with SECURITY DEFINER and its search_path. When the
+ * clone's index was rebuilt by it (any 'former' row), every former row reads as
+ * above and belongs to an inactive bioguide official that is not a merge stub.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { Client } from "pg";
+import { body, read } from "./lib/migration-text";
+
+const REPO = path.join(__dirname, "..", "..", "..", "..");
+const MIGRATION = path.join(REPO, "supabase", "migrations", "20261201001000_fix1478_search_index_keeps_former_members.sql");
+const REVERT = path.join(REPO, "scripts", "fix1478-revert-search-index-former-members.sql");
+const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_entity_search_index(";
+const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const NEW_MD5 = "7fde9dce2b72ab79e8027f567068a020";
+
+/** Lines of `b` not in `a` and of `a` not in `b`, as multisets. */
+function lineDiff(a: string, b: string): { removed: string[]; added: string[] } {
+  const count = (s: string) => {
+    const m = new Map<string, number>();
+    for (const l of s.split("\n")) m.set(l, (m.get(l) ?? 0) + 1);
+    return m;
+  };
+  const ca = count(a), cb = count(b);
+  const removed: string[] = [], added: string[] = [];
+  for (const [l, n] of ca) for (let i = 0; i < n - (cb.get(l) ?? 0); i++) removed.push(l);
+  for (const [l, n] of cb) for (let i = 0; i < n - (ca.get(l) ?? 0); i++) added.push(l);
+  return { removed, added };
+}
+
+test("the file's body is the old one plus Q4's lines only", () => {
+  const { removed, added } = lineDiff(body(read(REVERT), SIG), body(read(MIGRATION), SIG));
+  assert.deepEqual(removed, [
+    "    'official', o.id, o.full_name, o.role_title, o.photo_url,",
+    "    CASE WHEN o.role_title = 'Senator' THEN 'senate'",
+    "    'active',",
+    "    o.updated_at,",
+    "  WHERE o.is_active",
+  ]);
+  assert.deepEqual(added.filter((l) => !l.trimStart().startsWith("--")), [
+    "    'official', o.id, o.full_name,",
+    "    CASE WHEN o.is_active THEN o.role_title ELSE 'Former ' || o.role_title END,",
+    "    o.photo_url,",
+    "    CASE WHEN NOT o.is_active THEN NULL",
+    "         WHEN o.role_title = 'Senator' THEN 'senate'",
+    "    CASE WHEN o.is_active THEN 'active' ELSE 'former' END,",
+    "    CASE WHEN o.is_active THEN o.updated_at ELSE NULL END,",
+    "  WHERE (o.is_active OR o.source_ids ? 'congress_gov')",
+  ]);
+});
+
+test("the file restates SECURITY DEFINER and the search_path; the merge-stub exclusion stands", () => {
+  const src = read(MIGRATION);
+  const i = src.indexOf(SIG);
+  const head = src.slice(i, src.indexOf("AS $function$", i));
+  assert.match(head, /SECURITY DEFINER/);
+  assert.match(head, /SET search_path TO 'public', 'extensions'/);
+  assert.match(body(src, SIG), /AND NOT \(o\.source_ids \?\| ARRAY\[\n\s+'merged_fec_candidate_id', 'merged_fec_candidate_ids', 'merged_into'\]\);/);
+});
+
+async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
+  if (process.env["CIVITICS_CLONE_TESTS"] !== "1") {
+    t.skip("set CIVITICS_CLONE_TESTS=1 to run against the migrated clone");
+    return null;
+  }
+  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
+  try {
+    await c.connect();
+    return c;
+  } catch {
+    t.skip("local Docker DB unreachable");
+    return null;
+  }
+}
+
+test("clone: the live body is the file's, SECURITY DEFINER, search_path only", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    const r = (await c.query<{ s: string; cfg: string[] | null; sec: boolean; m: string }>(
+      `SELECT prosrc AS s, proconfig AS cfg, prosecdef AS sec, md5(prosrc) AS m
+         FROM pg_proc WHERE oid = 'public.rebuild_entity_search_index()'::regprocedure`)).rows[0]!;
+    assert.equal(r.m, NEW_MD5);
+    assert.equal(r.s.replace(/\r\n/g, "\n"), body(read(MIGRATION), SIG));
+    assert.equal(r.sec, true);
+    assert.deepEqual(r.cfg, ["search_path=public, extensions"]);
+  } finally {
+    await c.end();
+  }
+});
+
+test("clone: every former row is an inactive bioguide official, labelled Former, no chamber, no activity_at", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    const rows = (await c.query<{
+      id: string; label: string | null; chamber: string | null; activity: string | null;
+      role: string | null; active: boolean | null; bioguide: boolean | null; stub: boolean | null;
+    }>(
+      `SELECT e.entity_id::text AS id, e.secondary_label AS label, e.chamber, e.activity_at::text AS activity,
+              o.role_title AS role, o.is_active AS active, o.source_ids ? 'congress_gov' AS bioguide,
+              o.source_ids ?| ARRAY['merged_fec_candidate_id','merged_fec_candidate_ids','merged_into'] AS stub
+         FROM public.entity_search_index e LEFT JOIN public.officials o ON o.id = e.entity_id
+        WHERE e.kind = 'official' AND e.status = 'former'`)).rows;
+    if (rows.length === 0) { t.skip("the clone's index has not been rebuilt since 20261201001000"); return; }
+    for (const r of rows) {
+      assert.equal(r.active, false, `${r.id} is active`);
+      assert.equal(r.bioguide, true, `${r.id} carries no bioguide`);
+      assert.equal(r.stub, false, `${r.id} is a merge stub`);
+      assert.equal(r.label, `Former ${r.role}`, `${r.id} label`);
+      assert.equal(r.chamber, null, `${r.id} chamber`);
+      assert.equal(r.activity, null, `${r.id} activity_at`);
+    }
+    const bad = Number((await c.query<{ n: string }>(
+      `SELECT count(*) AS n FROM public.entity_search_index e JOIN public.officials o ON o.id = e.entity_id
+        WHERE e.kind = 'official' AND e.status = 'active' AND NOT o.is_active`)).rows[0]!.n);
+    assert.equal(bad, 0, "an inactive official reads active");
+  } finally {
+    await c.end();
+  }
+});

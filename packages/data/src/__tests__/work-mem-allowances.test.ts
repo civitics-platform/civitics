@@ -438,9 +438,12 @@ test("local: each live body is the M1 file's; proconfig NULL on the COMMITting t
       const row = res.rows[0] as Row;
       // 20261023000000 (cc-243, FIX-1330) replaced this body; its live pin is
       // dispatcher-n2.test.ts. 20261111004000 (cc-267, FIX-1393) replaced
-      // donor_rollup_rebuild_bulk; its pin is dispatcher-r16.test.ts. The text
-      // checks above still read the M1 file.
-      if (b.name !== "run_entity_connections_rebuild" && b.name !== "donor_rollup_rebuild_bulk")
+      // donor_rollup_rebuild_bulk; its pin is dispatcher-r16.test.ts.
+      // 20261201001000 (cc-347, FIX-1478) replaced rebuild_entity_search_index;
+      // its pin is search-index-former-members.test.ts. The text checks above
+      // still read the M1 file.
+      if (b.name !== "run_entity_connections_rebuild" && b.name !== "donor_rollup_rebuild_bulk"
+          && b.name !== "rebuild_entity_search_index")
         assert.equal(row.s.replace(/\r\n/g, "\n"), body(src, b.sig), `${b.name} live body is not the M1 file's`);
       if (b.commits) assert.equal(row.cfg, null, `${b.name} COMMITs; proconfig must stay NULL`);
       else assert.ok((row.cfg ?? []).every((x: string) => x.startsWith("search_path=")), `${b.name}: ${JSON.stringify(row.cfg)}`);
