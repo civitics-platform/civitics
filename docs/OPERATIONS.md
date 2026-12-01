@@ -1466,6 +1466,26 @@ pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod s
 
 Review and commit the manifest between the first line and the second.
 
+**Applied 2026-12-01 (cc-345).** The manifest
+(`docs/audits/2026-11-30-former-members-manifest.tsv`) was built on prod at
+02:25:10Z from the feeds of `Tue, 01 Dec 2026 02:01:45 GMT`. Its set is 192
+members. The apply ran on Craig's go, after a gate wait that opened at
+02:27:46Z. The process ran 02:27:54Z–02:28:32Z, and the sync row
+`officials_former_members` spans 02:27:57.458Z–02:28:31.557Z (33,555 ms). It
+**adopted 177, inserted 2 and refused 0**; `already_applied` was 0. No
+dispatcher tick and no `skipped` sync row fell inside the span. `--verify`
+read back 179 of 179 (bioguide map 721 entries, 0 collisions). A second dry
+run's set is the 13 held members. Held, by class:
+
+- `hold_cross_bioguide`: Menendez `M000639`. His 1992 House id `H2NJ13075`
+  sits in `prior_fec_candidate_ids` of Rep. Rob Menendez's row
+  (`M001226`; FIX-1480).
+- `hold_multi`: Inhofe, Mullin, Romney, Sinema.
+- `hold_not_stub` (the stub carries a `plum_id`): Bishop, Chavez-DeRemer,
+  Haaland, Long, Loeffler, Maloney, Molinaro, Waltz.
+
+The person links resolve them (FIX-1475).
+
 **The manifest's header.**
 
 - `# format:` names the build's manifest format (`former-members/2`).

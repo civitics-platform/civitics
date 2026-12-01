@@ -431,3 +431,78 @@ on `elected` / `candidate`.
 >   (`byFecId: true`). The name fallback is never reached, so all four
 >   refusal counters read 0. Every cycle's pas2, indiv and IE writes to his
 >   row.
+
+> **2026-12-01, cc-345: the prod apply (FIX-1464).** The dry run built
+> `docs/audits/2026-11-30-former-members-manifest.tsv` on prod at 02:25:10Z,
+> exit 0, in 10.9 s. The feeds read `Last-Modified: Tue, 01 Dec 2026
+> 02:01:45 GMT`, not the 24 Sep files the rehearsal read. The set is still
+> **192** (165 House, 27 Senate). 542 rows were bioguide-keyed before the
+> apply; no bioguide sat on two rows and no candidate row carried one.
+>
+> | class | prod (cc-345) | clone (cc-344, cc-349) |
+> |---|---|---|
+> | `adopt` | **177** (158 House, 19 Senate) | 181 |
+> | `insert` | 2: Laphonza R. Butler, George S. Helmy (no `id.fec`) | 2, the same two |
+> | `hold_cross_bioguide` | 1 | 0 |
+> | `hold_multi` | 4 | 5 |
+> | `hold_not_stub` | 8 | 4 |
+> | `hold_office` | 0 | 0 |
+>
+> The held members, with their claimants. The row that holds the last
+> chamber's id is marked *last*.
+>
+> - `hold_cross_bioguide`. **Robert Menendez** `M000639` (Senate, NJ). The
+>   claimants are `747c96d0…`, which is `elected`, carries bioguide `M001226`,
+>   has live `H2NJ08232` and holds `H2NJ13075` as a prior id, and
+>   `92809489…`, a candidate with `S6NJ00289` (*last*). On the clone he was
+>   `hold_multi`, because the son's row there was a stub.
+> - `hold_multi`:
+>   - **James M. Inhofe** `I000024`: `864b9770…` `S4OK00083` (2026, *last*)
+>     and `658195bc…` `H6OK01102`.
+>   - **Markwayne Mullin** `M001190`: `2d4b9674…` `S2OK00186` (2026, *last*)
+>     and `6cf209a4…` `H2OK02083` (2022).
+>   - **Mitt Romney** `R000615`: `d80048d6…` `S8UT00176` (2024, *last*) and
+>     `c38782bf…` `S4MA00143`.
+>   - **Kyrsten Sinema** `S001191`: `9d0d8222…` `S8AZ00197` (2024, *last*)
+>     and `b22ae238…` `H2AZ09019` (2018).
+> - `hold_not_stub`. The one claimant carries a `plum_id`:
+>   - Dan Bishop `B001311`: `c1768483…` `H0NC09187`.
+>   - Lori Chavez-DeRemer `C001135`: `6e5d3218…` `H2OR05209`.
+>   - Debra A. Haaland `H001080`: `9c8e881a…` `H8NM01331`.
+>   - Billy Long `L000576`: `b95c3431…` `H0MO07113`.
+>   - Kelly Loeffler `L000594`: `6e532cb6…` `S0GA00526`.
+>   - Sean Patrick Maloney `M001185`: `49001d74…` `H2NY22139`.
+>   - Marcus J. Molinaro `M001221`: `a65e5d9b…` `H2NY19127`.
+>   - Michael Waltz `W000823`: `98425a89…` `H8FL06148`.
+>
+>   Chavez-DeRemer, Haaland, Loeffler and Maloney are new against the clone,
+>   where they were adopts. Prod carries the plum-book bindings the clone
+>   does not.
+>
+> **Read 4: who holds `H2NJ13075`.** On prod one row claims it:
+> `747c96d0-962a-4448-a405-e055dbce8f69`, Robert Menendez, `elected`,
+> Representative, active. Its `source_ids` are `{"congress_gov": "M001226",
+> "fec_candidate_id": "H2NJ08232", "prior_fec_candidate_ids":
+> ["H2NJ13075"]}`. The feed lists `H2NJ13075` for `M000639`, the father, and
+> only `H2NJ08232` for `M001226`. Filed as FIX-1480. The manifest's row for
+> `M000639` reads `hold_cross_bioguide`, "claimed by 747c96d0… (bioguide
+> M001226)".
+>
+> **`not_in_feed`:** 0. Congress.gov `/member/congress/119` lists 555.
+>
+> **The current members with no row:** 1, `T000493`, Mark Tedford (OK-1, from
+> 2026-11-30). That is `officials.ts`' insert, not this script's. The
+> 12-01 feed seats Kevin Hern (`H001082`) as Senator from Oklahoma by special
+> election from 2026-11-30, and copies his `name.official_full`, "Kevin
+> Hern", onto Tedford's listing. The dry run prints `T000493 Kevin Hern` for
+> that reason.
+>
+> **The apply.** On Craig's go, after a gate wait that opened at 02:27:46Z
+> on its first poll. The sync row spans 02:27:57.458Z–02:28:31.557Z: adopted
+> 177, inserted 2, refused 0, `already_applied` 0. The 13 holds were listed
+> and not written. `--verify` read back 179 of 179: bioguide map 721
+> entries, 0 collisions. A second dry run's set is the 13 held members
+> (adopt 0, insert 0). Bioguide-keyed rows now read `elected` / active 538
+> (unchanged) and `former` / inactive 183 (4 + 179). 179 rows carry
+> `former_member_promotion`, each `former`, inactive and with
+> `primary_source = 'congress_gov'`.
