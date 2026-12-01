@@ -117,6 +117,7 @@ export {
   WITHHOLD_OFFICIAL_EXTERNAL_EDGES,
   WITHHELD_EVIDENCE_SOURCE,
   KEEP_SHOWN_EDGES_OR_FILTER,
+  WITHHELD_EDGE_SQL_PREDICATE,
   isWithheldEdge,
   withoutWithheldEdges,
 } from "./withheld-edges";

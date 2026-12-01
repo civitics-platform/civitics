@@ -24,8 +24,14 @@
  * apps/civitics/src/lib/withheld-edges-scan.allowlist.json; the scan test
  * beside it fails on a read that is neither.
  *
+ * Two SQL readers carry the same rule in their bodies (FIX-1477, cc-347):
+ * find_entity_path (the pathfinder, the snapshot) and get_group_connections
+ * (the sunburst's group read). WITHHELD_EDGE_SQL_PREDICATE below is that text,
+ * and a clone test fails while the switch and the live bodies disagree.
+ *
  * Restoring the edges after the repair (FIX-1471): set the switch to false
- * and deploy, then take the line off /about/sources.
+ * AND push scripts/fix1477-revert-withheld-edges-sql.sql, then deploy and take
+ * the line off /about/sources. The constant alone fails the clone test.
  *
  * Pure (no imports), so the browser client, the server routes and the tsx
  * unit suites all load it.
@@ -47,6 +53,15 @@ export const KEEP_SHOWN_EDGES_OR_FILTER = [
   `evidence_source.neq.${WITHHELD_EVIDENCE_SOURCE}`,
   "and(from_type.neq.official,to_type.neq.official)",
 ].join(",");
+
+/**
+ * W1's SQL twin, verbatim as it stands in find_entity_path's four expansions
+ * and get_group_connections' WHERE (20261201000000, FIX-1477). evidence_source
+ * is NOT NULL on prod and the clone (cc-347 read 1), so no IS DISTINCT FROM.
+ * packages/data/src/__tests__/withheld-edges-sql.test.ts reads the live bodies.
+ */
+export const WITHHELD_EDGE_SQL_PREDICATE =
+  "NOT (ec.evidence_source = 'external_relationships' AND (ec.from_type = 'official' OR ec.to_type = 'official'))";
 
 /** True when the row is one W1 withholds (and the switch is on). */
 export function isWithheldEdge(
