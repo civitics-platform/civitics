@@ -1,0 +1,45 @@
+{
+  "cc": "335",
+  "prompt": "cc-prompt-335-fix1425-one-cancel-per-backend-the-window-and-job-budget-enforcers-defer-to-each-others-cancel-for-300-s-two-function-bodies-two-client-replay-of-11-16-class-p-push.md",
+  "started_at": "2026-12-01T03:35:25Z",
+  "finished_at": "2026-12-01T04:55:43Z",
+  "head_before": "930c610c",
+  "head_after": "f908088b",
+  "commits": [
+    {
+      "sha": "442990f4",
+      "subject": "[skip vercel] feat(ops): FIX-1425 one cancel per backend — the window and job-budget enforcers defer to each other's cancel for 300 s"
+    },
+    {
+      "sha": "7f1c4f5f",
+      "subject": "[skip vercel] chore(fixes): close FIX-1425 on prod — one cancel per backend: enforce_ec_window_budget e20fdc78… → 117e63c5…, enforce_cron_job_budgets 4996f602… → 6d3651f4… at 04:42:14Z 12-01 (head 20261202000000 / 584); (f) the 11-16 replay escaped 57014 on fix1101's bodies and returns the handler's marker on the new; first watchdog calls on the new bodies clean (cc-335)"
+    },
+    {
+      "sha": "8afa6370",
+      "subject": "[skip vercel] docs: one cancel per backend per 300 s — the deferred_sibling_cancel outcome, the payload's deferred, the revert file; the playbook's C14 line: the second signal is what must not be sent (cc-335)"
+    },
+    {
+      "sha": "f908088b",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-335 — FIX-1425 closed local+prod (7f1c4f5f); delta −1 (35 open)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1425"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261202000000_fix1425_one_cancel_per_backend.sql"
+  ],
+  "prod_writes": "one gated class-P push of 20261202000000 (two CREATE OR REPLACE FUNCTION, REVOKE and COMMENT restated; no row, no budget, no dial). Receipt: gate wait 04:40:10.113Z to ok=true 04:42:10.404Z (120.3 s, 3 polls); blocked_tokens [d:cron-job-budget-watchdog] (no b: or a:nightly_next_start token); claim 04:42:14.315Z to 04:42:15.378Z (1.1 s); 0 data_sync_log skipped rows inside the claim; 0 dispatch_log ticks inside it (04:41:00Z before)",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1425",
+      "what": "the first watchdog call that finds a job budget and a window budget due on one backend: one cancel sent, one deferred_sibling_cancel row (or the payload's deferred entry), the run closes partial with its window named, and the unit's reap reads no '; closed N running row(s)'; no such call is not a miss",
+      "after": "2026-12-08T16:00Z"
+    }
+  ]
+}
