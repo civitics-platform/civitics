@@ -316,10 +316,10 @@ function doneClient(rows: readonly DoneRow[]): Client {
   } as unknown as Client;
 }
 
-/** The pre-cc-352 readDone, verbatim but for the client: the union over every row. */
-async function readDoneBefore(client: Client): Promise<Set<string>> {
+/** The pre-cc-352 readDone, verbatim but for the pipeline parameter: the union over every row. */
+async function readDoneBefore(client: Client, pipeline = "congress_votes_reread"): Promise<Set<string>> {
   const rows = (await client.query<{ done: unknown }>(
-    `SELECT metadata -> 'done' AS done FROM public.data_sync_log WHERE pipeline = $1 AND metadata ? 'done'`, ["congress_votes_reread"],
+    `SELECT metadata -> 'done' AS done FROM public.data_sync_log WHERE pipeline = $1 AND metadata ? 'done'`, [pipeline],
   )).rows;
   const out = new Set<string>();
   for (const r of rows) for (const id of decodeDone(r.done)) out.add(id);
@@ -524,16 +524,28 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
   return c;
 }
 
-test("clone: readDone's statement — the pass rows apart, and no pass equal to the old function on the clone's own rows", async (t) => {
+test("clone: readDone's statement — no pass equal to the old function on today's rows; the pass rows apart", async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {
-    // The clone's real congress_votes_reread rows carry no pass (read 2): the old and new cursors agree.
-    assert.deepEqual(sorted(await readDone(c)), sorted(await readDoneBefore(c)));
+    // On the clone's live rows (a named pass may have run there since): the pass-less cursor never reads more than the old one.
+    const live = await readDone(c);
+    const before = await readDoneBefore(c);
+    assert.ok([...live].every((id) => before.has(id)));
     await c.query("BEGIN");
     try {
       const P = "cc352_readdone_fixture";
-      for (const r of PASS_ROWS) {
+      // Today's rows: none carries a pass. The old function and the pass-less cursor agree on them.
+      for (const r of PASS_ROWS.filter((x) => !x.has_pass)) {
+        await c.query(
+          `INSERT INTO public.data_sync_log (pipeline, status, started_at, completed_at, metadata)
+           VALUES ($1, 'complete', now(), now(), jsonb_build_object('done', $2::jsonb))`,
+          [P, JSON.stringify(r.done)],
+        );
+      }
+      assert.deepEqual(sorted(await readDone(c, null, P)), sorted(await readDoneBefore(c, P)));
+      assert.equal((await readDone(c, null, P)).size, 5);
+      for (const r of PASS_ROWS.filter((x) => x.has_pass)) {
         await c.query(
           `INSERT INTO public.data_sync_log (pipeline, status, started_at, completed_at, metadata)
            VALUES ($1, 'complete', now(), now(), jsonb_build_object('done', $2::jsonb) || $3::jsonb)`,
