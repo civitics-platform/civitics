@@ -25,6 +25,9 @@ steps:
   - {id: s5l, kind: cc, ref: "", title: "the tables into supabase/migrations and pushed (FIX-1475), then the linker's prod dry run and apply from a manifest built on prod, after s5h"}
   - {id: s5m, kind: cc, ref: "", title: "the person page: the primary row's /officials/[id] shows every linked row's facts, each on its own row (FIX-1475), before s5b"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
+  - {id: s5n, kind: cc, ref: "cc-352", title: "re-resolution, the code half: the votes re-read walker gets a named pass with its own cursor (FIX-1481); the bill-details walker reads a stamped measure again when an unresolved sponsor or cosponsor now has one officials row (for FIX-1452)", done: 2026-12-01}
+  - {id: s5o, kind: cc, ref: "", title: "the former members' House pass on Craig's go: votes-reread.yml with chamber=house, max_minutes=45, pass=former-members, until the pass's cursor holds every stored House roll (FIX-1481's receipt)"}
+  - {id: s5p, kind: cc, ref: "", title: "the Senate casts by LIS id, on the vote-rolls walker's own read"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -190,6 +193,20 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   measures hold fewer cosponsor rows than the source counts, each short by
   members who did not resolve. 174 of those 186 members now have a row, and
   nothing re-resolves the stamps.
+- **cc-352** wrote the code half of re-resolution:
+  - **The votes re-read walker** takes `--pass <name>`, a cursor of its own
+    (FIX-1481). cc-341 finished every House roll under the pass-less cursor,
+    so the former members' House pass (s5o) needs a new name. On the clone,
+    the first 30 House rolls of 2021 took 5,168 rows, 4,264 of them for
+    officials carrying `former_member_promotion`.
+  - **The bill-details walker** reads a stamped measure again when a member
+    its stamp could not resolve now has exactly one `officials` row. The
+    re-reads run after the unstamped voted measures and before the unvoted
+    fill. On the clone, 13 re-reads added 21 cosponsor rows and one sponsor.
+    Every re-read measure now equals the source's count except 119-S-3627,
+    which waits on M001190 (no row). This reaches prod with the merge, on the
+    dispatcher's next run. FIX-1452's record is the prod read after the
+    re-reads drain.
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.

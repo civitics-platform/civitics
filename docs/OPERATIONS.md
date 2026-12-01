@@ -960,9 +960,93 @@ Source pipelines run first, then the `ec-crawl` registry unit derives edges (`do
 cc-327) fills a federal measure's sponsor (`bill_details.primary_sponsor_id`),
 cosponsors (`proposal_cosponsors`), actions (`proposal_actions`), a real title
 and an introduced date from congress.gov. A bounded, resumable unit: it takes
-only measures whose `congress_gov` ref has no `metadata.detail.fetched_at`,
-voted measures first, 3–4 requests a measure at ~800 ms each, and writes each
-measure in one transaction. Nominations (`119-PN-…`) are never selected.
+measures whose `congress_gov` ref has no `metadata.detail.fetched_at`, voted
+measures first, and (cc-352) stamped measures whose unresolved member now
+resolves (below). 3–4 requests a measure at ~800 ms each; each measure is
+written in one transaction. Nominations (`119-PN-…`) are never selected.
+
+**Re-read on resolution (cc-352).** A stamp names the members it could not
+resolve: `detail.cosponsors_unresolved` (`{bioguide, name, why}`) and, when
+`sponsor_outcome` is `unresolved_none` / `unresolved_many`, `detail.sponsor`.
+A cosponsor row cannot be rebuilt from that (no date, no original flag), so a
+member who gets an `officials` row later is taken by reading the measure again.
+
+- **The rule.** A stamped measure is a re-read when the run's own resolver
+  (`buildBioguideResolver`, the write path's) resolves one of those members to
+  exactly one row. Not within 24 h of its `fetched_at`; never a `not_found`
+  stamp. The SQL (`REREAD_CANDIDATES_SQL`) only narrows candidates on the
+  stamp's keys; the rule (`rereadWhy`) runs over what it returns.
+- **Three classes, in order:** unstamped voted measures; re-reads (voted
+  first, then Congress descending, then the key); unstamped unvoted measures.
+  `--only voted` takes the voted re-reads too; `--only rereads` takes the
+  re-reads alone (also a `bill-details.yml` option).
+- **The same read and write.** The same GETs and one transaction under the
+  same rules: the sponsor only into a NULL column, a cosponsor row updated
+  only if this walker wrote it, actions inserted or left, title and date by
+  their own rules. Under the row lock it goes on only if `fetched_at` is still
+  the value selected.
+- **The stamp after a re-read** is rewritten whole, plus three keys:
+  `first_fetched_at` (the first stamp's, kept across re-reads), `rereads` (a
+  count) and `reread_why` (`["cosponsor"]`, `["sponsor"]` or both).
+  `title_outcome` and `introduced_outcome` keep the first stamp's values, and
+  a re-read's `same` sponsor outcome does not overwrite a `set` one. So the
+  outcome counts below still say what the walker did to each row.
+- **The run row counts re-reads apart:** `rereads_selected`, `rereads_done`,
+  `rereads_remaining`, `rereads_sponsors_set`, `rereads_cosponsors_inserted`
+  / `_updated`, `rereads_cosponsors_unresolved`, `rereads_actions_inserted`,
+  `rereads_db_ms_total`. `selected`, `remaining`, `measures_stamped` and
+  `db_ms_total` keep meaning the unstamped measures; `measures_failed` and
+  `requests` count both. `rows_by_table` and `rows_inserted` / `_updated` are
+  what the run wrote, both classes. `next_due_at` is set only by an `--only
+  all` run whose two classes are both empty.
+- **Its cost (B9).** The added statement on the clone (6,979 refs, 275
+  stamped): 78 ms with 653 buffers read, 15 ms warm. It walks the same
+  `congress_gov` proposal refs the unstamped selection does.
+- **A re-read that fails** (a 404 on the detail included) keeps its stamp and
+  is named in `failures`. Like an unstamped failure, it is tried again next run.
+
+Count the re-reads waiting (save it to a file, then run it with `--file`):
+
+```sql
+WITH one AS (
+  SELECT btrim(source_ids ->> 'congress_gov') AS bioguide
+    FROM public.officials
+   WHERE jsonb_typeof(source_ids -> 'congress_gov') = 'string' AND btrim(source_ids ->> 'congress_gov') <> ''
+   GROUP BY 1 HAVING count(DISTINCT id) = 1
+), st AS (
+  SELECT x.external_id, x.metadata -> 'detail' AS d,
+         EXISTS (SELECT 1 FROM public.votes v WHERE v.bill_proposal_id = x.entity_id) AS voted
+    FROM public.external_source_refs x
+   WHERE x.source = 'congress_gov' AND x.entity_type = 'proposal'
+     AND x.external_id ~ '^[0-9]+-[A-Z]+-[0-9]+$'
+     AND split_part(x.external_id, '-', 2) = ANY (ARRAY['HR','S','HRES','SRES','HJRES','SJRES','HCONRES','SCONRES'])
+     AND (x.metadata -> 'detail' ->> 'fetched_at') IS NOT NULL
+     AND (x.metadata -> 'detail' ->> 'not_found') IS DISTINCT FROM 'true'
+     AND (COALESCE(x.metadata -> 'detail' -> 'cosponsors_unresolved', '[]'::jsonb) <> '[]'::jsonb
+          OR x.metadata -> 'detail' ->> 'sponsor_outcome' IN ('unresolved_none', 'unresolved_many'))
+), w AS (
+  SELECT external_id, voted,
+         EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(d -> 'cosponsors_unresolved') = 'array'
+                                                         THEN d -> 'cosponsors_unresolved' ELSE '[]'::jsonb END) u
+                   JOIN one ON one.bioguide = btrim(u ->> 'bioguide')) AS by_cosponsor,
+         (d ->> 'sponsor_outcome') IN ('unresolved_none', 'unresolved_many')
+           AND EXISTS (SELECT 1 FROM one WHERE one.bioguide = btrim(d -> 'sponsor' ->> 'bioguide')) AS by_sponsor,
+         (d ->> 'fetched_at')::timestamptz > now() - interval '24 hours' AS within_24h
+    FROM st
+)
+SELECT now() AS read_at,
+       count(*) FILTER (WHERE (by_cosponsor OR by_sponsor) AND NOT within_24h) AS rereads_waiting,
+       count(*) FILTER (WHERE (by_cosponsor OR by_sponsor) AND NOT within_24h AND voted) AS rereads_waiting_voted,
+       count(*) FILTER (WHERE (by_cosponsor OR by_sponsor) AND within_24h) AS rereads_within_24h,
+       count(*) FILTER (WHERE by_cosponsor AND NOT within_24h) AS by_cosponsor,
+       count(*) FILTER (WHERE by_sponsor AND NOT within_24h) AS by_sponsor,
+       count(*) AS candidates
+  FROM w;
+```
+
+`node scripts/db-query.mjs --prod --timeout 30s --file <that file>`. On the
+clone (cc-352) it read 13 before the re-reads and 0 after, the same as the
+walker's own `--dry-run --only rereads`.
 
 **What the walker costs prod (FIX-1459).** Two 25-measure chunks from the
 terminal, with `--only voted`:
@@ -1027,6 +1111,7 @@ Run it:
 # local — the .env.local in force must point at Docker
 pnpm --filter @civitics/data data:bill-details -- --dry-run --limit 5
 pnpm --filter @civitics/data data:bill-details -- --apply --only voted --limit 10
+pnpm --filter @civitics/data data:bill-details -- --dry-run --only rereads     # the re-reads alone (cc-352)
 # prod from the terminal (the PRIMARY checkout's packages/data; leaves .env.local alone)
 # — only under a manual hold while the dispatcher row is live (below)
 pnpm exec tsx --env-file=../../.env.local.prod src/pipelines/congress/bill-details.ts --apply --allow-prod --only voted --limit 25
@@ -1069,7 +1154,7 @@ Read it:
 
 ```powershell
 node scripts/db-query.mjs --prod --timeout 15s "SELECT ticked_at, decision, reason, unit_ms FROM public.dispatch_log WHERE job = 'bill-details' ORDER BY id DESC LIMIT 6"
-node scripts/db-query.mjs --prod --timeout 15s "SELECT status, started_at, completed_at, rows_inserted, rows_updated, rows_failed, metadata->>'stop' AS stop, metadata->>'measures_stamped' AS stamped, metadata->>'remaining' AS remaining, round((metadata->>'db_ms_total')::numeric / nullif((metadata->>'measures_stamped')::int, 0)) AS db_ms_a_measure, metadata->>'db_ms_max' AS db_ms_max FROM public.data_sync_log WHERE pipeline = 'congress_bill_details' ORDER BY started_at DESC LIMIT 3"
+node scripts/db-query.mjs --prod --timeout 15s "SELECT status, started_at, completed_at, rows_inserted, rows_updated, rows_failed, metadata->>'stop' AS stop, metadata->>'measures_stamped' AS stamped, metadata->>'remaining' AS remaining, round((metadata->>'db_ms_total')::numeric / nullif((metadata->>'measures_stamped')::int, 0)) AS db_ms_a_measure, metadata->>'db_ms_max' AS db_ms_max, metadata->>'rereads_selected' AS rr_sel, metadata->>'rereads_done' AS rr_done, metadata->>'rereads_cosponsors_inserted' AS rr_cos, metadata->>'rereads_sponsors_set' AS rr_sp FROM public.data_sync_log WHERE pipeline = 'congress_bill_details' ORDER BY started_at DESC LIMIT 3"
 gh run list --workflow bill-details.yml -L 3
 ```
 
@@ -1107,7 +1192,8 @@ and the workflow's mark-killed step closes the row.
   - Measures short by Congress: 117th 380 of 583, 118th 268 of 461, 119th 91
     of 4,487.
   - At the read, 174 of the 186 bioguides had exactly one `officials` row,
-    after cc-345's adoption. Nothing re-resolves a stamped measure.
+    after cc-345's adoption. Nothing re-resolved a stamped measure then;
+    cc-352's re-read (above) does, from its merge.
   - Actions: 51,419 `proposal_actions` rows, equal to the stamps' sum of
     `actions_stored`.
   - Titles: 1,236 filled, 4,167 the same, 128 kept because they differ.
@@ -1341,13 +1427,37 @@ own file:
   do three fetch failures in a row.
 - **Resume.** Each run's `data_sync_log` row carries `metadata.done`, the
   rolls it finished, range-encoded (`{"2025-house-###": "3-295"}`), refreshed
-  every minute. A later run leaves every finished roll out; `--refetch`
-  ignores the cursor. Re-running a finished scope reads nothing.
+  every minute. A later run of the same pass leaves every finished roll out;
+  `--refetch` ignores the cursor. Re-running a finished scope under the same
+  pass reads nothing.
+- **A named pass (FIX-1481, cc-352).** `--pass <name>` (lower-case letters,
+  digits and hyphens, up to 40) gives a run the cursor of that pass: the union
+  of `done` over this pipeline's rows whose `metadata.pass` is the name. With
+  no `--pass`, the cursor is the rows that carry no `pass` key, which is every
+  row before cc-352. So a scope one pass finished can be read again under a
+  new name, and that pass resumes from its own rows.
+  - The pass is on the row no later than its first `done`: the heartbeat's
+    one UPDATE writes both, and so does the closing metadata. A run killed at
+    any instant leaves no `done`, or a `done` beside its pass.
+  - `--refetch` with `--pass` is refused (exit 2), as are a bad name and a
+    missing value.
+  - The scope line names the pass: `scope: 2560 roll(s); 30 finished by an
+    earlier run of pass former-members; 2530 to read`.
+  - `votes-reread.yml` takes it as the optional `pass` input, passed as
+    `--pass` only when set.
+- **The former members' House pass** is Craig's go, in a later prompt:
+  `gh workflow run votes-reread.yml -f chamber=house -f max_minutes=45 -f
+  pass=former-members`. cc-341's Write 2 finished every stored House roll on
+  prod under the pass-less cursor, so only a named pass reads them again. On
+  the clone (cc-352), the first 30 House rolls of 2021 took 172 rows a roll
+  (5,168: 4,264 to 143 officials carrying `former_member_promotion`, 904 to
+  31 others), at 288 ms of database time a roll.
 
 ```powershell
 # local — the .env.local in force must point at Docker
 pnpm --filter @civitics/data data:votes-reread -- --dry-run --manifest ../../docs/audits/2026-11-28-short-rolls-manifest.tsv --limit 5
 pnpm --filter @civitics/data data:votes-reread -- --apply --chamber house --limit 100
+pnpm --filter @civitics/data data:votes-reread -- --dry-run --chamber house --pass former-members --limit 30
 # prod from the terminal (the PRIMARY checkout's packages/data; session:held free)
 pnpm exec tsx --env-file=../../.env.local.prod src/pipelines/congress/votes-reread.ts --apply --allow-prod --manifest ../../docs/audits/2026-11-28-short-rolls-manifest.tsv --max-minutes 4
 # prod on a runner: workflow_dispatch only, no registry row, run by hand
@@ -1355,7 +1465,7 @@ gh workflow run votes-reread.yml -f chamber=house -f max_minutes=45
 ```
 
 ```powershell
-node scripts/db-query.mjs --prod --timeout 15s "SELECT status, started_at, completed_at, rows_inserted, rows_failed, metadata->>'rolls_read' AS read, metadata->>'rolls_changed' AS changed, metadata->>'stop' AS stop, metadata->>'remaining' AS remaining, metadata->>'db_ms_per_roll' AS db_ms_a_roll, metadata->>'unmatched_distinct' AS unmatched FROM public.data_sync_log WHERE pipeline = 'congress_votes_reread' ORDER BY started_at DESC LIMIT 3"
+node scripts/db-query.mjs --prod --timeout 15s "SELECT status, started_at, completed_at, rows_inserted, rows_failed, metadata->>'pass' AS pass, metadata->>'done_count' AS done, metadata->>'rolls_read' AS read, metadata->>'rolls_changed' AS changed, metadata->>'stop' AS stop, metadata->>'remaining' AS remaining, metadata->>'db_ms_per_roll' AS db_ms_a_roll, metadata->>'unmatched_distinct' AS unmatched FROM public.data_sync_log WHERE pipeline = 'congress_votes_reread' ORDER BY started_at DESC LIMIT 3"
 ```
 
 **What it cost prod (cc-341, 2026-11-28).**
