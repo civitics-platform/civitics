@@ -23,7 +23,7 @@
 -- =============================================================================
 
 -- (a) --------------------------------------------------------------------------
-WITH w AS (SELECT '2026-11-28T20:00:00Z'::timestamptz AS lo)
+WITH w AS (SELECT '2026-11-30T12:00:00Z'::timestamptz AS lo)
 SELECT l.id, l.started_at, l.completed_at, l.status,
        l.metadata->>'cycle_started_at' AS cycle,
        l.metadata->>'donations_target_at' AS donations_target_at,
@@ -37,7 +37,7 @@ SELECT l.id, l.started_at, l.completed_at, l.status,
  ORDER BY l.started_at, u->>'unit';
 
 -- (b) --------------------------------------------------------------------------
-WITH w AS (SELECT '2026-11-29T20:00:00Z'::timestamptz AS lo, '2026-12-01T01:00:00Z'::timestamptz AS hi)
+WITH w AS (SELECT '2026-12-01T01:00:00Z'::timestamptz AS lo, '2026-12-02T00:00:00Z'::timestamptz AS hi)
 SELECT x.id, x.ticked_at, x.decision, x.job, left(x.reason, 160) AS reason, x.live_units,
        x.box->'io'->>'io_time_pct' AS io_pct, x.box->'io'->>'all_mbps' AS all_mbps,
        x.box->'io'->>'busy_streak' AS streak, x.box->'io'->>'throttle_until' AS throttle_until,
