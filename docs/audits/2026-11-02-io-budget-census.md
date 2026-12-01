@@ -1311,3 +1311,315 @@ past it.
 - **No `hold: stall` row, no `closed N running row(s)` reap and no arm into
   a standing `throttle_until`.** The only box skips are the three above. No
   io hold was set.
+
+## Mon 11-30 → Tue 12-01: the pass after the hold (cc-334, read-only prod)
+
+This is the cycle that followed Sunday's landing (donations target
+2026-11-29T22:56:15.996Z), read to its close. The read came Tuesday 12-01,
+23:36–23:47Z, after the next cycle had also closed.
+
+- **The ring** is the bank `ring-20261201T2337Z.json` (outside the repo): 900
+  samples, 2026-11-30T17:38:22Z → 2026-12-01T23:36:22Z.
+  - Joined to cc-333's `ring-20261201T0053Z.json` by `at`, the two share 218
+    samples. Every counter is identical in all 218. The one field that
+    differs is the new bank's first sample, whose derived swap rates are null
+    because it has no predecessor.
+  - The joined series has 1,582 samples, 11-29 18:54Z → 12-01 23:36Z. It has
+    no gap over 6 min and no counter reset.
+  - The method is cc-333's. It reproduces cc-333's 12-01 00:30Z bucket, its
+    two pass spans (208.0 GB and 361.5 GB) and its 11-30 day row exactly.
+- **The rows** come from `dispatch_log` and `data_sync_log`:
+  - `scripts/fix1399-read-post-landing-pass.sql` at 23:41:22Z: (a) from 11-30
+    12:00Z; (b) 12-01 01:00Z → 12-02 00:00Z, which tiles cc-333's (b);
+  - S3 of `scripts/fix1444-read-landing-hold.sql` at 23:43:17Z, over the same
+    window.
+
+**The timeline** (Z):
+
+| instant | what |
+|---|---|
+| Sun 11-29 22:56:15.996 | the landing's last changed FR row, and the pass's donations target. The last `donation` row is 22:47:46.530; the last `ie_support` / `ie_oppose` row is 22:56:15.996. |
+| 23:13:00.283 | the nightly's reap; the hold runs to `landing_until` |
+| Mon 11-30 05:33:48 / 06:33:48 | `landing_until` / the ramp's end |
+| 06:47:01 → 06:51:00 | ec-crawl's first arm after the ramp. It ran the **old** cycle's stats window 16/16 (06:49:00 → 06:49:08.6), which closed that cycle `complete` with `next_due_at` 12:49:08.606. |
+| 06:51:00 → 12:51:00 | no `ec-crawl` row at all: the tick named other jobs |
+| 12:51:00 | the pass's first arm: `stale_after 25 minutes → -00:01:51` |
+| 12:53:00.161 | donations window 1/16, **13.95 h** after the landing's last FR row |
+| 20:17:00 → 20:17:48.9 | donations window 16/16 (the vote arm `(gated)`, 1.6 s) |
+| 20:47:00 → 20:48:02.8 | the gated arms. Cosponsors ran 32.2 s / 46,894 rows; external was gated (3.4 s). |
+| 21:19:00 | stats window 1/16 |
+| Tue 12-01 00:49 → ~01:07 | `refresh-derived-mvs-weekly` (1,062 s), with ec-crawl yielding: the pass's one 46-min gap |
+| 04:55:00 → 04:55:55.627 | stats window 16/16. **The pass closes `complete`**, 29.99 h after the landing's last FR row and 16.08 h after its first arm. `next_due_at` is 10:55:55.635. |
+| 10:57:00 | the next cycle's first arm (6.02 h after the close). Its first unit is the gated arms. It runs no donations window: its target is unchanged. |
+| 14:35:00 → 14:36:37 | `ec-vacuum-analyze` (97.7 s) |
+| 18:47:13.706 | the next cycle closes `complete`: 16 stats windows, Σ 388.8 s |
+
+**The 15-min buckets, 12-01 00:45Z → the read.** Units and merging are as in
+cc-333's section. Its table ends at 00:30Z, so the two tile.
+
+| 15-min bucket (Z) | samples | swap max MB | MemAvail min MB | all-disk read MB/s p95 / max | all-disk write MB/s p95 / max | io_time max % | load1 max |
+|---|---:|---:|---:|---|---|---:|---:|
+| 12-01 00:45 | 7 | 591 | 235 | 50.6 / 50.6 | 10.2 / 10.2 | 100 | 2.11 |
+| 01:00 | 8 | 558 | 252 | 43.9 / 43.9 | 4.3 / 4.3 | 93.4 | 1.75 |
+| 01:15 | 7 | 490 | 331 | 5.3 / 5.3 | 1.7 / 1.7 | 0.6 | 0.22 |
+| 01:30 | 8 | 493 | 348 | 35.8 / 35.8 | 2.5 / 2.5 | 38 | 0.45 |
+| 01:45 | 7 | 520 | 333 | 4 / 4 | 1.1 / 1.1 | 0.7 | 0.08 |
+| 02:00 | 8 | 482 | 357 | 36.3 / 36.3 | 3.3 / 3.3 | 38.6 | 0.64 |
+| 02:15 | 7 | 464 | 361 | 6.8 / 6.8 | 1.4 / 1.4 | 0.5 | 0.37 |
+| 02:30 | 8 | 480 | 284 | 39.6 / 39.6 | 3.8 / 3.8 | 38.1 | 0.95 |
+| 02:45 | 7 | 466 | 333 | 8.2 / 8.2 | 1.2 / 1.2 | 2.1 | 0.26 |
+| 03:00 | 8 | 477 | 358 | 34.7 / 34.7 | 4.4 / 4.4 | 38.6 | 0.98 |
+| 03:15 | 7 | 479 | 400 | 6 / 6 | 1 / 1 | 0.2 | 0.41 |
+| 03:30 | 8 | 501 | 359 | 36 / 36 | 1.5 / 1.5 | 36.5 | 0.70 |
+| 03:45 | 7 | 478 | 355 | 6.9 / 6.9 | 2.1 / 2.1 | 3.3 | 0.33 |
+| 04:00 | 8 | 485 | 362 | 35.1 / 35.1 | 5 / 5 | 39.7 | 0.81 |
+| 04:15 | 7 | 496 | 341 | 35 / 35 | 1.4 / 1.4 | 38.2 | 0.50 |
+| 04:30 | 8 | 509 | 356 | 13.9 / 13.9 | 5.8 / 5.8 | 2.9 | 0.87 |
+| 04:45 | 7 | 515 | 364 | 35.7 / 35.7 | 1.3 / 1.3 | 37.9 | 0.38 |
+| 05:00 → 05:45 (4 buckets) | 30 | 505 | 336 | 17.2 / 17.2 | 5.2 / 5.2 | 8.4 | 0.41 |
+| 06:00 | 8 | 508 | 345 | 49.8 / 49.8 | 25.8 / 25.8 | 56 | 1.69 |
+| 06:15 | 7 | 529 | 397 | 31.4 / 31.4 | 14.9 / 14.9 | 30 | 0.58 |
+| 06:30 | 8 | 483 | 241 | 30.2 / 30.2 | 4 / 4 | 97.6 | 1.04 |
+| 06:45 → 10:45 (17 buckets) | 127 | 738 | 259 | 16.7 / 16.7 | 5.1 / 5.1 | 8.5 | 1.77 |
+| 11:00 | 8 | 520 | 200 | 47.1 / 47.1 | 3.6 / 3.6 | 45.3 | 0.99 |
+| 11:15 | 7 | 461 | 348 | 40.3 / 40.3 | 1.9 / 1.9 | 45.4 | 0.74 |
+| 11:30 | 8 | 769 | 307 | 139 / 139 | 14.4 / 14.4 | 87.3 | 4.90 |
+| 11:45 | 7 | 478 | 362 | 40.7 / 40.7 | 1.4 / 1.4 | 53.1 | 0.69 |
+| 12:00 | 8 | 530 | 279 | 44.6 / 44.6 | 3.7 / 3.7 | 100 | 2.01 |
+| 12:15 | 7 | 488 | 367 | 37.5 / 37.5 | 1.6 / 1.6 | 44.4 | 0.54 |
+| 12:30 | 8 | 503 | 337 | 10.4 / 10.4 | 3.9 / 3.9 | 5.7 | 0.68 |
+| 12:45 | 7 | 466 | 396 | 38.8 / 38.8 | 1.3 / 1.3 | 47.8 | 0.65 |
+| 13:00 | 8 | 524 | 348 | 31.9 / 31.9 | 4.6 / 4.6 | 75.8 | 1.10 |
+| 13:15 | 7 | 512 | 343 | 37.9 / 37.9 | 1 / 1 | 48 | 0.67 |
+| 13:30 | 8 | 518 | 322 | 67.5 / 67.5 | 12.4 / 12.4 | 48.5 | 1.16 |
+| 13:45 | 7 | 476 | 340 | 38.4 / 38.4 | 1.6 / 1.6 | 44.8 | 0.54 |
+| 14:00 | 8 | 543 | 362 | 47.6 / 47.6 | 8.1 / 8.1 | 85.7 | 1.49 |
+| 14:15 | 7 | 460 | 382 | 53.8 / 53.8 | 10.4 / 10.4 | 87.9 | 1.59 |
+| 14:30 | 8 | 494 | 380 | 78.4 / 78.4 | 16 / 16 | 61.3 | 2.51 |
+| 14:45 | 7 | 518 | 367 | 12 / 12 | 1.3 / 1.3 | 4.7 | 0.41 |
+| 15:00 | 8 | 496 | 311 | 36.9 / 36.9 | 7.3 / 7.3 | 87.7 | 1.21 |
+| 15:15 → 15:45 (3 buckets) | 22 | 498 | 280 | 14.8 / 14.8 | 4.5 / 4.5 | 4.4 | 0.80 |
+| 16:00 | 8 | 618 | 279 | 66.6 / 66.6 | 22.7 / 22.7 | 100 | 2.12 |
+| 16:15 → 16:45 (3 buckets) | 22 | 701 | 302 | 14.4 / 14.4 | 4 / 4 | 3.4 | 1.11 |
+| 17:00 | 8 | 584 | 320 | 52.4 / 52.4 | 8.7 / 8.7 | 52.7 | 1.74 |
+| 17:15 → 20:45 (15 buckets) | 112 | 832 | 236 | 17.4 / 17.4 | 6.2 / 6.2 | 8 | 1.32 |
+| 21:00 | 8 | 512 | 319 | 38.8 / 38.8 | 4.5 / 4.5 | 99.4 | 1.92 |
+| 21:15 | 7 | 496 | 333 | 57 / 57 | 19.8 / 19.8 | 84.9 | 2.24 |
+| 21:30 → 23:30 (9 buckets) | 64 | 512 | 334 | 13.1 / 13.1 | 4.1 / 4.1 | 8.3 | 0.96 |
+
+- **Since 00:52Z Tue, 10 samples read ≥ 90 %. None is at ≤ 12 MB/s.**
+  - 00:56, 01:00, 01:04 and 01:06Z (35.3–43.0 MB/s) fall in
+    `refresh-derived-mvs-weekly` (00:49Z, 1,062 s).
+  - 06:36Z (32.6 MB/s) is `rule-taggers-daily` (armed 06:33Z).
+  - 12:06, 12:08 and 12:10Z (30.2–48.1 MB/s) are
+    `financial-entity-totals-reconcile`.
+  - 16:06Z (29.8 MB/s) is `rule-taggers-weekly`, and 21:14Z (43.4 MB/s) is
+    Tuesday's nightly.
+- **No sample reached load1 5.** The max was 4.90, in the 11:30Z bucket (the
+  daily backup's slot).
+- **Gaps over 6 min:** 0. **Counter resets:** 0.
+
+**The spans** run from sample to sample, in cc-314's shape.
+
+| span (Z) | what | min | read GB | MB/s | read ops/s | disk_writes Δ | write ops/s | write GB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 11-30 06:34:22 → 12-01 04:56:22 | the pass whole (the ramp's end → the close) | 1342 | 469.7 | 5.8 | 213 | 1,515,213 | 19 | 85.4 |
+| 11-30 06:48:22 → 11-30 06:50:22 | … the old cycle's window 16/16 (06:49:00 → 06:49:08.6) | 2 | 1 | 7.9 | 199 | 5,037 | 42 | 0.1 |
+| 11-30 06:50:22 → 11-30 12:52:22 | … the 6 h between the cycles (after w16 → before d1) | 362 | 131.2 | 6 | 136 | 203,178 | 9 | 20.3 |
+| 11-30 12:52:22 → 11-30 20:18:22 | … the donations windows (12:53:00 → 20:17:48.9) | 446 | 96.1 | 3.6 | 159 | 315,587 | 12 | 23 |
+| 11-30 20:46:22 → 11-30 20:48:22 | … the gated arms (20:47:00 → 20:48:02.8) | 2 | 5.2 | 43.4 | 1,011 | 31,848 | 265 | 0.6 |
+| 11-30 21:18:22 → 12-01 04:56:22 | … the stats windows (21:19:00 → 04:55:55.6) | 458 | 191.3 | 7 | 267 | 333,370 | 12 | 29.3 |
+| 12-01 00:46:22 → 12-01 01:06:22 | … of it, refresh-derived-mvs-weekly (00:49, 1,062 s) | 20 | 41.3 | 34.4 | 2,343 | 13,455 | 11 | 5.3 |
+| 12-01 04:56:22 → 12-01 10:56:23 | the rest after the close (04:56 → the next arm 10:57) | 360 | 75.5 | 3.5 | 147 | 132,126 | 6 | 21.3 |
+| 12-01 10:58:40 → 12-01 18:48:22 | the next cycle (10:59:00 → 18:47:13.7) | 470 | 298.4 | 10.6 | 384 | 1,162,327 | 41 | 46 |
+| 12-01 11:32:22 → 12-01 13:34:22 | … of it, the monthly sweeps (11:33 → 13:34) | 122 | 102.6 | 14 | 490 | 68,270 | 9 | 11.7 |
+| 12-01 12:02:22 → 12-01 12:12:22 | … of it, financial-entity-totals-reconcile (12:03:00 → 12:11:49.7) | 10 | 20.3 | 33.7 | 2,412 | 5,876 | 10 | 1.6 |
+| 12-01 21:04:22 → 12-01 21:18:22 | Tuesday 12-01's nightly (21:01 arm → 21:19 reap, 777 s) | 14 | 20.8 | 24.8 | 1,317 | 329,604 | 393 | 5.5 |
+
+- **The pass whole** read 469.7 GB at 5.8 MB/s over 1,342 min.
+  - The 6 h between the two cycles read 131.2 GB at 6.0 MB/s. It holds
+    Monday's backup slot (149.5 MB/s at 11:34Z) and the swap max, 764 MB at
+    11:32:22Z.
+  - The donations span read 96.1 GB, at 3.6 MB/s.
+  - The stats span read 191.3 GB, at 7.0 MB/s. The weekly refresh is 41.3 GB
+    of it.
+- **14 min at ≥ 90 %** (7 samples) fell in the pass, none at ≤ 12 MB/s:
+  - 06:40Z Mon (94.3 %, 33.1 MB/s, just after the ramp's end);
+  - 11:34Z (94.3 %, 149.5 MB/s, the backup);
+  - 21:12Z (100 %, 29.5 MB/s, Monday's nightly);
+  - 00:56, 01:00, 01:04 and 01:06Z Tue (the weekly refresh).
+- **MemAvailable min** was 235 MB, at 00:50:22Z Tue. **load1 max** was 3.01.
+
+**The 32 windows.**
+
+- **MB read** is the ring's `disk_all_read_bytes` deltas, pro-rated where an
+  interval straddles a window's edge. So a window's MB/s is the average rate
+  of the 2-min intervals it sits in, and not its own rate.
+- **The span** is the `data_sync_log` row's `started_at → completed_at`.
+  **Unit s** is the unit's own `seconds`.
+- **MB written ≈** is `disk_all_written_bytes`, pro-rated the same way.
+- **Rows** is what the window returned (its set size; see FIX-1441 below).
+
+The donations windows (16/16 before the stats pass):
+
+| # | unit | span (Z) | span s | unit s | rows | MB read (all disks) | MB/s | MB written ≈ | min ≥ 90 % | swap-in MB |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | donations window 1/16 | 11-30 12:53:00 → 12:53:50 | 50.4 | 37.6 | 34,047 | 1,014 | 20.1 | 76 | 0 | 38 |
+| 2 | donations window 2/16 | 11-30 13:21:00 → 13:21:37 | 37.2 | 36.6 | 32,069 | 381 | 10.2 | 75 | 0 | 25 |
+| 3 | donations window 3/16 | 11-30 13:49:00 → 13:49:37 | 37.7 | 37.1 | 33,535 | 444 | 11.8 | 49 | 0 | 22 |
+| 4 | donations window 4/16 | 11-30 14:17:00 → 14:17:41 | 40.7 | 40.1 | 33,001 | 556 | 13.6 | 72 | 0 | 31 |
+| 5 | donations window 5/16 | 11-30 14:47:00 → 14:47:38 | 38.8 | 38.3 | 31,629 | 396 | 10.2 | 72 | 0 | 35 |
+| 6 | donations window 6/16 | 11-30 15:17:00 → 15:17:43 | 43 | 42.4 | 35,257 | 596 | 13.9 | 61 | 0 | 34 |
+| 7 | donations window 7/16 | 11-30 15:47:00 → 15:47:43 | 43.2 | 42.6 | 33,815 | 717 | 16.6 | 57 | 0 | 36 |
+| 8 | donations window 8/16 | 11-30 16:17:00 → 16:17:37 | 37.1 | 36.7 | 31,801 | 354 | 9.5 | 58 | 0 | 29 |
+| 9 | donations window 9/16 | 11-30 16:47:00 → 16:47:41 | 41.2 | 40.5 | 34,262 | 588 | 14.3 | 58 | 0 | 31 |
+| 10 | donations window 10/16 | 11-30 17:17:00 → 17:17:42 | 42.5 | 42 | 35,434 | 558 | 13.1 | 66 | 0 | 36 |
+| 11 | donations window 11/16 | 11-30 17:47:00 → 17:47:45 | 45.4 | 44.8 | 34,849 | 589 | 13 | 71 | 0 | 37 |
+| 12 | donations window 12/16 | 11-30 18:19:00 → 18:19:35 | 35.3 | 35 | 32,319 | 337 | 9.5 | 49 | 0 | 6 |
+| 13 | donations window 13/16 | 11-30 18:47:00 → 18:47:42 | 42.4 | 41.8 | 33,604 | 442 | 10.4 | 61 | 0 | 33 |
+| 14 | donations window 14/16 | 11-30 19:17:00 → 19:17:49 | 49.6 | 48.9 | 36,859 | 769 | 15.5 | 107 | 0 | 59 |
+| 15 | donations window 15/16 | 11-30 19:47:00 → 19:47:46 | 46.3 | 45.8 | 34,389 | 633 | 13.7 | 83 | 0 | 46 |
+| 16 | donations window 16/16 | 11-30 20:17:00 → 20:17:48 | 48.8 | 46.2 | 34,180 | 851 | 17.4 | 86 | 0 | 36 |
+| Σ | | | 679.8 | 656.4 | | 9,224 (9.22 GB) | 13.6 | 1,099 | 0 | |
+
+The stats windows:
+
+| # | unit | span (Z) | span s | unit s | rows | MB read (all disks) | MB/s | MB written ≈ | min ≥ 90 % | swap-in MB |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | stats window 1/16 | 11-30 21:19:00 → 21:19:58 | 58.6 | 35.8 | 1,590 | 2,205 | 37.6 | 117 | 0 | 27 |
+| 2 | stats window 2/16 | 11-30 21:47:00 → 21:48:23 | 83.1 | 60.4 | 1,662 | 3,528 | 42.5 | 142 | 0 | 75 |
+| 3 | stats window 3/16 | 11-30 22:17:00 → 22:18:04 | 64.5 | 42 | 1,612 | 2,332 | 36.1 | 65 | 0 | 46 |
+| 4 | stats window 4/16 | 11-30 22:47:00 → 22:48:11 | 71.6 | 48.9 | 1,612 | 2,668 | 37.3 | 86 | 0 | 58 |
+| 5 | stats window 5/16 | 11-30 23:17:00 → 23:18:07 | 67.7 | 45.2 | 1,610 | 2,672 | 39.5 | 97 | 0 | 66 |
+| 6 | stats window 6/16 | 11-30 23:51:00 → 23:52:13 | 73.4 | 44.3 | 1,551 | 3,507 | 47.8 | 264 | 0 | 143 |
+| 7 | stats window 7/16 | 12-01 00:21:00 → 00:22:04 | 64.3 | 41.8 | 1,653 | 2,571 | 40 | 101 | 0 | 29 |
+| 8 | stats window 8/16 | 12-01 01:11:00 → 01:11:57 | 57.6 | 35.1 | 1,549 | 2,526 | 43.9 | 211 | 0 | 34 |
+| 9 | stats window 9/16 | 12-01 01:39:00 → 01:39:53 | 53.7 | 31.1 | 1,639 | 1,924 | 35.8 | 58 | 0 | 26 |
+| 10 | stats window 10/16 | 12-01 02:07:00 → 02:07:56 | 56.2 | 33.6 | 1,649 | 2,040 | 36.3 | 66 | 0 | 52 |
+| 11 | stats window 11/16 | 12-01 02:35:00 → 02:35:56 | 55.9 | 33.3 | 1,610 | 2,216 | 39.6 | 81 | 0 | 63 |
+| 12 | stats window 12/16 | 12-01 03:03:00 → 03:03:55 | 55.1 | 32.5 | 1,700 | 1,913 | 34.7 | 35 | 0 | 45 |
+| 13 | stats window 13/16 | 12-01 03:31:00 → 03:31:48 | 48.7 | 25.9 | 1,639 | 1,753 | 36 | 35 | 0 | 27 |
+| 14 | stats window 14/16 | 12-01 03:59:00 → 03:59:58 | 58.3 | 35.9 | 1,677 | 2,047 | 35.1 | 50 | 0 | 48 |
+| 15 | stats window 15/16 | 12-01 04:27:00 → 04:27:54 | 54.8 | 32.2 | 1,689 | 1,917 | 35 | 61 | 0 | 32 |
+| 16 | stats window 16/16 | 12-01 04:55:00 → 04:55:55 | 55.5 | 32.8 | 1,669 | 1,984 | 35.7 | 57 | 0 | 42 |
+| Σ | | | 979.1 | 610.8 | | 37,802 (37.80 GB) | 38.6 | 1,525 | 0 | |
+
+- **The donations windows** read 0.34–1.01 GB each, Σ 9.22 GB. That is 9.6 %
+  of their 446-min span.
+- **The stats windows** read 1.75–3.53 GB each, Σ 37.80 GB. That is 19.8 % of
+  their 458-min span.
+- **Against the vacuum** (`ec-vacuum-analyze`, 14:35Z daily: 11-29 8.8 s,
+  11-30 18.4 s, 12-01 97.7 s):
+  - Donations windows 1–4 ran before 11-30's vacuum, and windows 5–16
+    (14:47 → 20:17Z) after it.
+  - All sixteen stats windows ran between 11-30's vacuum and 12-01's, and
+    after the merge had written.
+  - `relallvisible` was 340,782 of 373,641 (91.2 %) at cc-333's block
+    (01:03:56Z 12-01, after stats window 7). It was 373,641 of 373,641
+    (100 %) at this run's block (23:44:46Z 12-01, after 12-01's vacuum).
+  - No block was read between 11-30's vacuum and the stats pass.
+
+**For reference, the next cycle's stats windows** (10:59Z 12-01). It is a
+quiet cycle (56–95 rows a window) that straddles 12-01's 14:35Z vacuum:
+
+| # | unit | span (Z) | span s | unit s | rows | MB read (all disks) | MB/s | MB written ≈ | min ≥ 90 % | swap-in MB |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | stats window 1/16 | 12-01 11:27:00 → 11:28:06 | 66.2 | 43.3 | 78 | 2,666 | 40.3 | 125 | 0 | 68 |
+| 2 | stats window 2/16 | 12-01 11:57:00 → 11:58:17 | 77.5 | 55 | 71 | 3,157 | 40.7 | 105 | 0 | 55 |
+| 3 | stats window 3/16 | 12-01 12:27:00 → 12:28:06 | 66.1 | 43.5 | 63 | 2,476 | 37.5 | 68 | 0 | 55 |
+| 4 | stats window 4/16 | 12-01 12:57:00 → 12:58:12 | 72.6 | 50.1 | 76 | 2,821 | 38.8 | 93 | 0 | 69 |
+| 5 | stats window 5/16 | 12-01 13:27:00 → 13:28:12 | 71.9 | 49.4 | 95 | 2,724 | 37.9 | 66 | 0 | 81 |
+| 6 | stats window 6/16 | 12-01 13:57:00 → 13:58:05 | 65.8 | 43.3 | 67 | 2,527 | 38.4 | 61 | 0 | 39 |
+| 7 | stats window 7/16 | 12-01 14:27:00 → 14:28:05 | 65 | 42.4 | 74 | 2,526 | 38.9 | 96 | 0 | 6 |
+| 8 | stats window 8/16 | 12-01 14:57:00 → 14:57:17 | 17.2 | 8.7 | 83 | 206 | 12 | 22 | 0 | 12 |
+| 9 | stats window 9/16 | 12-01 15:25:00 → 15:25:16 | 16.4 | 7.4 | 79 | 243 | 14.8 | 41 | 0 | 28 |
+| 10 | stats window 10/16 | 12-01 15:53:00 → 15:53:14 | 14 | 6.5 | 73 | 156 | 11.1 | 22 | 0 | 12 |
+| 11 | stats window 11/16 | 12-01 16:21:00 → 16:21:08 | 8.7 | 6.1 | 68 | 126 | 14.4 | 19 | 0 | 9 |
+| 12 | stats window 12/16 | 12-01 16:49:00 → 16:49:12 | 12.4 | 6.4 | 87 | 112 | 9 | 14 | 0 | 12 |
+| 13 | stats window 13/16 | 12-01 17:17:00 → 17:17:11 | 11.7 | 6.5 | 69 | 92 | 7.9 | 10 | 0 | 7 |
+| 14 | stats window 14/16 | 12-01 17:47:00 → 17:47:15 | 15.1 | 7.2 | 56 | 145 | 9.6 | 11 | 0 | 17 |
+| 15 | stats window 15/16 | 12-01 18:17:00 → 18:17:15 | 15.6 | 6.3 | 80 | 141 | 9 | 11 | 0 | 16 |
+| 16 | stats window 16/16 | 12-01 18:47:00 → 18:47:13 | 13.5 | 6.7 | 69 | 106 | 7.9 | 6 | 0 | 10 |
+| Σ | | | 609.8 | 388.8 | | 20,223 (20.22 GB) | 33.2 | 770 | 0 | |
+
+- Windows 1–7 ran before the vacuum: 42.4–55.0 s, reading 2.48–3.16 GB each.
+- Windows 8–16 ran after it: 6.1–8.7 s, reading 0.09–0.24 GB each.
+
+**The gaps between `complete` closes** (B6):
+
+| close (Z) | `cycle_started_at` | h since the close before | `next_due_at` |
+|---|---|---:|---|
+| 11-27 11:23:19.967 | 11-27 03:11:00 | | 11-27 17:23:19.973 |
+| 11-28 01:17:25.320 | 11-27 17:27:00 | 13.90 | 11-28 07:17:25.323 |
+| 11-28 15:17:19.351 | 11-28 07:21:00 | 14.00 | 11-28 21:17:19.354 |
+| **11-30 06:49:08.602** | 11-29 11:25:00 | **39.53** | 11-30 12:49:08.606 |
+| 12-01 04:55:55.627 (the pass) | 11-30 20:17:00 | 22.11 | 12-01 10:55:55.635 |
+| 12-01 18:47:13.706 | 12-01 10:59:00 | 13.86 | 12-02 00:47:13.709 |
+
+- Each `next_due_at` is the close + 6 h, plus 0.003–0.007 s. The pass's
+  first arm came 1.9 min after its `next_due_at` (12:51:00Z Mon), and the
+  next cycle's 1.1 min after (10:57:00Z Tue).
+- **The 39.53 h gap** is the cycle that 11-28 15:17Z's close set due at
+  21:17:19Z Sat:
+  - **Saturday's hold.** Saturday's nightly and its hold held it until
+    03:13Z Sun. Its sixteen donations windows then ran 03:13 → 11:25Z, the
+    gated arms (external 1,212.7 s, the vote arm ungated) followed, and stats
+    windows 1–15 ran 14:07 → 20:47Z.
+  - **Window 16 was the one unit left.** After window 15's reap at 20:49:00Z,
+    the tick never named ec-crawl. 20:49–20:59Z read `next: nightly in …`;
+    from 21:03Z every tick read `live (nightly); next: …` (this run did not
+    read the `excluded` column).
+  - **Sunday's hold.** The first hold came at 21:37:00Z. The hold and its
+    ramp ran to 06:33:48Z Mon, and window 16 ran at 06:49Z Mon.
+- **`check_rollup_freshness('entity_connections_rebuild', 36)`** at 23:44Z
+  12-01 read `fresh` (4.95 h).
+- **The canary.** The 11-30 05:00:39Z `canary_check` run carried
+  `rollup:entity_connections_rebuild` at tier `report`, severity 37.72 ("last
+  complete 2026-11-28T15:17:19.350603+00:00 (37.72h ago, cadence 24h from
+  override, report past 36h)"). The other seven runs since 11-28 00:00Z
+  carried no such condition.
+
+**The rows around the pass** (`dispatch_log`):
+
+- **The crawl.** The pass had 33 arms and 33 reaps, every one `succeeded:
+  CALL`, with 0 `missed`.
+  - Reap-to-next-arm: p50 **26.0 min**, 24.0–46.0 min over 32 gaps. The
+    46.0 is the weekly refresh at 00:23 → 01:09Z.
+  - The reaped `unit_ms` sum to 1,722.2 s (28.7 min) of the pass's 16.08 h.
+- **Box skips** from the ramp's end to the close: one.
+  - **37141**, 01:07:00Z Tue: `box: io_saturated`, 93.4 % at 43.01 MB/s,
+    streak 2, `throttle_until` null.
+  - After the close there were two more: 37530, 12:09:02Z (91.5 % at 48.12,
+    streak 2) and 37531, 12:11:02Z (99.7 % at 30.16, streak 3), each with
+    `throttle_until` null. Both fall inside the reconcile.
+  - No `box: io_throttled`, no `hold: stall`, no `closed N running row(s)`
+    reap, and no arm into a standing `throttle_until` from 11-29 20:00Z (with
+    cc-333's (b)) to 12-02 00:00Z.
+- **Startup timeouts:** 0 over 3,489 runs, 12-01 01:00Z → the read. cc-333
+  read 0 over 4,430 runs to 01:00Z, so the two tile. The postmaster start is
+  unchanged (2026-11-23T02:03:20.499Z).
+- **The monthly sweeps** (12-01, `by … 1 * *`):
+
+  | job | wall s | band s |
+  |---|---:|---:|
+  | `donation-edge-orphan-sweep` | 188.8 | 204 |
+  | `financial-entity-totals-reconcile` | **529.4** | 234 |
+  | `donor-rollup-orphan-sweep` | 13.3 | 156 |
+  | `donor-party-rollup-orphan-sweep` | 172.8 | 436 |
+  | `entity-connection-stats-orphan-sweep` | 66.8 | 140 |
+
+  - All five were `complete` and deleted or zeroed 0 rows.
+  - The reconcile (12:03:00 → 12:11:49.7Z) read 20.3 GB at 33.7 MB/s. No
+    other unit was armed while it ran.
+
+**The records** (cc-334):
+
+| FIX | verdict | the rows |
+|---|---|---|
+| 1399 | **recorded** | From the ramp's end to the close: 0 startup timeouts; 0 arms into a standing `throttle_until`; no `throttle_until` set; one box skip above 12 MB/s (01:07Z, null). |
+| 1441 | **not recorded** | Conditions 1, 2 and 4 hold: no cancel, trip or `backoff_set`; 656.4 s ÷ 541.05 krows = 1.213 s/krow; stats Σ 610.8 s. Condition 3 is **NOT READ**. The window returns its set size, not its writes, and the merge's NOTICE does not reach `postgres_logs`. No counter block exists between cc-320's (11-27 03:33Z) and cc-333's (12-01 01:03Z). |
+| 1423 | **missed** | the 39.53 h gap; the 11-30 05:00Z canary's `report` tier |
+| 1293 | **missed** | 18 of 45 readable ticks to the close ≥ 1 s; 1 null tile (22:31:28Z 11-30); 3 `57014` renders naming `get_ec_crawl_health` (11-30 01:31:15, 03:31:29, 22:31:24Z) |
+| 1385 | **missed** | the reconcile's 529.4 s against 234 s |
+| 1392 | not exercised | no `box: io_throttled` skip |
+| 1421 | not exercised | no `closed N running row(s)` reap |
