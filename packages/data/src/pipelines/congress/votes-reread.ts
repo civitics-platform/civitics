@@ -42,6 +42,15 @@
  * finished (inserted, or nothing to insert), range-encoded; every later run
  * leaves those out (`--refetch` ignores it). A heartbeat writes it every
  * minute, so a killed run keeps what it finished. One transaction a roll.
+ *
+ * A NAMED PASS (FIX-1481, cc-352 A1–A4). `--pass <name>` gives a run a cursor
+ * of its own: the union of `done` over this pipeline's rows whose
+ * `metadata.pass` is that name. Without it, the union over rows that carry no
+ * `pass` key — every row before cc-352. So a scope an earlier pass finished
+ * can be read again by a new name, and that pass resumes from its own rows. A
+ * row never holds `done` without its pass: the heartbeat's UPDATE writes both
+ * in one statement, and the closing metadata carries both. `--refetch` with
+ * `--pass` is refused.
  * Between rolls it stops on --limit, --max-minutes, and a supervised session
  * holding the box (`prod_session_state()`'s `defer`). Per host: 750 ms between
  * House GETs, SENATE_PACE_MS for senate.gov and never in the Senate's quiet
@@ -51,6 +60,7 @@
  * Run (see docs/OPERATIONS.md §The votes re-read walker):
  *   pnpm --filter @civitics/data data:votes-reread -- --dry-run --manifest ../../docs/audits/2026-11-28-short-rolls-manifest.tsv
  *   pnpm --filter @civitics/data data:votes-reread -- --apply --chamber house --limit 100
+ *   pnpm --filter @civitics/data data:votes-reread -- --apply --chamber house --pass former-members --limit 30
  *   gh workflow run votes-reread.yml -f chamber=house -f max_minutes=45   (prod)
  */
 
@@ -424,15 +434,62 @@ export async function selectTargets(client: Client, scope: Scope, manifestText?:
   return out;
 }
 
-/** Every roll an earlier run of this pipeline finished: the union of the sync rows' `done`. */
-export async function readDone(client: Client): Promise<Set<string>> {
-  const rows = (await client.query<{ done: unknown }>(
-    `SELECT metadata -> 'done' AS done FROM public.data_sync_log WHERE pipeline = $1 AND metadata ? 'done'`,
-    [PIPELINE],
+/** A pass name (A1): lower-case letters, digits and hyphens, 1–40, not starting with a hyphen. */
+export const PASS_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+/** A sync row's cursor fields, as readDone reads them. */
+export interface DoneRow {
+  done: unknown;
+  /** Whether `metadata` carries a `pass` key at all. */
+  has_pass: boolean;
+  pass: string | null;
+}
+
+/** A1: a row belongs to pass `name`; with no name, to the rows that carry no `pass` key. */
+export function rowInPass(r: DoneRow, pass: string | null): boolean {
+  return pass === null ? !r.has_pass : r.has_pass && r.pass === pass;
+}
+
+/**
+ * Every roll an earlier run of this pass finished: the union of `done` over
+ * the pipeline's rows in the pass (rowInPass). Without a pass, exactly the
+ * pre-cc-352 union on rows that carry no pass.
+ */
+export async function readDone(client: Client, pass: string | null = null, pipeline: string = PIPELINE): Promise<Set<string>> {
+  const rows = (await client.query<DoneRow>(
+    `SELECT metadata -> 'done' AS done, metadata ? 'pass' AS has_pass, metadata ->> 'pass' AS pass
+       FROM public.data_sync_log WHERE pipeline = $1 AND metadata ? 'done'`,
+    [pipeline],
   )).rows;
   const out = new Set<string>();
-  for (const r of rows) for (const id of decodeDone(r.done)) out.add(id);
+  for (const r of rows) {
+    if (!rowInPass(r, pass)) continue;
+    for (const id of decodeDone(r.done)) out.add(id);
+  }
   return out;
+}
+
+/** `{ pass }` when a run has one, `{}` when not: no run without a pass writes the key (A1). */
+export function passKey(pass: string | null): Record<string, string> {
+  return pass === null ? {} : { pass };
+}
+
+/**
+ * A2 — the heartbeat's statement. `done` and the pass land in ONE UPDATE, so
+ * a run killed at any instant leaves either no `done` or a `done` beside its
+ * pass.
+ */
+export function heartbeatQuery(logId: string, s: Pick<RunSummary, "done" | "rows_inserted">, pass: string | null): { text: string; values: unknown[] } {
+  return {
+    text:
+      `UPDATE public.data_sync_log
+          SET metadata = COALESCE(metadata, '{}'::jsonb)
+                         || jsonb_build_object('heartbeat_at', now()::text, 'done', $2::jsonb,
+                                               'done_count', $3::int, 'rows_inserted', $4::int)
+                         || $5::jsonb
+        WHERE id = $1 AND status = 'running'`,
+    values: [logId, JSON.stringify(encodeDone(s.done)), s.done.length, s.rows_inserted, JSON.stringify(passKey(pass))],
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -771,8 +828,9 @@ export function summaryLine(s: RunSummary, apply: boolean): string {
   );
 }
 
-export function runMetadata(s: RunSummary, scope: Scope, args: Pick<CliArgs, "limit" | "maxMinutes" | "refetch">): Record<string, unknown> {
+export function runMetadata(s: RunSummary, scope: Scope, args: Pick<CliArgs, "limit" | "maxMinutes" | "refetch" | "pass">): Record<string, unknown> {
   return {
+    ...passKey(args.pass),
     scope: { manifest: scope.manifest, only_ids: scope.onlyIds?.length ?? null, chamber: scope.chamber },
     limit: args.limit, max_minutes: args.maxMinutes, refetch: args.refetch,
     stop: s.stop, stop_detail: s.stop_detail,
@@ -804,6 +862,8 @@ export interface CliArgs {
   limit: number | null;
   maxMinutes: number | null;
   refetch: boolean;
+  /** A1: the named pass whose cursor this run reads and writes; null is the pass-less cursor. */
+  pass: string | null;
 }
 
 export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string } {
@@ -838,6 +898,14 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
   const maxMinutes = num("--max-minutes", Number.MIN_VALUE);
   if (limit === "bad") return { error: "--limit takes a whole number of rolls, 1 or more." };
   if (maxMinutes === "bad") return { error: "--max-minutes takes a positive number." };
+  const pass = value("--pass");
+  if (pass === "missing" || (pass !== null && !PASS_RE.test(pass))) {
+    return { error: "--pass takes a name: lower-case letters, digits and hyphens, 1–40, not starting with a hyphen." };
+  }
+  const refetch = argv.includes("--refetch");
+  if (refetch && pass !== null) {
+    return { error: "--refetch and --pass do not mix: a pass is how a finished scope is read again, and it keeps a cursor." };
+  }
   return {
     apply,
     allowProd: argv.includes("--allow-prod"),
@@ -846,7 +914,8 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
     manifest,
     limit: limit === null ? null : Math.floor(limit),
     maxMinutes,
-    refetch: argv.includes("--refetch"),
+    refetch,
+    pass,
   };
 }
 
@@ -879,7 +948,8 @@ async function main(): Promise<void> {
     `  Mode: ${args.apply ? "APPLY" : "DRY-RUN"}  DB: ${local ? "local" : "PROD"}  scope: ` +
       `${args.manifest ? `manifest ${args.manifest}` : args.onlyIds ? `${args.onlyIds.length} id(s)` : `chamber ${args.chamber}`}` +
       `${args.chamber && (args.manifest || args.onlyIds) ? ` (${args.chamber} only)` : ""}` +
-      `  limit=${args.limit ?? "none"}  max-minutes=${args.maxMinutes ?? "none"}${args.refetch ? "  --refetch" : ""}`,
+      `  limit=${args.limit ?? "none"}  max-minutes=${args.maxMinutes ?? "none"}${args.refetch ? "  --refetch" : ""}` +
+      `  pass=${args.pass ?? "(none)"}`,
   );
   console.info("=================================================");
 
@@ -895,9 +965,12 @@ async function main(): Promise<void> {
       assertMemberMapFloor({ house: maps.officialMap.size, senate: maps.senatorByNameState.size });
 
       const all = await selectTargets(client, scope);
-      const done = args.refetch ? new Set<string>() : await readDone(client);
+      const done = args.refetch ? new Set<string>() : await readDone(client, args.pass);
       const targets = all.filter((t) => !done.has(t.roll_call_id));
-      console.info(`  scope: ${all.length} roll(s); ${all.length - targets.length} finished by an earlier run; ${targets.length} to read`);
+      console.info(
+        `  scope: ${all.length} roll(s); ${all.length - targets.length} finished by an earlier run` +
+          `${args.pass ? ` of pass ${args.pass}` : " with no pass"}; ${targets.length} to read`,
+      );
 
       const isHeld = async (): Promise<HoldReading> => {
         const state = await readProdSessionState(client);
@@ -913,14 +986,8 @@ async function main(): Promise<void> {
       };
       const heartbeat = async (s: RunSummary): Promise<void> => {
         if (!logId) return;
-        await client.query(
-          `UPDATE public.data_sync_log
-              SET metadata = COALESCE(metadata, '{}'::jsonb)
-                             || jsonb_build_object('heartbeat_at', now()::text, 'done', $2::jsonb,
-                                                   'done_count', $3::int, 'rows_inserted', $4::int)
-            WHERE id = $1 AND status = 'running'`,
-          [logId, JSON.stringify(encodeDone(s.done)), s.done.length, s.rows_inserted],
-        );
+        const q = heartbeatQuery(logId, s, args.pass);
+        await client.query(q.text, q.values);
       };
       return runReread({
         client, maps, fetch: fetchText, apply: args.apply, targets,

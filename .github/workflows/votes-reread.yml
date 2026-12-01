@@ -14,7 +14,9 @@ name: votes-reread
 # Each run: the nightly's member maps (under the nightly's floor), the scope
 # (`house`: every stored House roll; `senate`: the sitting Congress's rolls
 # whose stored yes + no are under 90 % of yea + nay), less every roll an
-# earlier run finished (the sync rows' metadata.done), then one GET a roll —
+# earlier run OF THE SAME PASS finished (the sync rows' metadata.done; FIX-1481:
+# `pass` names a cursor of its own, so a finished scope can be read again —
+# `-f pass=former-members`; empty is the pass-less cursor), then one GET a roll —
 # clerk.house.gov 750 ms apart, senate.gov at SENATE_PACE_MS and never in the
 # Senate's quiet span — and one INSERT … ON CONFLICT DO NOTHING transaction a
 # roll. It stops between rolls on max_minutes, on limit, and when
@@ -48,6 +50,10 @@ on:
         default: "45"
       limit:
         description: "most rolls to read this run (empty: no limit)"
+        required: false
+        default: ""
+      pass:
+        description: "a named pass with its own cursor, e.g. former-members (empty: the pass-less cursor)"
         required: false
         default: ""
 
@@ -94,10 +100,12 @@ jobs:
           CHAMBER:     ${{ inputs.chamber }}
           MAX_MINUTES: ${{ inputs.max_minutes }}
           LIMIT:       ${{ inputs.limit }}
+          PASS:        ${{ inputs.pass }}
         run: |
           set -euo pipefail
           args=(--chamber "$CHAMBER" --max-minutes "$MAX_MINUTES")
           if [ -n "$LIMIT" ]; then args+=(--limit "$LIMIT"); fi
+          if [ -n "$PASS" ]; then args+=(--pass "$PASS"); fi
           pnpm --filter @civitics/data data:votes-reread:ci -- "${args[@]}"
 
       # A SIGTERM at timeout-minutes strands the row at 'running'; this closes
