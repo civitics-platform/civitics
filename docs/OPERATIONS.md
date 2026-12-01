@@ -467,6 +467,12 @@ proves nothing about the sources.
 
 ### Data facts worth not rediscovering
 
+- **Showing LittleSis edges on officials again (FIX-1471) is two steps, not
+  one:** `WITHHOLD_OFFICIAL_EXTERNAL_EDGES = false` in
+  `packages/db/src/withheld-edges.ts` AND a gated push of
+  `scripts/fix1477-revert-withheld-edges-sql.sql`, because `find_entity_path`
+  and `get_group_connections` carry the cut in their SQL bodies (FIX-1477).
+  The constant alone fails `withheld-edges-sql.test.ts` on the clone.
 - **`officials.party` is a Postgres ENUM named `party`,** and its labels are
   lowercase by definition: `democrat, republican, independent, libertarian,
   green, other, nonpartisan`. Identical on local and prod, and unaffected by a
@@ -1492,7 +1498,9 @@ here. Each derived layer has its owner:
 
 - the House bioguide map and bill-details read the rows at their next run;
 - `rebuild_entity_search_index` and `rebuild_all_primary_sources` run in
-  `refresh-derived-mvs-daily`;
+  `refresh-derived-mvs-daily`. Since FIX-1478 (cc-347) the search index keeps
+  a former member of Congress (an inactive row with a bioguide) as status
+  `former`, labelled `Former <role>`, with no chamber and no `activity_at`;
 - the page caches run in `rebuild-entity-connections.yml`;
 - `refresh_group_donor_rollup` is weekly.
 

@@ -670,3 +670,13 @@ calls, directly or through a table it fills:
 | `get_cohort_top_donors`, `refresh_group_donor_rollup` | `/api/graph/group` | donation rows / rollup | no (`donation` only) |
 | `get_connection_counts` | none live (comments only) | counts | yes, but nothing calls it |
 | `investigation_citation_target_exists` | the investigations desk | existence | out of scope |
+
+2026-12-01 (FIX-1477, cc-347): the two SQL readers now honour the cut.
+`find_entity_path` and `get_group_connections` carry W1 in their bodies
+(`20261201000000`, on prod 01:48Z), so Panetta → Central Intelligence Agency
+has no one-hop path and the Senate group's 500 rows hold no withheld edge.
+The content-bearing flag, the sitemap ids and the degree counts
+(`official_is_content_bearing`, `official_content_ids`,
+`entity_connection_stats_mv`, `entity_search_index`'s connection counts,
+`get_top_connected_officials`) still count withheld edges and wait for the
+repair (FIX-1469).
