@@ -1074,3 +1074,240 @@ it was built for.
 | 5 | one unit at a time to `landing_until` + 60 min, each arm suffixed | MET | 11 arms, most live 1, 0 without the suffix |
 | 6 | no strike | MET | 0 strike rows, 0 `hold: stall` rows |
 | 7 | the hour after: 0 startup timeouts, no ≥ 90 % at ≤ 12 MB/s, load1 < 5 | MET | 0 startup timeouts in the window; 30 samples, 0 throttle-shaped; max 92.6 % at 48.48 MB/s; load1 2.6 |
+
+## Sun 11-29: the landing under the hold (cc-333, read-only prod)
+
+Sunday's nightly was the hold's second landing in production, and the first
+on the Sunday it was built for. The read came Tuesday 12-01 at about 01:00Z,
+after Monday's nightly (wall 642 s, no hold), so every window below reaches
+past it.
+
+- **The ring** is the bank `ring-20261201T0053Z.json` (outside the repo):
+  900 samples, 2026-11-29T18:54:22Z → 2026-12-01T00:52:22Z. Sunday's landing
+  and its ramp are in it whole.
+- **The rows** are `dispatch_log` and `data_sync_log`. They were read through
+  `scripts/fix1444-read-landing-hold.sql` at 00:59:57Z 12-01 (window
+  2026-11-29T20:00Z → 2026-12-01T01:00Z) and through
+  `scripts/fix1399-read-post-landing-pass.sql` at 01:00:43Z.
+- **Units** are as in cc-321's section: decimal MB and GB from the
+  `counters` deltas, p95 is the max in a 15-min bucket, and runs of three or
+  more quiet buckets (`io_time` < 10 %, load1 < 3) are merged.
+
+| 15-min bucket (Z) | samples | swap max MB | MemAvail min MB | all-disk read MB/s p95 / max | all-disk write MB/s p95 / max | io_time max % | load1 max |
+|---|---:|---:|---:|---|---|---:|---:|
+| 11-29 20:00 → 21:00 (4 buckets) | 30 | 481 | 319 | 15.3 / 15.3 | 6.4 / 6.4 | 5.9 | 2.27 |
+| 21:00 | 8 | 492 | 318 | 29.1 / 29.1 | 9.4 / 9.4 | 34.8 | 1.84 |
+| 21:15 | 7 | 499 | 330 | 28.6 / 28.6 | 14 / 14 | 75.1 | 1.60 |
+| 21:30 | 8 | 482 | 342 | 29.5 / 29.5 | 14.4 / 14.4 | 77.3 | 1.63 |
+| 21:45 | 7 | 492 | 322 | 34.1 / 34.1 | 10.9 / 10.9 | 78.1 | 1.77 |
+| 22:00 | 8 | 524 | 350 | 37.8 / 37.8 | 11.8 / 11.8 | 78 | 1.69 |
+| 22:15 | 7 | 510 | 318 | 32.4 / 32.4 | 9.2 / 9.2 | 75.5 | 1.31 |
+| 22:30 | 8 | 535 | 335 | 38.5 / 38.5 | 11.5 / 11.5 | 78.2 | 1.97 |
+| 22:45 | 7 | 546 | 314 | 85 / 85 | 39.9 / 39.9 | 100 | 2.77 |
+| 23:00 | 8 | 569 | 346 | 53.6 / 53.6 | 20.7 / 20.7 | 96.6 | 2.92 |
+| 23:15 → 11-30 05:45 (26 buckets) | 195 | 529 | 270 | 12.7 / 12.7 | 4.6 / 4.6 | 9.3 | 1.69 |
+| 11-30 05:45 | 7 | 473 | 298 | 77.4 / 77.4 | 43.6 / 43.6 | 89.8 | 2.13 |
+| 06:00 | 8 | 529 | 277 | 49.9 / 49.9 | 26.8 / 26.8 | 86.5 | 1.66 |
+| 06:15 | 7 | 460 | 359 | 6.3 / 6.3 | 0.8 / 0.8 | 1.5 | 0.20 |
+| 06:30 | 8 | 477 | 251 | 34.7 / 34.7 | 7 / 7 | 94.3 | 1.60 |
+| 06:45 | 7 | 461 | 341 | 40.3 / 40.3 | 15.9 / 15.9 | 84.2 | 1.55 |
+| 07:00 | 8 | 498 | 357 | 8 / 8 | 3.5 / 3.5 | 7.1 | 0.60 |
+| 07:15 | 7 | 502 | 324 | 7.5 / 7.5 | 2.1 / 2.1 | 17.7 | 0.35 |
+| 07:30 | 8 | 525 | 280 | 79.1 / 79.1 | 26.9 / 26.9 | 65.2 | 2.95 |
+| 07:45 → 11:15 (14 buckets) | 105 | 539 | 276 | 11.2 / 11.2 | 4.9 / 4.9 | 4.9 | 1.29 |
+| 11:15 | 7 | 515 | 359 | 94.3 / 94.3 | 2.2 / 2.2 | 62.9 | 1.02 |
+| 11:30 | 8 | 764 | 265 | 144.2 / 144.2 | 9.5 / 9.5 | 94.3 | 2.81 |
+| 11:45 → 12:45 (4 buckets) | 30 | 570 | 276 | 8 / 8 | 3.1 / 3.1 | 4.6 | 0.48 |
+| 12:45 | 7 | 469 | 345 | 20.1 / 20.1 | 1.5 / 1.5 | 32 | 0.40 |
+| 13:00 | 8 | 591 | 348 | 12.8 / 12.8 | 5.2 / 5.2 | 2.4 | 1.59 |
+| 13:15 | 7 | 450 | 364 | 10.2 / 10.2 | 2 / 2 | 22.5 | 0.31 |
+| 13:30 | 8 | 509 | 292 | 8.7 / 8.7 | 4.3 / 4.3 | 5.1 | 0.65 |
+| 13:45 | 7 | 486 | 351 | 11.8 / 11.8 | 2 / 2 | 23.4 | 0.43 |
+| 14:00 | 8 | 518 | 375 | 7.6 / 7.6 | 3.9 / 3.9 | 4.7 | 1.08 |
+| 14:15 | 7 | 503 | 359 | 13.6 / 13.6 | 1.8 / 1.8 | 24.3 | 0.31 |
+| 14:30 | 8 | 534 | 342 | 15.3 / 15.3 | 4.2 / 4.2 | 14.1 | 0.51 |
+| 14:45 | 7 | 465 | 356 | 10.2 / 10.2 | 2.2 / 2.2 | 22.7 | 0.47 |
+| 15:00 | 8 | 505 | 359 | 6.8 / 6.8 | 3.1 / 3.1 | 1.7 | 0.58 |
+| 15:15 | 7 | 458 | 329 | 13.9 / 13.9 | 1.6 / 1.6 | 26.1 | 0.36 |
+| 15:30 | 8 | 495 | 323 | 7.8 / 7.8 | 3.8 / 3.8 | 1.7 | 1.23 |
+| 15:45 | 7 | 448 | 327 | 16.6 / 16.6 | 1.3 / 1.3 | 27.4 | 0.37 |
+| 16:00 | 8 | 502 | 278 | 10.3 / 10.3 | 2.6 / 2.6 | 3.8 | 0.44 |
+| 16:15 | 7 | 461 | 341 | 9.5 / 9.5 | 1.7 / 1.7 | 23.5 | 0.32 |
+| 16:30 | 8 | 512 | 283 | 7.7 / 7.7 | 3.6 / 3.6 | 2.8 | 0.37 |
+| 16:45 | 7 | 522 | 283 | 14.3 / 14.3 | 1.9 / 1.9 | 27.6 | 0.26 |
+| 17:00 | 8 | 534 | 263 | 9.2 / 9.2 | 3.7 / 3.7 | 2.8 | 0.44 |
+| 17:15 | 7 | 515 | 350 | 13.1 / 13.1 | 2.2 / 2.2 | 26.1 | 0.61 |
+| 17:30 | 8 | 529 | 288 | 7.4 / 7.4 | 3 / 3 | 2.9 | 0.39 |
+| 17:45 | 7 | 465 | 353 | 13 / 13 | 1.6 / 1.6 | 27.5 | 0.48 |
+| 18:00 | 8 | 599 | 336 | 13.3 / 13.3 | 5.1 / 5.1 | 6.9 | 0.72 |
+| 18:15 | 7 | 463 | 324 | 9.5 / 9.5 | 1.4 / 1.4 | 24.6 | 0.31 |
+| 18:30 | 8 | 480 | 334 | 8.4 / 8.4 | 4.4 / 4.4 | 4.4 | 1.44 |
+| 18:45 | 7 | 461 | 340 | 10.4 / 10.4 | 1.5 / 1.5 | 25.2 | 0.25 |
+| 19:00 | 8 | 472 | 360 | 8.7 / 8.7 | 3.2 / 3.2 | 2.9 | 0.55 |
+| 19:15 | 7 | 464 | 374 | 15.5 / 15.5 | 2.2 / 2.2 | 29.5 | 0.44 |
+| 19:30 | 8 | 572 | 369 | 13.6 / 13.6 | 4.8 / 4.8 | 1.8 | 0.47 |
+| 19:45 | 7 | 431 | 348 | 13.7 / 13.7 | 1.8 / 1.8 | 28 | 0.42 |
+| 20:00 | 8 | 469 | 362 | 7.4 / 7.4 | 3.7 / 3.7 | 4.7 | 0.67 |
+| 20:15 | 7 | 482 | 338 | 17.4 / 17.4 | 1.8 / 1.8 | 29.6 | 0.40 |
+| 20:30 | 8 | 543 | 376 | 12.8 / 12.8 | 5.3 / 5.3 | 2.4 | 1.13 |
+| 20:45 | 7 | 460 | 346 | 43.4 / 43.4 | 4.9 / 4.9 | 47.8 | 1.74 |
+| 21:00 | 8 | 465 | 282 | 39.7 / 39.7 | 18.6 / 18.6 | 100 | 1.61 |
+| 21:15 | 7 | 493 | 345 | 38 / 38 | 11.5 / 11.5 | 43.2 | 0.93 |
+| 21:30 | 8 | 505 | 303 | 7.1 / 7.1 | 2.8 / 2.8 | 3.5 | 0.32 |
+| 21:45 | 7 | 484 | 264 | 43 / 43 | 1.7 / 1.7 | 55.6 | 0.87 |
+| 22:00 | 8 | 527 | 364 | 7.4 / 7.4 | 3.7 / 3.7 | 2.1 | 0.53 |
+| 22:15 | 7 | 525 | 336 | 36.1 / 36.1 | 1.8 / 1.8 | 43.4 | 0.51 |
+| 22:30 | 8 | 515 | 373 | 8.3 / 8.3 | 3.9 / 3.9 | 1.3 | 0.98 |
+| 22:45 | 7 | 466 | 365 | 37.3 / 37.3 | 1.2 / 1.2 | 47.4 | 0.61 |
+| 23:00 | 8 | 543 | 345 | 62.6 / 62.6 | 28.3 / 28.3 | 42 | 3.01 |
+| 23:15 | 7 | 456 | 362 | 39.5 / 39.5 | 1.4 / 1.4 | 47.3 | 0.58 |
+| 23:30 | 8 | 479 | 357 | 8.4 / 8.4 | 3.7 / 3.7 | 3.1 | 0.58 |
+| 23:45 | 7 | 443 | 340 | 47.8 / 47.8 | 3.6 / 3.6 | 42.4 | 1.06 |
+| 12-01 00:00 | 8 | 512 | 321 | 12.3 / 12.3 | 4.8 / 4.8 | 29 | 0.55 |
+| 00:15 | 7 | 489 | 367 | 40 / 40 | 2.3 / 2.3 | 45.1 | 0.91 |
+| 00:30 | 8 | 503 | 366 | 12.1 / 12.1 | 3.8 / 3.8 | 1.4 | 0.48 |
+
+- The bank has no gap over 6 min, and no counter went backwards.
+- **9 samples read ≥ 90 % since 20:00Z Sun. None is at ≤ 12 MB/s.** Six fall
+  in the landing (22:50 → 23:08Z). The others are the ramp's 06:40Z, Monday's
+  11:34Z at 149.5 MB/s (the daily backup's usual slot) and Monday's nightly
+  at 21:12Z.
+- **No sample reached load1 5.** The max was 3.01, at 23:02:22Z Monday.
+- **The hold, 23:15Z Sun → 05:30Z Mon (26 buckets), never went above
+  9.3 % `io_time`.**
+- From 11-30 12:45Z on, the buckets alternate: one at 22–30 % `io_time`, then
+  one quiet. The busy ones are the post-landing cycle's units at :17 and :47.
+  From 21:15Z Monday the busy buckets are its stats windows, at 40–56 %.
+
+**The spans** run from sample to sample, in cc-314's shape.
+
+| span (Z) | what | min | read GB | MB/s | read ops/s | disk_writes Δ | write ops/s | write GB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 11-29 21:06:22 → 23:12:22 | **the landing** (first phase 21:05:45.621 → reap 23:13:00.283) | 126 | 219.6 | 29.0 | 1,818 | 5,137,686 | 680 | 72.0 |
+| 21:06:22 → 21:36:22 | … its first 30 min, no hold yet | 30 | 35.9 | 19.9 | 1,161 | 1,450,815 | 806 | 18.2 |
+| 21:38:22 → 23:12:22 | … under the provisional hold | 94 | 181.0 | 32.1 | 2,031 | 3,611,103 | 640 | 52.8 |
+| 23:14:22 → 11-30 05:32:22 | **the hold** (reap → `landing_until` 05:33:48) | 378 | 50.2 | 2.2 | 96 | 37,595 | 2 | 14.5 |
+| 05:34:22 → 06:32:22 | **the first 60 min after `landing_until`** (the ramp) | 58 | 59.4 | 17.1 | 735 | 511,868 | 147 | 19.4 |
+| 06:34:22 → 12-01 00:52:22 | **the pass so far** (the ramp's end → the read) | 1,098 | 361.5 | 5.5 | 195 | 1,418,337 | 22 | 71.6 |
+| 11-30 12:52:22 → 12-01 00:52:22 | … of it, the post-landing cycle (first window 12:53Z) | 720 | 208.0 | 4.8 | 198 | 873,341 | 20 | 45.9 |
+| 11-30 21:06:22 → 21:16:22 | … of it, Monday's nightly (wall 642 s, no hold) | 10 | 15.9 | 26.5 | 1,390 | 274,567 | 458 | 4.4 |
+| 11-29 18:54:22 → 21:04:22 | Sunday before the landing (reference) | 130 | 23.6 | 3.0 | 125 | 35,119 | 5 | 6.9 |
+| 11-28 21:06:22 → 22:36:22 | Saturday's landing (cc-321) | 90 | 120.2 | 22.3 | 1,045 | 961,018 | 178 | 19.9 |
+| 22:38:22 → 11-29 03:06:22 | Saturday's hold | 268 | 33.2 | 2.1 | 87 | 25,730 | 2 | 9.5 |
+| 03:08:22 → 04:06:22 | Saturday's ramp | 58 | 29.3 | 8.4 | 309 | 313,372 | 90 | 10.0 |
+| 11-22 | Sunday 11-22's landing (cc-314) | 152 | 267.6 | 29.3 | | 8.69 M | | |
+
+- **Sunday's landing** read 219.6 GB at 29.0 MB/s over 126 min. Saturday's
+  read 120.2 GB at 22.3 MB/s, and 11-22's 267.6 GB at 29.3 MB/s.
+  - Its `disk_writes` delta is 5.14 M; 11-22's was 8.69 M.
+  - Unlike Saturday's, its provisional hold read **faster** than its first
+    30 min: 32.1 MB/s against 19.9 MB/s. Sunday's IO is the fec phase
+    (7,052 s of the 7,616 s wall), which the hold does not touch.
+- **The hold** read 2.2 MB/s. Only 6.3 GB of its 50.2 GB came from /data;
+  the rest is the root disk.
+- **The ramp hour** read 17.1 MB/s, twice Saturday's 8.4. Its heaviest unit
+  was `donor-rollup-refresh`, 05:43 → 06:05Z: 983,940 ms, against Saturday's
+  336,460 ms in the same slot.
+
+**The rows** (`dispatch_log`, 2026-11-29T20:00Z → 2026-12-01T01:00Z; Monday's nightly is inside):
+
+- **By decision:** 102 armed, 103 reaped, 239 skipped, 529 nothing_due.
+- **The skips by class:** `hold: landing` 191, `hold: landing (provisional)`
+  45 and `box: io_saturated` 3. Every skip in the window is Sunday's: Monday's
+  nightly ran 642 s and raised no hold.
+- **The three box skips** fell under the provisional hold:
+  - 36257, 22:53:00Z (94 % at 31.95 MB/s, streak 2);
+  - 36258, 22:55:03Z (90.2 % at 35.14, streak 3);
+  - 36262, 23:03:04Z (96.6 % at 73.48, streak 2).
+
+  None set a `throttle_until`.
+
+| row | id | at (Z) | decision | job | reason | unit_ms |
+|---|---|---|---|---|---|---:|
+| the nightly's arm | 36201 | 11-29 21:01:00.710 | armed | nightly | by 0 21 * * * → -00:01:00; request gha_dispatch_request_nightly | |
+| the first tick past the 30th minute = first hold | 36219 | 21:37:00.431 | skipped | | hold: landing until 2026-11-30 02:05:45+00 (provisional: nightly live since 2026-11-29 21:05:45+00; its start + 18000 s budget) — box 72 % at 43.19 MB/s, load1 1.39 | |
+| last provisional | 36266 | 23:11:00.884 | skipped | | the same — box 80.9 % at 64.78 MB/s | |
+| the nightly's reap | 36267 | 23:13:00.283 | reaped | nightly | succeeded: GHA | 7,615,994 |
+| first hold after the reap | 36268 | 23:13:00.295 | skipped | | hold: landing until 2026-11-30 05:33:48+00 (nightly wall 7616 s × 3 from its reap) | |
+| last hold | 36458 | 11-30 05:33:01.531 | skipped | | the same | |
+| after it | 36459 | 05:35:02.083 | armed | fe-inbound-rollup-refresh | by 13 2 * * * → -03:22:00; ramp until 2026-11-30 06:33:48+00 | |
+| | 36460 | 05:37:00.457 | nothing_due | fe-crawl | yield: refresh-derived-mvs-daily due in 00:22:59 (fe-crawl); … | |
+| | 36461 | 05:39:00.197 | reaped | fe-inbound-rollup-refresh | succeeded: CALL | 14,740 |
+
+- **The nightly's phases:**
+  - fec 21:05:45.621 → 23:03:17.892 (7,052.3 s)
+  - enrichment-heavy 23:03:48.450 → 23:03:52.034 (3.6 s)
+  - enrichment-light 23:04:21.557 → 23:04:31.607 (10.1 s)
+  - enrichment-tail 23:05:04.317 → 23:12:41.615 (457.3 s)
+  - The wall was 7,616.0 s, inside cc-303 read 2's Sunday range
+    (7,037–8,982 s). Saturday's shape was the reverse: fec 312 s, heavy
+    1,862 s, light 2,562 s.
+- **The key at the read:**
+  - `landing_until` 2026-11-30T05:33:48.091175Z;
+  - `landing_set_by` "nightly wall 7616 s × 3 from its reap";
+  - `ramp_until` 06:33:48.091175Z;
+  - updated_at 05:35:00.084Z, the first free tick's ramp write.
+
+  It holds no strike fields.
+- **The ramp, 05:35–06:27Z.** It saw 9 arms, 8 reaps and 21 `nothing_due`.
+  Each arm was at `live_units` 0 and each ends
+  `; ramp until 2026-11-30 06:33:48+00`, so at most 1 unit was live.
+
+  | armed (Z) | job | reaped (Z) | unit_ms |
+  |---|---|---|---:|
+  | 05:35:02 | fe-inbound-rollup-refresh | 05:39:00 | 14,740 |
+  | 05:39:00 | vote-stats-refresh | 05:43:00 | 10,707 |
+  | 05:43:00 | donor-rollup-refresh | 06:05:00 | 983,940 |
+  | 06:05:03 | refresh-derived-mvs-daily | 06:11:00 | 226,472 |
+  | 06:11:00 | entity-tags-vacuum-analyze | 06:15:00 | 63,112 |
+  | 06:15:01 | odt-vacuum-analyze | 06:19:00 | 412 |
+  | 06:19:00 | odbt-vacuum-analyze | 06:23:00 | 421 |
+  | 06:23:00 | vote-rolls (GHA) | 06:27:00 | 44,424 |
+  | 06:27:00 | bill-details (GHA) | 06:47:00 | 905,863 |
+  | 06:35:00 | rule-taggers-daily (no suffix: the ramp had ended; `live_units` 1) | 06:41:01 | 217,252 |
+  | 06:41:04 | fe-crawl | 06:49:00 | 302,729 |
+  | 06:47:01 | ec-crawl, the first after the hold | 06:51:00 | 8,499 |
+
+**The nine conditions** (cc-333):
+
+| # | condition | verdict | rows |
+|---|---|---|---|
+| 1 | a held tick within two ticks of the 30th minute; every tick to the reap held or box-skipped; one `(provisional` | **MET** | The 30th minute was 21:35:45.621Z. The first tick after it, 36219 at 21:37:00.431Z (+74.8 s), was the first hold. Ids 36219–36266 are 48 rows: 45 provisional holds and 3 box skips, which is 48 ticks at 2 min to the reap 36267. |
+| 2 | 0 `armed` from that tick to `landing_until` | **MET** | Inside 36219 → 05:33:48Z there was one reaped row (the nightly's own, 36267) and no armed row. 36268–36458 are 191 hold rows. |
+| 3 | `landing_until` = reap + 3 × `unit_ms` ± 120 s, < 12 h, not provisional | **MET** | 23:13:00.283 + 3 × 7,615.994 s = 05:33:48.265Z; the key reads 05:33:48.091Z (−0.17 s). The span is 6.35 h. `landing_set_by` reads "nightly wall 7616 s × 3 from its reap". |
+| 4 | a restart inside the hold left it standing | **NOT EXERCISED** | No restart: `pg_postmaster_start_time()` still reads 2026-11-23T02:03:20.499Z. S3 read 4,430 runs: 0 restart or lost-connection runs, 0 `closed N running row(s)` reaps. |
+| 5 | to `landing_until` + 60 min: ≤ 1 unit live; every arm suffixed | **MET** | 9 arms, each at `live_units` 0, each ending `; ramp until 2026-11-30 06:33:48+00`. The most live was 1, and 0 arms lacked the suffix. |
+| 6 | no strike, no `hold: stall`, 20:00Z Sun → the read | **MET** | 0 strike rows and 0 `hold: stall` rows to 01:00Z 12-01. The key carries no strike fields. |
+| 7 | the 60 min after `landing_until`: 0 startup timeouts, 0 throttle-shaped samples, load1 < 5 | **MET** | 0 startup timeouts in the whole window. Of 30 ring samples, 0 sat at ≥ 90 % with ≤ 12 MB/s. The max was 89.8 % at 84.58 MB/s (05:50:22Z, `donor-rollup-refresh`). Max load1 was 2.13. |
+| 8 | 21:00Z Sun → the read: no edge bucket ≥ 30 req at ≥ 10 % 5xx; no `front_door_watch` `down` / `db_unreachable`; < 100 startup timeouts | **MET** | 111 closed buckets (21:00Z Sun → 00:30Z Tue): 44,837 requests, 117 5xx (0.26 %), 0 503, 0 52x. The worst share was 4 of 356 (1.1 %, 11-30 15:30Z); the worst count 5 of 1,663 (11-29 21:00Z). The watch read `ok` 364 times and `corroborator_unavailable` 3 times. Startup timeouts: 0. |
+| 9 | no walker armed inside either hold; a ramp arm suffixed; none live at either nightly's arm | **MET** | 0 walker arms inside Saturday's hold (21:39Z Sat → 03:08Z Sun) or Sunday's (21:37Z Sun → 05:33Z Mon). The first arms after each carry the suffix: vote-rolls 03:19Z / bill-details 03:23Z Sun, and vote-rolls 06:23Z / bill-details 06:27Z Mon. Before Sunday's nightly arm (21:01:00Z), bill-details 19:49 → 20:07Z and vote-rolls 19:57 → 20:03Z had reaped. `crs-summaries`, resting, is NOT EXERCISED. |
+
+**The pass so far** (`data_sync_log` `entity_connections_rebuild`, read at 01:00:43Z 12-01):
+
+- **The cycle that Saturday's landing opened** (donations target
+  2026-11-28T21:09:22.962Z):
+  - Donations windows 1–16 ran 03:13 → 11:25Z Sun, 0.1–0.4 s each.
+  - The vote arm **ran ungated** at 11:53Z Sun: incremental, 79.1 s,
+    60,913 edges, 0 chunk failures.
+  - Cosponsors ran 31.6 s / 36,997 edges, and external 1,212.7 s / 579,709
+    edges; the other arms were gated.
+  - Stats windows 1–15 ran 14:07 → 20:47Z Sun. **Window 16/16 ran 06:49Z
+    Mon**, after the hold and its ramp, and closed the cycle `complete`.
+    The 16 stats windows took Σ 139.6 s.
+- **The cycle that follows Sunday's landing** (donations target
+  2026-11-29T22:56:15.996Z) opened at 12:53:00Z Mon.
+  - B2's rows hold no `entity_connections_rebuild` row from 06:49:08Z to
+    12:53:00Z, and the 12-01 receipts count no crawl skips.
+  - **Donations windows 1–16** ran 12:53 → 20:17:48Z: Σ 656.4 s and
+    541,050 rows. Each took 35.0–48.9 s and wrote 31,629–36,859 rows, at a
+    `rate` of 1.08–1.35 (`median_rate` 1.14–1.20 from window 6). No
+    `backoff_set`.
+  - The vote arm was `(gated)`, 1.6 s. Of the arms at 20:47Z, cosponsors ran
+    32.2 s / 46,894 edges and external was gated at 3.4 s.
+  - **Stats windows 1–7** ran 21:19Z Mon → 00:22:04Z Tue: Σ 318.4 s and
+    11,290 rows. Each took 35.8–60.4 s and wrote 1,551–1,662 rows.
+  - 9 windows remain.
+- **No unit was `canceled` and no `backoff_tripped`.**
+- **No `hold: stall` row, no `closed N running row(s)` reap and no arm into
+  a standing `throttle_until`.** The only box skips are the three above. No
+  io hold was set.
