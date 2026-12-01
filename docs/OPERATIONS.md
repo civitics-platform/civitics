@@ -1009,6 +1009,15 @@ on 2026-11-26; it is off by default in the graph UI.
   first edges for new rows appear at the next cycle start.
 - **A withdrawal is invisible to that fingerprint** (FIX-1457): the table has
   no `updated_at`.
+- **Three days on prod (cc-348).** Five cycles ran the arm from 11-27 03:11Z
+  to 11-30 20:47Z. Each unit's rows and seconds: 701 in 11.1 s, 11,514 in
+  26.9 s, 27,587 in 29.7 s, 36,997 in 31.6 s and 46,894 in 32.2 s. None set a
+  backoff. The rows are the set's size; the merge counts exist only in the
+  NOTICE. At 02:51Z 12-01, 46,894 `co_sponsorship` edges equalled the
+  non-withdrawn rows created before the last unit began. 2,768 newer rows
+  wait for the next cycle. `ec-vacuum-analyze` armed once a day at
+  14:33–14:37Z and reaped `succeeded: VACUUM` each time, in 13.9, 15.0, 8.8
+  and 18.4 s.
 - **Revert:** `scripts/fix1456-revert-ec-cosponsors-arm.sql` restores the
   delete-all + insert body, through the gate.
 
@@ -1078,6 +1087,57 @@ consecutive 429/5xx answers, and when a supervised session holds the box
 (`prod_session_state()`'s `defer`), so claiming the session is the clean stop.
 `gh run cancel <id>` is also safe: the open measure's transaction rolls back,
 and the workflow's mark-killed step closes the row.
+
+**Receipts (cc-348, prod at 02:50Z 12-01).**
+
+- **The voted measures are filled.** All 1,566 voted measures of cc-327's
+  read 5 are stamped: 0 named as failed, 0 never asked. The last was stamped
+  at 05:33:03Z 11-28.
+- **The fill:** 5,531 of 9,800 congress_gov proposal refs are stamped, with 0
+  `not_found`.
+  - By Congress: 117th 583 of 759, 118th 461 of 640, 119th 4,487 of 7,652.
+  - At 02:16Z 12-01, 3,517 measures were left. That is about 2½ days at the
+    last three days' rate.
+- **What the stamped measures hold:**
+  - Sponsors: 5,255 set, 276 unresolved.
+  - Cosponsors: 49,662 non-withdrawn rows (and 32 withdrawn) against the
+    source's 57,214. Per measure, 4,792 are equal, 739 under and 0 over.
+  - Every shortfall is within that measure's unresolved members (7,554
+    entries, 186 bioguides). None is a withdrawal.
+  - Measures short by Congress: 117th 380 of 583, 118th 268 of 461, 119th 91
+    of 4,487.
+  - At the read, 174 of the 186 bioguides had exactly one `officials` row,
+    after cc-345's adoption. Nothing re-resolves a stamped measure.
+  - Actions: 51,419 `proposal_actions` rows, equal to the stamps' sum of
+    `actions_stored`.
+  - Titles: 1,236 filled, 4,167 the same, 128 kept because they differ.
+  - Introduced dates: 1,485 filled, 1,105 placeholders replaced, 2,933 the
+    same, 8 kept.
+  - HR 1 of the 119th is unchanged: "One Big Beautiful Bill Act",
+    `cosponsor_count` 0, `action_count` 59 (59 stored).
+- **The dispatched runs, 11-27 06:05Z to 12-01 02:16Z:**
+  - 34 runs, each `partial` and stopped on `max_minutes`, all with 0
+    `rows_failed` and 0 failures.
+  - 34 arms, each reaped `succeeded: GHA`. 0 `missed`. No run rested on
+    `next_due_at`.
+  - The two long gaps, 11-28 19:41Z → 11-29 03:25Z and 11-29 20:06Z → 11-30
+    06:30Z, are the nightly's yield and the holds after it. The 11-29 03:23Z
+    and 11-30 06:27Z arms carry `ramp until`.
+
+  | UTC day | runs | measures | db ms a measure (mean) | max |
+  |---|---|---|---|---|
+  | 11-27 | 8 | 1,199 | 533 | 5,381 |
+  | 11-28 | 9 | 1,605 | 522 | 1,581 |
+  | 11-29 | 8 | 1,500 | 274 | 4,292 |
+  | 11-30 | 8 | 1,030 | 445 | 5,156 |
+
+  - Three runs took the full 15 minutes for few measures, because they made
+    fewer requests, not because of database time:
+    - 11-29 17:25Z: 70 measures, 270 requests.
+    - 11-30 15:50Z: 39 measures, 147 requests.
+    - 11-30 18:10Z: 17 measures, 63 requests.
+  - The rows carry no key for their slowest measure. 11-27's 5,381 ms is
+    119-SRES-817 (above).
 
 ### The vote-rolls walker (FIX-1448)
 
@@ -1204,6 +1264,43 @@ the PRIMARY:
 With no row the poll reads no request and fires nothing. A run in flight stops
 between rolls on a claimed session, or by `gh run cancel`. `vote_rolls` rows
 stay: nothing reads them until cc-332.
+
+**Receipts (cc-348, prod at 02:46–02:48Z 12-01).**
+
+- **The House is whole.** The seed's index walk finds 2,574 stored House
+  rolls. All 2,574 have a row and all are detailed (`clerk_xml`), with 0
+  `detail_error`. Every run since 11-27 22:21Z stops the House on
+  `none_left`.
+- **Every Senate roll is listed.** 2,223 stored Senate rolls, 2,223 rows,
+  all listed. 490 are detailed: 70 on 11-27, then 140, 120 and 140 a day.
+  - At 01:36Z 12-01, 1,733 were left.
+  - At the last three days' 133 a day, the trickle ends about 12-14.
+- **The pick's first key is spent (FIX-1463).**
+  - It selects 0 undetailed rows, against 132 at 03:40Z 11-28.
+  - 0 list-only rolls read against their count, against 107 on 11-27 and 91
+    at 04:37Z 11-28.
+  - 39 rows carry a `tie_breaker`, each a Yea by the Vice President on a
+    50–50, 49–49 or 48–48 roll. These are cc-332's 39 affirmative ties.
+  - `senate-119-1-00372`, HR 1's passage, was read at 08:46:26Z 11-28:
+    `lis_roll_xml`, `1/2`, "Bill Passed (50-50, Vice President of the United
+    States, voted Yea)".
+- **Stored against source.** Of the 3,064 rolls that carry all four counts,
+  0 store more member rows than the source's total, and 385 store exactly it.
+  - Stored rows against source casts: House 915,836 against 1,113,625, Senate
+    47,313 against 48,997.
+  - The shortfall is cc-340's census (FIX-1464). It was not re-read here.
+  - The walk also finds 5 synthetic ids, and no `vote_rolls` row lacks a
+    stored roll.
+- **The nightly's write has not fired since the landing.** The 11-28, 11-29
+  and 11-30 nightlies stored no new roll (`vote_rolls_written` 0). The newest
+  stored rolls carry the seed's rows: `2026-house-327` (stored 11-19) and
+  `senate-119-2-00279` (stored 11-21).
+- **The runs, 11-27 11:06Z to 12-01 01:36Z:**
+  - 35 dispatched runs, each `partial` with stop `done` and 0 `rows_failed`.
+  - 35 arms, each reaped `succeeded: GHA`. 0 `missed`.
+  - 11 Senate halves stopped on the quiet span (`window`).
+  - Database time per run was 4–129 ms a roll. The largest single roll took
+    1,044 ms, at 07:31Z 11-29.
 
 ### The votes re-read walker (FIX-1466)
 

@@ -11,10 +11,10 @@ steps:
   - {id: s3b, kind: design, ref: "FIX-1453", title: "the bill-details walker's schedule: a dispatcher unit beside crs-summaries (cc-318's D3 row — stale_after 2 hours, group proposals, yield_to nightly, 15-minute runs through a bill-details-request target). Waits on the co_sponsorship-edge decision (cc-327 read 4): a dispatched walker would run the fill. cc-318 moved only crs-summaries; the dispatcher's one-row end it needs (FIX-1454) is on prod"}
   - {id: s3c, kind: cc, ref: "cc-328", title: "the cosponsor EC arm becomes a merge (FIX-1456, on prod); bill-details-request deployed; the 25-measure prod chunk read 21.9 s of database time a measure, so the dispatcher row is held on FIX-1459", done: 2026-11-26}
   - {id: s3d, kind: cc, ref: "cc-330", title: "fix the walker's first-vote read (cc-329, FIX-1459), prove it with a 25-measure prod chunk (cc-330: 393 ms of database time a measure), then push the held row (20261126008000) and read the first dispatched run (FIX-1453: 132 measures, reaped succeeded: GHA)", done: 2026-11-27}
-  - {id: s4, kind: cc, ref: "cc-331", title: "per-roll official totals and results (FIX-1448): vote_rolls, the nightly's write, the walker and its dispatcher unit"}
+  - {id: s4, kind: cc, ref: "cc-331", title: "per-roll official totals and results (FIX-1448): vote_rolls, the nightly's write, the walker and its dispatcher unit", done: 2026-12-01}
   - {id: s5, kind: cc, ref: "cc-332", title: "the bill page shows official roll counts and results, sponsor, cosponsors, actions"}
   - {id: s5b, kind: cc, ref: "", title: "the officials page shows bills sponsored and cosponsored, after the fill is whole"}
-  - {id: s5c, kind: cc, ref: "cc-340", title: "the vote-rolls walker reads first the Senate rolls whose list result reads against its count (FIX-1463); a prod census of the members with no officials row (FIX-1464) and the 54 short House rolls of 2026-05 (FIX-1465)"}
+  - {id: s5c, kind: cc, ref: "cc-340", title: "the vote-rolls walker reads first the Senate rolls whose list result reads against its count (FIX-1463); a prod census of the members with no officials row (FIX-1464) and the 54 short House rolls of 2026-05 (FIX-1465)", done: 2026-12-01}
   - {id: s5f, kind: cc, ref: "cc-342", title: "guards first: irs990, plum-book and LittleSis resolve an official by name under a stated rule and a refusal, never by row order (FIX-1468); a prod census of today's collisions, of the existing bindings the rules would not choose (FIX-1469), and of the 192 members with no bioguide row"}
   - {id: s5d, kind: design, ref: "", title: "former members get officials rows (FIX-1464): the design waits on the census — docs/audits/2026-11-28-members-with-no-officials-row.md lists what its first prompt decides", done: 2026-11-28}
   - {id: s5g, kind: cc, ref: "cc-344", title: "former members get officials rows by promoting their own FEC stub (FIX-1464): the planner, promote-former-members.ts (a manifest built on the database it applies to), and the clone rehearsal — 181 adopts, 2 inserts, 9 held; the re-read walker fills the adopted members on twenty 2022 rolls"}
@@ -176,6 +176,20 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   the clone it made 182 people with 379 links. Sanders' two presidential stubs
   are not among them, because the feeds do not list those ids; they go to the
   reviewed list, whose input is the 82-pair `--candidates` report.
+- **cc-348** read the walkers on prod (12-01 02:45–02:51Z) and recorded three
+  FIXes:
+  - **FIX-1463:** no list-only Senate roll reads against its count, 39 rows
+    carry the Vice President's tie-breaker, and HR 1's Senate passage is read.
+  - **FIX-1448:** all 2,574 House rolls are detailed and every Senate roll is
+    listed. No roll stores more rows than its source counts. The Senate
+    trickle has 1,733 rolls left and ends about 12-14.
+  - **FIX-1467:** three nightlies closed `complete` under the floor, and none
+    refused a roll.
+
+  FIX-1452 stays open. Every voted measure is stamped, but 739 stamped
+  measures hold fewer cosponsor rows than the source counts, each short by
+  members who did not resolve. 174 of those 186 members now have a row, and
+  nothing re-resolves the stamps.
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.
