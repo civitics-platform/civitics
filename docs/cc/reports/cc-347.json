@@ -1,0 +1,70 @@
+{
+  "cc": "347",
+  "prompt": "cc-prompt-347-mon-class-p-push-pathfinder-and-group-sunburst-stop-returning-littlesis-edges-on-officials-search-index-keeps-former-members-of-congress-reverts-as-files-before-cc345.md",
+  "started_at": "2026-12-01T00:56:11Z",
+  "finished_at": "2026-12-01T01:58:00Z",
+  "head_before": "05851ce5",
+  "head_after": "69f3e6e9",
+  "commits": [
+    {
+      "sha": "8d73db88",
+      "subject": "[skip vercel] chore(fixes): file FIX-1477 and FIX-1478 — the pathfinder and the sunburst's group read still return LittleSis edges on officials; a former member of Congress leaves search (cc-347)"
+    },
+    {
+      "sha": "718a87d7",
+      "subject": "feat(db): the pathfinder and the sunburst's group read withhold LittleSis edges on officials — W1's SQL twin in find_entity_path and get_group_connections, tied to the switch (cc-347)"
+    },
+    {
+      "sha": "a4452e4c",
+      "subject": "fix(search): FIX-1478 a former member of Congress stays in search, labelled Former (cc-347)"
+    },
+    {
+      "sha": "8eccd681",
+      "subject": "test(data): fix1448's newest-migration check reads at its landing — cc-347's two files land after it"
+    },
+    {
+      "sha": "4f4fec01",
+      "subject": "chore(fixes): close FIX-1477 on prod — the pathfinder and the sunburst's group read withhold LittleSis edges on officials (20261201000000 pushed 01:48:31Z 12-01)"
+    },
+    {
+      "sha": "3ea0a8cc",
+      "subject": "[skip vercel] docs: showing LittleSis edges on officials again is the switch and the SQL revert; search keeps former members of Congress; the census's dated line — the two SQL readers honour the cut (cc-347)"
+    },
+    {
+      "sha": "69f3e6e9",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-347 — FIX-1477 recorded local+prod (4f4fec01), FIX-1478 local-only (a4452e4c; its prod receipt is the first daily rebuild after the push); delta 0"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1477",
+    "FIX-1478"
+  ],
+  "fixes_filed": [
+    "FIX-1477",
+    "FIX-1478"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261201000000_fix1477_withheld_edges_sql_readers.sql",
+    "supabase/migrations/20261201001000_fix1478_search_index_keeps_former_members.sql"
+  ],
+  "prod_writes": "one gated class-P push of the two files (three CREATE OR REPLACE FUNCTION, grants restated; no row, no rebuild). Receipt: gate wait 01:45:27.070Z to ok=true 01:48:27.276Z (180.2 s, 1 poll); blocked_tokens [] (no b: or a:nightly_next_start token); claim 01:48:31.054Z to 01:48:32.301Z (1.2 s); 0 data_sync_log skipped rows inside the claim; 0 dispatch_log ticks inside it (01:47:00Z before)",
+  "ci": "green",
+  "stopped_items": [
+    "read 3 / Item 5 STOP row: find_entity_path cannot run under db-query's read-only wrapper (ERROR: cannot execute CREATE TABLE in a read-only transaction; it creates two temp tables). Prod's before and after come from the edge reads, the live body's predicate count and the group read; the call itself was read on the clone. Craig's look is the prod receipt (owed)",
+    "dispatcher-r11.test.ts clone case ('a cancel's partial after the slot is ADVANCING') fails under CIVITICS_CLONE_TESTS=1 at 01:3xZ 12-01: it expects donor-rollup-orphan-sweep's next slot 'in N days' and on the 1st it is 11 h away. Calendar-bound, no file this run touched; not fixed, not filed (delta 0 holds). Not in CI (clone-only)"
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1478",
+      "what": "the first daily rebuild of entity_search_index after the push (refresh-derived-mvs-daily, about 06:05Z 12-01): official rows with status former equal the inactive bioguide officials less FIX-939's stubs, each with chamber NULL and activity_at NULL; official / active within the day's churn of read 5's 33,155; the chamber facet 471 / 113 within churn; the unit's wall beside its last three (158.9, 211.2, 159.6 s)",
+      "after": "2026-12-01T16:00Z"
+    },
+    {
+      "fix": "FIX-1477",
+      "what": "Craig's look on prod: the pathfinder from Rep. Jimmy Panetta to the Central Intelligence Agency shows no direct connection (the clone finds a three-hop path through a donor at four hops), and the Senate group's sunburst loads",
+      "after": "2026-12-01T01:49Z"
+    }
+  ]
+}
