@@ -44,6 +44,23 @@
  * Not its own: status (proposals_advance_status), latest_action, summary_plain,
  * votes, AI text, entity_connections.
  *
+ * RE-READ ON RESOLUTION (cc-352 B1–B10, for FIX-1452). A stamped measure is
+ * read again when the run's own resolver now resolves to exactly one row a
+ * member its stamp could not: an entry of `detail.cosponsors_unresolved`, or
+ * `detail.sponsor` while `sponsor_outcome` is `unresolved_none` / `_many`. A
+ * cosponsor row cannot be rebuilt from the stamp (it keeps no date and no
+ * original flag), so a re-read is the same GETs and the same one-transaction
+ * write as a first read, under the same rules. The order is unstamped voted
+ * measures, then re-reads (voted first, Congress descending, the key), then
+ * unstamped unvoted ones; `--only rereads` takes the re-reads alone. A
+ * measure is not read again within 24 h of its `fetched_at`, and a
+ * `not_found` stamp never is. The stamp is rewritten whole, plus
+ * `first_fetched_at`, `rereads` and `reread_why`; `title_outcome` and
+ * `introduced_outcome` keep the first stamp's values, and a re-read's `same`
+ * never overwrites a `set` sponsor outcome. The run row counts re-reads apart
+ * (`rereads_*`): `selected`, `remaining` and every other count keep meaning
+ * the unstamped measures.
+ *
  * PACING. fetchCongressApi sleeps 200 ms and the walker adds 600 ms after
  * every request: ~800 ms a request, the CRS walker's ~4,500 an hour (the key's
  * ceiling read 20,000 / h on 2026-11-26; it is shared with the nightly). Three
@@ -52,6 +69,7 @@
  * Run (see docs/OPERATIONS.md §The bill-details walker):
  *   pnpm --filter @civitics/data data:bill-details -- --dry-run --limit 5
  *   pnpm --filter @civitics/data data:bill-details -- --apply --only voted --limit 10
+ *   pnpm --filter @civitics/data data:bill-details -- --dry-run --only rereads
  *   gh workflow run bill-details.yml -f only=voted -f max_minutes=120   (prod)
  */
 
@@ -106,13 +124,21 @@ const FAILURES_KEPT = 25;
 // Options and results
 // ---------------------------------------------------------------------------
 
-export type Only = "voted" | "all";
+/** B2 / B8: `voted` — unstamped voted measures and voted re-reads; `all` — every class; `rereads` — the re-reads alone. */
+export type Only = "voted" | "all" | "rereads";
+
+/** B1: why a stamped measure is read again. */
+export type RereadWhy = "cosponsor" | "sponsor";
 
 export interface Target {
   ref_id: string;
   proposal_id: string;
   external_id: string;
   voted: boolean;
+  /** B3: the stamp's `fetched_at` as selected — null for an unstamped measure. The write goes on only if it still reads this. */
+  stamped_at: string | null;
+  /** B1: null for an unstamped measure; for a re-read, why. */
+  reread: RereadWhy[] | null;
 }
 
 /** A congress.gov GET: a path or a pagination URL in, parsed JSON out. */
@@ -151,6 +177,8 @@ export interface RunOptions {
   officials?: readonly OfficialBioguideRow[];
   /** Test seam: the backoff after a transient answer. */
   backoffMs?: (streak: number) => number;
+  /** Test seam: the clock B5's 24 hours are read against. */
+  now?: () => Date;
   /**
    * Called between measures at most every HEARTBEAT_MS: the run row's
    * metadata.heartbeat_at, which reap_stale_sync_log() reads before started_at
@@ -199,8 +227,24 @@ export interface RunSummary {
   db_ms_max: number;
   elapsed_ms: number;
   /**
+   * B7: the re-reads, counted apart. Every count above is the unstamped
+   * measures' alone, as before (`measures_failed` and `requests` excepted: a
+   * failure or a request is one whichever class it came from).
+   */
+  rereads_selected: number;
+  rereads_done: number;
+  rereads_remaining: number;
+  rereads_sponsors_set: number;
+  rereads_cosponsors_inserted: number;
+  rereads_cosponsors_updated: number;
+  /** Members still unresolved after the re-reads, summed over the measures. */
+  rereads_cosponsors_unresolved: number;
+  rereads_actions_inserted: number;
+  rereads_db_ms_total: number;
+  /**
    * FIX-1330 / cc-318 D7: set only when the selection was empty — now + 12 h,
    * because new measures arrive with the nightly. A scheduled row rests on it.
+   * B7: only an `--only all` run sets it, and only when both classes are empty.
    */
   next_due_at: string | null;
 }
@@ -218,7 +262,11 @@ function emptySummary(): RunSummary {
     cosponsors_source: 0, cosponsors_inserted: 0, cosponsors_updated: 0, cosponsors_unresolved: 0,
     actions_source: 0, actions_inserted: 0, actions_undated: 0, actions_duplicate_key: 0,
     titles_filled: 0, titles_kept_differs: 0, introduced_filled: 0, introduced_replaced_placeholder: 0, introduced_kept_differs: 0,
-    db_ms_total: 0, db_ms_max: 0, elapsed_ms: 0, next_due_at: null,
+    db_ms_total: 0, db_ms_max: 0, elapsed_ms: 0,
+    rereads_selected: 0, rereads_done: 0, rereads_remaining: 0, rereads_sponsors_set: 0,
+    rereads_cosponsors_inserted: 0, rereads_cosponsors_updated: 0, rereads_cosponsors_unresolved: 0,
+    rereads_actions_inserted: 0, rereads_db_ms_total: 0,
+    next_due_at: null,
   };
 }
 
@@ -232,8 +280,8 @@ function emptySummary(): RunSummary {
  * loop re-checks the stamp under the row lock, so two runs never write one
  * measure twice.
  */
-export async function selectTargets(c: Client, only: Only, keys?: readonly string[]): Promise<Target[]> {
-  const res = await c.query<Target>(
+async function selectUnstamped(c: Client, votedOnly: boolean, keys?: readonly string[]): Promise<Target[]> {
+  const res = await c.query<Omit<Target, "stamped_at" | "reread">>(
     `SELECT t.ref_id, t.proposal_id, t.external_id, t.voted
        FROM (
          SELECT x.id AS ref_id, x.entity_id AS proposal_id, x.external_id,
@@ -251,9 +299,132 @@ export async function selectTargets(c: Client, only: Only, keys?: readonly strin
        ) t
       WHERE ($3::boolean IS FALSE OR t.voted)
       ORDER BY t.voted DESC, t.congress DESC, t.last_action_at DESC NULLS LAST, t.external_id`,
-    [BILL_TYPES, keys && keys.length > 0 ? keys : null, only === "voted"],
+    [BILL_TYPES, keys && keys.length > 0 ? keys : null, votedOnly],
   );
-  return res.rows;
+  return res.rows.map((r) => ({ ...r, stamped_at: null, reread: null }));
+}
+
+/** B5: a stamped measure is not read again within this long of its `fetched_at`. */
+export const REREAD_MIN_AGE_MS = 24 * 60 * 60_000;
+
+/** The parts of a stamp the re-read rule reads (B1, B5, B6). */
+export interface StampReading {
+  fetched_at: string | null;
+  not_found: boolean;
+  sponsor_bioguide: string | null;
+  sponsor_outcome: string | null;
+  /** The bioguides of `cosponsors_unresolved`. */
+  unresolved: string[];
+}
+
+/** A stamp (`metadata.detail`) as the rule reads it. Anything malformed reads as absent, never thrown. */
+export function readStamp(detail: unknown): StampReading {
+  const d = (detail && typeof detail === "object" && !Array.isArray(detail) ? detail : {}) as Record<string, unknown>;
+  const str = (v: unknown): string | null => (typeof v === "string" && v.trim() !== "" ? v : null);
+  const sponsor = d["sponsor"] && typeof d["sponsor"] === "object" ? (d["sponsor"] as Record<string, unknown>) : null;
+  const list = Array.isArray(d["cosponsors_unresolved"]) ? (d["cosponsors_unresolved"] as unknown[]) : [];
+  return {
+    fetched_at: str(d["fetched_at"]),
+    not_found: d["not_found"] === true,
+    sponsor_bioguide: str(sponsor?.["bioguide"]),
+    sponsor_outcome: str(d["sponsor_outcome"]),
+    unresolved: list
+      .map((u) => (u && typeof u === "object" ? str((u as Record<string, unknown>)["bioguide"]) : null))
+      .filter((b): b is string => b !== null),
+  };
+}
+
+/**
+ * B1, B5, B6 — the one rule. A stamped measure is a re-read when the run's own
+ * resolver resolves to exactly one row an entry of its unresolved cosponsors,
+ * or its sponsor while the sponsor's outcome is unresolved; never a `not_found`
+ * stamp, and never within REREAD_MIN_AGE_MS of its `fetched_at`. Null when it
+ * is not one.
+ */
+export function rereadWhy(stamp: StampReading, resolve: (bioguide: string) => BioguideResolution, now: Date): RereadWhy[] | null {
+  if (!stamp.fetched_at || stamp.not_found) return null;
+  const at = Date.parse(stamp.fetched_at);
+  if (!Number.isFinite(at) || now.getTime() - at < REREAD_MIN_AGE_MS) return null;
+  const why: RereadWhy[] = [];
+  if (stamp.unresolved.some((b) => resolve(b).kind === "one")) why.push("cosponsor");
+  if ((stamp.sponsor_outcome === "unresolved_none" || stamp.sponsor_outcome === "unresolved_many")
+      && stamp.sponsor_bioguide && resolve(stamp.sponsor_bioguide).kind === "one") why.push("sponsor");
+  return why.length > 0 ? why : null;
+}
+
+/**
+ * B9 — the re-read candidates: stamped, not `not_found`, holding an unresolved
+ * cosponsor or an unresolved sponsor. A narrowing on the stamp's own keys only;
+ * the rule itself (rereadWhy) runs over what this returns. One statement over
+ * the stamped refs.
+ */
+export const REREAD_CANDIDATES_SQL =
+  `SELECT x.id AS ref_id, x.entity_id AS proposal_id, x.external_id,
+          EXISTS (SELECT 1 FROM public.votes v WHERE v.bill_proposal_id = x.entity_id) AS voted,
+          jsonb_build_object('fetched_at', x.metadata -> 'detail' -> 'fetched_at',
+                             'not_found', x.metadata -> 'detail' -> 'not_found',
+                             'sponsor', x.metadata -> 'detail' -> 'sponsor',
+                             'sponsor_outcome', x.metadata -> 'detail' -> 'sponsor_outcome',
+                             'cosponsors_unresolved', x.metadata -> 'detail' -> 'cosponsors_unresolved') AS detail
+     FROM public.external_source_refs x
+    WHERE x.source = 'congress_gov'
+      AND x.entity_type = 'proposal'
+      AND x.external_id ~ '^[0-9]+-[A-Z]+-[0-9]+$'
+      AND split_part(x.external_id, '-', 2) = ANY ($1::text[])
+      AND (x.metadata -> 'detail' ->> 'fetched_at') IS NOT NULL
+      AND (x.metadata -> 'detail' ->> 'not_found') IS DISTINCT FROM 'true'
+      AND (COALESCE(x.metadata -> 'detail' -> 'cosponsors_unresolved', '[]'::jsonb) <> '[]'::jsonb
+           OR x.metadata -> 'detail' ->> 'sponsor_outcome' IN ('unresolved_none', 'unresolved_many'))
+      AND ($2::text[] IS NULL OR x.external_id = ANY ($2::text[]))`;
+
+async function selectRereads(
+  c: Client,
+  resolve: (bioguide: string) => BioguideResolution,
+  now: Date,
+  keys?: readonly string[],
+): Promise<Target[]> {
+  const res = await c.query<{ ref_id: string; proposal_id: string; external_id: string; voted: boolean; detail: unknown }>(
+    REREAD_CANDIDATES_SQL,
+    [BILL_TYPES, keys && keys.length > 0 ? keys : null],
+  );
+  const out: Target[] = [];
+  for (const r of res.rows) {
+    const stamp = readStamp(r.detail);
+    const why = rereadWhy(stamp, resolve, now);
+    if (!why) continue;
+    out.push({ ref_id: r.ref_id, proposal_id: r.proposal_id, external_id: r.external_id, voted: r.voted, stamped_at: stamp.fetched_at, reread: why });
+  }
+  return out;
+}
+
+const congressOf = (key: string): number => Number(key.split("-")[0]) || 0;
+
+/**
+ * B2 — the order. Unstamped voted measures (in D1's order), then re-reads —
+ * voted first, then Congress descending, then the key — then unstamped
+ * unvoted ones. `voted` keeps its meaning and takes the voted re-reads;
+ * `rereads` takes the re-reads alone.
+ */
+export function orderTargets(only: Only, unstamped: readonly Target[], rereads: readonly Target[]): Target[] {
+  const rr = [...rereads].sort((a, b) =>
+    Number(b.voted) - Number(a.voted) || congressOf(b.external_id) - congressOf(a.external_id)
+      || (a.external_id < b.external_id ? -1 : a.external_id > b.external_id ? 1 : 0));
+  if (only === "rereads") return rr;
+  const voted = unstamped.filter((t) => t.voted);
+  if (only === "voted") return [...voted, ...rr.filter((t) => t.voted)];
+  return [...voted, ...rr, ...unstamped.filter((t) => !t.voted)];
+}
+
+/** The run's targets, both classes, in B2's order. */
+export async function selectTargets(
+  c: Client,
+  only: Only,
+  resolve: (bioguide: string) => BioguideResolution,
+  opts: { keys?: readonly string[]; now?: Date } = {},
+): Promise<Target[]> {
+  const unstamped = only === "rereads" ? [] : await selectUnstamped(c, only === "voted", opts.keys);
+  const rereads = await selectRereads(c, resolve, opts.now ?? new Date(), opts.keys);
+  return orderTargets(only, unstamped, rereads);
 }
 
 async function loadOfficials(c: Client): Promise<OfficialBioguideRow[]> {
@@ -351,6 +522,8 @@ export interface MeasureWrite {
 
 interface CurrentRow {
   stamped: string | null;
+  /** The stamp as it stands (`metadata.detail`), or null. A re-read's new stamp carries parts of it (B4). */
+  detail: Record<string, unknown> | null;
   title: string | null;
   introduced_at: string | null;
   bill_number: string | null;
@@ -359,13 +532,13 @@ interface CurrentRow {
 }
 
 async function readCurrent(c: Client, t: Target, lock: boolean): Promise<CurrentRow | null> {
-  const ref = await c.query<{ stamped: string | null }>(
-    `SELECT metadata -> 'detail' ->> 'fetched_at' AS stamped
+  const ref = await c.query<{ stamped: string | null; detail: Record<string, unknown> | null }>(
+    `SELECT metadata -> 'detail' ->> 'fetched_at' AS stamped, metadata -> 'detail' AS detail
        FROM public.external_source_refs WHERE id = $1${lock ? " FOR UPDATE" : ""}`,
     [t.ref_id],
   );
   if (ref.rows.length === 0) return null;
-  const p = await c.query<Omit<CurrentRow, "stamped">>(
+  const p = await c.query<Omit<CurrentRow, "stamped" | "detail">>(
     `SELECT p.title, p.introduced_at::text AS introduced_at, bd.bill_number,
             (bd.proposal_id IS NOT NULL) AS has_bill_details, bd.primary_sponsor_id
        FROM public.proposals p
@@ -374,7 +547,15 @@ async function readCurrent(c: Client, t: Target, lock: boolean): Promise<Current
     [t.proposal_id],
   );
   if (p.rows.length === 0) return null;
-  return { stamped: ref.rows[0]!.stamped, ...p.rows[0]! };
+  return { stamped: ref.rows[0]!.stamped, detail: ref.rows[0]!.detail, ...p.rows[0]! };
+}
+
+/**
+ * B3: the measure is still the one selected — unstamped for a first read, the
+ * same `fetched_at` for a re-read. Otherwise someone else stamped it.
+ */
+function stillAsSelected(cur: CurrentRow | null, t: Target): cur is CurrentRow {
+  return cur !== null && cur.stamped === t.stamped_at;
 }
 
 /**
@@ -442,6 +623,38 @@ function detailStamp(f: FetchedMeasure, w: MeasureWrite, sponsorId: string | nul
   };
 }
 
+/**
+ * B4 — the stamp after a re-read: the new stamp whole, plus `first_fetched_at`
+ * (the first stamp's `fetched_at`, kept across every re-read), `rereads` and
+ * `reread_why`. `title_outcome` and `introduced_outcome` keep the first stamp's
+ * values: they record what the walker did to the row, and a re-read would turn
+ * every `filled` into `same`. For the same reason a re-read's `same` sponsor
+ * outcome does not overwrite a `set` one (cc-352's one deviation from B4).
+ */
+export function rereadStamp(fresh: Record<string, unknown>, prior: Record<string, unknown> | null, why: readonly RereadWhy[]): Record<string, unknown> {
+  const p = prior ?? {};
+  const priorCount = typeof p["rereads"] === "number" ? (p["rereads"] as number) : 0;
+  const keep = (k: string): unknown => (p[k] !== undefined ? p[k] : fresh[k]);
+  return {
+    ...fresh,
+    title_outcome: keep("title_outcome"),
+    introduced_outcome: keep("introduced_outcome"),
+    sponsor_outcome: fresh["sponsor_outcome"] === "same" && p["sponsor_outcome"] === "set" ? "set" : fresh["sponsor_outcome"],
+    first_fetched_at: p["first_fetched_at"] ?? p["fetched_at"] ?? fresh["fetched_at"],
+    rereads: priorCount + 1,
+    reread_why: [...why],
+  };
+}
+
+/** What a dry run would add: the resolved cosponsors and the actions the measure does not hold yet. */
+async function readHeld(c: Client, proposalId: string): Promise<{ cosponsors: Set<string>; actionKeys: Set<string> }> {
+  const cos = await c.query<{ official_id: string }>(
+    `SELECT official_id FROM public.proposal_cosponsors WHERE proposal_id = $1`, [proposalId]);
+  const act = await c.query<{ source_key: string }>(
+    `SELECT source_key FROM public.proposal_actions WHERE proposal_id = $1 AND source = 'congress_gov'`, [proposalId]);
+  return { cosponsors: new Set(cos.rows.map((r) => r.official_id)), actionKeys: new Set(act.rows.map((r) => r.source_key)) };
+}
+
 /** Returns null when the measure was stamped by someone else between selection and the lock. */
 export async function writeMeasure(
   c: Client,
@@ -457,14 +670,15 @@ export async function writeMeasure(
 
   if (!apply) {
     const cur = await readCurrent(c, t, false);
-    if (!cur || cur.stamped) return null;
+    if (!stillAsSelected(cur, t)) return null;
+    const held = await readHeld(c, t.proposal_id);
     return {
       sponsor: sponsorOutcome(cur, sponsorRes),
-      cosponsorsInserted: cos.rows.length,
+      cosponsorsInserted: cos.rows.filter((r) => !held.cosponsors.has(r.official_id)).length,
       cosponsorsUpdated: 0,
       cosponsorsUnresolved: cos.unresolved,
       cosponsorsResolved: cos.rows.length,
-      actionsInserted: f.actions.rows.length,
+      actionsInserted: f.actions.rows.filter((a) => !held.actionKeys.has(a.source_key)).length,
       title: decideTitle(cur.title, cur.bill_number, f.detail.title),
       introduced: await introducedOutcome(c, t, cur, f),
       dbMs: Date.now() - started,
@@ -475,7 +689,7 @@ export async function writeMeasure(
   try {
     await c.query(`SET LOCAL statement_timeout = '${MEASURE_STATEMENT_TIMEOUT}'`);
     const cur = await readCurrent(c, t, true);
-    if (!cur || cur.stamped) {
+    if (!stillAsSelected(cur, t)) {
       await tx.rollback(c);
       return null;
     }
@@ -573,11 +787,12 @@ export async function writeMeasure(
       cosponsorsUnresolved: cos.unresolved, cosponsorsResolved: cos.rows.length,
       actionsInserted, title, introduced, dbMs: 0,
     };
+    const fresh = detailStamp(f, w, sponsorId, new Date().toISOString());
     await c.query(
       `UPDATE public.external_source_refs
           SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('detail', $2::jsonb)
         WHERE id = $1`,
-      [t.ref_id, JSON.stringify(detailStamp(f, w, sponsorId, new Date().toISOString()))],
+      [t.ref_id, JSON.stringify(t.reread ? rereadStamp(fresh, cur.detail, t.reread) : fresh)],
     );
     await tx.commit(c);
     w.dbMs = Date.now() - started;
@@ -623,7 +838,18 @@ export function isMeasureLocalDbError(err: unknown): boolean {
 // The loop
 // ---------------------------------------------------------------------------
 
-function tally(s: RunSummary, f: FetchedMeasure, w: MeasureWrite): void {
+function tally(s: RunSummary, t: Target, f: FetchedMeasure, w: MeasureWrite): void {
+  if (t.reread) {
+    // B7: apart. The unstamped measures' counts keep their meaning.
+    s.rereads_done += 1;
+    if (w.sponsor === "set") s.rereads_sponsors_set += 1;
+    s.rereads_cosponsors_inserted += w.cosponsorsInserted;
+    s.rereads_cosponsors_updated += w.cosponsorsUpdated;
+    s.rereads_cosponsors_unresolved += w.cosponsorsUnresolved.length;
+    s.rereads_actions_inserted += w.actionsInserted;
+    s.rereads_db_ms_total += w.dbMs;
+    return;
+  }
   s.measures_done += 1;
   s.measures_stamped += 1;
   switch (w.sponsor) {
@@ -664,18 +890,26 @@ export async function runBillDetails(o: RunOptions): Promise<RunSummary> {
   const t0 = Date.now();
   const s = emptySummary();
 
-  const targets = await selectTargets(o.client, o.only, o.keys);
-  s.selected = targets.length;
+  // The resolver first: the selection asks it which stamped measures are re-reads (B1).
   const resolve = buildBioguideResolver(o.officials ?? (await loadOfficials(o.client)));
-  log(`  selected ${targets.length} unstamped measure(s) (only=${o.only}); ${targets.filter((t) => t.voted).length} with votes`);
-  if (targets.length === 0) s.next_due_at = new Date(Date.now() + EMPTY_REST_MS).toISOString();
+  const targets = await selectTargets(o.client, o.only, resolve, { keys: o.keys, now: (o.now ?? (() => new Date()))() });
+  const firsts = targets.filter((t) => !t.reread);
+  const rereads = targets.filter((t) => t.reread);
+  s.selected = firsts.length;
+  s.rereads_selected = rereads.length;
+  log(
+    `  selected ${firsts.length} unstamped measure(s) (only=${o.only}); ${firsts.filter((t) => t.voted).length} with votes;` +
+      ` ${rereads.length} re-read(s), ${rereads.filter((t) => t.voted).length} with votes`,
+  );
+  // B7: the row rests only when both classes are empty, which only an `all` run can know.
+  if (targets.length === 0 && o.only === "all") s.next_due_at = new Date(Date.now() + EMPTY_REST_MS).toISOString();
 
   let streak = 0;
   let lastBeat = Date.now();
   let i = 0;
   for (; i < targets.length; i++) {
     const t = targets[i]!;
-    if (o.limit !== null && s.measures_done + s.measures_failed + s.measures_not_found >= o.limit) { s.stop = "limit"; break; }
+    if (o.limit !== null && s.measures_done + s.rereads_done + s.measures_failed + s.measures_not_found >= o.limit) { s.stop = "limit"; break; }
     if (o.maxMinutes !== null && Date.now() - t0 >= o.maxMinutes * 60_000) { s.stop = "max_minutes"; break; }
     if (o.heartbeat && Date.now() - lastBeat >= HEARTBEAT_MS) {
       lastBeat = Date.now();
@@ -684,7 +918,7 @@ export async function runBillDetails(o: RunOptions): Promise<RunSummary> {
     const hold = await o.isHeld();
     if (hold.held) { s.stop = "held"; s.stop_detail = prodSessionHoldReason(hold.reason); break; }
 
-    const tag = `  [${i + 1}/${targets.length}] ${t.external_id}${t.voted ? " (voted)" : ""}`;
+    const tag = `  [${i + 1}/${targets.length}] ${t.external_id}${t.voted ? " (voted)" : ""}${t.reread ? ` (re-read: ${t.reread.join("+")})` : ""}`;
     let fetched: FetchedMeasure;
     try {
       fetched = await fetchMeasure(o.get, t.external_id);
@@ -701,8 +935,9 @@ export async function runBillDetails(o: RunOptions): Promise<RunSummary> {
         continue;
       }
       streak = 0;
-      // A 404 on the detail itself: congress.gov has no such measure.
-      if (fe.status === 404 && /^bill\/\d+\/[a-z]+\/\d+$/.test(fe.path)) {
+      // A 404 on the detail itself: congress.gov has no such measure. A re-read
+      // keeps the stamp it has (B6's not_found is a first read's) and is named.
+      if (fe.status === 404 && /^bill\/\d+\/[a-z]+\/\d+$/.test(fe.path) && !t.reread) {
         if (o.apply) await stampNotFound(o.client, tx, t, 404);
         s.measures_not_found += 1;
         log(`${tag}: 404 — stamped not_found`);
@@ -732,7 +967,7 @@ export async function runBillDetails(o: RunOptions): Promise<RunSummary> {
       break;
     }
     if (!w) { log(`${tag}: stamped by another run — skipped`); continue; }
-    tally(s, fetched, w);
+    tally(s, t, fetched, w);
     log(
       `${tag}: sponsor ${w.sponsor} · cosponsors +${w.cosponsorsInserted}` +
         `${w.cosponsorsUpdated ? ` ~${w.cosponsorsUpdated}` : ""}/${fetched.cosponsors?.count ?? fetched.detail.cosponsorCount}` +
@@ -740,7 +975,9 @@ export async function runBillDetails(o: RunOptions): Promise<RunSummary> {
         ` · title ${w.title} · introduced ${w.introduced} · ${fetched.requests} req · db ${w.dbMs} ms`,
     );
   }
-  s.remaining = targets.length - i;
+  const left = targets.slice(i);
+  s.remaining = left.filter((t) => !t.reread).length;
+  s.rereads_remaining = left.filter((t) => t.reread).length;
   s.elapsed_ms = Date.now() - t0;
   return s;
 }
@@ -763,11 +1000,15 @@ export function summaryLine(s: RunSummary, apply: boolean): string {
     ` kept_differs title=${s.titles_kept_differs} introduced=${s.introduced_kept_differs} sponsor=${s.sponsors_kept_differs}` +
     ` stop=${s.stop}${s.stop_detail ? ` (${s.stop_detail})` : ""} remaining=${s.remaining}` +
     ` elapsed=${secs}s db_ms/measure=${perMeasure} (max ${s.db_ms_max})` +
-    (done > 0 ? ` s/measure=${(s.elapsed_ms / 1000 / done).toFixed(2)}` : "")
+    (done > 0 ? ` s/measure=${(s.elapsed_ms / 1000 / done).toFixed(2)}` : "") +
+    ` · rereads ${s.rereads_done} of ${s.rereads_selected} (remaining ${s.rereads_remaining}): sponsors set=${s.rereads_sponsors_set}` +
+    ` cosponsors +${s.rereads_cosponsors_inserted}${s.rereads_cosponsors_updated ? ` ~${s.rereads_cosponsors_updated}` : ""}` +
+    ` (still unresolved ${s.rereads_cosponsors_unresolved}) actions +${s.rereads_actions_inserted}` +
+    ` db_ms/reread=${s.rereads_done > 0 ? Math.round(s.rereads_db_ms_total / s.rereads_done) : 0}`
   );
 }
 
-function runMetadata(s: RunSummary, args: CliArgs): Record<string, unknown> {
+export function runMetadata(s: RunSummary, args: Pick<CliArgs, "only" | "limit" | "maxMinutes">): Record<string, unknown> {
   const { failures, next_due_at, ...counts } = s;
   return {
     ...counts,
@@ -776,12 +1017,13 @@ function runMetadata(s: RunSummary, args: CliArgs): Record<string, unknown> {
     only: args.only,
     limit: args.limit,
     max_minutes: args.maxMinutes,
+    // What the run wrote, both classes.
     rows_by_table: {
-      bill_details: s.sponsors_set,
-      proposal_cosponsors: s.cosponsors_inserted + s.cosponsors_updated,
-      proposal_actions: s.actions_inserted,
+      bill_details: s.sponsors_set + s.rereads_sponsors_set,
+      proposal_cosponsors: s.cosponsors_inserted + s.cosponsors_updated + s.rereads_cosponsors_inserted + s.rereads_cosponsors_updated,
+      proposal_actions: s.actions_inserted + s.rereads_actions_inserted,
       proposals: s.titles_filled + s.introduced_filled + s.introduced_replaced_placeholder,
-      external_source_refs: s.measures_stamped + s.measures_not_found,
+      external_source_refs: s.measures_stamped + s.measures_not_found + s.rereads_done,
     },
   };
 }
@@ -814,7 +1056,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
   if (maxMinutes === "bad") return { error: "--max-minutes takes a positive number." };
   const onlyAt = argv.indexOf("--only");
   const only = onlyAt >= 0 ? argv[onlyAt + 1] : "voted";
-  if (only !== "voted" && only !== "all") return { error: "--only takes voted or all." };
+  if (only !== "voted" && only !== "all" && only !== "rereads") return { error: "--only takes voted, all or rereads." };
   return { apply, allowProd: argv.includes("--allow-prod"), only, limit: limit === null ? null : Math.floor(limit), maxMinutes };
 }
 
@@ -857,9 +1099,9 @@ async function main(): Promise<void> {
         await client.query(
           `UPDATE public.data_sync_log
               SET metadata = COALESCE(metadata, '{}'::jsonb)
-                             || jsonb_build_object('heartbeat_at', now()::text, 'measures_done', $2::int)
+                             || jsonb_build_object('heartbeat_at', now()::text, 'measures_done', $2::int, 'rereads_done', $3::int)
             WHERE id = $1 AND status = 'running'`,
-          [logId, s.measures_done],
+          [logId, s.measures_done, s.rereads_done],
         );
       };
       return runBillDetails({
@@ -884,13 +1126,14 @@ async function main(): Promise<void> {
   console.info(summaryLine(summary, args.apply));
   const metadata = runMetadata(summary, args);
   const result = {
-    inserted: summary.cosponsors_inserted + summary.actions_inserted,
-    updated: summary.sponsors_set + summary.cosponsors_updated + summary.titles_filled + summary.introduced_filled + summary.introduced_replaced_placeholder,
+    inserted: summary.cosponsors_inserted + summary.actions_inserted + summary.rereads_cosponsors_inserted + summary.rereads_actions_inserted,
+    updated: summary.sponsors_set + summary.cosponsors_updated + summary.titles_filled + summary.introduced_filled + summary.introduced_replaced_placeholder
+      + summary.rereads_sponsors_set + summary.rereads_cosponsors_updated,
     failed: summary.measures_failed,
     estimatedMb: 0,
     metadata,
   };
-  if (summary.stop === "held" && summary.measures_done + summary.measures_not_found === 0) {
+  if (summary.stop === "held" && summary.measures_done + summary.measures_not_found + summary.rereads_done === 0) {
     await skipSync(logId, summary.stop_detail ?? prodSessionHoldReason(null), metadata);
   } else if (summary.stop === "db_error") {
     await failSync(logId, `db_error: ${summary.stop_detail ?? ""}`, metadata);

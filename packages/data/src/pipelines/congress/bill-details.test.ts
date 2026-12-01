@@ -14,6 +14,11 @@
  *   4. the first-vote read (FIX-1459): its statement plans off votes_voted_at,
  *      and the placeholder outcomes come out the same dry and applied.
  *
+ * Re-read on resolution (cc-352 B1–B7): the rule, the order and the stamp as
+ * pure functions; on the clone, the three classes under each `--only`, the
+ * SQL narrowing pinned to the resolver's rule on one fixture, two re-reads of
+ * one measure (the stamp keeps its first; it cannot loop), and the lock check.
+ *
  * Runs via:  CIVITICS_CLONE_TESTS=1 tsx --test src/pipelines/congress/bill-details.test.ts
  */
 
@@ -25,16 +30,26 @@ import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import {
   FIRST_VOTE_SQL,
+  REREAD_CANDIDATES_SQL,
+  REREAD_MIN_AGE_MS,
   isMeasureLocalDbError,
+  orderTargets,
   parseCliArgs,
+  readStamp,
+  rereadStamp,
+  rereadWhy,
   runBillDetails,
+  runMetadata,
+  selectTargets,
   summaryLine,
   type CongressGet,
   type HoldReading,
   type RunSummary,
+  type StampReading,
+  type Target,
   type TxControl,
 } from "./bill-details";
-import type { BillDetailResponse, CosponsorsPage } from "./bill-details-parse";
+import { buildBioguideResolver, type BillDetailResponse, type CosponsorsPage } from "./bill-details-parse";
 
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
@@ -77,6 +92,8 @@ test("summaryLine names the stop and the per-measure database time", () => {
     cosponsors_unresolved: 20, actions_source: 400, actions_inserted: 400, actions_undated: 0,
     actions_duplicate_key: 0, titles_filled: 2, titles_kept_differs: 0, introduced_filled: 1,
     introduced_replaced_placeholder: 0, introduced_kept_differs: 0, db_ms_total: 400, db_ms_max: 80, elapsed_ms: 33_000,
+    rereads_selected: 4, rereads_done: 2, rereads_remaining: 2, rereads_sponsors_set: 1, rereads_cosponsors_inserted: 3,
+    rereads_cosponsors_updated: 0, rereads_cosponsors_unresolved: 5, rereads_actions_inserted: 0, rereads_db_ms_total: 90,
     next_due_at: null,
   } satisfies RunSummary;
   const line = summaryLine(s, true);
@@ -84,6 +101,101 @@ test("summaryLine names the stop and the per-measure database time", () => {
   assert.match(line, /stop=limit remaining=20/);
   assert.match(line, /db_ms\/measure=40 \(max 80\)/);
   assert.match(line, /s\/measure=3\.30/);
+  assert.match(line, /rereads 2 of 4 \(remaining 2\): sponsors set=1 cosponsors \+3 \(still unresolved 5\) actions \+0 db_ms\/reread=45/);
+  // B7: the run row's unstamped counts keep their meaning; the re-reads sit apart and in rows_by_table.
+  const m = runMetadata(s, { only: "all", limit: null, maxMinutes: 15 });
+  assert.deepEqual([m["selected"], m["remaining"], m["measures_stamped"], m["rereads_selected"], m["rereads_done"]], [30, 20, 10, 4, 2]);
+  assert.deepEqual(m["rows_by_table"], {
+    bill_details: 10, proposal_cosponsors: 123, proposal_actions: 400, proposals: 3, external_source_refs: 12,
+  });
+  assert.ok(!("next_due_at" in m));
+});
+
+// ---------------------------------------------------------------------------
+// Re-read on resolution (cc-352 B1–B8) — unit
+// ---------------------------------------------------------------------------
+
+test("parseCliArgs: --only takes voted, all or rereads (B8)", () => {
+  assert.equal((parseCliArgs(["--dry-run", "--only", "rereads"]) as { only: string }).only, "rereads");
+  assert.match((parseCliArgs(["--dry-run", "--only", "reread"]) as { error: string }).error, /voted, all or rereads/);
+});
+
+/** A resolver over `rows` — the walker's own (buildBioguideResolver). */
+const resolverOf = (rows: Array<[string, string]>) => buildBioguideResolver(rows.map(([bioguide, id]) => ({ id, source_ids: { congress_gov: bioguide } })));
+const NOW = new Date("2026-12-01T12:00:00Z");
+const DAY_AGO = (h = 24) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
+const stampOf = (over: Partial<StampReading>): StampReading => ({
+  fetched_at: DAY_AGO(48), not_found: false, sponsor_bioguide: "S000001", sponsor_outcome: "set", unresolved: [], ...over,
+});
+
+test("B1: a cosponsor, a sponsor unresolved_none, a sponsor unresolved_many that now resolve to one row are reasons", () => {
+  const r = resolverOf([["C000001", "o1"], ["S000001", "o2"]]);
+  assert.deepEqual(rereadWhy(stampOf({ unresolved: ["Z000009", "C000001"] }), r, NOW), ["cosponsor"]);
+  assert.deepEqual(rereadWhy(stampOf({ sponsor_outcome: "unresolved_none" }), r, NOW), ["sponsor"]);
+  assert.deepEqual(rereadWhy(stampOf({ sponsor_outcome: "unresolved_many" }), r, NOW), ["sponsor"]);
+  assert.deepEqual(rereadWhy(stampOf({ sponsor_outcome: "unresolved_none", unresolved: ["C000001"] }), r, NOW), ["cosponsor", "sponsor"]);
+});
+
+test("B1: a member with no row, or with two rows, is not a reason; nor is a resolved sponsor", () => {
+  const r = resolverOf([["C000002", "o1"], ["C000002", "o2"], ["S000001", "o3"]]);
+  assert.equal(rereadWhy(stampOf({ unresolved: ["Z000009"] }), r, NOW), null, "no row");
+  assert.equal(rereadWhy(stampOf({ unresolved: ["C000002"] }), r, NOW), null, "two rows");
+  assert.equal(rereadWhy(stampOf({ sponsor_outcome: "unresolved_many", sponsor_bioguide: "C000002" }), r, NOW), null, "sponsor still on two rows");
+  assert.equal(rereadWhy(stampOf({ sponsor_outcome: "set" }), r, NOW), null, "a set sponsor that resolves is not a reason");
+  assert.equal(rereadWhy(stampOf({ sponsor_outcome: "absent", sponsor_bioguide: null }), r, NOW), null);
+});
+
+test("B5: not within 24 hours of fetched_at; B6: never a not_found stamp", () => {
+  const r = resolverOf([["C000001", "o1"]]);
+  assert.equal(rereadWhy(stampOf({ unresolved: ["C000001"], fetched_at: DAY_AGO(23.99) }), r, NOW), null, "23:59 ago");
+  assert.deepEqual(rereadWhy(stampOf({ unresolved: ["C000001"], fetched_at: DAY_AGO(24) }), r, NOW), ["cosponsor"], "24 h ago");
+  assert.equal(rereadWhy(stampOf({ unresolved: ["C000001"], fetched_at: "not a date" }), r, NOW), null);
+  assert.equal(rereadWhy(stampOf({ unresolved: ["C000001"], not_found: true }), r, NOW), null, "not_found");
+  assert.equal(rereadWhy(stampOf({ unresolved: ["C000001"], fetched_at: null }), r, NOW), null, "unstamped is a first read");
+  assert.equal(REREAD_MIN_AGE_MS, 86_400_000);
+});
+
+test("readStamp: a stamp's sponsor bioguide and unresolved bioguides; malformed reads as absent", () => {
+  assert.deepEqual(readStamp({
+    fetched_at: "2026-11-26T22:07:36.279Z", sponsor: { bioguide: "G000596", name: "x" }, sponsor_outcome: "unresolved_none",
+    cosponsors_unresolved: [{ bioguide: "L000578", name: "y", why: "none" }, { name: "no bioguide" }, "junk"],
+  }), {
+    fetched_at: "2026-11-26T22:07:36.279Z", not_found: false, sponsor_bioguide: "G000596", sponsor_outcome: "unresolved_none", unresolved: ["L000578"],
+  });
+  assert.deepEqual(readStamp({ fetched_at: "x", not_found: true, http_status: 404 }).not_found, true);
+  assert.deepEqual(readStamp(null), { fetched_at: null, not_found: false, sponsor_bioguide: null, sponsor_outcome: null, unresolved: [] });
+  assert.deepEqual(readStamp({ cosponsors_unresolved: { bioguide: "X" } }).unresolved, [], "an object is not a list");
+});
+
+test("B2: unstamped voted, then re-reads (voted, Congress descending, key), then unstamped unvoted — under all, voted and rereads", () => {
+  const t = (key: string, voted: boolean, reread: boolean): Target =>
+    ({ ref_id: key, proposal_id: key, external_id: key, voted, stamped_at: reread ? "2026-11-26T00:00:00Z" : null, reread: reread ? ["cosponsor"] : null });
+  const unstamped = [t("119-HR-9", true, false), t("118-HR-1", true, false), t("119-HR-5", false, false)];
+  const rereads = [t("118-S-2", false, true), t("117-HR-3", true, true), t("119-HR-2", false, true), t("119-HR-10", true, true)];
+  const keys = (o: Target[]) => o.map((x) => x.external_id);
+  assert.deepEqual(keys(orderTargets("all", unstamped, rereads)),
+    ["119-HR-9", "118-HR-1", "119-HR-10", "117-HR-3", "119-HR-2", "118-S-2", "119-HR-5"]);
+  assert.deepEqual(keys(orderTargets("voted", unstamped.filter((x) => x.voted), rereads)),
+    ["119-HR-9", "118-HR-1", "119-HR-10", "117-HR-3"]);
+  assert.deepEqual(keys(orderTargets("rereads", [], rereads)), ["119-HR-10", "117-HR-3", "119-HR-2", "118-S-2"]);
+});
+
+test("B4: first_fetched_at survives two re-reads, rereads counts, both outcomes keep the first stamp's values", () => {
+  const first = { fetched_at: "2026-11-26T22:00:00.000Z", title_outcome: "filled", introduced_outcome: "replaced_placeholder", sponsor_outcome: "set", cosponsors_resolved: 10 };
+  const fresh1 = { fetched_at: "2026-11-30T01:00:00.000Z", title_outcome: "same", introduced_outcome: "same", sponsor_outcome: "same", cosponsors_resolved: 11 };
+  const r1 = rereadStamp(fresh1, first, ["cosponsor"]);
+  assert.deepEqual(
+    [r1["fetched_at"], r1["first_fetched_at"], r1["rereads"], r1["reread_why"], r1["title_outcome"], r1["introduced_outcome"], r1["sponsor_outcome"], r1["cosponsors_resolved"]],
+    ["2026-11-30T01:00:00.000Z", "2026-11-26T22:00:00.000Z", 1, ["cosponsor"], "filled", "replaced_placeholder", "set", 11],
+  );
+  const fresh2 = { ...fresh1, fetched_at: "2026-12-02T01:00:00.000Z", cosponsors_resolved: 12 };
+  const r2 = rereadStamp(fresh2, r1, ["cosponsor", "sponsor"]);
+  assert.deepEqual([r2["first_fetched_at"], r2["rereads"], r2["reread_why"], r2["title_outcome"], r2["introduced_outcome"]],
+    ["2026-11-26T22:00:00.000Z", 2, ["cosponsor", "sponsor"], "filled", "replaced_placeholder"]);
+  // A sponsor the re-read resolves is recorded; `same` never overwrites `set`.
+  assert.equal(rereadStamp({ ...fresh1, sponsor_outcome: "set" }, { ...first, sponsor_outcome: "unresolved_none" }, ["sponsor"])["sponsor_outcome"], "set");
+  assert.equal(rereadStamp({ ...fresh1, sponsor_outcome: "same" }, { ...first, sponsor_outcome: "same" }, ["cosponsor"])["sponsor_outcome"], "same");
+  assert.equal(rereadStamp({ ...fresh1, sponsor_outcome: "kept_differs" }, first, ["cosponsor"])["sponsor_outcome"], "kept_differs");
 });
 
 // ---------------------------------------------------------------------------
@@ -415,6 +527,219 @@ test("clone: the placeholder outcomes come out the same dry and applied, from a 
       { bill_number: "HR 8", intro: "2026-01-10", outcome: "kept_differs" },
       { bill_number: "HR 9", intro: "2026-01-15", outcome: "kept_differs" },
     ]);
+  } finally {
+    await c.query("ROLLBACK").catch(() => undefined);
+    await c.end();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Re-read on resolution (cc-352 B1–B7) — clone
+// ---------------------------------------------------------------------------
+
+async function nOfficials(c: Client, n: number): Promise<string[]> {
+  const rows = (await c.query<{ id: string }>(`SELECT id FROM public.officials ORDER BY id LIMIT $1`, [n])).rows;
+  assert.equal(rows.length, n, "the clone carries officials");
+  return rows.map((r) => r.id);
+}
+
+async function stamp(c: Client, refId: string, detail: Record<string, unknown>): Promise<void> {
+  await c.query(`UPDATE public.external_source_refs SET metadata = jsonb_build_object('detail', $2::jsonb) WHERE id = $1`, [refId, JSON.stringify(detail)]);
+}
+
+async function addVote(c: Client, proposalId: string, officialId: string, roll: string): Promise<void> {
+  await c.query(
+    `INSERT INTO public.votes (bill_proposal_id, official_id, vote, voted_at, roll_call_id, chamber)
+     VALUES ($1, $2, 'yes', '2026-01-15 15:00:00+00', $3, 'House')`,
+    [proposalId, officialId, roll],
+  );
+}
+
+const hoursFrom = (base: Date, h: number) => new Date(base.getTime() + h * 3_600_000);
+
+test("clone: the three classes and their order under all, voted and rereads; the SQL and the resolver agree on the fixture", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    const [o1, o2, o3, o4] = await nOfficials(c, 4);
+    const now = new Date();
+    const old = hoursFrom(now, -48).toISOString();
+    const officials = [
+      { id: o1, source_ids: { congress_gov: "C900001" } },            // resolves
+      { id: o2, source_ids: { congress_gov: "S900001" } },            // resolves
+      { id: o3, source_ids: { congress_gov: "M900001" } },            // on two rows: never a reason
+      { id: o4, source_ids: { congress_gov: "M900001" } },
+    ];
+    const resolve = buildBioguideResolver(officials);
+    const m = async (key: string, voted: boolean, detail: Record<string, unknown> | null) => {
+      const s = await seed(c, key, { title: null, billNumber: key, introduced: null, lastAction: "2025-01-01" });
+      if (voted) await addVote(c, s.id, o1, `999-cc352-${key}`);
+      if (detail) await stamp(c, s.refId, detail);
+      return s;
+    };
+    const unres = (...b: string[]) => b.map((x) => ({ bioguide: x, name: null, why: "none" }));
+    const base = { fetched_at: old, sponsor: { bioguide: "S900009" }, sponsor_outcome: "set", cosponsors_unresolved: [] };
+    const seeded = [
+      await m("999-HR-11", true, null),                                                             // unstamped, voted
+      await m("999-HR-12", false, null),                                                            // unstamped, unvoted
+      await m("999-HR-13", true, { ...base, cosponsors_unresolved: unres("Z900009", "C900001") }),  // re-read: cosponsor, voted
+      await m("999-S-14", false, { ...base, sponsor: { bioguide: "S900001" }, sponsor_outcome: "unresolved_none" }), // re-read: sponsor
+      await m("999-HR-19", false, { ...base, sponsor: { bioguide: "S900001" }, sponsor_outcome: "unresolved_many" }), // re-read: sponsor
+      await m("999-HR-15", true, { ...base, cosponsors_unresolved: unres("Z900009") }),             // no row: not
+      await m("999-HR-16", false, { fetched_at: old, http_status: 404, not_found: true, cosponsors_unresolved: unres("C900001") }), // B6: not
+      await m("999-HR-17", false, { ...base, fetched_at: hoursFrom(now, -2).toISOString(), cosponsors_unresolved: unres("C900001") }), // B5: not
+      await m("999-HR-18", false, { ...base, cosponsors_unresolved: unres("M900001") }),            // two rows: not
+      await m("999-HR-20", false, { ...base, cosponsors_unresolved: { bioguide: "C900001" } }),     // malformed: not
+    ];
+    const keys = seeded.map((s) => s.key);
+    const order = async (only: "all" | "voted" | "rereads") =>
+      (await selectTargets(c, only, resolve, { keys, now })).map((x) => `${x.external_id}${x.reread ? `:${x.reread.join("+")}` : ""}`);
+
+    assert.deepEqual(await order("all"), ["999-HR-11", "999-HR-13:cosponsor", "999-HR-19:sponsor", "999-S-14:sponsor", "999-HR-12"]);
+    assert.deepEqual(await order("voted"), ["999-HR-11", "999-HR-13:cosponsor"]);
+    assert.deepEqual(await order("rereads"), ["999-HR-13:cosponsor", "999-HR-19:sponsor", "999-S-14:sponsor"]);
+    const sel = await selectTargets(c, "rereads", resolve, { keys, now });
+    assert.ok(sel.every((x) => x.stamped_at === old), "B3: each re-read carries the fetched_at it was selected on");
+
+    // B1's pin: the SQL narrowing plus the resolver select exactly what the rule selects over every stamped ref.
+    const raw = (await c.query<{ external_id: string; d: unknown }>(
+      `SELECT external_id, metadata -> 'detail' AS d FROM public.external_source_refs
+        WHERE source = 'congress_gov' AND entity_type = 'proposal' AND external_id = ANY ($1::text[])
+          AND (metadata -> 'detail' ->> 'fetched_at') IS NOT NULL`, [keys])).rows;
+    assert.equal(raw.length, 8);
+    const byRule = raw.filter((r) => rereadWhy(readStamp(r.d), resolve, now)).map((r) => r.external_id).sort();
+    assert.deepEqual(sel.map((x) => x.external_id).sort(), byRule);
+    // …and the SQL alone drops none of them (it is a narrowing, never the rule).
+    const cand = (await c.query<{ external_id: string }>(REREAD_CANDIDATES_SQL, [["HR", "S"], keys])).rows.map((r) => r.external_id);
+    assert.ok(byRule.every((k) => cand.includes(k)));
+    assert.ok(!cand.includes("999-HR-16"), "B6 in the SQL too");
+  } finally {
+    await c.query("ROLLBACK").catch(() => undefined);
+    await c.end();
+  }
+});
+
+test("clone: a stamped measure is read again when its member resolves, twice; the stamp keeps its first; it cannot loop", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    const [o1, o2, o3, o4, o5, o6] = await nOfficials(c, 6);
+    const items = sj18.cosponsors.cosponsors ?? [];
+    const bio = (i: number) => items[i]!.bioguideId!;
+    const sjSponsor = sj18.detail.bill!.sponsors![0]!.bioguideId!;
+    const hrSponsor = hr1.detail.bill!.sponsors![0]!.bioguideId!;
+    const base = [{ id: o1, source_ids: { congress_gov: sjSponsor } }, { id: o2, source_ids: { congress_gov: bio(0) } }];
+    const more1 = [...base, { id: o3, source_ids: { congress_gov: bio(1) } }, { id: o4, source_ids: { congress_gov: hrSponsor } }];
+    const a = await seed(c, "999-SJRES-18", { title: "A stored title", billNumber: "SJRES 18", introduced: "2025-02-13", lastAction: "2025-05-09" });
+    const h = await seed(c, "999-HR-1", { title: null, billNumber: "HR 1", introduced: null, lastAction: "2025-07-04" });
+    const calls: string[] = [];
+    const t0 = new Date();
+    const run = (officials: Array<{ id: string; source_ids: Record<string, string> }>, at: Date, only: "all" | "voted" | "rereads" = "all"): Promise<RunSummary> =>
+      runBillDetails({
+        client: c, get: stubGet(calls), apply: true, only, limit: null, maxMinutes: null, isHeld: notHeld,
+        tx: SAVEPOINT_TX, keys: [a.key, h.key], officials, now: () => at, log: () => undefined,
+      });
+    const detail = async (s: Seeded) => (await c.query(`SELECT metadata -> 'detail' AS d FROM public.external_source_refs WHERE id = $1`, [s.refId])).rows[0].d;
+    const cosRows = async (s: Seeded) => (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.proposal_cosponsors WHERE proposal_id = $1`, [s.id])).rows[0]!.n;
+    const sponsorOf = async (s: Seeded) => (await c.query(`SELECT primary_sponsor_id AS sp FROM public.bill_details WHERE proposal_id = $1`, [s.id])).rows[0].sp;
+
+    // 1. First reads: SJRES 18 resolves one cosponsor; HR 1's sponsor has no row.
+    const s1 = await run(base, t0);
+    assert.deepEqual([s1.selected, s1.measures_stamped, s1.rereads_selected], [2, 2, 0]);
+    const a1 = await detail(a);
+    const h1 = await detail(h);
+    assert.equal(await cosRows(a), 1);
+    assert.ok(a1.cosponsors_unresolved.some((u: { bioguide: string }) => u.bioguide === bio(1)));
+    assert.equal(h1.sponsor_outcome, "unresolved_none");
+    assert.equal(h1.title_outcome, "filled");
+    assert.equal(await sponsorOf(h), null);
+
+    // 2. Within 24 h of the stamps, members that now resolve are not a reason yet (B5).
+    const before = calls.length;
+    const s2 = await run(more1, hoursFrom(t0, 23));
+    assert.deepEqual([s2.selected, s2.rereads_selected, calls.length - before], [0, 0, 0]);
+
+    // 3. 25 h on: both are read again, SJRES 18 for a cosponsor, HR 1 for its sponsor.
+    const s3 = await run(more1, hoursFrom(t0, 25));
+    assert.deepEqual(
+      [s3.selected, s3.remaining, s3.measures_stamped, s3.rereads_selected, s3.rereads_done, s3.rereads_remaining, s3.rereads_cosponsors_inserted, s3.rereads_sponsors_set, s3.measures_failed],
+      [0, 0, 0, 2, 2, 0, 1, 1, 0],
+      "B7: the re-reads are counted apart; selected and remaining are the unstamped measures'",
+    );
+    assert.equal(s3.next_due_at, null);
+    const a3 = await detail(a);
+    const h3 = await detail(h);
+    assert.equal(await cosRows(a), 2);
+    assert.ok(await cosRows(a) <= a3.cosponsor_count, "never more rows than the source counts");
+    assert.equal(await sponsorOf(h), o4, "the sponsor goes into the NULL column");
+    assert.deepEqual([a3.rereads, a3.reread_why, a3.first_fetched_at, a3.title_outcome], [1, ["cosponsor"], a1.fetched_at, "kept_differs"]);
+    assert.ok(a3.fetched_at > a1.fetched_at);
+    assert.deepEqual([h3.rereads, h3.reread_why, h3.first_fetched_at, h3.sponsor_outcome, h3.title_outcome, h3.introduced_outcome],
+      [1, ["sponsor"], h1.fetched_at, "set", "filled", h1.introduced_outcome], "B4: the outcomes are the first stamp's");
+    assert.equal(a3.cosponsors_unresolved.length, a1.cosponsors_unresolved.length - 1);
+
+    // 4. 50 h on: SJRES 18's remaining members still have no row, or several — not selected (B5).
+    const several = [...more1, { id: o5, source_ids: { congress_gov: bio(2) } }, { id: o6, source_ids: { congress_gov: bio(2) } }];
+    const s4 = await run(several, hoursFrom(t0, 50), "rereads");
+    assert.deepEqual([s4.rereads_selected, s4.rereads_done], [0, 0]);
+    assert.equal(s4.next_due_at, null, "an --only rereads run never rests the row");
+
+    // 5. 50 h on, one more member has one row: read again a second time; first_fetched_at survives.
+    const s5 = await run([...more1, { id: o5, source_ids: { congress_gov: bio(2) } }], hoursFrom(t0, 50), "rereads");
+    assert.deepEqual([s5.rereads_selected, s5.rereads_done, s5.rereads_cosponsors_inserted], [1, 1, 1]);
+    const a5 = await detail(a);
+    assert.deepEqual([a5.rereads, a5.first_fetched_at, a5.title_outcome, a5.introduced_outcome], [2, a1.fetched_at, a1.title_outcome, a1.introduced_outcome]);
+    assert.equal(await cosRows(a), 3);
+
+    // 6. An hour after that re-read (its fetched_at is the real clock's), another member gets one row:
+    //    not selected within 24 h, whatever its stamp says (B5). A day later it is.
+    const withBio3 = [...more1, { id: o5, source_ids: { congress_gov: bio(2) } }, { id: o6, source_ids: { congress_gov: bio(3) } }];
+    const reread = new Date(a5.fetched_at);
+    const s6 = await run(withBio3, hoursFrom(reread, 1), "rereads");
+    assert.equal(s6.rereads_selected, 0, "a measure re-read under 24 h ago is not selected, whatever its stamp says");
+    const s7 = await run(withBio3, hoursFrom(reread, 24), "rereads");
+    assert.deepEqual([s7.rereads_selected, s7.rereads_done], [1, 1]);
+    assert.equal((await detail(a)).rereads, 3);
+    assert.ok(await cosRows(a) <= (await detail(a)).cosponsor_count);
+  } finally {
+    await c.query("ROLLBACK").catch(() => undefined);
+    await c.end();
+  }
+});
+
+test("clone: B3 — a stamp that moved between selection and the lock is skipped and nothing is written", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    const [o1, o2, o3] = await nOfficials(c, 3);
+    const items = sj18.cosponsors.cosponsors ?? [];
+    const sjSponsor = sj18.detail.bill!.sponsors![0]!.bioguideId!;
+    const base = [{ id: o1, source_ids: { congress_gov: sjSponsor } }, { id: o2, source_ids: { congress_gov: items[0]!.bioguideId! } }];
+    const a = await seed(c, "999-SJRES-18", { title: "A stored title", billNumber: "SJRES 18", introduced: "2025-02-13", lastAction: "2025-05-09" });
+    const t0 = new Date();
+    const opts = { client: c, apply: true, only: "all" as const, limit: null, maxMinutes: null, isHeld: notHeld, tx: SAVEPOINT_TX, keys: [a.key], log: () => undefined };
+    await runBillDetails({ ...opts, get: stubGet([]), officials: base, now: () => t0 });
+    const moved = "2099-01-01T00:00:00.000Z";
+    const inner = stubGet([]);
+    // Another writer stamps the measure while this run is fetching it.
+    const racing: CongressGet = async <T>(path: string): Promise<T> => {
+      if (path === "bill/999/sjres/18") {
+        await c.query(`UPDATE public.external_source_refs SET metadata = jsonb_set(metadata, '{detail,fetched_at}', to_jsonb($2::text)) WHERE id = $1`, [a.refId, moved]);
+      }
+      return inner<T>(path);
+    };
+    const s = await runBillDetails({
+      ...opts, get: racing, officials: [...base, { id: o3, source_ids: { congress_gov: items[1]!.bioguideId! } }], now: () => hoursFrom(t0, 25),
+    });
+    assert.deepEqual([s.rereads_selected, s.rereads_done, s.measures_failed], [1, 0, 0]);
+    const d = (await c.query(`SELECT metadata -> 'detail' AS d FROM public.external_source_refs WHERE id = $1`, [a.refId])).rows[0].d;
+    assert.equal(d.fetched_at, moved);
+    assert.equal(d.rereads, undefined, "no re-read stamp");
+    const n = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.proposal_cosponsors WHERE proposal_id = $1`, [a.id])).rows[0]!.n;
+    assert.equal(n, 1, "no cosponsor row added");
   } finally {
     await c.query("ROLLBACK").catch(() => undefined);
     await c.end();

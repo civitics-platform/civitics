@@ -18,8 +18,10 @@ name: bill-details
 # the gate (docs/OPERATIONS.md §The bill-details walker).
 #
 # The walker is a bounded, resumable unit of the CRS walker's class (a paced
-# trickle that claims nothing and yields): it takes only measures whose
-# congress_gov ref has no metadata.detail.fetched_at, writes each measure in one
+# trickle that claims nothing and yields): it takes measures whose
+# congress_gov ref has no metadata.detail.fetched_at, and (cc-352) stamped ones
+# whose unresolved sponsor or cosponsor now has exactly one officials row, at
+# most once a day each (`only=rereads` takes those alone); it writes each measure in one
 # transaction, and stops between measures on --max-minutes, on three
 # consecutive 429/5xx answers, and when prod_session_state() says a supervised
 # session holds the box. A stop is not a failure: the next run continues.
@@ -39,13 +41,14 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "voted (measures with votes) or all"
+        description: "voted (measures with votes), all, or rereads (stamped measures whose unresolved member now resolves)"
         required: true
         default: voted
         type: choice
         options:
           - voted
           - all
+          - rereads
       max_minutes:
         description: "soft stop between measures, in minutes"
         required: true
