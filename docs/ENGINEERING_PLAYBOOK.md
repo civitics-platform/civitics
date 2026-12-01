@@ -967,7 +967,10 @@ of 10.0 min, p90 101.6 min (the holds), 23.1 h end to end.
 two watchdogs cancelled the same backend in one call (FIX-1425), and its
 `data_sync_log` row stayed `running`. The tick's census reads such a row as a
 live unit for 6 h, so it held the crawl and group ec until the nightly's
-reaper closed it at 21:05Z. Nothing was running.
+reaper closed it at 21:05Z. Nothing was running. Fixed by cc-335 (FIX-1425):
+a handler does not cover its own body, so the fix is not a better handler.
+The second signal must not be sent: the two enforcers now send one cancel per
+backend per 300 s.
 
 **Apply:** when a brake fires and the receipt still worsens, slow the spender.
 Do not tighten the brake. One variable per receipt: ec-crawl to 25 min (fe-crawl's

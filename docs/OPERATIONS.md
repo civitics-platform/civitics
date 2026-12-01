@@ -2981,6 +2981,25 @@ On 11-16 that kept `live (ec-crawl)` holding the crawl and group ec from
 missed is FIX-1425: two watchdogs cancelled one backend in one call, and the
 second cancel landed inside the `query_canceled` handler.
 
+**One cancel per backend per 300 s (FIX-1425, cc-335; `20261202000000`, prod
+2026-12-01 04:42:14Z).** The same call did it again on 11-23 (runid 268985,
+window 1). Both runs failed `line 474 at assignment`, the first statement in
+the handler. From this file the two enforcers defer to each other.
+`enforce_ec_window_budget()` sends no cancel to a pid that
+`enforce_cron_job_budgets()` signalled inside the last 300 s. It writes ONE
+`ec_window_budget_action` row for the window, `outcome =
+'deferred_sibling_cancel'`, `signaled = false`, and returns `action: none`
+naming the runid. The job loop skips a run whose pid carries a `canceled`
+window row inside the grace, for a window that run started. It writes no
+`cron_job_budget_action` row, so it cancels as before once the grace passes,
+and it names the run in the payload's `deferred` array. Read a
+`deferred_sibling_cancel` row as "the job-level cancel already landed", never
+as a cancellation. Nothing outside SQL reads `ec_window_budget_action`.
+Revert: `scripts/fix1425-revert-one-cancel-per-backend.sql` (fix1101's two
+bodies; its header carries the gated one-line command). The two live callers
+(pg_cron jobid 44 and the Vercel route, both */2) still run in separate
+transactions, so they are not serialised against each other.
+
 From `20261119000000` (pin `142869d4f55f8eae73c7dd49ceae4b7a`, prod 2026-11-18 04:13:03Z) the tick's reap
 closes them itself. When a one-shot's cron run ended **`failed`** and its
 registry row has a `pipeline`, that pipeline's rows still `running` whose
