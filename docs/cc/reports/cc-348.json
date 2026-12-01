@@ -1,0 +1,50 @@
+{
+  "cc": "348",
+  "prompt": "cc-prompt-348-app-lane-records-fix1467-nightlies-since-the-floor-fix1463-senate-pick-fix1448-vote-rolls-backfill-fix1452-the-fill-three-days-of-bill-details-and-cosponsor-arm-prod-reads.md",
+  "started_at": "2026-12-01T02:42:46Z",
+  "finished_at": "2026-12-01T02:59:00Z",
+  "head_before": "1e8a4507",
+  "head_after": "2bb31ac5",
+  "commits": [
+    {
+      "sha": "64de7ecf",
+      "subject": "[skip vercel] docs: the walkers' prod receipts at 12-01 — vote-rolls: House 2,574 of 2,574 detailed, Senate 2,223 listed / 490 detailed, 0 against-count, 39 tie-breakers, 0 rolls stored over source; bill-details: 1,566 of 1,566 voted measures stamped, 5,531 of 9,800 refs, 739 measures short of the source's cosponsors (all unresolved members); the cosponsor arm's five cycles, edges = rows before the last unit; record-pages s4 and s5c done (cc-348)"
+    },
+    {
+      "sha": "b7e2fe0d",
+      "subject": "[skip vercel] chore(fixes): record FIX-1467 on prod — the three nightlies since the landing (11-28 21:06:25Z, 11-29 21:07:10Z, 11-30 21:06:33Z; GHA 46189759117, 46310152015, 46512976035, each head carrying f236299f) closed complete with no floor error: congress_votes 0 inserted, 200 updated, rows_failed 0, short_rolls [] each night; no new roll was offered (the newest stored roll is 11-20's), so no roll was refused (cc-348)"
+    },
+    {
+      "sha": "f538ea2d",
+      "subject": "[skip vercel] chore(fixes): record FIX-1463 on prod — list-only Senate rolls whose result reads against its count 0 (107 on 11-27, 91 at 04:37Z 11-28); the key's undetailed rows 0 (132); tie_breaker rows 39 (0 before), each the Vice President's Yea; senate-119-1-00372 detailed 08:46:26Z 11-28 (lis_roll_xml, 1/2, \\\"Bill Passed (50-50, Vice President of the United States, voted Yea)\\\"); every vote-rolls run since the landing reaped succeeded: GHA, 0 missed (cc-348)"
+    },
+    {
+      "sha": "a61c9e17",
+      "subject": "[skip vercel] chore(fixes): record FIX-1448 on prod — vote_rolls at 02:46Z 12-01: every stored House roll detailed (2,574 of 2,574, clerk_xml, 0 errors), every stored Senate roll listed (2,223 of 2,223; 490 detailed, 1,733 left, about 12-14 at 133 a day); 0 stored rolls without a row; 0 of 3,064 rolls store more member rows than the source's total; the newest stored rolls (2026-house-327, senate-119-2-00279) carry their rows; 35 dispatched runs, 35 reaped succeeded: GHA (cc-348)"
+    },
+    {
+      "sha": "2bb31ac5",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-348 — FIX-1448 closed prod-only (a61c9e17); the prod receipts of FIX-1463 (f538ea2d) and FIX-1467 (b7e2fe0d) recorded; FIX-1452 not recorded (739 stamped measures short of the source's cosponsor count, all unresolved members); delta −1"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1467",
+    "FIX-1463",
+    "FIX-1448"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1452",
+      "what": "the fill on prod: every voted measure stamped (1,566 of 1,566 at cc-348, never asked 0) and non-withdrawn cosponsor rows equal the source's count on every stamped measure, or every difference a withdrawal. At cc-348, 739 measures were short by 7,552 rows, all unresolved members and none a withdrawal. 174 of the 186 unresolved bioguides now have one officials row, but nothing re-resolves a stamped measure, so this cannot hold by itself. Read B5 again after a re-resolution, or take Craig's ruling that an unresolved former member is not a miss",
+      "after": "2026-12-02T03:00Z"
+    }
+  ]
+}
