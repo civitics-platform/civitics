@@ -13,6 +13,11 @@
  * once and nothing the second time, and changes no stored row (their xmin and
  * updated_at are equal before and after).
  *
+ * A named pass (FIX-1481, cc-352): the flag, the cursor by pass on fixture
+ * rows (unit and clone), the pass-less cursor equal to the old function on
+ * today's rows, the heartbeat's one UPDATE carrying done and the pass, and the
+ * workflow passing --pass only when its input is set.
+ *
  * Runs via:  CIVITICS_CLONE_TESTS=1 tsx --test src/pipelines/congress/votes-reread.test.ts
  */
 
@@ -23,18 +28,27 @@ import { join } from "node:path";
 import { Client } from "pg";
 import {
   CAST_DISAGREE_LIMIT,
+  PASS_RE,
   decodeDone,
   encodeDone,
+  heartbeatQuery,
   houseFileMembers,
   parseCliArgs,
   parseManifest,
+  passKey,
   planRoll,
+  readDone,
   rollMetadata,
+  rowInPass,
+  runMetadata,
   runReread,
   senateFileMembers,
   summaryLine,
+  type CliArgs,
+  type DoneRow,
   type FileMember,
   type RunOptions,
+  type RunSummary,
   type StoredVote,
   type Target,
 } from "./votes-reread";
@@ -245,10 +259,10 @@ test("parseManifest: the committed Write 1 manifest — 154 House and 4 Senate r
 
 test("parseCliArgs: exactly one of --dry-run / --apply; a scope; --manifest and --only-ids exclusive", () => {
   assert.deepEqual(parseCliArgs(["--dry-run", "--manifest", "m.tsv"]), {
-    apply: false, allowProd: false, chamber: null, onlyIds: null, manifest: "m.tsv", limit: null, maxMinutes: null, refetch: false,
+    apply: false, allowProd: false, chamber: null, onlyIds: null, manifest: "m.tsv", limit: null, maxMinutes: null, refetch: false, pass: null,
   });
   assert.deepEqual(parseCliArgs(["--apply", "--allow-prod", "--chamber", "house", "--limit", "100", "--max-minutes", "45"]), {
-    apply: true, allowProd: true, chamber: "House", onlyIds: null, manifest: null, limit: 100, maxMinutes: 45, refetch: false,
+    apply: true, allowProd: true, chamber: "House", onlyIds: null, manifest: null, limit: 100, maxMinutes: 45, refetch: false, pass: null,
   });
   assert.deepEqual((parseCliArgs(["--apply", "--only-ids", "2025-house-003, senate-119-2-00114", "--refetch"]) as { onlyIds: string[] }).onlyIds,
     ["2025-house-003", "senate-119-2-00114"]);
@@ -259,6 +273,120 @@ test("parseCliArgs: exactly one of --dry-run / --apply; a scope; --manifest and 
   assert.ok("error" in parseCliArgs(["--apply", "--manifest", "m.tsv", "--only-ids", "x"]));
   assert.ok("error" in parseCliArgs(["--apply", "--chamber", "house", "--limit", "0"]));
   assert.ok("error" in parseCliArgs(["--apply", "--manifest", "--limit", "5"]), "a flag is not a value");
+});
+
+// ---------------------------------------------------------------------------
+// A named pass (FIX-1481, cc-352 A1–A5)
+// ---------------------------------------------------------------------------
+
+test("parseCliArgs --pass: a name parses; a bad name, a missing value, and --refetch with --pass are refused", () => {
+  const ok = parseCliArgs(["--apply", "--chamber", "house", "--pass", "former-members", "--limit", "30"]);
+  assert.ok(!("error" in ok));
+  assert.equal((ok as CliArgs).pass, "former-members");
+  assert.equal((ok as CliArgs).refetch, false);
+  assert.equal((parseCliArgs(["--dry-run", "--chamber", "house", "--pass", "a"]) as CliArgs).pass, "a", "one character");
+  assert.equal((parseCliArgs(["--dry-run", "--chamber", "house", "--pass", "x".repeat(40)]) as CliArgs).pass, "x".repeat(40), "forty");
+  for (const bad of ["Former", "-x", "a_b", "a b", "x".repeat(41), "", "été"]) {
+    assert.ok("error" in parseCliArgs(["--dry-run", "--chamber", "house", "--pass", bad]), `bad name ${JSON.stringify(bad)}`);
+  }
+  assert.ok("error" in parseCliArgs(["--dry-run", "--chamber", "house", "--pass"]), "no value");
+  assert.ok("error" in parseCliArgs(["--dry-run", "--chamber", "house", "--pass", "--limit", "5"]), "a flag is not a value");
+  const both = parseCliArgs(["--apply", "--chamber", "house", "--pass", "p", "--refetch"]);
+  assert.ok("error" in both);
+  assert.match((both as { error: string }).error, /--refetch and --pass/);
+  assert.equal((parseCliArgs(["--apply", "--chamber", "house", "--refetch"]) as CliArgs).refetch, true, "--refetch alone keeps its meaning");
+  assert.equal(PASS_RE.source, "^[a-z0-9][a-z0-9-]{0,39}$");
+});
+
+/** Four rows of one pipeline: two with no pass (today's shape), one of pass `a`, one of pass `b`. */
+const PASS_ROWS: DoneRow[] = [
+  { done: { "2021-house-###": "3-5" }, has_pass: false, pass: null },
+  { done: { "2021-house-###": "9", "senate-119-2-#####": "114" }, has_pass: false, pass: null },
+  { done: { "2021-house-###": "3-4,20" }, has_pass: true, pass: "a" },
+  { done: { "2022-house-###": "1" }, has_pass: true, pass: "b" },
+];
+
+/** A client serving `rows` to readDone's statement, as the database would (only rows with `done`). */
+function doneClient(rows: readonly DoneRow[]): Client {
+  return {
+    async query(sql: string) {
+      assert.match(sql, /metadata \? 'done'/);
+      return { rows, rowCount: rows.length };
+    },
+  } as unknown as Client;
+}
+
+/** The pre-cc-352 readDone, verbatim but for the client: the union over every row. */
+async function readDoneBefore(client: Client): Promise<Set<string>> {
+  const rows = (await client.query<{ done: unknown }>(
+    `SELECT metadata -> 'done' AS done FROM public.data_sync_log WHERE pipeline = $1 AND metadata ? 'done'`, ["congress_votes_reread"],
+  )).rows;
+  const out = new Set<string>();
+  for (const r of rows) for (const id of decodeDone(r.done)) out.add(id);
+  return out;
+}
+
+const sorted = (s: Set<string>) => [...s].sort();
+
+test("readDone: no pass reads the rows with no pass; a pass reads its own; an unknown pass reads nothing", async () => {
+  const c = doneClient(PASS_ROWS);
+  assert.deepEqual(sorted(await readDone(c)), ["2021-house-003", "2021-house-004", "2021-house-005", "2021-house-009", "senate-119-2-00114"]);
+  assert.deepEqual(sorted(await readDone(c, "a")), ["2021-house-003", "2021-house-004", "2021-house-020"]);
+  assert.deepEqual(sorted(await readDone(c, "b")), ["2022-house-001"]);
+  assert.deepEqual(sorted(await readDone(c, "former-members")), [], "an unknown pass starts from nothing");
+  // A row whose pass key is present but null is not a pass-less row (A1 keys on the key).
+  assert.equal(rowInPass({ done: {}, has_pass: true, pass: null }, null), false);
+});
+
+test("readDone with no pass equals the pre-cc-352 function on today's rows (none carries a pass)", async () => {
+  const today = PASS_ROWS.filter((r) => !r.has_pass);
+  const c = doneClient(today);
+  assert.deepEqual(sorted(await readDone(c)), sorted(await readDoneBefore(c)));
+  assert.ok((await readDone(c)).size > 0);
+});
+
+test("A2: the heartbeat's one UPDATE writes done and the pass together; runMetadata carries both; no pass writes no key", () => {
+  const s = { done: ["2021-house-003", "2021-house-004"], rows_inserted: 7 };
+  const q = heartbeatQuery("log-1", s, "former-members");
+  assert.equal((q.text.match(/UPDATE/g) ?? []).length, 1, "one statement");
+  assert.match(q.text, /'done', \$2::jsonb/);
+  assert.match(q.text, /\|\| \$5::jsonb/);
+  assert.deepEqual(JSON.parse(String(q.values[1])), { "2021-house-###": "3-4" });
+  assert.deepEqual(JSON.parse(String(q.values[4])), { pass: "former-members" });
+  assert.deepEqual(JSON.parse(String(heartbeatQuery("log-1", s, null).values[4])), {}, "no pass, no key");
+
+  const run = { ...runSummaryFor(s.done), rows_inserted: 7 };
+  const scope = { manifest: null, onlyIds: null, chamber: "House" as const };
+  const withPass = runMetadata(run, scope, { limit: 30, maxMinutes: null, refetch: false, pass: "former-members" });
+  assert.equal(withPass["pass"], "former-members");
+  assert.deepEqual(withPass["done"], { "2021-house-###": "3-4" });
+  const without = runMetadata(run, scope, { limit: 30, maxMinutes: null, refetch: false, pass: null });
+  assert.ok(!("pass" in without), "a run with no pass writes no pass key");
+  assert.deepEqual(passKey(null), {});
+});
+
+/** A RunSummary with only `done` set, as runMetadata reads it. */
+function runSummaryFor(done: string[]): RunSummary {
+  return {
+    stop: "done", stop_detail: null, selected: done.length, rolls_read: done.length, rolls_changed: 0,
+    rows_to_insert: 0, rows_inserted: 0, duplicates: 0, unmatched: new Map(), cast_disagreements: 0,
+    disagreement_rolls: [], skipped: [], failures: [],
+    house: { gets: 0, blocked_retries: 0, failed: 0, stop: null, stop_detail: null },
+    senate: { gets: 0, blocked_retries: 0, failed: 0, stop: null, stop_detail: null },
+    db_ms_total: 0, db_ms_max: 0, done, lines: [], remaining: 0, elapsed_ms: 0,
+  };
+}
+
+test("A5: votes-reread.yml declares an optional pass input and passes --pass only when it is set", () => {
+  const yml = readFileSync(join(__dirname, "../../../../../.github/workflows/votes-reread.yml"), "utf8");
+  const input = /\n {6}pass:\n((?: {8}.*\n)+)/.exec(yml);
+  assert.ok(input, "a pass input");
+  assert.match(input[1]!, /required: false/);
+  assert.match(input[1]!, /default: ""/);
+  assert.match(yml, /PASS: +\$\{\{ inputs\.pass \}\}/);
+  assert.match(yml, /if \[ -n "\$PASS" \]; then args\+=\(--pass "\$PASS"\); fi/);
+  assert.equal((yml.match(/--pass/g) ?? []).length, 1, "--pass appears once, inside the guard");
+  assert.ok(!/^\s+schedule:/m.test(yml), "still workflow_dispatch only");
 });
 
 // ---------------------------------------------------------------------------
@@ -395,6 +523,51 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
   await c.connect();
   return c;
 }
+
+test("clone: readDone's statement — the pass rows apart, and no pass equal to the old function on the clone's own rows", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    // The clone's real congress_votes_reread rows carry no pass (read 2): the old and new cursors agree.
+    assert.deepEqual(sorted(await readDone(c)), sorted(await readDoneBefore(c)));
+    await c.query("BEGIN");
+    try {
+      const P = "cc352_readdone_fixture";
+      for (const r of PASS_ROWS) {
+        await c.query(
+          `INSERT INTO public.data_sync_log (pipeline, status, started_at, completed_at, metadata)
+           VALUES ($1, 'complete', now(), now(), jsonb_build_object('done', $2::jsonb) || $3::jsonb)`,
+          [P, JSON.stringify(r.done), JSON.stringify(r.has_pass ? { pass: r.pass } : {})],
+        );
+      }
+      // A row with no done is never read, whatever its pass.
+      await c.query(`INSERT INTO public.data_sync_log (pipeline, status, started_at, metadata) VALUES ($1, 'running', now(), '{"pass": "a"}'::jsonb)`, [P]);
+      assert.deepEqual(sorted(await readDone(c, null, P)), ["2021-house-003", "2021-house-004", "2021-house-005", "2021-house-009", "senate-119-2-00114"]);
+      assert.deepEqual(sorted(await readDone(c, "a", P)), ["2021-house-003", "2021-house-004", "2021-house-020"]);
+      assert.deepEqual(sorted(await readDone(c, "zzz", P)), []);
+
+      // A2 on the real statement: a running row with no done gets done and its pass in one UPDATE.
+      const id: string = (await c.query(
+        `INSERT INTO public.data_sync_log (pipeline, status, started_at) VALUES ($1, 'running', now()) RETURNING id`, [P],
+      )).rows[0].id;
+      const hb = heartbeatQuery(id, { done: ["2021-house-007", "2021-house-008"], rows_inserted: 3 }, "former-members");
+      assert.equal((await c.query(hb.text, hb.values)).rowCount, 1);
+      const m = (await c.query(`SELECT metadata FROM public.data_sync_log WHERE id = $1`, [id])).rows[0].metadata;
+      assert.deepEqual([m.pass, m.done, m.done_count, m.rows_inserted], ["former-members", { "2021-house-###": "7-8" }, 2, 3]);
+      assert.ok(m.heartbeat_at);
+      const hbNone = heartbeatQuery(id, { done: ["2021-house-007"], rows_inserted: 1 }, null);
+      await c.query(`UPDATE public.data_sync_log SET metadata = '{}'::jsonb WHERE id = $1`, [id]);
+      await c.query(hbNone.text, hbNone.values);
+      const m2 = (await c.query(`SELECT metadata FROM public.data_sync_log WHERE id = $1`, [id])).rows[0].metadata;
+      assert.ok(!("pass" in m2), "no pass, no key");
+      assert.deepEqual(m2.done, { "2021-house-###": "7" });
+    } finally {
+      await c.query("ROLLBACK");
+    }
+  } finally {
+    await c.end();
+  }
+});
 
 const CLONE_ROLL = "2021-house-449";
 const FILE_CAST: Record<string, string> = { yes: "Yea", no: "Nay", not_voting: "Not Voting", present: "Present" };
