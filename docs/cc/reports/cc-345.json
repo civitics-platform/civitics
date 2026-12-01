@@ -1,0 +1,46 @@
+{
+  "cc": "345",
+  "prompt": "cc-prompt-345-fix1464-supervised-prod-apply-former-members-rows-manifest-built-on-prod-craigs-go-gate-wait-then-apply-under-its-own-claim-verify-files-the-littlesis-no-money-donor-fix.md",
+  "started_at": "2026-12-01T02:22:37Z",
+  "finished_at": "2026-12-01T02:34:00Z",
+  "head_before": "beab3d6d",
+  "head_after": "575de0f9",
+  "commits": [
+    {
+      "sha": "79975e00",
+      "subject": "[skip vercel] chore(fixes): file FIX-1479 — a LittleSis person with no money is stored as a donor and has a /donors page headed Total donated; fixed inside the LittleSis repair (FIX-1469), lane fec (cc-345)"
+    },
+    {
+      "sha": "e3f74203",
+      "subject": "[skip vercel] docs(audits): FIX-1464's prod manifest — 192 former members of the 117th-119th Congresses (165 House, 27 Senate): adopt 177, insert 2, hold_cross_bioguide 1, hold_multi 4, hold_not_stub 8, hold_office 0; built on prod (xsazcoxinpgttgquwvuf) by the dry run at 02:25:10Z 12-01, feeds Last-Modified 01 Dec 2026 02:01:45 GMT (cc-345)"
+    },
+    {
+      "sha": "575de0f9",
+      "subject": "[skip vercel] docs: FIX-1464 applied on prod 12-01 — 177 adopted, 2 inserted, 0 refused, 13 held (Menendez cross-bioguide; Inhofe, Mullin, Romney, Sinema multi; eight plum_id stubs); file FIX-1480 — Rep. Rob Menendez's row holds his father's H2NJ13075 as a prior id, lane fec; the members audit's cc-345 section; record-pages s5h done (cc-345)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1479",
+    "FIX-1480"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "one apply of FIX-1464, promote-former-members.ts --apply on the committed manifest (e3f74203). Gate open 02:27:46Z 12-01 on the first poll (claims nothing). Process 02:27:54.344Z to 02:28:32.067Z (wall 37.7 s, exit 0); the script's own FIX-950 claim, 17 guarded-pipeline holds set and cleared inside it. Sync row 07490d1e officials_former_members 02:27:57.458Z to 02:28:31.557Z (33,555 ms): adopted 177, inserted 2, already_applied 0, refused 0, holds listed 13. 0 dispatch_log ticks and 0 skipped data_sync_log rows inside the span",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1464",
+      "what": "prod, a day after the apply: the nightly's congress phases closed complete; every row carrying former_member_promotion is still former and inactive with its bioguide on one row; the House bioguide map's size beside the verify's (721); entity_search_index holds each of them with status former and a Former label after refresh-derived-mvs-daily's first run on cc-347's body; Craig's look at one adopted member's page (no Candidate badge)",
+      "after": "2026-12-01T16:00Z"
+    },
+    {
+      "fix": "FIX-1464",
+      "what": "the first fec-bulk run after the apply (the Sunday fec-phase dispatched about 12-05 21:00Z): no new candidate stub minted for an adopted row's CAND_ID, and the adopted rows' ids resolve to their own row in the match index (read with FIX-1472's receipt)",
+      "after": "2026-12-06T16:00Z"
+    }
+  ]
+}
