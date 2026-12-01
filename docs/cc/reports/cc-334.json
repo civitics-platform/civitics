@@ -1,0 +1,52 @@
+{
+  "cc": "334",
+  "prompt": "cc-prompt-334-records-part-2-the-pass-close-ring-banked-fix1399-on-a-pass-with-no-throttle-fix1441-both-halves-fix1423-by-the-gaps-between-closes-fix1293-ticks-fix1385-dec-1-slot.md",
+  "started_at": "2026-12-01T23:35:48Z",
+  "finished_at": "2026-12-01T23:57:00Z",
+  "head_before": "5f48fc1c",
+  "head_after": "89ad9e97",
+  "commits": [
+    {
+      "sha": "9a5eb86e",
+      "subject": "[skip vercel] feat(scripts): the two read files for Tuesday's records — fix1399-read-post-landing-pass.sql's (a) from 2026-11-30T12:00Z (the pass and after) and (b) 2026-12-01T01:00Z → 2026-12-02T00:00Z, tiling cc-333's; fix1444-read-landing-hold.sql's eight literals to the same window, for S3's startup timeouts (cc-334)"
+    },
+    {
+      "sha": "1b9cd22c",
+      "subject": "[skip vercel] docs(audits): Mon 11-30 → Tue 12-01, the pass after the hold — the ring by 15-min bucket 00:45Z → 23:30Z Tue and the spans (the pass 469.7 GB at 5.8 MB/s over 1,342 min; the 6 h between the cycles 131.2 GB), the 32 windows' walls, rows and read GB (donations Σ 656.4 s / 9.22 GB; stats Σ 610.8 s / 37.80 GB), the gaps between closes (11-28 15:17Z → 11-30 06:49Z 39.53 h), the timeline from the landing's last FR row (22:56:15Z Sun) to the first donations window (+13.95 h) and the close (04:55:55Z Tue, +29.99 h) (cc-334)"
+    },
+    {
+      "sha": "02be3521",
+      "subject": "[skip vercel] chore(fixes): record FIX-1399 on prod — the post-landing pass with no throttle in it, 4 of 4 conditions: first arm 12:51:00Z Mon, closed complete 04:55:55Z Tue (33 units, 0 missed; reap-to-arm p50 26.0 min); no hold set (0 throttle_until set, 0 arms into a standing one; the one box skip above 12 MB/s, 01:07Z at 43.01 MB/s, null); 0 startup timeouts (11-16: 277; 11-23: 124); Craig's Disk IO 16 % / 79 % beside 18 / 100 and 19 / 96 (cc-334)"
+    },
+    {
+      "sha": "89ad9e97",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-334 — FIX-1399 closed prod-only (02be3521); delta −1"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1399"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1441 condition 3 NOT READ, so FIX-1441 is not recorded. B2 shows the donations unit carries only `rows`: by design (20261122000000_fix1441 header, D4) that is the window's set size, and its writes go to a NOTICE. One Logs API read found that NOTICE nowhere in postgres_logs (0 rows, 11-30 12:50 → 20:20Z). The only entity_connections counter block before 12:53Z Mon is cc-320's (11-27 03:33:03Z), and the writers between it and cc-333's block cannot be netted out because their own `rows` are not their writes either. Proof: the 10:59Z 12-01 cycle's cosponsors arm returned 51,329 rows while n_tup_ins moved +4,435.",
+    "FIX-1293's ticks from 2026-11-29T21:00Z to 2026-11-30T06:01Z were not read. `status_snapshot` holds nothing before 06:31:20Z 11-30. The condition misses on the readable ticks alone.",
+    "Permission refused, logged, not retried: one Bash call that chained `git checkout -- docs/audits/2026-11-02-io-budget-census.md` (to discard my own uncommitted append) with a rebuilt append. I fixed the appended section in place with a node text edit instead. Nothing outside the new section changed (the diff is 312 insertions, 0 deletions)."
+  ],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1392",
+      "what": "a box: io_throttled skip with mirror_age_s > 180 and throttle_until later than its tick (none 11-29 20:00Z → 12-02 00:00Z; NOT EXERCISED)",
+      "after": "2026-12-08T16:00Z"
+    },
+    {
+      "fix": "FIX-1421",
+      "what": "a reap reading '; closed N running row(s)', N > 0, on a failed unit, its row's completed_at = the run's end (none 11-29 20:00Z → 12-02 00:00Z; NOT EXERCISED)",
+      "after": "2026-12-08T16:00Z"
+    }
+  ]
+}
