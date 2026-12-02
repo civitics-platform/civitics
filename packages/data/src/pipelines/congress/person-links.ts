@@ -2,7 +2,7 @@
  * FIX-1475 (cc-350 L5, L6) — role rows linked to a person: the plan, as pure
  * functions. The I/O half (the feed GETs, the reads, the manifest, the writes)
  * is `../../scripts/link-official-persons.ts`; the tables are
- * `supabase/held/fix1475_people_official_person_links.sql`.
+ * `supabase/migrations/20261202001000_fix1475_people_official_person_links.sql`.
  *
  * Craig's rulings (2026-11-28): a row in `officials` is a role (P1). Two rows
  * are linked only by a key or a reviewed list (P2): K1 the congress-legislators

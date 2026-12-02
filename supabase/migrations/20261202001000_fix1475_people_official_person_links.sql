@@ -1,12 +1,13 @@
--- supabase/held/fix1475_people_official_person_links.sql
+-- supabase/migrations/20261202001000_fix1475_people_official_person_links.sql
 --
--- NOT A MIGRATION YET. This file is held outside supabase/migrations/ on
--- purpose: a file there rides the next `pnpm db:push:prod`, and cc-347's push
--- stops on a pending file it did not write. The next prompt moves it, with one
--- `git mv`, to supabase/migrations/<the next free version>_fix1475_people_official_person_links.sql,
--- and pushes it as its own class-P file. Until then nothing reads these tables
--- and nothing in the tree applies this file but the clone tests (inside a
--- transaction they roll back) and the rehearsal (which drops both tables).
+-- A MIGRATION SINCE cc-354. cc-350 wrote this file as
+-- supabase/held/fix1475_people_official_person_links.sql, outside
+-- supabase/migrations/, so that no push carried it before its own prompt.
+-- cc-354 moved it here with one `git mv`, the SQL below this header unchanged,
+-- to reach prod as its own class-P push. The linker
+-- (packages/data/src/scripts/link-official-persons.ts) writes the tables;
+-- nothing in the app reads them yet. The clone tests apply this file a second
+-- time inside a transaction they roll back, which changes nothing.
 --
 -- FIX-1475 (cc-350 L1–L3) — one person, many role rows. A row in `officials`
 -- is a role (Craig's P1, 2026-11-28). A person is a set of role rows, linked;

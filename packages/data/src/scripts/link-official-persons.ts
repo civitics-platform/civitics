@@ -4,8 +4,8 @@
  * The plan is `../pipelines/congress/person-links.ts` (pure): K1 by the
  * congress-legislators feeds' `id.fec`, K2 by `executive.json`, the hold
  * classes. This file is its I/O: the three feed GETs, the reads, the manifest,
- * the writes, the sync row. The tables are held DDL until the next prompt
- * (`supabase/held/fix1475_people_official_person_links.sql`).
+ * the writes, the sync row. The tables are the migration
+ * `supabase/migrations/20261202001000_fix1475_people_official_person_links.sql` (cc-354).
  *
  * DRY RUN (the default). Three GETs from the host `legislator-ids-report.ts`
  * reads (`legislators-current.json`, `legislators-historical.json`,

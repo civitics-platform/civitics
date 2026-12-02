@@ -13,12 +13,18 @@
  * list leaves linked rows and pre-2001 members out.
  *
  * Clone (CIVITICS_CLONE_TESTS=1), each case inside one BEGIN … ROLLBACK with
- * the held DDL applied and the script's writes in SAVEPOINTs: K1 for a real
+ * the migration's file applied (a second application on a clone that holds
+ * the tables since cc-354) and the script's writes in SAVEPOINTs: K1 for a real
  * member with a sibling (Wicker) and K2 for the vice president; `--verify`'s
  * four invariants hold; a second plan writes nothing. And a
  * promote_candidate_to_elected() call on a linked pair, run as service_role,
- * returns what it returns without the tables, and its delete dissolves the
- * person.
+ * returns what it returns on the same pair unlinked, and its delete dissolves
+ * the person.
+ *
+ * The clone keeps the linker's own rows since cc-354's rehearsal. Each clone
+ * case sets them aside inside its transaction (`DELETE FROM public.people`,
+ * the links cascade), so it plans from empty tables as cc-350's did, and the
+ * ROLLBACK puts them back: nothing is left behind and nothing is lost.
  */
 
 import { test } from "node:test";
@@ -52,7 +58,7 @@ import type { FeedMember } from "../pipelines/congress/former-members";
 
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const LOCAL_ID = "postgres@127.0.0.1:54322/postgres";
-const HELD_FILE = path.join(__dirname, "..", "..", "..", "..", "supabase", "held", "fix1475_people_official_person_links.sql");
+const MIGRATION_FILE = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations", "20261202001000_fix1475_people_official_person_links.sql");
 
 function member(bioguide: string, fec: string[], full: string, end = "2025-01-03"): FeedMember {
   return {
@@ -229,7 +235,7 @@ const SAVEPOINT_TX: TxControl = {
   rollback: async (c) => { await c.query("ROLLBACK TO SAVEPOINT person_link"); },
 };
 
-async function withHeldTables(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>, before?: (c: Client) => Promise<void>): Promise<void> {
+async function withFileApplied(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>, before?: (c: Client) => Promise<void>): Promise<void> {
   if (process.env["CIVITICS_CLONE_TESTS"] !== "1") {
     t.skip("set CIVITICS_CLONE_TESTS=1 to run against the migrated clone");
     return;
@@ -240,7 +246,10 @@ async function withHeldTables(t: { skip: (m: string) => void }, fn: (c: Client) 
     await c.query("BEGIN");
     try {
       if (before) await before(c);
-      await c.query(fs.readFileSync(HELD_FILE, "utf8"));
+      await c.query(fs.readFileSync(MIGRATION_FILE, "utf8"));
+      // The clone's own linker rows (cc-354's rehearsal) are set aside for this
+      // transaction only; the ROLLBACK below restores them.
+      await c.query("DELETE FROM public.people");
       await fn(c);
     } finally {
       await c.query("ROLLBACK");
@@ -253,7 +262,7 @@ async function withHeldTables(t: { skip: (m: string) => void }, fn: (c: Client) 
 const quiet = { log: () => undefined };
 
 test("clone: K1 for Wicker and K2 for the vice president, the verify's four invariants, and a second plan writes nothing", async (t) => {
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const have = (await c.query<{ b: string; n: number }>(
       `SELECT source_ids->>'congress_gov' AS b, count(*)::int AS n FROM public.officials WHERE source_ids->>'congress_gov' IN ('W000437', 'V000137') GROUP BY 1`,
     )).rows;
@@ -297,7 +306,7 @@ test("clone: K1 for Wicker and K2 for the vice president, the verify's four inva
   });
 });
 
-test("clone: promote_candidate_to_elected() on a linked pair returns what it returns without the tables, and dissolves the person", async (t) => {
+test("clone: promote_candidate_to_elected() on a linked pair returns what it returns on the pair unlinked, and dissolves the person", async (t) => {
   const ids: { primary?: string; stub?: string } = {};
   let without: unknown;
   let stubWithout: unknown;
@@ -309,7 +318,7 @@ test("clone: promote_candidate_to_elected() on a linked pair returns what it ret
   };
   const stubRow = async (c: Client): Promise<unknown> =>
     (await c.query(`SELECT tier, full_name, source_ids, is_active FROM public.officials WHERE id = $1::uuid`, [ids.stub])).rows[0];
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const feeds = await feedsOf([member("Z999950", ["S9ZZ00050", "P90000050"], "Zed Personlink")])();
     const { plan } = await buildPlan(c, feeds, () => undefined);
     const mine = plan.entries.filter((e) => e.person_key === "Z999950");
@@ -317,8 +326,8 @@ test("clone: promote_candidate_to_elected() on a linked pair returns what it ret
     const r = await applyPersonLinks({ client: c, rows: readManifest(tmpFile("z.tsv", renderManifest(HEADER(LOCAL_ID), plan))).rows.filter((x) => x["person_key"] === "Z999950"), tx: SAVEPOINT_TX, ...quiet });
     assert.equal(r.created, 1);
     const withTables = await promote(c);
-    assert.equal((without as { deleted_id?: string }).deleted_id, ids.primary, "the run without the tables promoted the pair");
-    assert.deepEqual(withTables, without, "the promotion returns the same with the tables and the links");
+    assert.equal((without as { deleted_id?: string }).deleted_id, ids.primary, "the run on the unlinked pair promoted it");
+    assert.deepEqual(withTables, without, "the promotion returns the same with the links");
     assert.deepEqual(await stubRow(c), stubWithout, "and leaves the surviving row the same");
     const left = (await c.query<{ people: number; links: number }>(
       `SELECT (SELECT count(*) FROM public.people WHERE primary_official_id = $1::uuid)::int AS people,
@@ -327,7 +336,8 @@ test("clone: promote_candidate_to_elected() on a linked pair returns what it ret
     )).rows[0]!;
     assert.deepEqual(left, { people: 0, links: 0 }, "the deleted primary took its person and both links");
   }, async (c) => {
-    // Before the tables: the pair, and the promotion's result without them (rolled back to a savepoint).
+    // Before the links (and, before cc-354, before the tables): the pair, and the
+    // promotion's result on it unlinked (rolled back to a savepoint).
     const fed = (await c.query<{ id: string }>(`SELECT id::text FROM public.jurisdictions WHERE fips_code = '00' AND type = 'country'`)).rows[0]!.id;
     const ins = async (tier: string, src: Record<string, unknown>) => (await c.query<{ id: string }>(
       `INSERT INTO public.officials (full_name, first_name, last_name, role_title, jurisdiction_id, tier, is_active, source_ids)

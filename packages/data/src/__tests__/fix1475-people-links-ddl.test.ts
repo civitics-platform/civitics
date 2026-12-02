@@ -1,21 +1,26 @@
 /**
- * FIX-1475 (cc-350 Item 2, L1–L3) — `supabase/held/fix1475_people_official_person_links.sql`:
- * the two tables that link role rows to a person, held outside the migrations.
+ * FIX-1475 (cc-350 Item 2, L1–L3; cc-354 D2) —
+ * `supabase/migrations/20261202001000_fix1475_people_official_person_links.sql`:
+ * the two tables that link role rows to a person. cc-350 held the file at
+ * `supabase/held/`; cc-354 moved it into the migrations with one `git mv`.
  *
  * Runs via:  CIVITICS_CLONE_TESTS=1 tsx --test src/__tests__/fix1475-people-links-ddl.test.ts
  *
- * Text (no DB, run in CI): the file is held, not a migration, and no migration
- * names either table; the columns; the evidence_kind CHECK names the four kinds;
- * all three foreign keys are ON DELETE CASCADE; RLS on with one SELECT policy a
- * table; the REVOKE names all four grantees and the GRANTs are SELECT to anon
- * and authenticated, SELECT / INSERT / UPDATE / DELETE to service_role; no
- * BEGIN / COMMIT and nothing written or dropped outside the read-back.
- * Clone (CIVITICS_CLONE_TESTS=1), the file applied inside BEGIN … ROLLBACK: the
- * columns, the CHECK and the grants as written; deleting a linked sibling
- * removes its link and keeps the person; deleting a primary removes the person
- * and its links; a delete in either table leaves `officials` untouched; a row
- * links to one person, a person has one primary link; a second application
- * changes nothing.
+ * Text (no DB, run in CI): the file is a migration, `supabase/held/` holds no
+ * copy, and no other migration names either table; the columns; the
+ * evidence_kind CHECK names the four kinds; all three foreign keys are ON
+ * DELETE CASCADE; RLS on with one SELECT policy a table; the REVOKE names all
+ * four grantees and the GRANTs are SELECT to anon and authenticated, SELECT /
+ * INSERT / UPDATE / DELETE to service_role; no BEGIN / COMMIT and nothing
+ * written or dropped outside the read-back.
+ * Clone (CIVITICS_CLONE_TESTS=1), the file applied inside BEGIN … ROLLBACK — on
+ * a clone that already holds the tables (and, after a linker run, its rows), a
+ * second application: the columns, the CHECK and the grants as written;
+ * deleting a linked sibling removes its link and keeps the person; deleting a
+ * primary removes the person and its links; a delete in either table leaves
+ * `officials` untouched; a row links to one person, a person has one primary
+ * link; a second application changes nothing. Each case writes only its own
+ * ZZTEST rows and leaves nothing behind.
  */
 
 import { test } from "node:test";
@@ -26,11 +31,13 @@ import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const HELD_FILE = path.join(ROOT, "supabase", "held", "fix1475_people_official_person_links.sql");
+const MIGRATION_NAME = "20261202001000_fix1475_people_official_person_links.sql";
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
+const MIGRATION_FILE = path.join(MIGRATIONS, MIGRATION_NAME);
+const HELD_DIR = path.join(ROOT, "supabase", "held");
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const FILE = () => read(HELD_FILE);
+const FILE = () => read(MIGRATION_FILE);
 
 function tableColumns(table: string): string[] {
   const sql = stripComments(FILE());
@@ -39,10 +46,12 @@ function tableColumns(table: string): string[] {
   return m[1]!.split("\n").map((l) => /^ {2}([a-z_]+)\s/.exec(l)?.[1]).filter((c): c is string => !!c);
 }
 
-test("L3: the file is held outside supabase/migrations, and no migration names either table", () => {
-  assert.ok(fs.existsSync(HELD_FILE));
-  assert.ok(FILE().includes("NOT A MIGRATION YET."));
-  const named = fs.readdirSync(MIGRATIONS).filter((f) => /\b(official_person_links|public\.people)\b/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
+test("L3: the file is a migration, supabase/held holds no copy, and no other migration names either table", () => {
+  assert.ok(fs.existsSync(MIGRATION_FILE));
+  assert.ok(!FILE().includes("NOT A MIGRATION YET."));
+  const held = fs.existsSync(HELD_DIR) ? fs.readdirSync(HELD_DIR).filter((f) => f.includes("fix1475")) : [];
+  assert.deepEqual(held, [], "supabase/held/ holds no copy");
+  const named = fs.readdirSync(MIGRATIONS).filter((f) => f !== MIGRATION_NAME && /\b(official_person_links|public\.people)\b/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
   assert.deepEqual(named, []);
 });
 
@@ -100,8 +109,13 @@ test("idempotent shape: no BEGIN / COMMIT, nothing written or dropped outside th
 // Clone
 // ---------------------------------------------------------------------------
 
-/** The file applied inside one transaction that is always rolled back. */
-async function withHeldTables(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>): Promise<void> {
+/**
+ * The file applied inside one transaction that is always rolled back. On a
+ * clone that holds the tables already (cc-354) this is a second application:
+ * every statement is IF NOT EXISTS, DROP … IF EXISTS then CREATE, or REVOKE then
+ * GRANT, and the cases below touch only the ZZTEST rows they insert.
+ */
+async function withFileApplied(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>): Promise<void> {
   if (process.env["CIVITICS_CLONE_TESTS"] !== "1") {
     t.skip("set CIVITICS_CLONE_TESTS=1 to run against the migrated clone");
     return;
@@ -170,7 +184,7 @@ async function raises(c: Client, sql: string, params: unknown[]): Promise<string
 }
 
 test("clone: the columns, the CHECK, the cascades and the grants as written", async (t) => {
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const cols = (await c.query<{ c: string }>(
       `SELECT table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable AS c FROM information_schema.columns
         WHERE table_schema = 'public' AND table_name IN ('people', 'official_person_links') ORDER BY table_name, ordinal_position`,
@@ -228,7 +242,7 @@ test("clone: the columns, the CHECK, the cascades and the grants as written", as
 });
 
 test("clone: a row belongs to one person, and a person has one primary link", async (t) => {
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const a = await makePerson(c);
     const b = await makePerson(c);
     assert.equal(
@@ -247,7 +261,7 @@ test("clone: a row belongs to one person, and a person has one primary link", as
 });
 
 test("clone: deleting a linked sibling removes its link and keeps the person", async (t) => {
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const p = await makePerson(c);
     await c.query(`DELETE FROM public.officials WHERE id = $1::uuid`, [p.s1]);
     assert.equal(await count(c, `SELECT count(*)::int AS n FROM public.people WHERE id = $1::uuid`, [p.person]), 1);
@@ -257,7 +271,7 @@ test("clone: deleting a linked sibling removes its link and keeps the person", a
 });
 
 test("clone: deleting a primary removes the person and every link; the siblings' rows stay", async (t) => {
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const p = await makePerson(c);
     await c.query(`DELETE FROM public.officials WHERE id = $1::uuid`, [p.primary]);
     assert.equal(await count(c, `SELECT count(*)::int AS n FROM public.people WHERE id = $1::uuid`, [p.person]), 0);
@@ -267,7 +281,7 @@ test("clone: deleting a primary removes the person and every link; the siblings'
 });
 
 test("clone: a delete in either table leaves officials untouched", async (t) => {
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const p = await makePerson(c);
     const ids = [p.primary, p.s1, p.s2];
     await c.query(`DELETE FROM public.official_person_links WHERE official_id = $1::uuid`, [p.s2]);
@@ -279,7 +293,7 @@ test("clone: a delete in either table leaves officials untouched", async (t) => 
 });
 
 test("clone: a second application in the same transaction changes nothing", async (t) => {
-  await withHeldTables(t, async (c) => {
+  await withFileApplied(t, async (c) => {
     const p = await makePerson(c);
     const snapshot = async (): Promise<unknown[]> => (await c.query(
       `SELECT 'con' AS k, conname || ' ' || pg_get_constraintdef(oid) AS v FROM pg_constraint
