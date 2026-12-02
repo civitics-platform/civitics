@@ -1,0 +1,101 @@
+# FIX-1475 person links — scripts/link-official-persons.ts (cc-350)
+# format: person-links/1
+# db: postgres.xsazcoxinpgttgquwvuf@aws-0-us-west-2.pooler.supabase.com:5432/postgres
+# built_at: 2026-12-02T05:33:59.759Z
+# current_last_modified: Tue, 01 Dec 2026 02:01:45 GMT
+# historical_last_modified: Tue, 01 Dec 2026 02:01:45 GMT
+# executive_last_modified: Tue, 01 Dec 2026 02:01:45 GMT
+# executive_etag: W/"6b0e2a89-b453"
+# tables: present
+# counts: primary=27 link=27 dissolve=0 hold_no_primary=33 hold_cross_bioguide=0 hold_unlisted_id=0 hold_not_candidate=0 hold_other_person=0
+# already_linked: 0
+# single_row: 308
+# --apply writes primary, link and dissolve rows only; every hold is listed, never written. Names decide nothing.
+person_key	class	evidence_kind	evidence_ref	official_id	primary_official_id	person_id	tier	role_title	name	live	claims	seed_id	term_start	reason
+A000210	hold_no_primary			22107d06-0ab2-48f1-a680-fdffd4cc1260			candidate	Candidate for Senator	Robert Andrews	S8NJ00392	S8NJ00392			no row carries A000210
+A000210	hold_no_primary			97599cdc-62ca-43b3-92fb-47106ef48a61			candidate	Candidate for Representative	Robert Andrews	H0NJ01066	H0NJ01066			no row carries A000210
+B001256	hold_no_primary			38f4438c-1d87-4d78-9eae-a5a947929426			candidate	Candidate for Representative	Michele Bachmann	H6MN06074	H6MN06074			no row carries B001256
+B001256	hold_no_primary			f3cfec3d-2b52-482c-bade-d492b00b85f0			candidate	Candidate for President	Michele Bachmann	P20002978	P20002978			no row carries B001256
+B001282	primary	primary_bioguide	B001282	1f984c1a-01ea-41be-bbe2-e49ccb6d0554	1f984c1a-01ea-41be-bbe2-e49ccb6d0554		elected	Representative	Andy Barr	H0KY06104	H0KY06104		2013-01-03	a new person: the row carrying B001282
+B001282	link	feed_fec_id	legislators-current.json B001282 id.fec S6KY00286	339c8d60-7de7-459a-ae43-05108275c83b	1f984c1a-01ea-41be-bbe2-e49ccb6d0554		candidate	Candidate for Senator	Garland Barr	S6KY00286	S6KY00286			claims S6KY00286, listed for B001282 only
+C001055	primary	primary_bioguide	C001055	47d96e85-fa6b-4705-a8b5-eb8094225d48	47d96e85-fa6b-4705-a8b5-eb8094225d48		elected	Representative	Ed Case	H8HI01234	H8HI01234		2019-01-03	a new person: the row carrying C001055
+C001055	link	feed_fec_id	legislators-current.json C001055 id.fec H2HI02128	7bb8fe88-380f-476f-b03f-7775a6e09115	47d96e85-fa6b-4705-a8b5-eb8094225d48		candidate	Candidate for Representative	Edward Case	H2HI02128	H2HI02128			claims H2HI02128, listed for C001055 only
+C001103	primary	primary_bioguide	C001103	5cc3a04d-7a24-4472-9e32-ac5e07c9c532	5cc3a04d-7a24-4472-9e32-ac5e07c9c532		elected	Representative	Earl L. "Buddy" Carter	H4GA01039	H4GA01039		2015-01-03	a new person: the row carrying C001103
+C001103	link	feed_fec_id	legislators-current.json C001103 id.fec S6GA00374	52b04f5f-b4b9-4f08-a66c-81bc7db1756c	5cc3a04d-7a24-4472-9e32-ac5e07c9c532		candidate	Candidate for Senator	Earl Carter	S6GA00374	S6GA00374			claims S6GA00374, listed for C001103 only
+C001119	primary	primary_bioguide	C001119	fb83472a-2d41-4988-8ed0-dd19cf6e0946	fb83472a-2d41-4988-8ed0-dd19cf6e0946		elected	Representative	Angie Craig	H6MN02131	H6MN02131		2019-01-03	a new person: the row carrying C001119
+C001119	link	feed_fec_id	legislators-current.json C001119 id.fec S6MN00499	378629ab-b12f-476b-8a24-e0b6fe871b01	fb83472a-2d41-4988-8ed0-dd19cf6e0946		candidate	Candidate for Senator	Angie Craig	S6MN00499	S6MN00499			claims S6MN00499, listed for C001119 only
+C001129	primary	primary_bioguide	C001129	ee27066e-5f25-4abd-85c1-2a98de6e5bf6	ee27066e-5f25-4abd-85c1-2a98de6e5bf6		elected	Representative	Mike Collins	H4GA10071	H4GA10071		2023-01-03	a new person: the row carrying C001129
+C001129	link	feed_fec_id	legislators-current.json C001129 id.fec S6GA00390	1a912fd3-f05f-431c-ac03-e1f282a02a30	ee27066e-5f25-4abd-85c1-2a98de6e5bf6		candidate	Candidate for Senator	Michael Collins	S6GA00390	S6GA00390			claims S6GA00390, listed for C001129 only
+C001130	primary	primary_bioguide	C001130	78d12b0d-47c2-4cb4-a7f6-cee7fe786ae4	78d12b0d-47c2-4cb4-a7f6-cee7fe786ae4		elected	Representative	Jasmine Crockett	H2TX30178	H2TX30178		2023-01-03	a new person: the row carrying C001130
+C001130	link	feed_fec_id	legislators-current.json C001130 id.fec S6TX00552	087d0095-bc99-4220-b79e-0cd13dfe40ec	78d12b0d-47c2-4cb4-a7f6-cee7fe786ae4		candidate	Candidate for Senator	Jasmine Crockett	S6TX00552	S6TX00552			claims S6TX00552, listed for C001130 only
+F000444	hold_no_primary			bf9b1f11-b2bb-4d34-8966-6af2f10ab051			candidate	Candidate for Senator	Jeff Flake	S2AZ00141	S2AZ00141			no row carries F000444
+F000444	hold_no_primary			e4abeb8a-e20d-441b-9701-f7575e03512e			candidate	Candidate for Representative	Jeff Flake	H0AZ01184	H0AZ01184			no row carries F000444
+F000478	primary	primary_bioguide	F000478	3bb36c37-a005-4b00-8ff7-749b291089a9	3bb36c37-a005-4b00-8ff7-749b291089a9		elected	Representative	Russell Fry	H2SC07280	H2SC07280		2023-01-03	a new person: the row carrying F000478
+F000478	link	feed_fec_id	legislators-current.json F000478 id.fec S6SC04403	54e64909-af11-400e-947a-1cd2e883a8da	3bb36c37-a005-4b00-8ff7-749b291089a9		candidate	Candidate for Senator	Russell Fry	S6SC04403	S6SC04403			claims S6SC04403, listed for F000478 only
+G000562	hold_no_primary			c2373139-4478-40d8-bc99-b24cf7583b23			candidate	Candidate for Senator	Cory Gardner	S4CO00395	S4CO00395			no row carries G000562
+G000562	hold_no_primary			eb47cfac-d48a-4726-b133-d1601fbde44c			candidate	Candidate for Representative	Cory Gardner	H0CO04122	H0CO04122			no row carries G000562
+G000602	primary	primary_bioguide	G000602	bd53f3dd-f6f9-4d8c-a0c0-3b13d33b8093	bd53f3dd-f6f9-4d8c-a0c0-3b13d33b8093		elected	Representative	Laura Gillen	H2NY04244	H2NY04244		2025-01-03	a new person: the row carrying G000602
+G000602	link	feed_fec_id	legislators-current.json G000602 id.fec H4NY04158	5815cd64-678f-4bb0-a0f2-c78255ad0211	bd53f3dd-f6f9-4d8c-a0c0-3b13d33b8093		candidate	Candidate for Representative	Laura Gillen	H4NY04158	H4NY04158			claims H4NY04158, listed for G000602 only
+H000807	hold_no_primary			04a1c04a-4cc8-471a-a6b8-ee99c8d5c358			candidate	Candidate for Representative	John Hostettler	H4IN08108	H4IN08108			no row carries H000807
+H000807	hold_no_primary			1b87dda2-f910-45f8-a3f6-ded8cf991433			candidate	Candidate for Representative	John Hostettler	H4IN08264	H4IN08264			no row carries H000807
+H001041	hold_no_primary			9577da96-2cef-4943-a3a6-e0eb5c9e99c8			candidate	Candidate for Senator	Dean Heller	S2NV00183	S2NV00183			no row carries H001041
+H001041	hold_no_primary			c128316b-a13d-4247-9a5b-9916a9f6d11f			candidate	Candidate for Representative	Dean Heller	H6NV02164	H6NV02164			no row carries H001041
+H001050	hold_no_primary			6c38c548-772c-44df-a212-05b3119b9dd1			candidate	Candidate for Representative	Colleen Hanabusa	H2HI02110	H2HI02110			no row carries H001050
+H001050	hold_no_primary			b4c80f32-1428-4df4-9c7f-155a678ee0c7			candidate	Candidate for Senator	Colleen Hanabusa	S4HI00144	S4HI00144			no row carries H001050
+H001082	primary	primary_bioguide	H001082	85b6c252-02db-462d-ae1c-5a3d34f606da	85b6c252-02db-462d-ae1c-5a3d34f606da		elected	Senator	Kevin Hern	H8OK01157	H8OK01157		2026-01-03	a new person: the row carrying H001082
+H001082	link	feed_fec_id	legislators-current.json H001082 id.fec S6OK04247	685df28a-b8c8-45e5-8618-1b81e88ea72b	85b6c252-02db-462d-ae1c-5a3d34f606da		candidate	Candidate for Senator	Kevin Hern	S6OK04247	S6OK04247			claims S6OK04247, listed for H001082 only
+H001095	primary	primary_bioguide	H001095	4b857eea-5fee-4223-a6fd-dd03c8990077	4b857eea-5fee-4223-a6fd-dd03c8990077		elected	Representative	Wesley Hunt	H0TX07170	H0TX07170		2023-01-03	a new person: the row carrying H001095
+H001095	link	feed_fec_id	legislators-current.json H001095 id.fec S6TX00511	8c79899e-c3c7-48c8-ae19-f9976dc51ca7	4b857eea-5fee-4223-a6fd-dd03c8990077		candidate	Candidate for Senator	Wesley Hunt	S6TX00511	S6TX00511			claims S6TX00511, listed for H001095 only
+H001096	primary	primary_bioguide	H001096	ee4b5b14-6d76-4ec4-998b-a66a0a4e9ffe	ee4b5b14-6d76-4ec4-998b-a66a0a4e9ffe		elected	Representative	Harriet M. Hageman	H2WY00166	H2WY00166		2023-01-03	a new person: the row carrying H001096
+H001096	link	feed_fec_id	legislators-current.json H001096 id.fec S6WY00209	0e5c0b25-7ee7-4763-bb99-337fee90c680	ee4b5b14-6d76-4ec4-998b-a66a0a4e9ffe		candidate	Candidate for Senator	Harriet Hageman	S6WY00209	S6WY00209			claims S6WY00209, listed for H001096 only
+I000024	hold_no_primary			658195bc-e3da-4237-9792-a63a2b17e222			candidate	Candidate for Representative	James Inhofe	H6OK01102	H6OK01102			no row carries I000024
+I000024	hold_no_primary			864b9770-6170-4c54-9b7b-ea0a28c0d6cf			candidate	Candidate for Senator	James Inhofe	S4OK00083	S4OK00083			no row carries I000024
+I000058	primary	primary_bioguide	I000058	fed7caaa-0d38-45a8-a7f9-20ea8cfe4fb9	fed7caaa-0d38-45a8-a7f9-20ea8cfe4fb9		elected	Representative	Glenn Ivey	H2MD04232	H2MD04232		2023-01-03	a new person: the row carrying I000058
+I000058	link	feed_fec_id	legislators-current.json I000058 id.fec H2MD04315	62165949-8118-4305-b0e2-10a20f2f75f8	fed7caaa-0d38-45a8-a7f9-20ea8cfe4fb9		candidate	Candidate for Representative	Glenn Ivey	H2MD04315	H2MD04315			claims H2MD04315, listed for I000058 only
+K000385	primary	primary_bioguide	K000385	6a8536b9-811f-4ad2-b7bb-601ade45764f	6a8536b9-811f-4ad2-b7bb-601ade45764f		elected	Representative	Robin L. Kelly	H2IL02172	H2IL02172		2013-01-03	a new person: the row carrying K000385
+K000385	link	feed_fec_id	legislators-current.json K000385 id.fec S6IL00474	2d8ed423-0162-4624-99f7-449fcb9e2e1f	6a8536b9-811f-4ad2-b7bb-601ade45764f		candidate	Candidate for Senator	Robin Kelly	S6IL00474	S6IL00474			claims S6IL00474, listed for K000385 only
+K000391	primary	primary_bioguide	K000391	b1db79b2-cf97-4cb1-8ecd-4d45df50d8a2	b1db79b2-cf97-4cb1-8ecd-4d45df50d8a2		elected	Representative	Raja Krishnamoorthi	H6IL08147	H6IL08147		2017-01-03	a new person: the row carrying K000391
+K000391	link	feed_fec_id	legislators-current.json K000391 id.fec S6IL00482	77e50adb-f015-422f-88db-b96e052b22c3	b1db79b2-cf97-4cb1-8ecd-4d45df50d8a2		candidate	Candidate for Senator	S Krishnamoorthi	S6IL00482	S6IL00482			claims S6IL00482, listed for K000391 only
+L000595	primary	primary_bioguide	L000595	45b3e2b2-25a3-4028-a96c-e8b08ad92fba	45b3e2b2-25a3-4028-a96c-e8b08ad92fba		elected	Representative	Julia Letlow	H2LA05126	H2LA05126		2021-01-03	a new person: the row carrying L000595
+L000595	link	feed_fec_id	legislators-current.json L000595 id.fec S6LA00664	6d68c031-8f26-4b97-be8f-0f72a65ad856	45b3e2b2-25a3-4028-a96c-e8b08ad92fba		candidate	Candidate for Senator	Julia Letlow	S6LA00664	S6LA00664			claims S6LA00664, listed for L000595 only
+L000598	primary	primary_bioguide	L000598	61087125-2853-42af-9d0c-c82e73812411	61087125-2853-42af-9d0c-c82e73812411		elected	Representative	Nick LaLota	H0NY02200	H0NY02200		2023-01-03	a new person: the row carrying L000598
+L000598	link	feed_fec_id	legislators-current.json L000598 id.fec H2NY01190	f360e96a-71ce-4aee-9665-35f6404c9b1c	61087125-2853-42af-9d0c-c82e73812411		candidate	Candidate for Representative	Lalota Nick	H2NY01190	H2NY01190			claims H2NY01190, listed for L000598 only
+M000639	hold_no_primary			747c96d0-962a-4448-a405-e055dbce8f69			elected	Representative	Robert Menendez	H2NJ08232	H2NJ08232,H2NJ13075		2023-01-03	no row carries M000639
+M000639	hold_no_primary			92809489-fbc0-4c55-90db-f58e941a9c48			candidate	Candidate for Senator	Robert Menendez	S6NJ00289	S6NJ00289			no row carries M000639
+M001190	hold_no_primary			2d4b9674-f759-44db-a8f2-0d6842012470			candidate	Candidate for Senator	Markwayne Mullin	S2OK00186	S2OK00186			no row carries M001190
+M001190	hold_no_primary			6cf209a4-4db8-4d99-96df-0c2a0e56dc15			candidate	Candidate for Representative	Markwayne Mullin	H2OK02083	H2OK02083			no row carries M001190
+M001196	primary	primary_bioguide	M001196	0e8eb264-c9cd-4346-85f1-03fd88377e6e	0e8eb264-c9cd-4346-85f1-03fd88377e6e		elected	Representative	Seth Moulton	H4MA06090	H4MA06090		2015-01-03	a new person: the row carrying M001196
+M001196	link	feed_fec_id	legislators-current.json M001196 id.fec S6MA00296	5da96cec-7f4c-4d90-ad6c-a555d2d2fe31	0e8eb264-c9cd-4346-85f1-03fd88377e6e		candidate	Candidate for Senator	Seth Moulton	S6MA00296	S6MA00296			claims S6MA00296, listed for M001196 only
+M001197	hold_no_primary			0a7d16c5-6832-46da-9958-deaa728788dc			candidate	Candidate for Representative	Martha Mcsally	H2AZ08102	H2AZ08102			no row carries M001197
+M001197	hold_no_primary			a37353a4-c702-41d2-a1e6-7b1a7c5b8ecf			candidate	Candidate for Senator	Martha Mcsally	S8AZ00221	S8AZ00221			no row carries M001197
+M001212	primary	primary_bioguide	M001212	8a916c94-dfa8-4971-90f8-2d005e0b7b56	8a916c94-dfa8-4971-90f8-2d005e0b7b56		elected	Representative	Barry Moore	H8AL02171	H8AL02171		2021-01-03	a new person: the row carrying M001212
+M001212	link	feed_fec_id	legislators-current.json M001212 id.fec S6AL00476	d7442ef3-14aa-4241-8d92-ef3f5c726cb7	8a916c94-dfa8-4971-90f8-2d005e0b7b56		candidate	Candidate for Senator	Felix Moore	S6AL00476	S6AL00476			claims S6AL00476, listed for M001212 only
+M001239	primary	primary_bioguide	M001239	84b91068-ab4b-4e2a-88cc-2113d126065e	84b91068-ab4b-4e2a-88cc-2113d126065e		elected	Representative	John J. McGuire	H0VA07133	H0VA07133		2025-01-03	a new person: the row carrying M001239
+M001239	link	feed_fec_id	legislators-current.json M001239 id.fec H2VA07196	3d66bd76-a62f-47d8-ac5b-754da7494df6	84b91068-ab4b-4e2a-88cc-2113d126065e		candidate	Candidate for Representative	John Mcguire	H2VA07196	H2VA07196			claims H2VA07196, listed for M001239 only
+N000190	primary	primary_bioguide	N000190	c2aba245-c6d4-49de-837a-c9711b3f3b5e	c2aba245-c6d4-49de-837a-c9711b3f3b5e		elected	Representative	Ralph Norman	H8SC05158	H8SC05158		2017-01-03	a new person: the row carrying N000190
+N000190	link	feed_fec_id	legislators-current.json N000190 id.fec S6SC04445	6c439160-9d83-4a07-92c8-52b797b0c0e2	c2aba245-c6d4-49de-837a-c9711b3f3b5e		candidate	Candidate for Senator	Ralph Norman	S6SC04445	S6SC04445			claims S6SC04445, listed for N000190 only
+O000174	primary	primary_bioguide	O000174	1376dc1e-f697-40b2-8c0f-780f8fe8ea00	1376dc1e-f697-40b2-8c0f-780f8fe8ea00		elected	Senator	Jon Ossoff	S8GA00180	S8GA00180		2021-01-03	a new person: the row carrying O000174
+O000174	link	feed_fec_id	legislators-current.json O000174 id.fec H8GA06195	b4159588-5ca4-4d2a-8809-1547a3e29c8c	1376dc1e-f697-40b2-8c0f-780f8fe8ea00		candidate	Candidate for Representative	T Ossoff	H8GA06195	H8GA06195			claims H8GA06195, listed for O000174 only
+O000177	primary	primary_bioguide	O000177	f7ca909b-38d6-408a-a045-4bd6c6c8e840	f7ca909b-38d6-408a-a045-4bd6c6c8e840		elected	Representative	Robert F. Onder	H4MO03221	H4MO03221		2025-01-03	a new person: the row carrying O000177
+O000177	link	feed_fec_id	legislators-current.json O000177 id.fec H8MO09146	36b1de16-e183-4263-a5e6-a91bb01612c9	f7ca909b-38d6-408a-a045-4bd6c6c8e840		candidate	Candidate for Representative	Robert Onder Jr	H8MO09146	H8MO09146			claims H8MO09146, listed for O000177 only
+P000611	hold_no_primary			07565638-5e40-4e68-891c-82d3f304b88d			candidate	Candidate for Senator	Bruce Poliquin	S2ME00158	S2ME00158			no row carries P000611
+P000611	hold_no_primary			bf5dc939-8e6b-4b3d-966a-8d2f82cc9e4a			candidate	Candidate for Representative	Bruce Poliquin	H4ME02234	H4ME02234			no row carries P000611
+P000614	primary	primary_bioguide	P000614	7f62648d-9697-4d97-98fa-59d7b4999f02	7f62648d-9697-4d97-98fa-59d7b4999f02		elected	Representative	Chris Pappas	H8NH01210	H8NH01210		2019-01-03	a new person: the row carrying P000614
+P000614	link	feed_fec_id	legislators-current.json P000614 id.fec S6NH00141	2450fd78-13e4-4635-b142-d9014380bad4	7f62648d-9697-4d97-98fa-59d7b4999f02		candidate	Candidate for Senator	Chris Pappas	S6NH00141	S6NH00141			claims S6NH00141, listed for P000614 only
+R000615	hold_no_primary			c38782bf-4cfd-418e-a4ae-8ad30703e42b			candidate	Candidate for Senator	W Romney	S4MA00143	S4MA00143			no row carries R000615
+R000615	hold_no_primary			d80048d6-5c3f-4fa1-a868-5d853ddc1d47			candidate	Candidate for Senator	Willard Romney	S8UT00176	S8UT00176			no row carries R000615
+S001191	hold_no_primary			9d0d8222-83fa-43ae-ac30-922bb8b79dd6			candidate	Candidate for Senator	Kyrsten Sinema	S8AZ00197	S8AZ00197			no row carries S001191
+S001191	hold_no_primary			b22ae238-299a-4c5f-9c51-b1bb754032b7			candidate	Candidate for Representative	Kyrsten Sinema	H2AZ09019	H2AZ09019			no row carries S001191
+S001215	primary	primary_bioguide	S001215	9e8dbddd-74d1-4d04-90b2-4682db860b6d	9e8dbddd-74d1-4d04-90b2-4682db860b6d		elected	Representative	Haley M. Stevens	H8MI11254	H8MI11254		2019-01-03	a new person: the row carrying S001215
+S001215	link	feed_fec_id	legislators-current.json S001215 id.fec S6MI00426	2f4dd5a4-20f4-4c65-9a73-0479c432670d	9e8dbddd-74d1-4d04-90b2-4682db860b6d		candidate	Candidate for Senator	Haley Stevens	S6MI00426	S6MI00426			claims S6MI00426, listed for S001215 only
+U000014	hold_no_primary			cbbce39d-6b75-4617-9071-d3c478a4c312			candidate	Candidate for Representative	Robert Underwood	H0GU01035	H0GU01035			no row carries U000014
+U000014	hold_no_primary			e72536ed-83e2-410c-9c86-4682ecc6b0b2			candidate	Candidate for Representative	Robert Underwood	H2GU00025	H2GU00025			no row carries U000014
+V000137	primary	primary_bioguide	V000137	2721374b-cafa-4fe0-b340-fafbc1aeefe4	2721374b-cafa-4fe0-b340-fafbc1aeefe4		former	Senator	J.D. Vance	S2OH00436	S2OH00436		2023-01-03	a new person: the row carrying V000137
+V000137	link	executive_bioguide	executive.json viceprez 2025-01-20 V000137	b9ad6389-68cf-45ec-bea9-e669c958d4a8	2721374b-cafa-4fe0-b340-fafbc1aeefe4		elected	Vice President of the United States	J.D. Vance			vpotus_current	2025-01-20	vpotus_current: executive.json's viceprez term starting 2025-01-20 is V000137
+W000805	primary	primary_bioguide	W000805	9539fa43-d1b6-42f6-bf08-e340ee807265	9539fa43-d1b6-42f6-bf08-e340ee807265		elected	Senator	Mark R. Warner	S6VA00093	S6VA00093		2009-01-03	a new person: the row carrying W000805
+W000805	link	feed_fec_id	legislators-current.json W000805 id.fec P80003023	9616422c-a33e-4301-afcd-70f40b2746ff	9539fa43-d1b6-42f6-bf08-e340ee807265		candidate	Candidate for President	Mark Warner	P80003023	P80003023			claims P80003023, listed for W000805 only
+W000806	primary	primary_bioguide	W000806	8f4e4de5-d4f9-44d5-946e-2e24ba44f94e	8f4e4de5-d4f9-44d5-946e-2e24ba44f94e		elected	Representative	Daniel Webster	H0FL08208	H0FL08208		2011-01-03	a new person: the row carrying W000806
+W000806	link	feed_fec_id	legislators-current.json W000806 id.fec S4FL00256	9f07bc0d-0a47-4d2b-baa6-e67632f37782	8f4e4de5-d4f9-44d5-946e-2e24ba44f94e		candidate	Candidate for Senator	Daniel Webster	S4FL00256	S4FL00256			claims S4FL00256, listed for W000806 only
+Y000066	hold_no_primary			0c7f6130-c765-4a94-8d5e-1debb02fd69b			candidate	Candidate for Representative	David Young	S4IA00103	S4IA00103			no row carries Y000066
+Y000066	hold_no_primary			4920508a-1b6f-4c5f-b389-fc48efa06fbc			candidate	Candidate for Representative	David Young	H4IA03115	H4IA03115			no row carries Y000066
+potus_current	hold_no_primary			9c39e82d-dd1e-416a-a2fb-9a2c51d30e23			elected	President of the United States	Donald J. Trump			potus_current	2025-01-20	executive.json gives no bioguide for the prez term starting 2025-01-20
