@@ -1158,6 +1158,18 @@ node scripts/db-query.mjs --prod --timeout 15s "SELECT status, started_at, compl
 gh run list --workflow bill-details.yml -L 3
 ```
 
+The records' read files (cc-353), each one statement, run with
+`node scripts/db-query.mjs --prod --timeout 30s --file <file>` from the primary:
+
+- `scripts/fix1452-read-rereads-waiting.sql`: the re-reads-waiting statement
+  above, verbatim.
+- `scripts/fix1452-read-runs.sql`: every `congress_bill_details` row since an
+  instant, with the re-read keys, and the dispatcher's rows naming
+  bill-details.
+- `scripts/fix1452-read-fill.sql`: cc-348's b5, plus the measures still short,
+  split by whether a re-read is owed them, and the members who keep them
+  short.
+
 `partial` with stop `limit`, `max_minutes`, `held` or `api_errors` is a stop on
 purpose, and the next run continues where it left off. `skipped` means the run met
 a held session before its first measure. `failed` is a database error (stop
@@ -1224,6 +1236,48 @@ and the workflow's mark-killed step closes the row.
     - 11-30 18:10Z: 17 measures, 63 requests.
   - The rows carry no key for their slowest measure. 11-27's 5,381 ms is
     119-SRES-817 (above).
+
+**Receipts (cc-353, prod at 00:19–00:20Z 12-02).**
+
+- **The re-reads drained by the 23:45Z 12-01 run.** cc-352's code reached
+  `main` at 04:49:34Z 12-01. The eight dispatched runs from 06:40Z re-read
+  811 measures: 38, 114, 114, 98, 102, 125, 143 and 77. The first run
+  selected 803. The rest became eligible as their 24 hours passed.
+  - Together they inserted 7,077 cosponsor rows and set 264 sponsors.
+  - The 23:45Z run read `rereads_remaining` 0, then stamped 104 unstamped
+    measures.
+  - Database time a re-read was 36–1,005 ms, by run.
+- **One failure.** The 06:40Z run named `119-HR-30` (`no response:
+  terminated`), with `rows_failed` 1. A later run read it again: no re-read
+  waits now, and no failure was named after 06:40Z.
+- **Waiting at 00:19:41Z:** `rereads_waiting` 0, `rereads_within_24h` 1.
+  - The one is `119-HR-2424`. Its sponsor, LaMalfa (`L000578`), was
+    unresolved when the measure was stamped, before cc-345's apply
+    (02:27:57Z 12-01). He now has one row.
+  - It becomes selectable 24 hours after its stamp.
+- **The fill:** 5,807 of 9,078 measures are stamped, with 1 `not_found`.
+  - By Congress: 117th 583 of 759, 118th 461 of 640, 119th 4,763 of 7,679.
+  - Voted: 1,569 of 1,569, with 0 never asked.
+- **Cosponsors:** 58,430 non-withdrawn rows (and 34 withdrawn) against the
+  source's 58,736.
+  - Per measure: 5,583 equal, 223 under (739 at cc-348) and 0 over.
+  - Each of the 223 is short only by members with no `officials` row: 306
+    entries over 12 of FIX-1464's 13 held members. 0 hold a member who now
+    resolves.
+  - By member: Maloney 55, Waltz 55, Mullin 42, Bishop 28, Sinema 27,
+    Chavez-DeRemer 23, Menendez 19, Molinaro 16, Romney 14, Inhofe 13,
+    Haaland 7, Long 7.
+- **Sponsors:** 5,794 set and 12 `unresolved_none` (276 at cc-348).
+  - 11 are held members: Mullin 4, Bishop 2, Menendez 2, and Long, Molinaro
+    and Waltz 1 each.
+  - The twelfth is `119-HR-2424`, above.
+- **Actions:** 52,376 rows, equal to the stamps' `actions_stored` sum.
+- **The dispatcher, 04:17Z 12-01 to 00:03Z 12-02:** 9 arms and 9 reaps, all
+  `succeeded: GHA`, 0 missed. 901.7–924.2 s a unit.
+- **The cosponsor arm:** one unit since 04:00Z 12-01, at 10:59:00Z, took
+  19.6 s for 51,329 rows.
+  - Edges: 51,329, equal to the non-withdrawn rows created before that unit.
+  - 7,101 newer rows wait for the next cycle.
 
 ### The vote-rolls walker (FIX-1448)
 
@@ -1339,6 +1393,12 @@ node scripts/db-query.mjs --prod --timeout 15s "SELECT chamber, count(*) AS roll
 gh run list --workflow vote-rolls.yml -L 3
 ```
 
+The records' read file (cc-353): `scripts/fix1448-read-nightly-rolls.sql`.
+It reads the nightly's `congress_votes` rows since an instant, and the newest
+stored roll of each chamber with its row. It also reads every roll after a
+date, its stored rows beside its totals, and the per-chamber count. Run it
+with `--prod --timeout 30s --file`.
+
 `partial` is a stop on purpose (a host's limit, a block, the quiet span,
 `max_minutes`), and the next run continues. `skipped` means a held session
 before the first write; `failed` is a database error (stop `db_error`). The
@@ -1387,6 +1447,22 @@ stay: nothing reads them until cc-332.
   - 11 Senate halves stopped on the quiet span (`window`).
   - Database time per run was 4–129 ms a roll. The largest single roll took
     1,044 ms, at 07:31Z 11-29.
+
+**Receipts (cc-353, prod at 00:18:24Z 12-02).**
+
+- **The nightly's first new rolls since the landing.** The 12-01 nightly
+  (GHA `46744956809`, `congress_votes` 21:07:31–21:08:11Z) stored 6 rolls and
+  1,932 rows: `2026-house-328` to `331` (voted 11-30 and 12-01), and
+  `senate-119-2-00280` and `00281`.
+  - It wrote their `vote_rolls` rows itself: `vote_rolls_written` 6,
+    `_failed` 0, `_unbuilt` 0. Each row was created at 21:08:11.50Z, detailed
+    (`clerk_xml`, `lis_roll_xml`).
+  - `short_rolls` is `[]` and `rows_failed` 0. Each roll stores its whole
+    source total: 433 of 433 a House roll, 100 of 100 a Senate roll.
+- **The House is whole:** 2,578 rolls, all detailed, 0 errors.
+- **The Senate trickle:** 2,225 rolls, 652 detailed and 1,573 list-only
+  (1,733 at 01:36Z 12-01). That is 160 in 22.7 hours. At that pace it ends
+  about 12-11.
 
 ### The votes re-read walker (FIX-1466)
 
@@ -1491,6 +1567,39 @@ under 97 % of its recorded votes is not stored. It is named `short_roll` on
 the `congress_votes` row (`short_rolls`), counted in `rows_failed`, and
 fetched again the next night; a Senate one never enters the FIX-1407 unstored
 record. The backfill path (`CONGRESS_OVERRIDE`) keeps the floor only.
+
+**Receipts (cc-353, prod at 00:18Z 12-02).** These were read with
+`scripts/fix1466-read-shortfall.sql` (the audit's Read 5 on its index-only
+walk, `--timeout 60s`, 5.6 s) and `scripts/fix1466-read-vote-arm.sql`.
+
+| House | rolls | official casts | stored | shortfall | the audit's (11-28) | median stored |
+|---|---|---|---|---|---|---|
+| 117th | 913 | 393,142 | 266,309 | 126,833 | 156,512 | 293 |
+| 118th | 979 | 425,633 | 357,099 | 68,534 | 108,694 | 365 |
+| 119th | 686 | 296,582 | 294,160 | 2,422 | 21,589 on 682 | 429 |
+
+- **The shortfall fell by Write 2's rows.** The 117th and 118th fell by
+  exactly Write 2's 29,679 and 40,160. The 119th's four new rolls store all
+  their casts.
+- **No roll is short or over.** No 119th House roll stores under 90 % of its
+  casts, and no House roll stores more than its source counts.
+- **Steny Hoyer** (`e3cc18ef-131d-424b-aa6f-18d7057de207`) holds a vote on
+  every roll: 913 in the 117th, 979 in the 118th and 686 in the 119th.
+- **The vote arm has taken Write 1 and Write 2.** Its one real unit since
+  11-28 08:30Z ran at 11:53:00Z 11-29 (cycle 11:25Z): 79.1 s, 60,913 rows,
+  no backoff, not cancelled. Two gated arms followed, at 20:17Z 11-30 and
+  10:59Z 12-01.
+  - **The watermark** is `2026-11-28T10:34:24.0136Z`, written 11:53:00Z
+    11-29.
+  - Write 2's second run closed its sync row 41 s after the watermark
+    (10:35:05Z). None of its 13 rows is above the watermark: the first
+    `votes` row above it is the 12-01 nightly's, at 21:07:56Z.
+  - Above the watermark wait 1,932 rows, the nightly's six new rolls.
+    `vote_edge_stale_pairs` is empty.
+- **The arm's rate.** That unit took about 89,100 rows of Write 1 and 2 in
+  79.1 s: about 0.9 s a thousand vote rows, or 1.3 s a thousand edges. At
+  that rate, the former members' House pass (about 197,800 rows) is one unit
+  of about 3 minutes.
 
 ### Recency Guards
 
@@ -1735,6 +1844,38 @@ To land a member's votes, run the re-read walker (§The votes re-read
 walker). Since FIX-1472 (cc-346), fec-bulk's weekly match index reads every
 row that holds a claim, active or not, so an adopted `former` stub keeps
 taking its CAND_ID's money.
+
+**A day after (cc-353, prod at 00:17:37–39Z 12-02).** These were read with
+`scripts/fix1464-read-day-after.sql` and `scripts/fix1478-read-search-index.sql`.
+
+- **The 179 rows hold.** Every row carrying `former_member_promotion` reads
+  `former`, inactive and `primary_source = 'congress_gov'`. None was written
+  after the apply: the newest `updated_at` is 02:28:31Z 12-01.
+- **No collisions.** 0 bioguides sit on two rows, and 0 candidates carry one.
+- **Bioguide-keyed rows: 722.** 540 are elected and active, 182 former and
+  inactive (cc-345: 538 and 183).
+- **The 12-01 nightly's members read** (`congress_officials`
+  21:06:16–21:07:31Z, GHA `46744956809`) was complete: 1 inserted, 539
+  updated, 0 failed.
+  - **Mark Tedford** (`T000493`, OK-1) has one row, `29df5992-…`. It is
+    named Mark Tedford, Representative, elected, active, District 1. The
+    feed's `official_full` ("Kevin Hern") did not reach the row.
+  - The row's `created_at` is 05-11 and its `primary_source` still reads
+    `fec`. So the run's one insert was most likely carried onto his FEC stub
+    (`H6OK01235`) by the promotion step.
+  - **Kevin Hern** (`H001082`, `85b6c252-…`) is a Senator, elected and
+    active, written 21:07:25Z 12-01. He was one of the four `former` rows
+    before cc-345.
+- **The search index (FIX-1478).** The 06:03Z 12-01 daily stamped it
+  (196.7 s, complete, 13 of 13 units).
+  - It holds 183 `former` official rows and 32,977 active.
+  - The 182 inactive bioguide officials (0 merge stubs) are all among them.
+    The 183rd is Hern, made active after the stamp.
+  - 0 `former` rows carry a chamber or an `activity_at`.
+  - All 179 promoted rows are `former` with a `Former` label. In all, 22
+    rows read `Former Senator` and 161 `Former Representative`.
+  - Sherrod Brown reads `Former Senator`, chamber NULL.
+  - The chamber facet: house 470, senate 113.
 
 ### Person links (FIX-1475)
 
