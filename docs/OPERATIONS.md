@@ -1889,10 +1889,38 @@ the primary is the row that carries the bioguide. The plan is
 `packages/data/src/scripts/link-official-persons.ts` (`data:person-links`,
 `data:person-links:prod`). The sync row's pipeline is `official_person_links`.
 
-**The tables are held DDL.** The file is
-`supabase/held/fix1475_people_official_person_links.sql`, outside
-`supabase/migrations/`, so no push carries it until a prompt moves it there
-with one `git mv` at the next free version. Nothing reads the tables yet.
+**The tables are a migration.** The file is
+`supabase/migrations/20261202001000_fix1475_people_official_person_links.sql`.
+cc-350 held it at `supabase/held/`, and cc-354 moved it into the migrations
+with one `git mv` and pushed it on its own. The linker writes the tables.
+Nothing in the app reads them yet.
+
+**Prod (cc-354).**
+
+- **The push:** class P, alone, under the gate's claim
+  05:33:22.000–05:33:23.215Z 12-02. The read-back NOTICE found both tables
+  empty, three foreign keys `ON DELETE CASCADE` and RLS on. Head
+  `20261202001000`, 585 migrations; `anon` reads both tables.
+- **The apply:** the manifest `docs/audits/2026-12-01-person-links-manifest.tsv`,
+  built on prod at 05:33:59Z. The command ran 05:41:13.7–05:41:23.8Z under
+  the script's own claim, with the sync row at 05:41:16.3–05:41:23.3Z.
+  - It made 27 people and 54 links: `primary_bioguide` 27, `feed_fec_id` 26
+    and `executive_bioguide` 1, the vice president's seed on Vance's former
+    Senate row.
+  - Every person has two links, and 0 were refused.
+  - `--verify` held, and a second dry run planned nothing.
+- **The holds:** 33 `hold_no_primary` rows over 17 keys, the clone's keys;
+  every other class 0. `# single_row` is 308.
+- **Why prod is smaller than the clone** (182 people, 379 links on the same
+  feeds): 158 of the clone's sibling stubs are, on prod, merge shells. Each
+  is a live candidate row whose own FEC id is retired into
+  `merged_fec_candidate_ids`, and the member's row carries that id.
+  `authoritativeClaims()` drops a retired id, so K1 never reaches the stub.
+  Thirteen more stubs had become the member's own row by promotion, and one
+  was deleted. The clone predates the merges. Whether K1 should read a
+  retired id is not decided.
+- **The reviewed list's input:** `docs/audits/2026-12-01-person-links-candidates.tsv`,
+  97 pairs by name: 51 executive rows and 46 presidential stubs.
 
 - `people` has one row a person: `primary_official_id` (unique) and the
   `display_name` it had at link time.
@@ -1956,8 +1984,8 @@ The `:prod` script adds `--allow-prod`. `--only <bioguide,…>` bounds the apply
 and the verify. The dry run reads absent tables as empty and says so in
 `# tables:`. The apply and the verify refuse without them.
 
-**Prod.** After the tables are pushed and cc-345 has landed, run from the
-worktree's `packages\data` in PowerShell, with the primary's env file:
+**Prod.** The tables are on prod (cc-354). Run from the worktree's
+`packages\data` in PowerShell, with the primary's env file:
 
 ```powershell
 pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod src/scripts/link-official-persons.ts --allow-prod --out ..\..\docs\audits\<date>-person-links-manifest.tsv

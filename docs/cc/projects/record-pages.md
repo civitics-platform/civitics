@@ -22,7 +22,7 @@ steps:
   - {id: s5j, kind: cc, ref: "cc-349", title: "ruling R3′ in the former-members script (FIX-1464): every adopt becomes the member's former row; the current-cycle branch and hold_current_candidate removed; a manifest format line --apply and --verify refuse to miss; the cycle-donation read behind --with-cycle-donations"}
   - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after s5i (cc-346, FIX-1472) and s5j (cc-349, R3′); applied 12-01: 177 adopted, 2 inserted, 0 refused, 13 held", done: 2026-12-01}
   - {id: s5k, kind: cc, ref: "cc-350", title: "one page per person, the data half (FIX-1475): people + official_person_links as held DDL, the linker (K1 the feeds' FEC ids, K2 executive.json, never a name) and the clone rehearsal — 182 people, 379 links; the former-members apply refuses a bad manifest before its claim", done: 2026-11-29}
-  - {id: s5l, kind: cc, ref: "", title: "the tables into supabase/migrations and pushed (FIX-1475), then the linker's prod dry run and apply from a manifest built on prod, after s5h"}
+  - {id: s5l, kind: cc, ref: "cc-354", title: "the tables into supabase/migrations and pushed (FIX-1475), then the linker's prod dry run and apply from a manifest built on prod, after s5h", done: 2026-12-02}
   - {id: s5m, kind: cc, ref: "", title: "the person page: the primary row's /officials/[id] shows every linked row's facts, each on its own row (FIX-1475), before s5b"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s5n, kind: cc, ref: "cc-352", title: "re-resolution, the code half: the votes re-read walker gets a named pass with its own cursor (FIX-1481); the bill-details walker reads a stamped measure again when an unresolved sponsor or cosponsor now has one officials row (for FIX-1452)", done: 2026-12-01}
@@ -207,6 +207,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     which waits on M001190 (no row). This reaches prod with the merge, on the
     dispatcher's next run. FIX-1452's record is the prod read after the
     re-reads drain.
+- **cc-354** pushed the two person tables and ran the linker on prod (s5l).
+  It made 27 people with 54 links, where the clone made 182 with 379. On
+  prod, 158 of the clone's sibling stubs are merge shells: each stub's own
+  FEC id is retired into `merged_fec_candidate_ids`, so K1 does not reach
+  it. Whether K1 should read a retired id is for the prompt after it.
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.
