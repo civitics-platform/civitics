@@ -1,0 +1,52 @@
+{
+  "cc": "353",
+  "prompt": "cc-prompt-353-app-lane-records-fix1478-former-members-in-search-fix1464-a-day-after-fix1466-shortfall-and-vote-arm-first-nightly-with-a-new-roll-fix1452-after-the-re-reads-prod-reads.md",
+  "started_at": "2026-12-02T00:09:14Z",
+  "finished_at": "2026-12-02T00:30:00Z",
+  "head_before": "d73008c1",
+  "head_after": "e3e99c6d",
+  "commits": [
+    {
+      "sha": "b31effa0",
+      "subject": "[skip vercel] feat(scripts): the nine read files for the app lane's records — fix1478-read-search-index (former rows beside the inactive bioguide officials less merge stubs, chamber / activity_at, the promoted rows' labels, the last five dailies), fix1464-read-day-after (cc-345 §4's read-backs, congress_officials since 12-01 02:00Z, T000493 / H001082), fix1466-read-shortfall (the audit's Read 5 on its index-only walk, 119th House rolls under 90 %, Hoyer by Congress), fix1466-read-vote-arm (the vote units since 11-28 08:30Z, the watermark, votes above it, Write 1 / 2 spans), fix1448-read-nightly-rolls (b1 since 11-30 20:00Z, the newest stored rolls, every roll after 11-20, per_chamber), fix1452-read-rereads-waiting (OPERATIONS' statement verbatim), fix1452-read-runs (b6 + the re-read keys since 12-01 04:00Z, dispatch_log), fix1452-read-fill (b5 + rereads, classes (i) / (ii) and who keeps them short), fix1456-read-cosponsor-arm (b7a / b7b, the last unit read, not typed) (cc-353)"
+    },
+    {
+      "sha": "336174f9",
+      "subject": "[skip vercel] docs: the app lane's records at 00:20Z 12-02 — bill-details: the re-reads drained (811 in eight runs, 7,077 cosponsor rows, 264 sponsors), 223 measures short only by 12 held members, 1 re-read within 24 h (119-HR-2424); vote-rolls: the 12-01 nightly's six new rolls with their vote_rolls rows (written 6, short_rolls []), Senate 1,573 left; votes re-read: House shortfalls 126,833 / 68,534 / 2,422, the vote arm's watermark 10:34:24Z 11-28 behind every Write 2 row; former members: the 179 hold, Tedford named, Hern a Senator, the index's 183 former rows (cc-353)"
+    },
+    {
+      "sha": "1113988c",
+      "subject": "[skip vercel] chore(fixes): record FIX-1478 on prod — the 06:03Z 12-01 daily (the first on the new body, complete 13 of 13, rebuild_entity_search_index 196.7 s) left 183 former official rows: the 182 inactive bioguide officials (0 merge stubs) and Kevin Hern, made an active Senator at 21:07:25Z 12-01, after the index's 06:03:13Z stamp; 0 former rows with a chamber or an activity_at; 179 of 179 promoted rows former and labelled Former; Sherrod Brown Former Senator, chamber NULL; active 32,977, house 470, senate 113 (cc-353)"
+    },
+    {
+      "sha": "e3e99c6d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-353 — FIX-1478's prod receipt recorded (1113988c, prod-only); FIX-1466 not recorded (the vote arm's watermark 10:34:24.0136Z 11-28 is 41 s before Write 2's sync row closed, though no votes row lies between it and the 12-01 nightly's); FIX-1452 not recorded (rereads_within_24h 1, 119-HR-2424; the 06:40Z 12-01 run failed one re-read); delta 0"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1478"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "B4's STOP row fired on its letter: the vote arm's watermark (10:34:24.0136Z 11-28) is 41 s before Write 2's sync row closed (10:35:05Z). The data says the arm took every Write 2 row (no votes row between the watermark and 21:07:56Z 12-01), so the House pass does not wait on the arm. FIX-1466 not recorded (the conservative branch); the last ten vote runs are quoted",
+    "B6's STOP row fired: rereads_within_24h 1 (119-HR-2424, sponsor L000578), as the prompt's timing predicted. FIX-1452 not recorded; both counts, the runs since the merge and the run that should take the rest are below"
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1452",
+      "what": "prod, fix1452-read-rereads-waiting.sql and fix1452-read-fill.sql again: rereads_waiting 0 and rereads_within_24h 0 once 119-HR-2424's 24 h pass and a dispatched run re-reads it (sponsor L000578, LaMalfa, now one row); class (i) empty for cosponsors (0 at cc-353) and sponsors (1 at cc-353); voted never-asked 0, over 0. The clause every row since the merge has rows_failed 0 cannot hold as written: the 06:40Z 12-01 run failed one re-read (119-HR-30, no response: terminated), read again since. It needs a reading (no re-read still failing) or Craig's ruling",
+      "after": "2026-12-02T06:20Z"
+    },
+    {
+      "fix": "FIX-1466",
+      "what": "prod, fix1466-read-vote-arm.sql again after the vote arm's next real unit: the watermark past 2026-11-28T10:35:05Z (it will pass the 12-01 nightly's 1,932 rows at about 21:08Z 12-01), the units since quoted, none cancelled on its budget. Or Craig's ruling that 10:34:24.0136Z, with no votes row above it before 21:07:56Z 12-01, already counts. The shortfalls (126,833 / 68,534), the 119th under 90 % (none) and Hoyer (913 / 979) held at cc-353",
+      "after": "2026-12-03T00:18Z"
+    }
+  ]
+}
