@@ -1,0 +1,46 @@
+{
+  "cc": "354",
+  "prompt": "cc-prompt-354-fix1475-person-tables-pushed-held-file-moved-into-migrations-class-p-then-the-linker-on-prod-manifest-built-on-prod-craigs-go-apply-verify-candidates-read.md",
+  "started_at": "2026-12-02T04:45:59Z",
+  "finished_at": "2026-12-02T05:52:00Z",
+  "head_before": "28db002b",
+  "head_after": "406484c6",
+  "commits": [
+    {
+      "sha": "b393bb27",
+      "subject": "[skip vercel] feat(db): the person tables become a migration — supabase/held/fix1475_people_official_person_links.sql moved by one git mv to supabase/migrations/20261202001000_fix1475_people_official_person_links.sql, its SQL byte-identical below a rewritten header; both test files read the migration, L3 asserts it is one with no copy held, and the linker's clone cases set the clone's own rows aside inside their transaction (cc-354)"
+    },
+    {
+      "sha": "211a59d4",
+      "subject": "[skip vercel] docs(audits): the person-links manifest built on prod — 27 people, 54 links (primary_bioguide 27, feed_fec_id 26, executive_bioguide 1), every person two links; holds 33 hold_no_primary over 17 keys, every other class 0; single_row 308; db postgres.xsazcoxinpgttgquwvuf@aws-0-us-west-2.pooler.supabase.com:5432/postgres, built 2026-12-02T05:33:59.759Z (cc-354)"
+    },
+    {
+      "sha": "ba795474",
+      "subject": "[skip vercel] docs(audits): the reviewed list's first read on prod — 97 candidate pairs by NAME (executive rows 51, presidential stubs 46) over 74 members, 54 linked rows left out; never a link, nothing reads it back (cc-354)"
+    },
+    {
+      "sha": "406484c6",
+      "subject": "[skip vercel] docs: person links on prod — OPERATIONS §Person links names the migration and records cc-354's push (claim 05:33:22.000–05:33:23.215Z 12-02), its apply (27 people, 54 links: primary_bioguide 27, feed_fec_id 26, executive_bioguide 1; holds 33 hold_no_primary over 17 keys) and why prod's plan is smaller than the clone's (158 merge-shell stubs whose own FEC id is retired); record-pages s5l done (cc-354)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261202001000_fix1475_people_official_person_links.sql"
+  ],
+  "prod_writes": "Two. (1) The class-P push of 20261202001000_fix1475_people_official_person_links.sql, alone, via session:wait-for-gate:prod --then db-push-prod.mjs from the primary: gate open 05:33:18Z 12-02 on its first poll, claim 05:33:22.000–05:33:23.215Z; the read-back NOTICE ok (people 0, official_person_links 0, three FKs ON DELETE CASCADE, RLS on); head 20261202001000 / 585. (2) link-official-persons.ts --allow-prod --apply --manifest docs/audits/2026-12-01-person-links-manifest.tsv (211a59d4), after Craig's go and a gate wait that claimed nothing (open 05:41:02Z): the command ran 05:41:13.662–05:41:23.795Z under the script's own FIX-950 claim; sync row 48a12ff9 complete 05:41:16.33–05:41:23.298Z; people created 27, links 54 (primary_bioguide 27, feed_fec_id 26, executive_bioguide 1), 0 refused, 6,521 ms. INSERTs into people and official_person_links only; no officials row written.",
+  "ci": "green",
+  "stopped_items": [
+    "Item 5's STOP-table row fired: prod plans 27 people, under its 120 floor. By its letter this is not a stop: the manifest was committed, the D6 card led with the count, and only Craig's explicit go applied it. Why the count is low is below (158 merge-shell stubs)."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1475",
+      "what": "the first nightly after the push (dispatched about 21:05Z 12-02): congress_officials and every promotion step closed complete with the two tables present; people and official_person_links counts equal the apply's (27 and 54), or each difference is a deleted officials row named with the path that deleted it",
+      "after": "2026-12-02T23:00Z"
+    }
+  ]
+}
