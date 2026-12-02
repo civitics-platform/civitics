@@ -1,12 +1,12 @@
 {
   "nominal_date": "2026-12-02",
-  "generated_at": "2026-12-01T21:19:24.347Z",
+  "generated_at": "2026-12-02T16:32:23.516Z",
   "target": "PROD (Supabase Pro)",
   "target_host": "aws-0-us-west-2.pooler.supabase.com:5432",
   "nightly": {
     "created_at": "2026-12-01T21:05:22Z",
     "run_id": 46744956809,
-    "conclusion": "",
+    "conclusion": "success",
     "jobs": [
       {
         "name": "fec-phase",
@@ -34,9 +34,9 @@
       },
       {
         "name": "receipts",
-        "conclusion": null,
+        "conclusion": "success",
         "started_at": "2026-12-01T21:19:00Z",
-        "completed_at": "0001-01-01T00:00:00Z"
+        "completed_at": "2026-12-01T21:19:46Z"
       }
     ],
     "slot_utc": "21:00",
@@ -90,8 +90,17 @@
         "dispatched_by": "dispatcher",
         "created_at": "2026-12-01T21:05:22Z",
         "offset_hours": 0.08944444444444444,
-        "conclusion": null,
+        "conclusion": "success",
         "already_ran": false
+      },
+      {
+        "run_id": 46926274124,
+        "event": "schedule",
+        "dispatched_by": "schedule",
+        "created_at": "2026-12-02T16:31:28Z",
+        "offset_hours": 19.524444444444445,
+        "conclusion": null,
+        "already_ran": true
       }
     ],
     "dispatcher": {
@@ -122,9 +131,9 @@
       "schedule": "15 4 * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T04:15:00.147Z",
-      "last_end": "2026-12-01T04:15:00.224Z",
-      "duration_s": 0.076355,
+      "last_start": "2026-12-02T04:15:00.312Z",
+      "last_end": "2026-12-02T04:15:00.407Z",
+      "duration_s": 0.094608,
       "cron_status": "succeeded",
       "return_message": "CALL",
       "sync_status": null,
@@ -158,9 +167,9 @@
       "schedule": "* * * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T21:19:00.247Z",
-      "last_end": "2026-12-01T21:19:00.377Z",
-      "duration_s": 0.130106,
+      "last_start": "2026-12-02T16:32:01.057Z",
+      "last_end": "2026-12-02T16:32:01.937Z",
+      "duration_s": 0.879524,
       "cron_status": "succeeded",
       "return_message": "1 row",
       "sync_status": null,
@@ -198,9 +207,9 @@
       "schedule": "*/2 * * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T21:18:00.186Z",
-      "last_end": "2026-12-01T21:18:00.572Z",
-      "duration_s": 0.386613,
+      "last_start": "2026-12-02T16:32:01.054Z",
+      "last_end": "2026-12-02T16:32:01.908Z",
+      "duration_s": 0.854134,
       "cron_status": "succeeded",
       "return_message": "1 row",
       "sync_status": null,
@@ -216,11 +225,11 @@
       "schedule": "51 1 * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T01:51:00.174Z",
-      "last_end": "2026-12-01T01:51:00.399Z",
-      "duration_s": 0.225884,
+      "last_start": "2026-12-02T01:51:00.119Z",
+      "last_end": "2026-12-02T01:51:00.351Z",
+      "duration_s": 0.232048,
       "cron_status": "succeeded",
-      "return_message": "DELETE 3729",
+      "return_message": "DELETE 3685",
       "sync_status": null,
       "skip_reason": null,
       "phase_seconds": null,
@@ -234,9 +243,9 @@
       "schedule": "*/2 * * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T21:18:00.176Z",
-      "last_end": "2026-12-01T21:18:00.401Z",
-      "duration_s": 0.225088,
+      "last_start": "2026-12-02T16:32:01.071Z",
+      "last_end": "2026-12-02T16:32:01.270Z",
+      "duration_s": 0.199554,
       "cron_status": "succeeded",
       "return_message": "1 row",
       "sync_status": null,
@@ -252,9 +261,9 @@
       "schedule": "1-59/2 * * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T21:19:00.267Z",
-      "last_end": "2026-12-01T21:19:00.777Z",
-      "duration_s": 0.50974,
+      "last_start": "2026-12-02T16:31:00.071Z",
+      "last_end": "2026-12-02T16:31:00.740Z",
+      "duration_s": 0.669261,
       "cron_status": "succeeded",
       "return_message": "CALL",
       "sync_status": null,
@@ -758,9 +767,9 @@
       "schedule": "53 3 * * *",
       "active": true,
       "pipeline": "platform_counts_daily",
-      "last_start": "2026-12-01T03:53:00.150Z",
-      "last_end": "2026-12-01T03:53:07.524Z",
-      "duration_s": 7.374273,
+      "last_start": "2026-12-02T03:53:00.154Z",
+      "last_end": "2026-12-02T03:53:04.879Z",
+      "duration_s": 4.725406,
       "cron_status": "succeeded",
       "return_message": "CALL",
       "sync_status": "complete",
@@ -932,9 +941,9 @@
       "schedule": "25 4 * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T04:25:00.141Z",
-      "last_end": "2026-12-01T04:25:00.197Z",
-      "duration_s": 0.055943,
+      "last_start": "2026-12-02T04:25:00.121Z",
+      "last_end": "2026-12-02T04:25:00.184Z",
+      "duration_s": 0.062568,
       "cron_status": "succeeded",
       "return_message": "1 row",
       "sync_status": null,
@@ -950,9 +959,9 @@
       "schedule": "45 4 * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T04:45:00.227Z",
-      "last_end": "2026-12-01T04:45:00.328Z",
-      "duration_s": 0.100698,
+      "last_start": "2026-12-02T04:45:00.248Z",
+      "last_end": "2026-12-02T04:45:00.303Z",
+      "duration_s": 0.055366,
       "cron_status": "succeeded",
       "return_message": "1 row",
       "sync_status": null,
@@ -968,9 +977,9 @@
       "schedule": "55 2 * * *",
       "active": true,
       "pipeline": null,
-      "last_start": "2026-12-01T02:55:00.124Z",
-      "last_end": "2026-12-01T02:55:00.219Z",
-      "duration_s": 0.095005,
+      "last_start": "2026-12-02T02:55:00.118Z",
+      "last_end": "2026-12-02T02:55:00.222Z",
+      "duration_s": 0.104145,
       "cron_status": "succeeded",
       "return_message": "1 row",
       "sync_status": null,
@@ -1044,14 +1053,14 @@
     }
   ],
   "daily": {
-    "run_started_at": "2026-12-01T06:03:00.236Z",
+    "run_started_at": "2026-12-02T06:03:00.123Z",
     "run_status": "complete",
     "run_skip_reason": null,
-    "measured_at": "2026-12-01T06:03:00.236Z",
+    "measured_at": "2026-12-02T06:03:00.123Z",
     "units": 13,
     "units_ok": 13,
-    "elapsed_seconds": 244,
-    "search_unit_seconds": 196.7,
+    "elapsed_seconds": 234.1,
+    "search_unit_seconds": 188,
     "search_unit_band": {
       "lo_s": 0,
       "hi_s": 300,
@@ -1062,34 +1071,34 @@
     "unit_seconds": [
       {
         "unit": "rebuild_entity_search_index",
-        "seconds": 196.7
+        "seconds": 188
       },
       {
         "unit": "rebuild_all_primary_sources",
-        "seconds": 33.7
+        "seconds": 35.2
       },
       {
         "unit": "proposal_trending_24h",
-        "seconds": 6
+        "seconds": 4.5
       },
       {
         "unit": "homepage_stats_mv",
-        "seconds": 5.4
+        "seconds": 4
       },
       {
         "unit": "official_homepage_stats_mv",
-        "seconds": 0.8
+        "seconds": 1.1
       },
       {
         "unit": "pipeline_runtime_stats_mv",
         "seconds": 0.5
       },
       {
-        "unit": "prune_platform_usage_snapshot",
-        "seconds": 0.4
+        "unit": "homepage_agency_counts_mv",
+        "seconds": 0.2
       },
       {
-        "unit": "homepage_agency_counts_mv",
+        "unit": "prune_platform_usage_snapshot",
         "seconds": 0.1
       },
       {
@@ -1116,28 +1125,28 @@
     "vm_before": [
       {
         "relation": "entity_connections",
-        "pct_all_visible": 91.2,
-        "n_dead_tup": 26578,
+        "pct_all_visible": 97.9,
+        "n_dead_tup": 25,
         "relpages": 373641
       },
       {
         "relation": "financial_entities",
         "pct_all_visible": 100,
-        "n_dead_tup": 18,
+        "n_dead_tup": 16,
         "relpages": 245569
       }
     ],
     "vm_now": [
       {
         "relation": "entity_connections",
-        "pct_all_visible": 100,
-        "n_dead_tup": 0,
+        "pct_all_visible": 98.2,
+        "n_dead_tup": 1706,
         "relpages": 373641
       },
       {
         "relation": "financial_entities",
         "pct_all_visible": 100,
-        "n_dead_tup": 18,
+        "n_dead_tup": 16,
         "relpages": 245569
       },
       {
@@ -1155,31 +1164,31 @@
   "vm_probes": [
     {
       "label": "pre-ec",
-      "at": "2026-12-01T04:25:00.19265+00:00",
+      "at": "2026-12-02T04:25:00.179567+00:00",
       "relation": "entity_connections",
-      "pct_all_visible": 91.2,
-      "n_dead_tup": 26578,
+      "pct_all_visible": 97.9,
+      "n_dead_tup": 25,
       "relpages": 373641
     },
     {
       "label": "pre-ec",
-      "at": "2026-12-01T04:25:00.19265+00:00",
+      "at": "2026-12-02T04:25:00.179567+00:00",
       "relation": "votes",
-      "pct_all_visible": 85.3,
-      "n_dead_tup": 28586,
+      "pct_all_visible": 100,
+      "n_dead_tup": 0,
       "relpages": 73085
     },
     {
       "label": "pre-fe",
-      "at": "2026-12-01T04:45:00.311021+00:00",
+      "at": "2026-12-02T04:45:00.301013+00:00",
       "relation": "financial_entities",
       "pct_all_visible": 100,
-      "n_dead_tup": 18,
+      "n_dead_tup": 16,
       "relpages": 245569
     },
     {
       "label": "pre-fr",
-      "at": "2026-12-01T02:55:00.192286+00:00",
+      "at": "2026-12-02T02:55:00.206781+00:00",
       "relation": "financial_relationships",
       "pct_all_visible": 100,
       "n_dead_tup": 0,
@@ -1329,35 +1338,49 @@
     ]
   },
   "canary": {
-    "run_started_at": "2026-12-01T05:00:39.389Z",
+    "run_started_at": "2026-12-02T05:00:41.358Z",
     "conditions": [
       {
         "key": "rollup:edgar_daily",
         "tier": "escalate",
-        "severity": 151.86,
-        "unchangedRuns": 7,
-        "detail": "rollup edgar_daily last complete 2026-11-24T21:09:26.282+00:00 (151.86h ago, cadence 23.99h from observed_median, escalate past 60h)"
+        "severity": 175.86,
+        "unchangedRuns": 9,
+        "detail": "rollup edgar_daily last complete 2026-11-24T21:09:26.282+00:00 (175.86h ago, cadence 23.99h from observed_median, escalate past 60h)"
+      },
+      {
+        "key": "vm_degraded:entity_tags",
+        "tier": "escalate",
+        "severity": 72.2,
+        "unchangedRuns": 1,
+        "detail": "visibility map collapsed on entity_tags (27.8% all-visible)"
       },
       {
         "key": "rollup:congress_crs_summaries",
         "tier": "report",
-        "severity": 96.08,
-        "unchangedRuns": 6,
-        "detail": "rollup congress_crs_summaries last complete 2026-11-27T04:56:02.851+00:00 (96.08h ago, cadence 2.25h from observed_median, report past 3.4h)"
+        "severity": 120.08,
+        "unchangedRuns": 8,
+        "detail": "rollup congress_crs_summaries last complete 2026-11-27T04:56:02.851+00:00 (120.08h ago, cadence 2.25h from observed_median, report past 3.4h)"
       },
       {
         "key": "rollup:congress_votes_reread",
         "tier": "report",
-        "severity": 66.43,
-        "unchangedRuns": 2,
-        "detail": "rollup congress_votes_reread last complete 2026-11-28T10:35:05.414+00:00 (66.43h ago, cadence 1.21h from observed_median, report past 1.8h)"
+        "severity": 90.43,
+        "unchangedRuns": 4,
+        "detail": "rollup congress_votes_reread last complete 2026-11-28T10:35:05.414+00:00 (90.43h ago, cadence 1.21h from observed_median, report past 1.8h)"
+      },
+      {
+        "key": "rollup:fec_bulk",
+        "tier": "report",
+        "severity": 53.96,
+        "unchangedRuns": 1,
+        "detail": "rollup fec_bulk last complete 2026-11-29T23:03:16.792+00:00 (53.96h ago, cadence 24.22h from observed_median, report past 36.3h)"
       },
       {
         "key": "rollup:jurisdictions_seed",
         "tier": "report",
-        "severity": 364.41,
-        "unchangedRuns": 9,
-        "detail": "rollup jurisdictions_seed last complete 2026-11-16T00:36:07.577+00:00 (364.41h ago, cadence 168h from default, report past 252h)"
+        "severity": 388.41,
+        "unchangedRuns": 11,
+        "detail": "rollup jurisdictions_seed last complete 2026-11-16T00:36:07.577+00:00 (388.41h ago, cadence 168h from default, report past 252h)"
       }
     ]
   },
@@ -1378,19 +1401,19 @@
     "by_day_7d": [],
     "running_in_bursts": [],
     "cancels_7d": [],
-    "vercel_liveness_at": "2026-12-01T21:18:18.658461+00:00",
+    "vercel_liveness_at": "2026-12-02T16:32:18.57105+00:00",
     "box_health": {
-      "at": "2026-12-01T21:19:00.248976+00:00",
+      "at": "2026-12-02T16:32:01.139116+00:00",
       "backends": {
-        "active": 2,
-        "client": 17,
+        "active": 1,
+        "client": 15,
         "idle_in_txn": 0,
         "lock_waiting": 0,
         "max_connections": 60,
-        "longest_active_s": 0
+        "longest_active_s": null
       },
-      "probe_ms": 121.3,
-      "oldest_running_s": null,
+      "probe_ms": 769.3,
+      "oldest_running_s": 0,
       "watchdog_runs_10m": {
         "unit": 5,
         "budget": 5
@@ -1400,43 +1423,43 @@
       "startup_timeouts_60m": 0,
       "running_budgeted_jobs": 0,
       "watchdog_max_wall_10m": {
-        "unit": 0.937,
-        "budget": 1.442
+        "unit": 0.114,
+        "budget": 0.277
       }
     },
     "box_health_mem": {
-      "at": "2026-12-01T21:18:23.273327+00:00",
-      "load1": 2.24,
-      "pswpin": 75300769,
-      "pswpout": 93241212,
-      "io_queue": 3.93,
+      "at": "2026-12-02T16:32:23.101227+00:00",
+      "load1": 0.48,
+      "pswpin": 82965032,
+      "pswpout": 102548341,
+      "io_queue": 0.54,
       "oom_kill": 0,
-      "route_at": "2026-12-01T21:18:22.235Z",
-      "scrape_ms": 640,
-      "disk_reads": 89564556,
-      "pgmajfault": 40245924,
-      "disk_writes": 23679619,
-      "io_time_pct": 81.6,
-      "disk_clock_s": 756917.9299999999,
-      "disk_reads_ps": 1543.2,
-      "disk_all_reads": 166592138,
-      "disk_io_time_s": 43819.586,
-      "disk_read_mbps": 40.71,
-      "disk_writes_ps": 1537.7,
+      "route_at": "2026-12-02T16:32:22.534Z",
+      "scrape_ms": 304,
+      "disk_reads": 92491301,
+      "pgmajfault": 44339537,
+      "disk_writes": 24155624,
+      "io_time_pct": 4.1,
+      "disk_clock_s": 825870.1600000001,
+      "disk_reads_ps": 133.6,
+      "disk_all_reads": 177138134,
+      "disk_io_time_s": 45224.231,
+      "disk_read_mbps": 3.34,
+      "disk_writes_ps": 55.5,
       "io_busy_streak": 0,
-      "disk_read_bytes": 2459921860608,
-      "disk_write_mbps": 18.13,
+      "disk_read_bytes": 2582831306752,
+      "disk_write_mbps": 0.56,
       "mem_total_bytes": 948191232,
-      "swap_free_bytes": 562896896,
+      "swap_free_bytes": 508141568,
       "swap_total_bytes": 1073737728,
-      "disk_all_reads_ps": 1958.9,
-      "disk_all_read_mbps": 48.62,
-      "disk_io_weighted_s": 461721.005,
-      "disk_written_bytes": 515259932672,
-      "disk_all_read_bytes": 4118909751296,
-      "disk_all_write_mbps": 20.3,
-      "mem_available_bytes": 402735104,
-      "disk_all_written_bytes": 914743244800
+      "disk_all_reads_ps": 387,
+      "disk_all_read_mbps": 7.96,
+      "disk_io_weighted_s": 475847.367,
+      "disk_written_bytes": 538917867520,
+      "disk_all_read_bytes": 4412736423424,
+      "disk_all_write_mbps": 3.43,
+      "mem_available_bytes": 371576832,
+      "disk_all_written_bytes": 978419046400
     },
     "mem_day": {
       "available": true,
@@ -1609,7 +1632,7 @@
         "peer_running": 21,
         "last_skip_reason": "peer_backoff"
       },
-      "read_at": "2026-12-01T21:19:30.056Z"
+      "read_at": "2026-12-02T16:32:29.996Z"
     },
     "crawl_skips_baseline": {
       "available": true,
@@ -3014,1662 +3037,21 @@
     }
   },
   "unit_dispatcher": {
-    "last_tick_at": "2026-12-01T21:19:00.772039+00:00",
+    "last_tick_at": "2026-12-02T16:31:00.739032+00:00",
     "last_tick_source": "pg_cron",
     "ticks_60m": 30,
     "expected_ticks_60m": 30,
     "decisions_24h": {
-      "armed": 130,
-      "reaped": 131,
-      "skipped": 3,
-      "nothing_due": 587
+      "armed": 114,
+      "reaped": 114,
+      "nothing_due": 606
     },
-    "live_count": 1,
+    "live_count": 0,
     "eligible_rows": 38,
     "pause": false
   },
   "dispatched": {
     "firings": [
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796073420",
-        "armed_for": "2026-11-30T21:19:00Z",
-        "reaped_at": "2026-11-30T21:21:00.408Z",
-        "unit_ms": 58581,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-11-30T21:21:00.276Z",
-        "reaped_at": "2026-11-30T21:27:00.329Z",
-        "unit_ms": 42140,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-11-30T21:19:00.281Z",
-        "reaped_at": "2026-11-30T21:37:00.151Z",
-        "unit_ms": 902832,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796074980",
-        "armed_for": "2026-11-30T21:47:00Z",
-        "reaped_at": "2026-11-30T21:49:00.289Z",
-        "unit_ms": 169,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796075100",
-        "armed_for": "2026-11-30T21:47:00Z",
-        "reaped_at": "2026-11-30T21:49:00.307Z",
-        "unit_ms": 83125,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796076780",
-        "armed_for": "2026-11-30T22:17:00Z",
-        "reaped_at": "2026-11-30T22:19:00.263Z",
-        "unit_ms": 158,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796076900",
-        "armed_for": "2026-11-30T22:17:00Z",
-        "reaped_at": "2026-11-30T22:19:00.270Z",
-        "unit_ms": 64525,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796078580",
-        "armed_for": "2026-11-30T22:47:00Z",
-        "reaped_at": "2026-11-30T22:47:00.298Z",
-        "unit_ms": 114,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796078700",
-        "armed_for": "2026-11-30T22:47:00Z",
-        "reaped_at": "2026-11-30T22:49:00.269Z",
-        "unit_ms": 71574,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-vacuum-analyze",
-        "armed_jobname": "disp-fe-vacuum-analyze-1796079540",
-        "armed_for": "2026-11-30T23:01:00Z",
-        "reaped_at": "2026-11-30T23:03:00.359Z",
-        "unit_ms": 112197,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 140,
-          "source": "BORROWED, not independently derived: FIX-1169's series reports ec- and fe-vacuum-analyze together (124 s / 133 s, cc-prompt-118 Item 5) and cc-prompt-123 D3 names only the EC ceiling. Re-derive from this job's own series once the receipts file has collected one."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796080380",
-        "armed_for": "2026-11-30T23:17:00Z",
-        "reaped_at": "2026-11-30T23:17:00.373Z",
-        "unit_ms": 181,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796080500",
-        "armed_for": "2026-11-30T23:17:00Z",
-        "reaped_at": "2026-11-30T23:19:00.259Z",
-        "unit_ms": 67737,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-11-30T23:27:00.090Z",
-        "reaped_at": "2026-11-30T23:33:00.300Z",
-        "unit_ms": 41710,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796082180",
-        "armed_for": "2026-11-30T23:47:00Z",
-        "reaped_at": "2026-11-30T23:49:00.202Z",
-        "unit_ms": 181,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796082540",
-        "armed_for": "2026-11-30T23:51:00Z",
-        "reaped_at": "2026-11-30T23:53:00.310Z",
-        "unit_ms": 73443,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-11-30T23:37:00.077Z",
-        "reaped_at": "2026-11-30T23:57:00.156Z",
-        "unit_ms": 902602,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "agency-staffing-rollup-refresh",
-        "armed_jobname": "disp-agency-staffing-rollup-refresh-1796083500",
-        "armed_for": "2026-12-01T00:07:00Z",
-        "reaped_at": "2026-12-01T00:09:00.290Z",
-        "unit_ms": 42331,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796083980",
-        "armed_for": "2026-12-01T00:17:00Z",
-        "reaped_at": "2026-12-01T00:19:00.404Z",
-        "unit_ms": 236,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796084340",
-        "armed_for": "2026-12-01T00:21:00Z",
-        "reaped_at": "2026-12-01T00:23:00.403Z",
-        "unit_ms": 64300,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796085780",
-        "armed_for": "2026-12-01T00:47:00Z",
-        "reaped_at": "2026-12-01T00:49:00.150Z",
-        "unit_ms": 254,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "refresh-derived-mvs-weekly",
-        "armed_jobname": "disp-refresh-derived-mvs-weekly-1796086020",
-        "armed_for": "2026-12-01T00:49:00Z",
-        "reaped_at": "2026-12-01T01:07:00.267Z",
-        "unit_ms": 1062149,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796087340",
-        "armed_for": "2026-12-01T01:11:00Z",
-        "reaped_at": "2026-12-01T01:13:00.339Z",
-        "unit_ms": 57614,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796087580",
-        "armed_for": "2026-12-01T01:17:00Z",
-        "reaped_at": "2026-12-01T01:17:00.331Z",
-        "unit_ms": 173,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T01:33:00.153Z",
-        "reaped_at": "2026-12-01T01:37:00.243Z",
-        "unit_ms": 46286,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796089020",
-        "armed_for": "2026-12-01T01:39:00Z",
-        "reaped_at": "2026-12-01T01:41:00.332Z",
-        "unit_ms": 53720,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796089380",
-        "armed_for": "2026-12-01T01:47:00Z",
-        "reaped_at": "2026-12-01T01:47:00.295Z",
-        "unit_ms": 137,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796090700",
-        "armed_for": "2026-12-01T02:07:00Z",
-        "reaped_at": "2026-12-01T02:09:00.289Z",
-        "unit_ms": 56170,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-12-01T01:57:00.129Z",
-        "reaped_at": "2026-12-01T02:17:00.277Z",
-        "unit_ms": 902267,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796091180",
-        "armed_for": "2026-12-01T02:17:00Z",
-        "reaped_at": "2026-12-01T02:19:00.218Z",
-        "unit_ms": 173,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-inbound-rollup-refresh",
-        "armed_jobname": "disp-fe-inbound-rollup-refresh-1796091540",
-        "armed_for": "2026-12-01T02:21:00Z",
-        "reaped_at": "2026-12-01T02:23:00.224Z",
-        "unit_ms": 157,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 205,
-          "source": "cc-258 census, FIX-1373. Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=15, p50 0.1 s, max 136.5 s (11-02 02:17Z, after the drop night; 10-26 108.7 s the same); ceil(1.5 × 136.462) = 205. A Monday unit after a drop night is the costly one."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796092380",
-        "armed_for": "2026-12-01T02:35:00Z",
-        "reaped_at": "2026-12-01T02:37:00.168Z",
-        "unit_ms": 55893,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796092980",
-        "armed_for": "2026-12-01T02:47:00Z",
-        "reaped_at": "2026-12-01T02:49:00.262Z",
-        "unit_ms": 89,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796094060",
-        "armed_for": "2026-12-01T03:03:00Z",
-        "reaped_at": "2026-12-01T03:05:00.250Z",
-        "unit_ms": 55154,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796094780",
-        "armed_for": "2026-12-01T03:17:00Z",
-        "reaped_at": "2026-12-01T03:19:00.241Z",
-        "unit_ms": 228,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796095740",
-        "armed_for": "2026-12-01T03:31:00Z",
-        "reaped_at": "2026-12-01T03:33:00.339Z",
-        "unit_ms": 48733,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-stats-refresh",
-        "armed_jobname": "disp-vote-stats-refresh-1796095860",
-        "armed_for": "2026-12-01T03:33:00Z",
-        "reaped_at": "2026-12-01T03:35:00.832Z",
-        "unit_ms": 10360,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 37,
-          "source": "cc-258 census, FIX-1373. Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=15, p50 16.1 s, max 24.0 s (10-20 03:33Z); ceil(1.5 × 24.030) = 37."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T03:37:00.101Z",
-        "reaped_at": "2026-12-01T03:43:00.321Z",
-        "unit_ms": 44641,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796096580",
-        "armed_for": "2026-12-01T03:47:00Z",
-        "reaped_at": "2026-12-01T03:49:00.207Z",
-        "unit_ms": 233,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796097420",
-        "armed_for": "2026-12-01T03:59:00Z",
-        "reaped_at": "2026-12-01T04:01:00.285Z",
-        "unit_ms": 58357,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796098380",
-        "armed_for": "2026-12-01T04:17:00Z",
-        "reaped_at": "2026-12-01T04:19:00.126Z",
-        "unit_ms": 148,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796099100",
-        "armed_for": "2026-12-01T04:27:00Z",
-        "reaped_at": "2026-12-01T04:29:00.207Z",
-        "unit_ms": 54792,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-12-01T04:17:00.144Z",
-        "reaped_at": "2026-12-01T04:37:00.177Z",
-        "unit_ms": 901739,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796100180",
-        "armed_for": "2026-12-01T04:47:00Z",
-        "reaped_at": "2026-12-01T04:49:00.196Z",
-        "unit_ms": 150,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796100780",
-        "armed_for": "2026-12-01T04:55:00Z",
-        "reaped_at": "2026-12-01T04:57:00.222Z",
-        "unit_ms": 55568,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796101980",
-        "armed_for": "2026-12-01T05:17:00Z",
-        "reaped_at": "2026-12-01T05:19:00.198Z",
-        "unit_ms": 207,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T05:43:00.125Z",
-        "reaped_at": "2026-12-01T05:47:00.206Z",
-        "unit_ms": 46755,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "refresh-derived-mvs-daily",
-        "armed_jobname": "disp-refresh-derived-mvs-daily-1796104860",
-        "armed_for": "2026-12-01T06:03:00Z",
-        "reaped_at": "2026-12-01T06:09:00.188Z",
-        "unit_ms": 244106,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 525,
-          "source": "cc-258 census, FIX-1373. The JOB band (the unit band refresh-derived-mvs-daily:rebuild_entity_search_index stays). Prod dispatch_log reaped `succeeded%` 2026-10-27 → 2026-11-01, n=7, p50 220.1 s, max 349.5 s (11-01 06:03Z); ceil(1.5 × 349.465) = 525."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "donor-rollup-refresh",
-        "armed_jobname": "disp-donor-rollup-refresh-1796105100",
-        "armed_for": "2026-12-01T06:07:00Z",
-        "reaped_at": "2026-12-01T06:09:00.193Z",
-        "unit_ms": 2932,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 400,
-          "source": "cc-prompt-123 D3 (09:00 firing <= 400 / 12:00 firing ~ 0). THE SCHEMA CANNOT EXPRESS THE SECOND HALF: bands are keyed by job name only, and this job's two daily firings have different expected costs, so the looser ceiling is used and the 12:00 firing is trivially in-band. See docs/receipts/README.md."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "odr-mv-vacuum-analyze",
-        "armed_jobname": "disp-odr-mv-vacuum-analyze-1796105340",
-        "armed_for": "2026-12-01T06:11:00Z",
-        "reaped_at": "2026-12-01T06:13:00.169Z",
-        "unit_ms": 1291,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "treemap-individuals-vacuum-analyze",
-        "armed_jobname": "disp-treemap-individuals-vacuum-analyze-1796105580",
-        "armed_for": "2026-12-01T06:17:00Z",
-        "reaped_at": "2026-12-01T06:19:00.235Z",
-        "unit_ms": 703,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "osar-vacuum-analyze",
-        "armed_jobname": "disp-osar-vacuum-analyze-1796105940",
-        "armed_for": "2026-12-01T06:21:00Z",
-        "reaped_at": "2026-12-01T06:23:00.198Z",
-        "unit_ms": 403,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "osdr-vacuum-analyze",
-        "armed_jobname": "disp-osdr-vacuum-analyze-1796106180",
-        "armed_for": "2026-12-01T06:25:00Z",
-        "reaped_at": "2026-12-01T06:25:00.452Z",
-        "unit_ms": 238,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "entity-tags-vacuum-analyze",
-        "armed_jobname": "disp-entity-tags-vacuum-analyze-1796106300",
-        "armed_for": "2026-12-01T06:27:00Z",
-        "reaped_at": "2026-12-01T06:29:00.619Z",
-        "unit_ms": 43316,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "odt-vacuum-analyze",
-        "armed_jobname": "disp-odt-vacuum-analyze-1796106540",
-        "armed_for": "2026-12-01T06:31:00Z",
-        "reaped_at": "2026-12-01T06:33:00.609Z",
-        "unit_ms": 207,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "rule-taggers-daily",
-        "armed_jobname": "disp-rule-taggers-daily-1796106660",
-        "armed_for": "2026-12-01T06:33:00Z",
-        "reaped_at": "2026-12-01T06:37:00.263Z",
-        "unit_ms": 206426,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 183,
-          "hi_s": 260,
-          "source": "cc-169 (FIX-1178), RE-BASED on the merge regime: prod cron.job_run_details walls 2026-09-23..2026-09-29, n=7, 203.3-225.7 s; P10 204.14 / P90 225.31 (percentile_cont); band = [P10 - 10%, P90 + 15%] = [183.73, 259.11] rounded outward. Post-mechanism-change runs only (rule 74) - the daily went from DELETE-all + INSERT-all to a scan/delete/insert merge on Pro at 2026-09-23 00:03 UTC. Superseded band: 713-858 s (cc-prompt-117 Phase 0 read 6 / cc-prompt-118 Item 5, the rewrite regime)."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "odbt-vacuum-analyze",
-        "armed_jobname": "disp-odbt-vacuum-analyze-1796106780",
-        "armed_for": "2026-12-01T06:35:00Z",
-        "reaped_at": "2026-12-01T06:37:00.267Z",
-        "unit_ms": 195,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796107020",
-        "armed_for": "2026-12-01T06:39:00Z",
-        "reaped_at": "2026-12-01T06:41:00.505Z",
-        "unit_ms": 185,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-12-01T06:39:00.185Z",
-        "reaped_at": "2026-12-01T06:57:00.167Z",
-        "unit_ms": 902325,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796108700",
-        "armed_for": "2026-12-01T07:07:00Z",
-        "reaped_at": "2026-12-01T07:09:00.203Z",
-        "unit_ms": 136,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fr-vacuum-analyze",
-        "armed_jobname": "disp-fr-vacuum-analyze-1796110020",
-        "armed_for": "2026-12-01T07:29:00Z",
-        "reaped_at": "2026-12-01T07:31:00.540Z",
-        "unit_ms": 10457,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 260,
-          "source": "cc-258 census, FIX-1373. Prod dispatch_log reaped `succeeded: VACUUM` 2026-10-19 → 2026-11-02, n=15, p50 9.6 s, max 172.9 s (10-26 03:25Z; 11-02 03:23Z 165.9 s — the drop-night floor firings); ceil(1.5 × 172.857) = 260."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796110380",
-        "armed_for": "2026-12-01T07:35:00Z",
-        "reaped_at": "2026-12-01T07:37:00.237Z",
-        "unit_ms": 198,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T07:47:00.162Z",
-        "reaped_at": "2026-12-01T07:53:00.258Z",
-        "unit_ms": 42721,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796112060",
-        "armed_for": "2026-12-01T08:03:00Z",
-        "reaped_at": "2026-12-01T08:05:00.750Z",
-        "unit_ms": 230,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796113740",
-        "armed_for": "2026-12-01T08:31:00Z",
-        "reaped_at": "2026-12-01T08:33:00.268Z",
-        "unit_ms": 202,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796115420",
-        "armed_for": "2026-12-01T08:59:00Z",
-        "reaped_at": "2026-12-01T09:01:00.711Z",
-        "unit_ms": 191,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-12-01T08:59:00.131Z",
-        "reaped_at": "2026-12-01T09:17:00.219Z",
-        "unit_ms": 907329,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796117100",
-        "armed_for": "2026-12-01T09:27:00Z",
-        "reaped_at": "2026-12-01T09:29:00.366Z",
-        "unit_ms": 103,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796118780",
-        "armed_for": "2026-12-01T09:55:00Z",
-        "reaped_at": "2026-12-01T09:57:00.183Z",
-        "unit_ms": 83,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T09:55:00.113Z",
-        "reaped_at": "2026-12-01T09:57:00.211Z",
-        "unit_ms": 44199,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796120460",
-        "armed_for": "2026-12-01T10:23:00Z",
-        "reaped_at": "2026-12-01T10:23:00.469Z",
-        "unit_ms": 168,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796122140",
-        "armed_for": "2026-12-01T10:51:00Z",
-        "reaped_at": "2026-12-01T10:53:00.147Z",
-        "unit_ms": 220,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796122620",
-        "armed_for": "2026-12-01T10:59:00Z",
-        "reaped_at": "2026-12-01T11:01:00.424Z",
-        "unit_ms": 56263,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796123820",
-        "armed_for": "2026-12-01T11:19:00Z",
-        "reaped_at": "2026-12-01T11:21:00.239Z",
-        "unit_ms": 162,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796124300",
-        "armed_for": "2026-12-01T11:27:00Z",
-        "reaped_at": "2026-12-01T11:29:00.266Z",
-        "unit_ms": 66257,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "donation-edge-orphan-sweep",
-        "armed_jobname": "disp-donation-edge-orphan-sweep-1796124662",
-        "armed_for": "2026-12-01T11:33:00Z",
-        "reaped_at": "2026-12-01T11:37:00.649Z",
-        "unit_ms": 188903,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 204,
-          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. PROVISIONAL, n=1: a monthly job; the 30-d window holds one firing, 135.5 s (10-01); ceil(1.5 × 135.5) = 204. Receipt for FIX-1295 M3 (11-01). First dispatched wall 99.6 s (11-07 01:09Z, cc-263), n=2; re-base at three (12-01, 01-01)."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-12-01T11:19:00.203Z",
-        "reaped_at": "2026-12-01T11:37:00.694Z",
-        "unit_ms": 903145,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796125500",
-        "armed_for": "2026-12-01T11:47:00Z",
-        "reaped_at": "2026-12-01T11:49:00.156Z",
-        "unit_ms": 262,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796126100",
-        "armed_for": "2026-12-01T11:57:00Z",
-        "reaped_at": "2026-12-01T11:59:00.279Z",
-        "unit_ms": 77512,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T11:57:00.176Z",
-        "reaped_at": "2026-12-01T12:03:00.975Z",
-        "unit_ms": 41011,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "financial-entity-totals-reconcile",
-        "armed_jobname": "disp-financial-entity-totals-reconcile-1796126460",
-        "armed_for": "2026-12-01T12:03:00Z",
-        "reaped_at": "2026-12-01T12:13:00.252Z",
-        "unit_ms": 529454,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 234,
-          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. PROVISIONAL, n=1: one firing in 30 d, 155.4 s (10-01); ceil(1.5 × 155.4) = 234. Receipt for FIX-1295 M3 (11-01). First dispatched wall 583.5 s (11-07 01:11Z, cc-263), ABOVE the band: 3.76×, co-running the chain at the IOPS ceiling (FIX-1385), n=2; re-base at three (12-01, 01-01)."
-        },
-        "verdict": "above",
-        "detail": "529.5 s (8m 49s) > 234 s"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796127180",
-        "armed_for": "2026-12-01T12:17:00Z",
-        "reaped_at": "2026-12-01T12:19:00.203Z",
-        "unit_ms": 216,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796127900",
-        "armed_for": "2026-12-01T12:27:00Z",
-        "reaped_at": "2026-12-01T12:29:00.188Z",
-        "unit_ms": 66090,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "donor-rollup-orphan-sweep",
-        "armed_jobname": "disp-donor-rollup-orphan-sweep-1796128260",
-        "armed_for": "2026-12-01T12:33:00Z",
-        "reaped_at": "2026-12-01T12:35:02.297Z",
-        "unit_ms": 13377,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 156,
-          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. PROVISIONAL, n=1: one firing in 30 d, 103.5 s (10-01; the 09-01 firing ran 3,393.2 s and is outside the window); ceil(1.5 × 103.5) = 156. Receipt for FIX-1295 M3 (11-01). First dispatched wall 146.0 s (11-07 01:13Z, cc-263), n=2; re-base at three (12-01, 01-01)."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796128980",
-        "armed_for": "2026-12-01T12:47:00Z",
-        "reaped_at": "2026-12-01T12:49:00.177Z",
-        "unit_ms": 265,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796129700",
-        "armed_for": "2026-12-01T12:57:00Z",
-        "reaped_at": "2026-12-01T12:59:00.278Z",
-        "unit_ms": 72668,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "donor-party-rollup-orphan-sweep",
-        "armed_jobname": "disp-donor-party-rollup-orphan-sweep-1796130060",
-        "armed_for": "2026-12-01T13:03:00Z",
-        "reaped_at": "2026-12-01T13:07:00.182Z",
-        "unit_ms": 172891,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 436,
-          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. PROVISIONAL, n=1: one firing in 30 d, 290.5 s (10-01); ceil(1.5 × 290.5) = 436. Receipt for FIX-1295 M3 (11-01). First dispatched wall 200.6 s (11-07 01:19Z, cc-263), n=2; re-base at three (12-01, 01-01)."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796130780",
-        "armed_for": "2026-12-01T13:17:00Z",
-        "reaped_at": "2026-12-01T13:19:00.129Z",
-        "unit_ms": 198,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796131500",
-        "armed_for": "2026-12-01T13:27:00Z",
-        "reaped_at": "2026-12-01T13:29:00.219Z",
-        "unit_ms": 71938,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "entity-connection-stats-orphan-sweep",
-        "armed_jobname": "disp-entity-connection-stats-orphan-sweep-1796131860",
-        "armed_for": "2026-12-01T13:33:00Z",
-        "reaped_at": "2026-12-01T13:35:00.644Z",
-        "unit_ms": 66828,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 140,
-          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. PROVISIONAL, n=1: one firing in 30 d, 92.8 s (10-01; the 09-01 firing ran 1,796.9 s and is outside the window); ceil(1.5 × 92.8) = 140. Receipt for FIX-1295 M3 (11-01). First dispatched wall 67.4 s (11-07 01:25Z, cc-263), n=2; re-base at three (12-01, 01-01)."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796132580",
-        "armed_for": "2026-12-01T13:47:00Z",
-        "reaped_at": "2026-12-01T13:49:00.174Z",
-        "unit_ms": 210,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-12-01T13:37:00.145Z",
-        "reaped_at": "2026-12-01T13:57:00.252Z",
-        "unit_ms": 924181,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796133300",
-        "armed_for": "2026-12-01T13:57:00Z",
-        "reaped_at": "2026-12-01T13:59:00.203Z",
-        "unit_ms": 65866,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T14:03:00.148Z",
-        "reaped_at": "2026-12-01T14:07:00.402Z",
-        "unit_ms": 44232,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796134380",
-        "armed_for": "2026-12-01T14:17:00Z",
-        "reaped_at": "2026-12-01T14:19:00.319Z",
-        "unit_ms": 322,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "treemap-individuals-global-refresh",
-        "armed_jobname": "disp-treemap-individuals-global-refresh-1796133660",
-        "armed_for": "2026-12-01T14:03:00Z",
-        "reaped_at": "2026-12-01T14:21:00.372Z",
-        "unit_ms": 1045903,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1492,
-          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. docs/audits/2026-10-09-work-mem-allowance-census.md §1.1: 30-d max 994.1 s (09-15; also 916.4 / 907.5 / 872.2 on 09-22..10-06, n=4, no firing inside a rule-81 window); ceil(1.5 × 994.1) = 1492. Receipt for FIX-1295 M2 (64MB from 10-10). A dispatched sweep band-judges by the job name like the cron's did (cc-256, FIX-1368: the first, a fresh sweep after the 10-13 park, ran 986 s, slowest chunk 36 s, in-band). A `partial` that resumes next Tuesday is two CALLs, each judged alone: read metadata.resumed and resume_cursor before calling a short one a speed-up."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796135100",
-        "armed_for": "2026-12-01T14:27:00Z",
-        "reaped_at": "2026-12-01T14:29:00.353Z",
-        "unit_ms": 64990,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-vacuum-analyze",
-        "armed_jobname": "disp-ec-vacuum-analyze-1796135580",
-        "armed_for": "2026-12-01T14:35:00Z",
-        "reaped_at": "2026-12-01T14:37:00.735Z",
-        "unit_ms": 97679,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 140,
-          "source": "cc-prompt-123 D3 (<= 140 quiet-day). Consistent with cc-prompt-117 Phase 0 read 4, which made a quiet-day EC run > 120 s the trigger for the pg_class-keyed gate, and with FIX-1169's series (124 s / 133 s over its first points, cc-prompt-118 Item 5)."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796136180",
-        "armed_for": "2026-12-01T14:47:00Z",
-        "reaped_at": "2026-12-01T14:49:00.189Z",
-        "unit_ms": 163,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796136900",
-        "armed_for": "2026-12-01T14:57:00Z",
-        "reaped_at": "2026-12-01T14:59:00.267Z",
-        "unit_ms": 17232,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "donor-party-rollup-refresh",
-        "armed_jobname": "disp-donor-party-rollup-refresh-1796137260",
-        "armed_for": "2026-12-01T15:03:00Z",
-        "reaped_at": "2026-12-01T15:09:00.378Z",
-        "unit_ms": 308366,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 119,
-          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. Census §1.1 max is 11,335.1 s (09-22, a full-mode cycle ending partial) and is EXCLUDED as the full-mode outlier; the two crawl-mode firings left are 67.9 s (09-29) and 78.8 s (10-06), so ceil(1.5 × 78.8) = 119. A full-mode cycle (lag past full_rebuild_lag_days) runs to its 1,500 s CALL budget and renders out-of-band BY DESIGN — read the run row's metadata.mode before calling that a regression. Receipt for FIX-1295 M2. A catch-up CRAWL after a park can run long and render `above` by design too (cc-254, FIX-1365: the first dispatched run crawled a 14 d 22:53 lag in 12 slices, 15,928 donors, 198.5 s); read metadata.mode, metadata.lag and unit_capped before calling it a regression."
-        },
-        "verdict": "above",
-        "detail": "308.4 s (5m 8s) > 119 s"
-      },
-      {
-        "job": "dpr-vacuum-analyze",
-        "armed_jobname": "disp-dpr-vacuum-analyze-1796137740",
-        "armed_for": "2026-12-01T15:11:00Z",
-        "reaped_at": "2026-12-01T15:13:00.637Z",
-        "unit_ms": 13429,
-        "reason": "succeeded: VACUUM",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796137980",
-        "armed_for": "2026-12-01T15:17:00Z",
-        "reaped_at": "2026-12-01T15:19:00.183Z",
-        "unit_ms": 305,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796138580",
-        "armed_for": "2026-12-01T15:25:00Z",
-        "reaped_at": "2026-12-01T15:27:00.299Z",
-        "unit_ms": 16456,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796139780",
-        "armed_for": "2026-12-01T15:47:00Z",
-        "reaped_at": "2026-12-01T15:49:00.163Z",
-        "unit_ms": 187,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796140260",
-        "armed_for": "2026-12-01T15:53:00Z",
-        "reaped_at": "2026-12-01T15:55:00.442Z",
-        "unit_ms": 13983,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "rule-taggers-weekly",
-        "armed_jobname": "disp-rule-taggers-weekly-1796140860",
-        "armed_for": "2026-12-01T16:03:00Z",
-        "reaped_at": "2026-12-01T16:13:00.233Z",
-        "unit_ms": 519754,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "bill-details",
-        "armed_jobname": "gha_dispatch_request_bill-details",
-        "armed_for": "2026-12-01T15:57:00.081Z",
-        "reaped_at": "2026-12-01T16:17:00.252Z",
-        "unit_ms": 906130,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
-      {
-        "job": "fe-crawl",
-        "armed_jobname": "disp-fe-crawl-1796141580",
-        "armed_for": "2026-12-01T16:17:00Z",
-        "reaped_at": "2026-12-01T16:19:00.183Z",
-        "unit_ms": 106,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 685,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "ec-crawl",
-        "armed_jobname": "disp-ec-crawl-1796141940",
-        "armed_for": "2026-12-01T16:21:00Z",
-        "reaped_at": "2026-12-01T16:23:00.319Z",
-        "unit_ms": 8718,
-        "reason": "succeeded: CALL",
-        "status": "succeeded",
-        "band": {
-          "lo_s": 0,
-          "hi_s": 1769,
-          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
-        },
-        "verdict": "in-band",
-        "detail": null
-      },
-      {
-        "job": "vote-rolls",
-        "armed_jobname": "gha_dispatch_request_vote-rolls",
-        "armed_for": "2026-12-01T16:17:00.194Z",
-        "reaped_at": "2026-12-01T16:23:00.358Z",
-        "unit_ms": 2521,
-        "reason": "succeeded: GHA",
-        "status": "succeeded",
-        "band": null,
-        "verdict": "no-band",
-        "detail": "no band in docs/receipts/bands.json"
-      },
       {
         "job": "fe-crawl",
         "armed_jobname": "disp-fe-crawl-1796143380",
@@ -4989,20 +3371,1404 @@
         },
         "verdict": "in-band",
         "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-01T21:19:00.280Z",
+        "reaped_at": "2026-12-01T21:23:00.202Z",
+        "unit_ms": 41849,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-01T21:21:00.101Z",
+        "reaped_at": "2026-12-01T21:41:00.173Z",
+        "unit_ms": 902819,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796161380",
+        "armed_for": "2026-12-01T21:47:00Z",
+        "reaped_at": "2026-12-01T21:49:00.179Z",
+        "unit_ms": 171,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796163180",
+        "armed_for": "2026-12-01T22:17:00Z",
+        "reaped_at": "2026-12-01T22:19:00.176Z",
+        "unit_ms": 232,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796164980",
+        "armed_for": "2026-12-01T22:47:00Z",
+        "reaped_at": "2026-12-01T22:47:00.405Z",
+        "unit_ms": 186,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-vacuum-analyze",
+        "armed_jobname": "disp-fe-vacuum-analyze-1796166300",
+        "armed_for": "2026-12-01T23:07:00Z",
+        "reaped_at": "2026-12-01T23:09:00.184Z",
+        "unit_ms": 11406,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 140,
+          "source": "BORROWED, not independently derived: FIX-1169's series reports ec- and fe-vacuum-analyze together (124 s / 133 s, cc-prompt-118 Item 5) and cc-prompt-123 D3 names only the EC ceiling. Re-derive from this job's own series once the receipts file has collected one."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796166780",
+        "armed_for": "2026-12-01T23:17:00Z",
+        "reaped_at": "2026-12-01T23:17:00.431Z",
+        "unit_ms": 103,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-01T23:23:00.174Z",
+        "reaped_at": "2026-12-01T23:27:00.398Z",
+        "unit_ms": 42662,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796168580",
+        "armed_for": "2026-12-01T23:47:00Z",
+        "reaped_at": "2026-12-01T23:47:00.310Z",
+        "unit_ms": 122,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-01T23:41:00.109Z",
+        "reaped_at": "2026-12-02T00:03:00.359Z",
+        "unit_ms": 901828,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796170380",
+        "armed_for": "2026-12-02T00:17:00Z",
+        "reaped_at": "2026-12-02T00:19:00.321Z",
+        "unit_ms": 144,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796172180",
+        "armed_for": "2026-12-02T00:47:00Z",
+        "reaped_at": "2026-12-02T00:49:00.185Z",
+        "unit_ms": 104,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796172540",
+        "armed_for": "2026-12-02T00:51:00Z",
+        "reaped_at": "2026-12-02T00:53:00.706Z",
+        "unit_ms": 10852,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796173980",
+        "armed_for": "2026-12-02T01:17:00Z",
+        "reaped_at": "2026-12-02T01:19:00.260Z",
+        "unit_ms": 102,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796174220",
+        "armed_for": "2026-12-02T01:19:00Z",
+        "reaped_at": "2026-12-02T01:21:00.338Z",
+        "unit_ms": 39671,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T01:27:00.125Z",
+        "reaped_at": "2026-12-02T01:33:00.682Z",
+        "unit_ms": 45894,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796175780",
+        "armed_for": "2026-12-02T01:47:00Z",
+        "reaped_at": "2026-12-02T01:49:00.291Z",
+        "unit_ms": 162,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796175900",
+        "armed_for": "2026-12-02T01:47:00Z",
+        "reaped_at": "2026-12-02T01:49:00.294Z",
+        "unit_ms": 27726,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796177580",
+        "armed_for": "2026-12-02T02:17:00Z",
+        "reaped_at": "2026-12-02T02:19:00.102Z",
+        "unit_ms": 128,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-02T02:03:00.098Z",
+        "reaped_at": "2026-12-02T02:21:00.998Z",
+        "unit_ms": 902458,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796177940",
+        "armed_for": "2026-12-02T02:21:00Z",
+        "reaped_at": "2026-12-02T02:23:00.315Z",
+        "unit_ms": 26446,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-inbound-rollup-refresh",
+        "armed_jobname": "disp-fe-inbound-rollup-refresh-1796178060",
+        "armed_for": "2026-12-02T02:23:00Z",
+        "reaped_at": "2026-12-02T02:25:00.144Z",
+        "unit_ms": 183,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 205,
+          "source": "cc-258 census, FIX-1373. Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=15, p50 0.1 s, max 136.5 s (11-02 02:17Z, after the drop night; 10-26 108.7 s the same); ceil(1.5 × 136.462) = 205. A Monday unit after a drop night is the costly one."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796179380",
+        "armed_for": "2026-12-02T02:47:00Z",
+        "reaped_at": "2026-12-02T02:49:00.206Z",
+        "unit_ms": 192,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796179620",
+        "armed_for": "2026-12-02T02:49:00Z",
+        "reaped_at": "2026-12-02T02:51:00.326Z",
+        "unit_ms": 23448,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "votes-vacuum-analyze",
+        "armed_jobname": "disp-votes-vacuum-analyze-1796180220",
+        "armed_for": "2026-12-02T02:59:00Z",
+        "reaped_at": "2026-12-02T03:01:00.529Z",
+        "unit_ms": 12254,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 29,
+          "source": "PROVISIONAL, n=1 (cc-192, FIX-1238). Taken from the job's first firing: prod cron.job_run_details 2026-10-03T02:37:00Z, wall 24.8 s, succeeded. hi_s is 24.8 s + 15 % = 28.52 s, rounded up; that is the re-base rule's upper margin applied to the one point. lo_s is 0, as for the other vacuum bands. That firing cleared a backlog: the 2026-10-02 04:25 pre-ec probe read votes at 31,826 dead tuples and 82.6 % all-visible, and the 10-03 and 10-04 probes read 0 dead and 100 %. Later firings should find almost nothing to clean, so this ceiling is probably loose. Re-derive from five firings (the fifth is 2026-10-31) with [P10 - 10 %, P90 + 15 %]."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "group-donor-rollup-refresh",
+        "armed_jobname": "disp-group-donor-rollup-refresh-1796181060",
+        "armed_for": "2026-12-02T03:13:00Z",
+        "reaped_at": "2026-12-02T03:17:00.341Z",
+        "unit_ms": 123757,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 442,
+          "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. Census §1.1 max 294.2 s (09-16; the other four 55.7-109.7 s); ceil(1.5 × 294.2) = 442. Receipt for FIX-1295 M3. A dispatched run band-judges by the job name like the cron's did (cc-256, FIX-1370: the first ran 103 s, 24 days after its last run, in-band; the refresh is a full DELETE + re-INSERT, so a park adds no catch-up)."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796181180",
+        "armed_for": "2026-12-02T03:17:00Z",
+        "reaped_at": "2026-12-02T03:19:00.178Z",
+        "unit_ms": 195,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796181420",
+        "armed_for": "2026-12-02T03:19:00Z",
+        "reaped_at": "2026-12-02T03:21:00.871Z",
+        "unit_ms": 17625,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-stats-refresh",
+        "armed_jobname": "disp-vote-stats-refresh-1796182260",
+        "armed_for": "2026-12-02T03:33:00Z",
+        "reaped_at": "2026-12-02T03:35:00.452Z",
+        "unit_ms": 11092,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 37,
+          "source": "cc-258 census, FIX-1373. Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=15, p50 16.1 s, max 24.0 s (10-20 03:33Z); ceil(1.5 × 24.030) = 37."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T03:33:00.127Z",
+        "reaped_at": "2026-12-02T03:37:00.258Z",
+        "unit_ms": 44920,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796182980",
+        "armed_for": "2026-12-02T03:47:00Z",
+        "reaped_at": "2026-12-02T03:49:00.222Z",
+        "unit_ms": 232,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796183100",
+        "armed_for": "2026-12-02T03:47:00Z",
+        "reaped_at": "2026-12-02T03:49:00.225Z",
+        "unit_ms": 22472,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796184780",
+        "armed_for": "2026-12-02T04:17:00Z",
+        "reaped_at": "2026-12-02T04:19:00.269Z",
+        "unit_ms": 134,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796184900",
+        "armed_for": "2026-12-02T04:17:00Z",
+        "reaped_at": "2026-12-02T04:19:00.274Z",
+        "unit_ms": 25496,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-02T04:21:00.165Z",
+        "reaped_at": "2026-12-02T04:41:00.883Z",
+        "unit_ms": 902157,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796186580",
+        "armed_for": "2026-12-02T04:47:00Z",
+        "reaped_at": "2026-12-02T04:47:00.529Z",
+        "unit_ms": 238,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796186700",
+        "armed_for": "2026-12-02T04:47:00Z",
+        "reaped_at": "2026-12-02T04:49:00.267Z",
+        "unit_ms": 20470,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796188380",
+        "armed_for": "2026-12-02T05:17:00Z",
+        "reaped_at": "2026-12-02T05:19:00.264Z",
+        "unit_ms": 168,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796188500",
+        "armed_for": "2026-12-02T05:17:00Z",
+        "reaped_at": "2026-12-02T05:19:00.272Z",
+        "unit_ms": 24186,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T05:37:00.109Z",
+        "reaped_at": "2026-12-02T05:43:00.304Z",
+        "unit_ms": 12761,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "refresh-derived-mvs-daily",
+        "armed_jobname": "disp-refresh-derived-mvs-daily-1796191260",
+        "armed_for": "2026-12-02T06:03:00Z",
+        "reaped_at": "2026-12-02T06:07:00.372Z",
+        "unit_ms": 234235,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 525,
+          "source": "cc-258 census, FIX-1373. The JOB band (the unit band refresh-derived-mvs-daily:rebuild_entity_search_index stays). Prod dispatch_log reaped `succeeded%` 2026-10-27 → 2026-11-01, n=7, p50 220.1 s, max 349.5 s (11-01 06:03Z); ceil(1.5 × 349.465) = 525."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "donor-rollup-refresh",
+        "armed_jobname": "disp-donor-rollup-refresh-1796191500",
+        "armed_for": "2026-12-02T06:07:00Z",
+        "reaped_at": "2026-12-02T06:09:00.245Z",
+        "unit_ms": 198,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 400,
+          "source": "cc-prompt-123 D3 (09:00 firing <= 400 / 12:00 firing ~ 0). THE SCHEMA CANNOT EXPRESS THE SECOND HALF: bands are keyed by job name only, and this job's two daily firings have different expected costs, so the looser ceiling is used and the 12:00 firing is trivially in-band. See docs/receipts/README.md."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "odr-mv-vacuum-analyze",
+        "armed_jobname": "disp-odr-mv-vacuum-analyze-1796192100",
+        "armed_for": "2026-12-02T06:17:00Z",
+        "reaped_at": "2026-12-02T06:19:00.153Z",
+        "unit_ms": 1658,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "treemap-individuals-vacuum-analyze",
+        "armed_jobname": "disp-treemap-individuals-vacuum-analyze-1796192460",
+        "armed_for": "2026-12-02T06:23:00Z",
+        "reaped_at": "2026-12-02T06:25:00.138Z",
+        "unit_ms": 879,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "osar-vacuum-analyze",
+        "armed_jobname": "disp-osar-vacuum-analyze-1796192700",
+        "armed_for": "2026-12-02T06:27:00Z",
+        "reaped_at": "2026-12-02T06:29:00.225Z",
+        "unit_ms": 402,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "osdr-vacuum-analyze",
+        "armed_jobname": "disp-osdr-vacuum-analyze-1796192940",
+        "armed_for": "2026-12-02T06:31:00Z",
+        "reaped_at": "2026-12-02T06:33:00.537Z",
+        "unit_ms": 316,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "rule-taggers-daily",
+        "armed_jobname": "disp-rule-taggers-daily-1796193060",
+        "armed_for": "2026-12-02T06:33:00Z",
+        "reaped_at": "2026-12-02T06:37:00.319Z",
+        "unit_ms": 205363,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 183,
+          "hi_s": 260,
+          "source": "cc-169 (FIX-1178), RE-BASED on the merge regime: prod cron.job_run_details walls 2026-09-23..2026-09-29, n=7, 203.3-225.7 s; P10 204.14 / P90 225.31 (percentile_cont); band = [P10 - 10%, P90 + 15%] = [183.73, 259.11] rounded outward. Post-mechanism-change runs only (rule 74) - the daily went from DELETE-all + INSERT-all to a scan/delete/insert merge on Pro at 2026-09-23 00:03 UTC. Superseded band: 713-858 s (cc-prompt-117 Phase 0 read 6 / cc-prompt-118 Item 5, the rewrite regime)."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "odt-vacuum-analyze",
+        "armed_jobname": "disp-odt-vacuum-analyze-1796193300",
+        "armed_for": "2026-12-02T06:37:00Z",
+        "reaped_at": "2026-12-02T06:37:00.327Z",
+        "unit_ms": 81,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796193420",
+        "armed_for": "2026-12-02T06:39:00Z",
+        "reaped_at": "2026-12-02T06:41:00.249Z",
+        "unit_ms": 205,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796193540",
+        "armed_for": "2026-12-02T06:41:00Z",
+        "reaped_at": "2026-12-02T06:43:00.936Z",
+        "unit_ms": 17831,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "entity-tags-vacuum-analyze",
+        "armed_jobname": "disp-entity-tags-vacuum-analyze-1796193660",
+        "armed_for": "2026-12-02T06:43:00Z",
+        "reaped_at": "2026-12-02T06:45:00.734Z",
+        "unit_ms": 59438,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "odbt-vacuum-analyze",
+        "armed_jobname": "disp-odbt-vacuum-analyze-1796193900",
+        "armed_for": "2026-12-02T06:47:00Z",
+        "reaped_at": "2026-12-02T06:49:00.228Z",
+        "unit_ms": 256,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-02T06:43:00.205Z",
+        "reaped_at": "2026-12-02T07:03:00.210Z",
+        "unit_ms": 909491,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796195100",
+        "armed_for": "2026-12-02T07:07:00Z",
+        "reaped_at": "2026-12-02T07:07:00.479Z",
+        "unit_ms": 219,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796195220",
+        "armed_for": "2026-12-02T07:09:00Z",
+        "reaped_at": "2026-12-02T07:11:00.297Z",
+        "unit_ms": 20011,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fr-vacuum-analyze",
+        "armed_jobname": "disp-fr-vacuum-analyze-1796196420",
+        "armed_for": "2026-12-02T07:29:00Z",
+        "reaped_at": "2026-12-02T07:31:00.191Z",
+        "unit_ms": 10335,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 260,
+          "source": "cc-258 census, FIX-1373. Prod dispatch_log reaped `succeeded: VACUUM` 2026-10-19 → 2026-11-02, n=15, p50 9.6 s, max 172.9 s (10-26 03:25Z; 11-02 03:23Z 165.9 s — the drop-night floor firings); ceil(1.5 × 172.857) = 260."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796196780",
+        "armed_for": "2026-12-02T07:35:00Z",
+        "reaped_at": "2026-12-02T07:37:00.313Z",
+        "unit_ms": 161,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796196900",
+        "armed_for": "2026-12-02T07:37:00Z",
+        "reaped_at": "2026-12-02T07:39:00.243Z",
+        "unit_ms": 21155,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T07:43:00.083Z",
+        "reaped_at": "2026-12-02T07:47:00.220Z",
+        "unit_ms": 38804,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796198460",
+        "armed_for": "2026-12-02T08:03:00Z",
+        "reaped_at": "2026-12-02T08:03:00.791Z",
+        "unit_ms": 253,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796198580",
+        "armed_for": "2026-12-02T08:05:00Z",
+        "reaped_at": "2026-12-02T08:07:00.271Z",
+        "unit_ms": 21453,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796200140",
+        "armed_for": "2026-12-02T08:31:00Z",
+        "reaped_at": "2026-12-02T08:31:00.345Z",
+        "unit_ms": 172,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796200260",
+        "armed_for": "2026-12-02T08:33:00Z",
+        "reaped_at": "2026-12-02T08:35:00.275Z",
+        "unit_ms": 20386,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796201820",
+        "armed_for": "2026-12-02T08:59:00Z",
+        "reaped_at": "2026-12-02T09:01:00.238Z",
+        "unit_ms": 107,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796201940",
+        "armed_for": "2026-12-02T09:01:00Z",
+        "reaped_at": "2026-12-02T09:03:00.510Z",
+        "unit_ms": 35063,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-02T09:03:00.361Z",
+        "reaped_at": "2026-12-02T09:21:00.246Z",
+        "unit_ms": 902803,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796203500",
+        "armed_for": "2026-12-02T09:27:00Z",
+        "reaped_at": "2026-12-02T09:29:00.268Z",
+        "unit_ms": 209,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796203620",
+        "armed_for": "2026-12-02T09:29:00Z",
+        "reaped_at": "2026-12-02T09:31:00.246Z",
+        "unit_ms": 19016,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T09:47:00.148Z",
+        "reaped_at": "2026-12-02T09:53:00.193Z",
+        "unit_ms": 42736,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796205180",
+        "armed_for": "2026-12-02T09:55:00Z",
+        "reaped_at": "2026-12-02T09:55:00.583Z",
+        "unit_ms": 254,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796205300",
+        "armed_for": "2026-12-02T09:57:00Z",
+        "reaped_at": "2026-12-02T09:59:00.320Z",
+        "unit_ms": 19089,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796206860",
+        "armed_for": "2026-12-02T10:23:00Z",
+        "reaped_at": "2026-12-02T10:25:00.206Z",
+        "unit_ms": 138,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796208540",
+        "armed_for": "2026-12-02T10:51:00Z",
+        "reaped_at": "2026-12-02T10:51:00.589Z",
+        "unit_ms": 134,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796210220",
+        "armed_for": "2026-12-02T11:19:00Z",
+        "reaped_at": "2026-12-02T11:21:00.249Z",
+        "unit_ms": 171,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-02T11:21:00.187Z",
+        "reaped_at": "2026-12-02T11:41:00.196Z",
+        "unit_ms": 901867,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796211900",
+        "armed_for": "2026-12-02T11:47:00Z",
+        "reaped_at": "2026-12-02T11:47:00.536Z",
+        "unit_ms": 151,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T11:53:00.142Z",
+        "reaped_at": "2026-12-02T11:57:00.518Z",
+        "unit_ms": 43132,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796213580",
+        "armed_for": "2026-12-02T12:17:00Z",
+        "reaped_at": "2026-12-02T12:19:00.235Z",
+        "unit_ms": 248,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796215380",
+        "armed_for": "2026-12-02T12:47:00Z",
+        "reaped_at": "2026-12-02T12:49:00.151Z",
+        "unit_ms": 163,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796217180",
+        "armed_for": "2026-12-02T13:17:00Z",
+        "reaped_at": "2026-12-02T13:19:00.185Z",
+        "unit_ms": 222,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796218980",
+        "armed_for": "2026-12-02T13:47:00Z",
+        "reaped_at": "2026-12-02T13:49:00.378Z",
+        "unit_ms": 149,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-02T13:41:00.128Z",
+        "reaped_at": "2026-12-02T14:03:00.233Z",
+        "unit_ms": 907075,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T13:57:00.159Z",
+        "reaped_at": "2026-12-02T14:03:00.237Z",
+        "unit_ms": 40523,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796220780",
+        "armed_for": "2026-12-02T14:17:00Z",
+        "reaped_at": "2026-12-02T14:19:00.203Z",
+        "unit_ms": 174,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-vacuum-analyze",
+        "armed_jobname": "disp-ec-vacuum-analyze-1796221980",
+        "armed_for": "2026-12-02T14:35:00Z",
+        "reaped_at": "2026-12-02T14:37:00.580Z",
+        "unit_ms": 12562,
+        "reason": "succeeded: VACUUM",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 140,
+          "source": "cc-prompt-123 D3 (<= 140 quiet-day). Consistent with cc-prompt-117 Phase 0 read 4, which made a quiet-day EC run > 120 s the trigger for the pg_class-keyed gate, and with FIX-1169's series (124 s / 133 s over its first points, cc-prompt-118 Item 5)."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796222580",
+        "armed_for": "2026-12-02T14:47:00Z",
+        "reaped_at": "2026-12-02T14:49:00.232Z",
+        "unit_ms": 198,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796224380",
+        "armed_for": "2026-12-02T15:17:00Z",
+        "reaped_at": "2026-12-02T15:19:00.165Z",
+        "unit_ms": 128,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796226180",
+        "armed_for": "2026-12-02T15:47:00Z",
+        "reaped_at": "2026-12-02T15:49:00.237Z",
+        "unit_ms": 200,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796227140",
+        "armed_for": "2026-12-02T16:01:00Z",
+        "reaped_at": "2026-12-02T16:03:00.590Z",
+        "unit_ms": 16228,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "vote-rolls",
+        "armed_jobname": "gha_dispatch_request_vote-rolls",
+        "armed_for": "2026-12-02T16:05:00.222Z",
+        "reaped_at": "2026-12-02T16:07:00.259Z",
+        "unit_ms": 2334,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "fe-crawl",
+        "armed_jobname": "disp-fe-crawl-1796227980",
+        "armed_for": "2026-12-02T16:17:00Z",
+        "reaped_at": "2026-12-02T16:19:00.247Z",
+        "unit_ms": 144,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 685,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (one disp- one-shot = one crawl unit). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=638, p50 0.1 s (most units find nothing dirty), max 456.2 s (11-01 23:29Z, the drop night); ceil(1.5 × 456.155) = 685. No reap's unit reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
+      },
+      {
+        "job": "bill-details",
+        "armed_jobname": "gha_dispatch_request_bill-details",
+        "armed_for": "2026-12-02T16:03:00.124Z",
+        "reaped_at": "2026-12-02T16:21:00.162Z",
+        "unit_ms": 904982,
+        "reason": "succeeded: GHA",
+        "status": "succeeded",
+        "band": null,
+        "verdict": "no-band",
+        "detail": "no band in docs/receipts/bands.json"
+      },
+      {
+        "job": "ec-crawl",
+        "armed_jobname": "disp-ec-crawl-1796228820",
+        "armed_for": "2026-12-02T16:29:00Z",
+        "reaped_at": "2026-12-02T16:31:00.187Z",
+        "unit_ms": 57601,
+        "reason": "succeeded: CALL",
+        "status": "succeeded",
+        "band": {
+          "lo_s": 0,
+          "hi_s": 1769,
+          "source": "cc-258 census, FIX-1373. A PER-UNIT band (each disp- one-shot is one crawl unit; dispatch_log.unit_ms). Prod dispatch_log reaped `succeeded%` 2026-10-19 → 2026-11-02, n=248, p50 30.1 s, max 1,179.1 s (10-25 07:21Z); ceil(1.5 × 1179.148) = 1769. EXCLUDED: the 2026-11-02 03:53Z unit (2,079.3 s), which ran through the 03:54–04:27Z box stall (pg_cron job startup timeouts, load1 31) past its own 1800 s budget — a box event, not the crawl's normal. 40 of the 249 reaps have no data_sync_log row (the advisory-lock-held path writes none); none reads skipped."
+        },
+        "verdict": "in-band",
+        "detail": null
       }
     ],
     "missed_24h": 0
   },
   "stall_minutes": {
-    "stall_minutes": 10,
-    "runs_over_10s": 10,
-    "probe": 0,
+    "stall_minutes": 2,
+    "runs_over_10s": 3,
+    "probe": 1,
     "watchdogs": 0,
-    "tick": 10,
+    "tick": 2,
     "startup_timeouts": 0
   },
   "job_registry": {
-    "snapshot_at": "2026-12-01T21:19:30.397Z",
+    "snapshot_at": "2026-12-02T16:32:30.226Z",
     "rows": [
       {
         "job": "abuse-events-retention",
@@ -5982,205 +5748,205 @@
     {
       "key": "nightly_phases",
       "sql": "\nSELECT started_at, status,\n       metadata->>'phase'                        AS phase,\n       (metadata->>'duration_ms')::numeric/1000  AS duration_s,\n       (metadata->>'peak_rss_mb')::numeric       AS peak_rss_mb,\n       metadata->>'skip_reason'                  AS skip_reason,\n       (metadata->>'is_weekly')::boolean         AS is_weekly,\n       metadata->>'github_run_id'                AS github_run_id,\n       metadata->>'dispatched_by'                AS dispatched_by\nFROM public.data_sync_log\nWHERE pipeline IN ('nightly_cron','nightly_killed')\n  AND started_at >= $1::timestamptz\n  AND started_at <  $2::timestamptz\nORDER BY started_at",
-      "elapsed_ms": 40,
+      "elapsed_ms": 22,
       "error": null
     },
     {
       "key": "votes_skips",
       "sql": "\nSELECT rows_failed, metadata->'skipped_rolls' AS skipped_rolls\nFROM public.data_sync_log\nWHERE pipeline = 'congress_votes'\n  AND started_at >= $1::timestamptz\n  AND started_at <  $2::timestamptz\nORDER BY started_at DESC\nLIMIT 1",
-      "elapsed_ms": 40,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "tag_rules_kept",
       "sql": "\nSELECT status, rows_inserted,\n       metadata->'kept_total'              AS kept_total,\n       metadata->'kept_proposals'          AS kept_proposals,\n       metadata->'kept_financial_entities' AS kept_financial_entities,\n       metadata->'kept_officials'          AS kept_officials\nFROM public.data_sync_log\nWHERE pipeline = 'tag_rules'\n  AND started_at >= $1::timestamptz\n  AND started_at <  $2::timestamptz\nORDER BY started_at DESC\nLIMIT 1",
-      "elapsed_ms": 38,
+      "elapsed_ms": 16,
       "error": null
     },
     {
       "key": "gha_dispatch_nightly",
       "sql": "\nSELECT value\nFROM public.pipeline_state\nWHERE key = 'gha_dispatch_nightly'",
-      "elapsed_ms": 37,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "cron_jobs",
       "sql": "\nWITH jp AS (\n\nWITH job AS (\n  SELECT j.jobid, j.jobname, j.active, j.schedule,\n         (regexp_match(j.command, '(?:CALL|SELECT)\\s+(?:public\\.)?([a-z_0-9]+)\\s*\\(', 'i'))[1] AS proc\n  FROM cron.job j\n), src AS (\n  SELECT job.*,\n         -- Comment-only lines removed; inline trailing comments left alone,\n         -- since a live literal can sit on a line that ends in one.\n         regexp_replace(pr.prosrc, '(?n)^[ \\t]*--[^\\n]*$', '', 'g') AS body,\n         pr.prosrc AS raw\n  FROM job\n  LEFT JOIN pg_proc pr\n         ON pr.proname = job.proc\n        AND pr.pronamespace = 'public'::regnamespace\n)\nSELECT jobid, jobname, active, schedule, proc,\n       COALESCE(\n         (regexp_match(body, 'data_sync_log\\s*\\([^)]*\\)\\s*VALUES\\s*\\(\\s*''([a-z_0-9]+)''', 'i'))[1],\n         (regexp_match(body, 'c_pipeline\\s+text\\s*:=\\s*''([a-z_0-9]+)''', 'i'))[1]\n       )                                                                AS pipeline,\n       COALESCE(raw ILIKE '%INSERT INTO public.data_sync_log%', false)  AS writes_dsl,\n       COALESCE(raw ILIKE '%prod_session_state%', false)                AS guarded\nFROM src\nORDER BY jobname\n), last_run AS (\n  SELECT DISTINCT ON (d.jobid)\n         d.jobid, d.status, d.return_message, d.start_time, d.end_time\n  FROM cron.job_run_details d\n  WHERE d.start_time >= now() - make_interval(days => $1::int)\n  ORDER BY d.jobid, d.start_time DESC\n)\nSELECT j.jobid, j.jobname, j.schedule, j.active,\n       jp.pipeline,\n       r.start_time, r.end_time,\n       r.status                                                   AS cron_status,\n       r.return_message,\n       EXTRACT(epoch FROM (r.end_time - r.start_time))::numeric   AS duration_s,\n       s.status                                                   AS sync_status,\n       s.metadata->>'skip_reason'                                 AS skip_reason,\n       -- FIX-1178 (d) — the daily rule-tagger's delete/insert split, when the\n       -- run stamped one. Absent for every other job and for a cadence that\n       -- timed nothing, which renders as an em dash rather than a zero.\n       s.metadata->>'phase_seconds'                               AS phase_seconds\nFROM cron.job j\nJOIN jp ON jp.jobid = j.jobid\nLEFT JOIN last_run r ON r.jobid = j.jobid\nLEFT JOIN LATERAL (\n  SELECT l.status, l.metadata\n  FROM public.data_sync_log l\n  WHERE r.start_time IS NOT NULL\n    AND jp.pipeline IS NOT NULL\n    AND l.pipeline = jp.pipeline\n    AND l.metadata->>'source' LIKE 'pg_cron%'\n    AND l.started_at BETWEEN r.start_time - interval '90 seconds'\n                         AND COALESCE(r.end_time, r.start_time) + interval '90 seconds'\n  ORDER BY abs(EXTRACT(epoch FROM (l.started_at - r.start_time))) ASC\n  LIMIT 1\n) s ON true\nORDER BY j.jobname",
-      "elapsed_ms": 207,
+      "elapsed_ms": 215,
       "error": null
     },
     {
       "key": "daily_run",
       "sql": "\n(SELECT 'latest' AS which, started_at, status,\n        metadata->>'skip_reason'                AS skip_reason,\n        (metadata->>'units')::int               AS units,\n        (metadata->>'units_ok')::int            AS units_ok,\n        (metadata->>'elapsed_seconds')::numeric AS elapsed_seconds,\n        metadata->'unit_seconds'                AS unit_seconds,\n        metadata->'vm_before'                   AS vm_before\n FROM public.data_sync_log\n WHERE pipeline = 'refresh_derived_mvs'\n   AND metadata->>'cadence' IS DISTINCT FROM 'weekly'\n ORDER BY started_at DESC\n LIMIT 1)\nUNION ALL\n(SELECT 'complete' AS which, started_at, status,\n        metadata->>'skip_reason'                AS skip_reason,\n        (metadata->>'units')::int               AS units,\n        (metadata->>'units_ok')::int            AS units_ok,\n        (metadata->>'elapsed_seconds')::numeric AS elapsed_seconds,\n        metadata->'unit_seconds'                AS unit_seconds,\n        metadata->'vm_before'                   AS vm_before\n FROM public.data_sync_log\n WHERE pipeline = 'refresh_derived_mvs'\n   AND metadata->>'cadence' IS DISTINCT FROM 'weekly'\n   AND status = 'complete'\n ORDER BY started_at DESC\n LIMIT 1)",
-      "elapsed_ms": 39,
+      "elapsed_ms": 16,
       "error": null
     },
     {
       "key": "vm_now",
       "sql": "\nSELECT c.relname                                                       AS relation,\n       CASE WHEN c.relpages = 0 THEN NULL\n            ELSE ROUND(100.0 * c.relallvisible / c.relpages, 1) END    AS pct_all_visible,\n       s.n_dead_tup,\n       c.relpages\nFROM pg_class c\nLEFT JOIN pg_stat_user_tables s ON s.relid = c.oid\nWHERE c.oid IN ('public.entity_connections'::regclass,\n                'public.financial_entities'::regclass,\n                'public.financial_relationships'::regclass)\nORDER BY c.relname",
-      "elapsed_ms": 43,
+      "elapsed_ms": 47,
       "error": null
     },
     {
       "key": "weekly_run",
       "sql": "\nSELECT d.start_time AS started_at, d.status,\n       EXTRACT(epoch FROM (d.end_time - d.start_time))::numeric AS elapsed_seconds\nFROM cron.job_run_details d\nJOIN cron.job j ON j.jobid = d.jobid\nWHERE j.jobname = 'refresh-derived-mvs-weekly'\nORDER BY d.start_time DESC\nLIMIT 1",
-      "elapsed_ms": 59,
+      "elapsed_ms": 36,
       "error": null
     },
     {
       "key": "vacuums",
       "sql": "\nSELECT j.jobname, d.start_time, d.status,\n       EXTRACT(epoch FROM (d.end_time - d.start_time))::numeric AS duration_s\nFROM cron.job_run_details d\nJOIN cron.job j ON j.jobid = d.jobid\nWHERE j.jobname = ANY($1::text[])\n  AND d.start_time >= now() - make_interval(days => $2::int)\nORDER BY d.start_time DESC\nLIMIT 24",
-      "elapsed_ms": 89,
+      "elapsed_ms": 67,
       "error": null
     },
     {
       "key": "vm_probes",
       "sql": "\nSELECT key, value\nFROM public.pipeline_state\nWHERE key LIKE 'vm_probe:%'\nORDER BY key",
-      "elapsed_ms": 40,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "fec_state",
       "sql": "\nSELECT key, value\nFROM public.pipeline_state\nWHERE key IN ('fec_drop_probe','fec_indiv_watermark','fec_bulk_run_state')",
-      "elapsed_ms": 38,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "fec_emit",
       "sql": "\nSELECT DISTINCT ON (cycle_year, source)\n       cycle_year, source, run_id, started_at, complete_at, keys\nFROM public.fec_emit_runs\nORDER BY cycle_year DESC, source, started_at DESC",
-      "elapsed_ms": 40,
+      "elapsed_ms": 23,
       "error": null
     },
     {
       "key": "fec_emit_keys_est",
       "sql": "\nSELECT reltuples::bigint AS est FROM pg_class WHERE oid = 'public.fec_emit_keys'::regclass",
-      "elapsed_ms": 38,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "prod_session",
       "sql": "SELECT public.prod_session_state() AS state",
-      "elapsed_ms": 41,
+      "elapsed_ms": 32,
       "error": null
     },
     {
       "key": "skips_24h",
       "sql": "\nSELECT pipeline, started_at,\n       metadata->>'skip_reason' AS skip_reason,\n       metadata->>'source'      AS source\nFROM public.data_sync_log\nWHERE status = 'skipped'\n  AND started_at >= now() - interval '24 hours'\nORDER BY started_at DESC\nLIMIT 100",
-      "elapsed_ms": 38,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "canary",
       "sql": "\nSELECT started_at, metadata->'conditions' AS conditions\nFROM public.data_sync_log\nWHERE pipeline = 'canary_check'\nORDER BY started_at DESC\nLIMIT 1",
-      "elapsed_ms": 43,
+      "elapsed_ms": 21,
       "error": null
     },
     {
       "key": "sld_coverage",
       "sql": "\nSELECT count(*) AS total,\n       count(*) FILTER (WHERE o.metadata->>'district_jurisdiction_id' IS NOT NULL) AS linked\nFROM officials o\nJOIN governing_bodies gb ON gb.id = o.governing_body_id\nJOIN jurisdictions p ON p.id = gb.jurisdiction_id AND p.type = 'state'\nWHERE gb.type IN ('legislature_lower','legislature_upper')\n  AND o.is_active AND NOT coalesce(o.is_synthetic,false)",
-      "elapsed_ms": 342,
+      "elapsed_ms": 1097,
       "error": null
     },
     {
       "key": "sld_residual",
       "sql": "\nSELECT p.name AS state, gb.type AS chamber, count(*) AS unlinked\nFROM officials o\nJOIN governing_bodies gb ON gb.id = o.governing_body_id\nJOIN jurisdictions p ON p.id = gb.jurisdiction_id AND p.type = 'state'\nWHERE gb.type IN ('legislature_lower','legislature_upper')\n  AND o.is_active AND NOT coalesce(o.is_synthetic,false)\n  AND o.metadata->>'district_jurisdiction_id' IS NULL\nGROUP BY p.name, gb.type\nORDER BY count(*) DESC, p.name",
-      "elapsed_ms": 48,
+      "elapsed_ms": 30,
       "error": null
     },
     {
       "key": "forker_24h",
       "sql": "\nSELECT to_char(date_trunc('hour', d.start_time), 'YYYY-MM-DD HH24:00') AS bucket,\n       count(*)                  AS failures,\n       count(DISTINCT d.jobid)   AS jobs_affected\nFROM cron.job_run_details d\nWHERE d.start_time >= now() - interval '24 hours'\n  AND d.status = 'failed'\n  AND d.return_message ILIKE '%startup timeout%'\nGROUP BY 1\nORDER BY 1 DESC",
-      "elapsed_ms": 234,
+      "elapsed_ms": 208,
       "error": null
     },
     {
       "key": "forker_7d",
       "sql": "\nSELECT to_char(date_trunc('day', d.start_time), 'YYYY-MM-DD') AS bucket,\n       count(*)                  AS failures,\n       count(DISTINCT d.jobid)   AS jobs_affected\nFROM cron.job_run_details d\nWHERE d.start_time >= now() - interval '7 days'\n  AND d.status = 'failed'\n  AND d.return_message ILIKE '%startup timeout%'\nGROUP BY 1\nORDER BY 1 DESC",
-      "elapsed_ms": 231,
+      "elapsed_ms": 208,
       "error": null
     },
     {
       "key": "stall_minutes",
       "sql": "\nWITH d AS (\n  SELECT j.jobname, d.start_time, d.end_time - d.start_time > interval '10 seconds' AS slow,\n         (d.status = 'failed' AND d.return_message ILIKE '%startup timeout%') AS startup_timeout\n  FROM cron.job_run_details d\n  LEFT JOIN cron.job j ON j.jobid = d.jobid\n  WHERE d.start_time >= now() - interval '24 hours'\n)\nSELECT count(DISTINCT date_trunc('minute', start_time)) FILTER (WHERE slow AND jobname IN\n         ('box-health-probe', 'cron-job-budget-watchdog', 'derived-mvs-unit-watchdog', 'dispatcher-tick'))::int AS stall_minutes,\n       count(*) FILTER (WHERE slow AND jobname IN\n         ('box-health-probe', 'cron-job-budget-watchdog', 'derived-mvs-unit-watchdog', 'dispatcher-tick'))::int AS runs_over_10s,\n       count(*) FILTER (WHERE slow AND jobname = 'box-health-probe')::int AS probe,\n       count(*) FILTER (WHERE slow AND jobname IN ('cron-job-budget-watchdog', 'derived-mvs-unit-watchdog'))::int AS watchdogs,\n       count(*) FILTER (WHERE slow AND jobname = 'dispatcher-tick')::int AS tick,\n       count(*) FILTER (WHERE startup_timeout)::int AS startup_timeouts\nFROM d",
-      "elapsed_ms": 72,
+      "elapsed_ms": 49,
       "error": null
     },
     {
       "key": "forker_running",
       "sql": "\nWITH bursts AS (\n  SELECT date_trunc('hour', d.start_time) AS bucket, count(*) AS failures\n  FROM cron.job_run_details d\n  WHERE d.start_time >= now() - interval '24 hours'\n    AND d.status = 'failed'\n    AND d.return_message ILIKE '%startup timeout%'\n  GROUP BY 1\n  HAVING count(*) >= $1::int\n)\nSELECT to_char(b.bucket, 'YYYY-MM-DD HH24:00') AS bucket,\n       x.jobname,\n       x.start_time,\n       x.wall_s,\n       x.status\nFROM bursts b\nLEFT JOIN LATERAL (\n  SELECT COALESCE(j.jobname, '(unscheduled jobid ' || d.jobid || ')') AS jobname,\n         d.start_time,\n         EXTRACT(epoch FROM (COALESCE(d.end_time, now()) - d.start_time))::numeric AS wall_s,\n         d.status\n  FROM cron.job_run_details d\n  LEFT JOIN cron.job j ON j.jobid = d.jobid\n  WHERE d.start_time <= b.bucket + interval '1 hour'\n    AND COALESCE(d.end_time, now()) >= b.bucket\n    AND NOT (d.status = 'failed' AND d.return_message ILIKE '%startup timeout%')\n  ORDER BY (COALESCE(d.end_time, now()) - d.start_time) DESC\n  LIMIT 1\n) x ON true\nORDER BY b.bucket DESC",
-      "elapsed_ms": 280,
+      "elapsed_ms": 209,
       "error": null
     },
     {
       "key": "forker_cancels",
       "sql": "\nSELECT acted_at, jobname, age_seconds, budget_seconds, acted_via\nFROM public.cron_job_budget_action\nWHERE acted_at >= now() - interval '7 days'\nORDER BY acted_at DESC\nLIMIT 50",
-      "elapsed_ms": 40,
+      "elapsed_ms": 18,
       "error": null
     },
     {
       "key": "forker_vercel_liveness",
       "sql": "\nSELECT value->>'at' AS at\nFROM public.pipeline_state\nWHERE key = 'cron_watchdog_vercel'",
-      "elapsed_ms": 37,
+      "elapsed_ms": 14,
       "error": null
     },
     {
       "key": "box_health",
       "sql": "\nSELECT key, value\nFROM public.pipeline_state\nWHERE key IN ('box_health', 'box_health_mem')",
-      "elapsed_ms": 38,
+      "elapsed_ms": 16,
       "error": null
     },
     {
       "key": "crawl_skips",
       "sql": "\nSELECT key, value->'skips' AS skips, clock_timestamp() AS read_at\nFROM public.pipeline_state\nWHERE key IN ('ec_crawl', 'fe_crawl')",
-      "elapsed_ms": 39,
+      "elapsed_ms": 16,
       "error": null
     },
     {
       "key": "crawl_overlaps",
       "sql": "\nSELECT c.pipeline AS crawl, c.status AS crawl_status, c.started_at AS crawl_start, c.completed_at AS crawl_end,\n       d.pipeline AS peer, d.metadata->>'cadence' AS peer_cadence,\n       d.started_at + make_interval(secs => COALESCE((d.metadata->'gate'->>'waited_s')::int, 0)) AS peer_start,\n       d.completed_at AS peer_end\nFROM public.data_sync_log c\nJOIN public.data_sync_log d\n  ON d.pipeline IN ('refresh_derived_mvs', 'run_rule_taggers')\n AND d.status NOT IN ('skipped', 'deferred', 'reaped')\n AND d.started_at >= now() - interval '30 hours'\n AND c.started_at < COALESCE(d.completed_at, now())\n AND COALESCE(c.completed_at, now())\n     > d.started_at + make_interval(secs => COALESCE((d.metadata->'gate'->>'waited_s')::int, 0))\nWHERE c.pipeline IN ('entity_connections_rebuild', 'financial_entity_totals_refresh')\n  AND c.status NOT IN ('skipped', 'deferred', 'reaped')\n  AND c.started_at >= now() - interval '24 hours'\nORDER BY c.started_at",
-      "elapsed_ms": 38,
+      "elapsed_ms": 24,
       "error": null
     },
     {
       "key": "ec_arm_parked",
       "sql": "\nSELECT value\nFROM public.pipeline_state\nWHERE key = 'ec_arm_parked'",
-      "elapsed_ms": 38,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "dispatcher_landed",
       "sql": "\nSELECT to_regprocedure('public.get_dispatcher_status()') IS NOT NULL AS landed",
-      "elapsed_ms": 37,
+      "elapsed_ms": 15,
       "error": null
     },
     {
       "key": "dispatcher_status",
       "sql": "\nSELECT public.get_dispatcher_status() AS s",
-      "elapsed_ms": 55,
+      "elapsed_ms": 99,
       "error": null
     },
     {
       "key": "dispatched_24h",
       "sql": "\nSELECT job, armed_jobname, armed_for, ticked_at AS reaped_at, unit_ms, reason\nFROM public.dispatch_log\nWHERE decision = 'reaped'\n  AND ticked_at >= now() - interval '24 hours'\nORDER BY ticked_at, id",
-      "elapsed_ms": 74,
+      "elapsed_ms": 29,
       "error": null
     },
     {
       "key": "dispatch_missed_24h",
       "sql": "\nSELECT count(*)::int AS n\nFROM public.dispatch_log\nWHERE decision = 'missed'\n  AND ticked_at >= now() - interval '24 hours'",
-      "elapsed_ms": 38,
+      "elapsed_ms": 16,
       "error": null
     },
     {
       "key": "job_registry",
       "sql": "\nSELECT job, deadline_rule, unit_shape, priority, cost_class, cap_mb, exclusion_group,\n       budget_seconds, gates, phase_lock, by_window_minutes, yield_to, anchor_cadence\nFROM public.job_registry\nORDER BY job",
-      "elapsed_ms": 39,
+      "elapsed_ms": 18,
       "error": null
     },
     {
       "key": "legislator_ids",
       "sql": "\n(SELECT 'latest' AS which, started_at, status, error_message, metadata\n FROM public.data_sync_log\n WHERE pipeline = 'congress_legislator_ids_report'\n ORDER BY started_at DESC\n LIMIT 1)\nUNION ALL\n(SELECT 'complete' AS which, started_at, status, error_message, metadata\n FROM public.data_sync_log\n WHERE pipeline = 'congress_legislator_ids_report'\n   AND status = 'complete'\n ORDER BY started_at DESC\n LIMIT 1)\nUNION ALL\n(SELECT 'bind' AS which, started_at, status, error_message, metadata\n FROM public.data_sync_log\n WHERE pipeline = 'congress_legislator_ids_bind'\n ORDER BY started_at DESC\n LIMIT 1)",
-      "elapsed_ms": 74,
+      "elapsed_ms": 29,
       "error": null
     }
   ]
