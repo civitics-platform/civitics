@@ -1279,6 +1279,23 @@ and the workflow's mark-killed step closes the row.
   - Edges: 51,329, equal to the non-withdrawn rows created before that unit.
   - 7,101 newer rows wait for the next cycle.
 
+**Receipts (cc-358, prod at 03:49Z 12-03; FIX-1452 closed).** Nothing the
+re-reads owe is left. `rereads_waiting` and `rereads_within_24h` both read 0.
+`119-HR-2424` was re-read by the 04:25:52Z 12-02 run, and its sponsor was set.
+Of the 20 runs since the merge, only the 06:40Z 12-01 run named a failure.
+That measure, `119-HR-30`, was re-read at 09:01:11Z 12-01 by the next run,
+and now holds 60 of its 60 cosponsors (`scripts/fix1452-read-failed-keys.sql`).
+812 stamps carry `rereads`. Voted measures stand at 1,573 of 1,573, with 0
+never asked and 0 over. The 242 measures under the source's count (117th 115,
+118th 94, 119th 33) are short only by 12 members with no `officials` row:
+Mullin 61, Maloney 55, Waltz 55, Bishop 28, Sinema 27, Chavez-DeRemer 23,
+Menendez 19, Molinaro 16, Romney 14, Inhofe 13, Haaland 7, Long 7. The 14
+unresolved sponsors are all theirs: Mullin 7, Bishop 2, Menendez 2, Long,
+Molinaro and Waltz 1 each. The unvoted fill has 7,706 of 9,119 measures
+stamped. The 02:05Z 12-03 run left 1,410. At about 170 a run, the fill ends
+about the 23:45Z 12-03 run, and the first run to carry `next_due_at` follows
+it. No run carries one yet.
+
 ### The vote-rolls walker (FIX-1448)
 
 `public.vote_rolls` (cc-331, `20261127000000`) holds one row per federal roll:
@@ -1521,9 +1538,9 @@ own file:
     earlier run of pass former-members; 2530 to read`.
   - `votes-reread.yml` takes it as the optional `pass` input, passed as
     `--pass` only when set.
-- **The former members' House pass** is Craig's go, in a later prompt:
-  `gh workflow run votes-reread.yml -f chamber=house -f max_minutes=45 -f
-  pass=former-members`. cc-341's Write 2 finished every stored House roll on
+- **The former members' House pass** ran on Craig's go on 12-03 (cc-358,
+  below): `gh workflow run votes-reread.yml -f chamber=house -f max_minutes=45
+  -f pass=former-members`. cc-341's Write 2 finished every stored House roll on
   prod under the pass-less cursor, so only a named pass reads them again. On
   the clone (cc-352), the first 30 House rolls of 2021 took 172 rows a roll
   (5,168: 4,264 to 143 officials carrying `former_member_promotion`, 904 to
@@ -1600,6 +1617,68 @@ walk, `--timeout 60s`, 5.6 s) and `scripts/fix1466-read-vote-arm.sql`.
   79.1 s: about 0.9 s a thousand vote rows, or 1.3 s a thousand edges. At
   that rate, the former members' House pass (about 197,800 rows) is one unit
   of about 3 minutes.
+
+**The former members' House pass (cc-358, prod 2026-12-03).** The pass ran as
+two runs of `votes-reread.yml` with `pass=former-members`. Its scope was every
+stored House roll: 2,583, none finished by the pass before it. The second run
+left the first run's rolls out.
+
+| run (sync row / GHA) | span (12-03) | rolls read / changed | rows inserted | db ms a roll (slowest statement) | stop / remaining |
+|---|---|---|---|---|---|
+| `4b23d023` / `47030545623` | 03:49:41.093–04:34:45.511Z | 2,166 / 2,166 | 188,654 | 177 (2,505) | `max_minutes` / 417 |
+| `1318c126` / `47036457702` | 04:36:37.410–04:45:25.078Z | 417 / 191 | 571 | 214 (212) | `done` / 0 |
+
+- **Both runs:** 0 skipped, 0 cast disagreements, 0 failures, `rows_failed`
+  0, and no retry or fetch failure. Database time a roll counts the stored
+  read and the insert. The slowest statement is one of the two, which is why
+  run 2's figure exceeds its maximum.
+- **The ring, 03:49Z–04:56Z:** max load1 0.86 (04:32Z), max io 11.8 % at
+  8.4 MB/s (04:26Z), swap at or under 531 MB. No sample was at 90 % io or
+  more. Run 2 and the ten minutes after it (to 04:56Z) peaked at load1 0.34
+  and io 1.9 %.
+- **Who gained.** All 189,225 rows went to the 158 officials carrying
+  `former_member_promotion` (`scripts/fix1481-read-house-pass.sql`). By
+  Congress: 117th 122,200, 118th 64,618, 119th 2,407. The most went to Tony
+  Gonzales (2,357), Eric Swalwell (2,355), and Marjorie Taylor Greene and Doug
+  LaMalfa (2,249 each).
+- **Still unmatched:** 8 members, all FIX-1464's held, with no `officials`
+  row. By the rolls they are missing from: Waltz `W000823` 1,907, Bishop
+  `B001311` 1,892, Chavez-DeRemer `C001135` 979, Molinaro `M001221` 979, Long
+  `L000576` 913, Maloney `M001185` 913, Mullin `M001190` 913, Haaland
+  `H001080` 68.
+- **The shortfall** (`scripts/fix1466-read-shortfall.sql`), 03:44Z → 04:46Z:
+
+  | House | rolls | before | after | fell by | the pass inserted |
+  |---|---|---|---|---|---|
+  | 117th | 913 | 126,833 | 4,633 | 122,200 | 122,200 |
+  | 118th | 979 | 68,534 | 3,916 | 64,618 | 64,618 |
+  | 119th | 691 | 2,422 | 15 | 2,407 | 2,407 |
+
+  What is left is the held members' rolls, exactly. In the 117th:
+  5 × 913 + Haaland's 68. In the 118th: 4 × 979 (Waltz, Bishop,
+  Chavez-DeRemer, Molinaro). In the 119th: Waltz's 15 rolls of January 2025.
+  No House roll stores more than its source.
+- **The resume.** A dry run of the pass afterwards reads `scope: 2583
+  roll(s); 2583 finished by an earlier run of pass former-members; 0 to
+  read`.
+- **The vote arm** had not run on the pass at 04:46:54Z. Its watermark was
+  still `2026-12-02T06:06:18.882Z`, and 191,790 rows waited above it: the
+  12-02 nightly's 2,565 and the pass's 189,225. At the arm's rate this is one
+  unit of about 3 minutes, on its first ungated vote cycle.
+
+**Deleting a run's rows** (only on Craig's word, written as a file first).
+The two runs' rows are exactly the House rows created inside their spans:
+`fix1481-read-house-pass.sql` counted 188,654 and 571, equal to
+`rows_inserted`. Walk `votes_updated_at` from the run's start:
+
+```sql
+DELETE FROM public.votes v
+ USING public.data_sync_log l
+ WHERE l.id IN ('4b23d023-6d2c-482a-b9e3-eea3affbec7a', '1318c126-d560-4d4b-95d2-e9d32839811e')
+   AND v.updated_at >= l.started_at
+   AND v.created_at BETWEEN l.started_at AND l.completed_at
+   AND v.chamber = 'House';
+```
 
 ### Recency Guards
 
@@ -2026,6 +2105,17 @@ rows over 17 keys:
 
 Every other hold class was 0. The four invariants held, a second dry run
 listed nothing to write, and `--candidates` listed 82 pairs.
+
+**Receipts (cc-358, prod at 03:50Z 12-03).** The first nightly after the
+apply removed nothing (`scripts/fix1475-read-first-nightly.sql`). People are
+still 27 and links 54: `primary_bioguide` 27, `feed_fec_id` 26,
+`executive_bioguide` 1. Every person has exactly two links and holds its
+primary as a `primary_bioguide` link. The newest link is still the apply's
+(05:41:23Z 12-02). `congress_officials` closed `complete` at
+21:06:14–21:07:17Z 12-02, with 540 updated and 0 failed. The promotion step
+runs inside it and has no row of its own. `congress_legislator_ids_bind`
+closed `complete`, and `official_redirects` holds no row since the apply, so
+no promotion deleted an `officials` row.
 
 ### The official → bill vote edge (FIX-1409)
 

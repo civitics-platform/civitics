@@ -27,7 +27,7 @@ steps:
   - {id: s5m, kind: cc, ref: "", title: "the person page: the primary row's /officials/[id] shows every linked row's facts, each on its own row (FIX-1475), before s5b"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s5n, kind: cc, ref: "cc-352", title: "re-resolution, the code half: the votes re-read walker gets a named pass with its own cursor (FIX-1481); the bill-details walker reads a stamped measure again when an unresolved sponsor or cosponsor now has one officials row (for FIX-1452)", done: 2026-12-01}
-  - {id: s5o, kind: cc, ref: "", title: "the former members' House pass on Craig's go: votes-reread.yml with chamber=house, max_minutes=45, pass=former-members, until the pass's cursor holds every stored House roll (FIX-1481's receipt)"}
+  - {id: s5o, kind: cc, ref: "cc-358", title: "the former members' House pass on Craig's go: votes-reread.yml with chamber=house, max_minutes=45, pass=former-members, until the pass's cursor holds every stored House roll (FIX-1481's receipt)", done: 2026-12-03}
   - {id: s5p, kind: cc, ref: "", title: "the Senate casts by LIS id, on the vote-rolls walker's own read"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -217,6 +217,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   (FIX-1482): `official_votes_page` reads 50 a call in the page's order, or
   under a filter at most 500 examined, and the person page can call it as it
   is, with the primary row's id.
+- **cc-358** ran the former members' House pass on prod (s5o): two runs read
+  all 2,583 stored House rolls and inserted 189,225 votes, every one for the 158
+  former members cc-345 promoted. The House now lacks only the eight held
+  members' rolls (FIX-1464). FIX-1452 closed, and FIX-1466 and FIX-1481 were
+  recorded on prod.
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.
