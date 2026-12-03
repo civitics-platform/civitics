@@ -52,11 +52,11 @@ const fixture = (name: string) => readFileSync(join(__dirname, "__fixtures__", n
 // ---------------------------------------------------------------------------
 
 test("parseCliArgs: exactly one of --dry-run / --apply; limits default to 500 and 20 and may be 0", () => {
-  assert.deepEqual(parseCliArgs(["--apply"]), { apply: true, allowProd: false, houseLimit: DEFAULT_HOUSE_LIMIT, senateLimit: DEFAULT_SENATE_LIMIT, maxMinutes: null });
+  assert.deepEqual(parseCliArgs(["--apply"]), { apply: true, allowProd: false, houseLimit: DEFAULT_HOUSE_LIMIT, senateLimit: DEFAULT_SENATE_LIMIT, maxMinutes: null, onlyIds: null });
   assert.deepEqual([DEFAULT_HOUSE_LIMIT, DEFAULT_SENATE_LIMIT], [500, 20]);
   assert.deepEqual(
     parseCliArgs(["--apply", "--allow-prod", "--house-limit", "50", "--senate-limit", "0", "--max-minutes", "15"]),
-    { apply: true, allowProd: true, houseLimit: 50, senateLimit: 0, maxMinutes: 15 },
+    { apply: true, allowProd: true, houseLimit: 50, senateLimit: 0, maxMinutes: 15, onlyIds: null },
   );
   assert.ok("error" in parseCliArgs([]));
   assert.ok("error" in parseCliArgs(["--apply", "--dry-run"]));

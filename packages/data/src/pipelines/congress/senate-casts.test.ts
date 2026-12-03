@@ -2,10 +2,9 @@
  * FIX-1483 (cc-359 Item 1) — the Senate casts' key, the file's members by LIS id,
  * the plan and the stamp. Pure; no database, no network.
  *
- * The feeds stand in as `__fixtures__/lis-member-ids.json`: every LIS id the
- * lis-senate-*.xml fixtures carry, with its bioguide and name, read from the
- * live congress-legislators feeds 2026-12-03 (cc-359 read 2). The officials
- * rows are made here: one row a bioguide, except the members a test holds out.
+ * The feeds and the officials rows are senate-casts-testkit.ts': made from
+ * `__fixtures__/lis-member-ids.json`, one row a bioguide, except the members a
+ * test holds out.
  * Two fixtures are whole roll files, fetched 2026-12-03T04:02Z:
  *   senate-117-1-00477  On Passage of the Bill (H.R. 6119), 69-28: 22 former senators
  *   senate-119-1-00372  the tie-breaker roll, 50-50: Graham (left 2026-07-11) and Mullin
@@ -13,9 +12,6 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { FeedMember } from "./former-members";
 import {
   SITTING_RESOLVED_FLOOR,
   buildLisKey,
@@ -27,47 +23,13 @@ import {
   resolveLis,
   senateFileMembersByLis,
   storedUnreached,
-  type LisKey,
 } from "./senate-casts";
+import { HELD, PAIRS, REFS, feedMember, feedsFromPairs, fixture, keyFromPairs, officialOf, officialsFromPairs } from "./senate-casts-testkit";
 import type { StoredVote } from "./votes-reread";
 
-const fixture = (name: string) => readFileSync(join(__dirname, "__fixtures__", name), "utf8");
 const WHOLE_117 = "lis-senate-117-1-00477-whole.xml";
 const WHOLE_119 = "lis-senate-119-1-00372-whole.xml";
 const LIVE_PAIR = "lis-senate-115-2-00223-live-pair.xml";
-
-type Pair = { bioguide: string; name: string; sitting: boolean };
-const PAIRS: Record<string, Pair> = JSON.parse(fixture("lis-member-ids.json")).pairs;
-
-/** The six former senators cc-345 held with no row. */
-export const HELD = { Sinema: "S001191", Romney: "R000615", Menendez: "M000639", Inhofe: "I000024", Mullin: "M001190", Loeffler: "L000594" } as const;
-
-const term = (type: "sen" | "rep") => ({ type, start: "2021-01-03", end: "2027-01-03", state: "XX", district: null, party: null });
-/** The feeds as parseLegislatorTerms would give them, from the pairs: a sitting senator in the current file, the rest historical. */
-export function feedsFromPairs(pairs: Record<string, Pair> = PAIRS): { current: FeedMember[]; historical: FeedMember[] } {
-  const current: FeedMember[] = [];
-  const historical: FeedMember[] = [];
-  for (const [lis, p] of Object.entries(pairs)) {
-    const m: FeedMember = { bioguide: p.bioguide, first: null, last: null, full: p.name, fec: [], lis, terms: [term("sen")] };
-    (p.sitting ? current : historical).push(m);
-  }
-  return { current, historical };
-}
-export const officialOf = (bioguide: string) => `official-${bioguide}`;
-/** One officials row a bioguide of the pairs, but the ones held out. */
-export function officialsFromPairs(heldOut: readonly string[] = Object.values(HELD), pairs: Record<string, Pair> = PAIRS) {
-  return Object.values(pairs)
-    .filter((p) => !heldOut.includes(p.bioguide))
-    .map((p) => ({ id: officialOf(p.bioguide), source_ids: { congress_gov: p.bioguide } }));
-}
-const REFS = {
-  current: { url: "https://unitedstates.github.io/congress-legislators/legislators-current.json", last_modified: "Wed, 02 Dec 2026 19:24:00 GMT" },
-  historical: { url: "https://unitedstates.github.io/congress-legislators/legislators-historical.json", last_modified: "Wed, 02 Dec 2026 19:24:02 GMT" },
-};
-export function keyFromPairs(heldOut: readonly string[] = Object.values(HELD), pairs: Record<string, Pair> = PAIRS): LisKey {
-  const f = feedsFromPairs(pairs);
-  return buildLisKey(f.current, f.historical, officialsFromPairs(heldOut, pairs), REFS);
-}
 
 /** Stored rows for a roll: `who` by official id, each with the roll-level fields the plan compares. */
 function storedRows(roll: string, who: Array<[string, string]>): StoredVote[] {
@@ -95,7 +57,7 @@ test("D1: the key — every fixture LIS id resolves through the feeds and the bi
 test("D1: an LIS id the feeds list for two bioguides resolves to neither", () => {
   const pairs = { ...PAIRS };
   const f = feedsFromPairs(pairs);
-  f.historical.push({ bioguide: "X000001", first: null, last: null, full: "Someone Else", fec: [], lis: "S354", terms: [term("sen")] });
+  f.historical.push(feedMember("X000001", "S354", "Someone Else"));
   const key = buildLisKey(f.current, f.historical, [...officialsFromPairs(), { id: "official-X000001", source_ids: { congress_gov: "X000001" } }], REFS);
   assert.deepEqual(key.ambiguous, ["S354"]);
   assert.deepEqual(resolveLis(key, "S354"), { officialId: null, bioguide: null, why: "lis_ambiguous" });

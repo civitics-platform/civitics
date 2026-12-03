@@ -37,14 +37,33 @@
  * at most --senate-limit rolls (20) a run. --senate-limit 0 sends nothing to
  * senate.gov, the lists included.
  *
- * WRITES. Only `vote_rolls`. A detail is one upsert of every column the
- * per-roll file owns (= vote-roll-row.ts mergeVoteRoll of a detail); a list is
- * one locked read-merge-write of the session's unlisted, undetailed rows. No
- * `votes` row is read beyond the seed's index walk, and none is written.
+ * WRITES, with the casts switch off (the default: no `pipeline_state` row
+ * `vote_rolls_casts`). Only `vote_rolls`. A detail is one upsert of every
+ * column the per-roll file owns (= vote-roll-row.ts mergeVoteRoll of a
+ * detail); a list is one locked read-merge-write of the session's unlisted,
+ * undetailed rows. No `votes` row is read beyond the seed's index walk, and
+ * none is written.
+ *
+ * SENATE CASTS BY LIS ID (FIX-1483, cc-359), with the switch on. A Senate
+ * roll's file names every member by `<lis_member_id>`; the congress-legislators
+ * feeds map that id to a bioguide, and the nightly's bioguide map (any tier)
+ * to the row (senate-casts.ts, D1). So the walker INSERTS the casts a Senate
+ * roll is missing from the file it already fetches, in ONE transaction with
+ * the detail: the stored rows read, `planRoll` (votes-reread.ts, unchanged),
+ * the re-read walker's insert (`ON CONFLICT DO NOTHING`), the detail, and the
+ * stamp `vote_rolls.casts_read_at` / `casts_detail` (D4, D5). Each run, in
+ * the database only: rolls already storing their four counts are stamped
+ * complete (D8), and stamped casts whose LIS id now resolves are inserted
+ * with no request (D10). Detailed rolls with no stamp are queue B: a second
+ * GET, at most QUEUE_B_SHARE of the run's Senate rolls while queue A (no
+ * detail) has rows (D9). A feed under its floor, or fewer than 90 sitting
+ * senators resolving, refuses the Senate files for the run (D3,
+ * `no_member_map`). A stored row is never updated or deleted (D7).
  *
  * Run (see docs/OPERATIONS.md §The vote-rolls walker):
  *   pnpm --filter @civitics/data data:vote-rolls -- --dry-run --house-limit 5 --senate-limit 0
  *   pnpm --filter @civitics/data data:vote-rolls -- --apply --house-limit 20 --senate-limit 5
+ *   pnpm --filter @civitics/data data:vote-rolls -- --dry-run --house-limit 0 --only-ids senate-118-2-00001,…
  *   (prod) the dispatcher's vote-rolls unit starts vote-rolls.yml
  */
 
@@ -78,6 +97,32 @@ import { buildDbUrl } from "../../lib/heavy-rebuild";
 import { readProdSessionState } from "../../lib/prod-session";
 import { prodSessionHoldReason } from "../nightly-hold";
 import { startSync, completeSync, failSync, skipSync } from "../sync-log";
+import {
+  CURRENT_FLOOR,
+  HISTORICAL_FLOOR,
+  LEGISLATORS_CURRENT_URL,
+  LEGISLATORS_HISTORICAL_URL,
+  fetchFeedWith,
+  type FeedOf,
+} from "./legislator-ids-report";
+import { parseLegislatorTerms, type FeedMember } from "./former-members";
+import { INSERT_SQL, STORED_SQL, type CastDisagreement, type RollPlan, type StoredVote } from "./votes-reread";
+// votes-reread.ts imports this module, and senate-casts.ts imports it: nothing
+// below may read an import from either at module load, only inside a function.
+import {
+  buildLisKey,
+  castsPlan,
+  keyRefusal,
+  mergeStamp,
+  planFromStamp,
+  readStamp,
+  resolveLis,
+  senateFileMembersByLis,
+  type CastsStamp,
+  type LisKey,
+  type SenateFileMember,
+} from "./senate-casts";
+import type { BioguideRow } from "./votes-maps";
 
 export const PIPELINE = "congress_vote_rolls";
 export const HOUSE_PACE_MS = { base: 750, jitter: 250 } as const;
@@ -158,6 +203,88 @@ const SEED_INSERT_SQL =
    ON CONFLICT (roll_call_id) DO NOTHING`;
 
 // ---------------------------------------------------------------------------
+// cc-359 — the Senate casts (FIX-1483)
+// ---------------------------------------------------------------------------
+
+/** D2: the switch, `pipeline_state` keyed so; `{"enabled": true}` is on, anything else (no row) is off. */
+export const CASTS_SWITCH_KEY = "vote_rolls_casts";
+export const CASTS_SWITCH_SQL = `SELECT value FROM public.pipeline_state WHERE key = $1`;
+/** D9: queue B's share of a run's Senate rolls while queue A has rows. */
+export const QUEUE_B_SHARE = 4;
+/** D8: the detailed, unstamped rolls a run probes for completeness. */
+export const COMPLETE_PROBE_LIMIT = 500;
+/** D10: the stamped rolls a run plans from their stamps. */
+export const STAMP_ROLL_LIMIT = 200;
+const CASTS_STATEMENT_TIMEOUT = "30s";
+const CASTS_KEPT = 25;
+
+/** D1: the nightly's bioguide map's rows (votes.ts buildOfficialMaps), first by id. */
+export const BIOGUIDE_ROWS_SQL = `SELECT id, source_ids FROM public.officials WHERE source_ids ? 'congress_gov' ORDER BY id`;
+
+/** D5: the stamp a file read leaves. The detail upsert does not name these columns, so a later detail keeps them. */
+export const CASTS_STAMP_SQL =
+  `UPDATE public.vote_rolls SET casts_read_at = now(), casts_detail = $2::jsonb WHERE roll_call_id = $1`;
+/** D10: a stamp rewritten from itself; the read's instant stays. */
+export const CASTS_RESTAMP_SQL = `UPDATE public.vote_rolls SET casts_detail = $2::jsonb WHERE roll_call_id = $1`;
+/** Queue B: a detailed roll's file that gave no roll on its second read, rested PARSE_RETRY_DAYS. */
+export const CASTS_ERROR_SQL =
+  `UPDATE public.vote_rolls SET casts_read_at = now(), casts_detail = jsonb_build_object('error', $2::text)
+    WHERE roll_call_id = $1 AND (casts_read_at IS NULL OR casts_detail ? 'error')`;
+
+/** Queue B's rows: detailed Senate rolls with no stamp (or a rested error), oldest first. $1 days, $2 scope. */
+const QUEUE_B_WHERE =
+  `chamber = 'Senate' AND detail_fetched_at IS NOT NULL
+   AND (casts_read_at IS NULL OR (casts_detail ? 'error' AND casts_read_at < now() - make_interval(days => $1)))
+   AND ($2::text[] IS NULL OR roll_call_id = ANY ($2::text[]))`;
+export const QUEUE_B_SQL =
+  `SELECT roll_call_id, source_url FROM public.vote_rolls
+    WHERE ${QUEUE_B_WHERE} AND NOT (roll_call_id = ANY ($4::text[]))
+    ORDER BY congress, session, roll_number LIMIT $3`;
+export const QUEUE_B_LEFT_SQL = `SELECT count(*)::int AS b FROM public.vote_rolls WHERE ${QUEUE_B_WHERE}`;
+
+/**
+ * D8: of the first COMPLETE_PROBE_LIMIT detailed, unstamped Senate rolls in
+ * queue B's order, those whose stored rows reach yea + nay + present +
+ * not_voting (one votes_roll_call probe a roll). B's pick is a prefix of the
+ * same order, so B never spends a GET on a roll this would have stamped.
+ */
+const COMPLETE_CTE =
+  `WITH w AS (
+     SELECT roll_call_id, yea + nay + present + not_voting AS counted
+       FROM public.vote_rolls
+      WHERE chamber = 'Senate' AND detail_fetched_at IS NOT NULL AND casts_read_at IS NULL
+        AND ($1::text[] IS NULL OR roll_call_id = ANY ($1::text[]))
+      ORDER BY congress, session, roll_number
+      LIMIT ${COMPLETE_PROBE_LIMIT}
+   ), c AS (
+     SELECT w.roll_call_id FROM w
+      WHERE w.counted IS NOT NULL
+        AND (SELECT count(*) FROM public.votes v WHERE v.roll_call_id = w.roll_call_id) >= w.counted
+   )`;
+export const COMPLETE_STAMP_SQL =
+  `${COMPLETE_CTE}
+   UPDATE public.vote_rolls t SET casts_read_at = now(), casts_detail = '{"complete": true}'::jsonb
+     FROM c WHERE t.roll_call_id = c.roll_call_id
+   RETURNING t.roll_call_id`;
+export const COMPLETE_PROBE_SQL = `${COMPLETE_CTE} SELECT roll_call_id FROM c`;
+
+/** D10 / D11: the stamps' unresolved casts by LIS id, refused rolls left out. $1 scope. */
+const STAMPED_WHERE =
+  `vr.chamber = 'Senate' AND jsonb_typeof(vr.casts_detail -> 'unresolved') = 'array'
+   AND COALESCE(vr.casts_detail -> 'refused', 'null'::jsonb) = 'null'::jsonb
+   AND ($1::text[] IS NULL OR vr.roll_call_id = ANY ($1::text[]))`;
+export const UNRESOLVED_IDS_SQL =
+  `SELECT e ->> 'lis' AS lis, min(e ->> 'member_full') AS name, min(e ->> 'why') AS why, count(*)::int AS rolls
+     FROM public.vote_rolls vr CROSS JOIN LATERAL jsonb_array_elements(vr.casts_detail -> 'unresolved') e
+    WHERE ${STAMPED_WHERE}
+    GROUP BY 1 ORDER BY 4 DESC, 1`;
+export const STAMPED_ROLLS_SQL =
+  `SELECT vr.roll_call_id, vr.casts_detail FROM public.vote_rolls vr
+    WHERE ${STAMPED_WHERE}
+      AND EXISTS (SELECT 1 FROM jsonb_array_elements(vr.casts_detail -> 'unresolved') e WHERE e ->> 'lis' = ANY ($2::text[]))
+    ORDER BY vr.congress, vr.session, vr.roll_number LIMIT $3`;
+
+// ---------------------------------------------------------------------------
 // Options and results
 // ---------------------------------------------------------------------------
 
@@ -194,14 +321,88 @@ export interface RunOptions {
   now?: () => Date;
   /** Test seam: every pace and retry wait. */
   sleep?: (ms: number) => Promise<void>;
-  /** Test seam: seed and select only these roll ids. */
+  /** Seed and select only these roll ids (`--only-ids`). */
   onlyIds?: readonly string[];
   heartbeat?: (s: RunSummary) => Promise<void>;
   log?: (line: string) => void;
+  /**
+   * cc-359: the Senate casts. Absent, the run is the walker before cc-359, to
+   * the statement. main() passes it when the switch is on, and on a dry run.
+   */
+  casts?: CastsOptions;
+}
+
+export interface CastsFeeds {
+  current: FeedOf<FeedMember>;
+  historical: FeedOf<FeedMember>;
+}
+
+export interface CastsOptions {
+  /** D2: the switch as main() read it. A dry run plans the casts with it off. */
+  enabled: boolean;
+  /** D1: the two legislators feeds, parsed. Throws when either fails its fetch or floor (D3). */
+  loadFeeds: () => Promise<CastsFeeds>;
 }
 
 export type StopReason = "done" | "max_minutes" | "held" | "db_error";
-export type HostStop = "none_left" | "limit" | "blocked" | "transient" | "window" | "run_stopped";
+export type HostStop = "none_left" | "limit" | "blocked" | "transient" | "window" | "run_stopped" | "no_member_map";
+
+/** One Senate roll's casts, as the run read it. */
+export interface CastsRollLine {
+  roll: string;
+  queue: "A" | "B";
+  stored: number;
+  in_file: number;
+  resolvable: number;
+  to_insert: number;
+  /** Rows the INSERT wrote; null on a dry run. */
+  inserted: number | null;
+  unresolved: Array<{ lis: string | null; name: string }>;
+  refused: string | null;
+  disagreements: number;
+  stored_unreached: string[];
+  db_ms: number;
+}
+
+/** D11 — the run row's `casts` block. */
+export interface CastsSummary {
+  on: boolean;
+  map: {
+    lis_ids: number;
+    bioguide_rows: number;
+    sitting: number;
+    sitting_resolved: number;
+    sitting_missing: string[];
+    ambiguous: string[];
+    current_last_modified: string | null;
+    historical_last_modified: string | null;
+  } | null;
+  /** D3: why the Senate files were refused for the run, or null. */
+  refused_run: string | null;
+  rolls_a: number;
+  rolls_b: number;
+  /** From the files read (A and B); on a dry run, the rows to insert. */
+  rows_inserted: number;
+  rows_from_stamps: number;
+  rolls_from_stamps: number;
+  stamped_complete: number;
+  refused: Array<{ roll: string; reason: string; detail: string | null }>;
+  disagreements: Array<{ roll: string; n: number; sample: CastDisagreement[] }>;
+  stored_unreached: Array<{ roll: string; official_ids: string[] }>;
+  /** The distinct unresolved LIS ids across the stamps at the run's end. */
+  unresolved: Array<{ lis: string | null; name: string | null; why: string | null; rolls: number }>;
+  queue_b_left: number;
+  db_ms: number;
+  lines: CastsRollLine[];
+}
+
+function emptyCasts(on: boolean): CastsSummary {
+  return {
+    on, map: null, refused_run: null, rolls_a: 0, rolls_b: 0, rows_inserted: 0, rows_from_stamps: 0,
+    rolls_from_stamps: 0, stamped_complete: 0, refused: [], disagreements: [], stored_unreached: [],
+    unresolved: [], queue_b_left: 0, db_ms: 0, lines: [],
+  };
+}
 
 export interface HostSummary {
   selected: number;
@@ -241,6 +442,8 @@ export interface RunSummary {
   elapsed_ms: number;
   /** Set only when nothing is left: now + 12 h. A stale_after row rests on it. */
   next_due_at: string | null;
+  /** cc-359 D11: present only when the run had the casts (the switch on, or a dry run). */
+  casts?: CastsSummary;
 }
 
 function emptyHost(): HostSummary {
@@ -525,6 +728,225 @@ async function remaining(o: RunOptions, s: RunSummary): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// cc-359 — the casts steps (FIX-1483)
+// ---------------------------------------------------------------------------
+
+type CastsTarget = DetailTarget & { queue: "A" | "B" };
+
+function errText(err: unknown): string {
+  return `${(err as { code?: string }).code ?? "?"}: ${err instanceof Error ? err.message : String(err)}`;
+}
+
+/** A roll's stored rows, as planRoll reads them. */
+async function readStored(client: Client, roll: string): Promise<StoredVote[]> {
+  return (await client.query<StoredVote & { voted_at: Date | string }>(STORED_SQL, [roll])).rows
+    .map((r) => ({ ...r, voted_at: new Date(r.voted_at).toISOString() }));
+}
+
+/** D2: the switch row's `enabled`; no row, or anything but `true`, is off. */
+export async function readCastsSwitch(client: Client): Promise<boolean> {
+  const v = (await client.query<{ value: unknown }>(CASTS_SWITCH_SQL, [CASTS_SWITCH_KEY])).rows[0]?.value;
+  return !!v && typeof v === "object" && (v as Record<string, unknown>)["enabled"] === true;
+}
+
+/** D8: the rolls stamped complete (on a dry run, the rolls that would be). One statement under its own timeout. */
+async function stampComplete(o: RunOptions, tx: TxControl): Promise<string[]> {
+  if (!o.apply) {
+    return (await o.client.query<{ roll_call_id: string }>(COMPLETE_PROBE_SQL, [o.onlyIds ?? null])).rows.map((r) => r.roll_call_id);
+  }
+  await tx.begin(o.client);
+  try {
+    await o.client.query(`SET LOCAL statement_timeout = '${CASTS_STATEMENT_TIMEOUT}'`);
+    const ids = (await o.client.query<{ roll_call_id: string }>(COMPLETE_STAMP_SQL, [o.onlyIds ?? null])).rows.map((r) => r.roll_call_id);
+    await tx.commit(o.client);
+    return ids;
+  } catch (err) {
+    await tx.rollback(o.client).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** D1 / D3: the key, or why the Senate files are refused for the run. A database error throws. */
+async function loadKey(o: RunOptions, casts: CastsOptions, c: CastsSummary): Promise<LisKey | null> {
+  let feeds: CastsFeeds;
+  try {
+    feeds = await casts.loadFeeds();
+  } catch (err) {
+    c.refused_run = `no_member_map: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`;
+    return null;
+  }
+  const rows = (await o.client.query<BioguideRow>(BIOGUIDE_ROWS_SQL)).rows;
+  const ref = (f: FeedOf<FeedMember>) => ({ url: f.ref.url, last_modified: f.ref.last_modified });
+  const key = buildLisKey(feeds.current.listings, feeds.historical.listings, rows, { current: ref(feeds.current), historical: ref(feeds.historical) });
+  c.map = {
+    lis_ids: key.lisToBioguide.size, bioguide_rows: key.bioguideToOfficial.size,
+    sitting: key.sitting, sitting_resolved: key.sittingResolved,
+    sitting_missing: key.sittingMissing.map((m) => `${m.bioguide} ${m.lis ?? "(no lis)"} ${m.name}`),
+    ambiguous: key.ambiguous,
+    current_last_modified: feeds.current.ref.last_modified, historical_last_modified: feeds.historical.ref.last_modified,
+  };
+  const why = keyRefusal(key);
+  if (why) {
+    c.refused_run = `no_member_map: ${why}`;
+    return null;
+  }
+  return key;
+}
+
+/** D9: queue A (today's pick), then queue B — at most QUEUE_B_SHARE while A has rows, the rest of the limit when not. */
+async function castsTargets(o: RunOptions, limit: number, exclude: readonly string[]): Promise<CastsTarget[]> {
+  const a = await selectDetail(o, "Senate", limit);
+  const b = (await o.client.query<DetailTarget>(QUEUE_B_SQL, [PARSE_RETRY_DAYS, o.onlyIds ?? null, limit, [...exclude]])).rows;
+  const bShare = a.length > 0 ? Math.min(QUEUE_B_SHARE, b.length) : b.length;
+  const aTake = Math.min(a.length, limit - bShare);
+  const bTake = Math.min(b.length, limit - aTake);
+  return [
+    ...a.slice(0, aTake).map((t) => ({ ...t, queue: "A" as const })),
+    ...b.slice(0, bTake).map((t) => ({ ...t, queue: "B" as const })),
+  ];
+}
+
+/**
+ * D4: one GET's roll — the stored rows, the plan, the insert, the detail and
+ * the stamp in ONE transaction. A dry run reads the stored rows and plans.
+ */
+async function writeRollWithCasts(
+  o: RunOptions,
+  tx: TxControl,
+  id: RollIdentity,
+  fields: RollFields,
+  members: SenateFileMember[],
+): Promise<{ ms: number; plan: RollPlan; stamp: CastsStamp; inserted: number | null }> {
+  const t0 = Date.now();
+  if (!o.apply) {
+    const { plan, stamp } = castsPlan(id.roll_call_id, await readStored(o.client, id.roll_call_id), members);
+    return { ms: Date.now() - t0, plan, stamp, inserted: null };
+  }
+  await tx.begin(o.client);
+  try {
+    await o.client.query(`SET LOCAL statement_timeout = '${CASTS_STATEMENT_TIMEOUT}'`);
+    const { plan, stamp } = castsPlan(id.roll_call_id, await readStored(o.client, id.roll_call_id), members);
+    if (!plan.skip && plan.insert.length > 0) {
+      stamp.inserted = (await o.client.query(INSERT_SQL, [JSON.stringify(plan.insert)])).rowCount ?? 0;
+    }
+    const row = detailUpsertRow(id, "lis_roll_xml", new Date().toISOString(), fields);
+    await o.client.query(DETAIL_UPSERT_SQL, [JSON.stringify([row])]);
+    await o.client.query(CASTS_STAMP_SQL, [id.roll_call_id, JSON.stringify(stamp)]);
+    await tx.commit(o.client);
+    return { ms: Date.now() - t0, plan, stamp, inserted: stamp.inserted };
+  } catch (err) {
+    await tx.rollback(o.client).catch(() => undefined);
+    throw err;
+  }
+}
+
+/** Queue B: a detailed roll whose second read gave no roll is stamped with why, and rested PARSE_RETRY_DAYS. */
+async function stampCastsError(o: RunOptions, rollCallId: string, why: string): Promise<number> {
+  const t0 = Date.now();
+  if (o.apply) await o.client.query(CASTS_ERROR_SQL, [rollCallId, why.slice(0, 200)]);
+  return Date.now() - t0;
+}
+
+/** D11: one roll's read into the run's casts block. */
+function countCastsRoll(
+  c: CastsSummary,
+  queue: "A" | "B",
+  roll: string,
+  r: { ms: number; plan: RollPlan; stamp: CastsStamp; inserted: number | null },
+): CastsRollLine {
+  const { plan, stamp } = r;
+  const line: CastsRollLine = {
+    roll, queue, stored: plan.stored, in_file: plan.inFile, resolvable: plan.resolvable,
+    to_insert: plan.skip ? 0 : plan.insert.length, inserted: r.inserted,
+    unresolved: stamp.unresolved.map((u) => ({ lis: u.lis, name: u.member_full })),
+    refused: stamp.refused ? `${stamp.refused.reason}${stamp.refused.detail ? ` (${stamp.refused.detail})` : ""}` : null,
+    disagreements: plan.disagreements.length, stored_unreached: stamp.stored_unreached, db_ms: r.ms,
+  };
+  if (queue === "A") c.rolls_a += 1;
+  else c.rolls_b += 1;
+  c.rows_inserted += r.inserted ?? line.to_insert;
+  c.db_ms += r.ms;
+  if (stamp.refused && c.refused.length < CASTS_KEPT) c.refused.push({ roll, reason: stamp.refused.reason, detail: stamp.refused.detail });
+  if (plan.disagreements.length > 0 && c.disagreements.length < CASTS_KEPT) {
+    c.disagreements.push({ roll, n: plan.disagreements.length, sample: plan.disagreements.slice(0, 5) });
+  }
+  if (stamp.stored_unreached.length > 0 && c.stored_unreached.length < CASTS_KEPT) {
+    c.stored_unreached.push({ roll, official_ids: stamp.stored_unreached.slice(0, 10) });
+  }
+  if (c.lines.length < CASTS_KEPT) c.lines.push(line);
+  return line;
+}
+
+export function castsRollText(l: CastsRollLine, apply: boolean): string {
+  const unresolved = l.unresolved.map((u) => `${u.lis ?? "(no lis)"} ${u.name}`).join(", ");
+  return (
+    `casts [${l.queue}] stored ${l.stored} · file ${l.in_file} · resolvable ${l.resolvable}` +
+    ` · ${apply ? `inserted ${l.inserted ?? 0} of ${l.to_insert}` : `to insert ${l.to_insert}`}` +
+    ` · unresolved ${l.unresolved.length}${unresolved ? ` [${unresolved}]` : ""}` +
+    `${l.refused ? ` · REFUSED ${l.refused}` : ""} · disagree ${l.disagreements}` +
+    ` · unreached ${l.stored_unreached.length}${l.stored_unreached.length ? ` [${l.stored_unreached.join(" ")}]` : ""} · db ${l.db_ms} ms`
+  );
+}
+
+/**
+ * D10: the stamps are a queue. The LIS ids the stamps hold that resolve now;
+ * up to STAMP_ROLL_LIMIT rolls carrying one, each planned from its stamp and
+ * written in one transaction. No request.
+ */
+async function castsFromStamps(
+  o: RunOptions,
+  tx: TxControl,
+  key: LisKey,
+  c: CastsSummary,
+  between: () => Promise<void>,
+  failRoll: (roll: string, err: unknown) => void,
+  log: (l: string) => void,
+): Promise<void> {
+  const ids = (await o.client.query<{ lis: string | null }>(UNRESOLVED_IDS_SQL, [o.onlyIds ?? null])).rows;
+  const resolving = ids.map((r) => r.lis).filter((lis): lis is string => !!lis && !!resolveLis(key, lis).officialId);
+  if (resolving.length === 0) return;
+  const rolls = (await o.client.query<{ roll_call_id: string; casts_detail: unknown }>(
+    STAMPED_ROLLS_SQL, [o.onlyIds ?? null, resolving, STAMP_ROLL_LIMIT],
+  )).rows;
+  log(`  casts from stamps: ${resolving.length} LIS id(s) now resolve (${resolving.join(" ")}); ${rolls.length} roll(s) carry one`);
+  for (const r of rolls) {
+    await between();
+    const stamp = readStamp(r.casts_detail);
+    if (!stamp) continue;
+    const t0 = Date.now();
+    let plan: RollPlan;
+    let inserted = 0;
+    try {
+      if (o.apply) {
+        await tx.begin(o.client);
+        await o.client.query(`SET LOCAL statement_timeout = '${CASTS_STATEMENT_TIMEOUT}'`);
+      }
+      const planned = planFromStamp(r.roll_call_id, await readStored(o.client, r.roll_call_id), stamp, key);
+      plan = planned.plan;
+      if (!plan.skip && plan.insert.length > 0) {
+        inserted = o.apply ? (await o.client.query(INSERT_SQL, [JSON.stringify(plan.insert)])).rowCount ?? 0 : plan.insert.length;
+      }
+      if (o.apply) {
+        await o.client.query(CASTS_RESTAMP_SQL, [r.roll_call_id, JSON.stringify(mergeStamp(stamp, plan, planned.resolving, inserted, key))]);
+        await tx.commit(o.client);
+      }
+    } catch (err) {
+      if (o.apply) await tx.rollback(o.client).catch(() => undefined);
+      failRoll(r.roll_call_id, err);
+      continue;
+    }
+    c.db_ms += Date.now() - t0;
+    c.rows_from_stamps += inserted;
+    if (inserted > 0) c.rolls_from_stamps += 1;
+    if (plan.skip && c.refused.length < CASTS_KEPT) c.refused.push({ roll: r.roll_call_id, reason: plan.skip, detail: plan.skipDetail });
+    log(
+      `  ${r.roll_call_id}: from its stamp · ${o.apply ? `inserted ${inserted}` : `to insert ${inserted}`}` +
+        `${plan.skip ? ` · REFUSED ${plan.skip} (${plan.skipDetail ?? ""})` : ""} · db ${Date.now() - t0} ms`,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // The loop
 // ---------------------------------------------------------------------------
 
@@ -577,12 +999,42 @@ export async function runVoteRolls(o: RunOptions): Promise<RunSummary> {
   if (o.senateLimit <= 0) senate.stopFor("limit", "--senate-limit 0");
   else senateOpen();
 
+  // cc-359: absent unless the switch is on or the run is dry.
+  const casts = o.casts ? emptyCasts(o.casts.enabled) : null;
+  if (casts) s.casts = casts;
+  let key: LisKey | null = null;
+  let completeIds: string[] = [];
+
   try {
     await between();
     try {
       await seed(o, tx, s, log);
     } catch (err) {
       throw new RunStop("db_error", `seed: ${(err as { code?: string }).code ?? "?"}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    // cc-359: the casts' database-only steps and the key, before any request to senate.gov.
+    if (o.casts && casts) {
+      try {
+        const t0c = Date.now();
+        completeIds = await stampComplete(o, tx);
+        casts.stamped_complete = completeIds.length;
+        casts.db_ms += Date.now() - t0c;
+        key = o.senateLimit > 0 ? await loadKey(o, o.casts, casts) : null;
+      } catch (err) {
+        throw new RunStop("db_error", `casts: ${errText(err)}`);
+      }
+      const m = casts.map;
+      log(
+        `  casts: switch ${casts.on ? "on" : "off (a dry run plans them)"} · ${o.apply ? "" : "would stamp "}${casts.stamped_complete} complete roll(s)` +
+          (m ? ` · map: ${m.lis_ids} LIS ids, ${m.bioguide_rows} bioguide rows, ${m.sitting_resolved} of ${m.sitting} sitting senators resolve` +
+            ` · feeds Last-Modified ${m.current_last_modified ?? "?"} / ${m.historical_last_modified ?? "?"}` +
+            `${m.sitting_missing.length ? ` · not resolving: ${m.sitting_missing.join("; ")}` : ""}` : "") +
+          (casts.refused_run ? ` · SENATE FILES REFUSED: ${casts.refused_run}` : ""),
+      );
+      if (key) {
+        await castsFromStamps(o, tx, key, casts, between, (roll, err) => dbFailed(senate, roll, err), log);
+      }
     }
 
     // Step 2 — the Senate session lists.
@@ -626,7 +1078,12 @@ export async function runVoteRolls(o: RunOptions): Promise<RunSummary> {
     for (const step of steps) {
       if (step.limit <= 0) { step.host.stopFor("limit", "limit 0"); continue; }
       if (step.host.stopped) continue;
-      const targets = await selectDetail(o, step.chamber, step.limit);
+      // cc-359 D3: with the casts on and no key, the Senate files wait for a run that has one.
+      const withCasts = step.chamber === "Senate" && casts !== null;
+      if (withCasts && !key) { step.host.stopFor("no_member_map", casts!.refused_run); continue; }
+      const targets: Array<DetailTarget & { queue?: "A" | "B" }> = withCasts
+        ? await castsTargets(o, step.limit, o.apply ? [] : completeIds)
+        : await selectDetail(o, step.chamber, step.limit);
       step.host.summary.selected = targets.length;
       let n = 0;
       for (const t of targets) {
@@ -637,6 +1094,10 @@ export async function runVoteRolls(o: RunOptions): Promise<RunSummary> {
         const id = rollIdentity(t.roll_call_id);
         if (!id) { fail(s, t.roll_call_id, "not a federal roll id"); continue; }
         const r = await step.host.get(t.source_url);
+        // Queue B's roll is detailed: a file that gives no roll is stamped on the casts, not the detail.
+        const stampNoRoll = t.queue === "B"
+          ? (why: string) => stampCastsError(o, t.roll_call_id, why)
+          : (why: string) => stampError(o, t.roll_call_id, why);
         if ("outcome" in r) {
           const k = r.outcome.kind;
           if (k === "blocked" || k === "transient") {
@@ -644,16 +1105,32 @@ export async function runVoteRolls(o: RunOptions): Promise<RunSummary> {
             continue;
           }
           // 404, another 4xx: the file is not there to read. Named, rested PARSE_RETRY_DAYS.
-          try { dbTime(s, await stampError(o, t.roll_call_id, r.outcome.why)); } catch (err) { dbFailed(step.host, t.roll_call_id, err); continue; }
+          try { dbTime(s, await stampNoRoll(r.outcome.why)); } catch (err) { dbFailed(step.host, t.roll_call_id, err); continue; }
           step.host.summary.not_parsed += 1;
           log(`  ${t.roll_call_id}: ${r.outcome.why} — stamped, not asked again for ${PARSE_RETRY_DAYS} days`);
           continue;
         }
         const fields = readFields(step.chamber, r.body);
         if (typeof fields === "string") {
-          try { dbTime(s, await stampError(o, t.roll_call_id, fields)); } catch (err) { dbFailed(step.host, t.roll_call_id, err); continue; }
+          try { dbTime(s, await stampNoRoll(fields)); } catch (err) { dbFailed(step.host, t.roll_call_id, err); continue; }
           step.host.summary.not_parsed += 1;
           log(`  ${t.roll_call_id}: ${fields} — stamped, not asked again for ${PARSE_RETRY_DAYS} days`);
+          continue;
+        }
+        if (withCasts && key) {
+          const members = senateFileMembersByLis(r.body, key) ?? [];
+          let w: Awaited<ReturnType<typeof writeRollWithCasts>>;
+          try {
+            w = await writeRollWithCasts(o, tx, { ...id, source_url: t.source_url }, fields, members);
+          } catch (err) {
+            dbFailed(step.host, t.roll_call_id, err);
+            continue;
+          }
+          dbTime(s, w.ms);
+          step.host.summary.detailed += 1;
+          s.rolls_detailed += 1;
+          const line = countCastsRoll(casts!, t.queue ?? "A", t.roll_call_id, w);
+          log(`  ${t.roll_call_id}: ${fields.result ?? "(no result)"} ${fields.yea ?? "?"}-${fields.nay ?? "?"}-${fields.present ?? "?"}-${fields.not_voting ?? "?"} · ${castsRollText(line, o.apply)}`);
           continue;
         }
         let ms: number;
@@ -679,7 +1156,15 @@ export async function runVoteRolls(o: RunOptions): Promise<RunSummary> {
 
   if (s.stop !== "db_error") {
     await remaining(o, s);
-    if (s.remaining_house === 0 && s.remaining_senate === 0 && s.remaining_list_rolls === 0) {
+    // cc-359 D11: queue B and the stamps' unresolved ids, only when the run had the casts.
+    let bLeft = 0;
+    if (casts) {
+      bLeft = (await o.client.query<{ b: number }>(QUEUE_B_LEFT_SQL, [PARSE_RETRY_DAYS, o.onlyIds ?? null])).rows[0]!.b;
+      if (!o.apply) bLeft = Math.max(0, bLeft - completeIds.length);
+      casts.queue_b_left = bLeft;
+      casts.unresolved = (await o.client.query<CastsSummary["unresolved"][number]>(UNRESOLVED_IDS_SQL, [o.onlyIds ?? null])).rows.slice(0, 50);
+    }
+    if (s.remaining_house === 0 && s.remaining_senate === 0 && s.remaining_list_rolls === 0 && bLeft === 0) {
       s.next_due_at = new Date(Date.now() + EMPTY_REST_MS).toISOString();
     }
   }
@@ -719,11 +1204,26 @@ export function summaryLine(s: RunSummary, apply: boolean): string {
     ` · ${hostLine("house", s.house)} · ${hostLine("senate", s.senate)} · senate window: ${s.senate_window}` +
     ` · stop=${s.stop}${s.stop_detail ? ` (${s.stop_detail})` : ""}` +
     ` remaining house=${s.remaining_house} senate=${s.remaining_senate} list_rolls=${s.remaining_list_rolls}` +
-    ` elapsed=${(s.elapsed_ms / 1000).toFixed(1)}s db_ms/roll=${perRoll} (max ${s.db_ms_max})`
+    ` elapsed=${(s.elapsed_ms / 1000).toFixed(1)}s db_ms/roll=${perRoll} (max ${s.db_ms_max})` +
+    (s.casts ? castsSummaryText(s.casts, apply) : "")
   );
 }
 
-function runMetadata(s: RunSummary, args: CliArgs): Record<string, unknown> {
+/** D11: the summary line's casts block. */
+export function castsSummaryText(c: CastsSummary, apply: boolean): string {
+  const perRoll = c.lines.length > 0 ? Math.round(c.lines.reduce((a, l) => a + l.db_ms, 0) / c.lines.length) : 0;
+  const map = c.map ? `map lis=${c.map.lis_ids} rows=${c.map.bioguide_rows} sitting=${c.map.sitting_resolved}/${c.map.sitting}` : "map=-";
+  return (
+    ` · casts ${c.on ? "on" : "off"} ${map}${c.refused_run ? ` REFUSED (${c.refused_run})` : ""}` +
+    ` rolls a=${c.rolls_a} b=${c.rolls_b} rows ${apply ? "inserted" : "to_insert"}=${c.rows_inserted}` +
+    ` from_stamps=${c.rows_from_stamps} (${c.rolls_from_stamps} rolls) complete=${c.stamped_complete}` +
+    ` refused=${c.refused.length} disagreements=${c.disagreements.reduce((a, d) => a + d.n, 0)}` +
+    ` unreached=${c.stored_unreached.reduce((a, u) => a + u.official_ids.length, 0)} unresolved_ids=${c.unresolved.length}` +
+    ` b_left=${c.queue_b_left} db_ms=${c.db_ms} (${perRoll}/roll)`
+  );
+}
+
+export function runMetadata(s: RunSummary, args: Pick<CliArgs, "houseLimit" | "senateLimit" | "maxMinutes">): Record<string, unknown> {
   const { failures, next_due_at, ...counts } = s;
   return {
     ...counts,
@@ -732,7 +1232,10 @@ function runMetadata(s: RunSummary, args: CliArgs): Record<string, unknown> {
     house_limit: args.houseLimit,
     senate_limit: args.senateLimit,
     max_minutes: args.maxMinutes,
-    rows_by_table: { vote_rolls: s.seed_inserted + s.list_rows_filled + s.rolls_detailed },
+    rows_by_table: {
+      vote_rolls: s.seed_inserted + s.list_rows_filled + s.rolls_detailed,
+      ...(s.casts ? { votes: s.casts.rows_inserted + s.casts.rows_from_stamps } : {}),
+    },
   };
 }
 
@@ -746,12 +1249,20 @@ export interface CliArgs {
   houseLimit: number;
   senateLimit: number;
   maxMinutes: number | null;
+  /** cc-359: seed and select only these roll ids (the prod dry run's five). */
+  onlyIds: string[] | null;
 }
 
 export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string } {
   const apply = argv.includes("--apply");
   const dryRun = argv.includes("--dry-run");
   if (apply === dryRun) return { error: "Pass exactly one of --dry-run or --apply." };
+  const onlyAt = argv.indexOf("--only-ids");
+  const onlyRaw = onlyAt < 0 ? null : argv[onlyAt + 1];
+  if (onlyAt >= 0 && (onlyRaw === undefined || onlyRaw === null || onlyRaw.startsWith("--"))) {
+    return { error: "--only-ids takes a comma-separated list of roll ids." };
+  }
+  const onlyIds = onlyRaw ? onlyRaw.split(",").map((x) => x.trim()).filter(Boolean) : null;
   const num = (flag: string, min: number): number | null | "bad" => {
     const at = argv.indexOf(flag);
     if (at < 0) return null;
@@ -770,7 +1281,17 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
     houseLimit: house === null ? DEFAULT_HOUSE_LIMIT : Math.floor(house),
     senateLimit: senateN === null ? DEFAULT_SENATE_LIMIT : Math.floor(senateN),
     maxMinutes,
+    onlyIds,
   };
+}
+
+/** D1: the two feeds, each under its floor, through the tree's one fetch (one retry). */
+export async function loadLegislatorFeeds(): Promise<CastsFeeds> {
+  const [current, historical] = await Promise.all([
+    fetchFeedWith(LEGISLATORS_CURRENT_URL, CURRENT_FLOOR, parseLegislatorTerms),
+    fetchFeedWith(LEGISLATORS_HISTORICAL_URL, HISTORICAL_FLOOR, parseLegislatorTerms),
+  ]);
+  return { current, historical };
 }
 
 async function main(): Promise<void> {
@@ -788,7 +1309,7 @@ async function main(): Promise<void> {
   }
   console.info("=================================================");
   console.info("  FIX-1448 — vote_rolls: each roll's own totals, result and title");
-  console.info(`  Mode: ${args.apply ? "APPLY" : "DRY-RUN"}  DB: ${local ? "local" : "PROD"}  house-limit=${args.houseLimit}  senate-limit=${args.senateLimit}  max-minutes=${args.maxMinutes ?? "none"}`);
+  console.info(`  Mode: ${args.apply ? "APPLY" : "DRY-RUN"}  DB: ${local ? "local" : "PROD"}  house-limit=${args.houseLimit}  senate-limit=${args.senateLimit}  max-minutes=${args.maxMinutes ?? "none"}${args.onlyIds ? `  only-ids=${args.onlyIds.length}` : ""}`);
   console.info("=================================================");
 
   const logId = args.apply ? await startSync(PIPELINE) : "";
@@ -819,6 +1340,12 @@ async function main(): Promise<void> {
           [logId, s.rolls_detailed],
         );
       };
+      // cc-359 D2: the switch, read once a run. Off on an apply is the walker before cc-359; a dry run plans the casts either way.
+      const castsOn = await readCastsSwitch(client);
+      const casts: CastsOptions | undefined = args.senateLimit > 0 && (castsOn || !args.apply)
+        ? { enabled: castsOn, loadFeeds: loadLegislatorFeeds }
+        : undefined;
+      console.info(`  casts switch (pipeline_state.${CASTS_SWITCH_KEY}): ${castsOn ? "on" : "off"}${casts ? "" : " — Senate casts not read this run"}`);
       return runVoteRolls({
         client,
         fetch: fetchText,
@@ -829,6 +1356,8 @@ async function main(): Promise<void> {
         isHeld,
         votesPhaseClosedSince,
         heartbeat,
+        ...(args.onlyIds ? { onlyIds: args.onlyIds } : {}),
+        ...(casts ? { casts } : {}),
       });
     });
   } catch (err) {
@@ -840,15 +1369,24 @@ async function main(): Promise<void> {
   }
 
   console.info(summaryLine(summary, args.apply));
+  const c = summary.casts;
+  if (c) {
+    for (const u of c.unresolved) console.info(`  casts unresolved: ${u.lis ?? "(no lis)"} ${u.name ?? ""} (${u.why ?? "?"}) on ${u.rolls} roll(s)`);
+    for (const r of c.refused) console.info(`  casts refused ${r.roll}: ${r.reason}${r.detail ? ` (${r.detail})` : ""}`);
+    for (const d of c.disagreements) console.info(`  casts disagreements ${d.roll}: ${d.n} — ${d.sample.map((x) => `${x.official_id} stored ${x.stored} file ${x.file}`).join("; ")}`);
+    for (const u of c.stored_unreached) console.info(`  casts stored_unreached ${u.roll}: ${u.official_ids.join(" ")}`);
+  }
   const metadata = runMetadata(summary, args);
+  const castsRows = c ? c.rows_inserted + c.rows_from_stamps : 0;
   const result = {
-    inserted: summary.seed_inserted,
+    inserted: summary.seed_inserted + (args.apply ? castsRows : 0),
     updated: summary.list_rows_filled + summary.rolls_detailed,
     failed: summary.house.failed + summary.senate.failed,
     estimatedMb: 0,
     metadata,
   };
-  const nothingDone = summary.seed_inserted + summary.lists_read + summary.rolls_detailed + summary.house.not_parsed + summary.senate.not_parsed === 0;
+  const nothingDone = summary.seed_inserted + summary.lists_read + summary.rolls_detailed + summary.house.not_parsed + summary.senate.not_parsed +
+    castsRows + (c?.stamped_complete ?? 0) === 0;
   if (summary.stop === "held" && nothingDone) {
     await skipSync(logId, summary.stop_detail ?? prodSessionHoldReason(null), metadata);
   } else if (summary.stop === "db_error") {

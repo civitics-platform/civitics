@@ -23,8 +23,20 @@ name: vote-rolls
 # still blocked after the retries stops that host for the run. A stop is not a
 # failure: the next run continues.
 #
+# What it writes: public.vote_rolls only — unless the casts switch is on
+# (FIX-1483, cc-359: a pipeline_state row vote_rolls_casts = {"enabled": true};
+# no row is off). With it on, each run also reads the two congress-legislators
+# feeds (unitedstates.github.io) and INSERTs a Senate roll's missing member
+# votes into public.votes by LIS id from the file it already fetches, one
+# transaction a roll with the detail and the roll's stamp (vote_rolls.
+# casts_read_at / casts_detail); stamps rolls already whole with no request;
+# inserts a stamped cast whose member has since gained a row with no request;
+# and spends up to 4 of the 20 Senate GETs re-reading detailed rolls with no
+# stamp. It never updates or deletes a votes row. Off: scripts/
+# fix1483-revert-vote-rolls-casts.sql through the gate.
+#
 # Secrets: SUPABASE_SECRET_KEY (the run row) and SUPABASE_DB_PASSWORD (the
-# direct connection the writes use). No API key: both sources are public files.
+# direct connection the writes use). No API key: every source is a public file.
 #
 # timeout-minutes: 60 — max_minutes 15, a blocked roll's 150 s of retries, the
 # install; the dispatcher's budget is 2,700 s. A SIGTERM at the cap is safe

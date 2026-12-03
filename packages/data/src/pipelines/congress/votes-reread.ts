@@ -628,7 +628,8 @@ class RunStop extends Error {
   }
 }
 
-const INSERT_SQL =
+/** The insert the vote-rolls walker's Senate casts step reuses (cc-359 D4). */
+export const INSERT_SQL =
   `INSERT INTO public.votes (official_id, bill_proposal_id, vote, chamber, roll_call_id, session, voted_at,
                              vote_question, source_url, metadata,
                              primary_source, primary_source_url, primary_source_last_seen_at)
@@ -639,7 +640,7 @@ const INSERT_SQL =
      LEFT JOIN public.proposals p ON p.id = s.bill_proposal_id
    ON CONFLICT (roll_call_id, official_id) DO NOTHING`;
 
-const STORED_SQL =
+export const STORED_SQL =
   `SELECT official_id, vote, bill_proposal_id, voted_at, vote_question, session, chamber, source_url, metadata
      FROM public.votes WHERE roll_call_id = $1`;
 

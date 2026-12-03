@@ -1,0 +1,84 @@
+{
+ "statements": [
+  [
+   "BEGIN",
+   "[]"
+  ],
+  [
+   "SET LOCAL statement_timeout = '30s'",
+   "[]"
+  ],
+  [
+   "WITH RECURSIVE r AS ( (SELECT v.roll_call_id FROM public.votes v WHERE v.roll_call_id IS NOT NULL ORDER BY v.roll_call_id LIMIT 1) UNION ALL SELECT n.roll_call_id FROM r CROSS JOIN LATERAL (SELECT v.roll_call_id FROM public.votes v WHERE v.roll_call_id > r.roll_call_id ORDER BY v.roll_call_id LIMIT 1) n ) SELECT r.roll_call_id FROM r",
+   "[]"
+  ],
+  [
+   "SELECT roll_call_id FROM public.vote_rolls",
+   "[]"
+  ],
+  [
+   "INSERT INTO public.vote_rolls (roll_call_id, chamber, congress, session, roll_number, source_url) SELECT roll_call_id, chamber, congress, session, roll_number, source_url FROM jsonb_populate_recordset(NULL::public.vote_rolls, $1::jsonb) ON CONFLICT (roll_call_id) DO NOTHING",
+   "[\"[{\\\"roll_call_id\\\":\\\"2025-house-362\\\",\\\"chamber\\\":\\\"House\\\",\\\"congress\\\":119,\\\"session\\\":1,\\\"roll_number\\\":362,\\\"source_url\\\":\\\"https://clerk.house.gov/evs/2025/roll362.xml\\\"},{\\\"roll_call_id\\\":\\\"senate-119-2-00243\\\",\\\"chamber\\\":\\\"Senate\\\",\\\"congress\\\":119,\\\"session\\\":2,\\\"roll_number\\\":243,\\\"source_url\\\":\\\"https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_00243.xml\\\"},{\\\"roll_call_id\\\":\\\"senate-117-1-00477\\\",\\\"chamber\\\":\\\"Senate\\\",\\\"congress\\\":117,\\\"session\\\":1,\\\"roll_number\\\":477,\\\"source_url\\\":\\\"https://www.senate.gov/legislative/LIS/roll_call_votes/vote1171/vote_117_1_00477.xml\\\"},{\\\"roll_call_id\\\":\\\"senate-119-1-00372\\\",\\\"chamber\\\":\\\"Senate\\\",\\\"congress\\\":119,\\\"session\\\":1,\\\"roll_number\\\":372,\\\"source_url\\\":\\\"https://www.senate.gov/legislative/LIS/roll_call_votes/vote1191/vote_119_1_00372.xml\\\"}]\"]"
+  ],
+  [
+   "COMMIT",
+   "[]"
+  ],
+  [
+   "SELECT congress::int AS congress, session::int AS session, count(*)::int AS rolls FROM public.vote_rolls WHERE chamber = 'Senate' AND detail_fetched_at IS NULL AND list_fetched_at IS NULL AND ($1::text[] IS NULL OR roll_call_id = ANY ($1::text[])) GROUP BY congress, session ORDER BY congress DESC, session DESC",
+   "[[\"2025-house-362\",\"senate-119-2-00243\",\"senate-117-1-00477\",\"senate-119-1-00372\"]]"
+  ],
+  [
+   "BEGIN",
+   "[]"
+  ],
+  [
+   "SELECT roll_call_id, vote_date::text AS vote_date, question, title, result, yea, nay FROM public.vote_rolls WHERE chamber = 'Senate' AND congress = $1 AND session = $2 AND detail_fetched_at IS NULL AND list_fetched_at IS NULL AND ($3::text[] IS NULL OR roll_call_id = ANY ($3::text[])) ORDER BY roll_call_id FOR UPDATE",
+   "[119,2,[\"2025-house-362\",\"senate-119-2-00243\",\"senate-117-1-00477\",\"senate-119-1-00372\"]]"
+  ],
+  [
+   "UPDATE public.vote_rolls t SET vote_date = s.vote_date, question = s.question, title = s.title, result = s.result, yea = s.yea, nay = s.nay, list_fetched_at = s.list_fetched_at FROM jsonb_populate_recordset(NULL::public.vote_rolls, $1::jsonb) s WHERE t.roll_call_id = s.roll_call_id AND t.detail_fetched_at IS NULL",
+   "[\"[{\\\"roll_call_id\\\":\\\"senate-119-2-00243\\\",\\\"list_fetched_at\\\":\\\"<at>\\\",\\\"vote_date\\\":\\\"2026-09-24\\\",\\\"question\\\":\\\"On the Cloture Motion\\\",\\\"title\\\":\\\"Motion to Invoke Cloture: S. 4668, as Amended; A bill to protect the name, image, and likeness rights of, and provide protections for, student athletes and to promote fair competition among intercollegiate athletics, and for other purposes.\\\",\\\"result\\\":\\\"Agreed to\\\",\\\"yea\\\":74,\\\"nay\\\":25}]\"]"
+  ],
+  [
+   "COMMIT",
+   "[]"
+  ],
+  [
+   "SELECT roll_call_id, source_url FROM public.vote_rolls WHERE chamber = $1 AND detail_fetched_at IS NULL AND (detail_error_at IS NULL OR detail_error_at < now() - make_interval(days => $2)) AND ($3::text[] IS NULL OR roll_call_id = ANY ($3::text[])) ORDER BY COALESCE(chamber = 'Senate' AND (yea = nay OR (yea > nay AND result = ANY ($5::text[]))), false) DESC, congress DESC, session DESC, roll_number DESC LIMIT $4",
+   "[\"House\",7,[\"2025-house-362\",\"senate-119-2-00243\",\"senate-117-1-00477\",\"senate-119-1-00372\"],10,[\"Rejected\",\"Veto Sustained\",\"Not Guilty\",\"Not Sustained\"]]"
+  ],
+  [
+   "INSERT INTO public.vote_rolls (roll_call_id, chamber, congress, session, roll_number, source_url, vote_date, voted_at, question, title, document_text, result, result_text, yea, nay, present, not_voting, majority_requirement, tie_breaker, by_party, source_modified_at, detail_source, detail_fetched_at, detail_error, detail_error_at) SELECT roll_call_id, chamber, congress, session, roll_number, source_url, vote_date, voted_at, question, title, document_text, result, result_text, yea, nay, present, not_voting, majority_requirement, tie_breaker, by_party, source_modified_at, detail_source, detail_fetched_at, detail_error, detail_error_at FROM jsonb_populate_recordset(NULL::public.vote_rolls, $1::jsonb) ON CONFLICT (roll_call_id) DO UPDATE SET chamber = EXCLUDED.chamber, congress = EXCLUDED.congress, session = EXCLUDED.session, roll_number = EXCLUDED.roll_number, source_url = EXCLUDED.source_url, vote_date = EXCLUDED.vote_date, voted_at = EXCLUDED.voted_at, question = EXCLUDED.question, title = EXCLUDED.title, document_text = EXCLUDED.document_text, result = EXCLUDED.result, result_text = EXCLUDED.result_text, yea = EXCLUDED.yea, nay = EXCLUDED.nay, present = EXCLUDED.present, not_voting = EXCLUDED.not_voting, majority_requirement = EXCLUDED.majority_requirement, tie_breaker = EXCLUDED.tie_breaker, by_party = EXCLUDED.by_party, source_modified_at = EXCLUDED.source_modified_at, detail_source = EXCLUDED.detail_source, detail_fetched_at = EXCLUDED.detail_fetched_at, detail_error = EXCLUDED.detail_error, detail_error_at = EXCLUDED.detail_error_at",
+   "[\"[{\\\"roll_call_id\\\":\\\"2025-house-362\\\",\\\"chamber\\\":\\\"House\\\",\\\"congress\\\":119,\\\"session\\\":1,\\\"roll_number\\\":362,\\\"source_url\\\":\\\"https://clerk.house.gov/evs/2025/roll362.xml\\\",\\\"vote_date\\\":\\\"2025-12-18\\\",\\\"voted_at\\\":\\\"<at>\\\",\\\"question\\\":\\\"On Passage\\\",\\\"title\\\":\\\"Do No Harm in Medicaid Act\\\",\\\"document_text\\\":null,\\\"result\\\":\\\"Passed\\\",\\\"result_text\\\":null,\\\"yea\\\":215,\\\"nay\\\":201,\\\"present\\\":0,\\\"not_voting\\\":17,\\\"majority_requirement\\\":\\\"YEA-AND-NAY\\\",\\\"tie_breaker\\\":null,\\\"by_party\\\":[{\\\"party\\\":\\\"Republican\\\",\\\"yea\\\":211,\\\"nay\\\":0,\\\"present\\\":0,\\\"not_voting\\\":9},{\\\"party\\\":\\\"Democratic\\\",\\\"yea\\\":4,\\\"nay\\\":201,\\\"present\\\":0,\\\"not_voting\\\":8},{\\\"party\\\":\\\"Independent\\\",\\\"yea\\\":0,\\\"nay\\\":0,\\\"present\\\":0,\\\"not_voting\\\":0}],\\\"source_modified_at\\\":null,\\\"detail_source\\\":\\\"clerk_xml\\\",\\\"detail_fetched_at\\\":\\\"<at>\\\",\\\"detail_error\\\":null,\\\"detail_error_at\\\":null}]\"]"
+  ],
+  [
+   "SELECT roll_call_id, source_url FROM public.vote_rolls WHERE chamber = $1 AND detail_fetched_at IS NULL AND (detail_error_at IS NULL OR detail_error_at < now() - make_interval(days => $2)) AND ($3::text[] IS NULL OR roll_call_id = ANY ($3::text[])) ORDER BY COALESCE(chamber = 'Senate' AND (yea = nay OR (yea > nay AND result = ANY ($5::text[]))), false) DESC, congress DESC, session DESC, roll_number DESC LIMIT $4",
+   "[\"Senate\",7,[\"2025-house-362\",\"senate-119-2-00243\",\"senate-117-1-00477\",\"senate-119-1-00372\"],20,[\"Rejected\",\"Veto Sustained\",\"Not Guilty\",\"Not Sustained\"]]"
+  ],
+  [
+   "INSERT INTO public.vote_rolls (roll_call_id, chamber, congress, session, roll_number, source_url, vote_date, voted_at, question, title, document_text, result, result_text, yea, nay, present, not_voting, majority_requirement, tie_breaker, by_party, source_modified_at, detail_source, detail_fetched_at, detail_error, detail_error_at) SELECT roll_call_id, chamber, congress, session, roll_number, source_url, vote_date, voted_at, question, title, document_text, result, result_text, yea, nay, present, not_voting, majority_requirement, tie_breaker, by_party, source_modified_at, detail_source, detail_fetched_at, detail_error, detail_error_at FROM jsonb_populate_recordset(NULL::public.vote_rolls, $1::jsonb) ON CONFLICT (roll_call_id) DO UPDATE SET chamber = EXCLUDED.chamber, congress = EXCLUDED.congress, session = EXCLUDED.session, roll_number = EXCLUDED.roll_number, source_url = EXCLUDED.source_url, vote_date = EXCLUDED.vote_date, voted_at = EXCLUDED.voted_at, question = EXCLUDED.question, title = EXCLUDED.title, document_text = EXCLUDED.document_text, result = EXCLUDED.result, result_text = EXCLUDED.result_text, yea = EXCLUDED.yea, nay = EXCLUDED.nay, present = EXCLUDED.present, not_voting = EXCLUDED.not_voting, majority_requirement = EXCLUDED.majority_requirement, tie_breaker = EXCLUDED.tie_breaker, by_party = EXCLUDED.by_party, source_modified_at = EXCLUDED.source_modified_at, detail_source = EXCLUDED.detail_source, detail_fetched_at = EXCLUDED.detail_fetched_at, detail_error = EXCLUDED.detail_error, detail_error_at = EXCLUDED.detail_error_at",
+   "[\"[{\\\"roll_call_id\\\":\\\"senate-119-2-00243\\\",\\\"chamber\\\":\\\"Senate\\\",\\\"congress\\\":119,\\\"session\\\":2,\\\"roll_number\\\":243,\\\"source_url\\\":\\\"https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_00243.xml\\\",\\\"vote_date\\\":\\\"2026-09-24\\\",\\\"voted_at\\\":\\\"<at>\\\",\\\"question\\\":\\\"On the Cloture Motion\\\",\\\"title\\\":\\\"Motion to Invoke Cloture: S. 4668, as Amended\\\",\\\"document_text\\\":\\\"A bill to protect the name, image, and likeness rights of, and provide protections for, student athletes and to promote fair competition among intercollegiate athletics, and for other purposes.\\\",\\\"result\\\":\\\"Cloture Motion Agreed to\\\",\\\"result_text\\\":\\\"Cloture Motion Agreed to (74-25, 3/5 majority required)\\\",\\\"yea\\\":74,\\\"nay\\\":25,\\\"present\\\":0,\\\"not_voting\\\":1,\\\"majority_requirement\\\":\\\"3/5\\\",\\\"tie_breaker\\\":null,\\\"by_party\\\":null,\\\"source_modified_at\\\":\\\"<at>\\\",\\\"detail_source\\\":\\\"lis_roll_xml\\\",\\\"detail_fetched_at\\\":\\\"<at>\\\",\\\"detail_error\\\":null,\\\"detail_error_at\\\":null}]\"]"
+  ],
+  [
+   "UPDATE public.vote_rolls SET detail_error = $2, detail_error_at = now() WHERE roll_call_id = $1 AND detail_fetched_at IS NULL",
+   "[\"senate-119-1-00372\",\"HTTP 404\"]"
+  ],
+  [
+   "INSERT INTO public.vote_rolls (roll_call_id, chamber, congress, session, roll_number, source_url, vote_date, voted_at, question, title, document_text, result, result_text, yea, nay, present, not_voting, majority_requirement, tie_breaker, by_party, source_modified_at, detail_source, detail_fetched_at, detail_error, detail_error_at) SELECT roll_call_id, chamber, congress, session, roll_number, source_url, vote_date, voted_at, question, title, document_text, result, result_text, yea, nay, present, not_voting, majority_requirement, tie_breaker, by_party, source_modified_at, detail_source, detail_fetched_at, detail_error, detail_error_at FROM jsonb_populate_recordset(NULL::public.vote_rolls, $1::jsonb) ON CONFLICT (roll_call_id) DO UPDATE SET chamber = EXCLUDED.chamber, congress = EXCLUDED.congress, session = EXCLUDED.session, roll_number = EXCLUDED.roll_number, source_url = EXCLUDED.source_url, vote_date = EXCLUDED.vote_date, voted_at = EXCLUDED.voted_at, question = EXCLUDED.question, title = EXCLUDED.title, document_text = EXCLUDED.document_text, result = EXCLUDED.result, result_text = EXCLUDED.result_text, yea = EXCLUDED.yea, nay = EXCLUDED.nay, present = EXCLUDED.present, not_voting = EXCLUDED.not_voting, majority_requirement = EXCLUDED.majority_requirement, tie_breaker = EXCLUDED.tie_breaker, by_party = EXCLUDED.by_party, source_modified_at = EXCLUDED.source_modified_at, detail_source = EXCLUDED.detail_source, detail_fetched_at = EXCLUDED.detail_fetched_at, detail_error = EXCLUDED.detail_error, detail_error_at = EXCLUDED.detail_error_at",
+   "[\"[{\\\"roll_call_id\\\":\\\"senate-117-1-00477\\\",\\\"chamber\\\":\\\"Senate\\\",\\\"congress\\\":117,\\\"session\\\":1,\\\"roll_number\\\":477,\\\"source_url\\\":\\\"https://www.senate.gov/legislative/LIS/roll_call_votes/vote1171/vote_117_1_00477.xml\\\",\\\"vote_date\\\":\\\"2021-12-02\\\",\\\"voted_at\\\":\\\"<at>\\\",\\\"question\\\":\\\"On Passage of the Bill\\\",\\\"title\\\":\\\"H.R. 6119\\\",\\\"document_text\\\":null,\\\"result\\\":\\\"Bill Passed\\\",\\\"result_text\\\":\\\"Bill Passed (69-28, 3/5 majority required)\\\",\\\"yea\\\":69,\\\"nay\\\":28,\\\"present\\\":0,\\\"not_voting\\\":3,\\\"majority_requirement\\\":\\\"3/5\\\",\\\"tie_breaker\\\":null,\\\"by_party\\\":null,\\\"source_modified_at\\\":\\\"<at>\\\",\\\"detail_source\\\":\\\"lis_roll_xml\\\",\\\"detail_fetched_at\\\":\\\"<at>\\\",\\\"detail_error\\\":null,\\\"detail_error_at\\\":null}]\"]"
+  ],
+  [
+   "SELECT count(*) FILTER (WHERE chamber = 'House' AND detail_fetched_at IS NULL AND (detail_error_at IS NULL OR detail_error_at < now() - make_interval(days => $1)))::int AS house, count(*) FILTER (WHERE chamber = 'Senate' AND detail_fetched_at IS NULL AND (detail_error_at IS NULL OR detail_error_at < now() - make_interval(days => $1)))::int AS senate, count(*) FILTER (WHERE chamber = 'Senate' AND detail_fetched_at IS NULL AND list_fetched_at IS NULL)::int AS lists FROM public.vote_rolls WHERE ($2::text[] IS NULL OR roll_call_id = ANY ($2::text[]))",
+   "[7,[\"2025-house-362\",\"senate-119-2-00243\",\"senate-117-1-00477\",\"senate-119-1-00372\"]]"
+  ]
+ ],
+ "requests": [
+  "https://www.senate.gov/legislative/LIS/roll_call_lists/vote_menu_119_2.xml",
+  "https://clerk.house.gov/evs/2025/roll362.xml",
+  "https://www.senate.gov/legislative/LIS/roll_call_votes/vote1192/vote_119_2_00243.xml",
+  "https://www.senate.gov/legislative/LIS/roll_call_votes/vote1191/vote_119_1_00372.xml",
+  "https://www.senate.gov/legislative/LIS/roll_call_votes/vote1171/vote_117_1_00477.xml"
+ ],
+ "stop": "done"
+}
