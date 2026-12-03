@@ -1,0 +1,58 @@
+{
+  "cc": "358",
+  "prompt": "cc-prompt-358-former-members-house-pass-on-craigs-go-votes-reread-pass-former-members-45-minute-runs-until-the-cursor-is-whole-fix1481-recorded-owed-reads-fix1466-fix1452-fix1475.md",
+  "started_at": "2026-12-03T03:38:17Z",
+  "finished_at": "2026-12-03T05:08:28Z",
+  "head_before": "235f0d78",
+  "head_after": "10d5d130",
+  "commits": [
+    {
+      "sha": "bba7f0a0",
+      "subject": "[skip vercel] feat(scripts): the two read files for the former members' House pass — fix1481-read-house-pass.sql (every congress_votes_reread row of pass former-members whole but for done; the pass's done by year; per run, the House votes rows created in its span by Congress and by former_member_promotion, walked by votes_updated_at from a literal floor; the 20 officials with the most, the three promoted; votes' pg_stat_user_tables) and fix1475-read-first-nightly.sql (people and links by evidence_kind, people by link count, the congress_officials and promotion-step rows and official_redirects since 05:41Z 12-02) (cc-358)"
+    },
+    {
+      "sha": "748d8ccf",
+      "subject": "[skip vercel] chore(fixes): record FIX-1466 on prod — cc-353's owed line: the vote arm's watermark reads 2026-12-02T06:06:18.882Z, past Write 2's close (10:35:05Z 11-28), moved by the 16:01:00Z 12-02 vote unit (12.9 s, 1,408 rows); every vote unit since 11-28 ran uncancelled with no backoff (11-29 11:53Z 79.1 s 60,913; 12-02 00:51Z 5.2 s 1,408; 12-02 16:01Z); House shortfall 126,833 / 68,534 / 2,422 on 913 / 979 / 691 rolls, 0 over source; Hoyer 913 / 979 / 691 (cc-358)"
+    },
+    {
+      "sha": "98408bcd",
+      "subject": "[skip vercel] feat(scripts): fix1452-read-failed-keys.sql — every measure a bill-details run named in its failures since the re-read merge (04:49:34Z 12-01), with the runs that named it, its stamp now, its non-withdrawn cosponsor rows, whether the stamp is later than the last failure and the run whose span holds it (D6's clause, cc-358)"
+    },
+    {
+      "sha": "73270d88",
+      "subject": "[skip vercel] chore(fixes): close FIX-1452 on prod — the re-reads drained and nothing they owe is left: rereads_waiting 0, within 24 h 0; the one failed re-read since the merge (119-HR-30, bf72a232 06:40Z 12-01, \"no response: terminated\") read again 09:01:11Z 12-01 by c17682fd, 60 of 60 cosponsor rows (D6); voted never-asked 0, over 0; class (i) 0 for cosponsors and sponsors; 242 measures short only by 12 members with no officials row, 14 sponsors unresolved all held (cc-348 739 / 276, cc-353 223 / 12) (cc-358)"
+    },
+    {
+      "sha": "096ee8bf",
+      "subject": "[skip vercel] chore(fixes): record FIX-1481 on prod — cc-352's owed line: the former members' House pass ran in two runs and is whole: 4b23d023 (GHA 47030545623, 03:49:41–04:34:45Z 12-03) read 2,166 rolls and inserted 188,654 rows, stop max_minutes, 417 remaining; 1318c126 (GHA 47036457702, 04:36:37–04:45:25Z) selected 417 (run 1's 2,166 left out) and inserted 571, stop done, remaining 0; the resume dry run reads 2,583 finished by the pass, 0 to read (cc-358)"
+    },
+    {
+      "sha": "65fc8279",
+      "subject": "[skip vercel] docs(ops): the former members' House pass (cc-358) — OPERATIONS §The votes re-read walker gains the pass's two runs (4b23d023 / 47030545623 188,654 rows, 1318c126 / 47036457702 571; 177 and 214 ms of database time a roll; ring max load1 0.86, io 11.8 %), the eight held members still unmatched by rolls, the shortfall 126,833 / 68,534 / 2,422 → 4,633 / 3,916 / 15 and the delete predicate with these runs' ids; §The bill-details walker and §Person links a cc-358 receipts paragraph each; record-pages s5o done (cc-358)"
+    },
+    {
+      "sha": "10d5d130",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-358 — FIX-1452 closed local+prod (73270d88: the re-reads drained, 119-HR-30 read again, 242 short only by 12 held members); FIX-1466 and FIX-1481 recorded prod-only (748d8ccf, 096ee8bf; both closed since cc-341 / cc-352, move no count); delta -1"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1452",
+    "FIX-1466",
+    "FIX-1481"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "two runs of votes-reread.yml on Craig's go, insert-only into votes (ON CONFLICT DO NOTHING, one transaction a roll): GHA 47030545623, sync row 4b23d023-6d2c-482a-b9e3-eea3affbec7a, 03:49:41.093–04:34:45.511Z 12-03, partial / max_minutes, 188,654 rows; GHA 47036457702, sync row 1318c126-d560-4d4b-95d2-e9d32839811e, 04:36:37.410–04:45:25.078Z, complete / done, 571 rows. 189,225 rows in all; no update, no delete, nothing else written",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1466",
+      "what": "prod, a day after the House pass: the vote arm's unit that took the pass's 189,225 rows by its log row (start, wall, rows, not cancelled, no backoff) and the watermark past the pass's last insert, 04:40:57.444Z 12-03 (fix1466-read-vote-arm.sql); votes' autoanalyze since the pass (fix1481-read-house-pass.sql); Craig's look at the three former Representatives' pages the report names (votes on record, the Votes tab back to 2021)",
+      "after": "2026-12-04T06:00Z"
+    }
+  ]
+}
