@@ -7,7 +7,7 @@ import { Icon } from "@civitics/graph";
 import { fetchAllRows } from "@/lib/paginate";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { canonicalForEntity, entityPath, SITE_ORIGIN } from "@/lib/canonical";
-import { issueCaption, officialVoteBreakdown, passageVotes, voteRowLine } from "@/lib/official-votes";
+import { castKind, castWord, issueCaption, officialVoteBreakdown, passageVotes, tabVote, voteRowLine } from "@/lib/official-votes";
 // FIX-205: defer the D3 graph chunk off the initial /officials/[id] bundle.
 // Most visitors land on the profile and never expand the graph; even when
 // they do, the chunk loads on demand.
@@ -263,14 +263,13 @@ function tagIssues(title: string): string[] {
 
 // ─── Vote display styles ───────────────────────────────────────────────────────
 
-const VOTE_STYLES: Record<string, { label: string; cls: string }> = {
-  yes:        { label: "Yea",     cls: "bg-green-ink/10 text-green-ink" },
-  no:         { label: "Nay",     cls: "bg-accent/10 text-accent" },
-  abstain:    { label: "Abstain", cls: "bg-ink/5 text-ink-soft" },
-  present:    { label: "Present", cls: "bg-ink/5 text-ink-soft" },
-  not_voting: { label: "No vote", cls: "bg-ink/5 text-ink-soft/70" },
-  paired_yes: { label: "Paired+", cls: "bg-green-ink/5 text-green-ink/80" },
-  paired_no:  { label: "Paired−", cls: "bg-accent/5 text-accent/80" },
+// FIX-1482 (V10): the badge says what was cast — Yea, Nay, Present, Not voting
+// (castWord), toned by the cast filter it falls under.
+const CAST_TONE: Record<string, string> = {
+  yea: "bg-green-ink/10 text-green-ink",
+  nay: "bg-accent/10 text-accent",
+  present: "bg-ink/5 text-ink-soft",
+  not_voting: "bg-ink/5 text-ink-soft/70",
 };
 
 // Independents stay ink-outline — no purple token exists by design.
@@ -757,17 +756,10 @@ export default async function OfficialProfilePage({
 
   // Map recent votes for VotesTab display. `proposals` is attached at runtime by
   // the two-step hydration above; the typed select doesn't include it, so cast.
+  // FIX-1482: tabVote also keeps roll_call_id, so the tab can build the 100th
+  // row's cursor; the route's rows go through the same mapping.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const allVotesForTab = ((votesRes.data ?? []) as any[]).map((v) => ({
-    id: v.id,
-    vote: v.vote,
-    title: v.proposals?.title ?? "",
-    proposalId: v.proposals?.id as string | undefined,
-    date: v.voted_at ?? undefined,
-    voteQuestion: (v.vote_question ?? null) as string | null,
-    chamber: (v.chamber ?? null) as string | null,
-    rollClass: (v.roll_class ?? null) as string | null,
-  }));
+  const allVotesForTab = ((votesRes.data ?? []) as any[]).map(tabVote);
 
   const voteCount = voteCountRes.count ?? 0;
   // donorCount is derived from the rollup MV above (SUM of tx_count over the
@@ -1212,6 +1204,7 @@ export default async function OfficialProfilePage({
 
         {/* ── TABS ────────────────────────────────────────────────────────── */}
         <ProfileTabs
+          officialId={official.id}
           isCandidate={isCandidate}
           voteCount={voteCount}
           donorCount={donorCount}
@@ -1243,7 +1236,7 @@ export default async function OfficialProfilePage({
                   <h3 className="text-sm font-semibold text-ink mb-3">Recent Votes</h3>
                   <div className="divide-y divide-rule/60 border border-rule overflow-hidden">
                     {recentVotes.slice(0, 5).map((v) => {
-                      const vs = VOTE_STYLES[v.vote] ?? { label: v.vote, cls: "bg-ink/5 text-ink-soft" };
+                      const vs = { label: castWord(v.vote), cls: CAST_TONE[castKind(v.vote) ?? ""] ?? "bg-ink/5 text-ink-soft" };
                       const proposal = v.proposals;
                       // FIX-1449 (D4): the roll's question and chamber under the title.
                       const line = voteRowLine({

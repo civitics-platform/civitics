@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { VotesTab, IssueStats } from "./VotesTab";
-import type { VoteBreakdown } from "@/lib/official-votes";
+import type { TabVote, VoteBreakdown } from "@/lib/official-votes";
 
 type Tab = "overview" | "votes" | "donations" | "connections";
 
 interface ProfileTabsProps {
+  /** FIX-1482: the Votes tab reads the rest of the record through /api/officials/[id]/votes. */
+  officialId: string;
   overview: React.ReactNode;
   donations: React.ReactNode;
   connections: React.ReactNode;
@@ -16,21 +18,14 @@ interface ProfileTabsProps {
   /** FIX-1449: what the issue bars count ("On passage votes among the last 500"). */
   issueStatsCaption: string | null;
   voteBreakdown: VoteBreakdown;
-  allVotes: Array<{
-    id: string;
-    vote: string;
-    title: string;
-    date?: string;
-    proposalId?: string;
-    voteQuestion?: string | null;
-    chamber?: string | null;
-    rollClass?: string | null;
-  }>;
+  /** get_official_page's recent_votes (the newest 100), as tab rows. */
+  allVotes: TabVote[];
   /** Tier='candidate' rows have no votes by design — hide the Votes tab. FIX-246 */
   isCandidate?: boolean;
 }
 
 export function ProfileTabs({
+  officialId,
   overview,
   donations,
   connections,
@@ -43,6 +38,10 @@ export function ProfileTabs({
   isCandidate = false,
 }: ProfileTabsProps) {
   const [active, setActive] = useState<Tab>("overview");
+  // FIX-1482: once opened, the Votes tab stays mounted (hidden when another tab
+  // is active), so its loaded votes, its filters and its one span request
+  // survive a switch to another tab and back.
+  const [votesOpened, setVotesOpened] = useState(false);
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "overview", label: "Overview" },
@@ -59,7 +58,10 @@ export function ProfileTabs({
           {tabs.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setActive(tab.id)}
+              onClick={() => {
+                setActive(tab.id);
+                if (tab.id === "votes") setVotesOpened(true);
+              }}
               className={`px-4 py-3 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
                 active === tab.id
                   ? "border-accent text-accent"
@@ -86,13 +88,17 @@ export function ProfileTabs({
       {/* Tab content */}
       <div className="bg-card border border-t-0 border-rule overflow-hidden">
         {active === "overview" && overview}
-        {active === "votes" && (
-          <VotesTab
-            issueStats={issueStats}
-            issueStatsCaption={issueStatsCaption}
-            voteBreakdown={voteBreakdown}
-            recentVotes={allVotes}
-          />
+        {!isCandidate && (active === "votes" || votesOpened) && (
+          <div hidden={active !== "votes"}>
+            <VotesTab
+              officialId={officialId}
+              voteCount={voteCount}
+              issueStats={issueStats}
+              issueStatsCaption={issueStatsCaption}
+              voteBreakdown={voteBreakdown}
+              recentVotes={allVotes}
+            />
+          </div>
         )}
         {active === "donations" && donations}
         {active === "connections" && connections}

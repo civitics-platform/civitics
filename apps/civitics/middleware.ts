@@ -69,6 +69,11 @@ const BOT_PATTERNS = [
 const WRITE_PATH_RE = /^\/api\/(comments|positions|statements|data-flags)(\/|$)/;
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+// FIX-1482: the officials page's paged votes read. A public, edge-cached JSON
+// GET the Votes tab fetches on "Load more" and on each filter — the class of
+// read the graph bucket already limits (60/min per client), not a page render.
+const OFFICIAL_VOTES_RE = /^\/api\/officials\/[^/]+\/votes\/?$/;
+
 // SSR entity DETAIL pages (FIX-637). Each of these renders the full per-entity
 // fan-out, and the 2026-06-21 crawl walked hundreds of distinct IDs across them.
 // Matches a collection prefix followed by at least one more path segment, so the
@@ -135,6 +140,7 @@ function getRateLimitBucket(
   // AI narrative route is more expensive — stricter limit.
   if (path.startsWith("/api/graph/narrative")) return "graph_ai";
   if (path.startsWith("/api/graph")) return "graph";
+  if (OFFICIAL_VOTES_RE.test(path)) return "graph";
   if (WRITE_METHODS.has(method) && WRITE_PATH_RE.test(path)) return "write";
   // Coarse per-IP cap on SSR entity detail-page renders (FIX-637). GET only — a
   // crawl is GETs; never bucket a participation POST behind this read limit.

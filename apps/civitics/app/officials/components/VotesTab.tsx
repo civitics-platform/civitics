@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { Icon } from "@civitics/graph";
-import { voteRowLine, type VoteBreakdown } from "@/lib/official-votes";
+import type { TabVote, VoteBreakdown } from "@/lib/official-votes";
+import { VotesList } from "./VotesList";
 
 export interface IssueStats {
   issue: string;
@@ -22,27 +23,23 @@ interface UserPriority {
 }
 
 export function VotesTab({
+  officialId,
+  voteCount,
   issueStats,
   issueStatsCaption,
   voteBreakdown,
   recentVotes,
 }: {
+  officialId: string;
+  /** get_official_page's vote_count. */
+  voteCount: number;
   issueStats: IssueStats[];
   issueStatsCaption: string | null;
   voteBreakdown: VoteBreakdown;
-  recentVotes: Array<{
-    id: string;
-    vote: string;
-    title: string;
-    proposalId?: string;
-    date?: string;
-    voteQuestion?: string | null;
-    chamber?: string | null;
-    rollClass?: string | null;
-  }>;
+  /** get_official_page's recent_votes: the newest 100. */
+  recentVotes: TabVote[];
 }) {
   const [userPriorities, setUserPriorities] = useState<UserPriority[]>([]);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -253,85 +250,9 @@ export function VotesTab({
         </div>
       )}
 
-      {/* Recent votes, newest first */}
-      <div>
-        <h3 className="text-sm font-semibold text-ink mb-3">
-          Recent Votes
-        </h3>
-        <div className="divide-y divide-rule/60 border border-rule overflow-hidden">
-          {recentVotes.slice(0, 15).map((v, i) => {
-            const isYes = v.vote === "yes" || v.vote === "paired_yes";
-            const isNo = v.vote === "no" || v.vote === "paired_no";
-            const isExpanded = expandedId === v.id;
-            // FIX-1449 (D4): the question and chamber sit on the row, so the
-            // expander holds only the proposal link.
-            const hasDetail = !!v.proposalId;
-            const line = voteRowLine({
-              title: v.title,
-              vote_question: v.voteQuestion,
-              chamber: v.chamber,
-              roll_class: v.rollClass,
-            });
-            return (
-              <div key={i}>
-                <button
-                  type="button"
-                  onClick={() => hasDetail && setExpandedId(isExpanded ? null : v.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors ${hasDetail ? "hover:bg-paper-2" : "cursor-default"} ${isExpanded ? "bg-paper-2" : ""}`}
-                >
-                  <span
-                    className={`shrink-0 w-8 text-center px-1 py-0.5 font-mono text-[10px] font-bold ${
-                      isYes
-                        ? "bg-green-ink/10 text-green-ink"
-                        : isNo
-                        ? "bg-accent/10 text-accent"
-                        : "bg-ink/5 text-ink-soft"
-                    }`}
-                  >
-                    {isYes ? "YEA" : isNo ? "NAY" : "ABS"}
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-xs text-ink truncate">{line.title}</span>
-                    {(line.detail || line.classWord) && (
-                      <span className="block text-[10px] text-ink-soft/70 truncate">
-                        {line.detail}
-                        {line.detail && line.classWord ? " · " : ""}
-                        {line.classWord && <span className="italic">{line.classWord}</span>}
-                      </span>
-                    )}
-                  </span>
-                  {v.date && (
-                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-soft/70">
-                      {new Date(v.date).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "2-digit",
-                      })}
-                    </span>
-                  )}
-                  {hasDetail && (
-                    <span className="shrink-0 text-[10px] text-ink-soft/70 ml-1" aria-hidden="true">
-                      {isExpanded ? "▲" : "▼"}
-                    </span>
-                  )}
-                </button>
-                {isExpanded && (
-                  <div className="px-4 pb-3 pt-1 bg-paper-2 border-t border-rule/60 space-y-1.5">
-                    {v.proposalId && (
-                      <a
-                        href={`/proposals/${v.proposalId}`}
-                        className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline font-medium"
-                      >
-                        View proposal →
-                      </a>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {/* FIX-1482: the whole record — the page's 100, then "Load more" and the
+          filters through /api/officials/[id]/votes. */}
+      <VotesList officialId={officialId} voteCount={voteCount} pageVotes={recentVotes} />
     </div>
   );
 }
