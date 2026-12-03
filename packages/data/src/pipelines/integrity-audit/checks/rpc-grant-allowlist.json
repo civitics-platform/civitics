@@ -60,6 +60,7 @@
     "is_synthetic_entity",
     "jurisdiction_boundary_svg",
     "official_is_content_bearing",
+    "official_votes_page",
     "proposal_vote_rolls",
     "query_districts"
   ],

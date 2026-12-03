@@ -7785,6 +7785,18 @@ export type Database = {
       normalize_pv_path: { Args: { p: string }; Returns: string }
       official_donor_totals_backfill: { Args: never; Returns: number }
       official_is_content_bearing: { Args: { p_id: string }; Returns: boolean }
+      official_votes_page: {
+        Args: {
+          p_after?: string
+          p_cast?: string
+          p_chamber?: string
+          p_congress?: number
+          p_kind?: string
+          p_official_id: string
+          p_span?: boolean
+        }
+        Returns: Json
+      }
       peer_wait_gate: {
         Args: { p_pipelines: string[]; p_wait_max_s: number }
         Returns: Json
