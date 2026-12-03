@@ -1623,3 +1623,262 @@ quiet cycle (56–95 rows a window) that straddles 12-01's 14:35Z vacuum:
 | 1385 | **missed** | the reconcile's 529.4 s against 234 s |
 | 1392 | not exercised | no `box: io_throttled` skip |
 | 1421 | not exercised | no `closed N running row(s)` reap |
+
+## Wed 12-02: the crawl's rows and bodies as stored, the stats unit's seconds outside its window, the health tile by statement, swap by day (cc-356, read-only prod)
+
+Read Thu 12-03 03:06–03:26Z (Wed 19:06–19:26 PST), behind a quiet gate (03:10:31Z:
+no hold ahead, session clear, 0 startup timeouts in 30 min, the newest ten
+ticks `nothing_due`). Nothing here is judged; a later prompt rules on it.
+
+### The rows as stored (C1, 03:13:56.8Z)
+
+**`job_registry`, the four rows** (each `deadline_rule` to the character):
+
+| job | `deadline_rule` | priority | `exclusion_group` | gates | `yield_to` | `yield_lead_seconds` | `phase_lock` / `phase_due_at` | `budget_seconds` | `cap_mb` | `unit_call` |
+|---|---|---:|---|---|---|---:|---|---:|---:|---|
+| `ec-crawl` | `stale_after 25 minutes` | 2 | `ec` | `{prod_session}` | `{rule-taggers-daily, refresh-derived-mvs-daily}` | 1800 | false / null | 1800 | 64 | `CALL public.run_entity_connections_rebuild('incremental', p_max_units := 1);` |
+| `fe-crawl` | `stale_after 25 minutes` | 2 | `fe-totals` | `{prod_session}` | `{rule-taggers-daily, refresh-derived-mvs-daily}` | 1800 | false / null | 1800 | 64 | `CALL public.run_fe_totals_crawl(p_max_units := 1);` |
+| `ec-vacuum-analyze` | `dead_tuples > 60% of trigger + floor 24 hours` | 4 | `ec` | `{prod_session}` | `{}` | 0 | **true / 2026-12-02T14:31:00.337612Z** | null | 64 | `VACUUM (ANALYZE) public.entity_connections;` |
+| `ecs-vacuum-analyze` | `dead_tuples > 60% of trigger + floor 24 hours` | 4 | `ec` | `{prod_session}` | `{}` | 0 | false / null | null | 64 | `VACUUM (ANALYZE) public.entity_connection_stats_mv;` |
+
+All four: `runner` `pg_cron`, `idempotent_refire` true, `anchor_cadence` and
+`by_window_minutes` null. `ec-crawl` `unit_shape` `resumable`, `cost_class`
+`mixed`, `updated_at` 2026-11-18T04:13:01.180Z; `fe-crawl` `resumable` / `io`,
+2026-10-28T01:22:54.460Z; `ec-vacuum-analyze` `bare` / `io`,
+2026-10-26T00:14:11.379Z; `ecs-vacuum-analyze` `bare` / `io`,
+2026-11-11T01:10:43.575Z. The registry has no column named `group`; the
+grouping column is `exclusion_group`.
+
+**`pipeline_state`:**
+
+- **`ec_crawl`** (`updated_at` 2026-12-03T00:19:15.533582Z), every key but the
+  ring: `cadence_minutes` 15, `min_cycle_interval_minutes` 360,
+  `unit_budget_seconds` 1800, `backoff_hours` 2, `backoff_multiple` 2.0,
+  `backoff_abs_seconds` 1500, `backoff_min_rows` 1000, `backoff_min_samples` 5,
+  `backoff_until` 2026-11-24T11:01:31.617994Z, `blackout` `[]`, `yield_to`
+  `[]`, `skips` `{backoff 206, blackout 527, peer_due 28, peer_running 25,
+  cycle_cooldown 2345, last_skip_at 2026-11-24T09:29:00.272949Z,
+  last_skip_reason backoff}`. `recent_units`: 50 entries, 2026-12-02T01:19:31Z
+  → 2026-12-03T00:19:15Z (the last: stats window 16/16, 6.7 s, 94 rows, `ok`).
+- **`fe_crawl`** (`updated_at` 2026-12-03T02:47:00.260Z): `cadence_minutes` 30,
+  `unit_budget_seconds` 1800, `chunk_ids` 500, `slice_rows` 50000, the same
+  five backoff keys (`backoff_until` 2026-11-23T07:27:35.20127Z), `blackout`
+  `[]`, `yield_to` `[]`, `skips` `{backoff 111, peer_backoff 82, peer_due 9,
+  peer_running 21, last_skip_at 2026-11-24T09:27:00.227Z, last_skip_reason
+  peer_backoff}`; no `min_cycle_interval_minutes`. `recent_units`: 50 entries,
+  each `slice -> 2026-11-29T22:56:15.995913Z`, 0 rows, 0.0 s.
+- **`entity_connections_rebuild_budget`: no row.** The procedure falls back to
+  `c_budget_default`, 5 h (lines 1915–1919 of `20261023000000`).
+
+### The bodies (C2, prod beside the clone)
+
+| routine | kind | prod `md5(prosrc)` | clone | `proconfig` | newest file that creates it |
+|---|---|---|---|---|---|
+| `run_entity_connections_rebuild` | p | `3315486c187ce91ae80a33837b72dbc8` | = | — | `20261023000000_fix1336_n2_…` |
+| `rebuild_ec_donations_incr_window` | f | `419d941075843c7e0b8f3eab72b95e49` | = | — | `20261122000000_fix1441_…` |
+| `rebuild_entity_connection_stats_window` | f | `0c60c85fd0cc2b83086f8b77b112b9b1` | = | `search_path=public, pg_catalog`, `work_mem=64MB` | `20261122002000_fix1443_…` |
+| `rebuild_entity_connections_contracts` | f | `cfbbd4d1b38be4529947a5646111d55a` | = | — | `20261122001000_fix1439_…` |
+| `rebuild_entity_connections_external` | f | `aa1f9f3a557baeeb51ad251c967733d7` | = | — | `20260523000000_…` (CREATE); `20260913000000_fix1128_…` touches it |
+| `ec_arm_source_fingerprint` | f | `8944e710e708faaaa9c5fce6ac9e8815` | = | `search_path=public, pg_catalog` | `20260828040000_fix1117b_…` |
+| `ec_crawl_record_unit` | f | `24bd78e9bd95e3e850ceb390d83119f7` | = | `search_path=public, pg_catalog` | `20260828020000_fix1031_969_…` |
+| `crawl_gate` | f | `9c1c1efbb53d3a20dc1c98730470e956` | = | `search_path=public, pg_catalog` | `20261004075000_fix1124_…` |
+| `get_ec_crawl_health` | f | `0365316a209dd5b5db80f81e9364b2b0` | = | `search_path=public, cron, pg_temp` | `20261111005000_fix1293_…` |
+| `enforce_ec_window_budget` | f | `117e63c5377cc29eb457d89d81cce129` | = | `search_path=public, pg_catalog` | `20261202000000_fix1425_…` |
+| `enforce_cron_job_budgets` | f | `6d3651f436a803e7dffb1a2e128f4228` | = | `search_path=public, pg_catalog` | `20261202000000_fix1425_…` |
+
+Every md5 is the one cc-356's prompt listed. For the four it did not list
+(`rebuild_entity_connections_external`, `ec_arm_source_fingerprint`,
+`ec_crawl_record_unit`, `crawl_gate`), prod equals the clone.
+
+### The stats unit's seconds outside its window (C3)
+
+**What a crawl unit runs outside its window** (the procedure, A4). From the
+running row's INSERT to the terminal UPDATE, every unit runs: the startup
+reconcile's `pg_class.reloptions` read and a COMMIT; the donations arm (skipped
+when banked); the `FOREACH` over the ten generic arms (each `CONTINUE`s when
+banked); the stats arm; the cycle bookkeeping, the in-flight key's DELETE, the
+terminal UPDATE and, on a close, the `next_due_at` UPDATE. Before the INSERT
+it runs `pg_try_advisory_lock`, `prod_session_state()`, `ec_crawl_gate()` and
+`fec_bulk_interlock_state()`.
+
+- **A stats unit, outside `rebuild_entity_connection_stats_window(v_lo, v_hi)`**
+  (lines 2623–2844): `ec_arm_source_fingerprint('entity_connection_stats_windows')`
+  — **`SELECT count(*), max(derived_at) FROM public.entity_connections`**, on
+  every unit, before the window; the stored fingerprint's `pipeline_state`
+  read; the `entity_connection_stats_progress` read; the per-window progress
+  INSERT and its COMMIT (inside the measured window seconds); then
+  `ec_crawl_record_unit(...)` and its COMMIT.
+- **A donations unit, outside `rebuild_ec_donations_incr_window(...)`**
+  (lines 1999–2250): `rebuild_ec_donations_incr_prepare()` (free on resume:
+  it returns the open cycle's target), one `pipeline_state` read per window to
+  skip the banked ones, the in-flight key's INSERT and COMMIT, then
+  `ec_crawl_record_unit(...)` and its COMMIT. No fingerprint: the unit cap
+  exits the `FOREACH` and skips the stats arm.
+
+**The two 12-02 cycles, unit by unit.** Window = the unit's own `seconds`;
+row = `completed_at − started_at`; reaped = the reap's `unit_ms`.
+
+| cycle | unit started | unit | window s | row s | reaped s | reaped − window |
+|---|---|---|---:|---:|---:|---:|
+| 1 | 12-02 00:51Z | votes | 5.2 | 10.8 | 10.852 | 5.7 |
+| 1 | 12-02 01:19Z | cosponsors (+gated probes 4.1 s) | 30.3 | 39.7 | 39.671 | 9.4 |
+| 1 | 12-02 01:47Z | stats 1/16 | 11.8 | 27.7 | 27.726 | 15.9 |
+| 1 | 12-02 02:21Z | stats 2/16 | 12.3 | 26.4 | 26.446 | 14.1 |
+| 1 | 12-02 02:49Z | stats 3/16 | 9.2 | 23.4 | 23.448 | 14.2 |
+| 1 | 12-02 03:19Z | stats 4/16 | 9.5 | 17.6 | 17.625 | 8.1 |
+| 1 | 12-02 03:47Z | stats 5/16 | 9.4 | 22.5 | 22.472 | 13.1 |
+| 1 | 12-02 04:17Z | stats 6/16 | 8.5 | 25.5 | 25.496 | 17.0 |
+| 1 | 12-02 04:47Z | stats 7/16 | 8.9 | 20.5 | 20.470 | 11.6 |
+| 1 | 12-02 05:17Z | stats 8/16 | 9.7 | 24.2 | 24.186 | 14.5 |
+| 1 | 12-02 06:41Z | stats 9/16 | 8.8 | 17.8 | 17.831 | 9.0 |
+| 1 | 12-02 07:09Z | stats 10/16 | 7.5 | 20.0 | 20.011 | 12.5 |
+| 1 | 12-02 07:37Z | stats 11/16 | 6.7 | 21.1 | 21.155 | 14.5 |
+| 1 | 12-02 08:05Z | stats 12/16 | 6.4 | 21.4 | 21.453 | 15.1 |
+| 1 | 12-02 08:33Z | stats 13/16 | 6.4 | 20.4 | 20.386 | 14.0 |
+| 1 | 12-02 09:01Z | stats 14/16 | 9.6 | 35.0 | 35.063 | 25.5 |
+| 1 | 12-02 09:29Z | stats 15/16 | 6.6 | 19.0 | 19.016 | 12.4 |
+| 1 | 12-02 09:57Z | stats 16/16 | 6.3 | 19.1 | 19.089 | 12.8 |
+| 2 | 12-02 16:01Z | votes | 12.9 | 16.0 | 16.228 | 3.3 |
+| 2 | 12-02 16:29Z | cosponsors (+gated probes 4.0 s) | 46.7 | 57.6 | 57.601 | 10.9 |
+| 2 | 12-02 16:57Z | stats 1/16 | 12.4 | 24.0 | 24.042 | 11.6 |
+| 2 | 12-02 17:25Z | stats 2/16 | 10.8 | 20.3 | 20.268 | 9.5 |
+| 2 | 12-02 17:53Z | stats 3/16 | 10.0 | 19.0 | 19.061 | 9.1 |
+| 2 | 12-02 18:21Z | stats 4/16 | 9.2 | 20.2 | 20.234 | 11.0 |
+| 2 | 12-02 18:49Z | stats 5/16 | 8.3 | 19.0 | 19.035 | 10.7 |
+| 2 | 12-02 19:17Z | stats 6/16 | 8.6 | 19.5 | 19.539 | 10.9 |
+| 2 | 12-02 19:47Z | stats 7/16 | 9.3 | 20.7 | 20.767 | 11.5 |
+| 2 | 12-02 20:17Z | stats 8/16 | 9.5 | 20.9 | 20.886 | 11.4 |
+| 2 | 12-02 20:47Z | stats 9/16 | 9.1 | 21.9 | 21.925 | 12.8 |
+| 2 | 12-02 21:21Z | stats 10/16 | 7.7 | 19.6 | 19.593 | 11.9 |
+| 2 | 12-02 21:49Z | stats 11/16 | 6.7 | 15.3 | 15.271 | 8.6 |
+| 2 | 12-02 22:17Z | stats 12/16 | 6.3 | 19.1 | 19.089 | 12.8 |
+| 2 | 12-02 22:47Z | stats 13/16 | 6.0 | 15.7 | 15.714 | 9.7 |
+| 2 | 12-02 23:17Z | stats 14/16 | 6.4 | 17.9 | 17.946 | 11.5 |
+| 2 | 12-02 23:51Z | stats 15/16 | 6.4 | 13.9 | 13.921 | 7.5 |
+| 2 | 12-03 00:19Z | stats 16/16 | 6.7 | 15.4 | 15.464 | 8.8 |
+
+| cycle | opened (Z) | closed (Z) | stats Σ window | Σ reaped | Σ outside | per stats unit | closing row's `arm_timings` | `gated_arms` | `next_due_at` |
+|---|---|---|---:|---:|---:|---:|---|---|---|
+| 1 | 12-02 00:51:00.140 | 09:57:19.17 | 137.6 | 361.9 | 224.3 | 14.0 | `{entity_connection_stats_windows: 19}` (window 6.3, row 19.1) | `[]` | 2026-12-02T15:57:19.173687Z |
+| 2 | 12-02 16:01:00.223 | 12-03 00:19:15.56 | 133.4 | 302.8 | 169.4 | 10.6 | `{entity_connection_stats_windows: 15}` (window 6.7, row 15.4) | `[]` | 2026-12-03T06:19:15.564391Z |
+
+- The stats arm's `arm_timings` entry starts at `v_arm_started`, before the
+  fingerprint, and ends after the window loop's unit record. On both closing
+  rows it holds all but ≤ 1 s of the row's seconds (19 of 19.1; 15 of 15.4,
+  rounded to the second). The window holds 6.3 and 6.7 of them.
+- So the 12.7 s and 8.3 s outside the window on those two units are the
+  fingerprint's `count(*), max(derived_at)` over `entity_connections`
+  (11,147,305 live rows at 03:13Z), its `pipeline_state` reads and the unit
+  record. The record also runs in a donations unit, where cc-334 measured
+  1.5 s a unit outside the window in all.
+- Cycle 1 ran entirely before 12-02's 14:35Z vacuum and cycle 2 entirely after
+  it. The windows were 6.3–12.3 s and 6.0–12.4 s. cc-334's 12-01 split
+  (42.4–55.0 s before, 6.1–8.7 s after) did not recur.
+
+### The health tile by statement (C4)
+
+`get_ec_crawl_health()` (md5 `0365316a…`) holds **ten** SQL statements. Each
+ran once as a stand-alone `EXPLAIN (ANALYZE, BUFFERS)`
+(`scripts/fix1293-read-ec-crawl-health-statements.sql`) at 03:15:12–03:15:16Z,
+then the two most expensive again at 03:25:20Z (10 min 5 s after S9's first read).
+
+| # | statement | first read ms | shared hit / read | node that owns the time | second read |
+|---|---|---:|---|---|---|
+| S1 | `pipeline_state` `ec_crawl` | 0.056 | 2 / 0 | Index Scan on the pkey | |
+| S2 | `pipeline_state` cursor | 0.053 | 1 / 0 | Index Scan on the pkey (0 rows: no cycle open) | |
+| S3 | `pipeline_state` donations watermark | 0.065 | 2 / 0 | Index Scan on the pkey | |
+| S4 | `pipeline_state` donations cycle | 0.049 | 2 / 0 | Index Scan on the pkey | |
+| S5 | firings: arms 7 d + each arm's first reap | 3.446 | 3,105 / 0 | `Index Scan using dispatch_log_armed_jobid_idx on dispatch_log a` — 177 kept, 2,362 removed by the `job` / `decision` / `ticked_at` filter, 2,403 buffers, 2.39 ms | |
+| S6 | `units_run`: arms with a units-bearing row | 3.756 | 3,113 / 0 | the same driving scan (2,403 buffers, 1.96 ms); 177 probes of `idx_data_sync_log_pipeline` (710 buffers) | 4.069 ms, 3,114 / 0; the driving scan 2.65 ms, 2,404 buffers |
+| S7 | `units_all_7d` | 0.722 | 175 / 0 | Index Scan on `idx_data_sync_log_pipeline` (177 rows) | |
+| S8 | `backoff_7d` (the 50-entry ring) | 0.289 | 29 / 0 | Function Scan on `jsonb_array_elements` (16 rows kept) | |
+| S9 | `cycles_last5`: 30 d of units-bearing rows | 4.189 | 686 / 0 | `Index Scan using idx_data_sync_log_pipeline on data_sync_log` — 717 rows, 683 buffers, 3.19 ms, each row's `jsonb_array_length(metadata->'units')` | 5.008 ms, 685 / 0; the same scan 3.36 ms over 716 rows |
+| S10 | `last_cycle_closed_at` | 0.061 | 4 / 0 | `Limit` → Index Scan on `idx_data_sync_log_pipeline` (InitPlan, 1 row) | |
+
+Σ 12.7 ms and 7,119 buffers, every one a hit (cc-267's whole call after its
+fix: 10.8 ms, 4,197 buffers, all hits).
+
+**`pg_stat_statements`** (the PostgREST `pgrst_source` entry, 03:25:21.327Z):
+calls **1,721**, `total_exec_time` **2,104,890.9 ms**, `mean_exec_time`
+1,223.06 ms, `max_exec_time` 7,921.6 ms.
+Against cc-334's block (2026-12-01T23:43:39.017Z: 1,668 / 2,021,100.6 ms): **+53 calls,
++83,790.3 ms, a mean of 1,580.95 ms a call** over the 27.7 h between them.
+
+**`status_snapshot`** from 2026-12-01T04:31:16Z: the table's first tick is
+**06:31:20Z 12-01** (it keeps about 45 h), so the read is 90 ticks, 06:31:20Z
+12-01 → 03:01:27Z 12-03. **42 read `ec_crawl_health` ≥ 1,000 ms**
+(`section_times`); p50 693 ms; max **13,794 ms**; **3 null tiles**: 13:01:32Z
+12-01 (11,558 ms), **01:01:35Z 12-03 (13,794 ms)** and **01:31:22Z 12-03
+(11,040 ms)**; 0 `error` tiles. The null test is cc-334's. pgss's max
+(7,921.6 ms) is below each null tile's milliseconds. pgss counts only
+statements that completed, so a call that ended in an error is not among its
+1,721.
+
+The ten statements' own plans sum to about 13 ms, all hits, on both reads. The
+tile's ticks read a p50 of 693 ms and the pgss mean is 1.2–1.6 s a call. So
+the time those calls spend is not in these plans as they run on a quiet box.
+These reads do not show where it goes.
+
+### Swap by day (A1; the bank `ring-20261203T0306Z.json`, outside the repo)
+
+900 samples, 2026-12-01T21:08:22Z → 2026-12-03T03:06:22Z (`read_at`
+03:07:02.697Z). It tiles with cc-334's bank: 75 shared samples, every counter
+and swap reading identical; max gap 2.0 min; 0 counter resets.
+
+| UTC day (in the bank) | samples | swap max MB (at) | swap min MB (at) | MemAvailable min MB (at) | min at `io_time` ≥ 90 % |
+|---|---:|---|---|---|---:|
+| 12-01 (21:08Z →) | 86 | 512 (23:02Z) | 396 (23:46Z) | 319 (21:12Z) | 2 (21:14Z, 99.4 %) |
+| 12-02 | 720 | **878 (11:30Z)** | 357 (09:10Z) | 256 (02:02Z) | 4 (06:36Z 97.7 %; 21:14Z 100 %) |
+| 12-03 (→ 03:06Z) | 94 | 582 (03:02Z) | 370 (02:12Z) | 276 (00:02Z) | 0 |
+
+**The backup window, 12-02** (the only one in the bank): swap **487 MB at
+11:14Z**, then 481–566 to 11:24Z, 551 at 11:26Z (`io_time` 41 %), 759 at
+11:28Z (79 %), **878 at 11:30Z** (68 %, swap-out 1,062 pages/s), 497 at 11:32Z;
+516–609 to 12:00Z; **534 MB at 12:30Z**. It added 391 MB at its peak and 47 MB
+net by 12:30Z. Then 743 at 12:32Z, 609–738 to 13:30Z, and 432 at 13:34Z.
+
+**The receipts files' "swap in use max", by nominal day**, each read from its
+file's memory-series line, beside the same files' "latest memory reading":
+
+| file | swap in use max MB | latest reading's swap MB |
+|---|---:|---:|
+| 2026-11-25 | 657 | 426 |
+| 2026-11-26 | 695 | 563 |
+| 2026-11-27 | 712 | 425 |
+| 2026-11-28 | 619 | 485 |
+| 2026-11-29 | 844 | 457 |
+| 2026-11-30 | 745 | 430 |
+| 2026-12-01 | 764 | 484 |
+| 2026-12-02 | 832 | 539 |
+| 2026-12-03 | 878 | 507 |
+
+The 12-03 file's 878 MB is the bank's 11:30:22Z sample.
+
+### Who holds the box's memory (C8, beside the 10-26 census)
+
+| | 10-26 (34.5 h up, `shared_buffers` 256 MB) | 12-03 03:16Z (241.2 h up, 128 MB) |
+|---|---:|---:|
+| `MemAvailable` MiB | 356.6 | 394.3 |
+| `AnonPages` (resident private) MiB | 208.6 | 190.1 |
+| `Shmem` (resident shared) MiB | 115.2 | 107.5 |
+| page cache (`Active_file` + `Inactive_file`) MiB | 352.9 (131.7 + 221.2) | 384.0 (287.8 + 96.2) |
+| `Slab` MiB | 85.6 (35.2 + 50.3) | 85.0 (33.1 + 51.9) |
+| swap in use MiB | 430.9 | 492.9 |
+| `SwapCached` MiB | 81.1 | 68.2 |
+| `Committed_AS` / `CommitLimit` MiB | 1,798.1 / 1,476.1 (1.22×) | 2,135.2 / 1,476.1 (1.45×) |
+| backends alive over 1 h | 10 | **11** |
+
+The scrape: one, 03:16:37.727Z, HTTP 200, 357 ms. The backends (03:16Z, 20
+in all): the five auxiliaries, the pg_cron launcher, the pg_net 0.20.0 worker
+and the logical replication launcher at 241.22 h; `postgres_exporter` 241.22 h;
+PostgREST's `LISTEN` backend 241.21 h; and **one idle `supabase_admin` client
+backend with no `application_name`, 188.27 h old**, which the census did not
+have. The rest are under an hour: 6 PostgREST pool backends (< 1 min), the
+Supavisor pair and one `supabase_auth_admin` backend.
+
+**The records** (cc-356):
+
+| FIX | verdict | the rows |
+|---|---|---|
+| 1439 | **not exercised** | 14 contracts units since 2026-11-25T01:00Z, every one `(gated)` (0.6–2.3 s; 11-25 07:09Z → 12-02 16:29Z); none ran on `cfbbd4d1…`. The arm's fingerprint is `n=5008485;t=2026-11-18 04:47:25.428754+00`, stored and live alike. irs990 ran 11-24 15:00Z and 12-01 15:01Z, both `complete` with 0 inserted and 0 updated. |
+| 1416 | **recorded** (the owed line; it moves no count) | `ec-vacuum-analyze` armed 14:33:00.6Z 11-25 on its floor and was reaped `succeeded: VACUUM` 14:37:00Z (14,987 ms); `votes` `n_dead_tup` 1,932 against its 55,703 trigger; the 12-01 audit's three orphan rows 0 / 0 / 0; 0 rows of the 136 stubs in `entity_connection_stats_mv` and 0 in `proposal_trending_24h` |
