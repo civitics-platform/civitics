@@ -180,12 +180,18 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
   await c.connect();
   return c;
 }
+/**
+ * One rolled-back transaction, the registry's table lock FIRST (r9's reason):
+ * it serializes these cases with fix1484-crawl-dials and the dispatcher suites,
+ * which take ec_crawl's row and crawl_gate's pg_proc row in the other order.
+ */
 async function inTx(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>): Promise<void> {
   const c = await clone(t);
   if (!c) return;
   try {
     await c.query("BEGIN");
     try {
+      await c.query("LOCK TABLE public.job_registry IN SHARE ROW EXCLUSIVE MODE");
       await fn(c);
     } finally {
       await c.query("ROLLBACK");
