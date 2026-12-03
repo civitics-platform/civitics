@@ -1,0 +1,60 @@
+{
+  "cc": "355",
+  "prompt": "cc-prompt-355-officials-page-full-voting-record-one-paged-read-function-class-p-push-votes-route-load-more-filters-by-congress-cast-kind-chamber-each-call-bounded-craigs-look.md",
+  "started_at": "2026-12-03T01:39:53Z",
+  "finished_at": "2026-12-03T03:16:08Z",
+  "head_before": "11dffed8",
+  "head_after": "94f34541",
+  "commits": [
+    {
+      "sha": "3b04035f",
+      "subject": "[skip vercel] docs(fixes): file FIX-1482 — the officials page's Votes tab prints 15 of the 100 votes the page loads and nothing reads further back (cc-355)"
+    },
+    {
+      "sha": "b727da45",
+      "subject": "[skip vercel] feat(db): official_votes_page — one official's whole voting record, one bounded page at a time: recent_votes' order plus the id, a keyset cursor on the last vote examined, four filters (Congress, cast, kind, chamber), at most 500 examined and 50 returned a call; 20261203000000, md5 995eede9 (cc-355)"
+    },
+    {
+      "sha": "36025cca",
+      "subject": "[skip vercel] test(db): official_votes_page's clone test annotates its two query results, as fix1449's does — @civitics/data's typecheck (the pre-push hook) refused the inferred any (cc-355)"
+    },
+    {
+      "sha": "93cf8cdd",
+      "subject": "feat(officials): FIX-1482 the Votes tab shows a member's whole voting record — \\\"Load more\\\" back to the oldest stored vote through GET /api/officials/[id]/votes, filters by Congress, how they voted, kind of vote and chamber that read the whole record, one line saying what is shown, and a badge that says what was cast (cc-355)"
+    },
+    {
+      "sha": "08dd2f76",
+      "subject": "[skip vercel] docs: official_votes_page beside proposal_vote_rolls in CLAUDE.md's votes section — the per-official paged read, its order, its bound and its route; record-pages s5q done (cc-355)"
+    },
+    {
+      "sha": "9a1428bd",
+      "subject": "[skip vercel] chore(fixes): record FIX-1482 on prod — Craig's look 2026-12-02 19:12 PST: Steny Hoyer's Votes tab shows the line, Load more back to 2021, the 117th Congress filter and Not voting as a filter and on the badges, as described (cc-355)"
+    },
+    {
+      "sha": "94f34541",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-355 — FIX-1482 closed: local-only at 93cf8cdd, and prod-only at 9a1428bd on Craig's look; delta 0 (33 open before and after)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1482"
+  ],
+  "fixes_filed": [
+    "FIX-1482"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261203000000_fix1482_official_votes_page.sql"
+  ],
+  "prod_writes": "One. The class-P push of 20261203000000_fix1482_official_votes_page.sql, alone (the dry run listed exactly it), via session:wait-for-gate:prod --then db-push-prod.mjs from the primary: gate open 02:57:16Z 12-03 on its first poll (wait 0.2 s, census pass, blocked_tokens []); claim 02:57:19.752Z–02:57:20.738Z (1.0 s); the guard NOTICE (official_votes_page absent, vote_roll_class a4280226054c9f2f2b4aae4e0a1cec0c) and the read-back NOTICE ok (md5 995eede9d2ffacf9bb04f95f4d60cc94, proconfig {search_path=public, extensions}, STABLE, invoker, anon/authenticated EXECUTE, not PUBLIC); head 20261203000000 / 586. Then the deploy of 93cf8cdd (main at 08dd2f76, Vercel ready 03:06:01Z), which writes nothing to the database.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1482",
+      "what": "a day of the route on prod: its requests and its 57014s from the cancellation census, and whether any call ran over 1.5 s",
+      "after": "2026-12-04T04:00Z"
+    }
+  ]
+}
