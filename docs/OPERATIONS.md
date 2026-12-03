@@ -1392,12 +1392,15 @@ shares no key and no host with the congress.gov walkers. It arms
   (`reaped … succeeded: GHA`). Orphan: a run open at its budget is reaped; a
   SIGTERM at the workflow's 60-min cap is closed by the mark-killed step.
   Shared: senate.gov and clerk.house.gov with the nightly; the seed's index
-  walk of `votes_roll_call`. It writes only `vote_rolls`.
+  walk of `votes_roll_call`. It writes `vote_rolls`, and, with the casts
+  switch on (below, from cc-359), INSERTs a Senate roll's missing rows into
+  `votes`; it never updates or deletes a `votes` row.
 - **The dispatcher is the walker's only starter.** A hand run shares the
   concurrency group with a dispatched one. Start one only under a manual hold.
 - **The pace.** 15 minutes when 2 hours stale: up to 500 House and 20 Senate
   rolls a run. The House (~2,570 rolls on prod) takes about six runs. The
   Senate trickle (~2,200) takes about two weeks of runs outside the quiet span.
+  With the casts on, queue B takes up to 4 of the 20 while queue A has rows.
 - **The first due** was two hours after cc-331's chunk row closed (09:02:14Z),
   not at the push.
 
@@ -1481,6 +1484,133 @@ stay: nothing reads them until cc-332.
   (1,733 at 01:36Z 12-01). That is 160 in 22.7 hours. At that pace it ends
   about 12-11.
 
+#### Senate casts by LIS id (FIX-1483, cc-359)
+
+The nightly resolves a Senate cast by `lastname:STATE` over the sitting,
+elected senators (FIX-940). So a former senator's row takes no Senate vote,
+and nothing reads a stored Senate roll's file again. Every `<member>` of a
+Senate roll file carries `<lis_member_id>`. With the casts switch on, the
+walker inserts the casts a Senate roll is missing, from the file it already
+fetches (`senate-casts.ts`).
+
+- **The switch.** A `pipeline_state` row, key `vote_rolls_casts`, value
+  `{"enabled": true}` (`20261203001000`). The walker reads it once a run, at
+  its start. No row, or anything but `true`, is the walker before cc-359,
+  statement for statement; the switch read is the one statement it adds. A
+  dry run plans the casts with the switch off. Before the stamp columns
+  existed it planned them without stamps (every detailed roll queue B).
+- **The key (D1).** It is built at each run, in memory. The two
+  congress-legislators feeds (`legislators-current.json` and
+  `legislators-historical.json`, floors 500 and 10,000) map an LIS id to a
+  bioguide. The nightly's bioguide map maps the bioguide to the row: every
+  `officials` row carrying `source_ids.congress_gov`, any tier, first by id.
+  An LIS id the feeds list for two bioguides resolves to neither. No name is
+  in the path, and nothing is written to `officials`.
+- **The floors (D3).** Either of these refuses the Senate files for the run:
+  a feed that fails its fetch or floor, or fewer than 90 sitting senators
+  resolving from their LIS id to their row. The senate host stops
+  `no_member_map`, named on the run row, and no roll file is asked for. The
+  House and the session lists run as before.
+- **One GET, one transaction a roll (D4).** After the file parses, in order:
+  - the roll's stored `votes` rows;
+  - `planRoll` (the re-read walker's, unchanged), with the members keyed by
+    LIS id;
+  - the re-read walker's insert: roll-level fields from the stored rows,
+    `primary_source*` from the proposal, `ON CONFLICT (roll_call_id,
+    official_id) DO NOTHING`;
+  - the detail, then the stamp.
+
+  All of it commits or none does. A failure leaves the roll undetailed for
+  the next run.
+- **The stamp (D5).** `vote_rolls.casts_read_at` and `casts_detail` carry:
+  - `in_file`, `stored`, `inserted` and `from_stamp`;
+  - `refused`: planRoll's reason and detail, or null;
+  - `disagreements` and `stored_unreached`;
+  - `unresolved`: each unresolved member's LIS id, `member_full`, state, the
+    cast as printed, a live pair's partner, and why.
+
+  Neither detail upsert (this walker's, the nightly's) names these columns,
+  so a later detail keeps the stamp.
+- **A refused roll (D6)** writes its detail and its stamp and no vote. It is
+  not read again on its own; the reason is on the stamp and the run row.
+- **The queues (D9).** Queue A is today's pick: rolls with no detail. Queue
+  B is a detailed Senate roll with no stamp, oldest Congress first; each is a
+  second GET.
+  - B takes at most 4 of the run's 20 while A has rows, and the rest of the
+    limit when it has none.
+  - A file that gives no roll on B's read is stamped `{"error": …}` and
+    rested 7 days.
+- **Complete rolls cost no GET (D8).** Each run, in the database only, the
+  walker probes the first 500 detailed, unstamped Senate rolls in queue B's
+  order. Those whose stored rows reach `yea + nay + present + not_voting` are
+  stamped `{"complete": true}`. B's pick is a prefix of the same order.
+- **The stamps are a queue (D10).** Each run, before any request to
+  senate.gov, the walker reads the stamps' unresolved LIS ids that now
+  resolve. Up to 200 rolls carrying one are each planned from the stamp and
+  written in one transaction, with no request. The file's other members stand
+  in unresolved, so `insert_exceeds_gap` still reads the file's size. An
+  entry whose member is now stored leaves the stamp.
+- **Reported, never repaired (D7).** Two things are named and left: a stored
+  cast that differs from the file's (`disagreements`), and a stored row whose
+  official no LIS id of the file reaches (`stored_unreached`). No `votes` row
+  is ever updated or deleted.
+- **The run row (D11)** gains a `casts` block: the switch, the map's sizes
+  and the feeds' `Last-Modified`, rolls from A and B, rows inserted and rows
+  from stamps, rolls stamped complete, refused rolls, disagreements,
+  `stored_unreached`, the distinct unresolved LIS ids with name and rolls,
+  queue B left, the casts' database ms, and up to 25 per-roll lines. A run
+  rests 12 hours only when queue A, the lists and queue B are all empty.
+
+**Turn it off:** `scripts/fix1483-revert-vote-rolls-casts.sql` through the
+gate, from the PRIMARY:
+`node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1483-revert-vote-rolls-casts.sql`.
+It sets the switch false and drops nothing. A run in flight finishes on the
+switch it read; `gh run cancel` stops it. To undo the inserted rows, write a
+DELETE of the Senate rolls' rows created inside the runs' spans as its own
+file, and run it only on Craig's word.
+
+**Read it:** `scripts/fix1483-read-senate-casts.sql`, with `--prod
+--timeout 30s --file`. It reads:
+
+- the last five runs' `casts` blocks;
+- the Senate rows by Congress: detailed, stamped, complete, refused, file
+  errors, and queues A and B left;
+- the distinct unresolved LIS ids;
+- the Senate `votes` rows created inside the runs that carried the casts, by
+  Congress;
+- any touched roll storing more rows than its four counts.
+
+Its prod plan, read after the push, walks `votes` by a bitmap AND of
+`votes_updated_at` and `votes_chamber_voted_at`, never a sequential scan.
+
+**Receipts (cc-359, 12-03).**
+
+- **The prod dry run** (05:13:29–05:13:47Z, 5 senate.gov GETs, no write)
+  read the feeds at `Last-Modified` 02 Dec 19:24:00Z. The map held 329 LIS
+  ids and 722 bioguide rows, and **100 of 100** sitting senators resolved.
+  Each roll's stored, inserted and unresolved rows add up to its 100 members.
+  0 refused, 0 disagreements, 0 `stored_unreached`:
+
+  | roll | queue | stored | to insert | unresolved |
+  |---|---|---|---|---|
+  | `senate-118-2-00339` | A | 86 | 11 | Mullin, Romney, Sinema |
+  | `senate-118-1-00352` | A | 84 | 12 | Menendez, Mullin, Romney, Sinema |
+  | `senate-117-2-00421` | A | 78 | 18 | Inhofe, Menendez, Romney, Sinema |
+  | `senate-117-1-00500` | A | 78 | 18 | Inhofe, Menendez, Romney, Sinema |
+  | `senate-119-1-00011` | B | 98 | 1 | Mullin |
+
+- **The push.** `20261203001000_fix1483_vote_rolls_casts.sql` went in as
+  class P through the gate.
+  - The wait ran 05:16:38.025Z → `ok=true` at 05:18:08.315Z, with no blocked
+    token.
+  - The claim ran 05:18:12.301Z → 05:18:13.374Z (1.1 s).
+  - Inside the claim: 0 `skipped` rows and 0 dispatcher ticks.
+  - The read-back read `pipeline_state vote_rolls_casts {"enabled": true}; 0
+    roll(s) stamped`.
+  - Head `20261203001000`, 587.
+- **Queue A at 05:13Z** held 1,368 rolls: 137 of the 119th, 585 of the 118th
+  and 646 of the 117th. The pick reads the 119th first.
+
 ### The votes re-read walker (FIX-1466)
 
 The nightly never re-reads a roll it has stored. So a roll written with a
@@ -1491,6 +1621,11 @@ read). That cut 154 House rolls of the 119th and four Senate rolls, and the
 (cc-341). The walker (`packages/data/src/pipelines/congress/votes-reread.ts`,
 `data:votes-reread`, pipeline `congress_votes_reread`) repairs a roll from its
 own file:
+
+The Senate's former members do not come through this walker: it resolves a
+Senate cast by `lastname:STATE` over sitting senators, as the nightly does. They
+come through the vote-rolls walker's casts by LIS id (FIX-1483, §Senate casts by
+LIS id above).
 
 - **What it inserts.** It fetches each roll's file from its stored
   `source_url`, then parses and resolves it with the nightly's parser and

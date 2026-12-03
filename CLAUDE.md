@@ -186,6 +186,7 @@ Do NOT use vote_cast, vote_date, or proposal_id — those columns do not exist.
 - **A roll's official count and result live in `public.vote_rolls`** (FIX-1448): one row per `roll_call_id`, the source's own yea / nay / present / not_voting, result, title and majority requirement; NULL is a field the file read does not carry.
 - **On `vote_rolls`, the House's `majority_requirement` is the clerk's vote-type** (`YEA-AND-NAY`, `RECORDED VOTE`, `2/3 YEA-AND-NAY`): a voting method, with a fraction in front only when one is required. A Senate session-list row (`detail_source` NULL) has `yea` / `nay` and NULL `present` / `not_voting` / requirement. NULL is never 0 (cc-332).
 - **Moving a vote's `official_id` or `bill_proposal_id`, or deleting the row, queues its old pair** in `vote_edge_stale_pairs` (two triggers on `votes`), and the vote arm retires that edge on its next cycle (FIX-1422). Nothing is run by hand.
+- **A Senate roll's missing casts are the vote-rolls walker's, by LIS id** (FIX-1483): insert-only, behind `pipeline_state.vote_rolls_casts`. A member with no `officials` row waits in `vote_rolls.casts_detail.unresolved` with the cast as printed, and is inserted with no request once the row exists. The nightly and the re-read walker still resolve the Senate by `lastname:STATE`.
 
 When asserting or filtering on an enum value, treat the schema CHECK
 constraint as ground truth. Not CLAUDE.md, not a prior pipeline's

@@ -28,7 +28,7 @@ steps:
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s5n, kind: cc, ref: "cc-352", title: "re-resolution, the code half: the votes re-read walker gets a named pass with its own cursor (FIX-1481); the bill-details walker reads a stamped measure again when an unresolved sponsor or cosponsor now has one officials row (for FIX-1452)", done: 2026-12-01}
   - {id: s5o, kind: cc, ref: "cc-358", title: "the former members' House pass on Craig's go: votes-reread.yml with chamber=house, max_minutes=45, pass=former-members, until the pass's cursor holds every stored House roll (FIX-1481's receipt)", done: 2026-12-03}
-  - {id: s5p, kind: cc, ref: "", title: "the Senate casts by LIS id, on the vote-rolls walker's own read"}
+  - {id: s5p, kind: cc, ref: "cc-359", title: "the Senate casts by LIS id, on the vote-rolls walker's own read (FIX-1483): one GET and one transaction a roll, unresolved casts kept in the stamp, behind a switch row pushed class P 12-03 05:18Z", done: 2026-12-03}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -213,6 +213,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   prod, 158 of the clone's sibling stubs are merge shells: each stub's own
   FEC id is retired into `merged_fec_candidate_ids`, so K1 does not reach
   it. Whether K1 should read a retired id is for the prompt after it.
+- **cc-359** (s5p) gave the vote-rolls walker the Senate casts by LIS id
+  (FIX-1483) and pushed its switch on 12-03 at 05:18Z. From the next
+  dispatched run, each Senate roll it reads takes the casts its file has and
+  `votes` lacks, the former senators' first. The six held members' casts wait
+  in each roll's stamp.
 - **cc-355** (s5q) put a member's whole voting record on the officials page
   (FIX-1482): `official_votes_page` reads 50 a call in the page's order, or
   under a filter at most 500 examined, and the person page can call it as it
