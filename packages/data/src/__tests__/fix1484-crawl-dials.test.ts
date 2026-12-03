@@ -1,22 +1,25 @@
 /**
- * cc-357 — HELD file 3 of 3 and the four reverts (supabase/held/, scripts/):
- *   fix1484_3_crawl_dials_on.sql            (D6, as built: four ec_crawl keys, ec-crawl's
+ * cc-357, cc-362 — HELD file 3 of 3 and the four reverts (supabase/held/, scripts/):
+ *   fix1484_3_crawl_dials_on.sql            (D6 and E4: five ec_crawl keys, ec-crawl's
  *                                           rule 25 → 4 minutes, two yield_to appends)
  *   fix1484-revert-pace.sql                 (pace_factor 0, ec-crawl back to 25 minutes)
- *   fix1484-revert-crawl-dials.sql          (file 3 whole)
+ *   fix1484-revert-crawl-dials.sql          (file 3 whole, and E2's two pipeline_state rows)
  *   fix1484-revert-crawl-bodies.sql         (file 2's two bodies → 9c1c1efb… / 3315486c…)
  *   fix1484-revert-dispatch-one-unit.sql    (file 1 → d0f5bf5b…)
  *
  * Runs via:  tsx --test src/__tests__/fix1484-crawl-dials.test.ts
  *
- * Text (no DB): file 3 writes only its four keys, one rule matched on its old
- * text and two arrays matched on theirs; vacuum_request_min_writes is left out
- * (read 6 stopped D2 (ii)); each UPDATE names its job (check:job-registry's
- * UPDATED rule reads them once file 3 is a migration).
+ * Text (no DB): file 3 writes only its five keys (cc-362 E4 added
+ * vacuum_request_min_writes 10000), one rule matched on its old text and two
+ * arrays matched on theirs; each UPDATE names its job (check:job-registry's
+ * UPDATED rule reads them once file 3 is a migration); its guard names the
+ * rebuilt bodies' md5s, never cc-357's interim ones.
  * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK: file 3 refuses
- * on the old bodies; files 1 → 2 → 3, then the pace revert alone leaves the
- * other three keys and both yield_to arrays; the bodies revert refuses under the
- * 4-minute rule; each revert in order restores its md5 or rows and reads back.
+ * on the old bodies, naming the new md5s; files 1 → 2 → 3, then the pace revert
+ * alone leaves the other four keys and both yield_to arrays; the bodies revert
+ * refuses under the 4-minute rule; the dials revert removes the five keys and
+ * deletes E2's two rows; each revert in order restores its md5 or rows and
+ * reads back.
  */
 
 import { test } from "node:test";
@@ -46,8 +49,10 @@ const R_BODIES = () => one(SCRIPTS, "-revert-crawl-bodies.sql");
 const R_DISP = () => one(SCRIPTS, "-revert-dispatch-one-unit.sql");
 
 const OLD = { d: "d0f5bf5b59120716ab15e73c805435d2", g: "9c1c1efbb53d3a20dc1c98730470e956", r: "3315486c187ce91ae80a33837b72dbc8" };
-const NEW = { d: "43a69b363145cd14f78319391af16e02", g: "449f0739f88bc3906336600d23959c3e", r: "d8e7609d0a1ff2e0301a482c7517e19c" };
-const DIALS = { pace_factor: 10, pace_min_minutes: 4, pace_max_minutes: 25, waive_cooldown_on_landing: true };
+const NEW = { d: "af6f430d6bfe9805eed5a14e2ca837fa", g: "449f0739f88bc3906336600d23959c3e", r: "c7d7bacc253e50a7e18e4b33fc7bb6aa" };
+const INTERIM = { d: "43a69b363145cd14f78319391af16e02", r: "d8e7609d0a1ff2e0301a482c7517e19c" };  // cc-357's builds: never accepted
+const DIALS = { pace_factor: 10, pace_min_minutes: 4, pace_max_minutes: 25, waive_cooldown_on_landing: true, vacuum_request_min_writes: 10000 };
+const E2_ROWS = ["entity_connections_rebuild_written", "vacuum_request:ec-vacuum-analyze"];
 const YOLD = ["rule-taggers-daily", "refresh-derived-mvs-daily"];
 const YNEW = [...YOLD, "refresh-derived-mvs-weekly"];
 
@@ -55,12 +60,13 @@ const YNEW = [...YOLD, "refresh-derived-mvs-weekly"];
 // Text
 // ---------------------------------------------------------------------------
 
-test("file 3: four keys merged, one rule and two arrays each matched on its old value, vacuum_request_min_writes left out, the three new md5s guarded", () => {
+test("file 3: five keys merged, one rule and two arrays each matched on its old value, the three new md5s guarded and cc-357's interim ones named nowhere", () => {
   const sql = F3();
   const code = stripComments(sql);
-  assert.ok(sql.includes(`c_dials CONSTANT jsonb := '${JSON.stringify(DIALS).replace(/,/g, ", ").replace(/:/g, ": ")}';`), "the four dials");
-  assert.doesNotMatch(code, /vacuum_request_min_writes['"]?\s*[:,]/, "no fifth key written");
+  assert.ok(sql.includes(`c_dials CONSTANT jsonb := '${JSON.stringify(DIALS).replace(/,/g, ", ").replace(/:/g, ": ")}';`), "the five dials");
+  assert.equal(code.split("c_dials CONSTANT jsonb := ").length - 1, 2, "the write and the read-back carry the same five");
   for (const m of Object.values(NEW)) assert.ok(code.includes(`'${m}'`), m);
+  for (const m of Object.values(INTERIM)) assert.ok(!sql.includes(m), `cc-357's ${m}`);
   const ups = [...code.matchAll(/UPDATE public\.(\w+)([\s\S]*?);/g)].map((m) => ({ table: m[1], stmt: m[2]! }));
   assert.deepEqual(ups.map((u) => u.table), ["pipeline_state", "job_registry", "job_registry", "job_registry"]);
   assert.match(ups[0]!.stmt, /SET value = value \|\| c_dials, updated_at = now\(\)\s+WHERE key = 'ec_crawl' AND NOT \(value @> c_dials\)/);
@@ -72,15 +78,16 @@ test("file 3: four keys merged, one rule and two arrays each matched on its old 
   assert.match(sql, /NOT A MIGRATION YET\. HELD in supabase\/held\/ by cc-357/);
 });
 
-test("the reverts: pace touches pace_factor and the rule only; dials removes the four keys and the waiver key and restores both arrays; each reads back", () => {
+test("the reverts: pace touches pace_factor and the rule only; dials removes the five keys and the waiver key, deletes E2's two rows and restores both arrays; each reads back", () => {
   const pace = stripComments(R_PACE());
   assert.deepEqual([...pace.matchAll(/UPDATE public\.(\w+)/g)].map((m) => m[1]), ["pipeline_state", "job_registry"]);
   assert.match(pace, /SET value = value \|\| '\{"pace_factor": 0\}'::jsonb/);
   assert.match(pace, /WHERE job = 'ec-crawl'\s+AND deadline_rule = 'stale_after 4 minutes'/);
-  assert.doesNotMatch(pace, /yield_to|pace_min_minutes|pace_max_minutes|waive_cooldown_on_landing/);
+  assert.doesNotMatch(pace, /yield_to|pace_min_minutes|pace_max_minutes|waive_cooldown_on_landing|vacuum_request/);
   assert.match(R_PACE(), /prod: {2}node scripts\/db-query\.mjs --prod --call --yes-i-mean-prod --file scripts\/fix\w+-revert-pace\.sql/);
   const dials = stripComments(R_DIALS());
-  assert.match(dials, /ARRAY\['pace_factor', 'pace_min_minutes', 'pace_max_minutes',\s+'waive_cooldown_on_landing', 'cooldown_waived_close'\]/);
+  assert.match(dials, /ARRAY\['pace_factor', 'pace_min_minutes', 'pace_max_minutes',\s+'waive_cooldown_on_landing', 'vacuum_request_min_writes', 'cooldown_waived_close'\]/);
+  assert.match(dials, /c_rows CONSTANT text\[\] := ARRAY\['entity_connections_rebuild_written', 'vacuum_request:ec-vacuum-analyze'\];[\s\S]*DELETE FROM public\.pipeline_state WHERE key = ANY \(c_rows\);/);
   for (const job of ["ec-crawl", "fe-crawl"]) {
     assert.match(dials, new RegExp(`SET yield_to {3}= '\\{${YOLD.join(",")}\\}'::text\\[\\],[\\s\\S]*?WHERE job = '${job}'\\s+AND yield_to = '\\{${YNEW.join(",")}\\}'::text\\[\\]`));
   }
@@ -96,7 +103,7 @@ function prosrc(src: string, head: string): string {
   return m[2] as string;
 }
 
-test("the body reverts are the live definers' bodies verbatim, each guarded on the held body or the old one; the bodies revert refuses under the 4-minute rule", () => {
+test("the body reverts are the live definers' bodies verbatim, each guarded on the rebuilt held body or the old one, never cc-357's interim; the bodies revert refuses under the 4-minute rule", () => {
   const D = "CREATE OR REPLACE FUNCTION public.dispatch_one_unit";
   const G = "CREATE OR REPLACE FUNCTION public.crawl_gate(";
   const P = "CREATE OR REPLACE PROCEDURE public.run_entity_connections_rebuild(";
@@ -107,6 +114,7 @@ test("the body reverts are the live definers' bodies verbatim, each guarded on t
   assert.ok(R_DISP().includes(`IF v_d IS DISTINCT FROM '${NEW.d}' AND v_d IS DISTINCT FROM '${OLD.d}' THEN`));
   assert.ok(R_DISP().includes(`IF v_d IS DISTINCT FROM '${OLD.d}' THEN`), "its read-back");
   for (const [a, b] of [[NEW.g, OLD.g], [NEW.r, OLD.r]]) assert.ok(R_BODIES().includes(`IS DISTINCT FROM '${a}' AND `) && R_BODIES().includes(`IS DISTINCT FROM '${b}' THEN`), `${a} / ${b}`);
+  for (const r of [R_DISP(), R_BODIES()]) for (const m of Object.values(INTERIM)) assert.ok(!r.includes(m), `cc-357's ${m}`);
   assert.match(R_BODIES(), /IF v_rule = 'stale_after 4 minutes' THEN\s+RAISE EXCEPTION/);
   assert.match(R_DISP(), /The LAST of the four\n-- reverts \(pace → dials → bodies → dispatcher\)/);
 });
@@ -163,16 +171,16 @@ async function refuses(c: Client, sql: string, want: RegExp): Promise<void> {
   assert.match(err!.message, want);
 }
 
-test("clone: file 3 refuses on the old bodies and writes nothing", async (t) => {
+test("clone: file 3 refuses on the old bodies, naming the new md5s, and writes nothing", async (t) => {
   await inTx(t, async (c) => {
     assert.deepEqual(await md5s(c), OLD, "the clone's live bodies");
     const before = await state(c);
-    await refuses(c, F3(), /the new bodies are not live/);
+    await refuses(c, F3(), new RegExp(`the new bodies are not live .*expected ${NEW.d} / ${NEW.g} / ${NEW.r}`));
     assert.deepEqual(await state(c), before);
   });
 });
 
-test("clone: files 1 → 2 → 3 (each twice), then the four reverts in order, each restoring its md5 or rows; the pace revert alone leaves the other keys and both arrays", async (t) => {
+test("clone: files 1 → 2 → 3 (each twice), then the four reverts in order, each restoring its md5 or rows; the pace revert alone leaves the other keys and both arrays; the dials revert deletes E2's rows", async (t) => {
   await inTx(t, async (c, notices) => {
     const before = await state(c);
     for (const f of [F1(), F1(), F2(), F2(), F3(), F3()]) await c.query(f);
@@ -182,7 +190,7 @@ test("clone: files 1 → 2 → 3 (each twice), then the four reverts in order, e
     assert.deepEqual(await md5s(c), NEW);
     const on = await state(c);
     for (const [k, v] of Object.entries(DIALS)) assert.deepEqual(on.cfg[k], v, k);
-    assert.equal(on.cfg["vacuum_request_min_writes"], undefined);
+    assert.equal(on.cfg["vacuum_request_min_writes"], 10000);
     assert.deepEqual(on.reg.map((r) => [r.job, r.deadline_rule, r.yield_to]), [["ec-crawl", "stale_after 4 minutes", YNEW], ["fe-crawl", before.reg[1]!.deadline_rule, YNEW]]);
 
     await refuses(c, R_BODIES(), /ec-crawl reads stale_after 4 minutes — run scripts\/fix\w+-revert-pace\.sql first/);
@@ -190,13 +198,22 @@ test("clone: files 1 → 2 → 3 (each twice), then the four reverts in order, e
     await c.query(R_PACE());
     const pace = await state(c);
     assert.equal(pace.cfg["pace_factor"], 0);
-    for (const k of ["pace_min_minutes", "pace_max_minutes", "waive_cooldown_on_landing"] as const) assert.deepEqual(pace.cfg[k], DIALS[k], `${k} stays`);
+    for (const k of ["pace_min_minutes", "pace_max_minutes", "waive_cooldown_on_landing", "vacuum_request_min_writes"] as const) assert.deepEqual(pace.cfg[k], DIALS[k], `${k} stays`);
     assert.deepEqual(pace.reg.map((r) => [r.job, r.deadline_rule, r.yield_to]), [["ec-crawl", "stale_after 25 minutes", YNEW], ["fe-crawl", before.reg[1]!.deadline_rule, YNEW]]);
     assert.deepEqual(await md5s(c), NEW, "the pace revert moves no body");
 
     await c.query(`UPDATE public.pipeline_state SET value = value || jsonb_build_object('cooldown_waived_close', clock_timestamp()) WHERE key = 'ec_crawl'`);
+    // E2's two rows, as the crawl writes them
+    await c.query(
+      `INSERT INTO public.pipeline_state (key, value, updated_at)
+       VALUES ('entity_connections_rebuild_written', jsonb_build_object('cycle_started_at', clock_timestamp(), 'written', 7), now()),
+              ('vacuum_request:ec-vacuum-analyze', jsonb_build_object('requested_at', clock_timestamp(), 'by', 'cc-362 dials test', 'cycle_started_at', clock_timestamp(), 'written', 12345), now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    );
     await c.query(R_DIALS());
     await c.query(R_DIALS());
+    const left = (await c.query("SELECT array_agg(key ORDER BY key) AS k FROM public.pipeline_state WHERE key = ANY ($1::text[])", [E2_ROWS])).rows[0].k;
+    assert.equal(left, null, `E2's rows deleted: ${left}`);
     const dials = await state(c);
     assert.deepEqual(dials.reg, before.reg, "both rows as they were");
     for (const k of [...Object.keys(DIALS), "cooldown_waived_close"]) assert.equal(k in dials.cfg, false, `${k} removed`);

@@ -1,16 +1,19 @@
 -- =============================================================================
--- FIX-1484 (file 3 of 3) + FIX-1367 — the crawl's dials on (cc-357, D6). Data
--- only: four ec_crawl keys, ec-crawl's rule, two yield_to appends.
+-- FIX-1484 (file 3 of 3) + FIX-1367 — the crawl's dials on (cc-357, D6; cc-362,
+-- E4). Data only: five ec_crawl keys, ec-crawl's rule, two yield_to appends.
 --
 -- NOT A MIGRATION YET. HELD in supabase/held/ by cc-357 (code-only, no prod
--- contact); cc-360 moves it into supabase/migrations/ after files 1 and 2.
+-- contact; cc-362 added the fifth key and moved the guard to its rebuilt
+-- bodies); cc-360 moves it into supabase/migrations/ after files 1 and 2.
 -- Neither `supabase db push` nor `supabase migration up` reads this directory.
 --
--- D6, as built:
---   ec_crawl || {"pace_factor": 10, "pace_min_minutes": 4, "pace_max_minutes": 25, "waive_cooldown_on_landing": true}
---     (a merge; RAISE if a key exists with another value). D6's fifth key,
---     vacuum_request_min_writes 10000, is LEFT OUT: cc-357's read 6 stopped
---     D4 and D2 (ii), so no body reads it.
+-- D6 and E4, as built:
+--   ec_crawl || {"pace_factor": 10, "pace_min_minutes": 4, "pace_max_minutes": 25, "waive_cooldown_on_landing": true, "vacuum_request_min_writes": 10000}
+--     (a merge; RAISE if a key exists with another value). The fifth key is
+--     cc-362's E4: file 2's crawl body sums each unit's entity_connections
+--     writes (E1's `written`) per cycle and, at the unit that leaves the stats
+--     arm next with at least this many, stamps vacuum_request:ec-vacuum-analyze
+--     (E2), which file 1's dispatcher honours (cc-357 D2 (i)).
 --   ec-crawl: `stale_after 25 minutes` → `stale_after 4 minutes`, matched on
 --     the exact old text. The unit now reports its own rest (D3, file 2); the
 --     4 minutes is the floor under it.
@@ -26,11 +29,15 @@
 --   next_due_at, so ec-crawl re-arms on its bare rule; waive_cooldown_on_landing
 --   false (or absent) → every close rests min_cycle_interval_minutes, as before.
 --   pace_min_minutes / pace_max_minutes absent → that bound is off.
+--   vacuum_request_min_writes 0 (or absent) → nothing accumulates and the crawl
+--   stamps no request (a key written by hand is still honoured).
 --
 -- ROLLBACK: the pace alone, one command — scripts/fix1484-revert-pace.sql
 --   (pace_factor 0 and ec-crawl back to `stale_after 25 minutes`; the other
---   three keys and both yield_to arrays stay). This file whole —
---   scripts/fix1484-revert-crawl-dials.sql. Order: pace → dials → bodies → dispatcher.
+--   four keys and both yield_to arrays stay). This file whole —
+--   scripts/fix1484-revert-crawl-dials.sql (it also deletes the two keys E2
+--   writes, entity_connections_rebuild_written and
+--   vacuum_request:ec-vacuum-analyze). Order: pace → dials → bodies → dispatcher.
 --
 -- CLASS: P. Row UPDATEs on pipeline_state and job_registry, a read-back.
 -- IDEMPOTENT: each UPDATE matches only its old value; a re-run is a NOTICE.
@@ -38,7 +45,7 @@
 
 DO $$
 DECLARE
-  c_dials CONSTANT jsonb := '{"pace_factor": 10, "pace_min_minutes": 4, "pace_max_minutes": 25, "waive_cooldown_on_landing": true}';
+  c_dials CONSTANT jsonb := '{"pace_factor": 10, "pace_min_minutes": 4, "pace_max_minutes": 25, "waive_cooldown_on_landing": true, "vacuum_request_min_writes": 10000}';
   v_d   text;
   v_c   text;
   v_r   text;
@@ -54,8 +61,8 @@ BEGIN
   SELECT md5(prosrc) INTO v_d FROM pg_proc WHERE proname = 'dispatch_one_unit'              AND pronamespace = 'public'::regnamespace;
   SELECT md5(prosrc) INTO v_c FROM pg_proc WHERE proname = 'crawl_gate'                     AND pronamespace = 'public'::regnamespace;
   SELECT md5(prosrc) INTO v_r FROM pg_proc WHERE proname = 'run_entity_connections_rebuild' AND pronamespace = 'public'::regnamespace;
-  IF v_d IS DISTINCT FROM '43a69b363145cd14f78319391af16e02' OR v_c IS DISTINCT FROM '449f0739f88bc3906336600d23959c3e' OR v_r IS DISTINCT FROM 'd8e7609d0a1ff2e0301a482c7517e19c' THEN
-    RAISE EXCEPTION '[fix1484-3] the new bodies are not live (dispatch_one_unit %, crawl_gate %, run_entity_connections_rebuild %; expected 43a69b363145cd14f78319391af16e02 / 449f0739f88bc3906336600d23959c3e / d8e7609d0a1ff2e0301a482c7517e19c) — apply files 1 and 2 first',
+  IF v_d IS DISTINCT FROM 'af6f430d6bfe9805eed5a14e2ca837fa' OR v_c IS DISTINCT FROM '449f0739f88bc3906336600d23959c3e' OR v_r IS DISTINCT FROM 'c7d7bacc253e50a7e18e4b33fc7bb6aa' THEN
+    RAISE EXCEPTION '[fix1484-3] the new bodies are not live (dispatch_one_unit %, crawl_gate %, run_entity_connections_rebuild %; expected af6f430d6bfe9805eed5a14e2ca837fa / 449f0739f88bc3906336600d23959c3e / c7d7bacc253e50a7e18e4b33fc7bb6aa) — apply files 1 and 2 first',
       v_d, v_c, v_r;
   END IF;
 
@@ -122,7 +129,7 @@ END $$;
 -- read-back — RAISE on any miss
 DO $$
 DECLARE
-  c_dials CONSTANT jsonb := '{"pace_factor": 10, "pace_min_minutes": 4, "pace_max_minutes": 25, "waive_cooldown_on_landing": true}';
+  c_dials CONSTANT jsonb := '{"pace_factor": 10, "pace_min_minutes": 4, "pace_max_minutes": 25, "waive_cooldown_on_landing": true, "vacuum_request_min_writes": 10000}';
   v_missing text[] := '{}';
   v_cfg jsonb;
   v_row text;
@@ -130,9 +137,6 @@ BEGIN
   SELECT value INTO v_cfg FROM public.pipeline_state WHERE key = 'ec_crawl';
   IF NOT COALESCE(v_cfg @> c_dials, false) THEN
     v_missing := v_missing || format('ec_crawl does not carry %s', c_dials)::text;
-  END IF;
-  IF v_cfg ? 'vacuum_request_min_writes' THEN
-    v_missing := v_missing || 'ec_crawl carries vacuum_request_min_writes (left out: D2 (ii) stopped)'::text;
   END IF;
   SELECT string_agg(concat_ws(' | ', job, deadline_rule, yield_to::text), ' ; ' ORDER BY job) INTO v_row
     FROM public.job_registry WHERE job IN ('ec-crawl', 'fe-crawl');
@@ -142,6 +146,7 @@ BEGIN
   IF cardinality(v_missing) > 0 THEN
     RAISE EXCEPTION '[fix1484-3] read-back failed: %', array_to_string(v_missing, '; ');
   END IF;
-  RAISE NOTICE '[fix1484-3] read-back ok: ec_crawl pace % / % – % min, waive %; %',
-    v_cfg->'pace_factor', v_cfg->'pace_min_minutes', v_cfg->'pace_max_minutes', v_cfg->'waive_cooldown_on_landing', v_row;
+  RAISE NOTICE '[fix1484-3] read-back ok: ec_crawl pace % / % – % min, waive %, vacuum request at % writes; %',
+    v_cfg->'pace_factor', v_cfg->'pace_min_minutes', v_cfg->'pace_max_minutes', v_cfg->'waive_cooldown_on_landing',
+    v_cfg->'vacuum_request_min_writes', v_row;
 END $$;

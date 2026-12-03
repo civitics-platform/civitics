@@ -9,9 +9,10 @@
 -- Sets ec_crawl.pace_factor to 0 (no unit writes a next_due_at; D3 off) and
 -- ec-crawl's rule back to `stale_after 25 minutes` (matched on
 -- `stale_after 4 minutes`). Leaves pace_min_minutes, pace_max_minutes,
--- waive_cooldown_on_landing and both yield_to arrays as file 3 set them, and
--- both bodies as file 2 set them: the crawl is back to a constant 25-minute
--- rest, with the waiver after a landing still on. Order of the four reverts:
+-- waive_cooldown_on_landing, vacuum_request_min_writes and both yield_to arrays
+-- as file 3 set them, and both bodies as file 2 set them: the crawl is back to a
+-- constant 25-minute rest, with the waiver after a landing and the vacuum
+-- request (cc-362 E2) still on. Order of the four reverts:
 -- pace → dials → bodies → dispatcher. Idempotent: a re-run is a NOTICE.
 
 DO $$
