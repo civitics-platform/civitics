@@ -1,0 +1,60 @@
+{
+  "cc": "357",
+  "prompt": "cc-prompt-357-crawl-pace-after-a-landing-the-build-code-only-sql-held-off-migrations-no-rest-when-a-landing-waits-vacuum-on-request-unit-reported-rest-write-counts-fix1367-clone-rehearsal.md",
+  "started_at": "2026-12-03T03:55:52Z",
+  "finished_at": "2026-12-03T05:52:31Z",
+  "head_before": "bba7f0a0",
+  "head_after": "7a43cf25",
+  "commits": [
+    {
+      "sha": "ae47d752",
+      "subject": "[skip vercel] chore(fixes): file FIX-1484 — the crawl's pass after a landing takes 30 hours for 21 minutes of work (cc-357)"
+    },
+    {
+      "sha": "0c609af8",
+      "subject": "[skip vercel] feat(db): FIX-1484 held file 1 — dispatch_one_unit d0f5bf5b → 43a69b36, a vacuum on request and FIX-1367's census by anchor_cadence; supabase/held/, not a migration; dispatcher-r20 (cc-357)"
+    },
+    {
+      "sha": "61cbe637",
+      "subject": "[skip vercel] feat(db): FIX-1484 held file 2 — crawl_gate 9c1c1efb → 449f0739 and run_entity_connections_rebuild 3315486c → d8e7609d, no rest when a landing waits, the unit's own rest, one stats probe a pass; D4 and D2 (ii) stopped at read 6 (cc-357)"
+    },
+    {
+      "sha": "953c2885",
+      "subject": "[skip vercel] feat(db): FIX-1484 held file 3 and the four reverts — the dials (pace_factor 10 within 4–25 min, waive_cooldown_on_landing, ec-crawl stale_after 25 → 4 minutes, refresh-derived-mvs-weekly into both crawls' yield_to); reverts pace → dials → bodies → dispatcher (cc-357)"
+    },
+    {
+      "sha": "dec3e425",
+      "subject": "[skip vercel] chore(receipts): FIX-1385 closed as a no-op — the reconcile's band re-based on its dispatched walls, 583.5 s (11-07) and 529.4 s (12-01, alone); 0–876 s (cc-357)"
+    },
+    {
+      "sha": "9b59f19f",
+      "subject": "[skip vercel] docs: FIX-1484 the crawl's pace — OPERATIONS §The crawl's pace (held, not live), the playbook's rows-are-not-writes line, the dispatcher plan's s37 done with s37b–s37d (cc-357)"
+    },
+    {
+      "sha": "ed119d04",
+      "subject": "[skip vercel] test(db): fix1484-crawl-pace's clone cases take the registry lock first (r9's convention), so they serialize with fix1484-crawl-dials — run in parallel the two deadlocked on ec_crawl's row and crawl_gate's pg_proc row (cc-357)"
+    },
+    {
+      "sha": "7a43cf25",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-357 — FIX-1385 closed as a no-op (dec3e425, closes-as-no-op); FIX-1484 filed and open (its close is cc-360's prod receipt); FIX-1367 and FIX-1441 stay open; delta 0 (33 → 33)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1385"
+  ],
+  "fixes_filed": [
+    "FIX-1484"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "D4 (written on each unit object) STOPPED at read 6: pg_stat_xact counts on entity_connections equal the window's merge NOTICE inside one transaction (0 / 44 / 0) but do not reset at a COMMIT inside a procedure (a no-op UPDATE's 1 carried into the next transaction: 1, then 45). Not built, per the STOP row; no before/after-difference workaround built either.",
+    "D2 (ii) (the crawl stamps vacuum_request:ec-vacuum-analyze) STOPPED with D4 at read 6; file 3 leaves vacuum_request_min_writes out. D2 (i), the dispatcher's request term, is built and honours a key written by hand; the rehearsal staged its request by hand.",
+    "Permission refusal, logged: git push -q --force-with-lease=feature/fix-cc-357:1e40f35c… origin feature/fix-cc-357 (updating the already-pushed branch after the rebase) — refused, and never retried. The rebased head went to feature/fix-cc-357-rebased for branch CI instead; feature/fix-cc-357 on origin keeps the pre-rebase commits (a stray branch with the same content as main's)."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": []
+}
