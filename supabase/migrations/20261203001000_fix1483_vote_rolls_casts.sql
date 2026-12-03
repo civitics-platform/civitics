@@ -1,13 +1,9 @@
--- supabase/held/fix1483_vote_rolls_casts.sql
+-- supabase/migrations/20261203001000_fix1483_vote_rolls_casts.sql
 --
--- NOT A MIGRATION YET. This file is held outside supabase/migrations/ on
--- purpose: a gated push applies every pending file in the workdir, and cc-360
--- will move its own files into supabase/migrations/ and push them. cc-359
--- Item 7 moves this one, with one `git mv`, to
--- supabase/migrations/<the next version above prod's head and every file on
--- main>_fix1483_vote_rolls_casts.sql, in the minute before its own push.
--- Until then nothing in the tree applies it but the clone tests (inside a
--- transaction they roll back) and the clone proof.
+-- Held at supabase/held/ from cc-359 Item 3 (a gated push applies every
+-- pending file in the workdir, and cc-360 moves its own files) until cc-359
+-- Item 7 moved it here with one `git mv`, in the minute before its own
+-- class-P push, the next version above prod's head 20261203000000.
 --
 -- FIX-1483 (cc-359 D2, D5, D12) — the Senate casts by LIS id.
 --

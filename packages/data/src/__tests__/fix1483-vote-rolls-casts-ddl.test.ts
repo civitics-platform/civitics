@@ -1,8 +1,9 @@
 /**
- * FIX-1483 (cc-359 Item 3, D12) — `fix1483_vote_rolls_casts.sql`: the two
- * vote_rolls columns of the Senate casts' stamp and the switch row. Held at
- * `supabase/held/` until cc-359 Item 7 moves it into the migrations with one
- * `git mv`; this test finds it in either place and requires exactly one copy.
+ * FIX-1483 (cc-359 Item 3, D12) — `20261203001000_fix1483_vote_rolls_casts.sql`:
+ * the two vote_rolls columns of the Senate casts' stamp and the switch row.
+ * Held at `supabase/held/` from Item 3 until Item 7 moved it into the
+ * migrations with one `git mv`; this test finds it in either place and
+ * requires exactly one copy.
  *
  * Runs via:  CIVITICS_CLONE_TESTS=1 tsx --test src/__tests__/fix1483-vote-rolls-casts-ddl.test.ts
  *
