@@ -87,8 +87,8 @@
 
   "financial-entity-totals-reconcile": {
     "lo_s": 0,
-    "hi_s": 234,
-    "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. PROVISIONAL, n=1: one firing in 30 d, 155.4 s (10-01); ceil(1.5 × 155.4) = 234. Receipt for FIX-1295 M3 (11-01). First dispatched wall 583.5 s (11-07 01:11Z, cc-263), ABOVE the band: 3.76×, co-running the chain at the IOPS ceiling (FIX-1385), n=2; re-base at three (12-01, 01-01)."
+    "hi_s": 876,
+    "source": "cc-211 — census 30-d max × 1.5 (R5's verdict bar), 2026-10-10. PROVISIONAL, n=1: one firing in 30 d, 155.4 s (10-01); ceil(1.5 × 155.4) = 234. Receipt for FIX-1295 M3 (11-01). First dispatched wall 583.5 s (11-07 01:11Z, cc-263), ABOVE the band: 3.76×, co-running the chain at the IOPS ceiling (FIX-1385), n=2; re-base at three (12-01, 01-01). RE-BASED cc-357 (FIX-1385 closed as a no-op, Craig 12-02): from its dispatched walls only (README: runs after a mechanism change), the bands-census rule (cc-271) over 583.5 s (11-07) and 529.4 s (12-01, alone: 20.3 GB read in ten minutes, two box skips inside it); n=2, ceil(1.5 × 583.5) = 876. The 256MB era's 155.4 s is out of the series. Whether this body gets 256 MB back is the tier memo's."
   },
 
   "ec-crawl": {
