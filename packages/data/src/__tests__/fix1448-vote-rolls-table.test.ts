@@ -130,10 +130,13 @@ test("clone: a parsed roll round-trips through the walker's insert form field fo
        SELECT ${cols.join(", ")} FROM jsonb_populate_recordset(NULL::public.vote_rolls, $1::jsonb)`,
       [JSON.stringify([row])],
     );
+    // cc-359 (FIX-1483) adds the casts stamp's two columns, which a detail never writes: NULL here, and left out.
     const back = (await c.query(
-      `SELECT to_jsonb(v) - 'created_at' - 'updated_at' - 'metadata' - 'list_fetched_at' AS j, created_at = updated_at AS fresh
+      `SELECT to_jsonb(v) - 'created_at' - 'updated_at' - 'metadata' - 'list_fetched_at' - 'casts_read_at' - 'casts_detail' AS j,
+              created_at = updated_at AS fresh, to_jsonb(v) -> 'casts_read_at' AS casts_read_at, to_jsonb(v) -> 'casts_detail' AS casts_detail
          FROM public.vote_rolls v WHERE roll_call_id = $1`, [id.roll_call_id],
     )).rows[0];
+    assert.deepEqual([back.casts_read_at ?? null, back.casts_detail ?? null], [null, null], "a detail writes no stamp");
     const norm = (x: Record<string, unknown>) => ({
       ...x,
       voted_at: new Date(x["voted_at"] as string).toISOString(),
