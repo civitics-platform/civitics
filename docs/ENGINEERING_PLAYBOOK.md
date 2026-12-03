@@ -1038,6 +1038,13 @@ Two preconditions decide whether a merge saves anything:
 - **The return value keeps its meaning.** A reader that divides by the count
   needs the work done, not the rows written. The crawl sensor's s/krow is one
   (D4's FIX-1338 addendum). Return the set's size, and NOTICE the split.
+- **A crawl unit's `rows` is its set size, never its writes** (cc-357,
+  FIX-1484): the clone's window 1 of the 11-16 backlog returned 28,162 and
+  merged 448 updates and 383 inserts. Its writes cannot be read from
+  `pg_stat_xact_*` inside the procedure — an in-procedure COMMIT folds them
+  into the backend's pending stats, flushed only when the backend goes idle, so
+  they accumulate across one CALL (read 6: 1, then 1 + 44 = 45). Read the
+  merge's NOTICE, or difference the counts around one transaction.
 
 **Apply:** before an arm's DELETE clears a scope that its INSERT repopulates,
 count the rows that did not change. Arms still shaped that way on the clone,

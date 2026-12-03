@@ -3443,6 +3443,85 @@ consumed 88 % / 96 %, 270 / 306 / 414 startup timeouts).
   10, matched on 25; no pause needed). One UPDATE either way; no other dial
   moved with it (`max_concurrent_units` 2, `io_samples` 2).
 
+### The crawl's pace (FIX-1484, FIX-1367, cc-357) — HELD, not live
+
+**Nothing in this section is live on prod or the clone yet.** cc-357 built three
+files and HELD them in `supabase/held/` (no `db push` or `migration up` reads that
+directory); cc-360 moves them into `supabase/migrations/` and pushes them, in
+order: `fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql` (dispatch_one_unit
+`d0f5bf5b…` → `43a69b36…`), `fix1484_2_crawl_bodies_waiver_pace_one_probe.sql`
+(crawl_gate `9c1c1efb…` → `449f0739…`, run_entity_connections_rebuild `3315486c…` →
+`d8e7609d…`) and `fix1484_3_crawl_dials_on.sql` (data; refuses unless the three
+new bodies are live). Today a pass after a landing takes ~30 h for ~21 min of
+work: a 6 h rest after every close, a 25-minute rest after every unit, and a
+count of `entity_connections` before every stats window (cc-334, cc-356).
+
+- **The dials** (`pipeline_state.ec_crawl`, file 3 sets them; absent = today):
+  - `pace_factor` 10 — a crawl unit that does not close its cycle writes
+    `metadata.next_due_at` = its `completed_at` + 10 × its wall. **0 or absent:**
+    no unit writes one; the crawl re-arms on its bare rule.
+  - `pace_min_minutes` 4 / `pace_max_minutes` 25 — the bounds on that rest.
+    **Absent:** that bound is off.
+  - `waive_cooldown_on_landing` true — a closing unit that finds a landing
+    waiting writes no next-due and the next cycle starts after the 4-minute
+    floor. **false or absent:** every close rests `min_cycle_interval_minutes`
+    (360), as before.
+  - `ec-crawl`'s rule `stale_after 25 minutes` → **`stale_after 4 minutes`**:
+    the floor under the unit's own rest (the tick reads
+    `GREATEST(last + interval, next_due_at)`).
+  - Not built: D6's fifth key `vacuum_request_min_writes` (see `written` below).
+- **The waiver key** `ec_crawl.cooldown_waived_close`: the closing unit writes
+  its own `completed_at` there when the donation source holds a row the cycle
+  did not take — `rebuild_ec_donations_incr_prepare()`'s own target expression,
+  `LEAST(COALESCE(MAX(updated_at), horizon), horizon)`, read-only (an index-only
+  scan on `financial_relationships_donation_updated_at`), past the cycle's
+  target. `crawl_gate` skips `cycle_cooldown` only while that key equals the last
+  close it reads and the dial is true; the next close overwrites or outlives it.
+  `fe_crawl` has no such key and is unchanged. A landing inside the 1-hour
+  watermark lag can open a no-op cycle first: the probe sees the rows, the new
+  cycle's target is capped at the horizon, and the cycle after takes them.
+- **The request key** `vacuum_request:<job>` = `{requested_at, by,
+  cycle_started_at, written}`: `dispatch_one_unit`'s `dead_tuples` branch reads
+  it for that row. A `requested_at` after the table's last vacuum (stats or a
+  reaped one-shot) and under 6 hours old makes a row that is not otherwise due
+  due now, term `request`; the arm's reason ends `; on request <requested_at>`.
+  A row already due on its floor or pct keeps that term. The vacuum it arms
+  consumes the request. **The phase:** a request arm writes `phase_due_at` NULL,
+  as a pct arm does, so the next floor anchors on the requested vacuum + 24 h
+  and re-locks there: the daily slot moves to that vacuum's time. **Who stamps
+  it: nobody yet** — cc-357's read 6 stopped the crawl's stamp (D2 (ii)) with
+  `written`; a key written by hand is honoured.
+- **`written`: not built.** A unit's `rows` is its set size, never its writes.
+  `pg_stat_xact_*` on `entity_connections` equals the merge's NOTICE inside one
+  transaction, but an in-procedure COMMIT does not reset it (PG 17 flushes the
+  backend's pending stats only when it goes idle), so a per-unit write count needs
+  a before/after difference around each transaction — a later prompt's call.
+- **One fingerprint probe a pass** (D7): a stats unit whose cycle's progress row
+  banks a window takes that row's `fp`; it neither counts `entity_connections`
+  nor re-runs the gate. A pass probes twice: in the unit that reaches the stats
+  arm and caps before window 1, and in window 1's unit (17 before).
+- **FIX-1367:** the census maps a running `data_sync_log` row to the registry row
+  whose `anchor_cadence` is its `metadata.cadence` (no cadence, no anchor, or an
+  unmatched cadence: every row, as before); file 3 adds
+  `refresh-derived-mvs-weekly` to `ec-crawl`'s and `fe-crawl`'s `yield_to`. The
+  `routine:` observation (a running CALL in `pg_stat_activity`) still maps to
+  every row that CALLs the routine.
+- **Reverts, in this order** (each guards, reads back and RAISEs on a miss):
+  1. `scripts/fix1484-revert-pace.sql` — **the pace alone, one command:**
+     `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --file scripts/fix1484-revert-pace.sql`
+     (`pace_factor` 0, `ec-crawl` back to `stale_after 25 minutes`; the waiver
+     and both `yield_to` arrays stay);
+  2. `scripts/fix1484-revert-crawl-dials.sql` — file 3 whole, with
+     `cooldown_waived_close`;
+  3. `scripts/fix1484-revert-crawl-bodies.sql` — both live bodies verbatim; it
+     refuses under the 4-minute rule (the old body writes no next-due);
+  4. `scripts/fix1484-revert-dispatch-one-unit.sql` — `d0f5bf5b…` verbatim.
+- **Rehearsed** on the clone (cc-357 Item 4): 35 units took the clone's 11-16
+  backlog to a close; every unit's rest read its formula; a 50-row landing
+  planted after a close was refused `cycle_cooldown` (no waiver: the close had
+  found nothing), and one planted before a close was taken by the next cycle
+  at once.
+
 ### Upgrade Path
 
 | Trigger | Upgrade | Cost |
