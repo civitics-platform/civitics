@@ -1,0 +1,36 @@
+{
+  "cc": "362",
+  "prompt": "cc-prompt-362-crawl-pace-rebuild-code-only-write-counts-by-difference-the-crawl-stamps-the-vacuum-request-fix1367-routine-map-by-unit-call-held-files-rebuilt-clone-rehearsal.md",
+  "started_at": "2026-12-03T06:09:11Z",
+  "finished_at": "2026-12-03T07:03:26Z",
+  "head_before": "9b5644dd",
+  "head_after": "40727523",
+  "commits": [
+    {
+      "sha": "9dfc66a0",
+      "subject": "[skip vercel] feat(db): FIX-1367 the routine map by unit_call — held file 1 rebuilt on the live body, dispatch_one_unit d0f5bf5b → af6f430d (cc-357's six hunks + E3's two); dispatcher-r20 (g)–(i) on a second connection (cc-362)"
+    },
+    {
+      "sha": "6528f303",
+      "subject": "[skip vercel] feat(db): FIX-1484 written by difference and the crawl's vacuum request — held file 2's procedure rebuilt on the live body, run_entity_connections_rebuild 3315486c → c7d7bacc (cc-357's hunks + E1 / E2); crawl_gate stays 449f0739 (cc-362)"
+    },
+    {
+      "sha": "7c994824",
+      "subject": "[skip vercel] feat(db): FIX-1484 file 3 gains vacuum_request_min_writes 10000 and guards on the rebuilt bodies (af6f430d / 449f0739 / c7d7bacc); the dials revert removes it and deletes E2's two rows (cc-362)"
+    },
+    {
+      "sha": "40727523",
+      "subject": "[skip vercel] docs: FIX-1484 written, the accumulator and the crawl's vacuum request, FIX-1367's routine map — OPERATIONS §The crawl's pace (still held) with cc-362's md5s; the dispatcher plan's s37a (cc-362)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": []
+}
