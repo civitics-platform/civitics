@@ -31,7 +31,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
+import { Client, type QueryResult } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
@@ -306,8 +306,11 @@ test("clone: the first 100 rows are get_official_page's recent_votes, row for ro
   try {
     const { heaviest, twoChamber } = await picks(c);
     for (const id of [heaviest, twoChamber]) {
-      const { rows } = await c.query<{ p: { recent_votes: Row[] } }>(`SELECT public.get_official_page($1) AS p`, [id]);
-      const recent = rows[0]!.p.recent_votes;
+      const { rows }: QueryResult<{ p: { recent_votes: Row[] } }> = await c.query<{ p: { recent_votes: Row[] } }>(
+        `SELECT public.get_official_page($1) AS p`,
+        [id],
+      );
+      const recent: Row[] = rows[0]!.p.recent_votes;
       assert.equal(recent.length, 100);
       const first = await call(c, id, null);
       const second = await call(c, id, first.next);
@@ -315,7 +318,7 @@ test("clone: the first 100 rows are get_official_page's recent_votes, row for ro
       // The cursor is the last examined row's key, so a client can build it from
       // the page's own 100th row and continue from there.
       const r100 = recent[99]!;
-      const { rows: k } = await c.query<{ k: string }>(
+      const { rows: k }: QueryResult<{ k: string }> = await c.query<{ k: string }>(
         `SELECT to_char($1::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '_' ||
                 coalesce(substring($2 FROM '([0-9]+)$')::numeric, -1)::text || '_' || $3 AS k`,
         [r100.voted_at, r100.roll_call_id, r100.id],
