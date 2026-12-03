@@ -1,21 +1,25 @@
 /**
- * cc-357 — HELD file 2 of 3 (supabase/held/, not a migration yet; cc-360 moves it):
- *   fix1484_2_crawl_bodies_waiver_pace_one_probe.sql   (D1, D3, D7)
+ * cc-357, rebuilt by cc-362 — HELD file 2 of 3 (supabase/held/, not a migration
+ * yet; cc-360 moves it):
+ *   fix1484_2_crawl_bodies_waiver_pace_one_probe.sql   (D1, D3, D7; E1, E2)
  *
  * Runs via:  tsx --test src/__tests__/fix1484-crawl-pace.test.ts
  *
  * Text (no DB, run in CI): each body is its live definer's plus ONLY its hunks
  * (a line diff, printed): crawl_gate (20261004075000) one line changed and 14
- * added; run_entity_connections_rebuild (20261023000000) the D7 probe block, the
- * gate's v_fp_prev read, and the terminal transaction's D1 / D3. D4 and D2 (ii)
- * are absent: cc-357's read 6 stopped them.
+ * added, as cc-357 built it; run_entity_connections_rebuild (20261023000000)
+ * cc-357's D7 probe block, the gate's v_fp_prev read and the terminal
+ * transaction's D1 / D3, plus cc-362's E1 (entity_connections' xact counts read
+ * before and after each writing transaction; `written` on each unit object) and
+ * E2 (the accumulator and the vacuum request, after D3). cc-357's interim
+ * d8e7609d… is accepted nowhere.
  * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK with the held
  * file applied inside it: crawl_gate on one fixture (no open cycle, a close 10
  * minutes ago, a 360-minute minimum) — the waiver equal to the last close →
  * today's `run` / `clear` object; unequal, absent, unreadable, or the dial false
  * / absent → `cycle_cooldown`, as the old body returns it; fe_crawl unchanged.
- * The procedure COMMITs, so its D1 / D3 / D7 run in cc-357's clone rehearsal,
- * not in a transaction here.
+ * The procedure COMMITs, so its D1 / D3 / D7 / E1 / E2 run in the clone
+ * rehearsals (cc-357's, cc-362's), not in a transaction here.
  */
 
 import { test } from "node:test";
@@ -44,7 +48,8 @@ const PROC_BASE = () => one(MIGRATIONS, "_fix1336_n2_nightly_start_blackout_reti
 const G_WAS = "9c1c1efbb53d3a20dc1c98730470e956";
 const G_NOW = "449f0739f88bc3906336600d23959c3e";
 const R_WAS = "3315486c187ce91ae80a33837b72dbc8";
-const R_NOW = "d8e7609d0a1ff2e0301a482c7517e19c";
+const R_NOW = "c7d7bacc253e50a7e18e4b33fc7bb6aa";
+const R_INTERIM = "d8e7609d0a1ff2e0301a482c7517e19c";  // cc-357's build: live only in its clone rehearsal, never accepted
 const md5 = (s: string) => crypto.createHash("md5").update(s).digest("hex");
 
 /** A routine's prosrc: the LAST definition of `head` in the text, between its dollar quotes. */
@@ -107,17 +112,22 @@ test("crawl_gate: the live body plus ONLY D1 (ii) — one line changed, 14 added
   console.info(`[crawl-pace] crawl_gate ${was.split("\n").length} → ${now.split("\n").length} lines; −${hs.flatMap((h) => h.removed).length} +${added.length}; ${summary(hs)}`);
 });
 
-test("run_entity_connections_rebuild: the live body plus ONLY D7 and the terminal D1 / D3 — 13 lines changed, 87 added; no D4, no D2 (ii)", () => {
+test("run_entity_connections_rebuild: the live body plus ONLY D7, the terminal D1 / D3 (cc-357) and E1 / E2 (cc-362) — 16 lines changed, 156 added", () => {
   const was = prosrc(PROC_BASE(), PROC);
   const now = prosrc(FILE(), PROC);
   assert.equal(md5(was), R_WAS, "20261023000000 is the live definer");
   assert.equal(md5(now), R_NOW);
   const hs = hunks(was, now);
-  const removed = hs.flatMap((h) => h.removed);
+  const all = hs.flatMap((h) => h.removed);
   const added = hs.flatMap((h) => h.added);
-  assert.equal(removed.length, 13);
-  assert.equal(added.length, 87);
-  // the removed lines are the probe block (re-indented inside D7's ELSE) and the v_fp_prev test
+  assert.equal(all.length, 16, "cc-357's 13 and E1's three unit-object lines");
+  assert.equal(added.length, 156, "cc-357's 87 and cc-362's 69");
+  // E1: the three changed unit-object lines (a donations window, a generic arm, a stats window)
+  const LOG = "v_unit_log := v_unit_log || jsonb_build_array(v_rec);";
+  assert.equal(all.filter((l) => l.trim() === LOG).length, 3);
+  assert.equal(added.filter((l) => l.trim() === "v_unit_log := v_unit_log || jsonb_build_array(v_rec || jsonb_build_object('written', v_written));  -- cc-362 E1").length, 3);
+  const removed = all.filter((l) => l.trim() !== LOG);
+  // cc-357's: the probe block (re-indented inside D7's ELSE) and the v_fp_prev test
   const probe = removed.slice(0, 11).map((l) => l.trim());
   assert.deepEqual(probe, [
     "BEGIN", "v_stats_fp := public.ec_arm_source_fingerprint(c_stats_arm);", "EXCEPTION", "WHEN query_canceled THEN",
@@ -132,11 +142,12 @@ test("run_entity_connections_rebuild: the live body plus ONLY D7 and the termina
   // every removed line comes back (re-indented, or with the hunk's clause)
   for (const l of removed.slice(0, 11)) assert.ok(added.some((a) => a.trim() === l.trim()), `re-indented: ${l.trim()}`);
   const code = stripComments(now);
-  assert.doesNotMatch(code, /pg_stat_get_xact|vacuum_request|entity_connections_rebuild_written|'written'/, "D4 and D2 (ii) are not built");
+  assert.equal(code.split("pg_stat_get_xact_tuples_inserted(c_ec)").length - 1, 6, "E1: three brackets, a read before and a read after each");
+  assert.equal(code.split("'vacuum_request:ec-vacuum-analyze'").length - 1, 1, "E2: one stamp");
   assert.equal(code.split("public.ec_arm_source_fingerprint(c_stats_arm)").length - 1, 1, "one probe call site");
   assert.match(code, /IF v_canceled IS NULL AND v_stats_fp IS NOT NULL AND NOT v_stats_resume THEN/);
   assert.ok(!/\bSET\b[^;\n]*=/.test(PROC_BASE().slice(PROC_BASE().lastIndexOf(PROC)).split("AS $procedure$")[0]!), "the live header carries no SET");
-  console.info(`[crawl-pace] run_entity_connections_rebuild ${was.split("\n").length} → ${now.split("\n").length} lines; −${removed.length} +${added.length}; ${summary(hs)}`);
+  console.info(`[crawl-pace] run_entity_connections_rebuild ${was.split("\n").length} → ${now.split("\n").length} lines; −${all.length} +${added.length} (cc-357's build: −13 +87); ${summary(hs)}`);
 });
 
 test("D1 (i) and D3 sit in the terminal transaction, after the terminal UPDATE, each in its own subtransaction; the FIX-1330 UPDATE gains only AND NOT v_waived", () => {
@@ -154,13 +165,62 @@ test("D1 (i) and D3 sit in the terminal transaction, after the terminal UPDATE, 
   assert.match(term, /IF v_crawl AND NOT v_cycle_closed AND \(v_cfg->>'pace_factor'\)::numeric > 0 THEN/);
   assert.match(term, /l\.completed_at \+ make_interval\(secs => LEAST\(GREATEST\(\s+\(v_cfg->>'pace_factor'\)::numeric \* EXTRACT\(epoch FROM \(l\.completed_at - l\.started_at\)\),\s+\(v_cfg->>'pace_min_minutes'\)::numeric \* 60\),\s+\(v_cfg->>'pace_max_minutes'\)::numeric \* 60\)::double precision\)\)/);
   assert.match(term, /WHERE l\.id = v_log_id AND l\.status IN \('complete', 'partial'\);/);
-  assert.equal(term.split("EXCEPTION WHEN OTHERS THEN").length - 1, 2, "two subtransactions; a failure leaves the terminal row");
+  assert.equal(term.split("EXCEPTION WHEN OTHERS THEN").length - 1, 3, "three subtransactions (D1, D3, E2); a failure leaves the terminal row");
 });
 
-test("the guard admits each body's live md5 or its new one; the read-back pins both and refuses a SET on the procedure", () => {
+test("E1: each writing transaction — a donations window, a generic arm, a stats window — is read before its writer and before its COMMIT, with no COMMIT between; the unit object carries the difference", () => {
+  const now = stripComments(prosrc(FILE(), PROC));
+  const READ = "ARRAY[pg_stat_get_xact_tuples_inserted(c_ec), pg_stat_get_xact_tuples_updated(c_ec), pg_stat_get_xact_tuples_deleted(c_ec)];";
+  assert.match(now, /c_ec\s+oid\s+:= 'public\.entity_connections'::regclass;/);
+  const at = (s: string, from = 0) => now.indexOf(s, from);
+  const w0s = [...now.matchAll(/v_w0\s+:= ARRAY\[/g)].map((m) => m.index!);
+  const w1s = [...now.matchAll(/v_w1\s+:= ARRAY\[/g)].map((m) => m.index!);
+  assert.equal(w0s.length, 3);
+  assert.equal(w1s.length, 3);
+  const writers = [
+    /public\.rebuild_ec_donations_full_window\(v_lo, v_hi\)[\s\S]*public\.rebuild_ec_donations_incr_window\(i - 1, v_lo, v_hi, v_incr_target\)/,
+    /EXECUTE format\('SELECT COALESCE\(SUM\(edges_upserted\), 0\) FROM public\.%I\(\)', v_fn\)/,
+    /public\.rebuild_entity_connection_stats_window\(v_lo, v_hi\)/,
+  ];
+  for (let k = 0; k < 3; k++) {
+    const w0 = w0s[k]!, w1 = w1s[k]!;
+    assert.ok(w0 < w1 && (k === 2 || w1 < w0s[k + 1]!), `bracket ${k + 1} is ordered`);
+    assert.ok(now.slice(w0, w0 + 200).includes(READ) && now.slice(w1, w1 + 200).includes(READ), `bracket ${k + 1} reads the three counts`);
+    const inside = now.slice(w0, w1);
+    assert.match(inside, writers[k]!, `bracket ${k + 1} holds its writer`);
+    assert.doesNotMatch(inside, /\bCOMMIT\b/, `bracket ${k + 1}: no COMMIT between the reads`);
+    // the after-read sits just before the transaction's COMMIT
+    const tail = now.slice(w1, at("COMMIT;", w1));
+    assert.match(tail, /^v_w1\s+:= ARRAY\[[^;]+\];\s+v_written := jsonb_build_object\('ins', v_w1\[1\] - v_w0\[1\], 'upd', v_w1\[2\] - v_w0\[2\], 'del', v_w1\[3\] - v_w0\[3\]\);\s+v_wr_call := v_wr_call \+ \(v_w1\[1\] - v_w0\[1\]\) \+ \(v_w1\[2\] - v_w0\[2\]\) \+ \(v_w1\[3\] - v_w0\[3\]\);\s+$/, `bracket ${k + 1}: the after-read, then COMMIT`);
+    // and the before-read comes after the transaction's opening COMMIT, with no writer between
+    const open = now.lastIndexOf("COMMIT;", w0);
+    assert.doesNotMatch(now.slice(open, w0), /rebuild_ec_donations_\w+_window|EXECUTE format|rebuild_entity_connection_stats_window/, `bracket ${k + 1}: nothing writes between its COMMIT and the before-read`);
+  }
+  // every entity_connections writer the body calls sits inside a bracket
+  for (const re of [/rebuild_ec_donations_full_window\(/g, /rebuild_ec_donations_incr_window\(/g, /EXECUTE format\(/g, /rebuild_entity_connection_stats_window\(/g]) {
+    for (const m of now.matchAll(re)) assert.ok(w0s.some((w0, k) => m.index! > w0 && m.index! < w1s[k]!), `${re} at ${m.index} is bracketed`);
+  }
+});
+
+test("E2: after D3 in the terminal transaction, its own subtransaction: dial-gated accumulation, the stamp when the stats arm is next and no stats window banked, zeroed on the stamp and on a close", () => {
+  const now = stripComments(prosrc(FILE(), PROC));
+  const term = now.slice(now.indexOf("(v_cfg->>'pace_factor')::numeric > 0"));
+  const e2 = term.slice(term.indexOf("v_wr_min := (v_cfg->>'vacuum_request_min_writes')::bigint;"), term.indexOf("RAISE NOTICE '[rebuild] % in mode=%"));
+  assert.ok(e2.length > 0, "E2 follows D3");
+  assert.match(e2, /^v_wr_min := \(v_cfg->>'vacuum_request_min_writes'\)::bigint;\s+IF v_wr_min > 0 THEN\s+SELECT value INTO v_wr_acc FROM public\.pipeline_state WHERE key = 'entity_connections_rebuild_written';\s+v_wr_total := COALESCE\(\(v_wr_acc->>'written'\)::bigint, 0\) \+ v_wr_call;/);
+  assert.match(e2, /IF starts_with\(COALESCE\(v_next_arm, ''\), c_stats_arm\) AND v_wr_total >= v_wr_min\s+AND NOT EXISTS \(SELECT 1 FROM public\.pipeline_state ps\s+WHERE ps\.key = c_stats_key\s+AND \(ps\.value->>'cycle_started_at'\)::timestamptz = v_cycle_started\s+AND jsonb_array_length\(COALESCE\(ps\.value->'done', '\[\]'::jsonb\)\) > 0\) THEN/);
+  assert.match(e2, /VALUES \('vacuum_request:ec-vacuum-analyze',\s+jsonb_build_object\('requested_at', clock_timestamp\(\),\s+'by', format\('run_entity_connections_rebuild %s', v_log_id\),\s+'cycle_started_at', v_cycle_started, 'written', v_wr_total\), now\(\)\)/);
+  assert.match(e2, /v_wr_total := 0;\s+ELSIF v_cycle_closed THEN\s+v_wr_total := 0;\s+END IF;/, "zeroed on the stamp, and by the unit that closes a cycle");
+  assert.match(e2, /VALUES \('entity_connections_rebuild_written',\s+jsonb_build_object\('cycle_started_at', v_cycle_started, 'written', v_wr_total\), now\(\)\)/);
+  assert.match(e2, /END IF;\s+EXCEPTION WHEN OTHERS THEN\s+RAISE WARNING '\[rebuild\/crawl\] the write count \/ vacuum request failed \(the terminal row stands\): %', SQLERRM;\s+END;\s+$/);
+  assert.doesNotMatch(e2, /\bCOMMIT\b/);
+});
+
+test("the guard admits each body's live md5 or its new one, never cc-357's interim; the read-back pins both and refuses a SET on the procedure", () => {
   const sql = FILE();
   const guard = sql.slice(0, sql.indexOf(GATE));
   for (const [a, b] of [[G_WAS, G_NOW], [R_WAS, R_NOW]]) assert.ok(guard.includes(`IS DISTINCT FROM '${a}' AND `) && guard.includes(`IS DISTINCT FROM '${b}' THEN`), `${a} / ${b}`);
+  assert.ok(!stripComments(sql).includes(R_INTERIM), "cc-357's interim md5 is named nowhere in the code");
   assert.match(guard, /NOT A MIGRATION YET\. HELD in supabase\/held\/ by cc-357/);
   const rb = sql.slice(sql.lastIndexOf("DO $$"));
   assert.ok(rb.includes(`IS DISTINCT FROM '${G_NOW}'`) && rb.includes(`IS DISTINCT FROM '${R_NOW}'`));

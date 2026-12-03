@@ -1,11 +1,15 @@
 -- =============================================================================
 -- FIX-1484 (file 2 of 3) — the crawl's pace after a landing: crawl_gate and
--- run_entity_connections_rebuild (cc-357, D1, D3, D7). Two body moves:
+-- run_entity_connections_rebuild (cc-357, D1, D3, D7; cc-362, E1, E2). Two body
+-- moves:
 --   crawl_gate                     9c1c1efbb53d3a20dc1c98730470e956 → 449f0739f88bc3906336600d23959c3e
---   run_entity_connections_rebuild 3315486c187ce91ae80a33837b72dbc8 → d8e7609d0a1ff2e0301a482c7517e19c
+--   run_entity_connections_rebuild 3315486c187ce91ae80a33837b72dbc8 → c7d7bacc253e50a7e18e4b33fc7bb6aa
 --
 -- NOT A MIGRATION YET. HELD in supabase/held/ by cc-357 (code-only, no prod
--- contact); cc-360 moves it into supabase/migrations/ after file 1 and before
+-- contact); the procedure rebuilt by cc-362 from the live definition plus
+-- cc-357's hunks and E1 / E2's (cc-357's interim body d8e7609d… was live only in
+-- its clone rehearsal and is accepted nowhere); crawl_gate is cc-357's, not
+-- rebuilt. cc-360 moves it into supabase/migrations/ after file 1 and before
 -- file 3. Neither `supabase db push` nor `supabase migration up` reads this
 -- directory.
 --
@@ -43,24 +47,48 @@
 --   gate (decided by the unit that probed). No progress for this cycle: probe
 --   and gate as before. A pass probes twice: in the unit that reaches the arm
 --   and caps before window 1, and in window 1's unit.
--- STOPPED (cc-357 read 6): D4 (`written` on each unit object) and D2 (ii)
---   (the crawl stamps vacuum_request:ec-vacuum-analyze). pg_stat_xact counts on
---   entity_connections equal the window's merge NOTICE inside one transaction,
---   but do not reset at a COMMIT inside a procedure (PG 17 folds a finished
+-- E1 (cc-362; cc-357's D4 on a different instrument) — `written` by
+--   difference. pg_stat_get_xact_tuples_{inserted,updated,deleted} on
+--   entity_connections are monotonic within one CALL (PG 17 folds a finished
 --   transaction's counts into the backend's pending stats, flushed only when the
---   backend goes idle), so a per-transaction read is not one. Neither is here.
+--   backend goes idle, so a COMMIT inside the procedure does not reset them;
+--   cc-357's read 6, cc-362's read 1). So each transaction that writes
+--   entity_connections — a donations window, a generic arm, a stats window — is
+--   read after its opening COMMIT, before its writer, and again just before its
+--   own COMMIT; the unit object gains written: {ins, upd, del}, the difference.
+--   These are ATTEMPTED writes: a window or arm that wrote and rolled back is
+--   counted. A stats window writes entity_connection_stats, so its unit reads
+--   0 / 0 / 0. `rows` keeps its meaning; no arm body and not
+--   ec_crawl_record_unit changes.
+-- E2 (cc-362; cc-357's D2 (ii)) — the crawl stamps the vacuum request. With
+--   ec_crawl.vacuum_request_min_writes > 0 (file 3: 10000), each CALL's writes
+--   (ins + upd + del) add to pipeline_state entity_connections_rebuild_written
+--   = {cycle_started_at, written}, which the unit that closes a cycle zeroes.
+--   A unit that ends with the stats arm next, no stats window banked this
+--   cycle, and the total at or over the dial upserts
+--   vacuum_request:ec-vacuum-analyze = {requested_at, by, cycle_started_at,
+--   written} (file 1's request term arms the vacuum) and zeroes the total. The
+--   dial absent or 0: nothing accumulates, nothing is stamped. In the terminal
+--   transaction after D3, its own subtransaction: a failure here never fails
+--   the unit. The total is not keyed on cycle_started_at: a new cycle's
+--   donation windows each carry their own start as cycle_started_at until
+--   window 16 writes the cursor (cc-362's read 2), so a key on it would drop
+--   every window's writes.
 --
 -- THE HUNKS, the whole change against the live bodies (prod's
 -- pg_get_functiondef, LF):
---   crawl_gate (1 line changed, 14 added):
+--   crawl_gate (1 line changed, 14 added), cc-357's:
 --     + DECLARE v_waived
 --     ~ the cycle_cooldown test: + the waiver read, + `AND v_waived IS DISTINCT FROM v_last_close`
---   run_entity_connections_rebuild (13 lines changed, 87 added):
---     + DECLARE v_stats_resume, v_cfg, v_waived, v_don_target, v_new_target
+--   run_entity_connections_rebuild (16 lines changed, 156 added):
+--     + DECLARE v_stats_resume, v_cfg, v_waived, v_don_target, v_new_target (cc-357);
+--       c_ec, v_w0, v_w1, v_written, v_wr_call, v_wr_acc, v_wr_total, v_wr_min (cc-362)
+--     + E1: the before and after reads around the donations window, the
+--       generic arm and the stats window; ~ the three unit-object appends
 --     ~ the stats arm's probe: D7 (the probe re-indented inside its ELSE)
 --     ~ the gate's v_fp_prev read: + `AND NOT v_stats_resume`
 --     + the terminal transaction: D1 (i) before the FIX-1330 next-due UPDATE,
---       `AND NOT v_waived` on it, D3 after it
+--       `AND NOT v_waived` on it, D3 after it, E2 after D3
 -- No SET on the procedure (it COMMITs). Signatures, headers and SET clauses as
 -- live; owner and grants restated.
 --
@@ -91,11 +119,11 @@ BEGIN
     RAISE EXCEPTION '[fix1484-2] crawl_gate md5 % is neither the live 9c1c1efbb53d3a20dc1c98730470e956 nor this file''s 449f0739f88bc3906336600d23959c3e — rebuild this file on the live body',
       COALESCE(v_c, '(no function)');
   END IF;
-  IF v_r IS DISTINCT FROM '3315486c187ce91ae80a33837b72dbc8' AND v_r IS DISTINCT FROM 'd8e7609d0a1ff2e0301a482c7517e19c' THEN
-    RAISE EXCEPTION '[fix1484-2] run_entity_connections_rebuild md5 % is neither the live 3315486c187ce91ae80a33837b72dbc8 nor this file''s d8e7609d0a1ff2e0301a482c7517e19c — rebuild this file on the live body',
+  IF v_r IS DISTINCT FROM '3315486c187ce91ae80a33837b72dbc8' AND v_r IS DISTINCT FROM 'c7d7bacc253e50a7e18e4b33fc7bb6aa' THEN
+    RAISE EXCEPTION '[fix1484-2] run_entity_connections_rebuild md5 % is neither the live 3315486c187ce91ae80a33837b72dbc8 nor this file''s c7d7bacc253e50a7e18e4b33fc7bb6aa — rebuild this file on the live body',
       COALESCE(v_r, '(no procedure)');
   END IF;
-  IF v_c = '449f0739f88bc3906336600d23959c3e' AND v_r = 'd8e7609d0a1ff2e0301a482c7517e19c' THEN
+  IF v_c = '449f0739f88bc3906336600d23959c3e' AND v_r = 'c7d7bacc253e50a7e18e4b33fc7bb6aa' THEN
     RAISE NOTICE '[fix1484-2] guard: both bodies are already this file''s (crawl_gate %, run_entity_connections_rebuild %) — re-applied in place, a no-op', v_c, v_r;
   ELSE
     RAISE NOTICE '[fix1484-2] guard: crawl_gate %, run_entity_connections_rebuild % → this file''s bodies', v_c, v_r;
@@ -368,7 +396,7 @@ REVOKE ALL ON FUNCTION public.crawl_gate(text, text, text, text) FROM PUBLIC, an
 GRANT EXECUTE ON FUNCTION public.crawl_gate(text, text, text, text) TO service_role;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- (3) run_entity_connections_rebuild() — the live 3315486c… body + D1 (i), D3, D7
+-- (3) run_entity_connections_rebuild() — the live 3315486c… body + D1 (i), D3, D7, E1, E2
 -- ═══════════════════════════════════════════════════════════════════════════
 
 CREATE OR REPLACE PROCEDURE public.run_entity_connections_rebuild(IN p_mode text DEFAULT 'incremental'::text, IN p_max_units integer DEFAULT NULL::integer)
@@ -457,6 +485,15 @@ AS $procedure$DECLARE
   v_waived       boolean := false;  -- D1 (i)
   v_don_target   timestamptz;       -- D1 (i): this cycle's donations target
   v_new_target   timestamptz;       -- D1 (i): what a NEW cycle would take
+  -- ── cc-362 — written by difference (E1); the crawl stamps the vacuum request (E2)
+  c_ec           oid     := 'public.entity_connections'::regclass;
+  v_w0           bigint[];          -- E1: entity_connections' xact counts before a writing transaction
+  v_w1           bigint[];          -- E1: … and before its COMMIT
+  v_written      jsonb;             -- E1: that transaction's {ins, upd, del}
+  v_wr_call      bigint  := 0;      -- E2: this CALL's ins + upd + del
+  v_wr_acc       jsonb;             -- E2: pipeline_state entity_connections_rebuild_written
+  v_wr_total     bigint;            -- E2: the cycle's total, this CALL's included
+  v_wr_min       bigint;            -- E2: ec_crawl.vacuum_request_min_writes
   c_bounds     uuid[] := ARRAY[
     '00000000-0000-0000-0000-000000000000',
     '10000000-0000-0000-0000-000000000000',
@@ -837,6 +874,11 @@ BEGIN
 
         v_unit_t0 := clock_timestamp();   -- FIX-1111
         v_win     := 0;                   -- FIX-1111 — so a cancel records 0 rows, not NULL
+        -- cc-362 E1: the window's writes, by difference. entity_connections'
+        -- xact counts are monotonic within one CALL (a COMMIT does not reset
+        -- them), so a read here and one before the window's COMMIT bracket
+        -- exactly this transaction, attempted writes included.
+        v_w0      := ARRAY[pg_stat_get_xact_tuples_inserted(c_ec), pg_stat_get_xact_tuples_updated(c_ec), pg_stat_get_xact_tuples_deleted(c_ec)];
 
         BEGIN
           IF v_full OR v_bootstrap THEN
@@ -875,6 +917,9 @@ BEGIN
         -- PL/pgSQL forbids COMMIT inside one). This is the point at which the
         -- window's edges AND, in incremental mode, its watermark become durable
         -- together. Neither can land without the other.
+        v_w1      := ARRAY[pg_stat_get_xact_tuples_inserted(c_ec), pg_stat_get_xact_tuples_updated(c_ec), pg_stat_get_xact_tuples_deleted(c_ec)];  -- cc-362 E1
+        v_written := jsonb_build_object('ins', v_w1[1] - v_w0[1], 'upd', v_w1[2] - v_w0[2], 'del', v_w1[3] - v_w0[3]);
+        v_wr_call := v_wr_call + (v_w1[1] - v_w0[1]) + (v_w1[2] - v_w0[2]) + (v_w1[3] - v_w0[3]);
         COMMIT;
 
         -- ── FIX-1111 — the unit ran; count it and feed the sensor ───────────
@@ -894,7 +939,7 @@ BEGIN
           IF (v_rec->>'backoff_set')::boolean THEN
             v_backoff_set := true;
           END IF;
-          v_unit_log := v_unit_log || jsonb_build_array(v_rec);
+          v_unit_log := v_unit_log || jsonb_build_array(v_rec || jsonb_build_object('written', v_written));  -- cc-362 E1
         EXCEPTION WHEN OTHERS THEN
           -- The sensor must never be able to fail the run it is measuring.
           RAISE WARNING '  [ec-crawl] unit record failed: %', SQLERRM;
@@ -1173,6 +1218,7 @@ BEGIN
     v_arm_started := clock_timestamp();
     v_arm_failed  := false;
     v_n           := 0;   -- FIX-1111 — so a cancelled arm records 0 rows, not NULL
+    v_w0          := ARRAY[pg_stat_get_xact_tuples_inserted(c_ec), pg_stat_get_xact_tuples_updated(c_ec), pg_stat_get_xact_tuples_deleted(c_ec)];  -- cc-362 E1
     BEGIN
       EXECUTE format('SELECT COALESCE(SUM(edges_upserted), 0) FROM public.%I()', v_fn)
         INTO v_n;
@@ -1231,6 +1277,9 @@ BEGIN
 
     -- Per-chunk COMMIT (advances xmin; mirrors the TS autocommit-per-chunk).
     -- Also the point at which the arm AND its cursor become durable together.
+    v_w1      := ARRAY[pg_stat_get_xact_tuples_inserted(c_ec), pg_stat_get_xact_tuples_updated(c_ec), pg_stat_get_xact_tuples_deleted(c_ec)];  -- cc-362 E1
+    v_written := jsonb_build_object('ins', v_w1[1] - v_w0[1], 'upd', v_w1[2] - v_w0[2], 'del', v_w1[3] - v_w0[3]);
+    v_wr_call := v_wr_call + (v_w1[1] - v_w0[1]) + (v_w1[2] - v_w0[2]) + (v_w1[3] - v_w0[3]);
     COMMIT;
 
     -- ── FIX-1111 — the unit ran; count it and feed the sensor ───────────────
@@ -1245,7 +1294,7 @@ BEGIN
       IF (v_rec->>'backoff_set')::boolean THEN
         v_backoff_set := true;
       END IF;
-      v_unit_log := v_unit_log || jsonb_build_array(v_rec);
+      v_unit_log := v_unit_log || jsonb_build_array(v_rec || jsonb_build_object('written', v_written));  -- cc-362 E1
     EXCEPTION WHEN OTHERS THEN
       RAISE WARNING '  [ec-crawl] unit record failed: %', SQLERRM;
     END;
@@ -1464,6 +1513,7 @@ BEGIN
         v_unit_t0    := clock_timestamp();
         v_n          := 0;   -- so a cancelled window records 0 rows, not NULL
         v_arm_failed := false;
+        v_w0         := ARRAY[pg_stat_get_xact_tuples_inserted(c_ec), pg_stat_get_xact_tuples_updated(c_ec), pg_stat_get_xact_tuples_deleted(c_ec)];  -- cc-362 E1 (it writes entity_connection_stats: 0 / 0 / 0 here)
         BEGIN
           v_stats_res := public.rebuild_entity_connection_stats_window(v_lo, v_hi);
           v_n         := (v_stats_res->>'upserted')::bigint + (v_stats_res->>'deleted')::bigint;
@@ -1494,6 +1544,9 @@ BEGIN
           v_failures := v_failures || format('%s window %s: %s', c_stats_arm, i, SQLERRM);
           RAISE WARNING '  [ec-stats] window %/16 FAILED: %', i, SQLERRM;
         END;
+        v_w1      := ARRAY[pg_stat_get_xact_tuples_inserted(c_ec), pg_stat_get_xact_tuples_updated(c_ec), pg_stat_get_xact_tuples_deleted(c_ec)];  -- cc-362 E1
+        v_written := jsonb_build_object('ins', v_w1[1] - v_w0[1], 'upd', v_w1[2] - v_w0[2], 'del', v_w1[3] - v_w0[3]);
+        v_wr_call := v_wr_call + (v_w1[1] - v_w0[1]) + (v_w1[2] - v_w0[2]) + (v_w1[3] - v_w0[3]);
         COMMIT;
 
         -- Claim the window only once its transaction actually committed.
@@ -1517,7 +1570,7 @@ BEGIN
           IF (v_rec->>'backoff_set')::boolean THEN
             v_backoff_set := true;
           END IF;
-          v_unit_log := v_unit_log || jsonb_build_array(v_rec);
+          v_unit_log := v_unit_log || jsonb_build_array(v_rec || jsonb_build_object('written', v_written));  -- cc-362 E1
         EXCEPTION WHEN OTHERS THEN
           RAISE WARNING '  [ec-crawl] unit record failed: %', SQLERRM;
         END;
@@ -1819,6 +1872,47 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN
     RAISE WARNING '[rebuild/crawl] the pace bookkeeping failed (the terminal row stands): %', SQLERRM;
   END;
+  BEGIN
+    -- cc-362 E2: the crawl stamps the vacuum request. With
+    -- ec_crawl.vacuum_request_min_writes > 0, this CALL's entity_connections
+    -- writes (E1's differences, ins + upd + del) add to pipeline_state
+    -- entity_connections_rebuild_written, which the unit that closes a cycle
+    -- zeroes. (Not keyed on cycle_started_at: a new cycle's donation windows
+    -- each carry their own start until window 16 writes the cursor.) A unit
+    -- that ends with the stats arm next, no stats window banked this cycle,
+    -- and the total at or over the dial stamps vacuum_request:ec-vacuum-analyze
+    -- (dispatch_one_unit's request term) and zeroes the total. The dial absent
+    -- or 0: nothing accumulates, nothing is stamped. Its own subtransaction:
+    -- a failure here never fails the unit.
+    v_wr_min := (v_cfg->>'vacuum_request_min_writes')::bigint;
+    IF v_wr_min > 0 THEN
+      SELECT value INTO v_wr_acc FROM public.pipeline_state WHERE key = 'entity_connections_rebuild_written';
+      v_wr_total := COALESCE((v_wr_acc->>'written')::bigint, 0) + v_wr_call;
+      IF starts_with(COALESCE(v_next_arm, ''), c_stats_arm) AND v_wr_total >= v_wr_min
+         AND NOT EXISTS (SELECT 1 FROM public.pipeline_state ps
+                          WHERE ps.key = c_stats_key
+                            AND (ps.value->>'cycle_started_at')::timestamptz = v_cycle_started
+                            AND jsonb_array_length(COALESCE(ps.value->'done', '[]'::jsonb)) > 0) THEN
+        INSERT INTO public.pipeline_state (key, value, updated_at)
+        VALUES ('vacuum_request:ec-vacuum-analyze',
+                jsonb_build_object('requested_at', clock_timestamp(),
+                                   'by', format('run_entity_connections_rebuild %s', v_log_id),
+                                   'cycle_started_at', v_cycle_started, 'written', v_wr_total), now())
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+        RAISE NOTICE '[rebuild/crawl] vacuum requested (ec-vacuum-analyze) — % entity_connections writes this cycle >= %, the stats pass next',
+          v_wr_total, v_wr_min;
+        v_wr_total := 0;
+      ELSIF v_cycle_closed THEN
+        v_wr_total := 0;
+      END IF;
+      INSERT INTO public.pipeline_state (key, value, updated_at)
+      VALUES ('entity_connections_rebuild_written',
+              jsonb_build_object('cycle_started_at', v_cycle_started, 'written', v_wr_total), now())
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now();
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING '[rebuild/crawl] the write count / vacuum request failed (the terminal row stands): %', SQLERRM;
+  END;
 
   RAISE NOTICE '[rebuild] % in mode=% — % edges (% chunk failures), % arm(s) banked, % unit(s), next=%',
     CASE WHEN v_canceled IS NOT NULL THEN 'CANCELED'
@@ -1854,8 +1948,8 @@ BEGIN
   IF v_c IS DISTINCT FROM '449f0739f88bc3906336600d23959c3e' THEN
     v_missing := v_missing || format('crawl_gate md5 %s, expected 449f0739f88bc3906336600d23959c3e (was 9c1c1efbb53d3a20dc1c98730470e956)', v_c)::text;
   END IF;
-  IF v_r IS DISTINCT FROM 'd8e7609d0a1ff2e0301a482c7517e19c' THEN
-    v_missing := v_missing || format('run_entity_connections_rebuild md5 %s, expected d8e7609d0a1ff2e0301a482c7517e19c (was 3315486c187ce91ae80a33837b72dbc8)', v_r)::text;
+  IF v_r IS DISTINCT FROM 'c7d7bacc253e50a7e18e4b33fc7bb6aa' THEN
+    v_missing := v_missing || format('run_entity_connections_rebuild md5 %s, expected c7d7bacc253e50a7e18e4b33fc7bb6aa (was 3315486c187ce91ae80a33837b72dbc8)', v_r)::text;
   END IF;
   IF v_cfg IS DISTINCT FROM 'search_path=public, pg_catalog' THEN
     v_missing := v_missing || format('crawl_gate proconfig %L', v_cfg)::text;

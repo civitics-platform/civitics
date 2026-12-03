@@ -20,8 +20,8 @@ BEGIN
   IF v_c IS DISTINCT FROM '449f0739f88bc3906336600d23959c3e' AND v_c IS DISTINCT FROM '9c1c1efbb53d3a20dc1c98730470e956' THEN
     RAISE EXCEPTION '[fix1484-revert-crawl-bodies] crawl_gate md5 % is neither file 2''s 449f0739f88bc3906336600d23959c3e nor 9c1c1efbb53d3a20dc1c98730470e956', v_c;
   END IF;
-  IF v_r IS DISTINCT FROM 'd8e7609d0a1ff2e0301a482c7517e19c' AND v_r IS DISTINCT FROM '3315486c187ce91ae80a33837b72dbc8' THEN
-    RAISE EXCEPTION '[fix1484-revert-crawl-bodies] run_entity_connections_rebuild md5 % is neither file 2''s d8e7609d0a1ff2e0301a482c7517e19c nor 3315486c187ce91ae80a33837b72dbc8', v_r;
+  IF v_r IS DISTINCT FROM 'c7d7bacc253e50a7e18e4b33fc7bb6aa' AND v_r IS DISTINCT FROM '3315486c187ce91ae80a33837b72dbc8' THEN
+    RAISE EXCEPTION '[fix1484-revert-crawl-bodies] run_entity_connections_rebuild md5 % is neither file 2''s c7d7bacc253e50a7e18e4b33fc7bb6aa nor 3315486c187ce91ae80a33837b72dbc8', v_r;
   END IF;
   IF v_rule = 'stale_after 4 minutes' THEN
     RAISE EXCEPTION '[fix1484-revert-crawl-bodies] ec-crawl reads stale_after 4 minutes — run scripts/fix1484-revert-pace.sql first (the old body writes no next-due)';
