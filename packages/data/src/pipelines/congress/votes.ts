@@ -490,24 +490,31 @@ export function senateMemberList(root: Record<string, unknown>): unknown[] {
 /**
  * The fields the Senate writer keys on, each read by its text. `livePairWith`
  * is a live pair's partner, `<vote_cast pair="S375">`: the LIS member id of
- * the absent senator the pair is given to, or null.
+ * the absent senator the pair is given to, or null. `lisMemberId` is the
+ * member's own `<lis_member_id>` (cc-359: the vote-rolls walker's key), and
+ * `memberFull` the `<member_full>` the file prints ("Baldwin (D-WI)").
  */
 export function senateMemberFields(m: unknown): {
   lastName: string;
   state: string;
   cast: string;
   livePairWith: string | null;
+  lisMemberId: string | null;
+  memberFull: string;
 } {
   const mObj = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
   const castNode = mObj["vote_cast"];
   const pair = castNode && typeof castNode === "object"
     ? xmlText((castNode as Record<string, unknown>)["@_pair"]).trim()
     : "";
+  const lis = xmlText(mObj["lis_member_id"]).trim();
   return {
     lastName: xmlText(mObj["last_name"]).trim(),
     state: xmlText(mObj["state"]).trim().toUpperCase(),
     cast: xmlText(castNode),
     livePairWith: pair || null,
+    lisMemberId: lis || null,
+    memberFull: xmlText(mObj["member_full"]).trim(),
   };
 }
 

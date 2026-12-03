@@ -1,0 +1,705 @@
+{
+ "note": "cc-359: every LIS id the lis-senate-*.xml fixtures carry, from unitedstates/congress-legislators read 2026-12-03T04:01Z (both feeds Last-Modified Wed, 02 Dec 2026 19:24 GMT). sitting = a senator in legislators-current.json.",
+ "pairs": {
+  "S057": {
+   "bioguide": "L000174",
+   "name": "Patrick J. Leahy",
+   "sitting": false
+  },
+  "S118": {
+   "bioguide": "H000338",
+   "name": "Orrin G. Hatch",
+   "sitting": false
+  },
+  "S153": {
+   "bioguide": "G000386",
+   "name": "Chuck Grassley",
+   "sitting": true
+  },
+  "S174": {
+   "bioguide": "M000355",
+   "name": "Mitch McConnell",
+   "sitting": true
+  },
+  "S184": {
+   "bioguide": "S000320",
+   "name": "Richard C. Shelby",
+   "sitting": false
+  },
+  "S221": {
+   "bioguide": "F000062",
+   "name": "Dianne Feinstein",
+   "sitting": false
+  },
+  "S229": {
+   "bioguide": "M001111",
+   "name": "Patty Murray",
+   "sitting": true
+  },
+  "S236": {
+   "bioguide": "I000024",
+   "name": "James M. Inhofe",
+   "sitting": false
+  },
+  "S243": {
+   "bioguide": "K000352",
+   "name": "Jon Kyl",
+   "sitting": false
+  },
+  "S247": {
+   "bioguide": "W000779",
+   "name": "Ron Wyden",
+   "sitting": true
+  },
+  "S252": {
+   "bioguide": "C001035",
+   "name": "Susan M. Collins",
+   "sitting": true
+  },
+  "S253": {
+   "bioguide": "D000563",
+   "name": "Richard J. Durbin",
+   "sitting": true
+  },
+  "S254": {
+   "bioguide": "E000285",
+   "name": "Michael B. Enzi",
+   "sitting": false
+  },
+  "S259": {
+   "bioguide": "R000122",
+   "name": "Jack Reed",
+   "sitting": true
+  },
+  "S260": {
+   "bioguide": "R000307",
+   "name": "Pat Roberts",
+   "sitting": false
+  },
+  "S266": {
+   "bioguide": "C000880",
+   "name": "Mike Crapo",
+   "sitting": true
+  },
+  "S270": {
+   "bioguide": "S000148",
+   "name": "Charles E. Schumer",
+   "sitting": true
+  },
+  "S275": {
+   "bioguide": "C000127",
+   "name": "Maria Cantwell",
+   "sitting": true
+  },
+  "S277": {
+   "bioguide": "C000174",
+   "name": "Thomas R. Carper",
+   "sitting": false
+  },
+  "S282": {
+   "bioguide": "N000032",
+   "name": "Bill Nelson",
+   "sitting": false
+  },
+  "S284": {
+   "bioguide": "S000770",
+   "name": "Debbie Stabenow",
+   "sitting": false
+  },
+  "S287": {
+   "bioguide": "C001056",
+   "name": "John Cornyn",
+   "sitting": true
+  },
+  "S288": {
+   "bioguide": "M001153",
+   "name": "Lisa Murkowski",
+   "sitting": true
+  },
+  "S289": {
+   "bioguide": "A000360",
+   "name": "Lamar Alexander",
+   "sitting": false
+  },
+  "S293": {
+   "bioguide": "G000359",
+   "name": "Lindsey Graham",
+   "sitting": false
+  },
+  "S300": {
+   "bioguide": "B001135",
+   "name": "Richard Burr",
+   "sitting": false
+  },
+  "S303": {
+   "bioguide": "T000250",
+   "name": "John Thune",
+   "sitting": true
+  },
+  "S305": {
+   "bioguide": "I000055",
+   "name": "Johnny Isakson",
+   "sitting": false
+  },
+  "S306": {
+   "bioguide": "M000639",
+   "name": "Robert Menendez",
+   "sitting": false
+  },
+  "S307": {
+   "bioguide": "B000944",
+   "name": "Sherrod Brown",
+   "sitting": false
+  },
+  "S308": {
+   "bioguide": "C000141",
+   "name": "Benjamin L. Cardin",
+   "sitting": false
+  },
+  "S309": {
+   "bioguide": "C001070",
+   "name": "Robert P. Casey, Jr.",
+   "sitting": false
+  },
+  "S310": {
+   "bioguide": "C001071",
+   "name": "Bob Corker",
+   "sitting": false
+  },
+  "S311": {
+   "bioguide": "K000367",
+   "name": "Amy Klobuchar",
+   "sitting": true
+  },
+  "S312": {
+   "bioguide": "M001170",
+   "name": "Claire McCaskill",
+   "sitting": false
+  },
+  "S313": {
+   "bioguide": "S000033",
+   "name": "Bernard Sanders",
+   "sitting": true
+  },
+  "S314": {
+   "bioguide": "T000464",
+   "name": "Jon Tester",
+   "sitting": false
+  },
+  "S316": {
+   "bioguide": "W000802",
+   "name": "Sheldon Whitehouse",
+   "sitting": true
+  },
+  "S317": {
+   "bioguide": "B001261",
+   "name": "John Barrasso",
+   "sitting": true
+  },
+  "S318": {
+   "bioguide": "W000437",
+   "name": "Roger F. Wicker",
+   "sitting": true
+  },
+  "S322": {
+   "bioguide": "M001176",
+   "name": "Jeff Merkley",
+   "sitting": true
+  },
+  "S323": {
+   "bioguide": "R000584",
+   "name": "James E. Risch",
+   "sitting": true
+  },
+  "S324": {
+   "bioguide": "S001181",
+   "name": "Jeanne Shaheen",
+   "sitting": true
+  },
+  "S326": {
+   "bioguide": "U000039",
+   "name": "Tom Udall",
+   "sitting": false
+  },
+  "S327": {
+   "bioguide": "W000805",
+   "name": "Mark R. Warner",
+   "sitting": true
+  },
+  "S330": {
+   "bioguide": "B001267",
+   "name": "Michael F. Bennet",
+   "sitting": true
+  },
+  "S331": {
+   "bioguide": "G000555",
+   "name": "Kirsten E. Gillibrand",
+   "sitting": true
+  },
+  "S337": {
+   "bioguide": "C001088",
+   "name": "Christopher A. Coons",
+   "sitting": true
+  },
+  "S338": {
+   "bioguide": "M001183",
+   "name": "Joe Manchin, III",
+   "sitting": false
+  },
+  "S341": {
+   "bioguide": "B001277",
+   "name": "Richard Blumenthal",
+   "sitting": true
+  },
+  "S342": {
+   "bioguide": "B000575",
+   "name": "Roy Blunt",
+   "sitting": false
+  },
+  "S343": {
+   "bioguide": "B001236",
+   "name": "John Boozman",
+   "sitting": true
+  },
+  "S344": {
+   "bioguide": "H001061",
+   "name": "John Hoeven",
+   "sitting": true
+  },
+  "S345": {
+   "bioguide": "J000293",
+   "name": "Ron Johnson",
+   "sitting": true
+  },
+  "S346": {
+   "bioguide": "L000577",
+   "name": "Mike Lee",
+   "sitting": true
+  },
+  "S347": {
+   "bioguide": "M000934",
+   "name": "Jerry Moran",
+   "sitting": true
+  },
+  "S348": {
+   "bioguide": "P000603",
+   "name": "Rand Paul",
+   "sitting": true
+  },
+  "S349": {
+   "bioguide": "P000449",
+   "name": "Rob Portman",
+   "sitting": false
+  },
+  "S350": {
+   "bioguide": "R000595",
+   "name": "Marco Rubio",
+   "sitting": false
+  },
+  "S351": {
+   "bioguide": "T000461",
+   "name": "Patrick J. Toomey",
+   "sitting": false
+  },
+  "S352": {
+   "bioguide": "H001041",
+   "name": "Dean Heller",
+   "sitting": false
+  },
+  "S353": {
+   "bioguide": "S001194",
+   "name": "Brian Schatz",
+   "sitting": true
+  },
+  "S354": {
+   "bioguide": "B001230",
+   "name": "Tammy Baldwin",
+   "sitting": true
+  },
+  "S355": {
+   "bioguide": "C001098",
+   "name": "Ted Cruz",
+   "sitting": true
+  },
+  "S356": {
+   "bioguide": "D000607",
+   "name": "Joe Donnelly",
+   "sitting": false
+  },
+  "S357": {
+   "bioguide": "F000463",
+   "name": "Deb Fischer",
+   "sitting": true
+  },
+  "S358": {
+   "bioguide": "F000444",
+   "name": "Jeff Flake",
+   "sitting": false
+  },
+  "S359": {
+   "bioguide": "H001046",
+   "name": "Martin Heinrich",
+   "sitting": true
+  },
+  "S360": {
+   "bioguide": "H001069",
+   "name": "Heidi Heitkamp",
+   "sitting": false
+  },
+  "S361": {
+   "bioguide": "H001042",
+   "name": "Mazie K. Hirono",
+   "sitting": true
+  },
+  "S362": {
+   "bioguide": "K000384",
+   "name": "Tim Kaine",
+   "sitting": true
+  },
+  "S363": {
+   "bioguide": "K000383",
+   "name": "Angus S. King, Jr.",
+   "sitting": true
+  },
+  "S364": {
+   "bioguide": "M001169",
+   "name": "Christopher Murphy",
+   "sitting": true
+  },
+  "S365": {
+   "bioguide": "S001184",
+   "name": "Tim Scott",
+   "sitting": true
+  },
+  "S366": {
+   "bioguide": "W000817",
+   "name": "Elizabeth Warren",
+   "sitting": true
+  },
+  "S369": {
+   "bioguide": "M000133",
+   "name": "Edward J. Markey",
+   "sitting": true
+  },
+  "S370": {
+   "bioguide": "B001288",
+   "name": "Cory A. Booker",
+   "sitting": true
+  },
+  "S372": {
+   "bioguide": "C001047",
+   "name": "Shelley Moore Capito",
+   "sitting": true
+  },
+  "S373": {
+   "bioguide": "C001075",
+   "name": "Bill Cassidy",
+   "sitting": true
+  },
+  "S374": {
+   "bioguide": "C001095",
+   "name": "Tom Cotton",
+   "sitting": true
+  },
+  "S375": {
+   "bioguide": "D000618",
+   "name": "Steve Daines",
+   "sitting": true
+  },
+  "S376": {
+   "bioguide": "E000295",
+   "name": "Joni Ernst",
+   "sitting": true
+  },
+  "S377": {
+   "bioguide": "G000562",
+   "name": "Cory Gardner",
+   "sitting": false
+  },
+  "S378": {
+   "bioguide": "L000575",
+   "name": "James Lankford",
+   "sitting": true
+  },
+  "S379": {
+   "bioguide": "P000612",
+   "name": "David Perdue",
+   "sitting": false
+  },
+  "S380": {
+   "bioguide": "P000595",
+   "name": "Gary C. Peters",
+   "sitting": true
+  },
+  "S381": {
+   "bioguide": "R000605",
+   "name": "Mike Rounds",
+   "sitting": true
+  },
+  "S382": {
+   "bioguide": "S001197",
+   "name": "Ben Sasse",
+   "sitting": false
+  },
+  "S383": {
+   "bioguide": "S001198",
+   "name": "Dan Sullivan",
+   "sitting": true
+  },
+  "S384": {
+   "bioguide": "T000476",
+   "name": "Thom Tillis",
+   "sitting": true
+  },
+  "S385": {
+   "bioguide": "C001113",
+   "name": "Catherine Cortez Masto",
+   "sitting": true
+  },
+  "S386": {
+   "bioguide": "D000622",
+   "name": "Tammy Duckworth",
+   "sitting": true
+  },
+  "S387": {
+   "bioguide": "H001075",
+   "name": "Kamala D. Harris",
+   "sitting": false
+  },
+  "S388": {
+   "bioguide": "H001076",
+   "name": "Margaret Wood Hassan",
+   "sitting": true
+  },
+  "S389": {
+   "bioguide": "K000393",
+   "name": "John Kennedy",
+   "sitting": true
+  },
+  "S390": {
+   "bioguide": "V000128",
+   "name": "Chris Van Hollen",
+   "sitting": true
+  },
+  "S391": {
+   "bioguide": "Y000064",
+   "name": "Todd Young",
+   "sitting": true
+  },
+  "S393": {
+   "bioguide": "J000300",
+   "name": "Doug Jones",
+   "sitting": false
+  },
+  "S394": {
+   "bioguide": "S001203",
+   "name": "Tina Smith",
+   "sitting": true
+  },
+  "S395": {
+   "bioguide": "H001079",
+   "name": "Cindy Hyde-Smith",
+   "sitting": true
+  },
+  "S396": {
+   "bioguide": "B001243",
+   "name": "Marsha Blackburn",
+   "sitting": true
+  },
+  "S397": {
+   "bioguide": "B001310",
+   "name": "Mike Braun",
+   "sitting": false
+  },
+  "S398": {
+   "bioguide": "C001096",
+   "name": "Kevin Cramer",
+   "sitting": true
+  },
+  "S399": {
+   "bioguide": "H001089",
+   "name": "Josh Hawley",
+   "sitting": true
+  },
+  "S401": {
+   "bioguide": "R000615",
+   "name": "Mitt Romney",
+   "sitting": false
+  },
+  "S402": {
+   "bioguide": "R000608",
+   "name": "Jacky Rosen",
+   "sitting": true
+  },
+  "S403": {
+   "bioguide": "S001191",
+   "name": "Kyrsten Sinema",
+   "sitting": false
+  },
+  "S404": {
+   "bioguide": "S001217",
+   "name": "Rick Scott",
+   "sitting": true
+  },
+  "S406": {
+   "bioguide": "K000377",
+   "name": "Mark Kelly",
+   "sitting": true
+  },
+  "S407": {
+   "bioguide": "H000601",
+   "name": "Bill Hagerty",
+   "sitting": true
+  },
+  "S408": {
+   "bioguide": "H000273",
+   "name": "John W. Hickenlooper",
+   "sitting": true
+  },
+  "S409": {
+   "bioguide": "L000570",
+   "name": "Ben Ray Luján",
+   "sitting": true
+  },
+  "S410": {
+   "bioguide": "L000571",
+   "name": "Cynthia M. Lummis",
+   "sitting": true
+  },
+  "S411": {
+   "bioguide": "M001198",
+   "name": "Roger Marshall",
+   "sitting": true
+  },
+  "S412": {
+   "bioguide": "T000278",
+   "name": "Tommy Tuberville",
+   "sitting": true
+  },
+  "S413": {
+   "bioguide": "P000145",
+   "name": "Alex Padilla",
+   "sitting": true
+  },
+  "S414": {
+   "bioguide": "O000174",
+   "name": "Jon Ossoff",
+   "sitting": true
+  },
+  "S415": {
+   "bioguide": "W000790",
+   "name": "Raphael G. Warnock",
+   "sitting": true
+  },
+  "S416": {
+   "bioguide": "B001319",
+   "name": "Katie Boyd Britt",
+   "sitting": true
+  },
+  "S417": {
+   "bioguide": "B001305",
+   "name": "Ted Budd",
+   "sitting": true
+  },
+  "S418": {
+   "bioguide": "F000479",
+   "name": "John Fetterman",
+   "sitting": true
+  },
+  "S419": {
+   "bioguide": "M001190",
+   "name": "Markwayne Mullin",
+   "sitting": false
+  },
+  "S420": {
+   "bioguide": "S001227",
+   "name": "Eric Schmitt",
+   "sitting": true
+  },
+  "S422": {
+   "bioguide": "W000800",
+   "name": "Peter Welch",
+   "sitting": true
+  },
+  "S423": {
+   "bioguide": "R000618",
+   "name": "Pete Ricketts",
+   "sitting": true
+  },
+  "S426": {
+   "bioguide": "K000394",
+   "name": "Andy Kim",
+   "sitting": true
+  },
+  "S427": {
+   "bioguide": "S001150",
+   "name": "Adam B. Schiff",
+   "sitting": true
+  },
+  "S428": {
+   "bioguide": "A000382",
+   "name": "Angela D. Alsobrooks",
+   "sitting": true
+  },
+  "S429": {
+   "bioguide": "B001299",
+   "name": "Jim Banks",
+   "sitting": true
+  },
+  "S430": {
+   "bioguide": "B001303",
+   "name": "Lisa Blunt Rochester",
+   "sitting": true
+  },
+  "S431": {
+   "bioguide": "C001114",
+   "name": "John R. Curtis",
+   "sitting": true
+  },
+  "S432": {
+   "bioguide": "G000574",
+   "name": "Ruben Gallego",
+   "sitting": true
+  },
+  "S433": {
+   "bioguide": "M001243",
+   "name": "David McCormick",
+   "sitting": true
+  },
+  "S434": {
+   "bioguide": "M001242",
+   "name": "Bernie Moreno",
+   "sitting": true
+  },
+  "S435": {
+   "bioguide": "S001232",
+   "name": "Tim Sheehy",
+   "sitting": true
+  },
+  "S436": {
+   "bioguide": "S001208",
+   "name": "Elissa Slotkin",
+   "sitting": true
+  },
+  "S437": {
+   "bioguide": "J000312",
+   "name": "James C. Justice",
+   "sitting": true
+  },
+  "S438": {
+   "bioguide": "H001104",
+   "name": "Jon Husted",
+   "sitting": true
+  },
+  "S439": {
+   "bioguide": "M001244",
+   "name": "Ashley Moody",
+   "sitting": true
+  },
+  "S440": {
+   "bioguide": "A000383",
+   "name": "Alan Armstrong",
+   "sitting": false
+  }
+ }
+}

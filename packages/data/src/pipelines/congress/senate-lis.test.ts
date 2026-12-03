@@ -432,7 +432,10 @@ test("FIX-1430 Murkowski: cast present, the pair kept as live_pair_with on her r
   const root = parseSenateRoll(fixture(LIVE_PAIR))!;
   const fields = senateMemberList(root).map(senateMemberFields);
   const murkowski = fields.find((f) => f.lastName === "Murkowski")!;
-  assert.deepEqual(murkowski, { lastName: "Murkowski", state: "AK", cast: "Present, Giving Live Pair", livePairWith: "S375" });
+  assert.deepEqual(murkowski, {
+    lastName: "Murkowski", state: "AK", cast: "Present, Giving Live Pair", livePairWith: "S375",
+    lisMemberId: "S288", memberFull: "Murkowski (R-AK)",
+  });
   assert.equal(mapVote(murkowski.cast), "present");
   assert.deepEqual(fields.filter((f) => f.livePairWith).map((f) => f.lastName), ["Murkowski"]);
   // S375 is the absent senator the pair is given to: Daines, Not Voting.
@@ -461,6 +464,8 @@ test("FIX-1430 the four plain fixtures read the same through the helper as throu
         state: String(m["state"] ?? "").trim().toUpperCase(),
         cast: String(m["vote_cast"] ?? ""),
         livePairWith: null,
+        lisMemberId: String(m["lis_member_id"]),
+        memberFull: String(m["member_full"]),
       }, f);
     }
   }
