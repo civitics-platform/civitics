@@ -11,8 +11,8 @@ DECLARE
   v_d text;
 BEGIN
   SELECT md5(prosrc) INTO v_d FROM pg_proc WHERE proname = 'dispatch_one_unit' AND pronamespace = 'public'::regnamespace;
-  IF v_d IS DISTINCT FROM '43a69b363145cd14f78319391af16e02' AND v_d IS DISTINCT FROM 'd0f5bf5b59120716ab15e73c805435d2' THEN
-    RAISE EXCEPTION '[fix1484-revert-dispatch-one-unit] dispatch_one_unit md5 % is neither file 1''s 43a69b363145cd14f78319391af16e02 nor d0f5bf5b59120716ab15e73c805435d2', v_d;
+  IF v_d IS DISTINCT FROM 'af6f430d6bfe9805eed5a14e2ca837fa' AND v_d IS DISTINCT FROM 'd0f5bf5b59120716ab15e73c805435d2' THEN
+    RAISE EXCEPTION '[fix1484-revert-dispatch-one-unit] dispatch_one_unit md5 % is neither file 1''s af6f430d6bfe9805eed5a14e2ca837fa nor d0f5bf5b59120716ab15e73c805435d2', v_d;
   END IF;
   RAISE NOTICE '[fix1484-revert-dispatch-one-unit] guard: dispatch_one_unit %', v_d;
 END $$;
@@ -1148,5 +1148,5 @@ BEGIN
   IF v_d IS DISTINCT FROM 'd0f5bf5b59120716ab15e73c805435d2' THEN
     RAISE EXCEPTION '[fix1484-revert-dispatch-one-unit] read-back failed: dispatch_one_unit % (expected d0f5bf5b59120716ab15e73c805435d2)', v_d;
   END IF;
-  RAISE NOTICE '[fix1484-revert-dispatch-one-unit] read-back ok: dispatch_one_unit % (was 43a69b363145cd14f78319391af16e02)', v_d;
+  RAISE NOTICE '[fix1484-revert-dispatch-one-unit] read-back ok: dispatch_one_unit % (was af6f430d6bfe9805eed5a14e2ca837fa)', v_d;
 END $$;

@@ -1,13 +1,17 @@
 -- =============================================================================
 -- FIX-1484 (file 1 of 3) + FIX-1367 — dispatch_one_unit: a vacuum on request,
--- and the census maps a running row to its own cadence's registry row
--- (cc-357, D2 (i) and D5). A PIN MOVE: dispatch_one_unit
--- d0f5bf5b59120716ab15e73c805435d2 → 43a69b363145cd14f78319391af16e02.
+-- and the census maps a running row to its own cadence's registry row and a
+-- running statement to its own unit_call's (cc-357, D2 (i) and D5; cc-362, E3).
+-- A PIN MOVE: dispatch_one_unit
+-- d0f5bf5b59120716ab15e73c805435d2 → af6f430d6bfe9805eed5a14e2ca837fa.
 --
 -- NOT A MIGRATION YET. HELD in supabase/held/ by cc-357 (code-only, no prod
--- contact); cc-360 moves it into supabase/migrations/ at a version above
--- 20261203000000 and pushes it before files 2 and 3. Neither `supabase db push`
--- nor `supabase migration up` reads this directory.
+-- contact), rebuilt by cc-362 from the live definition plus cc-357's six hunks
+-- and E3's two (cc-357's interim body 43a69b36… was live only in its clone
+-- rehearsal and is accepted nowhere); cc-360 moves it into
+-- supabase/migrations/ at a version above 20261203000000 and pushes it before
+-- files 2 and 3. Neither `supabase db push` nor `supabase migration up` reads
+-- this directory.
 --
 -- D2 (i) — a vacuum on request. Step 6's dead_tuples branch gains a third term:
 --   pipeline_state `vacuum_request:<job>` whose requested_at is later than the
@@ -24,22 +28,36 @@
 --   phase_due_at exactly as a pct arm does today. The next floor then anchors
 --   on the requested vacuum (v_lastvac + floor), unlocked, and re-sets
 --   phase_due_at when it arms: the daily slot moves to that vacuum's time.
---   WHO STAMPS IT: nobody yet. cc-357's read 6 stopped D2 (ii), the crawl's
---   stamp, with D4 (pg_stat_xact counts on entity_connections do not reset at
---   a COMMIT inside a procedure). A key written by hand is honoured
+--   WHO STAMPS IT: file 2's crawl body (cc-362 E2) — the unit that leaves the
+--   stats arm next with the cycle's entity_connections writes at or over
+--   ec_crawl.vacuum_request_min_writes (file 3: 10000) stamps
+--   vacuum_request:ec-vacuum-analyze. A key written by hand is honoured too
 --   (docs/OPERATIONS.md §The crawl's pace).
--- D5 — FIX-1367. Step 5's census maps a running data_sync_log row to the
---   registry row whose anchor_cadence equals the row's metadata.cadence. A row
---   with no cadence, a registry row with no anchor_cadence, or a cadence no
---   row on its pipeline anchors to maps as before: to every row on the
---   pipeline. The `routine:` and `armed:` observations are unchanged. File 3
---   adds refresh-derived-mvs-weekly to ec-crawl's and fe-crawl's yield_to.
+-- D5 — FIX-1367, the pipeline map. Step 5's census maps a running
+--   data_sync_log row to the registry row whose anchor_cadence equals the
+--   row's metadata.cadence. A row with no cadence, a registry row with no
+--   anchor_cadence, or a cadence no row on its pipeline anchors to maps as
+--   before: to every row on the pipeline. File 3 adds
+--   refresh-derived-mvs-weekly to ec-crawl's and fe-crawl's yield_to.
+-- E3 — FIX-1367, the routine map (cc-362; cc-357's contradiction 2). pg_cron
+--   runs a unit as a client backend whose query is the one-shot's command, the
+--   row's unit_call verbatim. Where two or more registry rows name one routine,
+--   the `routine:` observation maps a running statement to the row or rows
+--   whose own unit_call (less its trailing semicolon and outer whitespace, any
+--   case) the statement contains; containing none of them, to every row on the
+--   routine as before. A routine one row names maps as before, and so does a
+--   routine two of whose rows share one unit_call (the ec family's
+--   rebuild-ec-incremental and -mon). So a running
+--   `CALL public.refresh_derived_mvs('weekly');` reads the weekly live and not
+--   the daily (the daily waits on the group), and the crawl's yield names the
+--   weekly. The `armed:` and `vacuum:` observations are unchanged.
 --
 -- THE HUNKS, the whole change against d0f5bf5b… (prod's
--- pg_get_functiondef, LF), 3 lines changed and 41 added:
+-- pg_get_functiondef, LF), 3 lines changed and 55 added:
 --   + DECLARE: v_req_at, v_req_ttd, v_pick_req
---   ~ step 5 reg: + j.anchor_cadence
+--   ~ step 5 reg: + j.anchor_cadence; + unit_stmt (E3)
 --   ~ step 5 obs 'pipeline:': + the row's cadence, + the join's cadence clause
+--   + step 5 obs 'routine:': + the unit_call clause (E3)
 --   + step 6 dead_tuples: the request term, after the floor / pct term
 --   + step 6 pick: v_pick_req
 --   ~ step 7 the one-shot arm's reason: + `; on request <requested_at>`
@@ -65,11 +83,11 @@ DECLARE
 BEGIN
   SELECT md5(prosrc) INTO v_d FROM pg_proc
    WHERE proname = 'dispatch_one_unit' AND pronamespace = 'public'::regnamespace;
-  IF v_d IS DISTINCT FROM 'd0f5bf5b59120716ab15e73c805435d2' AND v_d IS DISTINCT FROM '43a69b363145cd14f78319391af16e02' THEN
-    RAISE EXCEPTION '[fix1484-1] dispatch_one_unit md5 % is neither FIX-1454''s d0f5bf5b59120716ab15e73c805435d2 nor this file''s 43a69b363145cd14f78319391af16e02 — the pin moved; rebuild this file on the live body',
+  IF v_d IS DISTINCT FROM 'd0f5bf5b59120716ab15e73c805435d2' AND v_d IS DISTINCT FROM 'af6f430d6bfe9805eed5a14e2ca837fa' THEN
+    RAISE EXCEPTION '[fix1484-1] dispatch_one_unit md5 % is neither FIX-1454''s d0f5bf5b59120716ab15e73c805435d2 nor this file''s af6f430d6bfe9805eed5a14e2ca837fa — the pin moved; rebuild this file on the live body',
       COALESCE(v_d, '(no function)');
   END IF;
-  IF v_d = '43a69b363145cd14f78319391af16e02' THEN
+  IF v_d = 'af6f430d6bfe9805eed5a14e2ca837fa' THEN
     RAISE NOTICE '[fix1484-1] guard: dispatch_one_unit is already this file''s body % — re-applied in place, a no-op', v_d;
   ELSE
     RAISE NOTICE '[fix1484-1] guard: dispatch_one_unit % → this file''s body', v_d;
@@ -77,7 +95,7 @@ BEGIN
 END $$;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- (2) dispatch_one_unit() — FIX-1454's d0f5bf5b… body + D2 (i) and D5
+-- (2) dispatch_one_unit() — FIX-1454's d0f5bf5b… body + D2 (i), D5 and E3
 -- ═══════════════════════════════════════════════════════════════════════════
 
 CREATE OR REPLACE FUNCTION public.dispatch_one_unit(p_source text DEFAULT 'pg_cron'::text)
@@ -638,6 +656,7 @@ BEGIN
         WITH reg AS (
           SELECT j.job, j.pipeline, j.cap_mb, j.exclusion_group, j.anchor_cadence,  -- FIX-1367 (cc-357 D5)
                  substring(j.unit_call FROM '^\s*(?:CALL|SELECT)\s+public\.([a-zA-Z0-9_]+)\s*\(') AS routine,
+                 lower(regexp_replace(j.unit_call, '^\s+|\s*;?\s*$', '', 'g')) AS unit_stmt,  -- FIX-1367 (cc-362 E3)
                  CASE WHEN j.unit_shape = 'bare'
                       THEN to_regclass(substring(j.unit_call FROM '^\s*VACUUM\s*(?:\([^)]*\))?\s*([a-zA-Z0-9_."]+)'))
                  END AS vac_rel,
@@ -665,6 +684,19 @@ BEGIN
             JOIN reg ON reg.routine IS NOT NULL
                     AND reg.exclusion_group IS NOT NULL
                     AND s.query ~* ('(CALL|SELECT)\s+(public\.)?' || reg.routine || '\s*\(')
+                    -- FIX-1367 (cc-362 E3): where two or more rows name the routine, a
+                    -- statement maps to the row or rows whose own unit_call (less its
+                    -- trailing semicolon and outer whitespace, any case) it contains.
+                    -- Containing none of them, or a routine two of whose rows share one
+                    -- unit_call, maps as before: to every row on the routine.
+                    AND (strpos(lower(s.query), reg.unit_stmt) > 0
+                         OR NOT EXISTS (SELECT 1 FROM reg r2
+                                         WHERE r2.routine = reg.routine AND r2.exclusion_group IS NOT NULL
+                                           AND strpos(lower(s.query), r2.unit_stmt) > 0)
+                         OR EXISTS (SELECT 1 FROM reg r2 JOIN reg r3 ON r3.routine = r2.routine AND r3.job > r2.job
+                                     WHERE r2.routine = reg.routine
+                                       AND r2.exclusion_group IS NOT NULL AND r3.exclusion_group IS NOT NULL
+                                       AND r3.unit_stmt = r2.unit_stmt))
            WHERE s.state <> 'idle'
              AND s.backend_type = 'client backend'
              AND s.pid <> pg_backend_pid()
@@ -1247,7 +1279,7 @@ GRANT EXECUTE ON FUNCTION public.dispatch_one_unit(text) TO service_role;
 
 DO $$
 DECLARE
-  c_new_d CONSTANT text := '43a69b363145cd14f78319391af16e02';
+  c_new_d CONSTANT text := 'af6f430d6bfe9805eed5a14e2ca837fa';
   c_old_d CONSTANT text := 'd0f5bf5b59120716ab15e73c805435d2';
   v_missing text[] := '{}';
   v_md5_d   text;

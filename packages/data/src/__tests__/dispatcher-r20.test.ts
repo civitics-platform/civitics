@@ -1,18 +1,23 @@
 /**
- * cc-357 — HELD file 1 of 3 (supabase/held/, not a migration yet; cc-360 moves it):
- *   fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql   (D2 (i) + FIX-1367, D5)
+ * cc-357, rebuilt by cc-362 — HELD file 1 of 3 (supabase/held/, not a migration
+ * yet; cc-360 moves it):
+ *   fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql   (D2 (i) + FIX-1367, D5 and E3)
  *
  * Runs via:  tsx --test src/__tests__/dispatcher-r20.test.ts
  *
- * Text (no DB, run in CI): the body is FIX-1454's d0f5bf5b… plus ONLY the six
- * hunks (a line diff: three lines changed, 41 added); the guard and the
- * read-back. Its revert is checked with the other three in the crawl-dials test.
+ * Text (no DB, run in CI): the body is FIX-1454's d0f5bf5b… plus ONLY the eight
+ * hunks (cc-357's six, cc-362's two; a line diff: three lines changed, 55
+ * added); the guard (the live body or this file's, never cc-357's interim
+ * 43a69b36…) and the read-back. Its revert is checked with the other three in
+ * the crawl-dials test.
  * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK with the held
  * file applied inside it: a fabricated dead_tuples row `cc357-vac` over a table
  * created in the transaction (so its last vacuum is only what the case writes),
- * phase_lock on; the request key; FIX-1367's census on the two refresh rows.
- * Every older dispatcher-*.test.ts runs untouched (the file is HELD: no
- * migration, no pin moves until cc-360).
+ * phase_lock on; the request key; FIX-1367's census on the two refresh rows,
+ * by cadence (D5, (e)) and by unit_call (E3: (g) a second connection running
+ * the weekly's unit_call, (h) the routine with an argument no row carries,
+ * (i) a routine one row names). Every older dispatcher-*.test.ts runs untouched
+ * (the file is HELD: no migration, no pin moves until cc-360).
  */
 
 import { test } from "node:test";
@@ -38,7 +43,8 @@ const FILE = () => one(HELD, "_1_dispatch_one_unit_vacuum_request_fix1367.sql");
 const BASE = () => one(MIGRATIONS, "_fix1454_fix1455_gha_one_row_reap_and_crs_walker_row.sql");
 
 const WAS = "d0f5bf5b59120716ab15e73c805435d2";
-const NOW = "43a69b363145cd14f78319391af16e02";
+const NOW = "af6f430d6bfe9805eed5a14e2ca837fa";
+const INTERIM = "43a69b363145cd14f78319391af16e02";  // cc-357's build: live only in its clone rehearsal, never accepted
 const PINS = {
   get_dispatcher_status: "d6bb02aab3eb8c9625275227f564c5c9",
   box_is_saturated: "b05961ca6d1cf7e56874071bfe334da1",
@@ -89,7 +95,7 @@ function section(body: string, from: string, to: string): string {
 // Text
 // ---------------------------------------------------------------------------
 
-test("the body is FIX-1454's plus ONLY the six hunks (3 lines changed, 41 added), and hashes to the read-back's pin", () => {
+test("the body is FIX-1454's plus ONLY the eight hunks (3 lines changed, 55 added), and hashes to the read-back's pin", () => {
   const was = prosrc(BASE());
   const now = prosrc(FILE());
   assert.equal(md5(was), WAS, "the history file's body");
@@ -102,7 +108,7 @@ test("the body is FIX-1454's plus ONLY the six hunks (3 lines changed, 41 added)
     "FROM (SELECT DISTINCT d.pipeline FROM public.data_sync_log d",
     "v_reason    := v_pick_rule || ' → ' || date_trunc('second', v_pick_ttd)::text;",
   ], "the three changed lines");
-  assert.equal(added.length, 41);
+  assert.equal(added.length, 55, "cc-357's 41 and cc-362 E3's 14");
   // each hunk's code is present once
   for (const line of [
     "v_req_at      timestamptz;",
@@ -112,6 +118,8 @@ test("the body is FIX-1454's plus ONLY the six hunks (3 lines changed, 41 added)
     "WHERE ps.key = 'vacuum_request:' || r.job;",
     "v_pick_req    := CASE WHEN v_term = 'request' THEN v_req_at END;  -- cc-357 D2 (i)",
     "|| CASE WHEN v_pick_term = 'request' THEN '; on request ' || v_pick_req::text ELSE '' END;",
+    String.raw`lower(regexp_replace(j.unit_call, '^\s+|\s*;?\s*$', '', 'g')) AS unit_stmt,  -- FIX-1367 (cc-362 E3)`,
+    "AND (strpos(lower(s.query), reg.unit_stmt) > 0",
   ]) {
     assert.equal(now.split(line).length - 1, 1, `once: ${line}`);
   }
@@ -132,23 +140,41 @@ test("D2 (i): the request term sits after the floor / pct term, reads vacuum_req
   assert.equal(prosrc(BASE()).split("v_pick_term IN ('stale_after', 'floor')").length, now.split("v_pick_term IN ('stale_after', 'floor')").length);
 });
 
-test("D5 (FIX-1367): the census maps a running row by cadence; routine: and armed: observations are FIX-1454's", () => {
+test("D5 and E3 (FIX-1367): the census maps a running row by cadence and a running statement by unit_call; armed: and vacuum: are FIX-1454's", () => {
   const now = prosrc(FILE());
   const was = prosrc(BASE());
   const obs = (s: string) => section(s, "), obs AS (", "), units AS (");
   const strip = (s: string) => s
     .replace(", d.metadata->>'cadence' AS cadence", "")
     .replace(/ {12}-- FIX-1367 \(cc-357 D5\)[\s\S]*?(?= {12}JOIN reg ON reg\.pipeline = l\.pipeline\n)/, "")
-    .replace(/\n {20}AND \(l\.cadence IS NULL[\s\S]*?r2\.anchor_cadence = l\.cadence\)\)/, "");
-  assert.equal(strip(obs(now)), obs(was), "obs less the cadence clause is FIX-1454's");
+    .replace(/\n {20}AND \(l\.cadence IS NULL[\s\S]*?r2\.anchor_cadence = l\.cadence\)\)/, "")
+    .replace(/\n {20}-- FIX-1367 \(cc-362 E3\)[\s\S]*?AND r3\.unit_stmt = r2\.unit_stmt\)\)/, "");
+  assert.equal(strip(obs(now)), obs(was), "obs less the cadence clause and the unit_call clause is FIX-1454's");
   assert.match(stripComments(obs(now)), /JOIN reg ON reg\.pipeline = l\.pipeline\s+AND \(l\.cadence IS NULL OR reg\.anchor_cadence IS NULL OR reg\.anchor_cadence = l\.cadence\s+OR NOT EXISTS \(SELECT 1 FROM reg r2\s+WHERE r2\.pipeline = l\.pipeline AND r2\.anchor_cadence = l\.cadence\)\)/);
-  assert.match(section(now, "WITH reg AS (", "), obs AS ("), /SELECT j\.job, j\.pipeline, j\.cap_mb, j\.exclusion_group, j\.anchor_cadence,/);
+  const reg = section(now, "WITH reg AS (", "), obs AS (");
+  assert.match(reg, /SELECT j\.job, j\.pipeline, j\.cap_mb, j\.exclusion_group, j\.anchor_cadence,/);
+  const norm = (s: string) => stripComments(s).replace(/[ \t]+$/gm, "");
+  assert.equal(norm(reg).replace(String.raw`
+                 lower(regexp_replace(j.unit_call, '^\s+|\s*;?\s*$', '', 'g')) AS unit_stmt,`, ""),
+    norm(section(was, "WITH reg AS (", "), obs AS (")).replace("j.exclusion_group,", "j.exclusion_group, j.anchor_cadence,"),
+    "reg gains anchor_cadence (D5) and unit_stmt (E3), nothing else");
 });
 
-test("the guard admits FIX-1454's body or this file's; the read-back pins it and the three untouched routines; every v_missing element is ::text", () => {
+test("E3 (FIX-1367): the routine: observation keeps its join and adds one clause — the row's own unit_call, else every row; a routine whose rows share a unit_call maps as before", () => {
+  const routine = stripComments(section(prosrc(FILE()), "SELECT 'routine:' || reg.routine, reg.job", "SELECT 'vacuum:' || p.relid::text, reg.job"));
+  assert.match(routine, new RegExp(String.raw`JOIN reg ON reg\.routine IS NOT NULL\s+AND reg\.exclusion_group IS NOT NULL\s+AND s\.query ~\* \('\(CALL\|SELECT\)\\s\+\(public\\\.\)\?' \|\| reg\.routine \|\| '\\s\*\\\('\)\s+` +
+    String.raw`AND \(strpos\(lower\(s\.query\), reg\.unit_stmt\) > 0\s+` +
+    String.raw`OR NOT EXISTS \(SELECT 1 FROM reg r2\s+WHERE r2\.routine = reg\.routine AND r2\.exclusion_group IS NOT NULL\s+AND strpos\(lower\(s\.query\), r2\.unit_stmt\) > 0\)\s+` +
+    String.raw`OR EXISTS \(SELECT 1 FROM reg r2 JOIN reg r3 ON r3\.routine = r2\.routine AND r3\.job > r2\.job\s+WHERE r2\.routine = reg\.routine\s+AND r2\.exclusion_group IS NOT NULL AND r3\.exclusion_group IS NOT NULL\s+AND r3\.unit_stmt = r2\.unit_stmt\)\)\s+` +
+    String.raw`WHERE s\.state <> 'idle'`));
+  assert.doesNotMatch(routine, /\bLIKE\b/, "strpos, never LIKE: a unit_call's _ is not a wildcard");
+});
+
+test("the guard admits FIX-1454's body or this file's, never cc-357's interim; the read-back pins it and the three untouched routines; every v_missing element is ::text", () => {
   const sql = FILE();
   const guard = sql.slice(0, sql.indexOf("CREATE OR REPLACE FUNCTION"));
   assert.ok(guard.includes(`v_d IS DISTINCT FROM '${WAS}' AND v_d IS DISTINCT FROM '${NOW}'`));
+  assert.ok(!stripComments(sql).includes(INTERIM), "cc-357's interim md5 is named nowhere in the code");
   assert.match(guard, /NOT A MIGRATION YET\. HELD in supabase\/held\/ by cc-357/);
   const rb = sql.slice(sql.lastIndexOf("DO $$"));
   assert.ok(rb.includes(`c_new_d CONSTANT text := '${NOW}'`));
@@ -450,4 +476,145 @@ test("clone (e) FIX-1367: a running weekly reads only the weekly live; with no c
     assert.equal(ex(n, "refresh-derived-mvs-weekly"), "live (refresh-derived-mvs-weekly)");
     assert.equal(ex(n, "refresh-derived-mvs-daily"), "live (refresh-derived-mvs-daily)");
   });
+});
+
+// ---------------------------------------------------------------------------
+// Clone — cc-362 E3: the routine: observation by unit_call
+// ---------------------------------------------------------------------------
+
+/**
+ * A SECOND client backend whose running statement carries `stmt` (a pg_sleep,
+ * with the statement in a comment, so pg_stat_activity.query holds it verbatim:
+ * cc-335's two-connection manner), started and seen `active` BEFORE the case's
+ * transaction, whose pg_stat_activity snapshot then holds it. `fn` runs inside
+ * one rolled-back transaction, the registry lock first; the sleeper is
+ * cancelled before the ROLLBACK and always reaped.
+ */
+async function withRunning(t: { skip: (m: string) => void }, stmt: string, fn: (c: Client) => Promise<void>): Promise<void> {
+  const main = await clone(t);
+  if (!main) return;
+  const sleeper = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
+  await sleeper.connect();
+  let p: Promise<string> | null = null;
+  let pid = 0;
+  try {
+    await noVacuumLive(main);
+    pid = (await sleeper.query("SELECT pg_backend_pid() AS p")).rows[0].p as number;
+    const marker = `cc-362 r20 sleeper ${pid}`;
+    p = sleeper.query(`SELECT pg_sleep(120) /* ${marker}: ${stmt} */`).then(() => "slept", (e: { code?: string }) => e.code ?? "?");
+    for (let i = 0; ; i++) {
+      const r = (await main.query("SELECT state, query FROM pg_stat_activity WHERE pid = $1", [pid])).rows[0];
+      if (r?.state === "active" && String(r.query).includes(marker)) break;
+      if (i > 100) throw new Error("the sleeper never showed active");
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    await main.query("BEGIN");
+    try {
+      await main.query("LOCK TABLE public.job_registry IN SHARE ROW EXCLUSIVE MODE");
+      await fn(main);
+    } finally {
+      await main.query("SELECT pg_cancel_backend($1)", [pid]);
+      await p;
+      await main.query("ROLLBACK");
+    }
+  } finally {
+    if (p && pid) {
+      await main.query("SELECT pg_cancel_backend($1)", [pid]).catch(() => undefined);
+      await p;
+    }
+    await sleeper.end().catch(() => undefined);
+    await main.end().catch(() => undefined);
+  }
+}
+
+const REFRESH = ["refresh-derived-mvs-daily", "refresh-derived-mvs-weekly", "ec-crawl"];
+/**
+ * (e)'s stage less its running data_sync_log row: the refresh rows due, nothing
+ * running on their pipeline, so the routine: observation alone reads them; and
+ * ec-crawl due behind a partial row. `files`: file 1 applied; `yieldTo`: ec-crawl's
+ * yield_to as file 3 sets it.
+ */
+async function refreshStage(c: Client, o: { files: boolean; yieldTo: boolean }): Promise<void> {
+  if (o.files) await apply1(c);
+  if (o.yieldTo) {
+    await c.query(
+      `UPDATE public.job_registry SET yield_to = '{rule-taggers-daily,refresh-derived-mvs-daily,refresh-derived-mvs-weekly}'::text[]
+        WHERE job = 'ec-crawl' AND yield_to = '{rule-taggers-daily,refresh-derived-mvs-daily}'::text[]`,
+    );
+  }
+  await stage(c, { keep: REFRESH });
+  await c.query("UPDATE public.job_registry SET deadline_rule = 'stale_after 1 minute' WHERE job IN ('refresh-derived-mvs-daily', 'refresh-derived-mvs-weekly')");
+  await c.query("DELETE FROM public.data_sync_log WHERE pipeline IN ('refresh_derived_mvs', 'entity_connections_rebuild') AND status = 'running'");
+  await c.query("DELETE FROM public.data_sync_log WHERE pipeline = 'entity_connections_rebuild' AND started_at > clock_timestamp() - interval '2 days'");
+  await c.query(
+    `INSERT INTO public.data_sync_log (pipeline, status, started_at, completed_at, metadata)
+     VALUES ('entity_connections_rebuild', 'partial', clock_timestamp() - interval '3 hours', clock_timestamp() - interval '2 hours', '{"cc362": true}')`,
+  );
+}
+const exOf = (tk: Tick, job: string) => tk.excluded.find((e) => e.endsWith(`(${job})`));
+/** The old body's tick and this file's, on one fixture, in one transaction (a savepoint between). */
+async function oldNew(c: Client, stageFn: (files: boolean) => Promise<void>): Promise<{ o: Tick; n: Tick }> {
+  await c.query("SAVEPOINT old");
+  await stageFn(false);
+  assert.equal(await md5Of(c, "dispatch_one_unit"), WAS, "the clone's live body");
+  const o = await tick(c);
+  await c.query("ROLLBACK TO SAVEPOINT old");
+  await stageFn(true);
+  assert.equal(await md5Of(c, "dispatch_one_unit"), NOW);
+  const n = await tick(c);
+  return { o, n };
+}
+const same = (o: Tick, n: Tick, why: string) => {
+  const msg = `${why}: old ${o.reason} | ${o.excluded.join(" | ")} · new ${n.reason} | ${n.excluded.join(" | ")}`;
+  assert.equal(n.decision, o.decision, msg);
+  assert.equal(n.job, o.job, msg);
+  assert.equal(clockless(n.reason), clockless(o.reason), msg);
+  assert.deepEqual(n.excluded.map(clockless), o.excluded.map(clockless), msg);
+};
+
+test("clone (g) FIX-1367 E3: a second connection running the weekly's unit_call reads the weekly live and not the daily; the crawl's yield names the weekly", async (t) => {
+  await withRunning(t, "CALL public.refresh_derived_mvs('weekly');", async (c) => {
+    const { o, n } = await oldNew(c, (files) => refreshStage(c, { files, yieldTo: files }));
+    // the old body: the routine: observation maps the weekly's statement to both rows
+    assert.equal(exOf(o, "refresh-derived-mvs-weekly"), "live (refresh-derived-mvs-weekly)", o.excluded.join(" | "));
+    assert.equal(exOf(o, "refresh-derived-mvs-daily"), "live (refresh-derived-mvs-daily)", "the routine half FIX-1367 names");
+    assert.equal(exOf(o, "ec-crawl"), "yield: refresh-derived-mvs-daily live (ec-crawl)");
+    // file 1 (and file 3's yield_to): the weekly alone
+    assert.equal(exOf(n, "refresh-derived-mvs-weekly"), "live (refresh-derived-mvs-weekly)", n.excluded.join(" | "));
+    assert.equal(exOf(n, "refresh-derived-mvs-daily"), "group busy: mvs (refresh-derived-mvs-daily)");
+    assert.equal(exOf(n, "ec-crawl"), "yield: refresh-derived-mvs-weekly live (ec-crawl)");
+  });
+  // the daily's statement, the other way round
+  await withRunning(t, "call PUBLIC.refresh_derived_mvs('daily')  ", async (c) => {
+    const { n } = await oldNew(c, (files) => refreshStage(c, { files, yieldTo: files }));
+    assert.equal(exOf(n, "refresh-derived-mvs-daily"), "live (refresh-derived-mvs-daily)", `any case, no semicolon: ${n.excluded.join(" | ")}`);
+    assert.equal(exOf(n, "refresh-derived-mvs-weekly"), "group busy: mvs (refresh-derived-mvs-weekly)");
+    assert.equal(exOf(n, "ec-crawl"), "yield: refresh-derived-mvs-daily live (ec-crawl)");
+  });
+});
+
+test("clone (h) FIX-1367 E3: the routine with an argument no row carries maps to both rows, as today — occupancy identical to the old body's", async (t) => {
+  await withRunning(t, "CALL public.refresh_derived_mvs('monthly');", async (c) => {
+    const { o, n } = await oldNew(c, (files) => refreshStage(c, { files, yieldTo: true }));
+    same(o, n, "monthly");
+    assert.equal(exOf(n, "refresh-derived-mvs-weekly"), "live (refresh-derived-mvs-weekly)");
+    assert.equal(exOf(n, "refresh-derived-mvs-daily"), "live (refresh-derived-mvs-daily)");
+    assert.equal(exOf(n, "ec-crawl"), "yield: refresh-derived-mvs-daily live (ec-crawl)");
+  });
+});
+
+test("clone (i) FIX-1367 E3: a routine one row names (fe-crawl's run_fe_totals_crawl), its own statement or another argument — occupancy byte-identical to the old body's", async (t) => {
+  const feStage = async (c: Client, files: boolean) => {
+    if (files) await apply1(c);
+    await stage(c, { keep: ["fe-crawl"] });
+    await c.query("UPDATE public.job_registry SET deadline_rule = 'stale_after 1 minute' WHERE job = 'fe-crawl'");
+    await c.query("DELETE FROM public.data_sync_log WHERE pipeline = 'financial_entity_totals_refresh' AND status = 'running'");
+  };
+  for (const stmt of ["CALL public.run_fe_totals_crawl(p_max_units := 1);", "CALL public.run_fe_totals_crawl(p_max_units := 9);"]) {
+    await withRunning(t, stmt, async (c) => {
+      const { o, n } = await oldNew(c, (files) => feStage(c, files));
+      same(o, n, stmt);
+      assert.equal(exOf(n, "fe-crawl"), "live (fe-crawl)", `${stmt}: ${n.excluded.join(" | ")}`);
+    });
+  }
 });
