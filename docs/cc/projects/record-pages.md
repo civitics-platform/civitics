@@ -23,6 +23,7 @@ steps:
   - {id: s5h, kind: cc, ref: "cc-345", title: "the supervised prod apply of FIX-1464 from a manifest built on prod, after s5i (cc-346, FIX-1472) and s5j (cc-349, R3′); applied 12-01: 177 adopted, 2 inserted, 0 refused, 13 held", done: 2026-12-01}
   - {id: s5k, kind: cc, ref: "cc-350", title: "one page per person, the data half (FIX-1475): people + official_person_links as held DDL, the linker (K1 the feeds' FEC ids, K2 executive.json, never a name) and the clone rehearsal — 182 people, 379 links; the former-members apply refuses a bad manifest before its claim", done: 2026-11-29}
   - {id: s5l, kind: cc, ref: "cc-354", title: "the tables into supabase/migrations and pushed (FIX-1475), then the linker's prod dry run and apply from a manifest built on prod, after s5h", done: 2026-12-02}
+  - {id: s5q, kind: cc, ref: "cc-355", title: "the officials page's Votes tab reads a member's whole record (FIX-1482): official_votes_page (one class-P push), GET /api/officials/[id]/votes, Load more back to the oldest stored vote, filters by Congress, cast, kind and chamber, the badge says the cast", done: 2026-12-03}
   - {id: s5m, kind: cc, ref: "", title: "the person page: the primary row's /officials/[id] shows every linked row's facts, each on its own row (FIX-1475), before s5b"}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s5n, kind: cc, ref: "cc-352", title: "re-resolution, the code half: the votes re-read walker gets a named pass with its own cursor (FIX-1481); the bill-details walker reads a stamped measure again when an unresolved sponsor or cosponsor now has one officials row (for FIX-1452)", done: 2026-12-01}
@@ -212,6 +213,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   prod, 158 of the clone's sibling stubs are merge shells: each stub's own
   FEC id is retired into `merged_fec_candidate_ids`, so K1 does not reach
   it. Whether K1 should read a retired id is for the prompt after it.
+- **cc-355** (s5q) put a member's whole voting record on the officials page
+  (FIX-1482): `official_votes_page` reads 50 a call in the page's order, or
+  under a filter at most 500 examined, and the person page can call it as it
+  is, with the primary row's id.
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.
