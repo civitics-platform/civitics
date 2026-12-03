@@ -1,0 +1,47 @@
+{
+  "cc": "356",
+  "prompt": "cc-prompt-356-wed-records-fix1439-contracts-arm-on-the-merge-body-cc316-fix1416-line-and-the-reads-the-pace-design-rests-on-crawl-rows-bodies-health-tile-statements-swap-series.md",
+  "started_at": "2026-12-03T03:06:52Z",
+  "finished_at": "2026-12-03T03:32:00Z",
+  "head_before": "08dd2f76",
+  "head_after": "c15ba13a",
+  "commits": [
+    {
+      "sha": "7d6352da",
+      "subject": "[skip vercel] feat(scripts): the two read files for Wednesday's records — fix1439-read-contracts-arm.sql (every contracts unit since the merge's push, labelled gated / parked / run, with its row's budget and budget actions; the stored and live fingerprint; irs990's rows and the grant count behind an EXPLAIN) and fix1293-read-ec-crawl-health-statements.sql (get_ec_crawl_health's ten statements from 0365316a, each a stand-alone EXPLAIN (ANALYZE, BUFFERS)) (cc-356)"
+    },
+    {
+      "sha": "9457a1d4",
+      "subject": "[skip vercel] docs(audits): Wed 12-02, the crawl's rows and bodies as stored — the four registry rows (ec-crawl stale_after 25 minutes; ec-vacuum-analyze phase-locked at 14:31Z), ec_crawl's dials (360-min cycle gap), no rebuild-budget row; eleven bodies, prod = clone; the stats unit's seconds outside its window (Σ 224.3 / 169.4 s over the two 12-02 cycles, the per-unit fingerprint count over entity_connections); get_ec_crawl_health's ten statements at 12.7 ms, all hits, beside a pgss mean of 1,580.95 ms since cc-334; swap by day, the 12-02 backup window 487 → 878 → 534 MB; the box's memory beside the 10-26 census (cc-356)"
+    },
+    {
+      "sha": "06696d49",
+      "subject": "[skip vercel] chore(fixes): record FIX-1416 on prod — cc-316's owed line, 4 of 4: ec-vacuum-analyze armed 14:33:00.6Z 11-25 on its 24 h floor, reaped succeeded: VACUUM 14:37:00Z (14,987 ms), the first arm after the merge's 02:57:56Z; votes n_dead_tup 1,932 against its 55,703 trigger (03:13:39Z 12-03); the 12-01 17:02Z audit reads 0 / 0 / 0 on orphan_enrichment_queue, orphan_entity_tags and orphan_ai_summary_cache; 0 rows of the 136 retired stubs in entity_connection_stats_mv and 0 in proposal_trending_24h (cc-356)"
+    },
+    {
+      "sha": "c15ba13a",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-356 — FIX-1416's owed line recorded prod-only (06696d49; closed since cc-316, moves no count); FIX-1439 not exercised (14 contracts units since the merge's push, all gated; irs990 landed no grant 11-24 or 12-01); delta 0"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1416"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1439 NOT EXERCISED, so not recorded: 14 contracts units since 2026-11-25T01:00Z, every one (gated), 0.6–2.3 s. No run on cfbbd4d1… exists, so conditions 1–5 have nothing to read. irs990 landed no grant (11-24 15:00Z and 12-01 15:01Z, both complete 0 inserted / 0 updated); the arm's fingerprint is n=5008485;t=2026-11-18 04:47:25.428754+00, stored and live alike. Owed below.",
+    "B1 (c)'s grant count was not run (the STOP row): its EXPLAIN is a Bitmap Heap Scan over a BitmapAnd of financial_relationships_contract_grant_updated_at (est. 32,952) and financial_relationships_type (est. 705,508), not an index scan. irs990's own rows (0 / 0) and the live fingerprint answer the question instead.",
+    "C4's status_snapshot read could not start at 2026-12-01T04:31:16Z: the table's first tick is 06:31:20Z 12-01 (about 45 h kept). The read is the 90 ticks from there."
+  ],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1439",
+      "what": "the contracts arm's first run on the merge body (cfbbd4d1…) after irs990 lands a grant or a contract row moves the fingerprint (n=5008485;t=2026-11-18 04:47:25.428754+00 at cc-356), read with scripts/fix1439-read-contracts-arm.sql, its seconds under budget_seconds and no budget action; then a second run under half the first's seconds; the counter-block n_tup_del delta across the first run under 100,000; ec-vacuum-analyze's next arm after it on its floor",
+      "after": "2026-12-09T16:00Z"
+    }
+  ]
+}
