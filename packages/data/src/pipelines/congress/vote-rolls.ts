@@ -242,6 +242,26 @@ export const QUEUE_B_SQL =
     ORDER BY congress, session, roll_number LIMIT $3`;
 export const QUEUE_B_LEFT_SQL = `SELECT count(*)::int AS b FROM public.vote_rolls WHERE ${QUEUE_B_WHERE}`;
 
+/** Whether vote_rolls carries the two stamp columns (cc-359's held file applied). */
+export const CASTS_COLUMNS_SQL =
+  `SELECT count(*)::int AS n FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'vote_rolls' AND column_name IN ('casts_read_at', 'casts_detail')`;
+
+/**
+ * BEFORE THE PUSH (a dry run only): no stamp column, so every detailed Senate
+ * roll is queue B, D8 probes every detailed roll, and there are no stamps to
+ * read (D10). The same order and bounds; nothing names a casts column. $1
+ * scope, $2 limit, $3 the rolls D8 would stamp.
+ */
+export const QUEUE_B_PREPUSH_SQL =
+  `SELECT roll_call_id, source_url FROM public.vote_rolls
+    WHERE chamber = 'Senate' AND detail_fetched_at IS NOT NULL
+      AND ($1::text[] IS NULL OR roll_call_id = ANY ($1::text[])) AND NOT (roll_call_id = ANY ($3::text[]))
+    ORDER BY congress, session, roll_number LIMIT $2`;
+export const QUEUE_B_LEFT_PREPUSH_SQL =
+  `SELECT count(*)::int AS b FROM public.vote_rolls
+    WHERE chamber = 'Senate' AND detail_fetched_at IS NOT NULL AND ($1::text[] IS NULL OR roll_call_id = ANY ($1::text[]))`;
+
 /**
  * D8: of the first COMPLETE_PROBE_LIMIT detailed, unstamped Senate rolls in
  * queue B's order, those whose stored rows reach yea + nay + present +
@@ -267,6 +287,7 @@ export const COMPLETE_STAMP_SQL =
      FROM c WHERE t.roll_call_id = c.roll_call_id
    RETURNING t.roll_call_id`;
 export const COMPLETE_PROBE_SQL = `${COMPLETE_CTE} SELECT roll_call_id FROM c`;
+export const COMPLETE_PROBE_PREPUSH_SQL = COMPLETE_PROBE_SQL.replace(" AND casts_read_at IS NULL", "");
 
 /** D10 / D11: the stamps' unresolved casts by LIS id, refused rolls left out. $1 scope. */
 const STAMPED_WHERE =
@@ -342,6 +363,12 @@ export interface CastsOptions {
   enabled: boolean;
   /** D1: the two legislators feeds, parsed. Throws when either fails its fetch or floor (D3). */
   loadFeeds: () => Promise<CastsFeeds>;
+  /**
+   * Whether vote_rolls carries the stamp columns. False only on a dry run
+   * before the push (main() never passes the casts to an apply without them):
+   * queue B is every detailed roll, and there are no stamps.
+   */
+  columns?: boolean;
 }
 
 export type StopReason = "done" | "max_minutes" | "held" | "db_error";
@@ -752,7 +779,8 @@ export async function readCastsSwitch(client: Client): Promise<boolean> {
 /** D8: the rolls stamped complete (on a dry run, the rolls that would be). One statement under its own timeout. */
 async function stampComplete(o: RunOptions, tx: TxControl): Promise<string[]> {
   if (!o.apply) {
-    return (await o.client.query<{ roll_call_id: string }>(COMPLETE_PROBE_SQL, [o.onlyIds ?? null])).rows.map((r) => r.roll_call_id);
+    const sql = o.casts?.columns === false ? COMPLETE_PROBE_PREPUSH_SQL : COMPLETE_PROBE_SQL;
+    return (await o.client.query<{ roll_call_id: string }>(sql, [o.onlyIds ?? null])).rows.map((r) => r.roll_call_id);
   }
   await tx.begin(o.client);
   try {
@@ -796,7 +824,9 @@ async function loadKey(o: RunOptions, casts: CastsOptions, c: CastsSummary): Pro
 /** D9: queue A (today's pick), then queue B — at most QUEUE_B_SHARE while A has rows, the rest of the limit when not. */
 async function castsTargets(o: RunOptions, limit: number, exclude: readonly string[]): Promise<CastsTarget[]> {
   const a = await selectDetail(o, "Senate", limit);
-  const b = (await o.client.query<DetailTarget>(QUEUE_B_SQL, [PARSE_RETRY_DAYS, o.onlyIds ?? null, limit, [...exclude]])).rows;
+  const b = (o.casts?.columns === false
+    ? await o.client.query<DetailTarget>(QUEUE_B_PREPUSH_SQL, [o.onlyIds ?? null, limit, [...exclude]])
+    : await o.client.query<DetailTarget>(QUEUE_B_SQL, [PARSE_RETRY_DAYS, o.onlyIds ?? null, limit, [...exclude]])).rows;
   const bShare = a.length > 0 ? Math.min(QUEUE_B_SHARE, b.length) : b.length;
   const aTake = Math.min(a.length, limit - bShare);
   const bTake = Math.min(b.length, limit - aTake);
@@ -1032,7 +1062,7 @@ export async function runVoteRolls(o: RunOptions): Promise<RunSummary> {
             `${m.sitting_missing.length ? ` · not resolving: ${m.sitting_missing.join("; ")}` : ""}` : "") +
           (casts.refused_run ? ` · SENATE FILES REFUSED: ${casts.refused_run}` : ""),
       );
-      if (key) {
+      if (key && o.casts.columns !== false) {
         await castsFromStamps(o, tx, key, casts, between, (roll, err) => dbFailed(senate, roll, err), log);
       }
     }
@@ -1159,10 +1189,15 @@ export async function runVoteRolls(o: RunOptions): Promise<RunSummary> {
     // cc-359 D11: queue B and the stamps' unresolved ids, only when the run had the casts.
     let bLeft = 0;
     if (casts) {
-      bLeft = (await o.client.query<{ b: number }>(QUEUE_B_LEFT_SQL, [PARSE_RETRY_DAYS, o.onlyIds ?? null])).rows[0]!.b;
+      const stamped = o.casts?.columns !== false;
+      bLeft = stamped
+        ? (await o.client.query<{ b: number }>(QUEUE_B_LEFT_SQL, [PARSE_RETRY_DAYS, o.onlyIds ?? null])).rows[0]!.b
+        : (await o.client.query<{ b: number }>(QUEUE_B_LEFT_PREPUSH_SQL, [o.onlyIds ?? null])).rows[0]!.b;
       if (!o.apply) bLeft = Math.max(0, bLeft - completeIds.length);
       casts.queue_b_left = bLeft;
-      casts.unresolved = (await o.client.query<CastsSummary["unresolved"][number]>(UNRESOLVED_IDS_SQL, [o.onlyIds ?? null])).rows.slice(0, 50);
+      if (stamped) {
+        casts.unresolved = (await o.client.query<CastsSummary["unresolved"][number]>(UNRESOLVED_IDS_SQL, [o.onlyIds ?? null])).rows.slice(0, 50);
+      }
     }
     if (s.remaining_house === 0 && s.remaining_senate === 0 && s.remaining_list_rolls === 0 && bLeft === 0) {
       s.next_due_at = new Date(Date.now() + EMPTY_REST_MS).toISOString();
@@ -1342,10 +1377,16 @@ async function main(): Promise<void> {
       };
       // cc-359 D2: the switch, read once a run. Off on an apply is the walker before cc-359; a dry run plans the casts either way.
       const castsOn = await readCastsSwitch(client);
-      const casts: CastsOptions | undefined = args.senateLimit > 0 && (castsOn || !args.apply)
-        ? { enabled: castsOn, loadFeeds: loadLegislatorFeeds }
+      const wanted = args.senateLimit > 0 && (castsOn || !args.apply);
+      const columns = wanted ? (await client.query<{ n: number }>(CASTS_COLUMNS_SQL)).rows[0]!.n === 2 : false;
+      // An apply never reads casts without the stamp columns; a dry run before the push plans them without stamps.
+      const casts: CastsOptions | undefined = wanted && (columns || !args.apply)
+        ? { enabled: castsOn, loadFeeds: loadLegislatorFeeds, columns }
         : undefined;
-      console.info(`  casts switch (pipeline_state.${CASTS_SWITCH_KEY}): ${castsOn ? "on" : "off"}${casts ? "" : " — Senate casts not read this run"}`);
+      console.info(
+        `  casts switch (pipeline_state.${CASTS_SWITCH_KEY}): ${castsOn ? "on" : "off"}` +
+          (casts ? (columns ? "" : " — vote_rolls has no stamp columns yet: a dry run plans without stamps") : wanted ? " — vote_rolls has no stamp columns: Senate casts not read" : " — Senate casts not read this run"),
+      );
       return runVoteRolls({
         client,
         fetch: fetchText,

@@ -179,6 +179,10 @@ function castsRules(w: World): Rule[] {
     { match: /^SELECT official_id, vote, bill_proposal_id/, reply: (v) => ({ rows: w.stored[v[0] as string] ?? [] }) },
     { match: /^INSERT INTO public\.votes/, reply: (v) => ({ rowCount: (JSON.parse(v[0] as string) as unknown[]).length }) },
     {
+      match: /NOT \(roll_call_id = ANY \(\$3::text\[\]\)\)/,
+      reply: (v) => ({ rows: w.b.filter((t) => !(v[2] as string[]).includes(t.roll_call_id)).slice(0, v[1] as number) }),
+    },
+    {
       match: /^SELECT roll_call_id, source_url FROM public\.vote_rolls\s+WHERE chamber = 'Senate' AND detail_fetched_at IS NOT NULL/,
       reply: (v) => ({ rows: w.b.filter((t) => !(v[3] as string[]).includes(t.roll_call_id)).slice(0, v[2] as number) }),
     },
@@ -377,4 +381,16 @@ test("D11: the summary line and the run row carry the casts block; a run without
   assert.equal("casts" in off, false);
   assert.equal(summaryLine(off, true).includes("casts"), false);
   assert.deepEqual(Object.keys(runMetadata(off, { houseLimit: 10, senateLimit: 20, maxMinutes: null })["rows_by_table"] as object), ["vote_rolls"]);
+});
+
+test("before the push, a dry run names no casts column: every detailed roll is queue B, the complete probe reads every detailed roll, no stamp is read", async () => {
+  const w = world({
+    a: [{ roll_call_id: S477, source_url: url.s477 }], b: [{ roll_call_id: S372, source_url: url.s372 }],
+    stored: { [S477]: storedFrom(S477, WHOLE[url.s477]!, sittingNow), [S372]: storedFrom(S372, WHOLE[url.s372]!, sittingNow) },
+  });
+  const { s, log, gets } = await runCastsChecked(w, { apply: false }, { enabled: false, columns: false });
+  assert.deepEqual(gets, [url.s477, url.s372]);
+  assert.deepEqual(log.filter((st) => /casts_/.test(st.text)).map((st) => text(st).slice(0, 60)), []);
+  assert.equal(log.some((st) => /^SELECT e ->> 'lis'|^SELECT vr\.roll_call_id, vr\.casts_detail/.test(st.text.trim())), false);
+  assert.deepEqual(s.casts!.lines.map((l) => [l.roll, l.queue, l.to_insert, l.unresolved.length]), [[S477, "A", 18, 4], [S372, "B", 1, 1]]);
 });
