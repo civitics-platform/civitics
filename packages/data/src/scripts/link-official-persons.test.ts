@@ -21,6 +21,12 @@
  * returns what it returns on the same pair unlinked, and its delete dissolves
  * the person.
  *
+ * cc-361 (format 2): a format-1 manifest is refused by `--apply` and
+ * `--verify`; a retired link's row in the file; its read-back by ref; on the
+ * clone, two merge shells (array and scalar) link and read back, and the
+ * guard's two new refusals (`retired_moved`, `primary_released`) fire under
+ * the person's lock.
+ *
  * The clone keeps the linker's own rows since cc-354's rehearsal. Each clone
  * case sets them aside inside its transaction (`DELETE FROM public.people`,
  * the links cascade), so it plans from empty tables as cc-350's did, and the
@@ -37,6 +43,7 @@ import {
   applyPersonLinks,
   buildPlan,
   candidatePairs,
+  isRetiredRow,
   MANIFEST_COLUMNS,
   MANIFEST_FORMAT,
   manifestRefusal,
@@ -134,15 +141,37 @@ test("a rendered manifest reads back whole; another database and another format 
   const text = renderManifest(HEADER(LOCAL_ID), fixturePlan());
   const m = readManifest(tmpFile("m.tsv", text));
   assert.deepEqual(m.header, [...MANIFEST_COLUMNS]);
+  assert.equal(MANIFEST_FORMAT, "person-links/2");
   assert.ok(m.comments.includes(`# format: ${MANIFEST_FORMAT}`));
   assert.equal(manifestRefusal(m, LOCAL_ID), null);
   assert.match(manifestRefusal(m, "postgres.xyz@aws-0-us-west-2.pooler.supabase.com:5432/postgres")!, /was built on postgres@127\.0\.0\.1:54322\/postgres/);
-  const old = readManifest(tmpFile("old.tsv", text.replace(`# format: ${MANIFEST_FORMAT}`, "# format: person-links/0")));
-  assert.match(manifestRefusal(old, LOCAL_ID)!, /is format 'person-links\/0'; this build reads format 'person-links\/1' only/);
-  assert.deepEqual(m.rows.map((r) => [r["class"], r["evidence_kind"], r["evidence_ref"], r["claims"]]), [
-    ["primary", "primary_bioguide", "W000437", "H4MS01078"],
-    ["link", "feed_fec_id", "legislators-current.json W000437 id.fec S8MS00196", "S8MS00196"],
+  const old = readManifest(tmpFile("old.tsv", text.replace(`# format: ${MANIFEST_FORMAT}`, "# format: person-links/1")));
+  assert.match(manifestRefusal(old, LOCAL_ID)!, /is format 'person-links\/1'; this build reads format 'person-links\/2' only/);
+  assert.deepEqual(m.rows.map((r) => [r["class"], r["evidence_kind"], r["evidence_ref"], r["claims"], r["retired"]]), [
+    ["primary", "primary_bioguide", "W000437", "H4MS01078", ""],
+    ["link", "feed_fec_id", "legislators-current.json W000437 id.fec S8MS00196", "S8MS00196", ""],
   ]);
+  assert.ok(m.comments.some((c) => c.startsWith("# counts: ") && c.includes(" hold_retired_unheld=0 ")), "the new class is counted");
+  assert.ok(m.comments.includes("# retired_links: 0") && m.comments.includes("# mixed_claims: 0"));
+});
+
+test("format 2: a retired link carries its retired ids and its ref ends 'retired'; isRetiredRow reads it back from the file", () => {
+  const plan = planPersonLinks({
+    feeds: [{ file: "legislators-current.json", listings: [member("W000437", ["H4MS01078", "S8MS00196"], "Roger F. Wicker")] }],
+    executive: EXEC,
+    rows: [
+      { id: "00000000-0000-0000-0000-00000000000a", tier: "elected", role_title: "Senator", full_name: "Roger F. Wicker", term_start: null, source_ids: { congress_gov: "W000437", fec_candidate_id: "S8MS00196", prior_fec_candidate_ids: ["H4MS01078"] } },
+      { id: "00000000-0000-0000-0000-00000000000b", tier: "candidate", role_title: "Candidate for Senator", full_name: "Roger Wicker", term_start: null, source_ids: { merged_fec_candidate_ids: ["S8MS00196"] } },
+    ],
+    links: [],
+    people: [],
+  });
+  const m = readManifest(tmpFile("r.tsv", renderManifest(HEADER(LOCAL_ID), plan)));
+  assert.deepEqual(m.rows.map((r) => [r["class"], r["evidence_ref"], r["claims"], r["retired"], isRetiredRow(r)]), [
+    ["primary", "W000437", "H4MS01078,S8MS00196", "", false],
+    ["link", "legislators-current.json W000437 id.fec S8MS00196 retired", "", "S8MS00196", true],
+  ]);
+  assert.ok(m.comments.includes("# retired_links: 1"));
 });
 
 const WICKER_ROWS: Array<PersonRow> = [
@@ -174,10 +203,10 @@ test("the dry run issues SET and SELECT only, writes its manifest, and takes no 
   }
 });
 
-test("L7: a refused --apply returns 1 before the claim — an old format, another database, a missing file", async () => {
+test("L7: a refused --apply returns 1 before the claim — a format-1 manifest, another database, a missing file", async () => {
   const own = renderManifest(HEADER(LOCAL_ID), fixturePlan());
   const cases: Array<[string, string]> = [
-    ["an old-format manifest", tmpFile("old.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: person-links/0"))],
+    ["a format-1 manifest", tmpFile("old.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: person-links/1"))],
     ["a manifest for another database", tmpFile("prod.tsv", renderManifest(HEADER("postgres.xyz@aws-0-us-west-2.pooler.supabase.com:5432/postgres"), fixturePlan()))],
     ["a missing file", path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc350-")), "absent.tsv")],
   ];
@@ -210,6 +239,12 @@ test("the read-back: linked to the manifest's primary's person as its kind; a di
   assert.equal(readBackFailure(r, new Map(), people), "W000437 link s: not linked (not applied?)");
   assert.equal(readBackFailure(r, new Map([["s", { ...link, primary_official_id: "z" }]]), people), "W000437 link s: linked to the person of z");
   assert.equal(readBackFailure({ ...r, evidence_kind: "reviewed" }, new Map([["s", link]]), people), "W000437 link s: linked as feed_fec_id");
+  // A retired link reads back with its ref (cc-361).
+  const ref = "legislators-current.json W000437 id.fec S8MS00196 retired";
+  const rr = { ...r, evidence_ref: ref, claims: "", retired: "S8MS00196" };
+  assert.equal(readBackFailure(rr, new Map([["s", { ...link, evidence_ref: ref }]]), people), null);
+  assert.equal(readBackFailure(rr, new Map([["s", { ...link, evidence_ref: "legislators-current.json W000437 id.fec S8MS00196" }]]), people),
+    "W000437 link s: its ref reads 'legislators-current.json W000437 id.fec S8MS00196'");
   assert.equal(readBackFailure({ ...r, class: "dissolve", person_id: "p" }, new Map(), people), "W000437 dissolve s: person p still stands");
   assert.equal(readBackFailure({ ...r, class: "dissolve", person_id: "q" }, new Map(), people), null);
 });
@@ -303,6 +338,52 @@ test("clone: K1 for Wicker and K2 for the vice president, the verify's four inva
     const second = (await buildPlan(c, feeds, () => undefined)).plan;
     assert.deepEqual(second.entries.filter((e) => ["primary", "link", "dissolve"].includes(e.cls)), [], "a second plan has nothing to write");
     assert.equal(second.already_linked, plan.entries.filter((e) => e.cls === "link").length);
+  });
+});
+
+test("clone: two merge shells (array and scalar) link as retired links and read back; a moved retired id and a released claim are refused under the lock (D5)", async (t) => {
+  await withFileApplied(t, async (c) => {
+    const fed = (await c.query<{ id: string }>(`SELECT id::text FROM public.jurisdictions WHERE fips_code = '00' AND type = 'country'`)).rows[0]!.id;
+    const ins = async (tier: string, role: string, src: Record<string, unknown>) => (await c.query<{ id: string }>(
+      `INSERT INTO public.officials (full_name, first_name, last_name, role_title, jurisdiction_id, tier, is_active, source_ids)
+       VALUES ('ZZTEST PERSONSHELL', 'ZZTEST', 'PERSONSHELL', $4, $1::uuid, $2, true, $3::jsonb) RETURNING id::text`,
+      [fed, tier, JSON.stringify(src), role],
+    )).rows[0]!.id;
+    const primary = await ins("elected", "Senator", { congress_gov: "Z999951", fec_candidate_id: "S9ZZ00051", prior_fec_candidate_ids: ["H9ZZ00051"] });
+    const arrayShell = await ins("candidate", "Candidate for Senator", { merged_fec_candidate_ids: ["S9ZZ00051"], merged_into: primary });
+    const scalarShell = await ins("candidate", "Candidate for Representative", { merged_fec_candidate_id: "H9ZZ00051" });
+    const feeds = await feedsOf([member("Z999951", ["H9ZZ00051", "S9ZZ00051"], "Zed Personshell")])();
+    const { plan } = await buildPlan(c, feeds, () => undefined);
+    const mine = { ...plan, entries: plan.entries.filter((e) => e.person_key === "Z999951") };
+    assert.deepEqual(mine.entries.filter((e) => e.cls === "primary").map((e) => e.official_id), [primary]);
+    const refs: Array<[string, string]> = [
+      [arrayShell, "legislators-current.json Z999951 id.fec S9ZZ00051 retired"],
+      [scalarShell, "legislators-current.json Z999951 id.fec H9ZZ00051 retired"],
+    ];
+    assert.deepEqual(mine.entries.filter((e) => e.cls === "link").map((e) => [e.official_id, e.evidence_ref]), refs.sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+    const file = tmpFile("shells.tsv", renderManifest(HEADER(LOCAL_ID), mine));
+    const m = readManifest(file);
+
+    await c.query("SAVEPOINT before_apply");
+    const r = await applyPersonLinks({ client: c, rows: m.rows, tx: SAVEPOINT_TX, ...quiet });
+    assert.deepEqual([r.created, r.linked["primary_bioguide"], r.linked["feed_fec_id"], r.retired_linked, r.refused_links], [1, 1, 2, 2, 0], JSON.stringify(r.refused_named));
+    assert.equal(await runVerify(parseCliArgs(["--verify", "--manifest", file]) as CliArgs, c, LOCAL_ID), 0, "the invariants and the retired read-backs hold");
+    const second = (await buildPlan(c, feeds, () => undefined)).plan;
+    assert.deepEqual(second.entries.filter((e) => e.person_key === "Z999951" && ["primary", "link", "dissolve"].includes(e.cls)), [], "a second plan has nothing to write");
+    await c.query("ROLLBACK TO SAVEPOINT before_apply");
+
+    // Between the manifest and the apply: one shell retires a second id; the primary drops the prior id the other retired.
+    await c.query(`UPDATE public.officials SET source_ids = jsonb_set(source_ids, '{merged_fec_candidate_ids}', '["S9ZZ00051","S9ZZ00099"]') WHERE id = $1::uuid`, [arrayShell]);
+    await c.query(`UPDATE public.officials SET source_ids = source_ids - 'prior_fec_candidate_ids' WHERE id = $1::uuid`, [primary]);
+    const moved = await applyPersonLinks({ client: c, rows: m.rows, tx: SAVEPOINT_TX, ...quiet });
+    assert.deepEqual([moved.created, moved.removed, moved.refused_links, moved.retired_linked], [0, 1, 2, 0], "the primary alone is under two links: removed in its transaction");
+    assert.deepEqual(moved.linked, { primary_bioguide: 1 }, "the primary's link was inserted, then went with its person");
+    assert.deepEqual(moved.refused_named.map((x) => [x.official_id, x.reason]).sort(), [
+      [arrayShell, "retired_moved S9ZZ00051,S9ZZ00099"],
+      [scalarShell, "primary_released H9ZZ00051"],
+    ].sort());
+    const left = (await c.query<{ n: number }>(`SELECT count(*)::int AS n FROM public.people WHERE primary_official_id = $1::uuid`, [primary])).rows[0]!.n;
+    assert.equal(left, 0);
   });
 });
 

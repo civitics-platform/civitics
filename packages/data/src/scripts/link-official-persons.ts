@@ -2,23 +2,27 @@
  * FIX-1475 (cc-350 L5–L7, L9) — link the `officials` rows that are one person.
  *
  * The plan is `../pipelines/congress/person-links.ts` (pure): K1 by the
- * congress-legislators feeds' `id.fec`, K2 by `executive.json`, the hold
- * classes. This file is its I/O: the three feed GETs, the reads, the manifest,
- * the writes, the sync row. The tables are the migration
+ * congress-legislators feeds' `id.fec`, K1r by a retired id the member's own
+ * row claims (cc-361, ruling R2), K2 by `executive.json`, the hold classes.
+ * This file is its I/O: the three feed GETs, the reads, the manifest, the
+ * writes, the sync row. The tables are the migration
  * `supabase/migrations/20261202001000_fix1475_people_official_person_links.sql` (cc-354).
  *
  * DRY RUN (the default). Three GETs from the host `legislator-ids-report.ts`
  * reads (`legislators-current.json`, `legislators-historical.json`,
- * `executive.json`); reads of `officials`, `people` and
- * `official_person_links` (an absent table reads as empty, and the log says
- * so); then a TSV manifest (`--out`, one row an `officials` row the plan names)
- * whose `# format:` line names this build's format and whose `# db:` line names
- * the database, and the class counts. Writes nothing and claims nothing.
+ * `executive.json`); reads of `officials` (one scan: a bioguide, a seed, or a
+ * live, prior or retired claim on a listed id), `official_redirects`, `people`
+ * and `official_person_links` (an absent table reads as empty, and the log
+ * says so); then a TSV manifest (`--out`, one row an `officials` row the plan
+ * names) whose `# format:` line names this build's format and whose `# db:`
+ * line names the database, and the class counts. Writes nothing and claims
+ * nothing.
  *
- * APPLY (`--apply --manifest <tsv>`). One transaction a person: its rows locked
- * FOR UPDATE, the `people` row (new, or the one the manifest saw), the
- * primary's link, each sibling's link — each behind `linkGuardFailure`, which
- * re-reads what the manifest saw. A link already in place is `already_linked`
+ * APPLY (`--apply --manifest <tsv>`). One transaction a person: its rows and
+ * its primary's locked FOR UPDATE, the `people` row (new, or the one the
+ * manifest saw), the primary's link, each sibling's link — each behind
+ * `linkGuardFailure`, which re-reads what the manifest saw (for a retired
+ * link, against the locked primary too). A link already in place is `already_linked`
  * (a resumed run). A person left with fewer than two links is removed in the
  * same transaction. A `dissolve` row deletes a person still under two links.
  * Every refusal that needs no write — a missing file, another `# format:`,
@@ -64,6 +68,7 @@ import {
 import { nameKeys, parseLegislatorTerms, type FeedMember } from "../pipelines/congress/former-members";
 import {
   invariantFailures,
+  isRetiredLink,
   LINK_CLASSES,
   linkClassCounts,
   linkGuardFailure,
@@ -77,13 +82,17 @@ import {
   type LiveRow,
   type PersonPlan,
   type PersonRow,
+  type Redirect,
   type VerifyLink,
 } from "../pipelines/congress/person-links";
 import { dbIdentity, isLocalIdentity, manifestComment, REAL_TX, type TxControl } from "./promote-former-members";
 
 export const PIPELINE = "official_person_links";
-/** The manifest's `# format:` value; `--apply` and `--verify` refuse any other. */
-export const MANIFEST_FORMAT = "person-links/1";
+/**
+ * The manifest's `# format:` value; `--apply` and `--verify` refuse any other.
+ * 2 (cc-361): the `retired` column and `hold_retired_unheld` in `# counts:`.
+ */
+export const MANIFEST_FORMAT = "person-links/2";
 export const CANDIDATES_FORMAT = "person-link-candidates/1";
 /** The same host as the legislators files. */
 export const EXECUTIVE_URL = LEGISLATORS_CURRENT_URL.replace(/legislators-current\.json$/, "executive.json");
@@ -145,7 +154,7 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
 
 export const MANIFEST_COLUMNS = [
   "person_key", "class", "evidence_kind", "evidence_ref", "official_id", "primary_official_id", "person_id",
-  "tier", "role_title", "name", "live", "claims", "seed_id", "term_start", "reason",
+  "tier", "role_title", "name", "live", "claims", "retired", "seed_id", "term_start", "reason",
 ] as const;
 
 export interface FeedRef {
@@ -175,6 +184,8 @@ export function renderManifest(header: ManifestHeader, plan: PersonPlan): string
     `# counts: ${LINK_CLASSES.map((c) => `${c}=${counts[c]}`).join(" ")}`,
     `# already_linked: ${plan.already_linked}`,
     `# single_row: ${plan.single_row}`,
+    `# retired_links: ${plan.entries.filter(isRetiredLink).length}`,
+    `# mixed_claims: ${plan.mixed_claims}`,
     "# --apply writes primary, link and dissolve rows only; every hold is listed, never written. Names decide nothing.",
     MANIFEST_COLUMNS.join("\t"),
   ];
@@ -192,6 +203,7 @@ export function renderManifest(header: ManifestHeader, plan: PersonPlan): string
       name: e.name,
       live: e.live ?? "",
       claims: e.claims.join(","),
+      retired: e.retired.join(","),
       seed_id: e.seed_id ?? "",
       term_start: e.term_start ?? "",
       reason: e.reason,
@@ -238,7 +250,11 @@ export function boundRows(rows: readonly ManifestRow[], only: string[] | null): 
 // The reads
 // ---------------------------------------------------------------------------
 
-/** Every row a listing's ids can reach, every bioguide row and every seed row. One scan of `officials`. */
+/**
+ * Every row a listing's ids can reach — a live, prior or retired claim, the
+ * retired one in either shape (D6, cc-361) — every bioguide row and every seed
+ * row. One scan of `officials`: the arms are one WHERE, never a second query.
+ */
 export const ROWS_SQL = `
 SELECT id::text, tier, role_title, full_name, term_start::text AS term_start, source_ids
   FROM public.officials
@@ -246,7 +262,13 @@ SELECT id::text, tier, role_title, full_name, term_start::text AS term_start, so
     OR source_ids ? 'official_seed_id'
     OR source_ids->>'fec_candidate_id' = ANY ($1::text[])
     OR (jsonb_typeof(source_ids->'prior_fec_candidate_ids') = 'array'
-        AND source_ids->'prior_fec_candidate_ids' ?| $1::text[])`;
+        AND source_ids->'prior_fec_candidate_ids' ?| $1::text[])
+    OR (jsonb_typeof(source_ids->'merged_fec_candidate_ids') = 'array'
+        AND source_ids->'merged_fec_candidate_ids' ?| $1::text[])
+    OR source_ids->>'merged_fec_candidate_id' = ANY ($1::text[])`;
+
+/** D1's `merged_into` test: the single-hop forwarding table (FIX-1278). */
+export const REDIRECTS_SQL = `SELECT old_id::text, new_id::text FROM public.official_redirects`;
 
 export const TABLES_SQL = `SELECT (to_regclass('public.people') IS NOT NULL AND to_regclass('public.official_person_links') IS NOT NULL) AS present`;
 export const PEOPLE_SQL = `SELECT id::text, primary_official_id::text FROM public.people`;
@@ -283,9 +305,10 @@ export async function buildPlan(c: Client, feeds: Feeds, log: (l: string) => voi
   await c.query(`SET statement_timeout = '${READ_STATEMENT_TIMEOUT}'`);
   const ids = [...new Set([...feeds.current.listings, ...feeds.historical.listings].flatMap((m) => m.fec))].sort();
   const rows = (await c.query<PersonRow>(ROWS_SQL, [ids])).rows;
+  const redirects = (await c.query<Redirect>(REDIRECTS_SQL)).rows;
   const tables = await tablesPresent(c);
   const state = tables ? await readLinkState(c) : { people: [], links: [] };
-  log(`  officials rows read: ${rows.length} (bioguide, seed, or a claim on one of ${ids.length} listed ids)`);
+  log(`  officials rows read: ${rows.length} (bioguide, seed, or a live, prior or retired claim on one of ${ids.length} listed ids); official_redirects: ${redirects.length}`);
   log(tables
     ? `  people: ${state.people.length}; official_person_links: ${state.links.length}`
     : "  people / official_person_links: absent on this database — read as empty (the apply and the verify need them)");
@@ -298,6 +321,7 @@ export async function buildPlan(c: Client, feeds: Feeds, log: (l: string) => voi
     rows,
     links: state.links,
     people: state.people,
+    redirects,
   });
   return { plan, tables };
 }
@@ -324,13 +348,15 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
   log(`\n  people to create: ${plan.entries.filter((e) => e.cls === "primary" && !e.person_id).length}; ` +
     `links to write: ${counts.primary + counts.link} (primary_bioguide ${kinds("primary_bioguide")}, feed_fec_id ${kinds("feed_fec_id")}, executive_bioguide ${kinds("executive_bioguide")}); ` +
     `already linked: ${plan.already_linked}; dissolve: ${counts.dissolve}`);
+  log(`  retired links: ${plan.entries.filter(isRetiredLink).length} (feed_fec_id by a retired id the primary claims; the ref ends 'retired')`);
   log(`  classes: ${LINK_CLASSES.map((k) => `${k} ${counts[k]}`).join(" · ")}`);
-  log(`  listings with no bioguide row that one row alone claims (nobody to link): ${plan.single_row}`);
+  log(`  listings with no bioguide row that one row alone claims or retired (nobody to link): ${plan.single_row}`);
+  log(`  mixed_claims: ${plan.mixed_claims} (rows with a live or prior claim and a retired id: K1's by the claim, the retired id unread)`);
   for (const k of LINK_CLASSES.filter((x) => x.startsWith("hold_") || x === "dissolve")) {
     const held = plan.entries.filter((e) => e.cls === k);
     if (held.length === 0) continue;
     log(`  ${k}: ${held.length} row(s), ${personCount(plan.entries, k)} person key(s)`);
-    for (const e of held) log(`    ${e.person_key} ← ${e.official_id} ${e.tier ?? "-"} '${e.role_title ?? ""}' live ${e.live ?? "-"}${e.seed_id ? ` seed ${e.seed_id}` : ""} — ${e.reason}`);
+    for (const e of held) log(`    ${e.person_key} ← ${e.official_id} ${e.tier ?? "-"} '${e.role_title ?? ""}' live ${e.live ?? "-"}${e.retired.length ? ` retired ${e.retired.join(",")}` : ""}${e.seed_id ? ` seed ${e.seed_id}` : ""} — ${e.reason}`);
   }
   const header: ManifestHeader = {
     db: identity,
@@ -354,7 +380,13 @@ export interface PersonOutcome {
   /** created: a new person; existing: links added to one; removed: under two links at the end; refused: nothing written. */
   person: "created" | "existing" | "removed" | "refused";
   reason: string | null;
-  links: Array<{ official_id: string; evidence_kind: string; outcome: LinkOutcome }>;
+  /** `retired`: a K1r link (the manifest row claims nothing and retired something). */
+  links: Array<{ official_id: string; evidence_kind: string; retired: boolean; outcome: LinkOutcome }>;
+}
+
+/** A manifest row that is a retired link (K1r), as `isRetiredLink` reads a plan entry. */
+export function isRetiredRow(r: ManifestRow): boolean {
+  return r["class"] === "link" && r["evidence_kind"] === "feed_fec_id" && (r["claims"] ?? "") === "" && (r["retired"] ?? "") !== "";
 }
 
 const LOCK_SQL = `
@@ -415,14 +447,15 @@ export async function applyPerson(c: Client, rows: readonly ManifestRow[], tx: T
     };
     const p = await link(primaryId, "primary_bioguide", key);
     if (typeof p === "object") return refuse(`primary ${p.refused}`);
-    out.links.push({ official_id: primaryId, evidence_kind: "primary_bioguide", outcome: p });
+    out.links.push({ official_id: primaryId, evidence_kind: "primary_bioguide", retired: false, outcome: p });
     for (const r of rows.filter((x) => x["class"] === "link")) {
+      // The primary's row is in LOCK_SQL's set, so a retired link's re-read of it (D5) is under the same lock.
       const g = linkGuardFailure({
         cls: "link", evidence_kind: r["evidence_kind"]!, person_key: key,
-        claims: r["claims"] ?? "", seed_id: r["seed_id"] ?? "", term_start: r["term_start"] ?? "",
-      }, live.get(r["official_id"]!));
+        claims: r["claims"] ?? "", retired: r["retired"] ?? "", seed_id: r["seed_id"] ?? "", term_start: r["term_start"] ?? "",
+      }, live.get(r["official_id"]!), primary);
       const outcome: LinkOutcome = g ? { refused: g } : await link(r["official_id"]!, r["evidence_kind"]!, r["evidence_ref"]!);
-      out.links.push({ official_id: r["official_id"]!, evidence_kind: r["evidence_kind"]!, outcome });
+      out.links.push({ official_id: r["official_id"]!, evidence_kind: r["evidence_kind"]!, retired: isRetiredRow(r), outcome });
     }
     const total = (await c.query<{ n: number }>(LINK_COUNT_SQL, [person])).rows[0]!.n;
     if (total < 2) {
@@ -445,6 +478,8 @@ export interface ApplyResult {
   removed: number;
   refused_persons: number;
   linked: Record<string, number>;
+  /** Of `linked.feed_fec_id`, the retired links (K1r). */
+  retired_linked: number;
   already_linked: number;
   refused_links: number;
   dissolved: number;
@@ -465,7 +500,7 @@ export async function applyPersonLinks(opts: {
   const tx = opts.tx ?? REAL_TX;
   const t0 = Date.now();
   const out: ApplyResult = {
-    persons: 0, created: 0, existing: 0, removed: 0, refused_persons: 0, linked: {}, already_linked: 0,
+    persons: 0, created: 0, existing: 0, removed: 0, refused_persons: 0, linked: {}, retired_linked: 0, already_linked: 0,
     refused_links: 0, dissolved: 0, refused_dissolve: 0, held_listed: 0, refused_named: [], wall_ms: 0,
   };
   const groups = new Map<string, ManifestRow[]>();
@@ -485,8 +520,10 @@ export async function applyPersonLinks(opts: {
     }
     out[o.person]++;
     for (const l of o.links) {
-      if (l.outcome === "linked") out.linked[l.evidence_kind] = (out.linked[l.evidence_kind] ?? 0) + 1;
-      else if (l.outcome === "already_linked") out.already_linked++;
+      if (l.outcome === "linked") {
+        out.linked[l.evidence_kind] = (out.linked[l.evidence_kind] ?? 0) + 1;
+        if (l.retired) out.retired_linked++;
+      } else if (l.outcome === "already_linked") out.already_linked++;
       else {
         out.refused_links++;
         out.refused_named.push({ person_key: key, official_id: l.official_id, reason: l.outcome.refused });
@@ -535,7 +572,7 @@ export async function runApply(args: CliArgs, c: Client, identity: string): Prom
     const r = await applyPersonLinks({ client: c, rows });
     console.info(
       `\n  applied: people created ${r.created}, extended ${r.existing}, removed ${r.removed}, refused ${r.refused_persons}; ` +
-        `links ${JSON.stringify(r.linked)}; already ${r.already_linked}; refused links ${r.refused_links}; ` +
+        `links ${JSON.stringify(r.linked)} (retired ${r.retired_linked}); already ${r.already_linked}; refused links ${r.refused_links}; ` +
         `dissolved ${r.dissolved}; holds listed ${r.held_listed}; ${r.wall_ms} ms`,
     );
     await completeSync(logId, {
@@ -556,6 +593,7 @@ export async function runApply(args: CliArgs, c: Client, identity: string): Prom
         bounded: { only: args.only },
         people: { created: r.created, extended: r.existing, removed: r.removed, refused: r.refused_persons, dissolved: r.dissolved },
         links: r.linked,
+        retired_links: r.retired_linked,
         already_linked: r.already_linked,
         refused_named: r.refused_named,
         wall_ms: r.wall_ms,
@@ -569,13 +607,17 @@ export async function runApply(args: CliArgs, c: Client, identity: string): Prom
 }
 
 export const VERIFY_LINKS_SQL = `
-SELECT l.person_id::text, l.official_id::text, l.evidence_kind,
+SELECT l.person_id::text, l.official_id::text, l.evidence_kind, l.evidence_ref,
        o.source_ids->>'congress_gov' AS bioguide, p.primary_official_id::text
   FROM public.official_person_links l
   JOIN public.people p ON p.id = l.person_id
   JOIN public.officials o ON o.id = l.official_id`;
 
-/** Why a written manifest row does not read back, or null. */
+/**
+ * Why a written manifest row does not read back, or null: linked, to the
+ * manifest's primary's person, as its kind, recording its ref — so a retired
+ * link reads back as one (its ref ends ` retired`, cc-361).
+ */
 export function readBackFailure(r: ManifestRow, byOfficial: ReadonlyMap<string, VerifyLink>, people: ReadonlyMap<string, ExistingPerson>): string | null {
   const who = `${r["person_key"]} ${r["class"]} ${r["official_id"]}`;
   if (r["class"] === "dissolve") return people.has(r["person_id"] ?? "") ? `${who}: person ${r["person_id"]} still stands` : null;
@@ -583,6 +625,7 @@ export function readBackFailure(r: ManifestRow, byOfficial: ReadonlyMap<string, 
   if (!l) return `${who}: not linked (not applied?)`;
   if (l.primary_official_id !== r["primary_official_id"]) return `${who}: linked to the person of ${l.primary_official_id}`;
   if (l.evidence_kind !== r["evidence_kind"]) return `${who}: linked as ${l.evidence_kind}`;
+  if (l.evidence_ref !== undefined && l.evidence_ref !== r["evidence_ref"]) return `${who}: its ref reads '${l.evidence_ref}'`;
   return null;
 }
 
@@ -611,7 +654,10 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
   }
   const kinds: Record<string, number> = {};
   for (const l of links) kinds[l.evidence_kind] = (kinds[l.evidence_kind] ?? 0) + 1;
-  console.info(`  verify: people ${people.length}; links ${links.length} ${JSON.stringify(kinds)}; ${held} of ${written.length} written manifest rows read back`);
+  const retired = links.filter((l) => l.evidence_kind === "feed_fec_id" && (l.evidence_ref ?? "").endsWith(" retired")).length;
+  const retiredRows = written.filter(isRetiredRow).length;
+  console.info(`  verify: people ${people.length}; links ${links.length} ${JSON.stringify(kinds)} (retired ${retired}); ` +
+    `${held} of ${written.length} written manifest rows read back (${retiredRows} of them retired links)`);
   if (failures.length > 0) {
     console.error(`✗ ${failures.length} failure(s):`);
     for (const f of failures) console.error(`    ${f}`);
