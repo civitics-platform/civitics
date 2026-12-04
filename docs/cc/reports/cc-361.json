@@ -1,0 +1,58 @@
+{
+  "cc": "361",
+  "prompt": "cc-prompt-361-fix1475-linker-reads-a-retired-fec-id-the-primary-claims-merge-shells-become-links-manifest-format-2-clone-rehearsal-prod-manifest-craigs-go-apply-verify-candidates.md",
+  "started_at": "2026-12-04T00:14:34Z",
+  "finished_at": "2026-12-04T02:27:00Z",
+  "head_before": "29adad46",
+  "head_after": "3dd57dc6",
+  "commits": [
+    {
+      "sha": "323e1730",
+      "subject": "[skip vercel] feat(data): FIX-1475 ruling R2 in the planner — K1 reads a retired FEC id the primary claims (K1r): a merge shell links as feed_fec_id, ref ending 'retired'; hold_retired_unheld; mixed rows stay K1's; shells join hold_no_primary (cc-361)"
+    },
+    {
+      "sha": "f1d367f3",
+      "subject": "[skip vercel] feat(data): FIX-1475 the linker writes manifest format person-links/2 — the retired column, the widened rows read (one scan), official_redirects read, the guard's retired re-read under the person's lock, retired links in the dry run, apply and verify lines (cc-361)"
+    },
+    {
+      "sha": "2e309898",
+      "subject": "[skip vercel] docs: FIX-1475 OPERATIONS §Person links — K1r (R2) in the kinds table, hold_retired_unheld in the classes, manifest format 2 and the retired guard, the clone rehearsal of cc-361 (96 people, 107 retired links, 0 refused) (cc-361)"
+    },
+    {
+      "sha": "1b841db1",
+      "subject": "[skip vercel] docs(audits): FIX-1475 the prod person-links manifest, format 2 — 242 new people, 507 links (primary_bioguide 242, feed_fec_id 265, all 265 retired), 27 already linked; holds 33 hold_no_primary over 17 keys and 1 hold_retired_unheld (Ruiz); built on prod (xsazcoxinpgttgquwvuf) 01:21:20Z 12-04, unedited (cc-361)"
+    },
+    {
+      "sha": "951cc665",
+      "subject": "[skip vercel] docs(audits): FIX-1475 the reviewed list's input again, on prod after the apply — 95 pairs by name (49 executive rows, 46 presidential stubs, 72 members); cc-354's Barrett and Johnson pairs left, their rows now linked by K1r; unedited (cc-361)"
+    },
+    {
+      "sha": "3a1ea2ae",
+      "subject": "[skip vercel] chore(fixes): file FIX-1485 — a merge shell's merged_into names an officials row that is gone, with no official_redirects row (Ruiz's 37f0714a → 2b30b530; held hold_retired_unheld) (cc-361)"
+    },
+    {
+      "sha": "3dd57dc6",
+      "subject": "[skip vercel] docs: FIX-1475 prod after cc-361 — OPERATIONS §Person links \"Prod (cc-361)\" (the manifest, the apply 02:22:10–02:23:14Z 12-04, 269 people and 561 links, 265 retired, the holds with FIX-1485, the candidates file); record-pages s5r done (cc-361)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1485"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "One. link-official-persons.ts --apply on docs/audits/2026-12-03-person-links-manifest-2.tsv (format 2, built on prod 01:21:20Z 12-04, on main at 1b841db1), on Craig's go, under the script's own FIX-950 claim. Command 02:22:10.446–02:23:14.130Z 12-04; sync row c804543c (official_person_links) 02:22:13.042–02:23:13.628Z, complete, 507 inserted, 0 failed, 59,905 ms. INSERTs into people and official_person_links only: 242 people created, 13 extended, 0 removed, 0 refused; links primary_bioguide 242 and feed_fec_id 265 (all 265 retired links); 0 refused links; 34 holds listed. Prod now holds 269 people and 561 links. An attempt at 02:21:04.6Z exited 2 before the claim (a live entity_connections_rebuild crawl chunk) and wrote nothing.",
+  "ci": "green",
+  "stopped_items": [
+    "Permission denial, logged: powershell.exe -NoProfile -Command Get-Date -Format yyyy-MM-dd (to read the machine's local date for the manifest's file name) was refused by the auto-mode classifier. Not retried; the date came from node's toLocaleDateString (2026-12-03, America/Los_Angeles). Nothing else depended on it."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1475",
+      "what": "the first nightly dispatched after the apply (12-04 21:05Z): congress_officials and every promotion step closed complete; people 269 and official_person_links 561 as the apply left them, or each difference is a deleted officials row named with the path that deleted it; no link whose row has gained a live FEC id or a bioguide since (the second dry run's plan read again: nothing to write, the same 34 holds)",
+      "after": "2026-12-04T23:05Z"
+    }
+  ]
+}
