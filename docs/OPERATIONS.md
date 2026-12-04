@@ -2132,7 +2132,8 @@ Nothing in the app reads them yet.
   `authoritativeClaims()` drops a retired id, so K1 never reaches the stub.
   Thirteen more stubs had become the member's own row by promotion, and one
   was deleted. The clone predates the merges. Whether K1 should read a
-  retired id is not decided.
+  retired id was not decided then. Craig's ruling R2 (12-02) says it may
+  when the member's own row claims the id. That is K1r below (cc-361).
 - **The reviewed list's input:** `docs/audits/2026-12-01-person-links-candidates.tsv`,
   97 pairs by name: 51 executive rows and 46 presidential stubs.
 
@@ -2160,7 +2161,7 @@ Nothing in the app reads them yet.
 | kind | key |
 |---|---|
 | `primary_bioguide` | the person's primary, the one row that carries the bioguide |
-| `feed_fec_id` | K1: a `candidate` stub every one of whose `authoritativeClaims` the congress-legislators feeds list for that bioguide and no other |
+| `feed_fec_id` | K1: a `candidate` stub every one of whose `authoritativeClaims` the congress-legislators feeds list for that bioguide and no other. K1r, the retired key (R2, cc-361): a merge shell, a `candidate` row with **no** authoritative claim whose retired ids (`merged_fec_candidate_ids`, or the older scalar) the feeds list for that bioguide alone, and which the primary's row claims, every one. Its `evidence_ref` ends ` retired` |
 | `executive_bioguide` | K2: an executive seed row. Its seed id names the office (`potus_current` → `prez`, `vpotus_current` → `viceprez`), and executive.json's term of that office starting on the seed row's `term_start` names the holder's bioguide |
 | `reviewed` | K3: a reviewed list in the repo (not built yet) |
 
@@ -2176,14 +2177,22 @@ not link them. Once a person has reviewed them, they belong to K3.
 | `primary` | the primary's own link, for a new person or one missing it | the person + the link |
 | `link` | a sibling every test passes | the link |
 | `dissolve` | an existing person under two links that gains none | the person removed |
-| `hold_no_primary` | no row carries the listing's bioguide, or two do, and two or more rows would be the person; or K2's holder has no bioguide, or no single term matches | never |
-| `hold_cross_bioguide` | the sibling carries a bioguide, or claims an id listed for another bioguide too | never |
-| `hold_unlisted_id` | the sibling claims an id the feeds list for no bioguide | never |
+| `hold_no_primary` | no row carries the listing's bioguide, or two do, and two or more rows would be the person (a shell among them); or K2's holder has no bioguide, or no single term matches | never |
+| `hold_cross_bioguide` | the sibling carries a bioguide, or claims (a shell: retired) an id listed for another bioguide too | never |
+| `hold_unlisted_id` | the sibling claims (a shell: retired) an id the feeds list for no bioguide | never |
 | `hold_not_candidate` | the sibling's tier is not `candidate` | never |
+| `hold_retired_unheld` | a shell only: the primary does not authoritatively claim every one of its retired ids, or its `merged_into`, when it has one, is not the primary, directly or through `official_redirects` (single-hop) | never |
 | `hold_other_person` | the sibling, or the primary, is linked to another person already | never |
 
-A listing whose ids only one row claims, with no bioguide row, has nobody to
-link. It is counted (`# single_row:`) and not listed.
+A listing whose ids only one row claims or retired, with no bioguide row, has
+nobody to link. It is counted (`# single_row:`) and not listed.
+
+**A row with a live or prior claim and a retired id** stays K1's, by its
+claim, exactly as before R2. Its retired ids are not read. The manifest counts
+those rows (`# mixed_claims:`). Nothing un-retires an id: the merge tool and
+FIX-956's conversion only add to the retired list, and `persistNewFecIds`
+refuses to write a retired id back. It can still give a shell a *different*
+live id, and that row is then K1's.
 
 **Running it.**
 
@@ -2207,14 +2216,23 @@ pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod s
 pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod src/scripts/link-official-persons.ts --allow-prod --verify --manifest ..\..\docs\audits\<date>-person-links-manifest.tsv
 ```
 
-**The manifest.** `# format: person-links/1` and `# db:` carry the same rules
-as the former-members manifest. A missing file, another format and another
-database all exit 1 before the claim. Each person's apply locks its rows
-`FOR UPDATE` and re-reads what the manifest saw (`linkGuardFailure`):
+**The manifest.** `# format: person-links/2` (cc-361) and `# db:` carry the
+same rules as the former-members manifest. Format 2 adds the `retired` column
+(the row's retired ids, sorted), `hold_retired_unheld` in `# counts:`, and
+the `# retired_links:` and `# mixed_claims:` lines. A missing file, another
+format (format 1 included) and another database all exit 1 before the claim.
+Each person's apply locks its rows and its primary's `FOR UPDATE` and re-reads
+what the manifest saw (`linkGuardFailure`):
 
 - K1: the tier, no bioguide, and the same claims;
+- K1r, a retired link: still `candidate`, no bioguide, still no claim
+  (`claims_moved` otherwise), the same retired ids (`retired_moved`), and the
+  locked primary still claims each of them (`primary_released`);
 - K2: the same seed id and term start;
 - the primary: the bioguide it was keyed on, on exactly one row.
+
+`--verify` reads each written row back by its person, its kind and its
+`evidence_ref`, so a retired link reads back as one.
 
 A link already in place is `already_linked`, so a resumed run re-runs the same
 apply. A person left with fewer than two links at the end of its transaction
@@ -2240,6 +2258,18 @@ rows over 17 keys:
 
 Every other hold class was 0. The four invariants held, a second dry run
 listed nothing to write, and `--candidates` listed 82 pairs.
+
+**The clone rehearsal of K1r (cc-361, format 2, 12-04 00:27–00:58Z).** The
+clone holds 108 merge shells over 104 members, each with one retired id that
+the member's row claims. The rows read went from 1,259 to 1,366. The plan:
+96 new people, 7 existing people extended, and 107 retired links (88 House
+stubs, 19 Senate stubs). The holds were unchanged (33 `hold_no_primary` over
+17 keys), `hold_retired_unheld` 0, `# mixed_claims` 0. The 108th shell is
+LaLota's `f3587a20` (`H0NY02200`). No feed lists that id, so K1r does not
+reach it. The apply ran in 1,728 ms: 96 created, 7 extended, 0 refused. The
+clone then held 278 people and 582 links (252 people of two, 26 of three).
+`--verify` held, a second dry run planned nothing, and its hold rows were
+byte-identical.
 
 **Receipts (cc-358, prod at 03:50Z 12-03).** The first nightly after the
 apply removed nothing (`scripts/fix1475-read-first-nightly.sql`). People are
