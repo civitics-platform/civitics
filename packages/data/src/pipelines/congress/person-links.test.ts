@@ -9,12 +9,20 @@
  * row; K2 by office and term start; a dissolve; idempotence (a second plan
  * after an apply writes nothing); order independence; the apply's guard and
  * the verify's four invariants.
+ *
+ * R2 (cc-361): a merge shell links by the retired id its member's row claims
+ * (Collins, Schiff's two, the scalar marker, merged_into through a redirect);
+ * every hold a shell can take, `hold_retired_unheld` among them; a row with a
+ * live id and a retired one plans as before; a shell of a bioguide on no row
+ * is `hold_no_primary`; existing people stand and a shell extends one; the
+ * guard's re-read of a retired link.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   invariantFailures,
+  isRetiredLink,
   linkClassCounts,
   linkGuardFailure,
   parseExecutive,
@@ -109,16 +117,18 @@ test("hold_cross_bioguide: a sibling carrying another bioguide; a stub whose ids
   assert.equal(of(p.entries, "primary").length, 0, "no sibling links, so no person");
 });
 
-test("hold_unlisted_id, hold_not_candidate; a retired claim is no claim", () => {
+test("hold_unlisted_id, hold_not_candidate; a retired claim is no claim, so the row is read as a shell (cc-361)", () => {
   const p = plan([member("A000001", ["H0AA01001", "S0AA00001", "P0AA00001"])], [
     row("a", "elected", { congress_gov: "A000001", fec_candidate_id: "S0AA00001" }),
     row("u", "candidate", { fec_candidate_id: "H0AA01001", prior_fec_candidate_ids: ["H0ZZ09009"] }),
     row("t", "elected", { fec_candidate_id: "P0AA00001" }),
+    // The merge tool's trio shape: a live key equal to its own retired id. No claim, one retired id.
     row("r", "candidate", { fec_candidate_id: "H0AA01001", merged_fec_candidate_ids: ["H0AA01001"] }),
   ]);
   assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.reason]), [
     ["hold_unlisted_id", "u", "H0ZZ09009 listed for no bioguide"],
     ["hold_not_candidate", "t", "tier elected"],
+    ["hold_retired_unheld", "r", "H0AA01001 not claimed by the primary a"],
   ]);
 });
 
@@ -262,6 +272,180 @@ test("linkGuardFailure re-reads what the manifest saw", () => {
   assert.equal(linkGuardFailure(pr, { id: "v", tier: "former", term_start: null, source_ids: { congress_gov: "V000137" } }), null);
   assert.equal(linkGuardFailure(pr, { id: "v", tier: "former", term_start: null, source_ids: {} }), "primary carries no bioguide, not V000137");
   assert.match(linkGuardFailure({ ...k1, evidence_kind: "reviewed" }, stub)!, /never written by the linker/);
+});
+
+// ---------------------------------------------------------------------------
+// R2 (cc-361): the retired key. Rows shaped as prod holds them (cc-354 §2, §5).
+// ---------------------------------------------------------------------------
+
+/** A merge shell: a live candidate row whose own id the merge tool retired. */
+function shell(id: string, retired: string[], extra: Record<string, unknown> = {}, tier = "candidate"): PersonRow {
+  return row(id, tier, { merged_fec_candidate_ids: retired, ...extra });
+}
+
+test("R2: Collins' shell links to her row by the id her row claims; the evidence says retired", () => {
+  const p = plan([member("C001035", ["S6ME00159"], "Susan M. Collins")], [
+    row("3e559d5c", "elected", { congress_gov: "C001035", fec_candidate_id: "S6ME00159" }),
+    shell("c6825cc2", ["S6ME00159"]),
+  ]);
+  assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.evidence_kind, e.evidence_ref, e.claims, e.retired, e.reason]), [
+    ["primary", "3e559d5c", "primary_bioguide", "C001035", ["S6ME00159"], [], "a new person: the row carrying C001035"],
+    ["link", "c6825cc2", "feed_fec_id", "legislators-current.json C001035 id.fec S6ME00159 retired", [], ["S6ME00159"],
+      "retired S6ME00159, claimed by the primary 3e559d5c, listed for C001035 only"],
+  ]);
+  assert.equal(of(p.entries, "link").filter(isRetiredLink).length, 1);
+  assert.equal(p.mixed_claims, 0);
+});
+
+test("R2: Schiff's two shells, one by his live id and one by a prior id, make a person of three", () => {
+  const p = plan([member("S001150", ["H0CA27085", "S4CA00555"], "Adam B. Schiff")], [
+    row("26876d52", "elected", { congress_gov: "S001150", fec_candidate_id: "S4CA00555", prior_fec_candidate_ids: ["H0CA27085"] }),
+    shell("2c0f0bd2", ["S4CA00555"]),
+    shell("41d2af4c", ["H0CA27085"]),
+  ]);
+  assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.evidence_ref]), [
+    ["primary", "26876d52", "S001150"],
+    ["link", "2c0f0bd2", "legislators-current.json S001150 id.fec S4CA00555 retired"],
+    ["link", "41d2af4c", "legislators-current.json S001150 id.fec H0CA27085 retired"],
+  ]);
+});
+
+test("R2: the legacy scalar marker links as the array does; merged_into on the primary passes, directly or through a redirect", () => {
+  const listings = [member("W000437", ["H4MS01078", "S8MS00196"], "Roger F. Wicker")];
+  const primary = row("93194659", "elected", { congress_gov: "W000437", fec_candidate_id: "S8MS00196", prior_fec_candidate_ids: ["H4MS01078"] });
+  const array = plan(listings, [primary, shell("1bcab916", ["S8MS00196"], { merged_into: "93194659" })]);
+  const scalar = plan(listings, [primary, row("1bcab916", "candidate", { merged_fec_candidate_id: "S8MS00196", merged_into: "93194659" })]);
+  assert.deepEqual(scalar.entries, array.entries);
+  assert.deepEqual(of(array.entries, "link").map((e) => [e.official_id, e.retired]), [["1bcab916", ["S8MS00196"]]]);
+  // The shell's merged_into names a row a promotion deleted; official_redirects forwards it to the primary.
+  const redirected = planPersonLinks({
+    feeds: [{ file: "legislators-current.json", listings }], executive: NO_EXEC, links: [], people: [],
+    rows: [primary, shell("1bcab916", ["S8MS00196"], { merged_into: "0ld-elected" })],
+    redirects: [{ old_id: "0ld-elected", new_id: "93194659" }],
+  });
+  assert.deepEqual(of(redirected.entries, "link").map((e) => e.official_id), ["1bcab916"]);
+});
+
+test("hold_retired_unheld: a retired id the primary does not claim; a merged_into naming another row, or redirected elsewhere", () => {
+  const listings = [member("A000001", ["H0AA01001", "S0AA00001"])];
+  const primary = row("a", "elected", { congress_gov: "A000001", fec_candidate_id: "S0AA00001" });
+  const p = planPersonLinks({
+    feeds: [{ file: "legislators-current.json", listings }], executive: NO_EXEC, links: [], people: [],
+    rows: [
+      primary,
+      shell("s1", ["H0AA01001"]),
+      shell("s2", ["S0AA00001"], { merged_into: "zz-other" }),
+      shell("s3", ["S0AA00001"], { merged_into: "old" }),
+    ],
+    redirects: [{ old_id: "old", new_id: "zz-else" }],
+  });
+  assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.reason]), [
+    ["hold_retired_unheld", "s1", "H0AA01001 not claimed by the primary a"],
+    ["hold_retired_unheld", "s2", "merged_into zz-other, not the primary a"],
+    ["hold_retired_unheld", "s3", "merged_into old redirects to zz-else, not the primary a"],
+  ]);
+  assert.equal(of(p.entries, "primary").length, 0, "no sibling links, so no person");
+});
+
+test("R2 holds: a retired id listed for two bioguides, one listed for none, a non-candidate shell, a shell on another person", () => {
+  const people: ExistingPerson[] = [{ id: "p-other", primary_official_id: "z" }];
+  const links: ExistingLink[] = [
+    { official_id: "z", person_id: "p-other", evidence_kind: "primary_bioguide" },
+    { official_id: "s-other", person_id: "p-other", evidence_kind: "reviewed" },
+  ];
+  const p = plan([member("A000001", ["H0AA01001", "S0AA00001", "P0AA00001", "H0AA02002"]), member("B000001", ["S0AA00001"])], [
+    row("a", "elected", { congress_gov: "A000001", fec_candidate_id: "S0AA00001", prior_fec_candidate_ids: ["H0AA01001", "P0AA00001", "H0AA02002"] }),
+    row("b", "elected", { congress_gov: "B000001" }),
+    shell("s-cross", ["S0AA00001"]),
+    shell("s-unlisted", ["H0AA01001", "H0ZZ09009"]),
+    shell("s-former", ["P0AA00001"], {}, "former"),
+    shell("s-other", ["H0AA02002"]),
+  ], { people, links });
+  assert.deepEqual(p.entries.map((e) => [e.person_key, e.cls, e.official_id, e.reason]), [
+    ["A000001", "hold_cross_bioguide", "s-cross", "S0AA00001 also listed for B000001"],
+    ["A000001", "hold_unlisted_id", "s-unlisted", "H0ZZ09009 listed for no bioguide"],
+    ["A000001", "hold_not_candidate", "s-former", "tier former"],
+    ["A000001", "hold_other_person", "s-other", "linked to person p-other (primary z)"],
+    // B's listing reaches A's own row by its live claim, as K1 always has.
+    ["B000001", "hold_cross_bioguide", "a", "carries bioguide A000001"],
+    ["B000001", "hold_cross_bioguide", "s-cross", "S0AA00001 also listed for A000001"],
+  ]);
+});
+
+test("D2: a row with a live id and a retired one plans exactly as it does today (a shell can gain a new live id: persistNewFecIds guards only the retired one)", () => {
+  const listings = [member("A000001", ["H0AA01001", "S0AA00001"])];
+  const primary = row("a", "elected", { congress_gov: "A000001", fec_candidate_id: "S0AA00001" });
+  const withRetired = plan(listings, [primary, row("m", "candidate", { fec_candidate_id: "H0AA01001", merged_fec_candidate_ids: ["S0AA00001"] })]);
+  const without = plan(listings, [primary, row("m", "candidate", { fec_candidate_id: "H0AA01001" })]);
+  assert.deepEqual(withRetired.entries.map((e) => ({ ...e, retired: [] })), without.entries);
+  assert.deepEqual(of(withRetired.entries, "link").map((e) => [e.evidence_ref, e.claims, e.retired]), [
+    ["legislators-current.json A000001 id.fec H0AA01001", ["H0AA01001"], ["S0AA00001"]],
+  ]);
+  assert.equal(of(withRetired.entries, "link").filter(isRetiredLink).length, 0, "linked by its claim, not its retired id");
+  assert.equal(withRetired.mixed_claims, 1);
+  // Its live id not listed: not reached, as today; the retired id is not read.
+  const unlisted = plan(listings, [primary, row("m", "candidate", { fec_candidate_id: "H0ZZ09009", merged_fec_candidate_ids: ["S0AA00001"] })]);
+  assert.deepEqual(unlisted.entries.map((e) => [e.cls, e.official_id]), []);
+  assert.equal(unlisted.mixed_claims, 1);
+});
+
+test("D7: a shell whose retired id is listed for a bioguide on no row, or on two, is hold_no_primary", () => {
+  const p = plan([member("M001190", ["H2OK02083", "S2OK00186"]), member("Y000001", ["H0YY01001"])], [
+    row("m1", "candidate", { fec_candidate_id: "S2OK00186" }),
+    shell("m-shell", ["H2OK02083"]),
+    row("y1", "elected", { congress_gov: "Y000001" }),
+    row("y2", "former", { congress_gov: "Y000001" }),
+    shell("y-shell", ["H0YY01001"]),
+  ]);
+  assert.deepEqual(of(p.entries, "hold_no_primary").map((e) => [e.person_key, e.official_id, e.retired]), [
+    ["M001190", "m-shell", ["H2OK02083"]],
+    ["M001190", "m1", []],
+    ["Y000001", "y-shell", ["H0YY01001"]],
+    ["Y000001", "y1", []],
+    ["Y000001", "y2", []],
+  ]);
+  assert.equal(plan([member("X000001", ["H0XX01001"])], [shell("x-shell", ["H0XX01001"])]).single_row, 1, "a lone shell is nobody to link");
+});
+
+test("D8: cc-354's people plan as already_linked with nothing new when no shell exists; a shell joining one extends it", () => {
+  const listings = [member("W000805", ["S6VA00093", "P80003023"], "Mark R. Warner"), member("H001082", ["H8OK01157", "S6OK04247"], "Kevin Hern")];
+  const people: ExistingPerson[] = [{ id: "p-warner", primary_official_id: "9539fa43" }, { id: "p-hern", primary_official_id: "hern" }];
+  const links: ExistingLink[] = [
+    { official_id: "9539fa43", person_id: "p-warner", evidence_kind: "primary_bioguide" },
+    { official_id: "9616422c", person_id: "p-warner", evidence_kind: "feed_fec_id" },
+    { official_id: "hern", person_id: "p-hern", evidence_kind: "primary_bioguide" },
+    { official_id: "hern-s", person_id: "p-hern", evidence_kind: "feed_fec_id" },
+  ];
+  const rows = [
+    row("9539fa43", "elected", { congress_gov: "W000805", fec_candidate_id: "S6VA00093" }),
+    row("9616422c", "candidate", { fec_candidate_id: "P80003023" }),
+    row("hern", "elected", { congress_gov: "H001082", fec_candidate_id: "H8OK01157" }),
+    row("hern-s", "candidate", { fec_candidate_id: "S6OK04247" }),
+  ];
+  const still = plan(listings, rows, { people, links });
+  assert.deepEqual(still.entries, []);
+  assert.equal(still.already_linked, 2);
+  const extended = plan(listings, [...rows, shell("hern-h", ["H8OK01157"])], { people, links });
+  assert.deepEqual(extended.entries.map((e) => [e.cls, e.official_id, e.person_id, e.primary_official_id]), [["link", "hern-h", "p-hern", "hern"]]);
+  assert.equal(extended.already_linked, 2);
+});
+
+test("linkGuardFailure on a retired link (D5): the same retired ids, no claim, and the primary still claims each", () => {
+  const k1r = { cls: "link", evidence_kind: "feed_fec_id", person_key: "S001150", claims: "", retired: "H0CA27085", seed_id: "", term_start: "" };
+  const sh = { id: "41d2af4c", tier: "candidate", term_start: null, source_ids: { merged_fec_candidate_ids: ["H0CA27085"] } };
+  const primary = { id: "26876d52", tier: "elected", term_start: null, source_ids: { congress_gov: "S001150", fec_candidate_id: "S4CA00555", prior_fec_candidate_ids: ["H0CA27085"] } };
+  assert.equal(linkGuardFailure(k1r, sh, primary), null);
+  assert.equal(linkGuardFailure(k1r, { ...sh, source_ids: { merged_fec_candidate_id: "H0CA27085" } }, primary), null, "the scalar reads as the array");
+  assert.equal(linkGuardFailure(k1r, { ...sh, source_ids: { merged_fec_candidate_ids: ["H0CA27085", "S4CA00555"] } }, primary), "retired_moved H0CA27085,S4CA00555");
+  assert.equal(linkGuardFailure(k1r, { ...sh, source_ids: {} }, primary), "retired_moved (none)");
+  assert.equal(linkGuardFailure(k1r, sh, { ...primary, source_ids: { congress_gov: "S001150", fec_candidate_id: "S4CA00555" } }), "primary_released H0CA27085");
+  assert.equal(linkGuardFailure(k1r, sh, undefined), "primary_released H0CA27085");
+  assert.equal(linkGuardFailure(k1r, { ...sh, source_ids: { fec_candidate_id: "H0ZZ09009", merged_fec_candidate_ids: ["H0CA27085"] } }, primary), "claims_moved H0ZZ09009");
+  assert.equal(linkGuardFailure(k1r, { ...sh, tier: "elected" }, primary), "tier_changed elected");
+  assert.equal(linkGuardFailure(k1r, { ...sh, source_ids: { congress_gov: "Z000001", merged_fec_candidate_ids: ["H0CA27085"] } }, primary), "carries bioguide Z000001");
+  // A K1 link by claim ignores the retired column and the primary, as before.
+  const k1 = { cls: "link", evidence_kind: "feed_fec_id", person_key: "A000001", claims: "H0AA01001", retired: "S0AA00001", seed_id: "", term_start: "" };
+  assert.equal(linkGuardFailure(k1, { id: "m", tier: "candidate", term_start: null, source_ids: { fec_candidate_id: "H0AA01001" } }), null);
 });
 
 test("the four invariants: one bioguide a person; no second bioguide row; the primary among its links; two links or more", () => {

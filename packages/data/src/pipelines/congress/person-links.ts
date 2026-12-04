@@ -26,9 +26,34 @@
  *   hold_other_person    it is linked to another person already
  *   link                 every test holds
  *
+ * K1r, the retired key (cc-361, Craig's ruling R2 of 2026-12-02: K1 may read
+ * a retired FEC id when the member's own row holds that id). A merge shell is
+ * a row the merge tool left behind: it retired the row's own id into
+ * `merged_fec_candidate_ids` (or the older scalar; `retiredClaims()` reads
+ * both) when it moved the id to the member's row, so it claims nothing. For
+ * the same listing and primary, a row is a retired sibling when it has NO
+ * authoritative claim, carries a retired id, and one of its retired ids is
+ * listed for this bioguide. First match wins:
+ *
+ *   hold_cross_bioguide  it carries a bioguide, or one of its retired ids is
+ *                        listed for another bioguide too
+ *   hold_unlisted_id     one of its retired ids is listed for no bioguide
+ *   hold_not_candidate   its tier is not `candidate`
+ *   hold_retired_unheld  the primary does not authoritatively claim every one
+ *                        of its retired ids, or its `merged_into`, when it has
+ *                        one, is not the primary (directly, or through
+ *                        `official_redirects`, which is single-hop)
+ *   hold_other_person    it is linked to another person already
+ *   link                 `feed_fec_id`, the ref ending ` retired`
+ *
+ * A row with ANY authoritative claim stays K1's as before and its retired ids
+ * are not read (D2); the plan counts those rows (`mixed_claims`). R3: a shell
+ * becomes a link and stays a row.
+ *
  * A listing whose bioguide is on no row, or on two, is `hold_no_primary` for
- * every row that would have been the person, when there are two or more of
- * them; one lone claimant is nobody to link and is counted, not listed.
+ * every row that would have been the person (a shell included), when there
+ * are two or more of them; one lone row is nobody to link and is counted, not
+ * listed.
  *
  * K2 (L6). A seed row (`source_ids.official_seed_id`) names an office
  * (`SEED_OFFICE`); `executive.json`'s term of that type which STARTS on the seed
@@ -42,7 +67,7 @@
  * former-members.ts. Deterministic: sorted by person, class, then row id.
  */
 
-import { authoritativeClaims } from "../fec-bulk/claims";
+import { authoritativeClaims, retiredClaims } from "../fec-bulk/claims";
 import type { FeedMember } from "./former-members";
 
 export type EvidenceKind = "primary_bioguide" | "feed_fec_id" | "executive_bioguide" | "reviewed";
@@ -58,6 +83,7 @@ export type LinkClass =
   | "hold_cross_bioguide"
   | "hold_unlisted_id"
   | "hold_not_candidate"
+  | "hold_retired_unheld"
   | "hold_other_person";
 
 /** Every class, in the manifest's order. */
@@ -69,6 +95,7 @@ export const LINK_CLASSES: readonly LinkClass[] = [
   "hold_cross_bioguide",
   "hold_unlisted_id",
   "hold_not_candidate",
+  "hold_retired_unheld",
   "hold_other_person",
 ];
 
@@ -106,6 +133,12 @@ export interface ExistingLink {
 export interface ExistingPerson {
   id: string;
   primary_official_id: string;
+}
+
+/** One `official_redirects` row: a deleted row's id → the surviving row's (single-hop). */
+export interface Redirect {
+  old_id: string;
+  new_id: string;
 }
 
 /** One file of the congress-legislators feeds, named for the evidence. */
@@ -168,6 +201,8 @@ export interface PlanEntry {
   live: string | null;
   /** `authoritativeClaims`, sorted. The apply re-reads them. */
   claims: string[];
+  /** `retiredClaims`, sorted. The apply re-reads them on a retired link. */
+  retired: string[];
   seed_id: string | null;
   term_start: string | null;
   reason: string;
@@ -177,13 +212,23 @@ export interface PersonPlan {
   entries: PlanEntry[];
   /** Rows the plan would link that are linked so already (a resumed or repeated run). */
   already_linked: number;
-  /** Listings with no bioguide row that one row alone claims: nobody to link. */
+  /** Listings with no bioguide row that one row alone claims or retired: nobody to link. */
   single_row: number;
+  /** Rows read with an authoritative claim AND a retired id: K1's by the claim, the retired id unread (D2). */
+  mixed_claims: number;
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const claimsOf = (r: PersonRow): string[] => authoritativeClaims({ source_ids: (r.source_ids ?? {}) as Record<string, string> });
+const claimsOf = (r: { source_ids: Record<string, unknown> | null }): string[] =>
+  authoritativeClaims({ source_ids: (r.source_ids ?? {}) as Record<string, string> });
+const retiredOf = (r: { source_ids: Record<string, unknown> | null }): string[] =>
+  [...retiredClaims({ source_ids: (r.source_ids ?? {}) as Record<string, string> })].sort();
 const byString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A written K1 link whose evidence is a retired id (K1r): it claims nothing and retired something. */
+export function isRetiredLink(e: Pick<PlanEntry, "cls" | "evidence_kind" | "claims" | "retired">): boolean {
+  return e.cls === "link" && e.evidence_kind === "feed_fec_id" && e.claims.length === 0 && e.retired.length > 0;
+}
 
 export function planPersonLinks(input: {
   feeds: readonly FeedFile[];
@@ -191,6 +236,8 @@ export function planPersonLinks(input: {
   rows: readonly PersonRow[];
   links: readonly ExistingLink[];
   people: readonly ExistingPerson[];
+  /** `official_redirects`, for a shell's `merged_into` (D1). */
+  redirects?: readonly Redirect[];
 }): PersonPlan {
   // The feeds: one listing a bioguide (both files merged), and who each id is listed for.
   const listing = new Map<string, { file: string; m: FeedMember; fec: Set<string> }>();
@@ -213,11 +260,19 @@ export function planPersonLinks(input: {
   const rows = [...rowById.values()].sort((a, b) => byString(a.id, b.id));
   const holders = new Map<string, PersonRow[]>();
   const claimants = new Map<string, PersonRow[]>();
+  /** K1r: retired id → the rows with no authoritative claim that retired it. */
+  const retirers = new Map<string, PersonRow[]>();
+  let mixed = 0;
   for (const r of rows) {
     const b = str(r.source_ids?.["congress_gov"]);
     if (b) holders.set(b, [...(holders.get(b) ?? []), r]);
-    for (const id of claimsOf(r)) claimants.set(id, [...(claimants.get(id) ?? []), r]);
+    const claims = claimsOf(r);
+    const retired = retiredOf(r);
+    for (const id of claims) claimants.set(id, [...(claimants.get(id) ?? []), r]);
+    if (claims.length > 0 && retired.length > 0) mixed++;
+    else if (retired.length > 0) for (const id of retired) retirers.set(id, [...(retirers.get(id) ?? []), r]);
   }
+  const redirect = new Map((input.redirects ?? []).map((x) => [x.old_id, x.new_id]));
   const linkOf = new Map(input.links.map((l) => [l.official_id, l]));
   const personById = new Map(input.people.map((p) => [p.id, p]));
   const personOfPrimary = new Map(input.people.map((p) => [p.primary_official_id, p]));
@@ -243,6 +298,7 @@ export function planPersonLinks(input: {
     name: r.full_name ?? "",
     live: str(r.source_ids?.["fec_candidate_id"]),
     claims: [...claimsOf(r)].sort(),
+    retired: retiredOf(r),
     seed_id: str(r.source_ids?.["official_seed_id"]),
     term_start: r.term_start,
     reason: "",
@@ -274,14 +330,27 @@ export function planPersonLinks(input: {
     planned.set(e.official_id, primary.id);
   };
 
+  /** D1: a shell's `merged_into`, when it has one, must be the primary, directly or through one redirect. */
+  const mergedIntoFailure = (r: PersonRow, primary: PersonRow): string | null => {
+    const v = r.source_ids?.["merged_into"];
+    if (v === undefined || v === null) return null;
+    if (typeof v !== "string") return `merged_into is not a row id (${JSON.stringify(v)})`;
+    if (v === primary.id) return null;
+    const to = redirect.get(v);
+    if (to === primary.id) return null;
+    return to ? `merged_into ${v} redirects to ${to}, not the primary ${primary.id}` : `merged_into ${v}, not the primary ${primary.id}`;
+  };
+
   // K1 — the feeds' ids.
   for (const b of [...listing.keys()].sort()) {
     const l = listing.get(b)!;
     const held = holders.get(b) ?? [];
     const claiming = new Map<string, PersonRow>();
     for (const id of [...l.fec].sort()) for (const r of claimants.get(id) ?? []) claiming.set(r.id, r);
+    const shells = new Map<string, PersonRow>();
+    for (const id of [...l.fec].sort()) for (const r of retirers.get(id) ?? []) shells.set(r.id, r);
     if (held.length !== 1) {
-      const would = new Map<string, PersonRow>([...held.map((r) => [r.id, r] as [string, PersonRow]), ...claiming]);
+      const would = new Map<string, PersonRow>([...held.map((r) => [r.id, r] as [string, PersonRow]), ...claiming, ...shells]);
       if (would.size >= 2) {
         const why = held.length === 0 ? `no row carries ${b}` : `${b} is on ${held.length} rows`;
         for (const r of [...would.values()].sort((x, y) => byString(x.id, y.id))) {
@@ -315,6 +384,37 @@ export function planPersonLinks(input: {
           evidence_kind: "feed_fec_id",
           evidence_ref: `${l.file} ${b} id.fec ${ids.join(",")}`,
           reason: `claims ${ids.join(",")}, listed for ${b} only`,
+        }));
+      }
+    }
+    // K1r — the shells: no claim, a retired id listed for b, the primary claiming it.
+    const primaryClaims = new Set(claimsOf(primary));
+    for (const r of [...shells.values()].sort((x, y) => byString(x.id, y.id))) {
+      if (r.id === primary.id) continue;
+      const retired = retiredOf(r);
+      const otherBio = str(r.source_ids?.["congress_gov"]);
+      const crossed = retired.flatMap((id) => {
+        const others = [...(listedFor.get(id) ?? [])].filter((x) => x !== b).sort();
+        return others.length ? [`${id} also listed for ${others.join(", ")}`] : [];
+      });
+      const unlisted = retired.filter((id) => !listedFor.has(id));
+      const unheld = retired.filter((id) => !primaryClaims.has(id));
+      const into = mergedIntoFailure(r, primary);
+      const other = otherPerson(r, primary);
+      const hold = (cls: LinkClass, reason: string) => entries.push(entry(b, cls, r, primary, { reason }));
+      if (otherBio) hold("hold_cross_bioguide", `carries bioguide ${otherBio}`);
+      else if (crossed.length) hold("hold_cross_bioguide", crossed.join("; "));
+      else if (unlisted.length) hold("hold_unlisted_id", `${unlisted.join(", ")} listed for no bioguide`);
+      else if (r.tier !== "candidate") hold("hold_not_candidate", `tier ${r.tier ?? "(none)"}`);
+      else if (unheld.length) hold("hold_retired_unheld", `${unheld.join(", ")} not claimed by the primary ${primary.id}`);
+      else if (into) hold("hold_retired_unheld", into);
+      else if (other) hold("hold_other_person", other);
+      else {
+        // Every retired id is listed for b alone here (crossed and unlisted are empty).
+        addLink(b, primary, entry(b, "link", r, primary, {
+          evidence_kind: "feed_fec_id",
+          evidence_ref: `${l.file} ${b} id.fec ${retired.join(",")} retired`,
+          reason: `retired ${retired.join(",")}, claimed by the primary ${primary.id}, listed for ${b} only`,
         }));
       }
     }
@@ -387,7 +487,7 @@ export function planPersonLinks(input: {
 
   const rank = new Map(LINK_CLASSES.map((c, i) => [c, i]));
   entries.sort((a, b) => byString(a.person_key, b.person_key) || rank.get(a.cls)! - rank.get(b.cls)! || byString(a.official_id, b.official_id));
-  return { entries, already_linked: already, single_row: single };
+  return { entries, already_linked: already, single_row: single, mixed_claims: mixed };
 }
 
 export function linkClassCounts(entries: readonly PlanEntry[]): Record<LinkClass, number> {
@@ -418,10 +518,16 @@ export interface LiveRow {
  * the manifest saw: for K1 the tier, no bioguide and the same claims; for K2
  * the same seed id and term start and no bioguide; for the primary the
  * bioguide it was keyed on.
+ *
+ * A retired link (K1r: the manifest saw no claim and a retired id) re-reads,
+ * D5: still `candidate`, no bioguide, still no claim, the same retired ids,
+ * and `primary` (the primary's row, locked in the same transaction) still
+ * authoritatively claims each of them — `retired_moved …`, `primary_released …`.
  */
 export function linkGuardFailure(
-  row: { cls: string; evidence_kind: string; person_key: string; claims: string; seed_id: string; term_start: string },
+  row: { cls: string; evidence_kind: string; person_key: string; claims: string; retired?: string; seed_id: string; term_start: string },
   live: LiveRow | undefined,
+  primary?: LiveRow,
 ): string | null {
   if (!live) return "row_gone";
   const bio = str(live.source_ids?.["congress_gov"]);
@@ -429,8 +535,16 @@ export function linkGuardFailure(
   if (bio) return `carries bioguide ${bio}`;
   if (row.evidence_kind === "feed_fec_id") {
     if (live.tier !== "candidate") return `tier_changed ${live.tier ?? "(none)"}`;
-    const now = [...authoritativeClaims({ source_ids: (live.source_ids ?? {}) as Record<string, string> })].sort().join(",");
-    return now === row.claims ? null : `claims_moved ${now || "(none)"}`;
+    const now = [...claimsOf(live)].sort().join(",");
+    if (now !== row.claims) return `claims_moved ${now || "(none)"}`;
+    if (row.claims !== "") return null;
+    const was = row.retired ?? "";
+    if (was === "") return "neither a claim nor a retired id in the manifest";
+    const nowRetired = retiredOf(live).join(",");
+    if (nowRetired !== was) return `retired_moved ${nowRetired || "(none)"}`;
+    const held = new Set(primary ? claimsOf(primary) : []);
+    const released = was.split(",").filter((id) => !held.has(id));
+    return released.length ? `primary_released ${released.join(",")}` : null;
   }
   if (row.evidence_kind === "executive_bioguide") {
     const seed = str(live.source_ids?.["official_seed_id"]);
@@ -445,6 +559,8 @@ export interface VerifyLink {
   person_id: string;
   official_id: string;
   evidence_kind: string;
+  /** What the link records; the read-back compares it to the manifest's. */
+  evidence_ref?: string;
   bioguide: string | null;
   primary_official_id: string;
 }
