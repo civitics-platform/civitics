@@ -1,0 +1,102 @@
+# FIX-1475 person-link CANDIDATES — scripts/link-official-persons.ts --candidates (cc-350 L9)
+# format: person-link-candidates/1
+# db: postgres.xsazcoxinpgttgquwvuf@aws-0-us-west-2.pooler.supabase.com:5432/postgres
+# built_at: 2026-12-04T02:24:09.397Z
+# A REVIEW LIST, NEVER A LINK: matched by name, so a person reads each pair and decides. Nothing reads this file back.
+# counts: executive_row=49 president_stub=46 members=72
+kind	match_key	member_bioguide	member_name	member_official_id	member_fec_ids	row_official_id	row_name	row_tier	row_role_title	row_fec_id	row_plum_id	row_nomination_id	row_seed_id
+president_stub	p:justin amash	A000367	Justin Amash		H0MI03126	9d852895-d148-4d6a-95a3-9b0eac085378	Justin Amash	candidate	Candidate for President	P00016063			
+executive_row	p:xavier becerra	B000287	Xavier Becerra		H2CA30143	56369280-c456-46e9-87b7-fc29e9d36db8	Xavier Becerra	candidate	Candidate for Representative	H2CA30143	Q1855840		
+president_stub	p:joseph biden	B000444	Joseph Biden		S8DE00012	28115de0-e892-4199-9c99-274efef4ece3	Joseph Biden	candidate	Candidate for President	P80004118			
+president_stub	p:joseph biden	B000444	Joseph Biden		S8DE00012	2bbf3a51-75dd-4484-a096-651b59da27f5	Joseph Biden	candidate	Candidate for President	P80002420			
+president_stub	p:joseph biden	B000444	Joseph Biden		S8DE00012	35857958-bf9b-4856-b1cf-c0f40d37294c	Joseph Biden	candidate	Candidate for President	P40011678			
+president_stub	p:joseph biden	B000444	Joseph Biden		S8DE00012	49e86385-d706-4f34-9f67-4cce31f028cc	Joseph Biden	candidate	Candidate for President	P80005816			
+president_stub	p:joseph biden	B000444	Joseph Biden		S8DE00012	6282bdaf-b436-463a-b6d2-cf71c165148d	Joseph Biden	candidate	Candidate for President	P80000722			
+executive_row	i:MICHAEL BURGESS	B001248	Michael C. Burgess	6b25f432-46f1-4e9c-bba8-63cd084d327c	H2TX26093	4607b053-3262-4ba7-a2b7-87a5b435cf9c	MICHAEL BURGESS	elected	SENIOR ADVISOR FOR OPERATIONS		usplum-5d8663cd04e5d66bacdb1c7b7743864b84caf4b2		
+president_stub	p:michele bachmann	B001256	Michele Bachmann		H6MN06074,P20002978	f3cfec3d-2b52-482c-bade-d492b00b85f0	Michele Bachmann	candidate	Candidate for President	P20002978			
+president_stub	i:MICHAEL BENNET	B001267	Michael F. Bennet	cdffad75-cc85-462f-8030-8237632acb94	S0CO00211	39d7d520-b198-4ae6-b5c2-2d3bd33f62cb	Michael Bennet	candidate	Candidate for President	P00011833			
+president_stub	i:CORY BOOKER	B001288	Cory A. Booker	6b2fea3f-b5fb-4903-b57a-2c6a5ae0401e	S4NJ00185	5bc772da-bfd1-4540-9fe2-78e76c62cc39	Cory Booker	candidate	Candidate for President	P00009795			
+executive_row	i:DAVID BRAT	B001290	Dave Brat		H4VA07143	7f2716a6-d713-4bdb-a1ae-f72fe9e7a0aa	David Brat	candidate	Candidate for Representative	H4VA07143		119-937-01	
+president_stub	p:lincoln chafee	C001040	Lincoln Chafee		S8RI00102	bb71f04e-5a8a-4cf3-b67a-2e5009b31f87	Lincoln Chafee	candidate	Candidate for President	P60008075			
+president_stub	p:hillary clinton	C001041	Hillary Clinton		S0NY00188	bb514f67-5813-4d1f-9d19-4a2a56411a0c	Hillary Clinton	candidate	Candidate for President	P00003392			
+executive_row	p:lori chavez-deremer	C001135	Lori Chavez-DeRemer		H2OR05209	538890ac-80be-407f-93bd-e983bdfac62a	LORI CHAVEZ-DEREMER	elected	SECRETARY OF LABOR		usplum-e4363e532d3de404d6f3a8c024163c5a94ff28d6		
+executive_row	p:lori chavez-deremer	C001135	Lori Chavez-DeRemer		H2OR05209	6e5d3218-2b01-4608-95a9-6f21d8dfcb4a	Lori Chavez-Deremer	candidate	Candidate for Representative	H2OR05209	Q115522128		
+executive_row	p:thomas davis	D000136	Thomas Davis		H4VA11020	b09dd3a3-e738-4db3-945b-a7428a7cad4b	THOMAS DAVIS	elected	DIRECTOR, OFFICE OF RECAPITALIZATION		Q91316983		
+executive_row	i:DONALD DAVIS	D000230	Donald G. Davis	97ff9034-0fae-495a-b9eb-8bec92187845	H2NC02287	cdb4125f-525b-4f90-8d59-6fc9cc7bc0c8	DONALD DAVIS	elected	DIRECTOR OF FIELD SERVICES - SOUTH		usplum-49bc66f2ec1aa0dc805932fd98927433f10833eb		
+executive_row	i:MICHAEL DOYLE	D000482	Michael F. Doyle	3f5609ef-540b-4499-b25c-6a0a0b566cf0	H4PA18131	d116be3d-fb11-488a-ab3f-22adb9ca49fa	MICHAEL DOYLE	elected	DIRECTOR, OFFICE OF SECURITY PROGRAMS		usplum-cc4a87219050879ceebcc8d07c6f21669db7cc33		
+executive_row	p:david davis	D000606	David Davis		H6TN01313	82267d28-79c0-4e6f-9257-5c3d2d5a35da	DAVID DAVIS	elected	UNITED STATES MARSHAL, SOUTHERN DISTRICT, ILLINOIS		usplum-e83fa316cee58464db1a9a04340cc9d74bc58fb2		
+executive_row	i:SEAN DUFFY	D000614	Sean P. Duffy		H0WI07051	1bc4cbd9-8bd1-4992-9f47-8721cc66e599	Sean Duffy	candidate	Candidate for Representative	H0WI07051	usplum-5ba9f03c4819160803543fd036d7944f618c305d		
+executive_row	i:SEAN DUFFY	D000614	Sean P. Duffy		H0WI07051	5665e535-6b6a-49d8-8a3e-becb55b16db8	SEAN DUFFY	elected	SECRETARY		Q100783861		
+president_stub	i:JOHN DELANEY	D000620	John K. Delaney		H2MD06195	5b8ec108-a5d6-4766-9003-ad591a067e98	John Delaney	candidate	Candidate for President	P00006213			
+president_stub	p:ron desantis	D000621	Ron DeSantis		H2FL00292	f3c27cb4-5e9e-4720-a97e-6b37587e83b5	Ron Desantis	candidate	Candidate for President	P40013039			
+executive_row	i:ANTHONY D ESPOSITO	D000632	Anthony D’Esposito	ca86c96c-c1d0-4191-b3d1-efba1e4dc202	H2NY04277	6a0fe551-508f-40dc-ba25-dd4eaed1bb17	Anthony D'Esposito	elected	Inspector General, Department of Labor			119-60-08	
+president_stub	p:john edwards	E000286	John Edwards		S8NC00122	6dc12259-f48e-4579-b2be-7fbbda53b685	John Edwards	candidate	Candidate for President	P40002347			
+executive_row	p:john fleming	F000456	John Fleming		H8LA04225	77276090-b2f8-4819-83d6-6a9af0d606c1	John Fleming	candidate	Candidate for Senator	S6LA00318	usplum-088500ca0a886a26588845a3066a38fdcdb35511		
+executive_row	p:abby finkenauer	F000467	Abby Finkenauer		H8IA01094	5221edd6-26a0-4714-926e-9f0752ce5c42	Abby Finkenauer	candidate	Candidate for Representative	H8IA01094	Q24435337		
+president_stub	p:lindsey graham	G000359	Lindsey Graham	dd6e334e-ef46-4f39-b2d9-3df5a85094d2	H4SC03087,S0SC00149	7b069cc7-d06a-45e6-bf3e-85bf062ca14a	Lindsey Graham	candidate	Candidate for President	P60007697			
+executive_row	p:mark green	G000545	Mark Green		H8WI00026	fa9b5471-5284-4725-bfcd-dc09b1288c16	MARK GREEN	former	DEPUTY ASSISTANT SECRETARY - HUMAN CAPITAL, LEARNING AND SAFETY		usplum-a6480e77bfb34755dc81cb04d3d9c4535417d9e8		
+president_stub	i:KIRSTEN GILLIBRAND	G000555	Kirsten E. Gillibrand	248a39e9-ac14-4d3b-8657-f3a821fcf3e5	H6NY20167,S0NY00410	6482da1c-f427-4bed-859f-bbbee98364c7	Kirsten Gillibrand	candidate	Candidate for President	P00009290			
+president_stub	p:tulsi gabbard	G000571	Tulsi Gabbard		H2HI02508	94a3764f-ce3f-4cc3-a4ce-ed34f33aca85	Tulsi Gabbard	candidate	Candidate for President	P00009183			
+executive_row	i:MARK GREEN	G000590	Mark E. Green	6cee156f-a3f9-4fa4-b245-499d975dbb8d	H8TN07076	fa9b5471-5284-4725-bfcd-dc09b1288c16	MARK GREEN	former	DEPUTY ASSISTANT SECRETARY - HUMAN CAPITAL, LEARNING AND SAFETY		usplum-a6480e77bfb34755dc81cb04d3d9c4535417d9e8		
+president_stub	p:robert garcia	G000598	Robert Garcia	a82935e7-bb8f-4860-a186-c8ea46250e4e	H2CA47188	18364b3a-9d09-439e-bc5d-0704a8c207ef	Robert Garcia	candidate	Candidate for President	P00016212			
+president_stub	i:JOHN HICKENLOOPER	H000273	John W. Hickenlooper	d5e8be45-e5ff-4a3f-84ac-23f9c6fcc3de	S0CO00575	246f51f2-1bd8-403e-a489-c37878308c70	John Hickenlooper	candidate	Candidate for President	P00010520			
+executive_row	p:peter hoekstra	H000676	Peter Hoekstra		H2MI02066	8eecbbcd-69e0-41c6-81b0-40f2d56929ec	PETER HOEKSTRA	elected	CANADA - Ambassador to		Q535254		
+executive_row	p:john hall	H001039	John Hall		H6NY19144	3d053b64-9f1f-4d50-90db-e806a55b1ea7	JOHN HALL	elected	ADMINISTRATOR, OFFICE OF JOB CORPS		usplum-e7ca6e0874fafe0f61dff0cc2755e772e8db7a97		
+president_stub	p:jared huffman	H001068	Jared Huffman	bfa3fbee-d6d7-4ee3-86c2-5c7968f616c7	H2CA06259	50081ea3-8769-4b34-841c-ead4c9ccc87d	Jared Huffman	candidate	Candidate for President	P40008401			
+president_stub	i:KAMALA HARRIS	H001075	Kamala D. Harris	2081c84d-5a72-4355-8339-aa33594b9c1c	S6CA00584	066ecd5d-4d59-4717-bc10-5efe38557a3d	Kamala Harris	candidate	Candidate for President	P90022716			
+president_stub	i:KAMALA HARRIS	H001075	Kamala D. Harris	2081c84d-5a72-4355-8339-aa33594b9c1c	S6CA00584	1f7033e4-bfa5-409b-9011-58e5e6efe93a	Kamala Harris	candidate	Candidate for President	P00009423			
+president_stub	i:KAMALA HARRIS	H001075	Kamala D. Harris	2081c84d-5a72-4355-8339-aa33594b9c1c	S6CA00584	3d07611a-7cc9-4564-a8e6-961565a7b7ec	Kamala Harris	candidate	Candidate for President	P90000423			
+president_stub	i:KAMALA HARRIS	H001075	Kamala D. Harris	2081c84d-5a72-4355-8339-aa33594b9c1c	S6CA00584	83afbd1e-658d-4a07-a8be-8372bd6f750e	Kamala Harris	candidate	Candidate for President	P00004523			
+executive_row	i:DEBRA HAALAND	H001080	Debra A. Haaland		H8NM01331	9c8e881a-aca6-4dda-bbac-285233d1b890	Debra Haaland	candidate	Candidate for Representative	H8NM01331	Q54860790		
+president_stub	p:jay inslee	I000026	Jay Inslee		H2WA04090	37db94e3-f67d-4668-9188-cb6306646388	Jay Inslee	candidate	Candidate for President	P00010454			
+executive_row	p:tim johnson	J000177	Tim Johnson		H6SD00044,S6SD00051	8091a626-9747-48d5-8e25-c2504f050d9f	TIM JOHNSON	elected	DIRECTOR, VEHICLE RESEARCH AND TEST CENTER (OHIO)		usplum-e089e1ce6625861e3f70f1e06add2b310afe29b7		
+president_stub	p:amy klobuchar	K000367	Amy Klobuchar	6f7c8adb-6eff-4ca5-b2ab-4ff35f7711d7	S6MN00267	bd70063c-de62-4d0d-bf11-ccc80c55ee25	Amy Klobuchar	candidate	Candidate for President	P80006117			
+executive_row	p:billy long	L000576	Billy Long		H0MO07113	1839f398-2875-46ba-8140-09e30bd93719	BILLY LONG	former	SENIOR ADVISOR TO THE DIRECTOR		usplum-5660437ee51c5d742c28f0a5ac71156c77dbd330		
+executive_row	p:billy long	L000576	Billy Long		H0MO07113	b95c3431-098f-40f3-9030-a8f3e998aa6a	Billy Long	candidate	Candidate for Senator	H0MO07113	usplum-5ac499b92644d5c7c7eceaaf6ad98abb6bd54fb4		
+executive_row	p:billy long	L000576	Billy Long		H0MO07113	ef88b5b4-b369-47e0-a891-ac72895e1675	Billy Long	candidate	Candidate for Senator	S2MO00726	Q863171		
+executive_row	p:kelly loeffler	L000594	Kelly Loeffler		S0GA00526	464b6a2e-1ac5-40bf-b3f5-00e419ac6215	KELLY LOEFFLER	elected	ADMINISTRATOR		usplum-d7f6c978297aa834ad1d9d39c8ec2a3e238638ba		
+executive_row	p:kelly loeffler	L000594	Kelly Loeffler		S0GA00526	6e532cb6-6a1c-4394-a3a6-e36a4fb4521e	Kelly Loeffler	candidate	Candidate for Senator	S0GA00526	Q76570207		
+president_stub	p:thaddeus mccotter	M001147	Thaddeus McCotter		H2MI00037	da943ca7-67f8-4d04-b1af-f75385b29a59	Thaddeus Mccotter	candidate	Candidate for President	P20003109			
+executive_row	i:SEAN MALONEY	M001185	Sean Patrick Maloney		H2NY22139	49001d74-76a1-4d7a-b591-c7c5dd153b29	Sean Maloney	candidate	Candidate for Representative	H2NY22139	Q2262244		
+executive_row	p:markwayne mullin	M001190	Markwayne Mullin		H2OK02083,S2OK00186	45fdd398-bc5c-46a2-a467-358f771ebdbd	Markwayne Mullin	elected	Secretary of Homeland Security			119-858-00	
+executive_row	p:markwayne mullin	M001190	Markwayne Mullin		H2OK02083,S2OK00186	6cf209a4-4db8-4d99-96df-0c2a0e56dc15	Markwayne Mullin	candidate	Candidate for Representative	H2OK02083	usplum-9361860f0b6349dc8c33f0006f36961a55dacc6a		
+president_stub	p:seth moulton	M001196	Seth Moulton	0e8eb264-c9cd-4346-85f1-03fd88377e6e	H4MA06090,S6MA00296	87989d9c-918e-474e-9202-c8c945842e74	Seth Moulton	candidate	Candidate for President	P00011866			
+executive_row	i:MARCUS MOLINARO	M001221	Marcus J. Molinaro		H2NY19127	a65e5d9b-c690-4c05-83f1-899da185364c	Marcus Molinaro	candidate	Candidate for Representative	H2NY19127	Q6758333		
+executive_row	i:KRISTI NOEM	N000184	Kristi L. Noem		H0SD00054	497800d3-565a-4865-b354-ed4f1040c46b	Kristi Noem	elected	Head of DHS		Q465749		
+executive_row	p:john peterson	P000263	John Peterson		H6PA05091	a9373f44-3624-4d74-b73c-e23fb728af88	John Peterson	elected	ASSOCIATE DEPUTY GENERAL COUNSEL		usplum-b0f0d7a16f0a6371bc41ee31d72afee8d6d07228		
+president_stub	p:ron paul	P000583	Ron Paul		H6TX22101	853965bf-21f6-4bd9-93b1-7c8556bc5499	Ron Paul	candidate	Candidate for President	P80000748			
+president_stub	p:mike pence	P000587	Mike Pence		H8IN02060	6b829924-6bc6-42e9-9873-d336b6de357a	Mike Pence	candidate	Candidate for President	P40013435			
+executive_row	p:stevan pearce	P000588	Stevan Pearce		H2NM02126,S0NM00041	252f7bfa-2ae3-4c56-8430-96d3fe7292f0	Stevan Pearce	elected	Director of the Bureau of Land Management		Q947168	119-730-52	
+executive_row	p:thomas perriello	P000600	Thomas Perriello		H8VA05106	ee43dc92-ce77-4262-b3f2-2ac08bcff915	Thomas Perriello	candidate	Candidate for Representative	H8VA05106	Q1628398		
+president_stub	p:rand paul	P000603	Rand Paul	32fcf663-c7f1-49ca-8ec6-b86973434633	S0KY00156	487abe5a-68e7-41a2-863b-84253467d87f	Rand Paul	candidate	Candidate for President	P40003576			
+executive_row	p:david perdue	P000612	David Perdue		S4GA11285	0b23a794-a4bb-4f42-85a3-9f74fb570dfd	David Perdue	candidate	Candidate for Senator	S4GA11285	Q17402717		
+executive_row	p:david perdue	P000612	David Perdue		S4GA11285	1335fa7d-24a4-4e5f-8120-21fc9915eca0	David Perdue	elected	AMBASSADOR TO THE PEOPLE'S REPUBLIC OF CHINA		usplum-5a72c186f3c9f84f40090157fdc0b36945e92265		
+president_stub	p:dean phillips	P000616	Dean Phillips	fa446204-4c92-4b50-9b0d-49dae11d134a	H8MN03143	f7da1082-e0d4-4803-9a1f-20f79133b9de	Dean Phillips	candidate	Candidate for President	P40016131			
+executive_row	p:thomas reynolds	R000569	Thomas Reynolds		H8NY27077	4bff0c8a-ab7b-4448-b62f-0ed261672060	THOMAS REYNOLDS	elected	DIRECTOR, OFFICE OF THE BENEFICIARY EXPERIENCE		Q91301567		
+executive_row	p:marco rubio	R000595	Marco Rubio	b9dcbede-e2fa-4e08-84e8-29b193efc48e	S0FL00338	913c2128-8f70-4936-9123-316d698829ab	Marco Rubio	elected	Head of DOS		Q324546		
+president_stub	p:marco rubio	R000595	Marco Rubio	b9dcbede-e2fa-4e08-84e8-29b193efc48e	S0FL00338	b32b14e8-fa2a-42ed-a8d4-d1039b78a5bd	Marco Rubio	candidate	Candidate for President	P60006723			
+president_stub	p:mitt romney	R000615	Mitt Romney		S4MA00143,S8UT00176	3652aac2-ed2e-4da2-b2f9-334e21ae6108	Mitt Romney	candidate	Candidate for President	P80003353			
+president_stub	p:bernard sanders	S000033	Bernard Sanders	83a86ecb-0064-413e-b131-19a122f218f3	H8VT01016,S4VT00033	2607f896-d087-48ae-afb3-9e4c9a0c9c32	Bernard Sanders	candidate	Candidate for President	P40019242			
+president_stub	p:bernard sanders	S000033	Bernard Sanders	83a86ecb-0064-413e-b131-19a122f218f3	H8VT01016,S4VT00033	c532798c-97f6-4a05-9d6b-decdc7b36bba	Bernard Sanders	candidate	Candidate for President	P60007168			
+president_stub	i:MARSHALL SANFORD	S000051	Mark Sanford		H4SC01073	4d2ea462-b9cc-402d-9b97-fe9e2a901a26	Marshall Sanford	candidate	Candidate for President	P00013649			
+president_stub	p:richard santorum	S000059	Richard Santorum		H0PA18030,S4PA00063	7e051712-01ac-42b7-810b-c7f016dd285c	Richard Santorum	candidate	Candidate for President	P20002721			
+executive_row	i:CHRISTOPHER SMITH	S000522	Christopher H. Smith	f4953d9b-71b1-42aa-aec0-2675e7cd2178	H8NJ04014	0420960b-40ad-4ebe-a977-3615165c9615	Christopher Smith	elected	SENIOR ADVISOR		usplum-2c72077b7660e5c162b0a6abc72cb445dbdb4330		
+executive_row	i:CHRISTOPHER SMITH	S000522	Christopher H. Smith	f4953d9b-71b1-42aa-aec0-2675e7cd2178	H8NJ04014	233a8076-ec9f-4770-9a3a-dc65c68468b3	Christopher Smith	candidate	Candidate for Representative	H0CA25253	usplum-6c483d9e5033dc2bcd44f61796c15329864c84d5		
+president_stub	i:CHRISTOPHER SMITH	S000522	Christopher H. Smith	f4953d9b-71b1-42aa-aec0-2675e7cd2178	H8NJ04014	d6aa01ab-82f3-4289-8862-9a630d19f26f	Christopher Smith	candidate	Candidate for President	P80007263			
+president_stub	p:robert smith	S000606	Robert Smith		H0NH01019,S0NH00144	31d936f0-3b1f-4f81-8899-47c5e1ed33a5	Robert Smith	candidate	Candidate for President	P00007039			
+president_stub	p:robert smith	S000606	Robert Smith		H0NH01019,S0NH00144	8976437f-0e58-48ab-b192-ee1651181feb	Robert Smith	candidate	Candidate for President	P40013211			
+executive_row	p:robert smith	S000606	Robert Smith		H0NH01019,S0NH00144	91d18896-732a-47a3-b22c-ef4292c2e434	Robert Smith	candidate	Candidate for Representative	H0MO04243	usplum-faa17406561cc4a777fd0e9b0365935e1c61a3a7		
+president_stub	p:eric swalwell	S001193	Eric Swalwell	d217e4d2-b4a6-4402-99e0-23b79167c7a4	H2CA15094	f7a980bf-e915-4464-bf76-514d49222f43	Eric Swalwell	candidate	Candidate for President	P00011312			
+president_stub	p:jason smith	S001195	Jason Smith	66fb4e28-9a73-47f0-b5b5-58f747ab246e	H4MO08162	5010250f-b21c-4a64-932f-c0ca8b92627c	Jason Smith	candidate	Candidate for President	P20005559			
+president_stub	p:jason smith	S001195	Jason Smith	66fb4e28-9a73-47f0-b5b5-58f747ab246e	H4MO08162	b5eb3b24-7307-4e06-9a26-925277d9e248	Jason Smith	candidate	Candidate for President	P00013607			
+executive_row	p:james traficant	T000350	James Traficant		H4OH17071	1d60f118-824a-4bf8-8ea3-dad8d65f3ddf	JAMES TRAFICANT	former	CHIEF OF STAFF		usplum-b5596fdd889ef31ef52eb14e7b5e710829319db2		
+executive_row	p:john warner	W000154	John Warner		S8VA00107	67c83ef2-7ff6-46c4-a825-78cd3c38a9ac	JOHN WARNER	elected	ADVISOR		usplum-dbd9849c3bb7531e91ebc08f444666c8003bcf55		
+executive_row	p:heather wilson	W000789	Heather Wilson		H8NM01174	8c8a3b80-0648-4a40-889b-5d8879ab66a0	HEATHER WILSON	elected	NSB MEMBER		usplum-0a70b57431f50f66948132741bd42119adcca065		
+president_stub	p:joe walsh	W000811	Joe Walsh		H0IL08090	bde1c9f6-e2fc-443a-9174-72fe03628ee4	Joe Walsh	candidate	Candidate for President	P00013276			
+president_stub	p:elizabeth warren	W000817	Elizabeth Warren	183692c1-0f15-4366-bc3e-ed0621f47e29	S2MA00170	80e61663-5da9-4404-b75d-a5db367a921e	Elizabeth Warren	candidate	Candidate for President	P00009621			
+executive_row	i:JOHN WALSH	W000818	John E. Walsh		S4MT00118	60d5ee72-dd67-4ed7-b929-279cf112a096	JOHN WALSH	elected	DIRECTOR, OFFICE OF TALENT MANAGEMENT		usplum-733b7ca4ecf63c8b1dff5057525767e464345267		
+executive_row	i:JOHN WALSH	W000818	John E. Walsh		S4MT00118	6e7003a2-fd8f-408d-9d56-0494ad748710	John Walsh	candidate	Candidate for Senator	S0CO00518	usplum-2fa55f237c4cd7f4e7432ea9f0f8f3360b39b3e8		
+executive_row	p:michael waltz	W000823	Michael Waltz		H8FL06148	98425a89-d217-42a9-a93f-c4513bbb4517	Michael Waltz	candidate	Candidate for Representative	H8FL06148	Q55386653		
+executive_row	p:brandon williams	W000828	Brandon Williams	5d7a64cc-49a3-41ca-b9c3-76851d5f0c05	H2NY22212	7c272393-1a1d-42a6-b67c-271c590a3a4e	Brandon Williams	elected	Under Secretary for Nuclear Security		usplum-e620ce5af75af6302688eb8152cd3f44b7984726	119-12-45	
+executive_row	i:LEE ZELDIN	Z000017	Lee M. Zeldin	447386f6-30d2-42fd-a063-45f8113fceb4	H8NY01148	809a4f14-9a95-4afb-86e1-8a2eb23591ad	Lee Zeldin	elected	Head of EPA		Q16221257		
+executive_row	i:LEE ZELDIN	Z000017	Lee M. Zeldin	447386f6-30d2-42fd-a063-45f8113fceb4	H8NY01148	b46bbc92-ad69-40c4-b71e-3a0ff0598076	LEE ZELDIN	elected	ADMINISTRATOR		usplum-74e0f3b21aba4f7a338742b509f86f485919dd7a		
