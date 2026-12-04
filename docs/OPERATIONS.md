@@ -2137,6 +2137,36 @@ Nothing in the app reads them yet.
 - **The reviewed list's input:** `docs/audits/2026-12-01-person-links-candidates.tsv`,
   97 pairs by name: 51 executive rows and 46 presidential stubs.
 
+**Prod (cc-361, K1r, Craig's go).**
+
+- **The manifest:** `docs/audits/2026-12-03-person-links-manifest-2.tsv`,
+  format 2, built on prod at 01:21:20Z 12-04 (2.8 s, 1,355 rows read, 15
+  redirects). The read is one `Seq Scan on officials`.
+- **The apply** ran 02:22:10.4–02:23:14.1Z under the script's own claim. The
+  sync row `c804543c` ran 02:22:13.0–02:23:13.6Z and is complete: 507
+  inserted, 0 failed, 59,905 ms. The first attempt at 02:21:04Z was refused
+  before the claim, because an `entity_connections_rebuild` crawl chunk was
+  live (02:21:00–02:21:13Z). It wrote nothing.
+  - It created 242 people and extended 13 of the 27, with 0 removed and 0
+    refused.
+  - It wrote 507 links: `primary_bioguide` 242 and `feed_fec_id` 265. All
+    265 are retired links (218 House stubs, 47 Senate stubs). That is cc-354's
+    158 shells plus the clone's 108, less Ruiz's.
+  - Prod now holds 269 people and 561 links: `primary_bioguide` 269,
+    `feed_fec_id` 291, `executive_bioguide` 1. That is 246 people of two
+    links and 23 of three.
+  - `--verify` held, with 507 of 507 rows read back. A second dry run
+    planned nothing, and its hold rows were byte-identical.
+- **The holds:** the same 33 `hold_no_primary` rows over 17 keys, plus one
+  `hold_retired_unheld`. That is Ruiz's House stub `37f0714a`: its
+  `merged_into` names `2b30b530`, a row that no longer exists and that no
+  redirect names (FIX-1485). `# mixed_claims` is 0.
+- **The reviewed list's input:** `docs/audits/2026-12-03-person-links-candidates-2.tsv`,
+  95 pairs: 49 executive rows and 46 presidential stubs. The two pairs that
+  left (Barrett `53a27958` and Johnson `91baa852`) have rows that are now
+  linked by K1r. Barrett's row links to `B001321`, not to the `B000177` the
+  name had matched.
+
 - `people` has one row a person: `primary_official_id` (unique) and the
   `display_name` it had at link time.
 - `official_person_links` has one row an `officials` row that belongs to a
