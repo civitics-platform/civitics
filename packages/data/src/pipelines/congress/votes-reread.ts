@@ -14,7 +14,10 @@
  *
  * WHAT A ROLL GETS (D2). The roll's file is fetched from its STORED
  * `source_url`, parsed with the nightly's parser, and resolved with the
- * nightly's `buildOfficialMaps`. A member with no stored row gets one, by
+ * nightly's `buildOfficialMaps` (a House member by bioguide) and the nightly's
+ * Senate key (FIX-948, senate-key.ts: a senator by LIS id, the name map only
+ * where the file carries no id or the key could not be built). A member with
+ * no stored row gets one, by
  * `INSERT … ON CONFLICT (roll_call_id, official_id) DO NOTHING`:
  *   - the cast from the file, through `mapVote`;
  *   - every roll-level field copied from the roll's stored rows:
@@ -77,7 +80,20 @@ import {
   xmlText,
   type OfficialMaps,
 } from "./votes";
-import { assertMemberMapFloor, senateNameKey } from "./votes-maps";
+import { assertMemberMapFloor } from "./votes-maps";
+import {
+  loadSenateKey,
+  newSenateTally,
+  resolveSenateMember,
+  senateKeyLine,
+  senateKeyMetadata,
+  senateUnresolvedLines,
+  tallyMember,
+  unresolvedLabel,
+  type LisKey,
+  type SenateKeyRun,
+  type SenateKeyTally,
+} from "./senate-key";
 import { isMeasureLocalDbError } from "./bill-details";
 import { BLOCKED_RETRY_DELAYS_MS, classifyFetchError, type RollOutcome } from "./roll-probe";
 import { SENATE_PACE_MS } from "./senate-unstored";
@@ -289,18 +305,29 @@ export function houseFileMembers(body: string, officialMap: ReadonlyMap<string, 
   });
 }
 
-/** A Senate LIS roll's members, resolved by `lastname:STATE`, or null when the body is not a roll. */
-export function senateFileMembers(body: string, senatorByNameState: ReadonlyMap<string, string>): FileMember[] | null {
+/**
+ * A Senate LIS roll's members, or null when the body is not a roll. FIX-948
+ * (cc-367 D1–D3): by LIS id through `key`; by `lastname:STATE` for a member
+ * with no id, or for every member when `key` is null (a run on the name map).
+ * An LIS id that resolves to no row stays unresolved, named `S419/mullin:OK`.
+ */
+export function senateFileMembers(
+  body: string,
+  senatorByNameState: ReadonlyMap<string, string>,
+  key: LisKey | null = null,
+  tally?: SenateKeyTally,
+): FileMember[] | null {
   const root = parseSenateRoll(body);
   if (!root) return null;
   return senateMemberList(root).map((m) => {
-    const { lastName, state, cast, livePairWith } = senateMemberFields(m);
-    const key = senateNameKey(lastName, state);
+    const fields = senateMemberFields(m);
+    const r = resolveSenateMember(fields, key, senatorByNameState);
+    if (tally) tallyMember(tally, fields, r);
     return {
-      key: key || `${lastName}:${state}`,
-      officialId: key ? (senatorByNameState.get(key) ?? null) : null,
-      cast,
-      livePairWith,
+      key: r.path === "lis" ? unresolvedLabel(fields, r) : (r.nameKey || `${fields.lastName}:${fields.state}`),
+      officialId: r.officialId,
+      cast: fields.cast,
+      livePairWith: fields.livePairWith,
     };
   });
 }
@@ -542,6 +569,8 @@ export interface RunSummary {
   lines: RollLine[];
   remaining: number;
   elapsed_ms: number;
+  /** FIX-948 (cc-367): the run's Senate key and what it resolved, when the run was handed one. */
+  senate_key?: SenateKeyTally;
 }
 
 function emptyHost(): HostSummary {
@@ -551,6 +580,11 @@ function emptyHost(): HostSummary {
 export interface RunOptions {
   client: Client;
   maps: OfficialMaps;
+  /**
+   * FIX-948 (cc-367): the run's Senate key (senate-key.ts `loadSenateKey`).
+   * Absent, every Senate member is resolved by the name map, as before cc-367.
+   */
+  senateKey?: SenateKeyRun;
   fetch: (url: string) => Promise<string>;
   apply: boolean;
   targets: readonly Target[];
@@ -655,6 +689,7 @@ export async function runReread(o: RunOptions): Promise<RunSummary> {
     unmatched: new Map(), cast_disagreements: 0, disagreement_rolls: [], skipped: [], failures: [],
     house: emptyHost(), senate: emptyHost(), db_ms_total: 0, db_ms_max: 0,
     done: [], lines: [], remaining: o.targets.length, elapsed_ms: 0,
+    ...(o.senateKey ? { senate_key: newSenateTally(o.senateKey) } : {}),
   };
   const hosts = {
     House: new Host("clerk.house.gov", HOUSE_PACE_MS, s.house, o),
@@ -721,7 +756,7 @@ export async function runReread(o: RunOptions): Promise<RunSummary> {
       }
       const members = t.chamber === "House"
         ? houseFileMembers(got.body, o.maps.officialMap)
-        : senateFileMembers(got.body, o.maps.senatorByNameState);
+        : senateFileMembers(got.body, o.maps.senatorByNameState, o.senateKey?.key ?? null, s.senate_key);
       if (!members) {
         host.failed("not a roll");
         if (s.failures.length < NAMED_KEPT) s.failures.push({ roll: t.roll_call_id, why: `not a roll (${got.body.length} bytes)` });
@@ -847,6 +882,7 @@ export function runMetadata(s: RunSummary, scope: Scope, args: Pick<CliArgs, "li
     remaining: s.remaining, elapsed_ms: s.elapsed_ms,
     done: encodeDone(s.done), done_count: s.done.length,
     rows_by_table: { votes: s.rows_inserted },
+    ...(s.senate_key ? senateKeyMetadata(s.senate_key) : {}),
   };
 }
 
@@ -972,6 +1008,12 @@ async function main(): Promise<void> {
         `  scope: ${all.length} roll(s); ${all.length - targets.length} finished by an earlier run` +
           `${args.pass ? ` of pass ${args.pass}` : " with no pass"}; ${targets.length} to read`,
       );
+      // FIX-948 (cc-367): the Senate key, when a Senate roll is to be read. Two
+      // GETs under one bound; never throws — a failure is a run on the name map.
+      const senateKey = targets.some((t) => t.chamber === "Senate")
+        ? await loadSenateKey({ map: maps.officialMap, collisions: maps.bioguideCollisions ?? 0 })
+        : undefined;
+      if (senateKey) console.info(senateKeyLine(senateKey));
 
       const isHeld = async (): Promise<HoldReading> => {
         const state = await readProdSessionState(client);
@@ -991,7 +1033,7 @@ async function main(): Promise<void> {
         await client.query(q.text, q.values);
       };
       return runReread({
-        client, maps, fetch: fetchText, apply: args.apply, targets,
+        client, maps, ...(senateKey ? { senateKey } : {}), fetch: fetchText, apply: args.apply, targets,
         limit: args.limit, maxMinutes: args.maxMinutes, isHeld, votesPhaseClosedSince, heartbeat,
       });
     });
@@ -1006,6 +1048,10 @@ async function main(): Promise<void> {
   console.info(summaryLine(summary, args.apply));
   const top = unmatchedTop(summary, 15);
   if (top.length > 0) console.info(`  unmatched (most rolls first): ${top.map((u) => `${u.key}×${u.rolls}`).join(" ")}`);
+  if (summary.senate_key && summary.senate_key.unresolved.size > 0) {
+    console.info(`  FIX-948: Senate members unresolved (key ${summary.senate_key.run.mode}; LIS id first):`);
+    for (const line of senateUnresolvedLines(summary.senate_key)) console.info(line);
+  }
   for (const sk of summary.skipped) console.info(`  skipped ${sk.roll}: ${sk.reason}${sk.detail ? ` (${sk.detail})` : ""}`);
   for (const d of summary.disagreement_rolls) console.info(`  cast disagreements ${d.roll}: ${d.n} — ${d.sample.map((x) => `${x.official_id} stored ${x.stored} file ${x.file}`).join("; ")}`);
 

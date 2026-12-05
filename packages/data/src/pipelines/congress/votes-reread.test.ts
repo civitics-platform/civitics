@@ -53,6 +53,7 @@ import {
   type Target,
 } from "./votes-reread";
 import { buildBioguideMap } from "./votes-maps";
+import { nameRun, newSenateTally } from "./senate-key";
 import type { TxControl } from "./vote-rolls";
 
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -376,6 +377,18 @@ function runSummaryFor(done: string[]): RunSummary {
     db_ms_total: 0, db_ms_max: 0, done, lines: [], remaining: 0, elapsed_ms: 0,
   };
 }
+
+test("FIX-948 (cc-367): the sync row carries the Senate key when the run was handed one, and nothing when not", () => {
+  const scope = { manifest: null, onlyIds: null, chamber: "Senate" as const };
+  const args = { limit: 20, maxMinutes: null, refetch: false, pass: null };
+  const tally = newSenateTally(nameRun("feeds: Failed to fetch legislators-current.json: 503"));
+  tally.unresolved.set("S419/mullin:OK", { why: "no_row", rolls: 3 });
+  const meta = runMetadata({ ...runSummaryFor([]), senate_key: tally }, scope, args);
+  assert.equal(meta["senate_key"], "name");
+  assert.match(String(meta["senate_key_reason"]), /503/);
+  assert.deepEqual(meta["senate_unresolved"], [{ member: "S419/mullin:OK", why: "no_row", rolls: 3 }]);
+  assert.ok(!("senate_key" in runMetadata(runSummaryFor([]), scope, args)), "a House-only run writes no Senate key");
+});
 
 test("A5: votes-reread.yml declares an optional pass input and passes --pass only when it is set", () => {
   const yml = readFileSync(join(__dirname, "../../../../../.github/workflows/votes-reread.yml"), "utf8");

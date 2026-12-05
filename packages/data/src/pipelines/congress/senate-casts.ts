@@ -28,99 +28,23 @@
  * printed, so a later resolution costs no request (D10: `planFromStamp`).
  */
 
-import type { FeedMember } from "./former-members";
 import { parseSenateRoll, senateMemberFields, senateMemberList } from "./votes";
-import { buildBioguideMap, type BioguideRow } from "./votes-maps";
+import { resolveLis, type LisKey, type UnresolvedWhy } from "./senate-key";
 import { planRoll, type CastDisagreement, type FileMember, type RollPlan, type SkipReason, type StoredVote } from "./votes-reread";
 
-/** D3: the fewest sitting senators whose LIS id must resolve to their row before the Senate half runs. */
-export const SITTING_RESOLVED_FLOOR = 90;
-
-// ---------------------------------------------------------------------------
-// The key
-// ---------------------------------------------------------------------------
-
-export interface FeedRef {
-  url: string;
-  last_modified: string | null;
-  listings: number;
-}
-
-export interface LisKey {
-  /** LIS id → bioguide, from both feeds. An id listed for two bioguides is absent here and named in `ambiguous`. */
-  lisToBioguide: Map<string, string>;
-  /** bioguide → official id: the nightly's bioguide map. */
-  bioguideToOfficial: Map<string, string>;
-  ambiguous: string[];
-  /** The current feed's senators, and how many resolve LIS → bioguide → a row. */
-  sitting: number;
-  sittingResolved: number;
-  sittingMissing: Array<{ bioguide: string; lis: string | null; name: string }>;
-  bioguideCollisions: number;
-  feeds: { current: FeedRef; historical: FeedRef };
-}
-
-/** D1 — the key from the two parsed feeds and the officials rows that carry a bioguide. Pure. */
-export function buildLisKey(
-  current: readonly FeedMember[],
-  historical: readonly FeedMember[],
-  officials: readonly BioguideRow[],
-  refs: { current: Omit<FeedRef, "listings">; historical: Omit<FeedRef, "listings"> },
-): LisKey {
-  const seen = new Map<string, Set<string>>();
-  for (const m of [...current, ...historical]) {
-    if (!m.lis) continue;
-    (seen.get(m.lis) ?? seen.set(m.lis, new Set()).get(m.lis)!).add(m.bioguide);
-  }
-  const lisToBioguide = new Map<string, string>();
-  const ambiguous: string[] = [];
-  for (const [lis, bioguides] of seen) {
-    if (bioguides.size === 1) lisToBioguide.set(lis, [...bioguides][0]!);
-    else ambiguous.push(lis);
-  }
-  const built = buildBioguideMap(officials);
-  const key: LisKey = {
-    lisToBioguide, bioguideToOfficial: built.map, ambiguous: ambiguous.sort(),
-    sitting: 0, sittingResolved: 0, sittingMissing: [], bioguideCollisions: built.collisions.length,
-    feeds: {
-      current: { ...refs.current, listings: current.length },
-      historical: { ...refs.historical, listings: historical.length },
-    },
-  };
-  for (const m of current) {
-    if (m.terms[m.terms.length - 1]?.type !== "sen") continue;
-    key.sitting += 1;
-    if (resolveLis(key, m.lis).officialId) key.sittingResolved += 1;
-    else key.sittingMissing.push({ bioguide: m.bioguide, lis: m.lis, name: m.full });
-  }
-  return key;
-}
-
-export type UnresolvedWhy = "no_lis" | "lis_not_in_feeds" | "lis_ambiguous" | "no_row";
-
-export interface Resolution {
-  officialId: string | null;
-  bioguide: string | null;
-  why: UnresolvedWhy | null;
-}
-
-/** One LIS id through the key. */
-export function resolveLis(key: LisKey, lis: string | null): Resolution {
-  if (!lis) return { officialId: null, bioguide: null, why: "no_lis" };
-  if (key.ambiguous.includes(lis)) return { officialId: null, bioguide: null, why: "lis_ambiguous" };
-  const bioguide = key.lisToBioguide.get(lis) ?? null;
-  if (!bioguide) return { officialId: null, bioguide: null, why: "lis_not_in_feeds" };
-  const officialId = key.bioguideToOfficial.get(bioguide) ?? null;
-  return officialId ? { officialId, bioguide, why: null } : { officialId: null, bioguide, why: "no_row" };
-}
-
-/** D3 — why the key may not be used this run, or null. */
-export function keyRefusal(key: LisKey): string | null {
-  if (key.sittingResolved < SITTING_RESOLVED_FLOOR) {
-    return `${key.sittingResolved} of ${key.sitting} sitting senators resolve from an LIS id to their row (floor ${SITTING_RESOLVED_FLOOR})`;
-  }
-  return null;
-}
+// The key and its resolution moved to senate-key.ts (cc-367), which the nightly
+// and the re-read walker import too; this module imports votes.ts, which may
+// not import it back. Re-exported so every import of them here still reads.
+export {
+  SITTING_RESOLVED_FLOOR,
+  buildLisKey,
+  keyRefusal,
+  resolveLis,
+  type FeedRef,
+  type LisKey,
+  type Resolution,
+  type UnresolvedWhy,
+} from "./senate-key";
 
 // ---------------------------------------------------------------------------
 // The file's members, keyed by LIS id
