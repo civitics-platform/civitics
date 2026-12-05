@@ -270,3 +270,7 @@ re-arm path cannot fire until then.
 *Closed `closes-as-superseded` by cc-281 (2026-11-14): `dispatch_log` from
 10-31 01:59Z held 1,209 reaps, two not `succeeded` (donor-rollup-refresh 11-09,
 a cancel and a `job startup timeout`), each re-armed 1 h 05 m / 1 h 02 m later.*
+
+## s37b — the first units on the pace (cc-364, 2026-12-05)
+
+The first new-body cycle opened 03:25:00Z 12-05 and every unit read as built: each non-closing unit rested 240.000 s (its formula), wrote `written` and fed the accumulator (1,041 after the vote arm), with no `error` or `skipped` tick; units start 8 minutes apart, not 5–8 (the rest ends just past an odd tick), so a cycle of two arm units and 16 stats windows is ~2.3 h against the old body's 8.6 h, and s37c's post-landing pass is still Monday's read.

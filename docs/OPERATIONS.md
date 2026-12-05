@@ -3592,6 +3592,37 @@ every stats window (cc-334, cc-356).
   accumulator starts at 0 at the first new-body CALL (the old body's writes are
   not counted), and the old body's last unit wrote no `next_due_at`, so the first
   new-body unit can come 4 minutes after it rather than 25.
+- **The first units (cc-364)**, read with `scripts/fix1484-read-first-units.sql`
+  (03:58Z and 04:08Z 12-05):
+  - The old rest ended 03:21:09Z, 9 s after the 03:21:00 tick, so the arm came
+    at 03:23:01 (`stale_after 4 minutes → -00:01:50`) and the first unit at
+    03:25:00. It opened the cycle: the donations windows had nothing to take,
+    the votes arm wrote 952 ins / 89 del / 0 upd (`rows` 952), and two arms
+    gated. The second unit ran oversight (8.7 s, `0 / 0 / 0`), gated six arms
+    and ended with stats window 1 next and the accumulator at 1,041 (= 952 +
+    89), under 10,000, so no request. Every later unit is one stats window,
+    10–15 s, `0 / 0 / 0`. Gated marks carry no `written`, as built.
+  - Six units by 04:08Z, every one `partial` (unit cap) with a `next_due_at`; each
+    rest is `next_due_at − completed_at` = 240.000 s, the formula exactly
+    (walls 9–19 s, so 10 × wall is under the 4-minute floor). No `error`, no
+    `skipped` tick since the push.
+  - **Units start 8 minutes apart, every time, not 5–8.** A one-shot starts on
+    an odd minute S; its rest ends at S + 4 min + its wall, just past the S + 4
+    tick, so the S + 6 tick arms it for S + 8. Reap-to-arm is 4 minutes (p50).
+    A 16-window stats pass therefore takes ~2 h, not ~1.1 h, and a cycle with
+    its two arm units ~2.3 h: the first opened 03:25:00Z and, at that pace,
+    closes about 05:41Z, against 8.6 h for the old body's last cycle; then the
+    6 h rest. A shorter gap needs both 4-minute floors lower
+    (`pace_min_minutes` and the rule); the factor does not reach it.
+  - fe-crawl beside it: its `stale_after 25 minutes` arms every 30 minutes
+    (01:17 → 03:47Z units, 0 s each, `complete`); no ec and fe unit were live
+    together; neither crawl's `skips` counter has moved since 11-24 (no
+    `peer_due`, `peer_running` or `cycle_cooldown` skip since the push). Of
+    the 47 minutes 03:21–04:08Z an ec unit was live in 6, for 79 s (~3 % of
+    the seconds).
+  - The box since the push (the ring): load1 ≤ 0.84, `io_time_pct` ≤ 11.1 (no
+    sample ≥ 90), swap ≤ 612 MB; the swap-in peaks sit at :02 / :32
+    (FIX-1411's slots), not on the units.
 
 - **The dials** (`pipeline_state.ec_crawl`, file 3 sets them; absent = today):
   - `pace_factor` 10 — a crawl unit that does not close its cycle writes
