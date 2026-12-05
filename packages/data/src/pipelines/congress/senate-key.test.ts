@@ -150,7 +150,11 @@ test("a run whose key cannot be built: a hung GET costs the bound, never the run
     signal.addEventListener("abort", () => reject(signal.reason));
   });
   const t0 = Date.now();
-  const run = await loadSenateKey(bioguide(), { loadFeeds: hung, timeoutMs: 50 });
+  // AbortSignal.timeout's timer is unref'd; a real GET's socket holds the loop,
+  // the fake does not, so a ref'd timer stands in for it (Node 20 cancels a
+  // test whose loop empties while a promise is pending).
+  const socket = setInterval(() => undefined, 10);
+  const run = await loadSenateKey(bioguide(), { loadFeeds: hung, timeoutMs: 50 }).finally(() => clearInterval(socket));
   assert.ok(Date.now() - t0 < 5_000);
   assert.equal(run.mode, "name");
   assert.match(run.reason!, /^feeds: no answer in 0.05 s/);
