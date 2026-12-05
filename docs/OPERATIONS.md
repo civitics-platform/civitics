@@ -1538,9 +1538,10 @@ stay: nothing reads them until cc-332.
 
 #### Senate casts by LIS id (FIX-1483, cc-359)
 
-The nightly resolves a Senate cast by `lastname:STATE` over the sitting,
-elected senators (FIX-940). So a former senator's row takes no Senate vote,
-and nothing reads a stored Senate roll's file again. Every `<member>` of a
+Until cc-367 the nightly resolved a Senate cast by `lastname:STATE` over the
+sitting, elected senators (FIX-940); since cc-367 it resolves by LIS id too
+(§One Senate key, below). Before, a former senator's row took no Senate vote,
+and nothing read a stored Senate roll's file again. Every `<member>` of a
 Senate roll file carries `<lis_member_id>`. With the casts switch on, the
 walker inserts the casts a Senate roll is missing, from the file it already
 fetches (`senate-casts.ts`).
@@ -1724,6 +1725,113 @@ Two more read files (cc-363), each `--prod --timeout 30s --file`:
   Loeffler (S405) appears in no stamp yet: her rolls are in the 117th's
   queue A.
 
+#### One Senate key: the LIS id everywhere (FIX-948, cc-367)
+
+Every writer that turns a Senate roll file's `<member>` into an official id
+resolves it by the member's `<lis_member_id>`, through one key
+(`packages/data/src/pipelines/congress/senate-key.ts`): the nightly's Senate
+write (`votes.ts`), the re-read walker (`votes-reread.ts`) and this walker's
+casts step. The key is §Senate casts by LIS id's D1: the two feeds map an LIS
+id to a bioguide, the bioguide map maps it to the row, built once a run. Why it
+mattered: the name map reads a slot's holder on the day of the RUN, not of the
+roll. Graham / SC changed hands 2026-07-11 → 07-14, and both directions were
+stored wrong (FIX-1486, §Out-of-term rows below).
+
+- **The name map is the fallback, in two cases only.**
+  - A `<member>` with no `<lis_member_id>`.
+  - A run whose key could not be built: a feed GET failed after its retry,
+    the two GETs passed their one 60 s bound (`SENATE_KEY_TIMEOUT_MS`), or
+    fewer than 90 sitting senators resolve.
+
+  Such a run resolves every Senate member by `lastname:STATE` over the sitting
+  elected senators, as before cc-367, and says so on its sync row and log.
+- **An LIS id that resolves to no row is unresolved.** It is counted and named
+  with its id (`S419/mullin:OK`), and never tried by name. The nightly's
+  short-roll refusal and member-map floor are unchanged.
+- **The nightly** starts the two GETs right after its member maps pass their
+  floor, so they run beside the bills and the House. It awaits them just before
+  the Senate write, so a hung GET costs at most 60 s of the Senate half. The
+  re-read walker loads the key only when a Senate roll is in its scope.
+- **The sync row** (`congress_votes`, and `congress_votes_reread` when it read a
+  Senate roll):
+  - `senate_key` (`lis` or `name`), `senate_key_reason`, `senate_key_ms`;
+  - `senate_sitting` (`{sitting, resolved, missing}`) and
+    `senate_feeds_last_modified`;
+  - `senate_resolved` (`{lis, name_no_lis, name_run}`, members);
+  - `senate_unresolved` (`[{member, why, rolls}]`, at most 50) and
+    `senate_unresolved_distinct`.
+
+  The log prints `FIX-948: Senate key lis — …` or `⚠ FIX-948: Senate key name
+  — …`, then every unresolved member with its reason.
+- **The other sites that key a Senate member by name** read no file into an
+  insert, and no job runs them. `fix1417-verdict-roll.ts` (FIX-1417, applied
+  11-21) matched one roll's members to its stored rows. `move-stub-senate-votes.ts`
+  (FIX-940) moved stub rows to their twin by surname.
+
+#### Out-of-term rows (FIX-1486, cc-367)
+
+`packages/data/src/scripts/senate-out-of-term.ts` lists the Senate votes stored
+outside their member's Senate terms, in both directions. It repairs the ones it
+can from a committed manifest.
+
+- **Out of term (D5).** The feeds list no Senate term for the official's
+  bioguide containing the roll's `vote_rolls.vote_date`, ends inclusive.
+  Exactly one day outside a term is `edge`. No bioguide, or no Senate term in
+  the feeds, is `hold_not_a_senator`. Both are listed and never written.
+- **The right member (D6).** The feed member with a Senate term containing the
+  date, in the same state, under the same `senateNameKey` as the row's
+  official. The member's key is read from their `officials.last_name`, which is
+  the name the name map keyed; the feed's `name.last` is read only when they
+  have no row. The feed's is "Graham Nordone" for Darline Graham. Exactly one
+  member, or `hold_no_right_member`.
+- **The class (D7).** R is the right member's row. With no R, `hold_no_row`.
+  If R holds the roll with the same vote, `delete` the wrong row; with another
+  vote, `hold_casts_differ`. If R holds no row on the roll, `move` the wrong
+  row's `official_id` to R.
+- **The read.** The Senate (roll, official) pairs come from `vote_rolls`'
+  Senate rows. A `LATERAL … OFFSET 0` probes `votes_roll_call_id_official_id_key`
+  once a roll: an Index Only Scan, never a scan of `votes` (clone: 1,889 loops,
+  163,050 rows, 790 ms). A roll with no `vote_date` is dated by its first
+  stored vote, Eastern, and counted.
+- **The manifest (D8)** carries `# format: senate-out-of-term/1`, `# db:`, both
+  feeds' Last-Modified, `# counts:`, and every column of each row (`row_json`).
+  So a deleted row can be put back:
+  `INSERT INTO public.votes SELECT * FROM jsonb_populate_record(NULL::public.votes, '<row_json>'::jsonb)`.
+  The inverse of a move is the same UPDATE with the ids swapped.
+- **The apply (D9)** is refused before the FIX-950 claim when the manifest is
+  missing, of another format, from another database, or, off the clone, not
+  committed unedited (`git diff --quiet HEAD`). It runs in one transaction,
+  with `SET LOCAL statement_timeout = '60s'`:
+  - every write row is locked `FOR UPDATE` and re-read: the same id, official,
+    roll and vote;
+  - for a `delete`, R's row still holds the same vote; for a `move`, R still
+    holds no row;
+  - a miss is a named refusal, and the whole transaction rolls back.
+
+  The DELETE and the UPDATE are each counted against the manifest. It writes
+  `votes` only, and no sync row. The FIX-1422 triggers queue each old pair for
+  the vote arm, and `votes_updated_at` puts each moved row past the arm's
+  watermark. Nothing derived is run by hand.
+- **The verify** is read-only. It checks that:
+  - no `delete` row exists;
+  - each `move` row sits on R with its vote;
+  - no manifest roll holds both officials, or two rows for one;
+  - a fresh plan holds no `delete` or `move`.
+
+```
+pnpm --filter @civitics/data data:senate-out-of-term -- --out <tsv>                    # dry run (local)
+pnpm --filter @civitics/data data:senate-out-of-term -- --apply --manifest <tsv>
+pnpm --filter @civitics/data data:senate-out-of-term -- --verify --manifest <tsv>
+pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod src/scripts/senate-out-of-term.ts --allow-prod --out ..\..\docs\audits\<date>-fix1486-senate-out-of-term-manifest.tsv   # prod, from a worktree's packages\data; --apply / --verify --manifest the same way
+```
+
+The clone rehearsal (cc-367 Item 4, 2026-12-05 07:21Z): 27 `move` (23 of
+Darline Graham's July 2026 casts off Lindsey Graham's row, 4 of his May 2026
+casts off hers), 0 `delete`, nothing else. The apply took 103 ms; `--verify`
+held; a second dry run planned nothing. 17 old pairs were queued. `delete` was
+rehearsed on a synthetic pair inside a rolled-back transaction: deleted 1, and
+a second apply refused `the row is gone`.
+
 ### The votes re-read walker (FIX-1466)
 
 The nightly never re-reads a roll it has stored. So a roll written with a
@@ -1735,10 +1843,13 @@ read). That cut 154 House rolls of the 119th and four Senate rolls, and the
 `data:votes-reread`, pipeline `congress_votes_reread`) repairs a roll from its
 own file:
 
-The Senate's former members do not come through this walker: it resolves a
-Senate cast by `lastname:STATE` over sitting senators, as the nightly does. They
-come through the vote-rolls walker's casts by LIS id (FIX-1483, §Senate casts by
-LIS id above).
+Since cc-367 this walker resolves a Senate cast by LIS id, as the nightly and
+the vote-rolls walker do (FIX-948, §One Senate key above). It falls back to
+`lastname:STATE` over sitting senators only for a member with no id, or for a
+whole run whose key could not be built, and its sync row says which
+(`senate_key`). Before cc-367 it resolved every Senate cast by name, so the
+Senate's former members came only through the vote-rolls walker's casts
+(FIX-1483).
 
 - **What it inserts.** It fetches each roll's file from its stored
   `source_url`, then parses and resolves it with the nightly's parser and
