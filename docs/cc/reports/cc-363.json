@@ -1,0 +1,84 @@
+{
+  "cc": "363",
+  "prompt": "cc-prompt-363-app-lane-friday-records-fix1483-senate-casts-on-the-switch-fix1466-vote-arm-over-the-house-pass-fix1482-route-day-fill-end-cosponsor-arm-fix1475-nightly-board-lines-prod-reads.md",
+  "started_at": "2026-12-05T04:52:48Z",
+  "finished_at": "2026-12-05T05:17:17Z",
+  "head_before": "9e10356b",
+  "head_after": "22d138a8",
+  "commits": [
+    {
+      "sha": "8d1702ea",
+      "subject": "[skip vercel] feat(scripts): three read files for the app lane's Friday records — fix1483-read-senate-casts-runs.sql, fix1482-read-route-day.sql, fix1475-read-second-profiles.sql (cc-363)"
+    },
+    {
+      "sha": "e2e0b630",
+      "subject": "[skip vercel] feat(scripts): fix1483-read-stored-unreached.sql — every stored Senate row a casts stamp names stored_unreached (cc-363)"
+    },
+    {
+      "sha": "518f37ff",
+      "subject": "[skip vercel] docs: the app lane's Friday records (cc-363) — OPERATIONS receipts for the vote-rolls walker, the votes re-read walker, a new Votes tab section, the bill-details walker and person links; record-pages one line"
+    },
+    {
+      "sha": "65654a9e",
+      "subject": "[skip vercel] chore(fixes): record FIX-1466 on prod — the vote arm took the House pass in one unit, 06:47:00Z 12-03, 92.3 s, 96,587 rows (cc-363)"
+    },
+    {
+      "sha": "557d076b",
+      "subject": "[skip vercel] chore(fixes): record FIX-1482 on prod — 6 anon calls through the route, the slowest 13.82 ms, no 57014 (cc-363)"
+    },
+    {
+      "sha": "4f5667a5",
+      "subject": "[skip vercel] chore(fixes): file FIX-1486 — the nightly stored Lindsey Graham's casts on Darline Graham's row on 32 rolls of the 119th, and the Senate casts walker inserted his own beside them (cc-363)"
+    },
+    {
+      "sha": "7e7ac488",
+      "subject": "[skip vercel] docs: name FIX-1486 where cc-363's receipts describe the Graham rolls (cc-363)"
+    },
+    {
+      "sha": "22d138a8",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-363 — FIX-1466 and FIX-1482 recorded prod-only; FIX-1486 filed; delta +1 (33 → 34 open)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1466",
+    "FIX-1482"
+  ],
+  "fixes_filed": [
+    "FIX-1486"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "B1/B2 STOP row: stored_unreached 32 over four runs (b100bc00, 20b44ba2, 60c5feab, 96e31e22). Every one is Darline Graham's row 842f162f holding Lindsey Graham's cast on 32 rolls of the 119th, beside the cast the walker inserted on his own row. FIX-1483 not recorded; FIX-1486 filed (the prompt's app-lane filing); the casts switch stays on, and the off line (cc-359 §7) is Craig's.",
+    "B11 (fix1464-read-day-after.sql) not run: dropped so the B2 STOP row's detail read (fix1483-read-stored-unreached.sql, EXPLAIN + run) fit inside the 17-statement cap. FIX-1464 stays open and its standing lines are unchanged; Monday's records read it with Sunday's fec-bulk run.",
+    "B7/B8 STOP row (a reading): voted never-asked 1 (119-SRES-979) and 30 unstamped measures, all from the 12-04 nightly; the unit rests on next_due_at until 06:35:58Z 12-05. FIX-1453 not recorded.",
+    "FIX-1459 not recorded: its ring clause (no io sample over 50 % that a run explains) cannot be read. The 11-28 and 11-29 receipts print io p95 / max and the instants at 90 % or more; the samples between 50 and 90 % are not on main, and the ring holds 30 h. Craig to rule whether the line closes.",
+    "FIX-1456 not recorded: fix1456-read-cosponsor-arm.sql splits the rows only at the last unit, so the 07:17Z and 21:51Z 12-03 units were not read against the non-withdrawn rows created before them."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1483",
+      "what": "a day of runs on the switch read again (fix1483-read-senate-casts-runs.sql, fix1483-read-senate-casts.sql, fix1483-read-stored-unreached.sql): refused 0, disagreements 0, and stored_unreached named roll by roll against FIX-1486; rows inserted by Congress; queue A and B left. No record while FIX-1486's rows stand undecided",
+      "after": "2026-12-06T05:00Z"
+    },
+    {
+      "fix": "FIX-1453",
+      "what": "a read after the 06:35Z run that follows a nightly and before the next nightly (fix1452-read-runs.sql, fix1452-read-fill.sql): the unit still resting on next_due_at, every reap succeeded GHA, the set stamped whole with voted never-asked 0",
+      "after": "2026-12-06T07:00Z"
+    },
+    {
+      "fix": "FIX-1459",
+      "what": "Craig's ruling on the ring clause the 11-28 and 11-29 receipts cannot answer; the rest of the line reads 489 ms of database time a measure over 3,599 measures since 12-01 (cc-348's 11-27..11-30 table before it)",
+      "after": "2026-12-06T05:05Z"
+    },
+    {
+      "fix": "FIX-1456",
+      "what": "each cosponsor unit since 12-01 against the non-withdrawn proposal_cosponsors rows created before its start (a per-unit split; the existing file splits only at the last unit), no backoff",
+      "after": "2026-12-06T05:05Z"
+    }
+  ]
+}
