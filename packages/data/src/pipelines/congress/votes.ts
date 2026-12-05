@@ -25,7 +25,6 @@ import {
   assertMemberMapFloor,
   buildBioguideMap,
   buildSenatorNameStateMap,
-  senateNameKey,
   shortRollGuard,
   type MapCollision,
 } from "./votes-maps";
@@ -89,6 +88,15 @@ import {
   type RollFields,
 } from "./vote-roll-row";
 import { XMLParser } from "fast-xml-parser";
+import {
+  loadSenateKey,
+  newSenateTally,
+  resolveSenateMember,
+  senateKeyLine,
+  senateKeyMetadata,
+  senateUnresolvedLines,
+  tallyMember,
+} from "./senate-key";
 import { startSync, completeSync, failSync } from "../sync-log";
 import { selectDirect } from "../../lib/heavy-rebuild";
 
@@ -308,8 +316,10 @@ function parseSenateDate(dateStr: string): string | null {
 export interface OfficialMaps {
   /** bioguideId → official UUID (for House members) */
   officialMap: Map<string, string>;
-  /** "lastName:stateAbbr" → official UUID (for Senate members) */
+  /** "lastName:stateAbbr" → official UUID: the Senate's fallback (FIX-948, senate-key.ts D2). */
   senatorByNameState: Map<string, string>;
+  /** Bioguides two rows claim (the first by id keeps the slot): the Senate key's count. */
+  bioguideCollisions?: number;
 }
 
 // .in() lists above ~200 ids overflow the Kong/PostgREST URL budget and 400
@@ -428,7 +438,7 @@ export async function buildOfficialMaps(
     reportCollisions("senator name:state", built.collisions);
   }
 
-  return { officialMap, senatorByNameState };
+  return { officialMap, senatorByNameState, bioguideCollisions: bioguide.collisions.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -764,8 +774,13 @@ export async function runVotesPipeline(
   // first, so a map under its floor throws before this run writes anything.
   // -------------------------------------------------------------------------
 
-  const { officialMap, senatorByNameState } = await buildOfficialMaps(db, senateGovBodyId);
+  const { officialMap, senatorByNameState, bioguideCollisions } = await buildOfficialMaps(db, senateGovBodyId);
   assertMemberMapFloor({ house: officialMap.size, senate: senatorByNameState.size });
+  // FIX-948 (cc-367): the Senate key — two GETs under one 60 s bound, started
+  // now so they run beside the bills and the House, awaited before the Senate
+  // write. It never throws: a failed GET or a key under its floor is a run on
+  // the name map, and the sync row says so.
+  const senateKeyRun = loadSenateKey({ map: officialMap, collisions: bioguideCollisions ?? 0 });
   // FIX-1467: the sitting Congress refuses a roll too few of whose recorded
   // votes resolve; the backfill path (CONGRESS_OVERRIDE) keeps the floor only.
   const refuseShort = shortRollGuard(CURRENT_CONGRESS, SITTING_CONGRESS);
@@ -1058,8 +1073,6 @@ export async function runVotesPipeline(
   console.info("\n--- Step 4: Fetching Senate LIS XML votes ---");
 
   let senateUnmatched = 0;
-  /** FIX-940: which keys missed, not just how many — names the member to chase. */
-  const senateUnmatchedKeys = new Map<string, number>();
 
   interface SenateRollItem {
     rollCallId:   string;
@@ -1182,6 +1195,12 @@ export async function runVotesPipeline(
     billDetailsDeps,
   );
 
+  // FIX-948 (cc-367 D1–D3): each member by its LIS id; the name map only for a
+  // member with no id, or for the whole run when the key could not be built.
+  const senateKey = await senateKeyRun;
+  console.info(senateKeyLine(senateKey));
+  const senateTally = newSenateTally(senateKey);
+
   // Pass 2: write vote records using the resolved proposalId map
   console.info("  Writing Senate vote records...");
   const senateWrite = await writeRollVotes<SenateRollItem, VoteInsert>(senateRollBuffer, {
@@ -1191,15 +1210,15 @@ export async function runVotesPipeline(
       const voteRecords: VoteInsert[] = [];
       for (const m of roll.memberList) {
         // FIX-1430: by text — a live pair's <vote_cast> carries attributes.
-        const { lastName, state, cast: voteText, livePairWith } = senateMemberFields(m);
-        if (!lastName || !state) continue;
-        // Same key function the map was built with — normalization MUST be
-        // symmetric or the lookup silently misses (FIX-940).
-        const key        = senateNameKey(lastName, state);
-        const officialId = key ? senatorByNameState.get(key) : undefined;
+        const fields = senateMemberFields(m);
+        const { lastName, state, cast: voteText, livePairWith } = fields;
+        const resolved = resolveSenateMember(fields, senateKey.key, senatorByNameState);
+        // A name path with no name, as before FIX-948: skipped, not counted.
+        if (resolved.path !== "lis" && (!lastName || !state)) continue;
+        tallyMember(senateTally, fields, resolved);
+        const officialId = resolved.officialId;
         if (!officialId) {
           senateUnmatched++;
-          senateUnmatchedKeys.set(key || `${lastName}:${state}`, (senateUnmatchedKeys.get(key || `${lastName}:${state}`) ?? 0) + 1);
           continue;
         }
         voteRecords.push({
@@ -1274,18 +1293,16 @@ export async function runVotesPipeline(
     console.info(`\n  House unmatched bioguide IDs (no official in DB): ${houseUnmatched}`);
   }
   if (senateUnmatched > 0) {
-    // FIX-940: an unmatched Senator is now the DESIGNED failure mode — the map
-    // refuses ambiguous slots rather than guessing — so this has to be visible
-    // rather than a quiet tail line. Each key here is a sitting member whose
-    // roll-calls were dropped, not misfiled; every one is worth chasing.
+    // FIX-940 / FIX-948: an unresolved senator is the DESIGNED failure mode —
+    // an LIS id with no row is never retried by name, and the name map refuses
+    // ambiguous slots — so it is visible, never a quiet tail line. Each is a
+    // member whose casts were dropped, not misfiled.
     console.warn(
-      `\n  ⚠ FIX-940: ${senateUnmatched} Senate vote record(s) matched no current ` +
-        `member across ${senateUnmatchedKeys.size} distinct name:state key(s). ` +
+      `\n  ⚠ FIX-948: ${senateUnmatched} Senate vote record(s) resolved to no official ` +
+        `across ${senateTally.unresolved.size} member(s) (LIS id first; Senate key ${senateKey.mode}). ` +
         `These votes were NOT written.`,
     );
-    for (const [key, n] of [...senateUnmatchedKeys].sort((a, b) => b[1] - a[1])) {
-      console.warn(`      ${key.padEnd(28)} ${n} record(s)`);
-    }
+    for (const line of senateUnresolvedLines(senateTally)) console.warn(line);
   }
 
   // FIX-1467: rolls not stored because too few of their recorded votes resolve.
@@ -1363,6 +1380,9 @@ export async function runVotesPipeline(
         vote_rolls_failed: rollRowWrite.failed,
         vote_rolls_unbuilt: rollRowsUnbuilt,
         vote_rolls_failures: rollRowWrite.failures,
+        // FIX-948 (cc-367): the Senate key the run resolved with, the sitting
+        // senators resolving, and every unresolved member by LIS id.
+        ...senateKeyMetadata(senateTally),
       },
     });
 
