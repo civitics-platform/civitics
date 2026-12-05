@@ -277,9 +277,19 @@ test("gather: absent tables are the section's error, after the restore; a failed
 });
 
 test("gather: the feeds' bound aborts a hung GET", async () => {
+  // AbortSignal.timeout's timer is unref'd. A real hung GET holds its socket
+  // (and the receipts' pg session is open), which keeps the loop alive until
+  // it fires; this fake holds a ref'd timer for the same reason. Without it,
+  // Node 20 ends the loop first and cancels the test (CI 47474661651).
   const r = await gatherPersonLinks(fakeClient().client, {
     restoreStatementTimeout: "15s", auditsDir: auditsWith(), feedsTimeoutMs: 20,
-    feeds: (signal) => new Promise<Feeds>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    feeds: (signal) => new Promise<Feeds>((_, reject) => {
+      const socket = setTimeout(() => undefined, 10_000);
+      signal.addEventListener("abort", () => {
+        clearTimeout(socket);
+        reject(signal.reason);
+      });
+    }),
   });
   assert.ok(isPersonLinksFailed(r), "a hung GET ends as the section's error line");
 });
