@@ -5,13 +5,13 @@
 --   crawl_gate                     9c1c1efbb53d3a20dc1c98730470e956 → 449f0739f88bc3906336600d23959c3e
 --   run_entity_connections_rebuild 3315486c187ce91ae80a33837b72dbc8 → c7d7bacc253e50a7e18e4b33fc7bb6aa
 --
--- NOT A MIGRATION YET. HELD in supabase/held/ by cc-357 (code-only, no prod
--- contact); the procedure rebuilt by cc-362 from the live definition plus
+-- A MIGRATION SINCE cc-360. Written by cc-357 as
+-- supabase/held/fix1484_2_crawl_bodies_waiver_pace_one_probe.sql (code only, no
+-- prod contact); the procedure rebuilt by cc-362 from the live definition plus
 -- cc-357's hunks and E1 / E2's (cc-357's interim body d8e7609d… was live only in
 -- its clone rehearsal and is accepted nowhere); crawl_gate is cc-357's, not
--- rebuilt. cc-360 moves it into supabase/migrations/ after file 1 and before
--- file 3. Neither `supabase db push` nor `supabase migration up` reads this
--- directory.
+-- rebuilt. cc-360 moved it here with one `git mv`, the SQL below this header
+-- unchanged, and pushed it after file 1 and before file 3 in one class-P push.
 --
 -- D1 — no rest when a landing waits. Every new branch is behind
 --   ec_crawl.waive_cooldown_on_landing = true; the dial absent or false is

@@ -55,6 +55,10 @@ export const PIN_LINEAGE: Readonly<Record<string, string>> = {
   // reaps a stranded run at its budget (FIX-1454, 20261126004000). FIX-1444's
   // 1f001294… is now its revert's target.
   "1f001294265b03c09db34aa47311954c": "d0f5bf5b59120716ab15e73c805435d2",
+  // cc-360: dispatch_one_unit's vacuum on request (FIX-1484, cc-357 D2 (i)) and
+  // the census by anchor_cadence and unit_call (FIX-1367), 20261203002000.
+  // FIX-1454's d0f5bf5b… is now the target of scripts/fix1484-revert-dispatch-one-unit.sql.
+  d0f5bf5b59120716ab15e73c805435d2: "af6f430d6bfe9805eed5a14e2ca837fa",
 };
 
 /** A pin's live md5: its lineage followed to the end (a pin can move more than once). */

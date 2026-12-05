@@ -1,7 +1,7 @@
 /**
- * cc-357, rebuilt by cc-362 — HELD file 2 of 3 (supabase/held/, not a migration
- * yet; cc-360 moves it):
- *   fix1484_2_crawl_bodies_waiver_pace_one_probe.sql   (D1, D3, D7; E1, E2)
+ * cc-357, rebuilt by cc-362 — file 2 of 3, a migration since cc-360 (written in
+ * supabase/held/; cc-360 moved it):
+ *   20261203003000_fix1484_2_crawl_bodies_waiver_pace_one_probe.sql   (D1, D3, D7; E1, E2)
  *
  * Runs via:  tsx --test src/__tests__/fix1484-crawl-pace.test.ts
  *
@@ -13,8 +13,10 @@
  * before and after each writing transaction; `written` on each unit object) and
  * E2 (the accumulator and the vacuum request, after D3). cc-357's interim
  * d8e7609d… is accepted nowhere.
- * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK with the held
- * file applied inside it: crawl_gate on one fixture (no open cycle, a close 10
+ * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK with the file
+ * applied inside it (the clone carries it since cc-360; a case that reads the
+ * old crawl_gate first runs the pace and bodies reverts inside the same
+ * transaction): crawl_gate on one fixture (no open cycle, a close 10
  * minutes ago, a 360-minute minimum) — the waiver equal to the last close →
  * today's `run` / `clear` object; unequal, absent, unreadable, or the dial false
  * / absent → `cycle_cooldown`, as the old body returns it; fe_crawl unchanged.
@@ -32,7 +34,6 @@ import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const HELD = path.join(ROOT, "supabase", "held");
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
@@ -41,7 +42,7 @@ function one(dir: string, suffix: string): string {
   assert.equal(hits.length, 1, `expected exactly one *${suffix} in ${dir}, found ${hits.join(", ") || "none"}`);
   return read(path.join(dir, hits[0] as string));
 }
-const FILE = () => one(HELD, "_2_crawl_bodies_waiver_pace_one_probe.sql");
+const FILE = () => one(MIGRATIONS, "_2_crawl_bodies_waiver_pace_one_probe.sql");
 const GATE_BASE = () => one(MIGRATIONS, "_fix1124_crawl_yield_to_peers.sql");
 const PROC_BASE = () => one(MIGRATIONS, "_fix1336_n2_nightly_start_blackout_retired_yield_next_due.sql");
 
@@ -221,7 +222,8 @@ test("the guard admits each body's live md5 or its new one, never cc-357's inter
   const guard = sql.slice(0, sql.indexOf(GATE));
   for (const [a, b] of [[G_WAS, G_NOW], [R_WAS, R_NOW]]) assert.ok(guard.includes(`IS DISTINCT FROM '${a}' AND `) && guard.includes(`IS DISTINCT FROM '${b}' THEN`), `${a} / ${b}`);
   assert.ok(!stripComments(sql).includes(R_INTERIM), "cc-357's interim md5 is named nowhere in the code");
-  assert.match(guard, /NOT A MIGRATION YET\. HELD in supabase\/held\/ by cc-357/);
+  assert.match(guard, /A MIGRATION SINCE cc-360\. Written by cc-357 as\n-- supabase\/held\/fix1484_2_/);
+  assert.doesNotMatch(guard, /NOT A MIGRATION YET/);
   const rb = sql.slice(sql.lastIndexOf("DO $$"));
   assert.ok(rb.includes(`IS DISTINCT FROM '${G_NOW}'`) && rb.includes(`IS DISTINCT FROM '${R_NOW}'`));
   assert.match(rb, /carries a SET clause %L — it COMMITs/);
@@ -291,14 +293,27 @@ async function fixture(c: Client, o: { waiver?: "equal" | "earlier" | "garbage";
   await c.query("UPDATE public.pipeline_state SET value = value || '{\"backoff_until\": null}'::jsonb WHERE key = 'fe_crawl'");
   return close;
 }
+/**
+ * cc-360: the clone carries files 1–3 since their move. Each case reads the OLD
+ * crawl_gate, so it first puts the pre-push clone back inside its own
+ * transaction, before its fixture: the pace, dials and bodies reverts in order
+ * (the bodies revert refuses under the 4-minute rule), on this raw client.
+ */
+async function toOld(c: Client): Promise<void> {
+  for (const f of ["fix1484-revert-pace.sql", "fix1484-revert-crawl-dials.sql", "fix1484-revert-crawl-bodies.sql"]) {
+    await c.query(read(path.join(ROOT, "scripts", f)));
+  }
+  assert.equal(await gmd5(c), G_WAS, "the reverts put the old crawl_gate back");
+}
 const ecGate = async (c: Client) => (await c.query("SELECT public.ec_crawl_gate() AS g")).rows[0].g as Record<string, unknown>;
 const feGate = async (c: Client) => (await c.query("SELECT public.crawl_gate('fe_crawl', NULL, NULL, 'ec_crawl') AS g")).rows[0].g as Record<string, unknown>;
 const gmd5 = async (c: Client) => (await c.query("SELECT md5(prosrc) AS m FROM pg_proc WHERE proname = 'crawl_gate' AND pronamespace = 'public'::regnamespace")).rows[0].m;
 
 test("clone: the waiver equal to the last close → run / clear, exactly today's object; the old body refuses the same fixture", async (t) => {
   await inTx(t, async (c) => {
+    await toOld(c);  // cc-360
     await fixture(c, { waiver: "equal", dial: true });
-    assert.equal(await gmd5(c), G_WAS, "the clone's live crawl_gate");
+    assert.equal(await gmd5(c), G_WAS, "the old crawl_gate");
     const old = await ecGate(c);
     assert.equal(old["reason"], "cycle_cooldown", JSON.stringify(old));
     await c.query(FILE());
@@ -313,6 +328,7 @@ test("clone: unequal, absent, unreadable, or the dial false / absent → cycle_c
     { waiver: "equal", dial: false }, { waiver: "equal" },
   ] as const) {
     await inTx(t, async (c) => {
+      await toOld(c);  // cc-360: else "old" would read the new body
       await fixture(c, o);
       await c.query("SAVEPOINT old");
       const old = await ecGate(c);

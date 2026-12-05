@@ -5,13 +5,13 @@
 -- A PIN MOVE: dispatch_one_unit
 -- d0f5bf5b59120716ab15e73c805435d2 → af6f430d6bfe9805eed5a14e2ca837fa.
 --
--- NOT A MIGRATION YET. HELD in supabase/held/ by cc-357 (code-only, no prod
--- contact), rebuilt by cc-362 from the live definition plus cc-357's six hunks
--- and E3's two (cc-357's interim body 43a69b36… was live only in its clone
--- rehearsal and is accepted nowhere); cc-360 moves it into
--- supabase/migrations/ at a version above 20261203000000 and pushes it before
--- files 2 and 3. Neither `supabase db push` nor `supabase migration up` reads
--- this directory.
+-- A MIGRATION SINCE cc-360. Written by cc-357 as
+-- supabase/held/fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql (code
+-- only, no prod contact), rebuilt by cc-362 from the live definition plus
+-- cc-357's six hunks and E3's two (cc-357's interim body 43a69b36… was live
+-- only in its clone rehearsal and is accepted nowhere). cc-360 moved it here
+-- with one `git mv`, the SQL below this header unchanged, and pushed it with
+-- files 2 and 3 as one class-P push, this file first.
 --
 -- D2 (i) — a vacuum on request. Step 6's dead_tuples branch gains a third term:
 --   pipeline_state `vacuum_request:<job>` whose requested_at is later than the

@@ -1,7 +1,7 @@
 /**
- * cc-357, rebuilt by cc-362 — HELD file 1 of 3 (supabase/held/, not a migration
- * yet; cc-360 moves it):
- *   fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql   (D2 (i) + FIX-1367, D5 and E3)
+ * cc-357, rebuilt by cc-362 — file 1 of 3, a migration since cc-360 (written in
+ * supabase/held/; cc-360 moved it, a PIN MOVE d0f5bf5b… → af6f430d…):
+ *   20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql   (D2 (i) + FIX-1367, D5 and E3)
  *
  * Runs via:  tsx --test src/__tests__/dispatcher-r20.test.ts
  *
@@ -10,14 +10,17 @@
  * added); the guard (the live body or this file's, never cc-357's interim
  * 43a69b36…) and the read-back. Its revert is checked with the other three in
  * the crawl-dials test.
- * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK with the held
- * file applied inside it: a fabricated dead_tuples row `cc357-vac` over a table
+ * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK with the file
+ * applied inside it (the clone carries it since cc-360; a case that reads the
+ * old body first runs fix1484-revert-dispatch-one-unit.sql on a raw client,
+ * inside the same transaction — G3: never through withCurrentPins(), which
+ * would rewrite the revert's target d0f5bf5b… to af6f430d…): a fabricated dead_tuples row `cc357-vac` over a table
  * created in the transaction (so its last vacuum is only what the case writes),
  * phase_lock on; the request key; FIX-1367's census on the two refresh rows,
  * by cadence (D5, (e)) and by unit_call (E3: (g) a second connection running
  * the weekly's unit_call, (h) the routine with an argument no row carries,
- * (i) a routine one row names). Every older dispatcher-*.test.ts runs untouched
- * (the file is HELD: no migration, no pin moves until cc-360).
+ * (i) a routine one row names). cc-360 moved the pin: PIN_LINEAGE carries
+ * d0f5bf5b… → af6f430d…, and the older dispatcher-*.test.ts read it there.
  */
 
 import { test } from "node:test";
@@ -30,7 +33,6 @@ import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const HELD = path.join(ROOT, "supabase", "held");
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
@@ -39,7 +41,7 @@ function one(dir: string, suffix: string): string {
   assert.equal(hits.length, 1, `expected exactly one *${suffix} in ${dir}, found ${hits.join(", ") || "none"}`);
   return read(path.join(dir, hits[0] as string));
 }
-const FILE = () => one(HELD, "_1_dispatch_one_unit_vacuum_request_fix1367.sql");
+const FILE = () => one(MIGRATIONS, "_1_dispatch_one_unit_vacuum_request_fix1367.sql");
 const BASE = () => one(MIGRATIONS, "_fix1454_fix1455_gha_one_row_reap_and_crs_walker_row.sql");
 
 const WAS = "d0f5bf5b59120716ab15e73c805435d2";
@@ -175,7 +177,8 @@ test("the guard admits FIX-1454's body or this file's, never cc-357's interim; t
   const guard = sql.slice(0, sql.indexOf("CREATE OR REPLACE FUNCTION"));
   assert.ok(guard.includes(`v_d IS DISTINCT FROM '${WAS}' AND v_d IS DISTINCT FROM '${NOW}'`));
   assert.ok(!stripComments(sql).includes(INTERIM), "cc-357's interim md5 is named nowhere in the code");
-  assert.match(guard, /NOT A MIGRATION YET\. HELD in supabase\/held\/ by cc-357/);
+  assert.match(guard, /A MIGRATION SINCE cc-360\. Written by cc-357 as\n-- supabase\/held\/fix1484_1_/);
+  assert.doesNotMatch(guard, /NOT A MIGRATION YET/);
   const rb = sql.slice(sql.lastIndexOf("DO $$"));
   assert.ok(rb.includes(`c_new_d CONSTANT text := '${NOW}'`));
   assert.ok(rb.includes(`c_old_d CONSTANT text := '${WAS}'`));
@@ -312,6 +315,19 @@ const phaseDue = async (c: Client, job: string) =>
   (await c.query("SELECT phase_due_at FROM public.job_registry WHERE job = $1", [job])).rows[0].phase_due_at as Date | null;
 const md5Of = async (c: Client, name: string) =>
   (await c.query("SELECT md5(prosrc) AS m FROM pg_proc WHERE proname = $1 AND pronamespace = 'public'::regnamespace", [name])).rows[0].m;
+/**
+ * cc-360: the clone carries files 1–3 since their move. A case that reads the
+ * OLD body first puts the pre-push clone back inside its own transaction, before
+ * any staging: the four reverts in order (pace → dials → bodies → dispatcher),
+ * on this raw client. Never through withCurrentPins(): PIN_LINEAGE would rewrite
+ * the dispatcher revert's target d0f5bf5b… to af6f430d… (G3).
+ */
+async function toOld(c: Client): Promise<void> {
+  for (const f of ["fix1484-revert-pace.sql", "fix1484-revert-crawl-dials.sql", "fix1484-revert-crawl-bodies.sql", "fix1484-revert-dispatch-one-unit.sql"]) {
+    await c.query(read(path.join(ROOT, "scripts", f)));
+  }
+  assert.equal(await md5Of(c, "dispatch_one_unit"), WAS, "the four reverts put FIX-1454's body back");
+}
 /** The clock out of a reason: `→ -00:00:01` / `in 23:59:58` become `→ T` / `in T`. */
 const clockless = (s: string) => s.replace(/(→|in) -?\d\d:\d\d:\d\d/g, "$1 T").replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?\+00/g, "TS");
 
@@ -367,6 +383,7 @@ test("clone (c): no request — decision, job, reason, excluded and phase_due_at
     ["dead_tuples > 0% of trigger + floor 24 hours", 60],            // pct due
   ] as const) {
     await inTx(t, async (c) => {
+      await toOld(c);  // cc-360
       await stage(c, { rule });
       await vacuumed(c, VAC, lastMin);
       await c.query("SAVEPOINT old");
@@ -421,6 +438,7 @@ test("clone (d): a request on a dead_tuples row with no floor makes it due; a ke
 test("clone (e) FIX-1367: a running weekly reads only the weekly live; with no cadence both, as before; the crawl's yield names the weekly", async (t) => {
   const keep = ["refresh-derived-mvs-daily", "refresh-derived-mvs-weekly", "ec-crawl"];
   const fixture = async (c: Client, cadence: string | null, files = false): Promise<void> => {
+    await toOld(c);  // cc-360: every path starts from the pre-push clone, as cc-362 wrote it
     if (files) {
       // file 1, and ec-crawl's yield_to as file 3 sets it (refresh-derived-mvs-weekly appended)
       await apply1(c);
@@ -554,6 +572,7 @@ async function refreshStage(c: Client, o: { files: boolean; yieldTo: boolean }):
 const exOf = (tk: Tick, job: string) => tk.excluded.find((e) => e.endsWith(`(${job})`));
 /** The old body's tick and this file's, on one fixture, in one transaction (a savepoint between). */
 async function oldNew(c: Client, stageFn: (files: boolean) => Promise<void>): Promise<{ o: Tick; n: Tick }> {
+  await toOld(c);  // cc-360: both ticks start from the pre-push clone
   await c.query("SAVEPOINT old");
   await stageFn(false);
   assert.equal(await md5Of(c, "dispatch_one_unit"), WAS, "the clone's live body");

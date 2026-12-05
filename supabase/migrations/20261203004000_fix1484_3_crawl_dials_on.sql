@@ -2,10 +2,11 @@
 -- FIX-1484 (file 3 of 3) + FIX-1367 — the crawl's dials on (cc-357, D6; cc-362,
 -- E4). Data only: five ec_crawl keys, ec-crawl's rule, two yield_to appends.
 --
--- NOT A MIGRATION YET. HELD in supabase/held/ by cc-357 (code-only, no prod
--- contact; cc-362 added the fifth key and moved the guard to its rebuilt
--- bodies); cc-360 moves it into supabase/migrations/ after files 1 and 2.
--- Neither `supabase db push` nor `supabase migration up` reads this directory.
+-- A MIGRATION SINCE cc-360. Written by cc-357 as
+-- supabase/held/fix1484_3_crawl_dials_on.sql (code only, no prod contact;
+-- cc-362 added the fifth key and moved the guard to its rebuilt bodies).
+-- cc-360 moved it here with one `git mv`, the SQL below this header unchanged,
+-- and pushed it after files 1 and 2 in one class-P push.
 --
 -- D6 and E4, as built:
 --   ec_crawl || {"pace_factor": 10, "pace_min_minutes": 4, "pace_max_minutes": 25, "waive_cooldown_on_landing": true, "vacuum_request_min_writes": 10000}

@@ -58,6 +58,8 @@ const R4_MD5: Record<string, string> = {
 };
 /** dispatch_one_unit live: FIX-1361's (cc-253) once 20261029000000 is applied (its pin: dispatcher-r5.test.ts). */
 const R5_DISPATCH_MD5 = "d6a9073bcc4d9084b9d7994324a89b18";
+/** cc-360: run_entity_connections_rebuild as FIX-1484's file 2 (20261203003000) left it. */
+const EC_FIX1484_MD5 = "c7d7bacc253e50a7e18e4b33fc7bb6aa";
 /** dispatch_one_unit's added lines vs B1 (the hunks, nothing else). */
 const ADDED_DISPATCH_LINES = 203;
 
@@ -391,6 +393,9 @@ test("local: when N2 is applied, the live bodies are this file's (the ec procedu
       else if (R4_MD5[name] !== undefined && [R4_MD5[name], atCurrentPins(R4_MD5[name]!)].includes(md5(live ?? ""))) continue;
       // cc-292 (FIX-1421) moved it again: PIN_LINEAGE names the live body.
       else if (name === "dispatch_one_unit" && [R5_DISPATCH_MD5, atCurrentPins(R5_DISPATCH_MD5)].includes(md5(live ?? ""))) continue;
+      // cc-360 (FIX-1484, 20261203003000) replaced the ec procedure: the N2
+      // file's body or file 2's, nothing else; proconfig is still checked below.
+      else if (name === "run_entity_connections_rebuild" && md5(live ?? "") === EC_FIX1484_MD5) { /* file 2's body */ }
       else assert.equal(live, prosrc(src, name, kind), `${name} live body is neither the N2 file's nor FIX-1354's`);
       if (kind === "PROCEDURE") assert.equal(r.rows[0]?.cfg, null, `${name} COMMITs; proconfig must stay NULL`);
     }

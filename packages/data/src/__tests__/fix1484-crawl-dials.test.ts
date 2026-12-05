@@ -1,6 +1,7 @@
 /**
- * cc-357, cc-362 — HELD file 3 of 3 and the four reverts (supabase/held/, scripts/):
- *   fix1484_3_crawl_dials_on.sql            (D6 and E4: five ec_crawl keys, ec-crawl's
+ * cc-357, cc-362 — file 3 of 3, a migration since cc-360 (written in
+ * supabase/held/; cc-360 moved all three), and the four reverts (scripts/):
+ *   20261203004000_fix1484_3_crawl_dials_on.sql            (D6 and E4: five ec_crawl keys, ec-crawl's
  *                                           rule 25 → 4 minutes, two yield_to appends)
  *   fix1484-revert-pace.sql                 (pace_factor 0, ec-crawl back to 25 minutes)
  *   fix1484-revert-crawl-dials.sql          (file 3 whole, and E2's two pipeline_state rows)
@@ -14,7 +15,9 @@
  * arrays matched on theirs; each UPDATE names its job (check:job-registry's
  * UPDATED rule reads them once file 3 is a migration); its guard names the
  * rebuilt bodies' md5s, never cc-357's interim ones.
- * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK: file 3 refuses
+ * Clone (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK, on a clone that
+ * carries the three files since cc-360 (the cases that need the old bodies run
+ * the four reverts first, inside the same transaction, on a raw client): file 3 refuses
  * on the old bodies, naming the new md5s; files 1 → 2 → 3, then the pace revert
  * alone leaves the other four keys and both yield_to arrays; the bodies revert
  * refuses under the 4-minute rule; the dials revert removes the five keys and
@@ -30,6 +33,7 @@ import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
+const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const HELD = path.join(ROOT, "supabase", "held");
 const SCRIPTS = path.join(ROOT, "scripts");
 const LOCAL_DSN =
@@ -40,9 +44,9 @@ function one(dir: string, suffix: string): string {
   assert.equal(hits.length, 1, `expected exactly one *${suffix} in ${dir}, found ${hits.join(", ") || "none"}`);
   return read(path.join(dir, hits[0] as string));
 }
-const F1 = () => one(HELD, "_1_dispatch_one_unit_vacuum_request_fix1367.sql");
-const F2 = () => one(HELD, "_2_crawl_bodies_waiver_pace_one_probe.sql");
-const F3 = () => one(HELD, "_3_crawl_dials_on.sql");
+const F1 = () => one(MIGRATIONS, "_1_dispatch_one_unit_vacuum_request_fix1367.sql");
+const F2 = () => one(MIGRATIONS, "_2_crawl_bodies_waiver_pace_one_probe.sql");
+const F3 = () => one(MIGRATIONS, "_3_crawl_dials_on.sql");
 const R_PACE = () => one(SCRIPTS, "-revert-pace.sql");
 const R_DIALS = () => one(SCRIPTS, "-revert-crawl-dials.sql");
 const R_BODIES = () => one(SCRIPTS, "-revert-crawl-bodies.sql");
@@ -75,7 +79,19 @@ test("file 3: five keys merged, one rule and two arrays each matched on its old 
     assert.match(ups[k]!.stmt, new RegExp(`SET yield_to {3}= '\\{${YNEW.join(",")}\\}'::text\\[\\],[\\s\\S]*WHERE job = '${job}'\\s+AND yield_to = '\\{${YOLD.join(",")}\\}'::text\\[\\]`));
   }
   assert.doesNotMatch(code.replace(/'(?:[^']|'')*'/g, "''"), /\bINSERT\b|\bDELETE\b|\bTRUNCATE\b|\bDROP\b|CREATE OR REPLACE|platform_dials|\bnote\b\s*=/i);
-  assert.match(sql, /NOT A MIGRATION YET\. HELD in supabase\/held\/ by cc-357/);
+  assert.match(sql, /A MIGRATION SINCE cc-360\. Written by cc-357 as\n-- supabase\/held\/fix1484_3_/);
+  assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+});
+
+test("cc-360: the three files are migrations, 1 → 2 → 3 at consecutive versions above 20261203001000, and supabase/held holds no copy", () => {
+  const names = fs.readdirSync(MIGRATIONS).filter((f) => /_fix1484_[123]_/.test(f)).sort();
+  assert.deepEqual(names, [
+    "20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql",
+    "20261203003000_fix1484_2_crawl_bodies_waiver_pace_one_probe.sql",
+    "20261203004000_fix1484_3_crawl_dials_on.sql",
+  ]);
+  const held = fs.existsSync(HELD) ? fs.readdirSync(HELD).filter((f) => f.includes("fix1484")) : [];
+  assert.deepEqual(held, [], "supabase/held/ holds no copy");
 });
 
 test("the reverts: pace touches pace_factor and the rule only; dials removes the five keys and the waiver key, deletes E2's two rows and restores both arrays; each reads back", () => {
@@ -161,6 +177,20 @@ const state = async (c: Client) => {
   const reg = (await c.query("SELECT job, deadline_rule, yield_to FROM public.job_registry WHERE job IN ('ec-crawl', 'fe-crawl') ORDER BY job")).rows as Array<{ job: string; deadline_rule: string; yield_to: string[] }>;
   return { cfg, reg };
 };
+/**
+ * cc-360: the clone carries files 1–3 since their move. These cases were written
+ * against the old bodies, so each first puts the pre-push clone back inside its
+ * own transaction: the four reverts in order, on this raw client (never through
+ * withCurrentPins(): PIN_LINEAGE would rewrite file 1's guard and the dispatcher
+ * revert's target d0f5bf5b… to af6f430d…, G3). Their NOTICEs are cleared, so a
+ * case's own read-back checks count only its own reverts.
+ */
+async function toOld(c: Client, notices: string[]): Promise<void> {
+  assert.deepEqual(await md5s(c), NEW, "the clone carries the three files (cc-360)");
+  for (const f of [R_PACE(), R_DIALS(), R_BODIES(), R_DISP()]) await c.query(f);
+  assert.deepEqual(await md5s(c), OLD, "the four reverts put the old bodies back");
+  notices.length = 0;
+}
 /** A statement that must fail, inside a savepoint so the case's transaction survives. */
 async function refuses(c: Client, sql: string, want: RegExp): Promise<void> {
   await c.query("SAVEPOINT r");
@@ -172,8 +202,9 @@ async function refuses(c: Client, sql: string, want: RegExp): Promise<void> {
 }
 
 test("clone: file 3 refuses on the old bodies, naming the new md5s, and writes nothing", async (t) => {
-  await inTx(t, async (c) => {
-    assert.deepEqual(await md5s(c), OLD, "the clone's live bodies");
+  await inTx(t, async (c, notices) => {
+    await toOld(c, notices);  // cc-360
+    assert.deepEqual(await md5s(c), OLD, "the old bodies");
     const before = await state(c);
     await refuses(c, F3(), new RegExp(`the new bodies are not live .*expected ${NEW.d} / ${NEW.g} / ${NEW.r}`));
     assert.deepEqual(await state(c), before);
@@ -182,6 +213,7 @@ test("clone: file 3 refuses on the old bodies, naming the new md5s, and writes n
 
 test("clone: files 1 → 2 → 3 (each twice), then the four reverts in order, each restoring its md5 or rows; the pace revert alone leaves the other keys and both arrays; the dials revert deletes E2's rows", async (t) => {
   await inTx(t, async (c, notices) => {
+    await toOld(c, notices);  // cc-360: from the pre-push clone, as cc-362 wrote it
     const before = await state(c);
     for (const f of [F1(), F1(), F2(), F2(), F3(), F3()]) await c.query(f);
     assert.ok(notices.some((n) => /\[fix\w+-1\] guard: dispatch_one_unit is already this file's body/.test(n)), "file 1's second run is a no-op by its NOTICE");

@@ -626,7 +626,9 @@ test("clone B/D/E/F: each revert restores its md5s and the file re-applies, insi
       await c.query(one("_fix1444_fix1445_dispatcher_hold_and_restarted_run_reap.sql"));
       // cc-318: FIX-1454's file moved the pin again; it re-applies on FIX-1444's body.
       await c.query(one("_fix1454_fix1455_gha_one_row_reap_and_crs_walker_row.sql"));
-      assert.deepEqual(await md5s(), live, "cc-292's, cc-303's and cc-318's files re-apply on top");
+      // cc-360: FIX-1484's file 1 moved the pin again; it re-applies on FIX-1454's body.
+      await c.query(one("_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql"));
+      assert.deepEqual(await md5s(), live, "cc-292's, cc-303's, cc-318's and cc-360's files re-apply on top");
     } finally {
       await c.query("ROLLBACK");
     }

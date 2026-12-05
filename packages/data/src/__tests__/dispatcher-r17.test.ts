@@ -486,6 +486,12 @@ test("clone B / C: each revert restores the old rows and the file re-applies, in
       // cc-318 (FIX-1455) MOVEd crs-summaries off `at 0 10 * * 6`: put it back on
       // C's row first, inside this rolled-back transaction (MOVED_LINEAGE).
       await c.query(read(path.join(ROOT, "scripts", MOVED_LINEAGE["crs-summaries"]!.revert)));
+      // cc-360 (FIX-1484, 20261203004000) moved ec-crawl's live rule to 4 minutes:
+      // read it live, then put it back on B's row with the pace revert (it names
+      // no md5), inside this rolled-back transaction.
+      assert.deepEqual(await rows(), now.map((r) => r.replace("ec-crawl stale_after 25 minutes", "ec-crawl stale_after 4 minutes")),
+        "the clone carries B and C, and FIX-1484's 4-minute rule");
+      await c.query(read(path.join(ROOT, "scripts", "fix1484-revert-pace.sql")));
       assert.deepEqual(await rows(), now, "the clone carries B and C");
       await c.query(REVERT_B());
       await c.query(REVERT_C());

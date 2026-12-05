@@ -22,7 +22,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
-import { MOVED_LINEAGE, PIN_LINEAGE, read, stripComments } from "./lib/migration-text";
+import { MOVED_LINEAGE, PIN_LINEAGE, atCurrentPins, read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -543,7 +543,7 @@ test("clone: the row revert takes crs-summaries out of the pick; the body revert
   await inTx(t, async (c) => {
     const pin = async () => (await c.query("SELECT md5(prosrc) AS m FROM pg_proc WHERE proname = 'dispatch_one_unit' AND pronamespace = 'public'::regnamespace")).rows[0].m;
     const rule = async () => (await c.query("SELECT deadline_rule, note FROM public.job_registry WHERE job = 'crs-summaries'")).rows[0];
-    assert.equal(await pin(), NOW, "the clone carries this file");
+    assert.equal(await pin(), atCurrentPins(NOW), "the clone carries this file (cc-360 moved the pin on: PIN_LINEAGE)");
     assert.equal((await rule()).deadline_rule, "stale_after 2 hours");
     await c.query(REVERT_ROW());
     await c.query(REVERT_ROW());

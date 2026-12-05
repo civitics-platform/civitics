@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client } from "pg";
-import { read, stripComments } from "./lib/migration-text";
+import { atCurrentPins, read, stripComments } from "./lib/migration-text";
 import { PIPELINE } from "../pipelines/congress/vote-rolls";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
@@ -223,9 +223,11 @@ test("clone: the status call counts vote-rolls; the revert takes it out of the p
     await c.query(REVERT());
     assert.equal(await elig(), n0 - 1);
     assert.equal((await c.query("SELECT count(*)::int AS n FROM public.job_registry WHERE job = 'vote-rolls'")).rows[0].n, 0);
-    await c.query(FILE());
+    // cc-360: the read-back pins dispatch_one_unit at d0f5bf5b… (history); the clone
+    // now runs af6f430d… (FIX-1484), so it re-applies at the current pins (PIN_LINEAGE).
+    await c.query(atCurrentPins(FILE()));
     assert.equal(await elig(), n0);
-    await c.query(FILE());
+    await c.query(atCurrentPins(FILE()));
     assert.equal(await elig(), n0, "idempotent");
   });
 });
