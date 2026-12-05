@@ -128,6 +128,8 @@ export interface ExistingLink {
   official_id: string;
   person_id: string;
   evidence_kind: EvidenceKind;
+  /** The key the link records. The plan ignores it; `primaryFailures` and the weekly receipt read it (cc-365). */
+  evidence_ref?: string;
 }
 
 export interface ExistingPerson {
@@ -228,6 +230,11 @@ const byString = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** A written K1 link whose evidence is a retired id (K1r): it claims nothing and retired something. */
 export function isRetiredLink(e: Pick<PlanEntry, "cls" | "evidence_kind" | "claims" | "retired">): boolean {
   return e.cls === "link" && e.evidence_kind === "feed_fec_id" && e.claims.length === 0 && e.retired.length > 0;
+}
+
+/** A stored link that is a retired one (K1r), by what it records: `feed_fec_id`, the ref ending ` retired` (cc-361). */
+export function isRetiredLinkRef(l: { evidence_kind: string; evidence_ref?: string | null }): boolean {
+  return l.evidence_kind === "feed_fec_id" && (l.evidence_ref ?? "").endsWith(" retired");
 }
 
 export function planPersonLinks(input: {
@@ -552,6 +559,68 @@ export function linkGuardFailure(
     return live.term_start === row.term_start ? null : `term_start_moved ${live.term_start ?? "(none)"}`;
   }
   return `evidence_kind ${row.evidence_kind} is never written by the linker`;
+}
+
+/** A person whose primary `--apply` would refuse today (cc-365): the guard, read in advance. */
+export interface PrimaryFailure {
+  person_id: string;
+  primary_official_id: string;
+  /** The bioguide the person is keyed on: its primary link's ref, else its primary row's bioguide. */
+  key: string | null;
+  reason: string;
+}
+
+/**
+ * The apply's two refusals of a person's primary, read in advance over what a
+ * plan read (no SQL of its own): the primary row carries the person's bioguide
+ * (`linkGuardFailure`, the same message), and that bioguide is on exactly one
+ * row (the apply's `BIOGUIDE_COUNT_SQL`, the same message). The plan's rows
+ * hold every row carrying a bioguide, so a primary that is not among them
+ * carries none. The key is the primary link's `evidence_ref` (the bioguide it
+ * was keyed on), so a primary whose bioguide CHANGED is caught too. A deleted
+ * primary is not here: its foreign key cascades the person away, and the
+ * plan's own `primary` and `link` rows say so.
+ */
+export function primaryFailures(
+  people: readonly ExistingPerson[],
+  links: readonly ExistingLink[],
+  rows: readonly PersonRow[],
+): PrimaryFailure[] {
+  const rowById = new Map<string, PersonRow>();
+  for (const r of rows) if (!rowById.has(r.id)) rowById.set(r.id, r);
+  const onRows = new Map<string, number>();
+  for (const r of rowById.values()) {
+    const b = str(r.source_ids?.["congress_gov"]);
+    if (b) onRows.set(b, (onRows.get(b) ?? 0) + 1);
+  }
+  const primaryRef = new Map<string, string>();
+  for (const l of links) {
+    if (l.evidence_kind === "primary_bioguide" && l.evidence_ref) primaryRef.set(`${l.person_id}\t${l.official_id}`, l.evidence_ref);
+  }
+  const out: PrimaryFailure[] = [];
+  for (const p of [...people].sort((a, b) => byString(a.id, b.id))) {
+    const r = rowById.get(p.primary_official_id);
+    const key = primaryRef.get(`${p.id}\t${p.primary_official_id}`) ?? str(r?.source_ids?.["congress_gov"]);
+    const fail = (reason: string): void => {
+      out.push({ person_id: p.id, primary_official_id: p.primary_official_id, key, reason });
+    };
+    if (!key) {
+      fail("no primary_bioguide link and the primary carries no bioguide");
+      continue;
+    }
+    if (!r) {
+      fail(`primary carries no bioguide, not ${key} (it is not among the rows read)`);
+      continue;
+    }
+    const g = linkGuardFailure({ cls: "primary", evidence_kind: "primary_bioguide", person_key: key, claims: "", seed_id: "", term_start: "" }, r);
+    if (g) {
+      fail(g);
+      continue;
+    }
+    const n = onRows.get(key) ?? 0;
+    if (n !== 1) fail(`${key} is on ${n} rows`);
+  }
+  return out;
 }
 
 /** One link as `--verify` reads it, with its row's bioguide and its person's primary. */

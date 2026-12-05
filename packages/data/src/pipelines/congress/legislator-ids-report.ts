@@ -150,12 +150,14 @@ export async function fetchFeed(url: string, floor: number): Promise<Feed> {
 /**
  * `fetchFeed` with the caller's parser, under the same retry and floor. FIX-1464's
  * former-members script needs every term, which `parseLegislators` drops.
+ * `signal` (cc-365) bounds both attempts: the weekly receipts' person-links
+ * read passes a timeout so a hung GET costs that section, never the file.
  */
-export async function fetchFeedWith<T>(url: string, floor: number, parse: (raw: unknown) => T[]): Promise<FeedOf<T>> {
+export async function fetchFeedWith<T>(url: string, floor: number, parse: (raw: unknown) => T[], signal?: AbortSignal): Promise<FeedOf<T>> {
   let lastErr: unknown;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const res = await fetch(url);
+      const res = await (signal ? fetch(url, { signal }) : fetch(url));
       if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
       const listings = parse(await res.json());
       if (listings.length < floor) {

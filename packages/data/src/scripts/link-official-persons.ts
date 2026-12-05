@@ -69,6 +69,7 @@ import { nameKeys, parseLegislatorTerms, type FeedMember } from "../pipelines/co
 import {
   invariantFailures,
   isRetiredLink,
+  isRetiredLinkRef,
   LINK_CLASSES,
   linkClassCounts,
   linkGuardFailure,
@@ -272,7 +273,8 @@ export const REDIRECTS_SQL = `SELECT old_id::text, new_id::text FROM public.offi
 
 export const TABLES_SQL = `SELECT (to_regclass('public.people') IS NOT NULL AND to_regclass('public.official_person_links') IS NOT NULL) AS present`;
 export const PEOPLE_SQL = `SELECT id::text, primary_official_id::text FROM public.people`;
-export const LINKS_SQL = `SELECT official_id::text, person_id::text, evidence_kind FROM public.official_person_links`;
+/** `evidence_ref` (cc-365): the planner ignores it; the weekly receipt counts retired links and reads each primary's key by it. */
+export const LINKS_SQL = `SELECT official_id::text, person_id::text, evidence_kind, evidence_ref FROM public.official_person_links`;
 
 async function tablesPresent(c: Client): Promise<boolean> {
   return (await c.query<{ present: boolean }>(TABLES_SQL)).rows[0]?.present === true;
@@ -291,23 +293,36 @@ export interface Feeds {
   executive: FeedOf<ExecutiveEntry>;
 }
 
-/** The three GETs, through the tree's fetch and floors. */
-function fetchFeeds(): Promise<Feeds> {
+/**
+ * The three GETs, through the tree's fetch and floors. Exported for the weekly
+ * receipts' person-links read (cc-365), which passes `signal` to bound them.
+ */
+export function fetchFeeds(signal?: AbortSignal): Promise<Feeds> {
   return Promise.all([
-    fetchFeedWith(LEGISLATORS_CURRENT_URL, CURRENT_FLOOR, parseLegislatorTerms),
-    fetchFeedWith(LEGISLATORS_HISTORICAL_URL, HISTORICAL_FLOOR, parseLegislatorTerms),
-    fetchFeedWith(EXECUTIVE_URL, EXECUTIVE_FLOOR, parseExecutive),
+    fetchFeedWith(LEGISLATORS_CURRENT_URL, CURRENT_FLOOR, parseLegislatorTerms, signal),
+    fetchFeedWith(LEGISLATORS_HISTORICAL_URL, HISTORICAL_FLOOR, parseLegislatorTerms, signal),
+    fetchFeedWith(EXECUTIVE_URL, EXECUTIVE_FLOOR, parseExecutive, signal),
   ]).then(([current, historical, executive]) => ({ current, historical, executive }));
 }
 
+/** What `buildPlan` read, as it read it (cc-365: the weekly receipt counts it and checks the primaries over it). */
+export interface PlanRead {
+  /** Distinct `id.fec` the two legislators files list. */
+  listed_ids: number;
+  rows: PersonRow[];
+  redirects: Redirect[];
+  people: ExistingPerson[];
+  links: ExistingLink[];
+}
+
 /** The plan on the database `c` is connected to. Reads only. */
-export async function buildPlan(c: Client, feeds: Feeds, log: (l: string) => void): Promise<{ plan: PersonPlan; tables: boolean }> {
+export async function buildPlan(c: Client, feeds: Feeds, log: (l: string) => void): Promise<{ plan: PersonPlan; tables: boolean; read: PlanRead }> {
   await c.query(`SET statement_timeout = '${READ_STATEMENT_TIMEOUT}'`);
   const ids = [...new Set([...feeds.current.listings, ...feeds.historical.listings].flatMap((m) => m.fec))].sort();
   const rows = (await c.query<PersonRow>(ROWS_SQL, [ids])).rows;
   const redirects = (await c.query<Redirect>(REDIRECTS_SQL)).rows;
   const tables = await tablesPresent(c);
-  const state = tables ? await readLinkState(c) : { people: [], links: [] };
+  const state: { people: ExistingPerson[]; links: ExistingLink[] } = tables ? await readLinkState(c) : { people: [], links: [] };
   log(`  officials rows read: ${rows.length} (bioguide, seed, or a live, prior or retired claim on one of ${ids.length} listed ids); official_redirects: ${redirects.length}`);
   log(tables
     ? `  people: ${state.people.length}; official_person_links: ${state.links.length}`
@@ -323,7 +338,7 @@ export async function buildPlan(c: Client, feeds: Feeds, log: (l: string) => voi
     people: state.people,
     redirects,
   });
-  return { plan, tables };
+  return { plan, tables, read: { listed_ids: ids.length, rows, redirects, people: state.people, links: state.links } };
 }
 
 // ---------------------------------------------------------------------------
@@ -654,7 +669,7 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
   }
   const kinds: Record<string, number> = {};
   for (const l of links) kinds[l.evidence_kind] = (kinds[l.evidence_kind] ?? 0) + 1;
-  const retired = links.filter((l) => l.evidence_kind === "feed_fec_id" && (l.evidence_ref ?? "").endsWith(" retired")).length;
+  const retired = links.filter(isRetiredLinkRef).length;
   const retiredRows = written.filter(isRetiredRow).length;
   console.info(`  verify: people ${people.length}; links ${links.length} ${JSON.stringify(kinds)} (retired ${retired}); ` +
     `${held} of ${written.length} written manifest rows read back (${retiredRows} of them retired links)`);
