@@ -1,0 +1,76 @@
+{
+  "cc": "367",
+  "prompt": "cc-prompt-367-fix948-fix1486-senate-casts-resolve-by-lis-id-in-the-nightly-and-the-re-read-walker-out-of-term-census-both-ways-manifest-on-prod-craigs-go-delete-or-move-verify.md",
+  "started_at": "2026-12-05T07:02:08Z",
+  "finished_at": "2026-12-05T09:10:00Z",
+  "head_before": "dc7dd9e4",
+  "head_after": "f8bbef0e",
+  "commits": [
+    {
+      "sha": "49d6a5e0",
+      "subject": "[skip vercel] feat(congress): FIX-948 one Senate key — senate-key.ts resolves a member by LIS id; the re-read walker reads it (cc-367)"
+    },
+    {
+      "sha": "944fce6c",
+      "subject": "[skip vercel] feat(congress): FIX-948 the nightly's Senate write resolves each member by LIS id (cc-367)"
+    },
+    {
+      "sha": "d685002d",
+      "subject": "[skip vercel] feat(scripts): FIX-1486 senate-out-of-term.ts — census, manifest, guarded apply, verify (cc-367)"
+    },
+    {
+      "sha": "cb861ef7",
+      "subject": "[skip vercel] docs: FIX-948 / FIX-1486 one Senate key — OPERATIONS and CLAUDE.md (cc-367)"
+    },
+    {
+      "sha": "a4e5c2d7",
+      "subject": "[skip vercel] test(congress): FIX-948 the hung-GET case holds the event loop — Node 20 cancelled it (cc-367)"
+    },
+    {
+      "sha": "7d5188f8",
+      "subject": "[skip vercel] docs(audits): FIX-1486 the prod manifest — 32 delete, 292 move, 0 holds (cc-367)"
+    },
+    {
+      "sha": "36c17067",
+      "subject": "[skip vercel] docs: FIX-1486 the prod apply — OPERATIONS §Out-of-term rows; record-pages s5s (cc-367)"
+    },
+    {
+      "sha": "c1830d30",
+      "subject": "[skip vercel] chore(fixes): record FIX-1486 on prod — 32 deleted, 292 moved at 09:05:20Z 12-05 (cc-367)"
+    },
+    {
+      "sha": "d34c3ce0",
+      "subject": "[skip vercel] chore(fixes): file FIX-1487 — officials.term_start is Jan 3 of a year-only startYear (cc-367)"
+    },
+    {
+      "sha": "f8bbef0e",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-367 — delta −1 (34 → 33 open)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-948",
+    "FIX-1486"
+  ],
+  "fixes_filed": [
+    "FIX-1487"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "the senate-out-of-term apply on Craig's go, one transaction on votes only, committed 2026-12-05T09:05:20Z (run 09:05:13.8Z to 09:05:20.6Z under the FIX-950 claim, 2,317 ms): 32 deleted, 292 moved (269 Lindsey Graham to his row, 23 Darline Graham to hers), 0 refused; the FIX-1422 triggers queued 96 old pairs",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-948",
+      "what": "the first nightly after the landing (dispatch 21:05Z Sat 12-05): its congress_votes sync row reads senate_key lis with the sitting senators resolved and each unresolved member named by LIS id; the senate-out-of-term prod dry run plans no delete and no move",
+      "after": "2026-12-06T01:05Z"
+    },
+    {
+      "fix": "FIX-1486",
+      "what": "a day after the apply: the senate-out-of-term prod dry run plans no delete and no move; vote_edge_stale_pairs holds none of the manifest's 96 old pairs; each moved pair carries the vote edge its rolls give it; the 32 rolls hold one Graham row each",
+      "after": "2026-12-06T09:05Z"
+    }
+  ]
+}
