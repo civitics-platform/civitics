@@ -1693,7 +1693,7 @@ Two more read files (cc-363), each `--prod --timeout 30s --file`:
   roll**. cc-359 expected tens of ms. The 03:41Z 12-05 run's log reads
   445–517 ms on every roll, A and B alike.
 - **`stored_unreached`: 32**, on four runs. That is the B2 STOP row, filed
-  as an app-lane bug by cc-363:
+  as FIX-1486:
   - Every one is **Darline Graham's row** (`842f162f`, elected, SC, seated
     2026). It holds Lindsey Graham's cast on 32 rolls of the 119th,
     `senate-119-1-00003` (2025-01-15) to `00132` (2025-03-14). The rows were

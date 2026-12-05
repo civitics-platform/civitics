@@ -243,7 +243,7 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     with no cancellation.
   - The Senate casts were not recorded. The nightly had stored Lindsey
     Graham's casts on Darline Graham's row on 32 rolls of early 2025, and the
-    walker added his own beside them.
+    walker added his own beside them (FIX-1486).
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.
