@@ -214,13 +214,19 @@ restating it. Each line is a rule that has cost a real session.
 - For a `/cc` run, "explicit confirmation" of destructive SQL against Pro means
   the prompt names it.
 - **The dispatcher's bodies** — what a dispatcher prompt's read 2/3 pins, from
-  cc-318 on (2026-11-26 08:09:53Z, FIX-1454 / FIX-1455 `20261126004000`; the other three from cc-267,
+  cc-360 on (2026-12-05 01:12:22Z, FIX-1484 / FIX-1367 `20261203002000`; the other three from cc-267,
   2026-11-11 01:10:43Z, FIX-1398 `20261111001000` + FIX-1392
   `20261111003000`): `md5(prosrc)` of `dispatch_one_unit`
-  **`d0f5bf5b59120716ab15e73c805435d2`** (step 3b ends a one-row GHA workflow on
-  its own row and reaps a stranded run at its budget; `1f001294265b03c09db34aa47311954c`,
+  **`af6f430d6bfe9805eed5a14e2ca837fa`** (a `dead_tuples` row is due on a
+  `vacuum_request:<job>` key; the census maps a running row by `anchor_cadence`
+  and a running statement by `unit_call`; `d0f5bf5b59120716ab15e73c805435d2`,
+  cc-318's — step 3b ends a one-row GHA workflow on its own row and reaps a
+  stranded run at its budget — is now only the live revert's target,
+  `scripts/fix1484-revert-dispatch-one-unit.sql`, the last of four, pace →
+  dials → bodies → dispatcher (OPERATIONS §The crawl's pace);
+  `1f001294265b03c09db34aa47311954c`,
   cc-303's — the dispatcher's own hold, step 4b, and the restarted-run reap — is
-  now only the live revert's target, `scripts/fix1454-revert-gha-one-row-reap.sql`,
+  now only FIX-1454's revert's target, `scripts/fix1454-revert-gha-one-row-reap.sql`,
   run after the row revert `scripts/fix1455-revert-crs-summaries-row.sql`;
   `142869d4f55f8eae73c7dd49ceae4b7a`, cc-292's, only FIX-1444's,
   `scripts/fix1444-revert-dispatcher-hold.sql`; `d6a9073bcc4d9084b9d7994324a89b18`,
@@ -270,7 +276,10 @@ restating it. Each line is a rule that has cost a real session.
   (`scripts/fix1329-revert-dispatcher-b1.sql`). N2 also moved `prod_op_gate`
   (`e3e543cd9a30a4b0dca2b52b159410a0` → FIX-1342 `20261025000000`
   `1d3507cd4b71439f0cfff51cde49b9d8` (cc-247)) and `run_entity_connections_rebuild`
-  (`3315486c187ce91ae80a33837b72dbc8`).
+  (`3315486c187ce91ae80a33837b72dbc8`), which cc-360 moved to
+  `c7d7bacc253e50a7e18e4b33fc7bb6aa` (FIX-1484 file 2, `20261203003000`, with
+  `crawl_gate` `9c1c1efb…` → `449f0739f88bc3906336600d23959c3e`); `3315486c…` is
+  now only `scripts/fix1484-revert-crawl-bodies.sql`'s target.
 - No heavy prod rebuilds or MV refreshes during Craig's active hours.
 
 #### Drain-and-wait before any second prod op

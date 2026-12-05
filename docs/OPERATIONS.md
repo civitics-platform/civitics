@@ -2963,7 +2963,9 @@ startup timeout` or a ring sample with load1 > 8 in the last 3 h
 ### The dispatcher's own hold (FIX-1444) and the restarted-run reap (FIX-1445)
 
 *cc-303, `20261126002000`, on prod since 2026-11-26 03:47:24Z
-(`dispatch_one_unit` `1f001294…`). The rung reads a LOADED disk; an idle, spent box
+(`dispatch_one_unit` `1f001294…`; carried unchanged through cc-318's `d0f5bf5b…`
+and cc-360's `af6f430d…`, the live body since 2026-12-05 01:12:22Z, FIX-1484 /
+FIX-1367 `20261203002000`). The rung reads a LOADED disk; an idle, spent box
 reads idle, so the 11-22/23 arms went in between units on a clean box (cc-313).
 The hold reads the dispatcher's own rows instead.*
 
@@ -3483,7 +3485,14 @@ registry row has a `pipeline`, that pipeline's rows still `running` whose
 
 ### ec-crawl rests 25 minutes after a unit (FIX-1423, cc-292)
 
-`ec-crawl`'s registry rule is `stale_after 25 minutes` from `20261119001000` (prod 2026-11-18 04:13:03Z)
+**Since cc-360 (prod 2026-12-05 01:12:22Z) the 25 minutes is the pace's
+ceiling, not the rule.** `ec-crawl`'s rule reads `stale_after 4 minutes`
+(FIX-1484 file 3, `20261203004000`), and each unit writes its own rest,
+10 × its wall between 4 and 25 minutes (`ec_crawl.pace_max_minutes` 25):
+§The crawl's pace, below. `scripts/fix1484-revert-pace.sql` puts the rule back
+on 25 minutes. What follows is FIX-1423 as cc-292 landed it.
+
+`ec-crawl`'s registry rule was `stale_after 25 minutes` from `20261119001000` (prod 2026-11-18 04:13:03Z)
 (it was 10; fe-crawl's value). After a Sunday landing each ecs window reads
 ~8.8 GB at the volume's ~3,000 IOPS burst; the Micro sustains 500 IOPS and
 refills the burst budget only below that. A 10-minute rest re-armed the crawl
@@ -3503,22 +3512,39 @@ consumed 88 % / 96 %, 270 / 306 / 414 startup timeouts).
   10, matched on 25; no pause needed). One UPDATE either way; no other dial
   moved with it (`max_concurrent_units` 2, `io_samples` 2).
 
-### The crawl's pace (FIX-1484, FIX-1367, cc-357, cc-362) — HELD, not live
+### The crawl's pace (FIX-1484, FIX-1367, cc-357, cc-362, cc-360)
 
-**Nothing in this section is live on prod or the clone yet.** cc-357 built three
-files and HELD them in `supabase/held/` (no `db push` or `migration up` reads that
-directory); cc-362 rebuilt files 1 and 2 on the live bodies with `written`, the
-crawl's vacuum request and FIX-1367's routine map, and gave file 3 its fifth key.
-cc-360 moves them into `supabase/migrations/` and pushes them, in order:
-`fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql` (dispatch_one_unit
-`d0f5bf5b…` → `af6f430d…`), `fix1484_2_crawl_bodies_waiver_pace_one_probe.sql`
+**Live on prod since 2026-12-05 01:12:22Z (cc-360), and on the clone.** cc-357
+built three files and held them in `supabase/held/`; cc-362 rebuilt files 1 and 2
+on the live bodies with `written`, the crawl's vacuum request and FIX-1367's
+routine map, and gave file 3 its fifth key. cc-360 moved them into
+`supabase/migrations/` (SQL unchanged below the header) and pushed them as one
+class-P push, in order:
+`20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql` (dispatch_one_unit
+`d0f5bf5b…` → `af6f430d…`), `20261203003000_fix1484_2_crawl_bodies_waiver_pace_one_probe.sql`
 (crawl_gate `9c1c1efb…` → `449f0739…`, run_entity_connections_rebuild `3315486c…` →
-`c7d7bacc…`) and `fix1484_3_crawl_dials_on.sql` (data; refuses unless the three
+`c7d7bacc…`) and `20261203004000_fix1484_3_crawl_dials_on.sql` (data; refuses unless the three
 new bodies are live). cc-357's interim bodies (`43a69b36…`, `d8e7609d…`) were
-live only in its clone rehearsal; no guard accepts them. Today a pass after a
-landing takes ~30 h for ~21 min of work: a 6 h rest after every close, a
+live only in its clone rehearsal; no guard accepts them. Before the push a pass
+after a landing took ~30 h for ~21 min of work: a 6 h rest after every close, a
 25-minute rest after every unit, and a count of `entity_connections` before
 every stats window (cc-334, cc-356).
+
+- **The push** (cc-360): the gate waited 01:05:18 → 01:12:18Z (420 s, held by
+  `d:cron-job-budget-watchdog`), claimed 01:12:22.314 → 01:12:23.652Z; the three
+  read-backs ok; prod head `20261203004000` / 590. It landed between cycles: the
+  last close (the old body's) was 21:21:09Z 12-04 with `next_due_at` 03:21:09Z
+  12-05, so the first unit on the new body is the 6 h rest's end. The first ticks
+  after it (01:13–01:21Z): fe-crawl `armed` and `reaped succeeded: CALL` on the
+  new `crawl_gate`, four `nothing_due`, no `error`; `get_ec_crawl_health`'s config
+  shows the five keys. A revert runs in the order below, pace → dials → bodies →
+  dispatcher; the pace alone is one command.
+- **A swap mid-pass** (cc-360 read 2): the old body's stats progress row already
+  carries `fp`, so a new body that lands inside a stats pass the old one began
+  resumes it without a probe, skipping no window and re-running none. The
+  accumulator starts at 0 at the first new-body CALL (the old body's writes are
+  not counted), and the old body's last unit wrote no `next_due_at`, so the first
+  new-body unit can come 4 minutes after it rather than 25.
 
 - **The dials** (`pipeline_state.ec_crawl`, file 3 sets them; absent = today):
   - `pace_factor` 10 — a crawl unit that does not close its cycle writes
