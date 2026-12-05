@@ -1832,6 +1832,44 @@ held; a second dry run planned nothing. 17 old pairs were queued. `delete` was
 rehearsed on a synthetic pair inside a rolled-back transaction: deleted 1, and
 a second apply refused `the row is gone`.
 
+**The prod apply (cc-367, on Craig's go).**
+
+- **The manifest:**
+  `docs/audits/2026-12-04-fix1486-senate-out-of-term-manifest.tsv`, built on
+  prod at 07:56:39Z 12-05 and committed unedited (`7d5188f8`). It read 2,237
+  Senate rolls and 200,878 pairs in a 2,138 ms wall. Every row is in the
+  Graham / SC slot, with no hold and no `edge`:
+  - `delete` 32: Lindsey Graham's 2025-01-15 → 03-14 casts on Darline Graham's
+    row, his own row holding the same vote. These are cc-363's 32 rolls, 28 no
+    and 4 yes, written 11-14 21:12:57–21:13:00Z.
+  - `move` 269: his casts on her row, rolls 2025-04-04 → 2026-06-05 that his
+    own row did not hold, moved to his row. They were written by:
+    - the nightly's `congress_votes` phase on 11-09, 21:07:40–55Z (136);
+    - the same phase on 11-14, 21:12:49Z–21:13:06Z (129), which also wrote
+      the 32;
+    - `congress_votes_reread` on 11-28, 09:17:38–44Z (4).
+
+    The casts walker's queue B had not reached them yet; each would have been
+    doubled.
+  - `move` 23: her 2026-07-14 → 07-30 casts on his row, written by the
+    nightlies of 07-15 → 07-31, moved to hers.
+- **The apply.** Gate open at 09:05:07Z. The run was 09:05:13.8Z → 09:05:20.6Z
+  under the FIX-950 claim; the transaction took 2,317 ms and committed
+  09:05:20Z, deleting 32 and moving 292 with 0 refused. 96 old pairs were queued
+  (82 on her row, 14 on his). No dispatcher tick and no `skipped` sync row fell
+  inside the span.
+- **The read-backs.** `--verify` held (324 read back, 0 failures), and a fresh
+  plan wrote nothing. Her row holds 97 Senate votes, 2026-07-14 → 12-03; his
+  holds 2,138, ending 2026-06-24. Each of the 32 rolls holds one row for him
+  and none for her.
+- **How to read FIX-1483's `stored_unreached` now.** The 32 stamps of 12-03 /
+  12-04 still name `842f162f` (D12: the stamps keep what each read saw), and
+  her row on those rolls is gone. A count of `stored_unreached` over the stamps
+  still reads 32. Read each against `votes`: an unreached id with no row on
+  the roll is settled. The 269 moved rolls now hold his row, so queue B
+  inserts nothing for Graham there. The 23 July 2026 rolls hold hers, so
+  S441 resolves to a stored row and leaves no `stored_unreached`.
+
 ### The votes re-read walker (FIX-1466)
 
 The nightly never re-reads a roll it has stored. So a roll written with a

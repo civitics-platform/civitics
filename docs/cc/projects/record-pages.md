@@ -30,6 +30,7 @@ steps:
   - {id: s5n, kind: cc, ref: "cc-352", title: "re-resolution, the code half: the votes re-read walker gets a named pass with its own cursor (FIX-1481); the bill-details walker reads a stamped measure again when an unresolved sponsor or cosponsor now has one officials row (for FIX-1452)", done: 2026-12-01}
   - {id: s5o, kind: cc, ref: "cc-358", title: "the former members' House pass on Craig's go: votes-reread.yml with chamber=house, max_minutes=45, pass=former-members, until the pass's cursor holds every stored House roll (FIX-1481's receipt)", done: 2026-12-03}
   - {id: s5p, kind: cc, ref: "cc-359", title: "the Senate casts by LIS id, on the vote-rolls walker's own read (FIX-1483): one GET and one transaction a roll, unresolved casts kept in the stamp, behind a switch row pushed class P 12-03 05:18Z", done: 2026-12-03}
+  - {id: s5s, kind: cc, ref: "cc-367", title: "one Senate key (FIX-948): the nightly and the re-read walker resolve a senator by LIS id, the name map only where a file carries no id; the out-of-term census (FIX-1486) and on Craig's go the prod apply — 32 deleted, 292 moved, all in the Graham / SC slot", done: 2026-12-05}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -244,6 +245,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   - The Senate casts were not recorded. The nightly had stored Lindsey
     Graham's casts on Darline Graham's row on 32 rolls of early 2025, and the
     walker added his own beside them (FIX-1486).
+- **cc-367** (s5s) put every Senate writer on the LIS id (FIX-948) and
+  repaired the Graham slot on prod at 09:05:20Z 12-05. It deleted the 32
+  doubled rows and moved 292 rows to their own member: 269 of Lindsey
+  Graham's casts off Darline Graham's row, and 23 of hers off his. Each
+  Graham's Votes tab now holds only that senator's own casts.
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.
