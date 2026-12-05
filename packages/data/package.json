@@ -177,6 +177,8 @@
     "data:former-members:prod": "tsx --env-file=../../.env.local.prod src/scripts/promote-former-members.ts --allow-prod",
     "data:person-links": "tsx --env-file=../../.env.local src/scripts/link-official-persons.ts",
     "data:person-links:prod": "tsx --env-file=../../.env.local.prod src/scripts/link-official-persons.ts --allow-prod",
+    "data:senate-out-of-term": "tsx --env-file=../../.env.local src/scripts/senate-out-of-term.ts",
+    "data:senate-out-of-term:prod": "tsx --env-file=../../.env.local.prod src/scripts/senate-out-of-term.ts --allow-prod",
     "data:retitle-stubs": "tsx --env-file=../../.env.local src/scripts/retitle-procedural-bill-stubs.ts",
     "data:retitle-pn-stubs": "tsx --env-file=../../.env.local src/scripts/retitle-pn-stubs.ts",
     "data:box-health:series": "tsx --env-file=../../.env.local src/scripts/box-health-series.ts",
