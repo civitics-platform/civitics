@@ -45,7 +45,8 @@ import { buildDbUrl } from "../lib/heavy-rebuild";
 import { Q_CRON_JOB_PIPELINES } from "../lib/cron-job-pipelines";
 import { readBoxHealthRing, upstashCredsFromEnv } from "@civitics/db";
 import { type MemoryDay } from "../lib/box-health-series";
-import { type DispatchStamp, type NightlyRunRow, isAlreadyRanRun } from "./receipts-format";
+import { type DispatchStamp, type NightlyRunRow, isAlreadyRanRun, personLinksWanted } from "./receipts-format";
+import type { PersonLinksReceipt } from "./receipts-person-links";
 import {
   type Bands,
   type CanaryCondition,
@@ -152,6 +153,8 @@ interface Args {
   /** FIX-1209 — whether `--out` was GIVEN, not merely what it resolved to. */
   outGiven: boolean;
   slotOffsetHours: number | null;
+  /** cc-365 — gather §12 (the person linker's dry run) on a run that is not the weekly one. */
+  personLinks: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -162,6 +165,7 @@ function parseArgs(argv: string[]): Args {
     outDir: "docs/receipts",
     outGiven: false,
     slotOffsetHours: null,
+    personLinks: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -181,6 +185,8 @@ function parseArgs(argv: string[]): Args {
       a.target = "prod";
     } else if (arg === "--dry-run") {
       a.dryRun = true;
+    } else if (arg === "--person-links") {
+      a.personLinks = true;
     } else if (arg === "--help" || arg === "-h") {
       console.info(
         "receipts-daily — read-only daily receipts file (FIX-1176)\n\n" +
@@ -188,6 +194,7 @@ function parseArgs(argv: string[]): Args {
           "  --local | --prod    force the target DB (default: whatever NEXT_PUBLIC_SUPABASE_URL says)\n" +
           "  --dry-run           print both files to stdout, write nothing\n" +
           "  --out DIR           output directory (default: docs/receipts)\n" +
+          "  --person-links      gather §12, the person linker's dry run (FIX-1475), on any day; the weekly file gathers it anyway\n" +
           "  --slot-offset N     override NIGHTLY_SLOT_OFFSET_HOURS (default " +
           DEFAULT_SLOT_OFFSET_HOURS +
           ")\n",
@@ -1444,6 +1451,17 @@ async function main(): Promise<void> {
     const total = num(sldRows[0]?.["total"]);
     const linked = num(sldRows[0]?.["linked"]);
 
+    // FIX-1475 ruling Z2 (cc-365) — §12, weekly: the person linker's dry run.
+    // LAST on purpose: `buildPlan` sets its own statement_timeout on this
+    // session, and the gather sets STATEMENT_TIMEOUT back after it, on success
+    // and on a throw (D4), so nothing after it could run under the planner's
+    // cap even if the restore failed. Wrapped (D3): any failure, a failure to
+    // load the module included, is the section's one line, never the file.
+    const isWeekly = phases.find((p) => p.is_weekly !== null)?.is_weekly ?? null;
+    const personLinks = personLinksWanted({ flag: args.personLinks, isWeekly, nominalDate: date })
+      ? await readPersonLinks(client)
+      : undefined;
+
     data = {
       nominal_date: date,
       generated_at: now.toISOString(),
@@ -1458,7 +1476,7 @@ async function main(): Promise<void> {
         offset_hours: offsetHours,
         nominal_date: date,
         slot_offset_hours: slotOffsetHours,
-        is_weekly: phases.find((p) => p.is_weekly !== null)?.is_weekly ?? null,
+        is_weekly: isWeekly,
         phases,
         gha_note:
           gh.note ??
@@ -1575,6 +1593,8 @@ async function main(): Promise<void> {
       job_registry: jobRegistry,
       not_capturable: NOT_CAPTURABLE,
       queries: r.queries,
+      // Undefined on a weekday: JSON.stringify leaves the key out (D2, D6).
+      person_links: personLinks,
     };
   } finally {
     await client.end().catch(() => {
@@ -1609,6 +1629,24 @@ async function main(): Promise<void> {
   writeFileSync(jsonPath, json, "utf8");
   console.info("[receipts] wrote " + mdPath);
   console.info("[receipts] wrote " + jsonPath);
+}
+
+/**
+ * cc-365 D1–D4 — §12 on this run's own read-only session. The module is loaded
+ * here rather than at the top, so even a failure to load it costs §12 alone.
+ */
+async function readPersonLinks(client: Client): Promise<PersonLinksReceipt> {
+  const t0 = Date.now();
+  try {
+    const { gatherPersonLinks } = await import("./receipts-person-links");
+    return await gatherPersonLinks(client, {
+      restoreStatementTimeout: STATEMENT_TIMEOUT,
+      auditsDir: resolveUnderRepoRoot("docs/audits", "receipts"),
+      log: (line) => console.info("[receipts] person links:" + line),
+    });
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err), elapsed_ms: Date.now() - t0 };
+  }
 }
 
 /** `{a: 1, b: {c: 2}}` → rows, so a jsonb blob renders as a readable table. */

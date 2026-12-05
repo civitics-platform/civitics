@@ -61,8 +61,13 @@ import {
   bankMemoryWindow,
   keptMemoryDay,
   jobRegistrySnapshot,
+  PERSON_LINKS_HEADING,
+  personLinksCostLine,
+  personLinksLines,
+  personLinksWanted,
 } from "./receipts-format";
 import type { BoxHealthSample } from "@civitics/db";
+import type { PersonLinksRead } from "./receipts-person-links";
 
 const BAND: Band = { lo_s: 0, hi_s: 140, source: "test" };
 
@@ -1861,4 +1866,141 @@ test("FIX-1325: renderJson carries job_registry; the .md renders nothing from it
   assert.equal(renderMarkdown(d), renderMarkdown(old));
   const failed = { ...fixture(), job_registry: { not_capturable: "job_registry read failed: boom" } };
   assert.deepEqual(JSON.parse(renderJson(failed)).job_registry, { not_capturable: "job_registry read failed: boom" });
+});
+
+// ---------------------------------------------------------------------------
+// FIX-1475 ruling Z2 (cc-365) — §12, the person linker's weekly dry run
+// ---------------------------------------------------------------------------
+
+/** Prod as cc-361 left it: 269 people, 561 links, 34 holds, nothing to write. */
+function personLinksFixture(over: Partial<PersonLinksRead> = {}): PersonLinksRead {
+  return {
+    feeds: [
+      { file: "legislators-current.json", entries: 538, last_modified: "Wed, 02 Dec 2026 19:24:00 GMT", etag: null },
+      { file: "legislators-historical.json", entries: 12195, last_modified: "Wed, 02 Dec 2026 19:24:00 GMT", etag: null },
+      { file: "executive.json", entries: 80, last_modified: "Wed, 02 Dec 2026 19:24:00 GMT", etag: null },
+    ],
+    read: {
+      listed_ids: 9210, rows: 3101, redirects: 1450, tables: true, people: 269, links: 561,
+      links_by_kind: { primary_bioguide: 269, feed_fec_id: 291, executive_bioguide: 1, reviewed: 0 }, retired_links: 265,
+    },
+    plan: {
+      counts: {
+        primary: 0, link: 0, dissolve: 0, hold_no_primary: 33, hold_cross_bioguide: 0, hold_unlisted_id: 0,
+        hold_not_candidate: 0, hold_retired_unheld: 1, hold_other_person: 0,
+      },
+      already_linked: 292, single_row: 308, mixed_claims: 0,
+    },
+    drift: { total: 0, rows: [] },
+    holds: {
+      total: 34,
+      by_class: [{ cls: "hold_no_primary", rows: 33, keys: 17 }, { cls: "hold_retired_unheld", rows: 1, keys: 1 }],
+      diff: {
+        manifest: "2026-12-03-person-links-manifest-2.tsv",
+        manifest_db_host: "aws-0-us-west-2.pooler.supabase.com:5432",
+        manifest_built_at: "2026-12-04T01:21:20.502Z",
+        new_total: 0, gone_total: 0, new: [], gone: [],
+      },
+    },
+    primaries: { people: 269, failures_total: 0, failures: [] },
+    timing: { feeds_ms: 1840, plan_ms: 2950, statements: 6 },
+    queries: [{ key: "person_links_rows", sql: "SELECT id::text FROM public.officials", elapsed_ms: 2800, error: null }],
+    ...over,
+  };
+}
+
+const beforeInstrumentCost = (md: string): string => md.slice(0, md.indexOf("---\n\n## Instrument cost"));
+
+test("cc-365 D2: §12 is wanted on the weekly file or with --person-links; a null isWeekly falls back to Sunday", () => {
+  assert.equal(personLinksWanted({ flag: false, isWeekly: true, nominalDate: "2026-12-06" }), true);
+  assert.equal(personLinksWanted({ flag: false, isWeekly: false, nominalDate: "2026-12-06" }), false, "the file's isWeekly decides when it has one");
+  assert.equal(personLinksWanted({ flag: true, isWeekly: false, nominalDate: "2026-12-08" }), true, "the flag, on any day");
+  assert.equal(personLinksWanted({ flag: false, isWeekly: null, nominalDate: "2026-12-06" }), true, "Sunday, weekly-gate.ts's rule");
+  assert.equal(personLinksWanted({ flag: false, isWeekly: null, nominalDate: "2026-12-07" }), false);
+});
+
+test("cc-365: a weekly file renders §12 after §11 and before Instrument cost; §1–§11 are byte-identical; the JSON carries it", () => {
+  const base = renderMarkdown(fixture());
+  const d = { ...fixture(), person_links: personLinksFixture() };
+  const md = renderMarkdown(d);
+  assert.ok(md.includes(PERSON_LINKS_HEADING));
+  assert.ok(md.indexOf("## 11. Not capturable here") < md.indexOf(PERSON_LINKS_HEADING));
+  assert.ok(md.indexOf(PERSON_LINKS_HEADING) < md.indexOf("## Instrument cost"));
+  assert.equal(md.slice(0, md.indexOf(PERSON_LINKS_HEADING)), beforeInstrumentCost(base), "sections 1–11 unchanged");
+  for (const s of [
+    "| legislators-historical.json | 12195 | Wed, 02 Dec 2026 19:24:00 GMT |",
+    "| people | 269 |",
+    "| links | 561 (`primary_bioguide` 269 · `feed_fec_id` 291 · `executive_bioguide` 1 · `reviewed` 0) |",
+    "| retired links (`feed_fec_id`, the ref ending ` retired`) | 265 |",
+    "Already linked **292**",
+    "(`# single_row`) 308; `# mixed_claims` 0.",
+    "**Drift: 0** — the linker would write nothing.",
+    "**Holds: 34** (hold_no_primary 33 over 17 keys · hold_retired_unheld 1 over 1 key).",
+    "Against `docs/audits/2026-12-03-person-links-manifest-2.tsv` (built 2026-12-04T01:21:20.502Z): **0 new, 0 gone**.",
+    "**Primaries:** every person's primary is the one row carrying its bioguide (269 of 269).",
+    "-- person_links_rows — 2800 ms",
+    "**Person links (§12):** 3 feed GETs 1840 ms; the planner 2950 ms over 6 statements",
+  ]) {
+    assert.ok(md.includes(s), "missing: " + s);
+  }
+  assert.ok(!md.includes("not on this file's database"), "the manifest's host is this file's");
+  assert.ok(md.includes("**Total DB time: "), "the DB total is the weekday file's: §12 is a line of its own");
+  assert.equal(md.split("**Total DB time: ")[1]!.split("**")[0], base.split("**Total DB time: ")[1]!.split("**")[0]);
+  assert.deepEqual(JSON.parse(renderJson(d)).person_links, d.person_links);
+});
+
+test("cc-365: a weekday file has no §12, no cost line and no JSON key", () => {
+  const d = fixture();
+  assert.equal(d.nightly.is_weekly, false);
+  const md = renderMarkdown(d);
+  assert.ok(!md.includes("## 12."));
+  assert.ok(!md.includes("Person links"));
+  assert.equal("person_links" in JSON.parse(renderJson({ ...d, person_links: undefined })), false);
+});
+
+test("cc-365 D3: a failed read is §12's one line, and every other section is unchanged", () => {
+  const base = renderMarkdown(fixture());
+  const failed = { error: "https://…/legislators-historical.json parsed to 12 members, expected at least 10000", elapsed_ms: 412 };
+  const md = renderMarkdown({ ...fixture(), person_links: failed });
+  const section = personLinksLines(failed, "x");
+  assert.deepEqual(section.filter((l) => l !== "" && l !== PERSON_LINKS_HEADING).length, 1, "one line");
+  assert.ok(md.includes("**Not read** — https://…/legislators-historical.json parsed to 12 members, expected at least 10000 (after 412 ms)."));
+  const cost = personLinksCostLine(failed)!;
+  assert.equal(cost, "**Person links (§12):** failed after 412 ms — not in the total above.");
+  assert.equal(md.replace(section.join("\n") + "\n", "").replace(cost + "\n\n", ""), base, "remove §12 and its cost line: the weekday file");
+});
+
+test("cc-365: a drift row, a new and a gone hold, another database's manifest, a refused primary", () => {
+  const md = renderMarkdown({
+    ...fixture(),
+    person_links: personLinksFixture({
+      drift: {
+        total: 23,
+        rows: [{ person_key: "T000488", cls: "primary", official_id: "row-1", tier: "elected", role_title: "Representative", evidence_kind: "primary_bioguide", reason: "a new person: the row carrying T000488" }],
+      },
+      holds: {
+        total: 34,
+        by_class: [{ cls: "hold_no_primary", rows: 34, keys: 17 }],
+        diff: {
+          manifest: "2026-12-03-person-links-manifest-2.tsv", manifest_db_host: "127.0.0.1:54322", manifest_built_at: null,
+          new_total: 1, gone_total: 1,
+          new: [{ person_key: "Q000001", cls: "hold_no_primary", official_id: "row-q", reason: "no row carries Q000001" }],
+          gone: [{ person_key: "R000599", cls: "hold_retired_unheld", official_id: "row-r", reason: "H0CA00000 not claimed by the primary" }],
+        },
+      },
+      primaries: { people: 269, failures_total: 1, failures: [{ person_id: "p-1", primary_official_id: "row-2", key: "W000437", reason: "W000437 is on 2 rows" }] },
+    }),
+  });
+  for (const s of [
+    "**Drift: 23 rows the linker would write.**",
+    "| T000488 | primary | row-1 | elected | Representative | primary_bioguide | a new person: the row carrying T000488 |",
+    "…and 22 more.",
+    ": **1 new, 1 gone**. That manifest was built on `127.0.0.1:54322`, not on this file's database",
+    "| Q000001 | hold_no_primary | row-q | no row carries Q000001 |",
+    "| R000599 | hold_retired_unheld | row-r | H0CA00000 not claimed by the primary |",
+    "**Primaries: 1 person whose primary `--apply` would refuse today**",
+    "| p-1 | row-2 | W000437 | W000437 is on 2 rows |",
+  ]) {
+    assert.ok(md.includes(s), "missing: " + s);
+  }
 });

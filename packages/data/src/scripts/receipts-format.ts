@@ -25,6 +25,8 @@ import { BINDING_ACTIONS } from "../pipelines/congress/legislator-ids";
 import { nextCronOccurrence, restrictsDayOfMonthOrMonth } from "../lib/cron-next";
 import type { BoxHealthSample } from "@civitics/db";
 import { memoryDay, seriesStats, windowRows, type IoDay, type MemoryDay, type RootDay } from "../lib/box-health-series";
+// Type-only: erased at runtime, so this formatter stays pure (no pg, no linker).
+import type { PersonLinksReceipt } from "./receipts-person-links";
 
 /**
  * Verdict vocabulary.
@@ -1850,6 +1852,147 @@ export interface ReceiptsData {
   job_registry?: JobRegistrySnapshot;
   not_capturable: string[];
   queries: QueryRecord[];
+  /**
+   * FIX-1475 ruling Z2 (cc-365) — §12, the person linker's dry run. Present on
+   * the weekly file (and on a `--person-links` run) only: absent, the key is
+   * left out of the JSON and the `.md` says nothing about it.
+   */
+  person_links?: PersonLinksReceipt;
+}
+
+// ---------------------------------------------------------------------------
+// §12 — person links (FIX-1475 ruling Z2, cc-365)
+// ---------------------------------------------------------------------------
+
+export const PERSON_LINKS_HEADING = "## 12. Person links (FIX-1475): the linker's dry run";
+
+/**
+ * D2 — gathered on the weekly run, the file's own `isWeekly` (§1, from the
+ * nightly's phase rows), or on any run given `--person-links`. When the phase
+ * rows carry no `isWeekly` (none in the window, or their read failed), the
+ * nominal day's weekday decides by weekly-gate.ts's rule: Sunday is weekly.
+ */
+export function personLinksWanted(o: { flag: boolean; isWeekly: boolean | null; nominalDate: string }): boolean {
+  if (o.flag) return true;
+  if (o.isWeekly !== null) return o.isWeekly;
+  return new Date(o.nominalDate + "T00:00:00Z").getUTCDay() === 0;
+}
+
+/** §12's lines; none when the run did not gather it. A failed read is the heading and one line (D3). */
+export function personLinksLines(r: PersonLinksReceipt | undefined, targetHost: string): string[] {
+  if (r === undefined) return [];
+  const out: string[] = [PERSON_LINKS_HEADING, ""];
+  if ("error" in r) {
+    out.push(
+      "**Not read** — " + oneLine(r.error) + " (after " + r.elapsed_ms + " ms). The linker's dry run failed here; every other section of this file is whole.",
+      "",
+    );
+    return out;
+  }
+  out.push(
+    "Weekly (§1's `isWeekly`), or any run given `--person-links`. The linker's own dry run — `buildPlan` in " +
+      "`scripts/link-official-persons.ts`, its three feed GETs and its reads — on this file's read-only session: " +
+      "nothing is written and nothing is claimed. A **drift** row is a row the linker would write today; a hold " +
+      "**new** or **gone** is one the newest committed manifest does not list, or lists and the plan no longer has. " +
+      "What to do about either: `docs/OPERATIONS.md` §Person links → The weekly read.",
+    "",
+  );
+  out.push(table(["feed", "entries", "Last-Modified"], r.feeds.map((f) => [f.file, f.entries, f.last_modified])));
+  const kinds = Object.entries(r.read.links_by_kind)
+    .map(([k, n]) => "`" + k + "` " + n)
+    .join(" · ");
+  out.push(
+    table(
+      ["as read", "value"],
+      [
+        ["`officials` rows", r.read.rows + " (a bioguide, a seed, or a claim on one of " + r.read.listed_ids + " listed ids)"],
+        ["`official_redirects`", r.read.redirects],
+        ["people", r.read.people],
+        ["links", r.read.links + " (" + kinds + ")"],
+        ["retired links (`feed_fec_id`, the ref ending ` retired`)", r.read.retired_links],
+      ],
+    ),
+  );
+  out.push(
+    "**Plan:** " +
+      Object.entries(r.plan.counts)
+        .map(([c, n]) => c + " " + n)
+        .join(" · ") +
+      ". Already linked **" + r.plan.already_linked + "**; listings one row alone claims (`# single_row`) " + r.plan.single_row +
+      "; `# mixed_claims` " + r.plan.mixed_claims + ".",
+    "",
+  );
+
+  if (r.drift.total === 0) {
+    out.push("**Drift: 0** — the linker would write nothing.", "");
+  } else {
+    out.push("**Drift: " + r.drift.total + " row" + (r.drift.total === 1 ? "" : "s") + " the linker would write.**", "");
+    out.push(
+      table(
+        ["bioguide", "class", "row", "tier", "role", "evidence", "reason"],
+        r.drift.rows.map((x) => [x.person_key, x.cls, x.official_id, x.tier, x.role_title, x.evidence_kind, x.reason]),
+      ),
+    );
+    if (r.drift.total > r.drift.rows.length) out.push("…and " + (r.drift.total - r.drift.rows.length) + " more.", "");
+  }
+
+  const byClass = r.holds.by_class.map((h) => h.cls + " " + h.rows + " over " + h.keys + " key" + (h.keys === 1 ? "" : "s")).join(" · ");
+  out.push("**Holds: " + r.holds.total + "**" + (byClass === "" ? "." : " (" + byClass + ")."), "");
+  const diff = r.holds.diff;
+  if (diff === null) {
+    out.push("No committed manifest (`docs/audits/*-person-links-manifest*.tsv`): the holds print without a diff.", "");
+  } else {
+    out.push(
+      "Against `docs/audits/" + diff.manifest + "`" + (diff.manifest_built_at ? " (built " + diff.manifest_built_at + ")" : "") +
+        ": **" + diff.new_total + " new, " + diff.gone_total + " gone**." +
+        (diff.manifest_db_host !== null && diff.manifest_db_host !== targetHost
+          ? " That manifest was built on `" + diff.manifest_db_host + "`, not on this file's database, so its holds are another database's: a new or gone hold here is not drift."
+          : ""),
+      "",
+    );
+    const holdTable = (title: string, rows: HoldRowLike[], total: number): void => {
+      if (total === 0) return;
+      out.push("_" + title + "_", "");
+      out.push(table(["bioguide", "class", "row", "reason"], rows.map((h) => [h.person_key, h.cls, h.official_id, h.reason])));
+      if (total > rows.length) out.push("…and " + (total - rows.length) + " more.", "");
+    };
+    holdTable("New — not in the manifest", diff.new, diff.new_total);
+    holdTable("Gone — in the manifest, not in the plan", diff.gone, diff.gone_total);
+  }
+
+  if (r.primaries.failures_total === 0) {
+    out.push("**Primaries:** every person's primary is the one row carrying its bioguide (" + r.primaries.people + " of " + r.primaries.people + ").", "");
+  } else {
+    out.push(
+      "**Primaries: " + r.primaries.failures_total + " person" + (r.primaries.failures_total === 1 ? "" : "s") +
+        " whose primary `--apply` would refuse today** (its guard, read in advance).",
+      "",
+    );
+    out.push(
+      table(
+        ["person", "primary row", "bioguide", "refusal"],
+        r.primaries.failures.map((f) => [f.person_id, f.primary_official_id, f.key, f.reason]),
+      ),
+    );
+    if (r.primaries.failures_total > r.primaries.failures.length) {
+      out.push("…and " + (r.primaries.failures_total - r.primaries.failures.length) + " more.", "");
+    }
+  }
+  out.push(queryBlock(r.queries, [...new Set(r.queries.map((q) => q.key))]));
+  return out;
+}
+
+type HoldRowLike = { person_key: string; cls: string; official_id: string; reason: string };
+
+/** The section's one line under "Instrument cost": its own, not in the DB total (the GETs are not DB time). */
+export function personLinksCostLine(r: PersonLinksReceipt | undefined): string | null {
+  if (r === undefined) return null;
+  if ("error" in r) return "**Person links (§12):** failed after " + r.elapsed_ms + " ms — not in the total above.";
+  return (
+    "**Person links (§12):** " + r.feeds.length + " feed GETs " + r.timing.feeds_ms + " ms; the planner " + r.timing.plan_ms +
+    " ms over " + r.timing.statements + " statements on this session (under the linker's own `statement_timeout`, " +
+    "this file's set back after) — not in the total above."
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -2421,6 +2564,11 @@ export function renderMarkdown(d: ReceiptsData): string {
   p(d.not_capturable.map((s) => "- " + s).join("\n"));
   p("");
 
+  // 12 ------------------------------------------------------------------
+  // FIX-1475 ruling Z2 (cc-365): the weekly file only — a weekday file says
+  // nothing, so sections 1–11 keep their numbers and their bytes.
+  for (const line of personLinksLines(d.person_links, d.target_host)) p(line);
+
   // Instrument cost ------------------------------------------------------
   p("---");
   p("");
@@ -2436,6 +2584,11 @@ export function renderMarkdown(d: ReceiptsData): string {
   p("");
   p("**Total DB time: " + total + " ms** across " + d.queries.length + " statements.");
   p("");
+  const personLinksCost = personLinksCostLine(d.person_links);
+  if (personLinksCost !== null) {
+    p(personLinksCost);
+    p("");
+  }
 
   return out.join("\n") + "\n";
 }

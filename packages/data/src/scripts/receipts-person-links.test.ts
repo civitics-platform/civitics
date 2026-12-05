@@ -7,6 +7,11 @@
  * one `link` row; one `dissolve`; a hold that is new; a manifest hold that is
  * gone; no manifest file; the newest manifest by name; the primary check
  * (the apply guard's two refusals, read in advance).
+ *
+ * The gather, on a recording client that answers the linker's reads: SET and
+ * SELECT only; the planner's own timeout first and the receipts' 15 s set back
+ * last, on success and on a throw (D4); a throwing read, absent tables, a failed
+ * or hung GET are each the section's error, never a throw (D3).
  */
 
 import { test } from "node:test";
@@ -22,7 +27,18 @@ import {
   type PersonRow,
 } from "../pipelines/congress/person-links";
 import type { FeedMember } from "../pipelines/congress/former-members";
-import { driftRows, holdDiff, manifestDbHost, manifestHolds, newestManifest, planHolds } from "./receipts-person-links";
+import type { Client } from "pg";
+import { LINKS_SQL, PEOPLE_SQL, REDIRECTS_SQL, renderManifest, ROWS_SQL, TABLES_SQL, type Feeds, type ManifestHeader } from "./link-official-persons";
+import {
+  driftRows,
+  gatherPersonLinks,
+  holdDiff,
+  isPersonLinksFailed,
+  manifestDbHost,
+  manifestHolds,
+  newestManifest,
+  planHolds,
+} from "./receipts-person-links";
 
 function member(bioguide: string, fec: string[], full: string): FeedMember {
   return {
@@ -154,4 +170,116 @@ test("primaryFailures: the apply guard's refusals of a primary, read in advance 
 
   assert.deepEqual(primaryFailures([PERSON], [], [stripped]).map((f) => [f.key, f.reason]), [[null, "no primary_bioguide link and the primary carries no bioguide"]]);
   assert.deepEqual(primaryFailures([PERSON], [], [PRIMARY]), [], "no link: the row's own bioguide is the key");
+});
+
+// ---------------------------------------------------------------------------
+// The gather (cc-365 Item 2): D3's one error line, D4's restored timeout
+// ---------------------------------------------------------------------------
+
+const REF = (file: string) => ({ url: `https://unitedstates.github.io/congress-legislators/${file}`, etag: null, last_modified: "Wed, 02 Dec 2026 19:24:00 GMT" });
+const FEEDS: Feeds = {
+  current: { listings: [WICKER], ref: REF("legislators-current.json") },
+  historical: { listings: [], ref: REF("legislators-historical.json") },
+  executive: { listings: [], ref: REF("executive.json") },
+};
+const LINKED: ExistingLink[] = [
+  link(PRIMARY.id, "primary_bioguide", "W000437"),
+  link(STUB_B.id, "feed_fec_id", "legislators-current.json W000437 id.fec S8MS00196"),
+  link(STUB_C.id, "feed_fec_id", "legislators-current.json W000437 id.fec S0MS00001 retired"),
+];
+
+/** A client that records every statement and answers the linker's reads from fixtures. */
+function fakeClient(over: Partial<Record<"rows" | "tables", unknown[] | Error>> = {}): { client: Client; statements: string[] } {
+  const statements: string[] = [];
+  const answer = (sql: string): unknown[] | Error => {
+    if (sql === ROWS_SQL) return over.rows ?? [PRIMARY, STUB_B, STUB_C];
+    if (sql === REDIRECTS_SQL) return [];
+    if (sql === TABLES_SQL) return over.tables ?? [{ present: true }];
+    if (sql === PEOPLE_SQL) return [PERSON];
+    if (sql === LINKS_SQL) return LINKED;
+    return [];
+  };
+  const client = {
+    query: async (sql: string) => {
+      statements.push(sql);
+      const a = answer(sql);
+      if (a instanceof Error) throw a;
+      return { rows: a };
+    },
+  };
+  return { client: client as unknown as Client, statements };
+}
+
+const RESTORE = "SET statement_timeout = '15s'";
+const auditsWith = (text?: string): string => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc365-audits-"));
+  if (text !== undefined) fs.writeFileSync(path.join(dir, "2026-12-03-person-links-manifest-2.tsv"), text);
+  return dir;
+};
+const HEADER: ManifestHeader = {
+  db: "postgres@127.0.0.1:54322/postgres", built_at: "2026-12-04T01:21:20.502Z", current_last_modified: null,
+  historical_last_modified: null, executive_last_modified: null, executive_etag: null, tables: "present",
+};
+
+test("gather: the plan, counted; SET and SELECT only; the receipts' 15 s set back last (D4)", async () => {
+  const fake = fakeClient();
+  const plan = planPersonLinks({ feeds: [{ file: "legislators-current.json", listings: [WICKER] }], executive: [], rows: [PRIMARY, STUB_B, STUB_C], links: LINKED, people: [PERSON] });
+  const r = await gatherPersonLinks(fake.client, { restoreStatementTimeout: "15s", auditsDir: auditsWith(renderManifest(HEADER, plan)), feeds: async () => FEEDS });
+  assert.ok(!isPersonLinksFailed(r), JSON.stringify(r));
+  if (isPersonLinksFailed(r)) return;
+  assert.deepEqual(fake.statements.filter((s) => !/^\s*(SET statement_timeout|SELECT)\b/.test(s)), [], "nothing but SET and SELECT");
+  assert.equal(fake.statements[0], "SET statement_timeout = '120s'", "the planner's own cap first");
+  assert.equal(fake.statements.at(-1), RESTORE, "the receipts' cap last");
+  assert.deepEqual(r.feeds.map((f) => [f.file, f.entries]), [["legislators-current.json", 1], ["legislators-historical.json", 0], ["executive.json", 0]]);
+  assert.deepEqual(r.read, {
+    listed_ids: 3, rows: 3, redirects: 0, tables: true, people: 1, links: 3,
+    links_by_kind: { primary_bioguide: 1, feed_fec_id: 2, executive_bioguide: 0, reviewed: 0 }, retired_links: 1,
+  });
+  assert.equal(r.plan.already_linked, 2);
+  assert.deepEqual(r.drift, { total: 0, rows: [] });
+  assert.equal(r.holds.total, 0);
+  assert.equal(r.holds.diff?.manifest, "2026-12-03-person-links-manifest-2.tsv");
+  assert.equal(r.holds.diff?.manifest_db_host, "127.0.0.1:54322");
+  assert.deepEqual([r.holds.diff?.new_total, r.holds.diff?.gone_total], [0, 0]);
+  assert.deepEqual(r.primaries, { people: 1, failures_total: 0, failures: [] });
+  assert.equal(r.timing.statements, 6, "SET + rows, redirects, tables, people, links — the restore is the gather's, not the planner's");
+  assert.deepEqual(r.queries.map((q) => q.key), [
+    "person_links_set_timeout", "person_links_rows", "person_links_redirects", "person_links_tables", "person_links_people", "person_links_links",
+  ]);
+});
+
+test("gather: no manifest file — the holds without a diff", async () => {
+  const r = await gatherPersonLinks(fakeClient().client, { restoreStatementTimeout: "15s", auditsDir: auditsWith(), feeds: async () => FEEDS });
+  assert.ok(!isPersonLinksFailed(r));
+  if (!isPersonLinksFailed(r)) assert.equal(r.holds.diff, null);
+});
+
+test("gather: a throwing read is the section's error, and the 15 s is still set back (D3, D4)", async () => {
+  const fake = fakeClient({ rows: new Error("canceling statement due to statement timeout") });
+  const r = await gatherPersonLinks(fake.client, { restoreStatementTimeout: "15s", auditsDir: auditsWith(), feeds: async () => FEEDS });
+  assert.deepEqual(isPersonLinksFailed(r) && r.error, "canceling statement due to statement timeout");
+  assert.equal(fake.statements.at(-1), RESTORE);
+});
+
+test("gather: absent tables are the section's error, after the restore; a failed GET issues no statement", async () => {
+  const absent = fakeClient({ tables: [{ present: false }] });
+  const r = await gatherPersonLinks(absent.client, { restoreStatementTimeout: "15s", auditsDir: auditsWith(), feeds: async () => FEEDS });
+  assert.deepEqual(isPersonLinksFailed(r) && r.error, "people / official_person_links are absent on this database");
+  assert.equal(absent.statements.at(-1), RESTORE);
+
+  const offline = fakeClient();
+  const g = await gatherPersonLinks(offline.client, {
+    restoreStatementTimeout: "15s", auditsDir: auditsWith(),
+    feeds: async () => { throw new Error("https://unitedstates.github.io/…/legislators-historical.json parsed to 12 members, expected at least 10000"); },
+  });
+  assert.ok(isPersonLinksFailed(g) && g.error.includes("expected at least 10000"));
+  assert.deepEqual(offline.statements, [], "the timeout was never moved, so nothing is set back");
+});
+
+test("gather: the feeds' bound aborts a hung GET", async () => {
+  const r = await gatherPersonLinks(fakeClient().client, {
+    restoreStatementTimeout: "15s", auditsDir: auditsWith(), feedsTimeoutMs: 20,
+    feeds: (signal) => new Promise<Feeds>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+  });
+  assert.ok(isPersonLinksFailed(r), "a hung GET ends as the section's error line");
 });
