@@ -236,6 +236,14 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   former members cc-345 promoted. The House now lacks only the eight held
   members' rolls (FIX-1464). FIX-1452 closed, and FIX-1466 and FIX-1481 were
   recorded on prod.
+- **cc-363** read the app lane's records on 12-05 and recorded two on prod.
+  - FIX-1466: the vote arm took the House pass in one 92.3 s unit at 06:47Z
+    12-03.
+  - FIX-1482: the Votes tab's route made six calls, the slowest 13.8 ms,
+    with no cancellation.
+  - The Senate casts were not recorded. The nightly had stored Lindsey
+    Graham's casts on Darline Graham's row on 32 rolls of early 2025, and the
+    walker added his own beside them.
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.

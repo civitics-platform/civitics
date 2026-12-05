@@ -1296,6 +1296,58 @@ stamped. The 02:05Z 12-03 run left 1,410. At about 170 a run, the fill ends
 about the 23:45Z 12-03 run, and the first run to carry `next_due_at` follows
 it. No run carries one yet.
 
+**Receipts (cc-363, prod at 05:03–05:04Z 12-05).**
+
+- **The fill ended at the 04:25:55Z 12-04 run** (`7eec4e00`): `complete` /
+  `done`, 14 measures, 0 remaining, 687 ms a measure. It wrote no
+  `next_due_at`, because its selection was not empty.
+- **The unit now rests on `next_due_at`:**
+  - `c15745f3` (06:30:53Z 12-04) selected 0 and wrote `next_due_at`
+    18:30:59Z.
+  - `eafb0c2d` was armed 18:31Z, started 18:35:54Z, selected 0 and wrote
+    06:35:58Z 12-05.
+  - So the unit runs twice a day, about 12 hours apart.
+- **The dispatcher since 04:00Z 12-01:** 33 runs, 33 reaps, every one
+  `succeeded: GHA`, 0 missed.
+  - One named failure since cc-358: `119-HR-1537` in the 16:10Z 12-03 run
+    (a 503 from congress.gov's titles endpoint).
+  - 3,599 measures at **489 ms of database time a measure** (by day: 361,
+    481, 513, 565).
+  - The slowest run was 11:25Z 12-03 (`12ce0995`, 901 ms a measure). The
+    slowest measure was 9,059 ms, in the 13:50Z 12-03 run.
+- **The set at 05:04Z 12-05:** 9,134 of 9,164 measures stamped.
+  - By Congress: 117th 759 of 759, 118th 640 of 640, 119th 7,735 of 7,765.
+  - The 30 unstamped measures came with the 12-04 nightly and wait for the
+    06:35Z run. One of them is voted (`119-SRES-979`), so voted reads 1,579
+    of 1,580 with 1 never asked.
+  - 4 are `not_found`.
+  - Because the unit rests 12 hours, never-asked reads 0 only between the
+    run after a nightly and the next nightly.
+- **Cosponsors:** 102,022 non-withdrawn rows (and 48 withdrawn), against
+  the source's 102,467.
+  - By measure: 8,797 equal, 333 under, 0 over.
+  - Every one of the 333 is short only by members with no `officials` row:
+    445 entries over FIX-1464's twelve held members. Mullin 105, Waltz 65,
+    Maloney 58, Bishop 44, Sinema 35, Chavez-DeRemer 27, Menendez 27, Romney
+    23, Inhofe 21, Molinaro 20, Long 13, Haaland 7.
+  - The 25 unresolved sponsors are all theirs too: Mullin 13, Menendez 4,
+    Bishop 3, and Inhofe, Long, Molinaro, Sinema and Waltz 1 each.
+- **Actions:** 66,348 rows, equal to the stamps' `actions_stored` sum.
+- **The cosponsor arm since 12-01:** six units, none setting a backoff (wall
+  time and rows each):
+  - 10:59Z 12-01, 19.6 s, 51,329;
+  - 01:19Z 12-02, 30.3 s, 58,430;
+  - 16:29Z 12-02, 46.7 s, 69,115;
+  - 07:17Z 12-03, 50.7 s, 81,780;
+  - 21:51Z 12-03, 51.0 s, 95,929;
+  - 13:17Z 12-04, 50.5 s, 102,022.
+
+  At the read, the 102,022 `co_sponsorship` edges equal the non-withdrawn
+  rows, all created before the last unit, with 0 since. The 03:25Z 12-05
+  cycle (cc-360's body) skipped the arm as unchanged.
+  `fix1456-read-cosponsor-arm.sql` splits the rows only at the last unit, so
+  the two 12-03 units were not read against the rows created before them.
+
 ### The vote-rolls walker (FIX-1448)
 
 `public.vote_rolls` (cc-331, `20261127000000`) holds one row per federal roll:
@@ -1583,6 +1635,18 @@ file, and run it only on Craig's word.
 Its prod plan, read after the push, walks `votes` by a bitmap AND of
 `votes_updated_at` and `votes_chamber_voted_at`, never a sequential scan.
 
+Two more read files (cc-363), each `--prod --timeout 30s --file`:
+
+- `scripts/fix1483-read-senate-casts-runs.sql`: every run since the merge
+  (05:12:45Z 12-03), one line a run with the casts block's scalars only, the
+  totals, runs with no casts block by quiet span, the Senate stamps by
+  Congress and the held LIS ids' casts as printed. It reads `data_sync_log`
+  by `idx_data_sync_log_pipeline` and `vote_rolls` whole, and no `votes`.
+- `scripts/fix1483-read-stored-unreached.sql`: every stored row a stamp names
+  `stored_unreached`. For each it reads the official, the stored row, the
+  file's unresolved entries as the stamp keeps them, and the rows the read
+  inserted on that roll. It makes no GET.
+
 **Receipts (cc-359, 12-03).**
 
 - **The prod dry run** (05:13:29–05:13:47Z, 5 senate.gov GETs, no write)
@@ -1610,6 +1674,55 @@ Its prod plan, read after the push, walks `votes` by a bitmap AND of
   - Head `20261203001000`, 587.
 - **Queue A at 05:13Z** held 1,368 rolls: 137 of the 119th, 585 of the 118th
   and 646 of the 117th. The pick reads the 119th first.
+
+**Receipts (cc-363, prod at 04:59–05:07Z 12-05).**
+
+- **22 runs since the merge** (07:01Z 12-03 → 03:41Z 12-05), every one
+  `partial` / `done` and none `failed`. Every run carries the casts block,
+  with the switch `on` and 100 of 100 sitting senators resolving. 17 read
+  the Senate (stop `limit`); 5 started in the quiet span (stop `window`).
+- **Read:** 340 rolls, 272 from queue A and 68 from queue B (16 + 4 a run).
+  **Inserted: 2,919 rows**:
+  - 117th: 846 on 47 rolls, 18 a roll;
+  - 118th: 1,926 on 155 rolls, 11–13 a roll;
+  - 119th: 147 on 138 rolls, 1–3 a roll.
+
+  0 from stamps, 0 stamped complete, 0 refused, 0 disagreements. No touched
+  roll stores more rows than its four counts.
+- **Casts database time:** 184,774 ms over the 340 rolls read, **543 ms a
+  roll**. cc-359 expected tens of ms. The 03:41Z 12-05 run's log reads
+  445–517 ms on every roll, A and B alike.
+- **`stored_unreached`: 32**, on four runs. That is the B2 STOP row, filed
+  as an app-lane bug by cc-363:
+  - Every one is **Darline Graham's row** (`842f162f`, elected, SC, seated
+    2026). It holds Lindsey Graham's cast on 32 rolls of the 119th,
+    `senate-119-1-00003` (2025-01-15) to `00132` (2025-03-14). The rows were
+    stored 2026-11-14 21:12:57–21:13:00Z, by the nightly's `lastname:STATE`
+    map.
+  - On each roll the read resolved Lindsey Graham by his LIS id and inserted
+    his cast on his own row. Mullin (S419, no row) left the one-row gap, so
+    `insert_exceeds_gap` did not refuse it. Each roll now holds his cast
+    twice, and its row count still equals the source's.
+  - On `00003`, `00004` and `00006` the read also inserted Marco Rubio's
+    cast.
+- **Left at the read:** queue A 1,096 (117th 646, 118th 450, 119th 0) and
+  queue B 801 (all 119th). Stamped: 47 / 155 / 138.
+  - About 9 runs a day read the Senate, so queue A ends about 12-12.
+  - Queue B, at 20 a run after that, ends about 12-15.
+- **The Senate rows of `fix1466-read-shortfall.sql`** count detailed rolls
+  only, so each set grew:
+  - 117th: 4,512 of 4,700 on 47 rolls, 188 short (1,034 at cc-358);
+  - 118th: 14,984 of 15,500 on 155, 516 short;
+  - 119th: 92,802 of 93,888 on 939, 1,086 short.
+- **The held senators' casts kept in the stamps** (rolls; casts as printed):
+  - Mullin 293 (Nay 152, Yea 134, Not Voting 7);
+  - Romney 202 (Nay 115, Yea 44, Not Voting 42, Guilty 1);
+  - Sinema 202 (Yea 117, Nay 29, Not Voting 55, Guilty 1);
+  - Menendez 98 (Yea 41, Nay 20, Not Voting 36, Guilty 1);
+  - Inhofe 47 (Nay 32, Yea 13, Not Voting 1, Not Guilty 1).
+
+  Loeffler (S405) appears in no stamp yet: her rolls are in the 117th's
+  queue A.
 
 ### The votes re-read walker (FIX-1466)
 
@@ -1814,6 +1927,63 @@ DELETE FROM public.votes v
    AND v.created_at BETWEEN l.started_at AND l.completed_at
    AND v.chamber = 'House';
 ```
+
+**Receipts (cc-363, prod at 05:01Z 12-05; FIX-1466 recorded).**
+
+- **The vote arm took the pass in one unit:** 06:47:00Z 12-03 (cycle
+  06:47:00Z), 92.3 s, 96,587 rows, 0.9556 s a thousand. It set no backoff and
+  was not cancelled. It ran 2 h after the pass's last insert, on the old body.
+  - The vote units after it: 21:23Z 12-03, 6.0 s, 2,324 rows; 12:47Z 12-04,
+    5.1 s, 2,001 rows; 03:25Z 12-05, 1.7 s, 952 rows.
+  - The 03:25Z unit was the first on cc-360's body. Cosponsors and
+    appointments were gated in it.
+- **The watermark** is `2026-12-05T01:36:54.75Z`, written 03:25:00Z 12-05.
+  Above it wait 230 rows: the 03:41Z 12-05 vote-rolls run's Senate inserts.
+  `vote_edge_stale_pairs` is empty.
+- **The pass's rows still sum to 189,225** (188,654 + 571), all on the 158
+  promoted officials.
+- **`votes`' stats:** the last autoanalyze is still 04:28:20Z 12-03, during
+  run 1. `n_ins_since_vacuum` 196,807, `n_dead_tup` 6,327,
+  `n_mod_since_analyze` 14,191. The last vacuum ran 02:59Z 12-02, and the
+  last autovacuum 11-25.
+- **The House shortfall is unchanged:** 4,633 / 3,916 / 15. The 119th now
+  has 694 rolls; the nightly's three new rolls store all their casts. No House
+  roll stores more than its source. Hoyer holds 913 / 979 / 694.
+
+### The Votes tab's read (FIX-1482)
+
+The officials page's Votes tab reads `public.official_votes_page` through
+`GET /api/officials/[id]/votes` (cc-355; root `CLAUDE.md` §votes). That is one
+official's record, 50 a call, or at most 500 examined under a filter. The route
+is in the `graph` rate bucket (60 a minute), and a 200 is edge-cached for
+300 s. A call reaches the database only when the edge has no copy, and the
+page's first 100 votes come from `get_official_page`, not from this read.
+
+**Read its day:** `scripts/fix1482-read-route-day.sql`
+(`--prod --timeout 30s --file`). It reads every `pg_stat_statements` entry
+whose text names the function: role, calls, mean / max / stddev, rows,
+buffers, and the entry's `stats_since`. Its 57014s live in `postgres_logs`:
+
+```
+pnpm --filter @civitics/data data:census:cancellations:prod -- --by query --like official_votes_page --start <iso> --end <iso>
+```
+
+That command takes at most 24 h a window.
+
+**Receipts (cc-363, prod at 05:02Z 12-05; FIX-1482 recorded).**
+
+- **6 calls through the route** since the push (02:57:20Z 12-03). Each was
+  `anon` through PostgREST's `pgrst_source`, in three entries first seen
+  03:09:07–03:09:26Z 12-03 (Craig's look). Means were 6.2–11.6 ms, the
+  slowest 13.82 ms, with 2 blocks read.
+- **Every entry naming the function is under 1,500 ms.** The largest is
+  1,077 ms, a cc-355 hand read. cc-355's cold `EXPLAIN ANALYZE` read
+  526.84 ms.
+- The statistics were last reset 2026-10-25 13:25Z (`dealloc` 0), so the
+  whole span is on record.
+- **No 57014 names the function.** The census ran in three windows,
+  02:57:20Z 12-03 → 05:02:30Z 12-05. A control read of the middle day, with
+  no filter, counted 72 cancellations, none of them this read.
 
 ### Recency Guards
 
@@ -2358,6 +2528,41 @@ it under `person_links`.
   A refused primary is not the linker's to repair: the apply refuses that
   person until the bioguide is on one row again. Find which rows carry it
   first.
+
+**Receipts (cc-363, prod at 05:05–05:08Z 12-05).**
+
+- **The first nightly after cc-361's apply** removed nothing
+  (`fix1475-read-first-nightly.sql`). People are 269 and links 561:
+  `primary_bioguide` 269, `feed_fec_id` 291, `executive_bioguide` 1. By link
+  count, 246 people have two and 23 have three, and none lacks its primary
+  link.
+  - The newest link is still the apply's, 02:23:13Z 12-04.
+  - `congress_officials` closed `complete` 21:06:17–21:07:42Z 12-04, with
+    539 updated and 0 failed. `congress_legislator_ids_bind` closed
+    `complete`.
+  - No `official_redirects` row since 05:41Z 12-02, so no promotion deleted
+    a row.
+- **The dry run** (05:08:06–05:08:09Z, the three feed GETs, `--out` to a
+  scratch file) planned nothing:
+  - people 0, links 0, `already_linked` 292, dissolve 0;
+  - 1,355 rows read and 15 redirects;
+  - the feeds' `Last-Modified` is still 02 Dec 19:24:00Z.
+  - Its 34 hold rows (33 `hold_no_primary` over 17 keys, 1
+    `hold_retired_unheld`) are byte-identical to
+    `docs/audits/2026-12-03-person-links-manifest-2.tsv`'s (md5 `6b59082a…`).
+- **Two members show a second profile** (Craig's look, 12-04;
+  `scripts/fix1475-read-second-profiles.sql`):
+  - Sherrod Brown's second row is `ac03bb85`: `candidate`, Candidate for
+    Senator, `S6OH00379`, `fec_bulk_ie`, created 10-17.
+  - Eric Swalwell's is `f7a980bf`: Candidate for President, `P00011312`,
+    2020 cycle, created 08-02.
+  - Neither row is linked. Neither FEC id is listed for its member: K1 takes
+    a primary of any tier, and the plan holds no link and no hold under
+    B000944 or S001193. The reviewed list gives Swalwell's listed id as
+    `H2CA15094` alone.
+  - None of the four member rows is a person: their rows are `former`, and
+    no listed id reaches another row.
+  - Tony Gonzales and Marjorie Taylor Greene have one row each.
 
 ### The official → bill vote edge (FIX-1409)
 
