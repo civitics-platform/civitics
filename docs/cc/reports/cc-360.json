@@ -1,0 +1,53 @@
+{
+  "cc": "360",
+  "prompt": "cc-prompt-360-crawl-pace-push-three-held-files-into-migrations-one-class-p-push-dispatch-one-unit-pin-move-lineage-and-tests-follow-first-ticks-and-first-crawl-unit-read.md",
+  "started_at": "2026-12-05T00:04:16Z",
+  "finished_at": "2026-12-05T01:27:00Z",
+  "head_before": "a7e387ad",
+  "head_after": "2cfb2bd7",
+  "commits": [
+    {
+      "sha": "e0bdfcfd",
+      "subject": "[skip vercel] feat(db): FIX-1484 the crawl's pace becomes three migrations — supabase/held/fix1484_{1,2,3} moved by one git mv each to 20261203002000 / 003000 / 004000, SQL byte-identical below a rewritten header; PIN_LINEAGE d0f5bf5b → af6f430d; the tests read the migrations and, where they read the old bodies, put the pre-push clone back with the four reverts (cc-360)"
+    },
+    {
+      "sha": "2cfb2bd7",
+      "subject": "[skip vercel] docs: FIX-1484 the crawl's pace is live — OPERATIONS §The crawl's pace (the push 01:12:22Z 12-05, between cycles, the first ticks, the mid-pass swap, the revert order), §FIX-1423's 25 minutes now the pace's ceiling, §The dispatcher's own hold's pin line; PROMPT_TEMPLATE §Database pins dispatch_one_unit af6f430d and run_entity_connections_rebuild c7d7bacc; the dispatcher plan's s37b done (cc-360)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql",
+    "supabase/migrations/20261203003000_fix1484_2_crawl_bodies_waiver_pace_one_probe.sql",
+    "supabase/migrations/20261203004000_fix1484_3_crawl_dials_on.sql"
+  ],
+  "prod_writes": "One. The gated class-P push of the three files, from the primary's packages/data (session:wait-for-gate:prod --then db-push-prod.mjs). (1) Gate wait 01:05:18.159Z → ok=true 01:12:18.434Z 12-05 (420.3 s, 8 polls); (2) blocked tokens d:cron-job-budget-watchdog only, no b: and no a:nightly_next_start; (3) claim 01:12:22.314Z → 01:12:23.652Z (1.3 s), 17 guarded pipelines held and cleared; (4) 0 data_sync_log skipped rows inside the claim; (5) 0 dispatch_log ticks inside the claim (01:11:00 before it, 01:13:01 after). Three read-back NOTICEs ok: dispatch_one_unit af6f430d6bfe9805eed5a14e2ca837fa; crawl_gate 449f0739f88bc3906336600d23959c3e and run_entity_connections_rebuild c7d7bacc253e50a7e18e4b33fc7bb6aa; ec_crawl + five keys (1 row), ec-crawl stale_after 25 → 4 minutes (1 row), both yield_to + refresh-derived-mvs-weekly (1 row each). No revert run.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1484",
+      "what": "the first crawl unit after the push (due 03:21:09Z 12-05, the end of the old body's 6 h rest): Item 5's table — next_due_at − completed_at = min(max(10 × wall, 240 s), 1,500 s); written on each unit object; entity_connections_rebuild_written from that unit; the tick's arm reason stale_after 4 minutes → …",
+      "after": "2026-12-06T16:00Z"
+    },
+    {
+      "fix": "FIX-1484",
+      "what": "the first post-landing pass on the new bodies: each non-closing unit's rest equals min(max(10 x wall, 240 s), 1,500 s); the close with a landing waiting writes no next-due and names itself in cooldown_waived_close; the first stamped vacuum_request:ec-vacuum-analyze (written >= 10000) and the arm it makes; two stats probes; the pass closes within 14 h of the landing's last row against cc-334's 30 h; reap-to-arm p50 <= 12 min; every gap between closes under 36 h",
+      "after": "2026-12-07T16:00Z"
+    },
+    {
+      "fix": "FIX-1441",
+      "what": "the landing pass's donations windows: each unit's written beside its merge counts, and the pass's total beside the 541,050 deletes and inserts the old body made for one Sunday",
+      "after": "2026-12-07T16:00Z"
+    },
+    {
+      "fix": "FIX-1367",
+      "what": "Tue 12-08's refresh-derived-mvs-weekly: dispatch_log.excluded reads the weekly live, the daily group busy: mvs, and the crawls' yield names the weekly",
+      "after": "2026-12-08T01:30Z"
+    }
+  ]
+}
