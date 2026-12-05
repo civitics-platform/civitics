@@ -2312,6 +2312,53 @@ runs inside it and has no row of its own. `congress_legislator_ids_bind`
 closed `complete`, and `official_redirects` holds no row since the apply, so
 no promotion deleted an `officials` row.
 
+**The weekly read (cc-365, Craig's ruling Z2 of 12-02).** The linker has no
+scheduled write. It runs by hand after each manifest change. Between those
+runs, three things can move a person: a new FEC id in the feeds, a new merge
+shell, or a promotion that deletes a primary row, which cascades its person
+away (Tedford's). So the weekly receipts file prints the linker's dry run as
+§12, "Person links (FIX-1475): the linker's dry run". The JSON twin carries
+it under `person_links`.
+
+- **Where it prints.** The weekly file is the one whose `isWeekly` is true:
+  the SUNDAY nominal file, written by the nightly dispatched Saturday at about
+  21:00Z (`docs/receipts/2026-12-06.md` is the first). When §1 reads no
+  `isWeekly`, a Sunday nominal day counts. A weekday file says nothing.
+  `pnpm receipts:daily --person-links` gathers it on any day.
+- **What it runs.** The receipts job calls `buildPlan` in-process, on its own
+  read-only session (`packages/data/src/scripts/receipts-person-links.ts`).
+  That is the three feed GETs, bounded at 60 s together, and the dry run's
+  reads (2.8 s on prod at cc-361). It writes no manifest, no sync row and
+  takes no claim. The receipts' 15 s cap is set back after the planner's
+  120 s. Any failure (a GET, a floor, a timeout, absent tables) is §12's one
+  line, and the rest of the file is written.
+- **What it prints.** The feeds' `Last-Modified`. The rows, redirects, people
+  and links as read, links by kind and the retired ones. The plan's classes,
+  `already_linked`, `# single_row` and `# mixed_claims`. **Drift**: every
+  `primary`, `link` or `dissolve` row the plan would write, up to 20 and then
+  a count; expected 0. The holds by class, diffed against the newest
+  `docs/audits/*-person-links-manifest*.tsv` by name: a hold that manifest
+  does not list is **new**, and one it lists that the plan no longer has is
+  **gone**. A manifest built on another database (a local run diffs against
+  prod's) is named as such, and its diff is not drift. **Primaries**: every
+  person whose primary `--apply` would refuse today; expected none. The
+  check is `primaryFailures`. It names a primary that no longer carries the
+  bioguide its `primary_bioguide` link records, and a bioguide on two rows or
+  on none.
+- **On a drift row, a new or gone hold, or a refused primary**, nothing acts
+  by itself:
+  1. Run the dry run by hand into `docs/audits/<date>-person-links-manifest-<n>.tsv`.
+  2. Review each row's class, evidence and reason. A `primary` and `link`
+     pair for a bioguide that had a person usually means a promotion deleted
+     its old primary.
+  3. Commit the manifest. It becomes next week's baseline, so holds that are
+     right read 0 new and 0 gone.
+  4. Apply only on Craig's go, then run `--verify`.
+
+  A refused primary is not the linker's to repair: the apply refuses that
+  person until the bioguide is on one row again. Find which rows carry it
+  first.
+
 ### The official → bill vote edge (FIX-1409)
 
 **Prod is on this rule since 2026-11-18 (cc-288).** `20261117000000` was pushed

@@ -219,6 +219,9 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   extended, so prod holds 269 people and 561 links (Collins, Wicker, Schiff
   and Marshall among them). One shell holds: Ruiz's points at a deleted row
   (FIX-1485).
+- **cc-365** gave the linker a weekly read (Craig's Z2): the Sunday receipts
+  file's §12 prints its dry run (drift rows, holds against the newest
+  manifest, refused primaries) and writes nothing; the linker still runs by hand.
 - **cc-359** (s5p) gave the vote-rolls walker the Senate casts by LIS id
   (FIX-1483) and pushed its switch on 12-03 at 05:18Z. From the next
   dispatched run, each Senate roll it reads takes the casts its file has and

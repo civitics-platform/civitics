@@ -67,6 +67,7 @@ never a claim without its instrument.
 | 9 | The forker (FIX-1194) | startup timeouts by hour and by day, who was running in each burst hour, budget cancels and which path acted, box health; **Peers** (FIX-1124): both crawls' skip counters as a 24 h delta, and crawl↔daily overlaps; the unit dispatcher line (FIX-1308); **Dispatched (24 h)** (FIX-1318): one line per reaped one-shot — registry job, armed-for time, `unit_ms` in seconds, verdict, band — plus the `missed` count, carried in the JSON as top-level `dispatched` (never in `cron_jobs[]`) |
 | 10 | FEC id divergence (FIX-1189 O2) | the latest `congress_legislator_ids_report` row: counts per class (reconciled to the population), the `double_claim` split, the top 20 `bindable` / `prior_office_live` (O1's targets), one line each for `unlisted_live_id` / `double_claim` / `cross_bioguide_claim`; **missing** when no row in 48 h |
 | 11 | Not capturable here | the named reads with **no SQL surface**, listed so their absence is never read as a clean check |
+| 12 | Person links (FIX-1475), **weekly only** | the person linker's dry run, `buildPlan` on this session (cc-365, ruling Z2): the three feeds' `Last-Modified`; rows, people and links as read, by kind and retired; the plan's classes, `already_linked`, `# single_row`, `# mixed_claims`; **drift**, the rows the linker would write (expected 0); holds by class, **new** and **gone** against the newest committed `docs/audits/*-person-links-manifest*.tsv`; primaries `--apply` would refuse (expected none). Gathered when §1's `isWeekly` is true (a null one: a Sunday nominal day) or with `--person-links`. A weekday file has no §12 and no JSON key. A failure is one line and the file is written whole. JSON: `person_links`. Its cost is one line under Instrument cost, outside the DB total. → `docs/OPERATIONS.md` §Person links, The weekly read |
 
 **Section 9's memory series is banked here and nowhere else** (FIX-1194 /
 FIX-1125, cc-183). The box's swap series lives only in the off-box Upstash ring
@@ -376,6 +377,7 @@ pnpm receipts:daily --local --dry-run          # print, write nothing
 pnpm receipts:daily --prod  --dry-run          # same, against prod (read-only)
 pnpm receipts:daily --prod                     # write docs/receipts/<nominal day>.{md,json}
 pnpm receipts:daily --prod --date 2026-09-10   # a specific nominal day
+pnpm receipts:daily --local --person-links     # §12 on a day that is not the weekly one
 ```
 
 **It cannot write to the database.** The session sets
