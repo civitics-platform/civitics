@@ -1,0 +1,50 @@
+{
+  "cc": "364",
+  "prompt": "cc-prompt-364-first-crawl-units-on-the-new-bodies-rest-written-accumulator-arm-reason-fix1455-crs-walker-week-recorded-fix1293-closed-as-redirected-to-fix1411-ring-banked.md",
+  "started_at": "2026-12-05T03:51:56Z",
+  "finished_at": "2026-12-05T04:13:00Z",
+  "head_before": "43c3d40f",
+  "head_after": "5162b31d",
+  "commits": [
+    {
+      "sha": "1fca561b",
+      "subject": "[skip vercel] feat(scripts): fix1484-read-first-units.sql — the first crawl units on the new bodies in three statements: (a) the six pins, head, ec_crawl's dials / waiver / skips, fe_crawl's skips, the accumulator, vacuum requests, cursor and stats progress, the three registry rows, dispatcher_hold, platform_dials, entity_connections' dead tuples / trigger / last vacuum; (b) every ec unit since 03:21Z 12-05 with its rest beside the pace, its unit objects' written, fe-crawl's units, any overlap and the duty minutes; (c) the crawl ticks since 03:15Z and every skipped or error tick since the push (cc-364)"
+    },
+    {
+      "sha": "1ec5bc17",
+      "subject": "[skip vercel] feat(scripts): fix1455-read-crs-walker-week.sql — the CRS walker's week in its box in two statements: (1) every congress_crs_summaries run since 11-27 00:00Z with its stop, counts and next_due_at, the day's totals, the crs-summaries arms and reaps; (2) the walker's own candidate set — never-asked measures and whether a run could have taken them, stamps by day and result, and each run's reported stamps beside the refs still stamped inside its span, so a re-ask inside 7 days shows as a shortfall (cc-364)"
+    },
+    {
+      "sha": "5b8d6d34",
+      "subject": "[skip vercel] docs: FIX-1484 the first units on the pace — OPERATIONS §The crawl's pace \\\"The first units (cc-364)\\\": six units 03:25 → 04:05Z 12-05, each rest 240.000 s by the formula, written on every object that ran, the accumulator 1,041 from the vote arm, the arm reason stale_after 4 minutes → −00:01:4x, units 8 minutes apart by construction (a ~2.3 h cycle against the old 8.6 h, closing ~05:41Z), fe-crawl beside it never live together, no skip since the push; the dispatcher plan's s37b line (cc-364)"
+    },
+    {
+      "sha": "fed5b241",
+      "subject": "[skip vercel] chore(fixes): close FIX-1293 — redirected to FIX-1411: get_ec_crawl_health's ten statements read 12.7 ms alone, all buffer hits (cc-356); its pgss mean of 1,580.95 ms a call is the status tick's 28-statement burst on the :02/:32 swap-in slots, which is FIX-1411's (cc-364)"
+    },
+    {
+      "sha": "5162b31d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-364 — FIX-1293 closed closes-as-redirected (fed5b241) to FIX-1411, which stays open; FIX-1455 not recorded (the none-starved clause read 27, H4); delta −1 (34 → 33 open)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1293"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1455's record (Item 2) not written, H4: the clause 'every bill and resolution with no summary carries an asked_at (none starved)' read 27 never-asked measures, all created by the 12-04 nightly (21:07:53–21:08:19Z) after the walker's newest run (09:15:56Z), and the walker rests until 2026-12-10T08:21:03Z. The other four clauses held. The line is carried again below, re-worded."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1455",
+      "what": "none starved, re-read after the walker's rest: the 27 measures the 12-04 nightly created (21:07:53–21:08:19Z) and every later never-asked bill or resolution carry metadata.crs.asked_at once the run due at next_due_at 2026-12-10T08:21:03Z has reaped; the other four clauses held at 12-05 04:01Z (0 re-asked inside 7 days; 63 summaries; 6,530 requests; the rest honoured at 12-03 08:17Z)",
+      "after": "2026-12-10T09:00Z"
+    }
+  ]
+}
