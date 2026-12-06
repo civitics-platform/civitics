@@ -734,6 +734,18 @@ test("clone F: firings_7d counts the ec-crawl arms, their failed reaps and the u
   try {
     await c.query("BEGIN");
     try {
+      // cc-369: the three windows hold only this case's rows. A unit row the clone
+      // already has in [armed_for − 5 s, + 60 s] of an arm below would count that
+      // arm too (cc-362 contradiction 6: cc-357's 128 rehearsal rows, met at
+      // now − 2 h, read units_run +2 for +1). Removed here, before `base`, inside
+      // this rolled-back transaction, so `base` and `h` read the same clone.
+      await c.query(
+        `DELETE FROM public.data_sync_log l
+          USING (VALUES (now() - interval '1 hour'), (now() - interval '2 hours'), (now() - interval '3 hours')) a(armed_for)
+          WHERE l.pipeline = 'entity_connections_rebuild'
+            AND l.started_at > a.armed_for - interval '5 seconds'
+            AND l.started_at < a.armed_for + interval '60 seconds'`,
+      );
       const base = (await c.query("SELECT public.get_ec_crawl_health() AS h")).rows[0].h;
       // Three arms: one reaped succeeded with its unit row 0.1 s after armed_for, one failed, one missed.
       await c.query(
