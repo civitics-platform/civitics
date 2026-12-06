@@ -3977,6 +3977,103 @@ every stats window (cc-334, cc-356).
   - The box since the push (the ring): load1 ≤ 0.84, `io_time_pct` ≤ 11.1 (no
     sample ≥ 90), swap ≤ 612 MB; the swap-in peaks sit at :02 / :32
     (FIX-1411's slots), not on the units.
+- **The first pass after a landing (cc-366)**, Saturday 12-05's, read with
+  `scripts/fix1484-read-pass.sql` and `scripts/fix1444-read-landing-hold.sql`
+  (window `2026-12-05T20:00:00Z` → `2026-12-06T20:20:00Z`, read 18:50Z 12-06).
+  It read as built; no revert ran.
+  - **The hold:** nightly armed 21:01:00Z, first phase 21:05:57Z, first
+    `hold: landing` 21:37:00Z (provisional), reap 22:47:00Z (wall 5,969 s),
+    `landing_until` 03:45:26Z, ramp to 04:45:26Z; 0 arms inside; no restart.
+  - **Where the crawl stood:** cycle 2 closed 15:17:11Z, so its rest ended
+    21:17:11Z, inside the nightly. Units at 21:21 and 21:35Z each ran donations
+    window 1 with 0 rows, against a fresh target each time (20:21:00 and
+    20:35:00Z: the watermark horizon, `now()` − 1 h). **A donations window
+    with nothing banked re-plans its target on the next unit.** So the first
+    unit after the hold (03:49:00Z, armed 03:47:02 `stale_after 4 minutes →
+    -06:07:59; ramp until …`) re-ran window 1 against 21:13:59Z, which is the
+    landing.
+  - **The waiver: NOT EXERCISED.** The cycle open at the hold had banked
+    nothing, so it took the landing whole. Its close found nothing waiting,
+    and `cooldown_waived_close` was never written. Closes with no
+    `next_due_at`: 0.
+  - **Each donations window's `cycle_started_at` is its own unit's start.**
+    The cycle's id sticks only from the unit that finishes window 16
+    (07:19:00Z here). So a read that groups by `cycle_started_at` shows each
+    window as a one-unit "cycle". The accumulator is not reset by that: it
+    runs from close to close (1,160,960 at the stamp = 164 from the windows +
+    243 + 676 + 1,159,877).
+  - **By arm** (rest = the formula on all 52 non-closing units, 0 off by
+    more than 1 s; `written` on every object that ran, none on a gated mark):
+
+    | arm | units | wall s | rest s | Σ rows | written ins / upd / del |
+    |---|---:|---|---|---:|---|
+    | donations windows 1–16 (03:49 → 07:19Z) | 16 | 0.24–7.04 | 240 | 1,920 | 2 / 162 / 0 |
+    | votes (07:27) | 1 | 7.2 | 240 | 242 | 242 / 0 / 1 |
+    | cosponsors (07:35; appointments gated) | 1 | 46.7 | **467.394 = 10 × wall** | 102,828 | 676 / 0 / 0 |
+    | oversight (07:47; four gated) | 1 | 16.7 | 240 | 0 | 0 / 0 / 0 |
+    | external (07:55; investigation gated) | 1 | **1,214.4** | **1,500 (the ceiling)** | 580,168 | 580,168 / 0 / 579,709 |
+    | stats windows 1–16 (08:43 → 10:47Z) | 16 | 6.3–16.6 (Σ 172.5; objects Σ 164.9) | 240, then the close | 859 | 0 / 0 / 0 |
+
+    Both branches of the pace are now read on prod: 10 × wall on cosponsors,
+    and the 25-minute ceiling on external. External's next unit started
+    48 min after it did, inside the 1,800 s budget.
+  - **Start to start:** 480 s, except where an arm made at a :13 or :43 tick
+    is set 4 minutes out instead of 2 (600 s). Inside the ramp one
+    dispatcher unit runs at a time, so ec starts there were 16, 8, 22 and 8
+    minutes apart. 05:29 → 06:37Z the crawls yielded (`yield:
+    refresh-derived-mvs-daily due …`, then `yield: rule-taggers-daily live`),
+    a 74-minute gap. ec and fe were live together once: fe's 0.24 s one-shot
+    at 08:09:00Z, during external.
+  - **The vacuum on request was stamped and never armed.** External left the
+    stats arm next, with the accumulator at 1,160,960 ≥ 10,000, so it stamped
+    `vacuum_request:ec-vacuum-analyze` at 08:15:14.59Z.
+    - Its 579,709 deletes had already crossed autovacuum's trigger
+      (~563,000). The 08:17:01 tick read the job `live (ec-vacuum-analyze)`:
+      autovacuum on the table, it appears.
+    - Autovacuum finished at 08:18:29Z (analyze 08:18:38Z). The request term
+      compares against `last_autovacuum` as well, so by the 08:19:01 tick it
+      was consumed without an arm.
+    - The table was vacuumed before stats window 1 all the same. Σ16 stats
+      read 164.9 s, against 610.8 s on 11-30.
+    - The floor stayed phase-locked. It ran 14:35:00Z 12-06 (8.9 s, no `on
+      request` suffix), so the next is ~14:35Z 12-07. `relallvisible /
+      relpages` = 1.0000 after it.
+    - **A request arms only when the cycle writes between 10,000 and
+      autovacuum's trigger.** A pass with an ungated external arm (~1.16 M
+      writes) crosses autovacuum's trigger first.
+  - **The close:** 10:47:10.692Z, with `next_due_at` = close + 360 min
+    (21,600.021 s) and the accumulator reset. The next cycle's first unit came
+    at 16:51:00Z. That cycle (votes 349 / 0 / 25, every other arm gated, then
+    16 stats windows) was at window 15 at the read.
+  - **The pass's hours** (the donations target 21:13:59Z → the close,
+    **13.55 h**; cc-360's line 14 h, cc-334's old-body pass 29.99 h):
+
+    | span | hours |
+    |---|---:|
+    | the nightly, target → reap | 1.55 |
+    | the hold | 4.97 |
+    | the ramp (windows 1–5) | 1.00 |
+    | a cycle open at the landing (nothing banked) | 0 |
+    | donations windows 6–16, incl. the 06:00Z yield (1.13 h) | 2.56 |
+    | the arms (incl. external's 1,500 s rest) | 1.40 |
+    | the vacuum (autovacuum, inside that rest) | 0 |
+    | stats windows 1–16 | 2.07 |
+
+    `landing_until` → the close is 7.03 h.
+  - **Saturday's three cycles:**
+    - 03:25:00 → 06:51:07Z: 18 units, 196.0 s.
+    - 12:55:00 → 15:17:11Z: 18 units, 227.9 s.
+    - 21:21:00Z → 10:47:10Z Sun: 38 units, ~1,479 s. This was the landing's
+      cycle, held from 21:37Z to the ramp.
+  - **The nets:**
+    - 0 startup timeouts in the window (3,503 runs read).
+    - No `box:` skip or hold after `landing_until`. The six `box:
+      io_saturated` skips were all 21:23–21:41Z, during the landing.
+    - No strike and no `hold: stall`. No `error` tick.
+    - The worst edge bucket was 7 / 315 (2.2 %) at 09:00Z.
+    - The ring: 0 samples at `io_time` ≥ 90 % with all-disk ≤ 12 MB/s.
+      The landing read 118.9 GB over 100 min (19.8 MB/s), against 11-28's
+      120.2 GB / 22.3 MB/s. The hold read 2.6 MB/s.
 
 - **The dials** (`pipeline_state.ec_crawl`, file 3 sets them; absent = today):
   - `pace_factor` 10 — a crawl unit that does not close its cycle writes
