@@ -434,6 +434,13 @@ const SWAP_TOTAL = 1073737728;
 async function tickFixture(c: Client, cooldownSeconds: number): Promise<void> {
   await applyFresh(c);
   await c.query("UPDATE public.job_registry SET deadline_rule = 'at 0 0 1 1 *' WHERE deadline_rule NOT LIKE 'at %' AND job <> ALL ($1)", [JOBS]);
+  // cc-369: the census counts only the five. Step 5 maps every occupant it sees (a
+  // pipeline's running row, a non-idle backend in a registry routine, a VACUUM on a
+  // registry relation, autovacuum included) to a registry row, and a parked row is
+  // still a row. So inside this rolled-back transaction the registry is the five and
+  // the tick's own row: whatever else is live on the clone at that second maps to no
+  // row and is no unit (cc-360: t2 read `units: 2 live of 2` with one of the five armed).
+  await c.query("DELETE FROM public.job_registry WHERE job <> ALL ($1) AND job <> 'dispatcher-tick'", [JOBS]);
   await c.query(
     "UPDATE public.platform_dials SET pause = false, max_concurrent_units = 2, max_live_caps_mb = 1024, headroom_target_mb = 150, rearm_cooldown_seconds = $1",
     [cooldownSeconds],
