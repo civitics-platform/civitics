@@ -35,7 +35,7 @@
 -- =============================================================================
 
 -- S1 (B2a) ---------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-01T01:00:00Z'::timestamptz AS lo, '2026-12-02T00:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi),
 n AS (SELECT d.* FROM public.data_sync_log d, w
        WHERE d.pipeline = 'nightly_cron' AND d.started_at >= w.lo AND d.started_at < w.hi),
 l AS (SELECT x.* FROM public.dispatch_log x, w WHERE x.ticked_at >= w.lo AND x.ticked_at < w.hi),
@@ -82,7 +82,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 ));
 
 -- S2 (B2b) ---------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-01T01:00:00Z'::timestamptz AS lo, '2026-12-02T00:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi),
 l AS (SELECT x.* FROM public.dispatch_log x, w WHERE x.ticked_at >= w.lo AND x.ticked_at < w.hi),
 arm AS (SELECT * FROM l WHERE job = 'nightly' AND decision = 'armed' ORDER BY id LIMIT 1),
 reap AS (SELECT l.* FROM l, arm WHERE l.job = 'nightly' AND l.decision = 'reaped' AND l.id > arm.id ORDER BY l.id LIMIT 1),
@@ -109,7 +109,7 @@ SELECT label, id, ticked_at, source, decision, job, reason, unit_ms, unit_rows, 
   FROM lab ORDER BY id, label;
 
 -- S3 (B3) ----------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-01T01:00:00Z'::timestamptz AS lo, '2026-12-02T00:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi),
 pm AS (SELECT pg_postmaster_start_time() AS pm),
 fl AS (SELECT COALESCE(min(x.runid_floor), 0) AS runid_lo FROM public.dispatch_log x, w
         WHERE x.ticked_at >= w.lo AND x.runid_floor IS NOT NULL),
@@ -144,7 +144,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 ));
 
 -- S4 (B4) ----------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-01T01:00:00Z'::timestamptz AS lo, '2026-12-02T00:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi),
 l AS (SELECT x.* FROM public.dispatch_log x, w WHERE x.ticked_at >= w.lo AND x.ticked_at < w.hi),
 hn AS (SELECT * FROM l WHERE decision = 'skipped' AND reason LIKE 'hold: landing until %' ORDER BY id DESC LIMIT 1),
 lu AS (SELECT substring(hn.reason FROM 'until (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d[+-]\d\d)')::timestamptz AS lu FROM hn),
