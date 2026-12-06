@@ -1,0 +1,28 @@
+{
+  "cc": "366",
+  "prompt": "cc-prompt-366-sun-morning-saturdays-landing-under-the-hold-first-post-landing-pass-on-the-pace-rests-by-wall-waiver-vacuum-on-request-ring-banked-pace-revert-on-stop-row-1.md",
+  "started_at": "2026-12-06T18:45:36Z",
+  "finished_at": "2026-12-06T19:05:00Z",
+  "head_before": "039c86f8",
+  "head_after": "d8d77002",
+  "commits": [
+    {
+      "sha": "06a869b9",
+      "subject": "[skip vercel] feat(scripts): fix1484-read-pass.sql — the first crawl pass after a landing on the pace in four statements, the window as two literals at the top of each: P1 the state (six pins, head, ec_crawl / fe_crawl whole, the accumulator, vacuum requests, the three registry rows, dispatcher_hold, platform_dials, the postmaster's start, entity_connections' dead tuples / trigger / last vacuum and analyze / relpages / relallvisible); P2 every cycle with a unit in the window (target, first unit, close, units, Σ wall / rows / written, the close's next_due_at, close → next cycle); P3 every unit with its rest beside the pace for its wall, the gap from the last start, the cycle's written so far and each unit object whole; P4 the crawl arms and reaps, held-off entries by job and class, skipped by class, errors whole, decisions counted. fix1444-read-landing-hold.sql's four literals set to the same pair, 2026-12-05T20:00Z → 2026-12-06T20:20Z (cc-366)"
+    },
+    {
+      "sha": "d8d77002",
+      "subject": "[skip vercel] docs: FIX-1484 the first pass after a landing on the pace — OPERATIONS §The crawl's pace \\\"The first pass after a landing (cc-366)\\\": Saturday 12-05's landing held 21:37 → 03:45:26Z, then one pass to a close at 10:47:10Z Sun, every rest its formula (the first 10 × wall at cosponsors 467.394 s, the first 25-minute ceiling at external 1,214.4 s), `written` on every object that ran, the waiver NOT EXERCISED (the cycle open at the hold had banked nothing and re-targeted onto the landing), the request stamped at 1,160,960 and consumed by autovacuum before an arm, Σ16 stats 164.9 s, 13.55 h target → close; the dispatcher plan's s37b line (cc-366)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": []
+}
