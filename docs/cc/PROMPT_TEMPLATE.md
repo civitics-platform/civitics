@@ -259,6 +259,15 @@ restating it. Each line is a rule that has cost a real session.
   `7b4e3f66105a49d030c41539e4cd2d56` / `2716fcca9ba97b683963cd499bc78136` and
   the box body `494240af…` only FIX-1354's
   (`scripts/fix1354-revert-box-gate-memory-rules.sql`).
+- **A clone case's result depends only on rows its own transaction wrote**
+  (cc-369): not on the clock against rows a rehearsal left, not on a runid the
+  scheduler can take, not on which of the clone's cron jobs is live that second.
+  Receipts: `dispatcher-r16` clone F deletes the pipeline's rows in its windows
+  before its base read; `dispatcher-r18` / `-r17` give a synthetic
+  `cron.job_run_details` row the file's own runid (≥ 9 × 10⁹), never
+  `max(runid) + 1` (postgres has no USAGE on `cron.runid_seq`);
+  `dispatcher-r11` narrows `job_registry` to its own rows before a tick, so
+  step 5's census maps nothing else. Never stop, pause or wait on the scheduler.
 - **A migration that asserts a `rollup_watch_overrides` row runs under the
   gate's own session hold** (cc-253). `session:wait-for-gate`'s claim holds
   every guarded pipeline for its span (`setGuardedHolds`, hold_reason
