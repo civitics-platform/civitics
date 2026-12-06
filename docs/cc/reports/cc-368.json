@@ -1,0 +1,37 @@
+{
+  "cc": "368",
+  "prompt": "cc-prompt-368-fix1413-under-attack-exit-loop-state-read-cc-turns-the-mode-off-on-craigs-go-one-watched-hour-by-origin-requests-owed-looks-by-curl-auto-trip-rehearsal-armed.md",
+  "started_at": "2026-12-05T21:56:36Z",
+  "finished_at": "2026-12-06T00:55:00Z",
+  "head_before": "9cb3c238",
+  "head_after": "41b2adc2",
+  "commits": [
+    {
+      "sha": "d95e1e07",
+      "subject": "[skip vercel] feat(scripts): cf-security-level.mjs — read, probe or set Cloudflare's security_level from this box (FIX-1413, cc-368)"
+    },
+    {
+      "sha": "41b2adc2",
+      "subject": "[skip vercel] docs: FIX-1413 the Under Attack exit tried and reversed (cc-368)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "Cloudflare security_level on civitics.com only, no database write: under_attack to medium at 2026-12-05T23:47:22.765Z on Craig's go; medium to under_attack at 2026-12-06T00:21:38.317Z by D5 without asking (801 origin-reaching requests in the 30 minutes to 00:21:30Z); and one idempotent --probe PATCH of under_attack at 2026-12-05T23:30:57Z (modified_on unmoved)",
+  "ci": "green",
+  "stopped_items": [
+    "Item 7's record commit: not made. The mode went back on, so D8 does not hold and FIX-1413 stays open (delta 0)",
+    "Item 8 the rehearsal: skipped. It runs only if the mode is off; CF_TRIP_ORIGIN_REQ_THRESHOLD was not asked for and its two Postgres statements were not used",
+    "Item 6 the grey-band question: not asked. The reads went from grey (the open hour 327 at 00:12Z) straight to blow-up at 00:21:32Z, which is D5's, not Craig's"
+  ],
+  "lane": "hygiene",
+  "owed": [
+    {
+      "fix": "FIX-1413",
+      "what": "the day after the 34-minute exit: the snapshot's burn-rate layer reads 12-06's Vercel usage beside its trailing median with no elevation the 34 minutes do not explain, and cf-analytics reads 24 h of origin-reaching requests by hour with no hour at 1,500 or more",
+      "after": "2026-12-07T01:47Z"
+    }
+  ]
+}
