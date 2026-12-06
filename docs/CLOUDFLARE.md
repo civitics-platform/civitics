@@ -163,6 +163,12 @@ CF-layer response header (`cf-cache-status`, `cf-mitigated`) has to be checked f
 browser. Scripted verification sees the Vercel layer only, and a green scripted check proves
 nothing about Cloudflare. That is the REQUEST path: the zone's analytics are readable as text
 with `node scripts/cf-analytics.mjs` (edge traffic by hour, or `--by clientIP|userAgent`).
+The zone's `security_level` is readable and writable from the dev box with
+`node scripts/cf-security-level.mjs` (FIX-1413): `--get` prints `value` and `modified_on`;
+`--probe` PATCHes the level the zone already has (200 = Zone Settings:Edit, 9109 =
+Read-only, nothing changes at the edge); `--set <level> --yes` writes and reads back. It
+talks to `api.cloudflare.com` only. A level it sets is a human-set level to the FIX-1045
+loop (§"The platform now WRITES to this zone").
 
 **The one scripted way through (cc-272):** a GitHub-hosted runner, carrying the
 `x-civitics-probe` header that `Probe skip (FIX-1057)` matches. The dev box does not hold
@@ -191,7 +197,7 @@ Snapshot. Verify in the dashboard before relying on any row.
 | Browser Cache TTL | Respect Existing Headers | required — see §1 |
 | Caching Level | Standard | default |
 | Bot Fight Mode | **Off** | intentional — see §2 |
-| Security level | **`under_attack` — STILL ON as of 2026-08-17** | human-set, not the loop — see §526 |
+| Security level | **`under_attack`**, `modified_on` 2026-12-06T00:21:38Z (API read, cc-368) | human-set, not the loop (`tripped` null). The 2026-08-15 22:03Z setting held until cc-368 turned it off at 2026-12-05 23:47:22Z; one IP walking the site sent it back on 34 min later — see Pending ([[FIX-1413]]) |
 | WAF custom rules | **5** — Common Exploit Paths, `WAF - SSL` (ACME skip), Meta, `Probe skip (FIX-1057)`, `SearchBot` (FIX-1390) | all enabled; ruleset v6, last updated 2026-11-14T01:34:46Z, the fleet clause in Common Exploit Paths (API read, cc-276; v5 was 2026-11-09T05:05:18Z, cc-270). **All 5 Free slots are used**: the next rule (e.g. Pending's FIX-799 skip) must replace or merge one |
 | TLS 1.3 | On | |
 | Automatic HTTPS Rewrites | On | |
@@ -299,6 +305,30 @@ Mail is Resend (via SES) on the `send.` subdomain. SPF and DKIM present; **no DM
       `docs/audits/2026-11-09-upstash-spend-census.md` §5);
       `pipeline_state.cf_mitigation_loop` does not record it (`tripped` null, last
       scope probe 11-14 19:00Z). Full reads: `docs/audits/2026-11-13-pre-dispatcher-fix-triage.md`.
+
+      **2026-12-05 → 06, the exit tried and reversed (cc-368; [[FIX-1413]] stays open).**
+      On Craig's go, `node scripts/cf-security-level.mjs --set medium --yes` set the level
+      to `medium` at **23:47:22Z**. Before the flip: the loop armed and verified (switch on,
+      scope probe 200 at 18:00:48Z, `tripped` null, threshold 3,000), this box's token
+      proven by `--probe` (200, `modified_on` unmoved), and B, the median origin-reaching
+      hour of the 24 before, 128.5. A script reached the site for the first time since
+      08-15: `/`, `/api/graph/connections` and seven official pages answered 200 with no
+      `cf-mitigated`. Within 16 minutes
+      **one IP, 91.99.149.58, sending a stale `Windows … Chrome/122.0.0.0` string**, was
+      walking the site: `/robots.txt` and `/llms.txt` first, then entity pages one
+      request each, at about 30 a minute and climbing. Origin-reaching requests: 268 at
+      T + 16 min, 700 in the first 30 minutes, **801 in the 30 to 00:21:30Z**, past the
+      750-in-30-minutes line set for the exit, so the script set `under_attack` again at
+      **00:21:38Z** without asking. Ten minutes later that string read 50 × 403 and 0 at
+      the origin. The hour after the flip: 859 origin-reaching, Chrome/122 749, Kaupr/1.0
+      44, curl 18 (the probes), bingbot 12, cc-368's own looks 9, facebookexternalhit 8, Googlebot 3, a Nexus 5X
+      string 3, MJ12bot 2;
+      792 distinct paths; no GPTBot. Nothing else in place could have stopped it: 30 a
+      minute is under the app limiter's per-IP `entity_pages` (120/min) and `entity_leaf`
+      (45/min), the crawl's ~1,700/hr pace is under the FIX-1045 loop's 3,000/hr, and the
+      fleet clause matches Chrome/133–142 exactly, not 122. **So Under Attack is still the
+      only thing that stops this class.** The next exit needs a rule that stops it first;
+      the options are in cc-368's report ("The next prompt").
 - [ ] **Rotate `PROBE_HEADER_SECRET` whenever the probe changes hands or leaks.** It lives
       in exactly two places — the `Probe skip (FIX-1057)` WAF rule expression and the
       GitHub Actions secret of the same name — and both must change in the same sitting.

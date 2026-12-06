@@ -4476,9 +4476,19 @@ node scripts/db-query.mjs --prod "SELECT value FROM pipeline_state WHERE key='cf
 # The edge counter, straight from Cloudflare (bypasses the snapshot entirely)
 node scripts/cf-analytics.mjs --hours 24
 
+# The zone's security level, and this box's write scope (FIX-1413, cc-368)
+node scripts/cf-security-level.mjs --get                 # value, modified_on
+node scripts/cf-security-level.mjs --probe               # PATCH of the level it has: 200 = Edit, 9109 = Read-only
+node scripts/cf-security-level.mjs --set <level> --yes   # writes, then reads back; a prod edge change
+
 # Latest snapshot's view of all four layers
 node scripts/db-query.mjs --prod "SELECT payload->'cloudflare_edge'->'latest', payload->'cf_mitigation'->>'action', payload->'burn_rate'->>'reason', payload->'vercel_billing' FROM platform_usage_snapshot ORDER BY fetched_at DESC LIMIT 1"
 ```
+
+**Under Attack is still on (FIX-1413).** cc-368 turned it off at 2026-12-05 23:47:22Z and
+turned it back on at 2026-12-06 00:21:38Z: one IP walked the site at ~1,700 origin
+requests an hour, under the app limiter's per-IP buckets and under the loop's 3,000/hr.
+The figures and what a next exit needs: `docs/CLOUDFLARE.md` §Pending.
 
 The route's ack body echoes `cf_origin_requests_hourly`, `cf_security_level`,
 `cf_mitigation_action`, `burn_rate_elevated` and `vercel_billable_overage_usd`
