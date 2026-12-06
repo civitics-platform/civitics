@@ -397,13 +397,21 @@ async function phase(c: Client, ph: string, start: number, end: number | null, s
 }
 
 let jobid = 990_303_000;
+let runid = 9_303_000_000;
 /**
  * A one-shot as step 3 reads one (r17's shape): an `armed` row with a jobid no
  * cron.job carries, and its run row above the floor, 5 → 2 min ago. `restarted`:
  * started 5 min before pg_postmaster_start_time(), end_time NULL.
+ *
+ * cc-369: the run row's runid is this file's own (9 303 000 000 up), never
+ * max(runid) + 1. That is the next value cron.runid_seq hands the clone's own
+ * box-health-probe, which takes one each minute (cc-360: `job_run_details_pkey
+ * (runid)=(91240)`), and postgres has no USAGE on the sequence for nextval. The
+ * floor stays the real max(runid), as the arm writes it, so the run is above it.
  */
 async function run(c: Client, job: string, status: "failed" | "succeeded", message: string, restarted = false): Promise<number> {
   const id = jobid++;
+  const rid = runid++;
   const floor = (await c.query("SELECT COALESCE(max(runid), 0)::bigint AS f FROM cron.job_run_details")).rows[0].f;
   await c.query(
     `INSERT INTO public.dispatch_log (source, job, decision, reason, armed_jobid, armed_jobname, armed_for, runid_floor, ticked_at)
@@ -412,10 +420,10 @@ async function run(c: Client, job: string, status: "failed" | "succeeded", messa
   );
   await c.query(
     `INSERT INTO cron.job_run_details (jobid, runid, job_pid, database, username, command, status, return_message, start_time, end_time)
-     SELECT $1, $2::bigint + 1, 1, 'postgres', 'postgres', 'synthetic cc-303', $3, $4,
+     SELECT $1, $2::bigint, 1, 'postgres', 'postgres', 'synthetic cc-303', $3, $4,
             CASE WHEN $5 THEN pg_postmaster_start_time() - interval '5 minutes' ELSE clock_timestamp() - interval '5 minutes' END,
             CASE WHEN $5 THEN NULL ELSE clock_timestamp() - interval '2 minutes' END`,
-    [id, floor, status, message, restarted],
+    [id, rid, status, message, restarted],
   );
   return id;
 }

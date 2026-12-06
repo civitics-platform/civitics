@@ -286,14 +286,20 @@ async function stage(c: Client): Promise<void> {
 }
 
 let jobid = 990_292_000;
+let runid = 9_292_000_000;
 
 /**
  * A reaped-to-be unit as step 3 reads one: an `armed` row (no cron.job row, so
  * the reap skips cron.unschedule) and its run row above the floor. The run
  * started 5 min ago and ended 2 min ago. Returns the instants.
+ *
+ * cc-369: the run row's runid is this file's own (9 292 000 000 up), never
+ * max(runid) + 1, the value cron.runid_seq hands the clone's own scheduler next
+ * (dispatcher-r18's race, cc-360). The floor stays the real max(runid).
  */
 async function fabricateRun(c: Client, job: string, status: "failed" | "succeeded"): Promise<{ id: number; name: string }> {
   const id = jobid++;
+  const rid = runid++;
   const name = `disp-${job}-cc292-${id}`;
   const floor = (await c.query("SELECT COALESCE(max(runid), 0)::bigint AS f FROM cron.job_run_details")).rows[0].f;
   await c.query(
@@ -304,10 +310,10 @@ async function fabricateRun(c: Client, job: string, status: "failed" | "succeede
   );
   await c.query(
     `INSERT INTO cron.job_run_details (jobid, runid, job_pid, database, username, command, status, return_message, start_time, end_time)
-     VALUES ($1, $2::bigint + 1, 1, 'postgres', 'postgres', 'synthetic cc-292', $3,
+     VALUES ($1, $2::bigint, 1, 'postgres', 'postgres', 'synthetic cc-292', $3,
              CASE WHEN $3 = 'failed' THEN E'ERROR:  canceling statement due to user request\nCONTEXT:  synthetic (cc-292)\n' ELSE '1 row' END,
              clock_timestamp() - interval '5 minutes', clock_timestamp() - interval '2 minutes')`,
-    [id, floor, status],
+    [id, rid, status],
   );
   return { id, name };
 }
