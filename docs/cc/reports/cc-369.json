@@ -1,0 +1,36 @@
+{
+  "cc": "369",
+  "prompt": "cc-prompt-369-three-clone-fixtures-stop-racing-the-clones-own-pg-cron-and-rehearsal-rows-dispatcher-r16-f-r11-the-chain-r18-s-i-tests-only-no-body-no-migration.md",
+  "started_at": "2026-12-06T00:58:30Z",
+  "finished_at": "2026-12-06T02:39:00Z",
+  "head_before": "69a2a0b5",
+  "head_after": "74312502",
+  "commits": [
+    {
+      "sha": "a978bcc0",
+      "subject": "[skip vercel] test(data): dispatcher-r16 clone F's three windows hold only its own rows (cc-369)"
+    },
+    {
+      "sha": "1b2ece9a",
+      "subject": "[skip vercel] test(data): dispatcher-r18 run() and dispatcher-r17 fabricateRun() write the file's own runid, never max(runid) + 1 (cc-369)"
+    },
+    {
+      "sha": "a10fe59d",
+      "subject": "[skip vercel] test(data): dispatcher-r11's tick fixture narrows job_registry to the five and the tick row (cc-369)"
+    },
+    {
+      "sha": "74312502",
+      "subject": "[skip vercel] docs(cc): PROMPT_TEMPLATE §Database — a clone case's result depends only on rows its own transaction wrote (cc-369)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": []
+}
