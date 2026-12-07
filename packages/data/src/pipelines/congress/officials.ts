@@ -19,6 +19,18 @@ import {
 import { startSync, completeSync, failSync } from "../sync-log";
 import { isPromotionDatasetKeyEnabled, runCandidateToElectedPromotion } from "./promote-candidates";
 import { runReconcileFormerMembers } from "./reconcile-former-members";
+import {
+  isoDay,
+  loadTermFeeds,
+  newTermTally,
+  sittingTermDates,
+  tallySitting,
+  termDatesLine,
+  termDatesMetadata,
+  termPayload,
+  type DepartedResult,
+} from "./term-dates";
+import { runDepartedTermDates } from "./departed-term-dates";
 
 type OfficialInsert = Database["public"]["Tables"]["officials"]["Insert"];
 
@@ -60,6 +72,12 @@ export async function runOfficialsPipeline(
   // --- Fetch members from Congress.gov ---
   const members = await fetchAllMembers(apiKey);
   console.info(`Fetched ${members.length} members from Congress.gov`);
+
+  // FIX-1487 (T4): the congress-legislators feeds, once a run, under one bound.
+  // Never throws: without them no term date is written from the feed.
+  const runDay = isoDay(new Date());
+  const termFeeds = await loadTermFeeds();
+  const termTally = newTermTally(termFeeds);
 
   // --- Pre-fetch existing officials with a congress_gov source_id ---
   const db = createAdminClient();
@@ -156,13 +174,16 @@ export async function runOfficialsPipeline(
     const jurisdictionId = stateIds.get(member.state) ?? federalId;
     const governingBodyId = isSenator ? senateId : houseId;
 
-    // Determine term dates from last item in terms array
+    // FIX-1487 (T1–T4): term_start is the first day of the member's unbroken
+    // service in this chamber, from the congress-legislators feed; term_end is
+    // a Representative's feed end and a senator's null. With no feed dates an
+    // update sends neither column, and an insert falls back to Jan 3 of
+    // Congress.gov's year-only startYear with a null end (termPayload).
     const termItems = member.terms?.item ?? [];
-    const lastTerm = termItems[termItems.length - 1];
-    const startYear = lastTerm?.startYear;
-    const termStart = startYear ? `${startYear}-01-03` : null;
-    // Representatives end 2027-01-03 (119th Congress); Senators end varies
-    const termEnd = isSenator ? null : "2027-01-03";
+    const startYear = termItems[termItems.length - 1]?.startYear;
+    const existingId = existingMap.get(member.bioguideId);
+    const termDates = sittingTermDates(member.bioguideId, isSenator ? "sen" : "rep", termFeeds.index);
+    tallySitting(termTally, `${member.bioguideId} ${fullName}`, termDates, existingId ? "update" : "insert");
 
     const officialData: OfficialInsert = {
       full_name: fullName,
@@ -176,8 +197,7 @@ export async function runOfficialsPipeline(
       district_name:
         member.district != null ? `District ${member.district}` : null,
       photo_url: member.depiction?.imageUrl ?? null,
-      term_start: termStart,
-      term_end: termEnd,
+      ...termPayload(termDates, existingId ? "update" : "insert", startYear),
       is_active: true,
       // FIX-409: keep tier in lockstep with is_active. A member present in the
       // feed is, by definition, a sitting elected official — so restore
@@ -192,8 +212,6 @@ export async function runOfficialsPipeline(
       source_ids: { congress_gov: member.bioguideId },
       metadata: {},
     };
-
-    const existingId = existingMap.get(member.bioguideId);
 
     if (existingId) {
       // FIX-755: omit source_ids from the UPDATE payload. `.update()` replaces
@@ -259,6 +277,7 @@ export async function runOfficialsPipeline(
   if (skipped > 0) {
     console.info(`Skipped ${skipped} officials due to errors`);
   }
+  console.info(termDatesLine(termTally));
 
   // FIX-403: dual-write external_source_refs for every processed member,
   // then materialize primary_source on the affected officials. Runs BEFORE
@@ -334,8 +353,30 @@ export async function runOfficialsPipeline(
     console.error(`  reconcile-former-members step failed (non-fatal): ${msg}`);
   }
 
+  // FIX-1487 (T5): a departed member's term dates — every inactive bioguide
+  // row, after the reconcile step so tonight's departures are among them. Only
+  // a row whose dates differ is written. Non-fatal, like its neighbours.
+  let departed: DepartedResult | null = null;
+  try {
+    departed = await runDepartedTermDates({ db, index: termFeeds.index, today: runDay });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`  departed-term-dates step failed (non-fatal): ${msg}`);
+    departed = {
+      mode: "failed", reason: msg.slice(0, 240), read: 0, counts: null, written: 0, write_failed: 0,
+      future_end_held: [], not_in_feed: [], no_chamber_term: [],
+    };
+  }
+
     const estimatedMb = +(((inserted + updated) * 350) / 1024 / 1024).toFixed(2);
-    await completeSync(logId, { inserted, updated, failed: skipped, estimatedMb });
+    await completeSync(logId, {
+      inserted,
+      updated,
+      failed: skipped,
+      estimatedMb,
+      // FIX-1487 (T4): the run's one term-dates block on its sync row.
+      metadata: termDatesMetadata(termTally, departed),
+    });
 
     return { inserted, updated, skipped };
   } catch (err) {

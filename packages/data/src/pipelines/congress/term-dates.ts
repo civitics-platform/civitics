@@ -301,6 +301,87 @@ export function departedWrites(plan: readonly DepartedEntry[]): DepartedEntry[] 
   return plan.filter((e) => e.cls === "write" || e.cls === "write_future");
 }
 
+// ---------------------------------------------------------------------------
+// The run's tally: the sync row's one block (T4)
+// ---------------------------------------------------------------------------
+
+export interface TermTally {
+  run: TermFeedsRun;
+  /** Sitting rows whose two dates came from the feed (an update or an insert). */
+  set: number;
+  /** Updates that sent neither column, by why; the first NAMED_KEPT named. */
+  kept: Record<KeptWhy, number>;
+  keptNamed: string[];
+  /** Inserts that fell back to Congress.gov's year with a null end, named. */
+  insertedYearOnly: string[];
+}
+
+export function newTermTally(run: TermFeedsRun): TermTally {
+  return { run, set: 0, kept: { no_feed: 0, not_in_feed: 0, no_chamber_term: 0 }, keptNamed: [], insertedYearOnly: [] };
+}
+
+/** Count one sitting member of the main loop. */
+export function tallySitting(t: TermTally, label: string, dates: SittingDates, op: "insert" | "update"): void {
+  if (dates.kind === "feed") {
+    t.set += 1;
+    return;
+  }
+  if (op === "insert") {
+    t.insertedYearOnly.push(`${label} (${dates.why})`);
+    return;
+  }
+  t.kept[dates.why] += 1;
+  // A failed load keeps every row; the mode and the reason already say why.
+  if (dates.why !== "no_feed" && t.keptNamed.length < NAMED_KEPT) t.keptNamed.push(`${label} (${dates.why})`);
+}
+
+/** What T5's step did this run. */
+export interface DepartedResult {
+  /** `skipped`: no feed this run; `failed`: the read threw (the step is non-fatal). */
+  mode: "ran" | "skipped" | "failed";
+  reason: string | null;
+  read: number;
+  counts: Record<DepartedClass, number> | null;
+  written: number;
+  write_failed: number;
+  /** Rows whose feed end is after the run's day: their end is null (T5). */
+  future_end_held: string[];
+  not_in_feed: string[];
+  no_chamber_term: string[];
+}
+
+/** The sync row's `term_dates` block. Pure. */
+export function termDatesMetadata(t: TermTally, departed: DepartedResult | null): Record<string, unknown> {
+  const idx = t.run.index;
+  const keptTotal = t.kept.no_feed + t.kept.not_in_feed + t.kept.no_chamber_term;
+  return {
+    term_dates: {
+      mode: t.run.mode,
+      reason: t.run.reason,
+      ms: t.run.ms,
+      feeds_last_modified: idx ? { current: idx.feeds.current.last_modified, historical: idx.feeds.historical.last_modified } : null,
+      set_from_feed: t.set,
+      kept_as_stored: keptTotal,
+      kept_by_why: t.kept,
+      kept_named: t.keptNamed,
+      inserted_year_only: t.insertedYearOnly.slice(0, NAMED_KEPT),
+      inserted_year_only_count: t.insertedYearOnly.length,
+      departed,
+    },
+  };
+}
+
+/** The run's sitting half, in one log line. */
+export function termDatesLine(t: TermTally): string {
+  if (t.run.mode === "stored") {
+    return `  ⚠ FIX-1487: term dates kept as stored this run — ${t.run.reason} (${t.run.ms} ms)`;
+  }
+  const kept = t.kept.not_in_feed + t.kept.no_chamber_term;
+  const lm = t.run.index ? ` · feeds Last-Modified ${t.run.index.feeds.current.last_modified ?? "?"}` : "";
+  return `  FIX-1487: term dates from the feed — ${t.set} set, ${kept} kept as stored${t.insertedYearOnly.length ? `, ${t.insertedYearOnly.length} inserted year-only` : ""}${lm} (${t.run.ms} ms)` +
+    (t.keptNamed.length ? `\n      kept: ${t.keptNamed.join("; ")}` : "");
+}
+
 /** How a row is named on the sync row and in the log. */
 export function rowLabel(r: { bioguide: string; full_name: string | null }): string {
   return `${r.bioguide} ${r.full_name ?? "(no name)"}`;
