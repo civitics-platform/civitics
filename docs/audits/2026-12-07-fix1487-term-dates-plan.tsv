@@ -1,0 +1,733 @@
+# FIX-1487 term dates — scripts/term-dates.ts (cc-375); a dry run: nothing was written
+# format: term-dates/1
+# db: postgres.xsazcoxinpgttgquwvuf@aws-0-us-west-2.pooler.supabase.com:5432/postgres
+# built_at: 2026-12-07T23:58:43.109Z
+# today: 2026-12-07
+# current_last_modified: Wed, 02 Dec 2026 19:24:02 GMT
+# historical_last_modified: Wed, 02 Dec 2026 19:24:00 GMT
+# sitting: write=219 same=320 not_in_feed=0 no_chamber_term=0 not_member_role=0
+# departed: write=157 write_future=1 same=25 not_in_feed=0 no_chamber_term=0 not_member_role=0
+# every row read is listed; a row is put back by setting term_start / term_end to its *_before cells
+section	class	official_id	bioguide	name	role_title	is_active	term_start_before	term_end_before	term_start_after	term_end_after	start_shift_days	feed_end_held_back
+sitting	write	f5d2947d-3e5a-4898-9b1c-956a98423e60	A000055	Robert B. Aderholt	Representative	true	1997-01-03	2027-01-03	1997-01-07	2027-01-03	4	
+sitting	same	99f998b0-b940-4900-8669-c7a0eb08ec03	A000148	Jake Auchincloss	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	cdc760ec-68a6-4548-9aa1-5d44691b2feb	A000369	Mark E. Amodei	Representative	true	2011-01-03	2027-01-03	2011-09-13	2027-01-03	253	
+sitting	write	c40ac93d-d1f7-4aa5-9644-2198afc0ae17	A000370	Alma S. Adams	Representative	true	2014-01-03	2027-01-03	2014-11-12	2027-01-03	313	
+sitting	write	dca79f6f-c8a2-4651-9a9c-d74b13d773c7	A000371	Pete Aguilar	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	442e7a70-f213-4643-bbc8-22881516a7f1	A000372	Rick W. Allen	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	same	49be389f-4387-499b-9c15-9d89af34c789	A000375	Jodey C. Arrington	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	32e61ff4-94cb-4ec0-87be-f8357214aaa8	A000379	Mark Alford	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	f79862fe-23cc-4cd2-931c-9e9b5d0a5789	A000380	Gabe Amo	Representative	true	2023-01-03	2027-01-03	2023-11-07	2027-01-03	308	
+sitting	same	e7077370-9627-4e4b-b60a-67b667504342	A000381	Yassamin Ansari	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	45498fc7-1b0c-4f16-b700-476b01792f83	A000382	Angela D. Alsobrooks	Senator	true	2025-01-03		2025-01-03		0	
+sitting	write	dceef4b4-6358-45e9-a35f-e27fc8f52670	A000383	Alan Armstrong	Senator	true	2026-01-03		2026-03-24		80	
+sitting	write	ee01e913-2a9c-439d-8757-669964f0849e	B000490	Sanford D. Bishop	Representative	true	1993-01-03	2027-01-03	1993-01-05	2027-01-03	2	
+sitting	same	903b82c7-aa29-4920-963c-911407a8e5fc	B000668	Cliff Bentz	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	9e2bac3b-2909-469a-8c6f-5c7a26823e70	B000740	Stephanie I. Bice	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	7783b4e4-a40d-443c-9c04-6bf7a1773540	B000825	Lauren Boebert	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	7fe9c3a6-69d1-40fd-9737-14b68c5b46f9	B001230	Tammy Baldwin	Senator	true	2013-01-03		2013-01-03		0	
+sitting	write	0dda6984-32b7-4d6e-88ec-d883763d63aa	B001236	John Boozman	Senator	true	2011-01-03		2011-01-05		2	
+sitting	same	4a8644ab-956e-4c64-addc-65822cd549b8	B001243	Marsha Blackburn	Senator	true	2019-01-03		2019-01-03		0	
+sitting	write	7a83b300-235e-4e9f-a124-3d34cd5e4d3a	B001257	Gus M. Bilirakis	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	ccc50e75-d7ef-4348-84b1-9e1f3dbfe973	B001260	Vern Buchanan	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	2e09c070-376c-4417-9a8e-9f04bf4ab72b	B001261	John Barrasso	Senator	true	2007-01-03		2007-06-25		173	
+sitting	write	cdffad75-cc85-462f-8030-8237632acb94	B001267	Michael F. Bennet	Senator	true	2009-01-03		2009-01-22		19	
+sitting	write	e4a60bbf-651f-44b8-bda0-31d33e98319f	B001277	Richard Blumenthal	Senator	true	2011-01-03		2011-01-05		2	
+sitting	write	84e6bc10-3fc9-470c-ace4-621d048c568e	B001278	Suzanne Bonamici	Representative	true	2012-01-03	2027-01-03	2012-02-07	2027-01-03	35	
+sitting	same	b67cc4a0-1944-46b6-bba7-e96aec89cc21	B001281	Joyce Beatty	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	1f984c1a-01ea-41be-bbe2-e49ccb6d0554	B001282	Andy Barr	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	c5bbefee-338e-4f8f-9d5b-4b7f8d2061eb	B001285	Julia Brownley	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	c44011b4-a981-46a0-a231-4442b671e244	B001287	Ami Bera	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	6b2fea3f-b5fb-4903-b57a-2c6a5ae0401e	B001288	Cory A. Booker	Senator	true	2013-01-03		2013-10-31		301	
+sitting	write	b22cbe6e-db59-484b-a701-1e7c0bbac20b	B001291	Brian Babin	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	718d6b2f-3505-4b96-b8ea-9516859d22cc	B001292	Donald S. Beyer	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	f698f0b9-abff-48f6-b93b-b666a288c407	B001295	Mike Bost	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	7ebbaa3d-ec76-45c4-ab7c-d79ab50e6bb8	B001296	Brendan F. Boyle	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	same	113e0cf2-d891-443d-9494-11c1e9189d39	B001298	Don Bacon	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	ef1811ae-882c-428e-b904-9ca6f2a48681	B001299	Jim Banks	Senator	true	2025-01-03		2025-01-03		0	
+sitting	same	499e1266-e4cd-4188-b9b8-4ff321e9863f	B001300	Nanette Diaz Barragán	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	14083a6d-5b92-4ee7-b96f-2b7a4acd978a	B001301	Jack Bergman	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	9920ccf7-6857-40b8-8ef6-fe3798074acc	B001302	Andy Biggs	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	7a9f177b-a4b2-4730-bf87-2e903bf4e5c9	B001303	Lisa Blunt Rochester	Senator	true	2025-01-03		2025-01-03		0	
+sitting	same	1fce3e17-64a3-4be0-a692-bfa6063bba8b	B001305	Ted Budd	Senator	true	2023-01-03		2023-01-03		0	
+sitting	write	ddf04728-27d1-429f-ad73-be67a097ffdf	B001306	Troy Balderson	Representative	true	2018-01-03	2027-01-03	2018-09-05	2027-01-03	245	
+sitting	same	85cd5e76-46ad-4973-bf9d-35b93e3b3360	B001307	James R. Baird	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	546e5dc8-c7dc-470a-b3c3-1b3ac05e9258	B001309	Tim Burchett	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	f29bbd4e-944f-4840-adbd-16a4706a3c02	B001313	Shontel M. Brown	Representative	true	2021-01-03	2027-01-03	2021-11-04	2027-01-03	305	
+sitting	same	5201c5c4-7b93-4042-a74f-d494a20e74de	B001314	Aaron Bean	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	60d4be6b-3d5a-4999-80d3-0d3c0dcc7a4a	B001315	Nikki Budzinski	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	dfcc82ad-8423-47e2-b587-bd22239a889e	B001316	Eric Burlison	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	ca408881-c926-4b07-a540-8b4c42706d0a	B001317	Josh Brecheen	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	055f3efc-d3b0-4396-a644-4abd1500f4ff	B001318	Becca Balint	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	833499a2-083c-47a0-b4c6-548f1aa3c03d	B001319	Katie Boyd Britt	Senator	true	2023-01-03		2023-01-03		0	
+sitting	same	306b852e-a44a-464e-86e7-9e49afd5544b	B001321	Tom Barrett	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	45eb2bd8-e338-4531-a467-f41d7c1c1361	B001322	Michael Baumgartner	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	9ff6da5e-a169-4959-bed8-41e91e3f23ba	B001323	Nicholas J. Begich	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	b9f695d4-1b3e-4fd6-87a2-c9f1b1673605	B001324	Wesley Bell	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	b60538c3-922a-4210-ae7d-09a3069cc524	B001325	Sheri Biggs	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	3b9dc303-ace6-401e-9f5d-dad2e3073036	B001326	Janelle S. Bynum	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	5508904f-aae2-44de-89d2-adf06d21ee13	B001327	Robert P. Bresnahan	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	01ba2980-7fb2-4479-9a5e-6d024f34d141	B001328	Everton Blair	Representative	true	2026-01-03	2027-01-03	2026-09-01	2027-01-03	241	
+sitting	write	4a6a87b3-6a51-4c10-8b8a-87461629fef4	C000059	Ken Calvert	Representative	true	1993-01-03	2027-01-03	1993-01-05	2027-01-03	2	
+sitting	same	4ca98eee-59a8-4211-b6fc-a1451f9becb7	C000127	Maria Cantwell	Senator	true	2001-01-03		2001-01-03		0	
+sitting	write	efdd49dc-ed3c-4b96-8a20-b8303f68a0ae	C000537	James E. Clyburn	Representative	true	1993-01-03	2027-01-03	1993-01-05	2027-01-03	2	
+sitting	write	6f0aabbc-6365-4e59-ac1b-4efad1f71fcb	C000880	Mike Crapo	Senator	true	1999-01-03		1999-01-06		3	
+sitting	write	3e559d5c-0763-4f3f-b654-7ae93f1a2a93	C001035	Susan M. Collins	Senator	true	1997-01-03		1997-01-07		4	
+sitting	same	6975d4db-4a30-444d-b1d4-85a34f8c1a13	C001039	Kat Cammack	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	32388aeb-d379-4297-be5c-3ea5e46ff3ea	C001047	Shelley Moore Capito	Senator	true	2015-01-03		2015-01-06		3	
+sitting	write	07d985c4-f17b-4408-8090-02e6f28edf35	C001051	John R. Carter	Representative	true	2003-01-03	2027-01-03	2003-01-07	2027-01-03	4	
+sitting	write	9d49d9f3-8229-49ec-9b22-5c64e3cc7c18	C001053	Tom Cole	Representative	true	2003-01-03	2027-01-03	2003-01-07	2027-01-03	4	
+sitting	same	47d96e85-fa6b-4705-a8b5-eb8094225d48	C001055	Ed Case	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	dc92c0f8-bdf2-4391-b4b1-26b6afc83849	C001056	John Cornyn	Senator	true	2002-01-03		2002-11-30		331	
+sitting	write	c59d56dd-5ac0-48bb-9cd6-2c59966dc085	C001059	Jim Costa	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	write	9a4693da-9555-464f-9116-ec0d77fc6af2	C001061	Emanuel Cleaver	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	write	e3489960-7d46-4e26-a7a0-f733ec7543ba	C001063	Henry Cuellar	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	write	41ba4cf5-8011-46e7-92cb-b17d2e4a38a4	C001066	Kathy Castor	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	ddb62494-d8a4-429c-bc2c-a5eef442aa3a	C001067	Yvette D. Clarke	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	00bb77f4-6a55-46d9-9a1c-0d537010ab91	C001068	Steve Cohen	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	3452cc58-de2a-40a4-992b-67eebaf23796	C001069	Joe Courtney	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	b2453f28-7bfa-4a87-993b-aa78260451a1	C001072	André Carson	Representative	true	2008-01-03	2027-01-03	2008-03-13	2027-01-03	70	
+sitting	write	fa237ff5-a496-4f4a-97cb-fed07a08efd0	C001075	Bill Cassidy	Senator	true	2015-01-03		2015-01-06		3	
+sitting	write	918c96ae-aa80-48be-b57e-4943c0e3d7f0	C001080	Judy Chu	Representative	true	2009-01-03	2027-01-03	2009-07-16	2027-01-03	194	
+sitting	write	254330b4-1c0b-42a2-8802-b9e4318b0681	C001087	Eric A. "Rick" Crawford	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	c0a258b7-4d6b-4137-b0f7-1cceb644cc4d	C001088	Christopher A. Coons	Senator	true	2010-01-03		2010-11-15		316	
+sitting	same	8118521e-b428-42ae-b6a1-f523acd1ecbb	C001091	Joaquin Castro	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	033ba554-ee71-4609-b531-1252ce4ee531	C001095	Tom Cotton	Senator	true	2015-01-03		2015-01-06		3	
+sitting	same	7aa932bb-f40c-44bf-8408-83860ef0f339	C001096	Kevin Cramer	Senator	true	2019-01-03		2019-01-03		0	
+sitting	same	a350def0-25fe-423d-b613-e273dc23ea84	C001098	Ted Cruz	Senator	true	2013-01-03		2013-01-03		0	
+sitting	write	9220a26b-93a6-4b7c-bd29-acfb2544ba97	C001101	Katherine M. Clark	Representative	true	2013-01-03	2027-01-03	2013-12-12	2027-01-03	343	
+sitting	write	5cc3a04d-7a24-4472-9e32-ac5e07c9c532	C001103	Earl L. "Buddy" Carter	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	63928f97-54ce-4161-a68f-489bfd84a0c4	C001108	James Comer	Representative	true	2016-01-03	2027-01-03	2016-11-14	2027-01-03	316	
+sitting	same	715601ce-05c6-4ec2-b87f-49b22a78bb92	C001110	J. Luis Correa	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	7603155e-eea1-4b0e-af38-ed263410783a	C001112	Salud O. Carbajal	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	f498e8ac-a876-4777-8215-915e6b34d3e7	C001113	Catherine Cortez Masto	Senator	true	2017-01-03		2017-01-03		0	
+sitting	same	0fcc1b87-e6e3-4c00-8594-4e3a93d3cfc0	C001114	John R. Curtis	Senator	true	2025-01-03		2025-01-03		0	
+sitting	write	d9a9ed98-be7b-4291-ae3b-3e4b84061202	C001115	Michael Cloud	Representative	true	2018-01-03	2027-01-03	2018-07-10	2027-01-03	188	
+sitting	same	8a2787ae-0579-41ae-ab9a-3b7fa2a504e5	C001116	Andrew S. Clyde	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	e2124c27-e31f-40c8-b61e-80b2de5df7f6	C001117	Sean Casten	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	d68920b5-fb7d-4fa5-883e-60a59ffdfb99	C001118	Ben Cline	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	fb83472a-2d41-4988-8ed0-dd19cf6e0946	C001119	Angie Craig	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	638cfc46-d4a9-4a4d-8d4d-17a284559de5	C001120	Dan Crenshaw	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	e3dc7e98-7e1e-4e60-869f-a30ae8df9963	C001121	Jason Crow	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	1f0fcc25-c88d-4112-9e90-e873d106d32d	C001123	Gilbert Ray Cisneros	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	2db0be0c-5a36-4c50-bf62-305047f34036	C001125	Troy A. Carter	Representative	true	2021-01-03	2027-01-03	2021-05-11	2027-01-03	128	
+sitting	write	3fc2108f-8795-4484-a5f3-6366209ed0db	C001126	Mike Carey	Representative	true	2021-01-03	2027-01-03	2021-11-04	2027-01-03	305	
+sitting	same	ee27066e-5f25-4abd-85c1-2a98de6e5bf6	C001129	Mike Collins	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	78d12b0d-47c2-4cb4-a7f6-cee7fe786ae4	C001130	Jasmine Crockett	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	39b3adc1-58a8-4982-8ab2-d81703e86be2	C001131	Greg Casar	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	ecc1ff46-7f16-45d0-bbfe-87e6fd8d191d	C001132	Elijah Crane	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	4713fea2-48e5-4aca-b33d-e2fc5fd3bf08	C001133	Juan Ciscomani	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	e3a94a66-61db-4833-8b02-1a60feabab7d	C001136	Herbert C. Conaway	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	a05c9aa0-ee60-4e61-9f54-43800052328a	C001137	Jeff Crank	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	58d9c2cc-6331-440b-9d0b-5a8aeb968db6	D000032	Byron Donalds	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	fca6bb66-7b1a-44d1-a108-3169e885c3ef	D000096	Danny K. Davis	Representative	true	1997-01-03	2027-01-03	1997-01-07	2027-01-03	4	
+sitting	write	d944f558-17e9-4b61-ad89-c3f6e1bf10d8	D000197	Diana DeGette	Representative	true	1997-01-03	2027-01-03	1997-01-07	2027-01-03	4	
+sitting	same	d060a859-e7b0-4365-bcc5-f252270b32a7	D000216	Rosa L. DeLauro	Representative	true	1991-01-03	2027-01-03	1991-01-03	2027-01-03	0	
+sitting	same	97ff9034-0fae-495a-b9eb-8bec92187845	D000230	Donald G. Davis	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	847f3e43-391b-4962-9389-33c56a9379f2	D000399	Lloyd Doggett	Representative	true	1995-01-03	2027-01-03	1995-01-04	2027-01-03	1	
+sitting	same	27ee0faf-2c40-4dad-9c34-98652a4f4562	D000530	Christopher R. Deluzio	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	24163175-2f58-4a2e-bfeb-ecdd68ab9ac9	D000563	Richard J. Durbin	Senator	true	1997-01-03		1997-01-07		4	
+sitting	same	bfab24a8-8104-4497-a1bd-5a168f448e19	D000594	Monica De La Cruz	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	1a7a4c26-b931-4abb-bcdf-5acceb3df7af	D000600	Mario Diaz-Balart	Representative	true	2003-01-03	2027-01-03	2003-01-07	2027-01-03	4	
+sitting	write	b406f6fa-9d9a-46da-958b-faa595756b92	D000616	Scott DesJarlais	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	065a4bd2-412a-4abb-943e-1a643c309832	D000617	Suzan K. DelBene	Representative	true	2012-01-03	2027-01-03	2012-11-13	2027-01-03	315	
+sitting	write	f9b9bf43-d061-42bb-a6b4-e76fac125a2b	D000618	Steve Daines	Senator	true	2015-01-03		2015-01-06		3	
+sitting	same	9e6b66e1-09d5-49cf-83dd-bff1a8700ea7	D000622	Tammy Duckworth	Senator	true	2017-01-03		2017-01-03		0	
+sitting	write	fe29a613-9223-48dd-89ce-29adfb0cea80	D000623	Mark DeSaulnier	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	45041b87-9abd-4a76-98e2-375a5ef735f8	D000624	Debbie Dingell	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	348f51ce-7dfc-4d87-8c5b-0966ee16637e	D000626	Warren Davidson	Representative	true	2016-01-03	2027-01-03	2016-06-09	2027-01-03	158	
+sitting	same	3c836a54-8ebf-4f8d-8031-12cdc12ac2ee	D000628	Neal P. Dunn	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	4530b9bf-1a8f-458b-93ff-afc9d4aad8ae	D000629	Sharice Davids	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	89e08fae-4144-4fd2-90f3-cbfecb64e788	D000631	Madeleine Dean	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	49f05793-fc02-4d62-861b-c5bdd2600bb2	D000634	Troy Downing	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	bc9c8193-659d-4d8c-8c33-99d9748a53bd	D000635	Maxine Dexter	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	46d45b0e-bdac-46e1-9a78-e2227a8ecc48	E000071	Jake Ellzey	Representative	true	2021-01-03	2027-01-03	2021-07-30	2027-01-03	208	
+sitting	same	9af8cd01-f740-4162-b2f1-d1fd15c008b7	E000235	Mike Ezell	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	322698df-1587-431c-8655-03139146f2b1	E000246	Chuck Edwards	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	9b84f3bd-c38c-468e-9217-d5306418bc3d	E000294	Tom Emmer	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	b3b3687e-bea7-404e-95ed-ead660a5af46	E000295	Joni Ernst	Senator	true	2015-01-03		2015-01-06		3	
+sitting	write	033321ea-4644-4575-9982-a573091ef9b9	E000296	Dwight Evans	Representative	true	2016-01-03	2027-01-03	2016-11-14	2027-01-03	316	
+sitting	same	3ecca3c4-b4a8-4117-866a-292b1db8d739	E000297	Adriano Espaillat	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	write	ad556955-98a9-4f98-bc7c-5573c9802280	E000298	Ron Estes	Representative	true	2017-01-03	2027-01-03	2017-04-25	2027-01-03	112	
+sitting	same	fdb48480-4644-4781-b735-91f8dc982b5f	E000299	Veronica Escobar	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	b5f4de8b-4917-4b97-baab-a5dc6d5de991	E000300	Gabe Evans	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	785ff4ef-7bb9-43bc-ae8f-f0e390cba545	E000301	Sarah Elfreth	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	3ec127b3-b8be-401e-ab92-c3e90c40a7b7	F000110	Cleo Fields	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	55daae4a-11f0-4ba7-b4a4-8c9592f5ba8c	F000246	Pat Fallon	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	d27a1829-c668-4f5d-977c-3bd5f06335bf	F000446	Randy Feenstra	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	85a8abf0-211a-49be-87c2-40e2a9fa7631	F000450	Virginia Foxx	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	same	fa995d54-5789-4cd0-988e-0c3881cabfa7	F000454	Bill Foster	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	0c50dbf1-0a42-4aff-8b95-421a847c2586	F000459	Charles J. "Chuck" Fleischmann	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	same	66435227-c92c-4d68-838c-29cf8b288e12	F000462	Lois Frankel	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	d8399eec-61cb-4a96-ae9e-ddbf3b9c18e7	F000463	Deb Fischer	Senator	true	2013-01-03		2013-01-03		0	
+sitting	same	52c0344c-a9d6-4cf0-a2d3-56bce88f06a6	F000466	Brian K. Fitzpatrick	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	97f4a42b-1c02-4395-8699-5d287220b81d	F000468	Lizzie Fletcher	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	ab94496c-c294-449c-a72a-bb169e3681d8	F000469	Russ Fulcher	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	8d75e15a-9963-4ad3-b6db-a6162b65849d	F000470	Michelle Fischbach	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	9d19d029-03b2-4c66-b221-70d7f7f24dc6	F000471	Scott Fitzgerald	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	e8d5abd2-f190-41e8-8667-7223aa9340c4	F000472	Scott Franklin	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	91bcb8d8-3674-4538-92c1-64e905b55c89	F000474	Mike Flood	Representative	true	2022-01-03	2027-01-03	2022-07-12	2027-01-03	190	
+sitting	write	783e1424-7376-4637-8266-e496fed21a45	F000475	Brad Finstad	Representative	true	2022-01-03	2027-01-03	2022-08-12	2027-01-03	221	
+sitting	same	92c7e8a6-60a8-459b-a768-d657d5ac50c3	F000476	Maxwell Frost	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	40d17da2-2254-4cd5-a7e8-c52f28257a03	F000477	Valerie P. Foushee	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	3bb36c37-a005-4b00-8ff7-749b291089a9	F000478	Russell Fry	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	db106625-9403-4426-96ee-e7baac395043	F000479	John Fetterman	Senator	true	2023-01-03		2023-01-03		0	
+sitting	write	aa95be8e-638f-4b34-8077-65eb72eeb11d	F000480	Vince Fong	Representative	true	2024-01-03	2027-01-03	2024-06-03	2027-01-03	152	
+sitting	same	6ea8af7f-f71d-48b0-a57f-db4c9dbd80b6	F000481	Shomari Figures	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	ba2da0af-1407-4951-a0e1-ba9e1231871f	F000482	Julie Fedorchak	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	817dd7ae-b68f-4b52-8756-acf236541174	F000483	Laura Friedman	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	4e0835b8-b841-40ee-8b4e-3bfaeab27afe	F000484	Randy Fine	Representative	true	2025-01-03	2027-01-03	2025-04-02	2027-01-03	89	
+sitting	write	80546f67-32f8-46cc-b632-c441e9c88507	F000485	Clay Fuller	Representative	true	2026-01-03	2027-01-03	2026-04-14	2027-01-03	101	
+sitting	write	44845d16-71db-4563-aa3c-28cad31f13e3	G000386	Chuck Grassley	Senator	true	1981-01-03		1981-01-05		2	
+sitting	same	4ff7bf63-97d7-4ea6-978a-dee5ab277420	G000546	Sam Graves	Representative	true	2001-01-03	2027-01-03	2001-01-03	2027-01-03	0	
+sitting	write	e9015ab5-913e-4f2c-a917-190ebd0dde22	G000553	Al Green	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	write	248a39e9-ac14-4d3b-8657-f3a821fcf3e5	G000555	Kirsten E. Gillibrand	Senator	true	2009-01-03		2009-01-27		24	
+sitting	write	06d1e5b4-90ce-4aca-b06a-51c194e51861	G000558	Brett Guthrie	Representative	true	2009-01-03	2027-01-03	2009-01-06	2027-01-03	3	
+sitting	write	7b9917bc-5f6f-4820-aad6-f3fecf049a1a	G000559	John Garamendi	Representative	true	2009-01-03	2027-01-03	2009-11-03	2027-01-03	304	
+sitting	write	b96f75ed-f480-4d5e-84fc-99c8fc16798f	G000565	Paul A. Gosar	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	b6cc2bde-7962-4df2-8d2c-477db9b48d0e	G000568	H. Morgan Griffith	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	same	90353c1a-3c19-4fe9-9aa5-9e1fc78c25ea	G000574	Ruben Gallego	Senator	true	2025-01-03		2025-01-03		0	
+sitting	write	846349bb-8c74-40bb-991a-be788d1f0adf	G000576	Glenn Grothman	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	same	bf9c076c-9a53-438c-ab34-8e980e5ab86a	G000581	Vicente Gonzalez	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	1d3d4317-58e8-4818-a174-593b4f000d63	G000583	Josh Gottheimer	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	71c5b1c0-7436-499f-a2e1-61f2e2f681a2	G000586	Jesús G. "Chuy" García	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	46bdb81f-c5ca-4b5d-abc6-67128379d2c3	G000587	Sylvia R. Garcia	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	91ac11db-6ff1-4df3-aa41-3cef9b8979f7	G000589	Lance Gooden	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	25883591-a225-48bf-9145-52cf671c42ac	G000591	Michael Guest	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	299817e0-3cd9-4016-90af-56c0621c2683	G000592	Jared F. Golden	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	bfea344c-1620-46c8-ae50-91c0de7e9064	G000593	Carlos A. Gimenez	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	a060ecc9-08eb-4d29-8c53-f787d7cc94ba	G000597	Andrew R. Garbarino	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	a82935e7-bb8f-4860-a186-c8ea46250e4e	G000598	Robert Garcia	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	39f916d7-ced4-4d93-aa61-768cd37bca10	G000599	Daniel S. Goldman	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	6041925b-dd66-481f-90e3-f14ca047a093	G000600	Marie Gluesenkamp Perez	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	884bf3e8-fd4d-4c12-aa8b-6e2de7932f6e	G000601	Craig A. Goldman	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	bd53f3dd-f6f9-4d8c-a0c0-3b13d33b8093	G000602	Laura Gillen	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	b7a5d478-7d3a-4f07-bc08-22afd56b071f	G000603	Brandon Gill	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	f5fd73ed-8f10-45a7-8d45-5689795eb87c	G000604	Maggie Goodlander	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	5373491c-cfc4-4aab-b681-7fb6f85aecb4	G000605	Adam Gray	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	e42e07b1-7e6c-47c6-8b10-786454933d51	G000606	Adelita S. Grijalva	Representative	true	2025-01-03	2027-01-03	2025-11-12	2027-01-03	313	
+sitting	write	65ddb438-3379-4be2-9840-a9814df73183	G000607	James Gallagher	Representative	true	2026-01-03	2027-01-03	2026-06-10	2027-01-03	158	
+sitting	write	842f162f-0563-46fd-9701-aa4c39b72f2c	G000608	Darline Graham	Senator	true	2026-01-03		2026-07-14		192	
+sitting	same	d5e8be45-e5ff-4a3f-84ac-23f9c6fcc3de	H000273	John W. Hickenlooper	Senator	true	2021-01-03		2021-01-03		0	
+sitting	same	5489eb1d-4c10-4999-afb7-1223677f5536	H000601	Bill Hagerty	Senator	true	2021-01-03		2021-01-03		0	
+sitting	write	e3cc18ef-131d-424b-aa6f-18d7057de207	H000874	Steny H. Hoyer	Representative	true	1981-01-03	2027-01-03	1981-01-05	2027-01-03	2	
+sitting	same	b077712a-90d1-43db-a6c9-d057ae821844	H001042	Mazie K. Hirono	Senator	true	2013-01-03		2013-01-03		0	
+sitting	same	f2e35edd-e242-4919-890f-b8ca7fe0d9bd	H001046	Martin Heinrich	Senator	true	2013-01-03		2013-01-03		0	
+sitting	write	57f66dbb-c1ee-4bf1-81fa-197c167ec1af	H001047	James A. Himes	Representative	true	2009-01-03	2027-01-03	2009-01-06	2027-01-03	3	
+sitting	write	66aadb5c-b268-4043-8dca-aa4a0c04cdc0	H001052	Andy Harris	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	afe9df3f-872d-4f8b-855f-bc7c91432215	H001058	Bill Huizenga	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	a3b00145-5e8d-4af8-ae48-51d53897ce0f	H001061	John Hoeven	Senator	true	2011-01-03		2011-01-05		2	
+sitting	same	ae690ef5-fdd0-412c-9b46-1ba8aa5ee006	H001066	Steven Horsford	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	2d0fea6e-da0a-4a34-90bb-8ecec2718e6d	H001067	Richard Hudson	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	bfa3fbee-d6d7-4ee3-86c2-5c7968f616c7	H001068	Jared Huffman	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	4f9c372a-f214-4d51-b287-815244a9f1f7	H001072	J. French Hill	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	same	18c46a64-d7e4-4044-a3d9-d5329dd498db	H001076	Margaret Wood Hassan	Senator	true	2017-01-03		2017-01-03		0	
+sitting	same	054f428d-aea9-4482-bd21-15fa878d1c83	H001077	Clay Higgins	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	write	1e7b4217-8b8c-49cf-9b14-3ad6c853615d	H001079	Cindy Hyde-Smith	Senator	true	2018-01-03		2018-04-09		96	
+sitting	same	65ade2f4-f9c9-4980-90d2-5ed9fef18fce	H001081	Jahana Hayes	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	85b6c252-02db-462d-ae1c-5a3d34f606da	H001082	Kevin Hern	Senator	true	2026-01-03		2026-11-30		331	
+sitting	same	eab7ccb6-a003-4351-b58c-7510a08ab663	H001085	Chrissy Houlahan	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	39f3c4e6-b7b2-4b63-a7eb-39b2e6488794	H001086	Diana Harshbarger	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	1b02877c-770a-4e88-8639-4265bdf69caf	H001089	Josh Hawley	Senator	true	2019-01-03		2019-01-03		0	
+sitting	same	320149cf-feb8-4cdd-acc4-e9c7c5a82297	H001090	Josh Harder	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	369bd6b6-2e5c-409d-82fd-bb426b7a66aa	H001091	Ashley Hinson	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	496e90ba-d0e6-44dd-a5a2-65675650de8b	H001093	Erin Houchin	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	61380691-3fd3-4759-8b8c-9187547354d1	H001094	Val T. Hoyle	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	4b857eea-5fee-4223-a6fd-dd03c8990077	H001095	Wesley Hunt	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	ee4b5b14-6d76-4ec4-998b-a66a0a4e9ffe	H001096	Harriet M. Hageman	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	91edb2db-42c7-4241-8afb-3586e19cd7ed	H001098	Abraham J. Hamadeh	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	18a7e056-26ba-48a6-8f4c-2977a8eb8029	H001099	Mike Haridopolos	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	a8beedce-d116-42e2-8416-140485446c89	H001100	Jeff Hurd	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	676e0c17-cd81-4277-91bd-49c054aee766	H001101	Pat Harrigan	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	c0af0396-bf73-47e5-8e5d-291d3122ef68	H001102	Mark Harris	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	02942ed7-fec5-4384-b0cb-d94775ba7d26	H001103	Pablo Jose Hernández	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	298a5eeb-0ead-41a2-9e99-230a47d5c0bc	H001104	Jon Husted	Senator	true	2025-01-03		2025-01-21		18	
+sitting	same	8ef56d07-0717-4983-9f63-912be7663be2	I000056	Darrell Issa	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	fed7caaa-0d38-45a8-a7f9-20ea8cfe4fb9	I000058	Glenn Ivey	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	bea15555-6429-488a-a39f-2b5b4d4d53b9	J000288	Henry C. "Hank" Johnson	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	b06aff16-5cf1-4422-a662-c3dcde2417e6	J000289	Jim Jordan	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	68bc1882-cadf-4fc2-a467-3b95dfca2622	J000293	Ron Johnson	Senator	true	2011-01-03		2011-01-05		2	
+sitting	same	1942d825-bca9-42da-9dc7-b40fb404bc54	J000294	Hakeem S. Jeffries	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	13d2bf6d-6a78-4835-b246-fbeed4a329de	J000295	David P. Joyce	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	ac5297b4-e6d8-4fcd-8145-2af84fcbef95	J000298	Pramila Jayapal	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	3f355499-5163-4da0-a460-6d3e8b90cd49	J000299	Mike Johnson	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	5f1e037c-1d69-4617-b5b7-1448869d3482	J000301	Dusty Johnson	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	737cb828-f289-4dda-9508-792e366c5a26	J000302	John Joyce	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	22968ada-413a-45a2-a344-c67431ae4cb4	J000304	Ronny Jackson	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	d9bb22a8-efeb-40f0-b2a9-3fb4cac91502	J000305	Sara Jacobs	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	3c1674a2-1f45-4766-847a-877102e8a747	J000307	John James	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	eb63b46f-9758-410e-ab7c-ead2f98cefa9	J000309	Jonathan L. Jackson	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	87a9b478-4776-484f-869a-e44319811efa	J000310	Julie Johnson	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	543cdfb3-bcbb-422c-a789-b6502a770cf0	J000311	Brian Jack	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	206a7288-670c-4469-9244-f8a2af32639f	J000312	James C. Justice	Senator	true	2025-01-03		2025-01-14		11	
+sitting	same	1c7fd5bc-dbdb-4e7b-9554-b0c2e7943c59	K000009	Marcy Kaptur	Representative	true	1983-01-03	2027-01-03	1983-01-03	2027-01-03	0	
+sitting	write	6f7c8adb-6eff-4ca5-b2ab-4ff35f7711d7	K000367	Amy Klobuchar	Senator	true	2007-01-03		2007-01-04		1	
+sitting	write	2871bb63-1c44-4a10-948f-07d60308416a	K000375	William R. Keating	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	9334b652-2fe2-466f-b5ab-b8afbcd8f4bb	K000376	Mike Kelly	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	57daf850-8043-4b04-a4c0-05e7a59131d5	K000377	Mark Kelly	Senator	true	2020-01-03		2020-12-02		334	
+sitting	same	40ff9a6f-ec9b-4fb1-8754-0bb84bad1b45	K000383	Angus S., Jr. King	Senator	true	2013-01-03		2013-01-03		0	
+sitting	same	f3fcc128-60f5-4056-934f-b85ece863110	K000384	Tim Kaine	Senator	true	2013-01-03		2013-01-03		0	
+sitting	write	6a8536b9-811f-4ad2-b7bb-601ade45764f	K000385	Robin L. Kelly	Representative	true	2013-01-03	2027-01-03	2013-04-09	2027-01-03	96	
+sitting	write	3ec80e8d-8abd-4a75-bed0-b3cad8bcebc4	K000388	Trent Kelly	Representative	true	2015-01-03	2027-01-03	2015-06-09	2027-01-03	157	
+sitting	same	eef91ab4-495d-4d32-9b2e-faa59fa19f60	K000389	Ro Khanna	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	b1db79b2-cf97-4cb1-8ecd-4d45df50d8a2	K000391	Raja Krishnamoorthi	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	bd2c3313-d584-4a30-80a5-88780e01330d	K000392	David Kustoff	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	17376219-7437-41da-9731-0a885ecba6e2	K000393	John Kennedy	Senator	true	2017-01-03		2017-01-03		0	
+sitting	write	526e530f-ea39-4a01-bc24-33f02bf0a22a	K000394	Andy Kim	Senator	true	2024-01-03		2024-12-09		341	
+sitting	same	81acd3f5-d2c2-49ce-b5c9-279270b1fab4	K000397	Young Kim	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	1625e7b3-448b-4c4d-b459-ca19eeaedbd5	K000398	Thomas H. Kean	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	60a002a0-733d-47b0-a9c4-935cf2ff7ba3	K000399	Jennifer A. Kiggans	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	f267c348-c54b-478f-a928-d848c5e9c951	K000400	Sydney Kamlager-Dove	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	2e604187-f386-4d41-814b-d696d839d867	K000401	Kevin Kiley	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	96615ef6-08c4-4723-ad86-7f9b0261c95d	K000402	Timothy M. Kennedy	Representative	true	2024-01-03	2027-01-03	2024-05-06	2027-01-03	124	
+sitting	same	e21fb3a2-a3f3-429b-af36-357b7abcdba1	K000403	Mike Kennedy	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	41414b83-d889-4bf5-b769-a4cf46498a4b	K000404	Kimberlyn King-Hinds	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	78512593-137e-423a-9baa-9c9c6ed9b73a	K000405	Brad Knott	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	83d0a051-620b-4e2c-908a-0fc717bd529a	L000273	Teresa Leger Fernandez	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	dd5575b6-8a4c-408e-a2d1-053de6dfbc4c	L000397	Zoe Lofgren	Representative	true	1995-01-03	2027-01-03	1995-01-04	2027-01-03	1	
+sitting	write	eb905293-4f0b-40df-8352-d6fa395e2795	L000491	Frank D. Lucas	Representative	true	1993-01-03	2027-01-03	1994-05-17	2027-01-03	499	
+sitting	write	0f9cf8f9-c40a-4b1b-9742-467595ce8602	L000557	John B. Larson	Representative	true	1999-01-03	2027-01-03	1999-01-06	2027-01-03	3	
+sitting	same	6751d046-c60b-4eb2-bf87-ec4b522ae29e	L000560	Rick Larsen	Representative	true	2001-01-03	2027-01-03	2001-01-03	2027-01-03	0	
+sitting	write	b8f492a2-47cc-4101-820e-a727de36bedb	L000562	Stephen F. Lynch	Representative	true	2001-01-03	2027-01-03	2001-10-23	2027-01-03	293	
+sitting	write	bcba5e69-f3c1-459f-a7bd-7df4d5022329	L000566	Robert E. Latta	Representative	true	2007-01-03	2027-01-03	2007-12-13	2027-01-03	344	
+sitting	same	93a6040f-402c-4f85-8d0d-55cf1b0350b2	L000570	Ben Ray Luján	Senator	true	2021-01-03		2021-01-03		0	
+sitting	same	a911c906-1a02-4ba2-af8d-5dcca21c89fd	L000571	Cynthia M. Lummis	Senator	true	2021-01-03		2021-01-03		0	
+sitting	write	c489979d-6543-4823-95e8-9a25e1cc88d5	L000575	James Lankford	Senator	true	2015-01-03		2015-01-06		3	
+sitting	write	8ed0d7ca-af58-40ae-9d44-55828414c78d	L000577	Mike Lee	Senator	true	2011-01-03		2011-01-05		2	
+sitting	write	66d2c39b-3037-4170-bc9d-edd7637a2fb6	L000582	Ted Lieu	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	0fa5b647-702c-45e6-96cd-6ad8770db223	L000583	Barry Loudermilk	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	0696a54b-ffcd-4982-9ac8-f3cd75eaa91a	L000585	Darin LaHood	Representative	true	2015-01-03	2027-01-03	2015-09-17	2027-01-03	257	
+sitting	same	34fee059-3da5-4820-a9eb-a8e64fd436d7	L000590	Susie Lee	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	2e9627b3-28a5-4026-a42e-54b16a7f8805	L000593	Mike Levin	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	45b3e2b2-25a3-4028-a96c-e8b08ad92fba	L000595	Julia Letlow	Representative	true	2021-01-03	2027-01-03	2021-04-14	2027-01-03	101	
+sitting	same	95d48121-0b9e-45b9-9e47-8296ddf13773	L000596	Anna Paulina Luna	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	c1807a26-31f4-4830-a8f2-7e7270f0a822	L000597	Laurel M. Lee	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	61087125-2853-42af-9d0c-c82e73812411	L000598	Nick LaLota	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	9dab5374-3bac-4b8a-b2a2-8aab22afac3e	L000599	Michael Lawler	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	5c4dd857-94bc-45fa-a127-df8e77d4200e	L000600	Nicholas A. Langworthy	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	494c0932-e2a6-41ea-a343-09fbfec2aa2e	L000601	Greg Landsman	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	b2c36d20-1aa2-4d02-b630-cdcccf8e0f42	L000602	Summer L. Lee	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	8ea66799-f802-454e-970a-fccbe213d070	L000603	Morgan Luttrell	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	ebc13933-999c-4cea-b4f7-400862e67076	L000606	George Latimer	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	36cf9142-1a65-425d-80c4-34c1e41b59f5	L000607	Sam T. Liccardo	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	bb23212c-9844-4ffa-8172-d92655440dd1	M000133	Edward J. Markey	Senator	true	2013-01-03		2013-07-16		194	
+sitting	same	59238423-9f08-4c59-a38b-d2538339659d	M000194	Nancy Mace	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	b3f125d8-fa54-4a52-bd93-c5f769b45fd3	M000312	James P. McGovern	Representative	true	1997-01-03	2027-01-03	1997-01-07	2027-01-03	4	
+sitting	same	6d312e22-d48f-4c4f-8a14-c60ee8806672	M000317	Nicole Malliotakis	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	54027211-27be-47f1-9749-34fe0e56d50c	M000355	Mitch McConnell	Senator	true	1985-01-03		1985-01-03		0	
+sitting	write	7c3fe0b0-7ddc-4efd-965e-ee4053d3ee40	M000687	Kweisi Mfume	Representative	true	2020-01-03	2027-01-03	2020-05-05	2027-01-03	123	
+sitting	same	e7b65345-46b6-4254-a352-1810b7d00967	M000871	Tracey Mann	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	38308099-457d-488d-8794-3fd3aabf44ce	M000934	Jerry Moran	Senator	true	2011-01-03		2011-01-05		2	
+sitting	write	768815ff-08e9-47ac-9079-3ddf44fbad0a	M001111	Patty Murray	Senator	true	1993-01-03		1993-01-05		2	
+sitting	same	b7741259-ffea-4c27-b23d-891e1a6ace25	M001136	Lisa C. McClain	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	16f2ac98-bf5a-4d67-aea3-2ea51b620a08	M001137	Gregory W. Meeks	Representative	true	1997-01-03	2027-01-03	1998-02-05	2027-01-03	398	
+sitting	same	0c84bb94-b867-48a2-ad58-9c3134a9141e	M001143	Betty McCollum	Representative	true	2001-01-03	2027-01-03	2001-01-03	2027-01-03	0	
+sitting	write	150c8d4e-14fd-4323-bd13-bc36ac36523b	M001153	Lisa Murkowski	Senator	true	2002-01-03		2003-01-07		369	
+sitting	write	9059ea13-fd86-4359-8b3d-71ccbd0e19b5	M001157	Michael T. McCaul	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	write	5d2f194d-74d8-4d1a-b257-759b5474e745	M001160	Gwen Moore	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	write	2dad4de9-c266-4422-9954-513bea31c407	M001163	Doris O. Matsui	Representative	true	2005-01-03	2027-01-03	2005-03-10	2027-01-03	66	
+sitting	same	742abc8e-9320-42b7-a9d4-e7c06e935907	M001169	Christopher Murphy	Senator	true	2013-01-03		2013-01-03		0	
+sitting	write	e7afbf02-9908-4c2f-a443-cc7a00741761	M001176	Jeff Merkley	Senator	true	2009-01-03		2009-01-06		3	
+sitting	write	f03d57d7-dc2f-4bfc-96ca-dbd2289b6b36	M001177	Tom McClintock	Representative	true	2009-01-03	2027-01-03	2009-01-06	2027-01-03	3	
+sitting	write	4d9d5aff-c0cc-487f-968b-70f75a671b54	M001184	Thomas Massie	Representative	true	2012-01-03	2027-01-03	2012-11-13	2027-01-03	315	
+sitting	same	ff558e5e-9990-4827-becc-d4a0ead53d6b	M001188	Grace Meng	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	8efa0cd9-ebe9-4318-abc7-1bc7885cd490	M001194	John R. Moolenaar	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	0e8eb264-c9cd-4346-85f1-03fd88377e6e	M001196	Seth Moulton	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	same	60f87348-1ffc-427f-b80c-5f416967cd41	M001198	Roger Marshall	Senator	true	2021-01-03		2021-01-03		0	
+sitting	same	cb7be5fd-2b38-4f09-a75d-e3e58fd920c2	M001199	Brian J. Mast	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	7505cd41-dc3a-430f-82ee-6454c303209a	M001204	Daniel Meuser	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	5e72c9ea-44f4-4e2c-b5e9-1570750f7cc2	M001205	Carol D. Miller	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	446f1569-bde2-49f1-8ed4-90ec19db7d07	M001206	Joseph D. Morelle	Representative	true	2018-01-03	2027-01-03	2018-11-13	2027-01-03	314	
+sitting	same	d2f03361-6384-4538-b8c7-5ab0c96592c3	M001208	Lucy McBath	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	e5aaf27d-cd87-46b4-b4ba-b8e18fc56461	M001210	Gregory F. Murphy	Representative	true	2019-01-03	2027-01-03	2019-09-17	2027-01-03	257	
+sitting	same	e7b73fea-7929-413a-b03a-21c519251875	M001211	Mary E. Miller	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	8a916c94-dfa8-4971-90f8-2d005e0b7b56	M001212	Barry Moore	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	4ae687b8-dd8a-480e-b6c4-45df9beac5d4	M001213	Blake D. Moore	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	7c4cd5a7-bdb3-414e-b67d-471de90dec13	M001214	Frank J. Mrvan	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	0689a457-777d-4ce3-a54e-448893ffa5c4	M001215	Mariannette Miller-Meeks	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	24c6d9fc-c5f2-4dcb-8fff-9cd0b1612d10	M001216	Cory Mills	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	c188643b-c931-46e0-84ec-6496c723a59c	M001217	Jared Moskowitz	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	4127e558-2530-47d0-bc0e-fb4ab06abf2b	M001218	Richard McCormick	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	b8682790-5527-480f-a1b9-d7d929c14cff	M001219	James C. Moylan	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	1b5d5491-d0b2-4660-b62f-6f415f96288d	M001220	Morgan McGarvey	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	9b60e52e-0858-4b0a-bafa-045208e4835a	M001222	Max L. Miller	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	1eb4b949-234d-4d45-bf20-d74942ba05e9	M001223	Seth Magaziner	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	e2a5e28a-9e33-44de-991f-e94a3649c539	M001224	Nathaniel Moran	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	63d9274b-6edc-4967-b0b2-f957a544e5b1	M001225	Kevin Mullin	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	747c96d0-962a-4448-a405-e055dbce8f69	M001226	Robert Menendez	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	cffffd7a-58e3-4ca3-b6ab-5342cbac5e6a	M001227	Jennifer L. McClellan	Representative	true	2023-01-03	2027-01-03	2023-03-07	2027-01-03	63	
+sitting	write	c6195aa4-2d75-4e12-8c1d-f844a3d0f3a8	M001228	Celeste Maloy	Representative	true	2023-01-03	2027-01-03	2023-11-21	2027-01-03	322	
+sitting	write	74fa68fe-76a9-43cd-a870-730db177c2fe	M001229	LaMonica McIver	Representative	true	2024-01-03	2027-01-03	2024-09-18	2027-01-03	259	
+sitting	same	4d168a70-716e-4769-8c5e-7ce9458bebd0	M001230	Ryan Mackenzie	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	03200fc2-a0e5-4f47-aebe-b2ba86a5e2a4	M001231	John W. Mannion	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	8ab73c89-3703-43f3-9ed4-1023bf465527	M001232	April McClain Delaney	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	5527a121-a0f5-4bd4-b536-8103b7127d56	M001233	Mark B. Messmer	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	b6091767-7b9a-4abc-a876-446fc3198e45	M001234	Kelly Morrison	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	8dd1cf08-6efe-46dc-8662-d13c49e7bc5b	M001235	Riley M. Moore	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	97b77946-0da6-4e38-b153-ba9dfe421714	M001236	Tim Moore	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	b64e8409-932d-40c0-974c-cb85154b1efb	M001237	Kristen McDonald Rivet	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	c7663a08-405d-4cde-8bf6-2c8081dc36fb	M001238	Sarah McBride	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	84b91068-ab4b-4e2a-88cc-2113d126065e	M001239	John J. McGuire	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	587b2513-5591-4652-80e7-8991ff22ec7e	M001240	Addison P. McDowell	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	0c17c57b-8737-4d8d-a46d-b42738742638	M001241	Dave Min	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	9cfbadf5-8c95-4a6b-9def-f1b3f84a2225	M001242	Bernie Moreno	Senator	true	2025-01-03		2025-01-03		0	
+sitting	same	fafd4df5-26aa-4b32-aa24-51b6a3cb706b	M001243	David McCormick	Senator	true	2025-01-03		2025-01-03		0	
+sitting	write	272533cb-fe59-4d4b-a827-1957b4785a24	M001244	Ashley Moody	Senator	true	2025-01-03		2025-01-21		18	
+sitting	write	909c3fc4-5871-47a5-bb0d-55e29bc7ff52	M001245	Christian D. Menefee	Representative	true	2026-01-03	2027-01-03	2026-02-02	2027-01-03	30	
+sitting	write	6cba6efb-7fa9-48b7-bc1c-b992b5340945	M001246	Analilia Mejia	Representative	true	2026-01-03	2027-01-03	2026-04-20	2027-01-03	107	
+sitting	write	40781ade-ef53-4f9e-b978-ed78faa840a4	N000002	Jerrold Nadler	Representative	true	1991-01-03	2027-01-03	1992-11-03	2027-01-03	670	
+sitting	same	bedb096e-991f-42f6-a467-73b192c5ed7a	N000015	Richard E. Neal	Representative	true	1989-01-03	2027-01-03	1989-01-03	2027-01-03	0	
+sitting	same	64c31391-3064-4ac4-9e2a-0de4e3000e76	N000026	Troy E. Nehls	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	af77d55d-d593-4a29-a5fd-6648992fa463	N000147	Eleanor Holmes Norton	Representative	true	1991-01-03	2027-01-03	1991-01-03	2027-01-03	0	
+sitting	write	46ccd471-65dc-41fb-be6f-cf7b9e429ec6	N000188	Donald Norcross	Representative	true	2014-01-03	2027-01-03	2014-11-12	2027-01-03	313	
+sitting	write	3d7ba5c6-9d5f-49aa-9cb1-0b5abe16c230	N000189	Dan Newhouse	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	c2aba245-c6d4-49de-837a-c9711b3f3b5e	N000190	Ralph Norman	Representative	true	2017-01-03	2027-01-03	2017-06-26	2027-01-03	174	
+sitting	same	e07587df-5a7e-4888-8090-842d03f04dd2	N000191	Joe Neguse	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	9a8c42ac-aa66-43ee-8015-02d8a5bc4c3c	N000193	Zachary Nunn	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	c6e5f812-307f-4003-a82b-66ed138dde67	O000019	Jay Obernolte	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	b8d02623-c37f-4beb-8c93-4d1bed5eff73	O000086	Burgess Owens	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	ef9a25f7-cfd9-42fc-98c3-1dfaebd79b68	O000172	Alexandria Ocasio-Cortez	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	a45582db-bfa4-45d9-aed9-b15ffad073cf	O000173	Ilhan Omar	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	1376dc1e-f697-40b2-8c0f-780f8fe8ea00	O000174	Jon Ossoff	Senator	true	2021-01-03		2021-01-20		17	
+sitting	same	43ab79ec-bf25-4e9a-a3b3-79694bb04161	O000175	Andrew Ogles	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	a8d4fc51-6a11-465a-bd95-5153ddfa8d7a	O000176	Johnny Olszewski	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	f7ca909b-38d6-408a-a045-4bd6c6c8e840	O000177	Robert F. Onder	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	cb978fa2-77e9-46d7-b937-ef897fae7817	P000034	Frank Pallone	Representative	true	1987-01-03	2027-01-03	1987-01-06	2027-01-03	3	
+sitting	same	8a972aa0-6f82-4f89-9868-ecdf88fba325	P000048	August Pfluger	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	094be99e-d059-4558-82a1-8a24c4b2c98c	P000145	Alex Padilla	Senator	true	2021-01-03		2021-01-20		17	
+sitting	write	59b54864-2855-4408-8f48-5c445e12fa3b	P000197	Nancy Pelosi	Representative	true	1987-01-03	2027-01-03	1987-01-06	2027-01-03	3	
+sitting	write	efd0cd51-0f21-4f54-a702-2aaf762a0368	P000595	Gary C. Peters	Senator	true	2015-01-03		2015-01-06		3	
+sitting	write	b6711b52-e68a-4dc9-94e9-0b4183adfe98	P000597	Chellie Pingree	Representative	true	2009-01-03	2027-01-03	2009-01-06	2027-01-03	3	
+sitting	write	32fcf663-c7f1-49ca-8ec6-b86973434633	P000603	Rand Paul	Senator	true	2011-01-03		2011-01-05		2	
+sitting	same	6d871965-c58b-4472-b05b-826a4f30f9ea	P000605	Scott Perry	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	599961b7-da8e-42c5-8dc2-052620e98b2d	P000607	Mark Pocan	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	e7fccd57-9406-452a-a96b-10384765418e	P000608	Scott H. Peters	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	b83ab586-59e0-4ad7-92b5-3ca9dc1f7743	P000609	Gary J. Palmer	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	88806ba3-54dc-4ec5-b21d-0a44c24feb0f	P000610	Stacey E. Plaskett	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	same	ca610f24-c365-4a9a-8415-6bdb581e9e14	P000613	Jimmy Panetta	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	7f62648d-9697-4d97-98fa-59d7b4999f02	P000614	Chris Pappas	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	90585a4b-7402-459f-bc4c-e47b757f0149	P000617	Ayanna Pressley	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	b507141a-2bc8-4a8e-84fc-8fbef8a86f81	P000620	Brittany Pettersen	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	c1db8f77-f5fe-477b-91c9-616ef912f8fd	P000621	Nellie Pou	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	8da76bfe-d754-4aae-b5a1-3861546e5f84	P000622	Jimmy Patronis	Representative	true	2025-01-03	2027-01-03	2025-04-02	2027-01-03	89	
+sitting	write	8d340b8c-3bd8-45d6-9178-5caa6c289f1c	Q000023	Mike Quigley	Representative	true	2009-01-03	2027-01-03	2009-04-07	2027-01-03	94	
+sitting	write	52bce3fa-b134-4e85-abb5-299318fb9d48	R000122	Jack Reed	Senator	true	1997-01-03		1997-01-07		4	
+sitting	same	7d565140-4573-47a5-9b85-54c92568564d	R000305	Deborah K. Ross	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	77f2b4c7-d1d0-4f44-bef9-2b5158385d5e	R000395	Harold Rogers	Representative	true	1981-01-03	2027-01-03	1981-01-05	2027-01-03	2	
+sitting	write	aeeb1dd5-c6fe-4d29-b3c7-edc4f85032b0	R000575	Mike D. Rogers	Representative	true	2003-01-03	2027-01-03	2003-01-07	2027-01-03	4	
+sitting	write	41e26491-c24f-43f0-83b9-455cfd6340cc	R000579	Patrick Ryan	Representative	true	2022-01-03	2027-01-03	2022-09-13	2027-01-03	253	
+sitting	write	04afc81e-f922-4ad5-97f5-522021337a7f	R000584	James E. Risch	Senator	true	2009-01-03		2009-01-06		3	
+sitting	same	3915afdf-ca24-4512-b8c3-8d09b840528b	R000599	Raul Ruiz	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	439f33bb-0ed0-4a27-aedd-3d1e1c8fa8a2	R000600	Aumua Amata Coleman Radewagen	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	3e53a1a9-4fb5-4593-a259-88b92bf3e93a	R000603	David Rouzer	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	802d4aed-e324-4075-a8e8-0300daa2c52b	R000605	Mike Rounds	Senator	true	2015-01-03		2015-01-06		3	
+sitting	same	9e8936a0-82e8-4c5a-b0a8-b1585306027e	R000606	Jamie Raskin	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	a333edfb-4091-48f6-a08e-181f7dc646a2	R000608	Jacky Rosen	Senator	true	2019-01-03		2019-01-03		0	
+sitting	same	c6c13f41-033b-41b5-b911-b4a797ba6204	R000609	John H. Rutherford	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	ad044812-2b5b-4784-aa6d-abc276080106	R000610	Guy Reschenthaler	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	e31db7c1-bd24-4b75-84a0-5a3a27c096c9	R000612	John W. Rose	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	971d1e06-dba9-4362-ab48-b73c0afc57f4	R000614	Chip Roy	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	2ba4d741-5a44-4535-ac97-652ae093fc64	R000617	Delia C. Ramirez	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	write	4a209d60-9d09-46a6-82d9-794b22ec0a69	R000618	Pete Ricketts	Senator	true	2023-01-03		2023-01-23		20	
+sitting	write	88a14539-802f-4837-b025-0a4872fcc5ef	R000619	Michael A. Rulli	Representative	true	2024-01-03	2027-01-03	2024-06-11	2027-01-03	160	
+sitting	same	6a0663fe-7767-4683-a02a-ce1c7f704aa7	R000620	Luz M. Rivas	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	38af3cc3-7068-4341-a6ee-2db1ed046d5e	R000621	Emily Randall	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	bd3967ee-7167-44c9-8282-869b63c9baf6	R000622	Josh Riley	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	83a86ecb-0064-413e-b131-19a122f218f3	S000033	Bernard Sanders	Senator	true	2007-01-03		2007-01-04		1	
+sitting	write	1e6efe79-ed26-416d-aa75-908d6f9a1ff4	S000148	Charles E. Schumer	Senator	true	1999-01-03		1999-01-06		3	
+sitting	same	caf06963-e606-48b8-b5cc-a64904bb9ba8	S000168	Maria Elvira Salazar	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	8cfd19b0-cd98-4e40-907b-5f78159cad55	S000185	Robert C. "Bobby" Scott	Representative	true	1993-01-03	2027-01-03	1993-01-05	2027-01-03	2	
+sitting	same	7dfe24ed-d576-430b-b7f1-82914581b5c2	S000250	Pete Sessions	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	1fab1c70-94c3-4f17-a264-22eb913bdf94	S000344	Brad Sherman	Representative	true	1997-01-03	2027-01-03	1997-01-07	2027-01-03	4	
+sitting	write	319a9553-63ae-4763-b5d0-bfeee0ac987a	S000510	Adam Smith	Representative	true	1997-01-03	2027-01-03	1997-01-07	2027-01-03	4	
+sitting	write	f4953d9b-71b1-42aa-aec0-2675e7cd2178	S000522	Christopher H. Smith	Representative	true	1981-01-03	2027-01-03	1981-01-05	2027-01-03	2	
+sitting	same	219812c0-d41c-4794-b6ee-241911ffe36a	S000929	Victoria Spartz	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	44ea5573-6bfd-4e3a-a627-c1428e04bfbc	S001145	Janice D. Schakowsky	Representative	true	1999-01-03	2027-01-03	1999-01-06	2027-01-03	3	
+sitting	write	0ab4c5ec-0dd0-453e-9d32-b7f6a72cc54b	S001148	Michael K. Simpson	Representative	true	1999-01-03	2027-01-03	1999-01-06	2027-01-03	3	
+sitting	write	26876d52-5b98-4352-a560-361048d95cdc	S001150	Adam B. Schiff	Senator	true	2024-01-03		2024-12-09		341	
+sitting	write	29714b2c-42bf-4b43-a82d-60785caa4af7	S001156	Linda T. Sánchez	Representative	true	2003-01-03	2027-01-03	2003-01-07	2027-01-03	4	
+sitting	same	b7dca556-1290-48b5-9ab6-45ad1a80171d	S001159	Marilyn Strickland	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	1b0abf70-b56f-48f0-8d02-fc67c736071c	S001172	Adrian Smith	Representative	true	2007-01-03	2027-01-03	2007-01-04	2027-01-03	1	
+sitting	write	cf52580c-90b3-487f-920b-5612ae93d0ff	S001176	Steve Scalise	Representative	true	2008-01-03	2027-01-03	2008-05-07	2027-01-03	125	
+sitting	write	3e452271-e4d4-4bfe-a7a6-062fab2f5bea	S001181	Jeanne Shaheen	Senator	true	2009-01-03		2009-01-06		3	
+sitting	write	86795144-301f-43b0-8552-0b6fe8706382	S001183	David Schweikert	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	same	5c52e3ca-3986-41c1-89f1-b2b27d099c5a	S001184	Tim Scott	Senator	true	2013-01-03		2013-01-03		0	
+sitting	write	c436717f-bf4a-489d-b8f5-192f88139700	S001185	Terri A. Sewell	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	same	dc64474f-4f82-4e5b-b2c8-7c5b18579db8	S001188	Marlin A. Stutzman	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	893a581e-4fc0-4190-b43f-6afafc7aa917	S001189	Austin Scott	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	same	a42cd1a2-aa86-4e4a-9d46-069b5081ad98	S001190	Bradley Scott Schneider	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	write	f697a9e5-080a-4b9a-9240-211ad695a192	S001194	Brian Schatz	Senator	true	2012-01-03		2012-12-27		359	
+sitting	write	66fb4e28-9a73-47f0-b5b5-58f747ab246e	S001195	Jason Smith	Representative	true	2013-01-03	2027-01-03	2013-06-04	2027-01-03	152	
+sitting	write	1052791d-4876-4be3-89f5-57d2c767b1de	S001196	Elise M. Stefanik	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	872e5c89-52eb-425d-8e32-f3d6bb1e6386	S001198	Dan Sullivan	Senator	true	2015-01-03		2015-01-06		3	
+sitting	same	ba9c66d5-a234-4c1d-9280-8e48063c9fa9	S001199	Lloyd Smucker	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	same	924ba9fb-cf60-4d64-a16e-907078d56dc0	S001200	Darren Soto	Representative	true	2017-01-03	2027-01-03	2017-01-03	2027-01-03	0	
+sitting	write	411ef11c-7e42-4245-8f2b-bce472921387	S001201	Thomas R. Suozzi	Representative	true	2017-01-03	2027-01-03	2024-02-13	2027-01-03	2597	
+sitting	same	41d738d2-000c-4781-856b-4a5718d9e30c	S001203	Tina Smith	Senator	true	2018-01-03		2018-01-03		0	
+sitting	write	7a803162-b410-41f1-a261-d00ca0e0db21	S001205	Mary Gay Scanlon	Representative	true	2018-01-03	2027-01-03	2018-11-13	2027-01-03	314	
+sitting	same	dfd9dd3c-8d53-4bf3-8609-a5aebd73f5dd	S001208	Elissa Slotkin	Senator	true	2025-01-03		2025-01-03		0	
+sitting	same	bbc34e0b-65ec-426e-9c62-853eb20d42b1	S001211	Greg Stanton	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	cf50b397-1865-4a86-bcb0-50a3604fe84e	S001212	Pete Stauber	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	50c9a915-4a01-48f0-932a-6e49196349e1	S001213	Bryan Steil	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	e4b7de2c-2537-433a-911e-02fbf99ab6ba	S001214	W. Gregory Steube	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	9e8dbddd-74d1-4d04-90b2-4682db860b6d	S001215	Haley M. Stevens	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	44892979-bb0f-48ee-acef-2125cadcd3fb	S001216	Kim Schrier	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	712b7eb0-2698-4305-922b-5ad84832a35d	S001217	Rick Scott	Senator	true	2019-01-03		2019-01-08		5	
+sitting	write	e2a7052a-c479-4809-aaed-09fb2dae9f56	S001218	Melanie A. Stansbury	Representative	true	2021-01-03	2027-01-03	2021-06-14	2027-01-03	162	
+sitting	same	2e690c6a-575e-4d1a-820d-7ca93fff8eee	S001220	Dale W. Strong	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	67e0e5f3-c20e-439b-b8c9-2e804aecf1df	S001221	Hillary J. Scholten	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	f0ca9dc4-039c-4d89-a80b-15f0e32b3fae	S001223	Emilia Strong Sykes	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	0104dd77-938f-4f0f-aa18-cb5c04b51f1d	S001224	Keith Self	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	fb6ffffa-841c-4c65-bcd1-7978d7b10328	S001225	Eric Sorensen	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	ace3cb8d-5942-4f0f-b853-672d5144e795	S001226	Andrea Salinas	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	9cf06ac2-9899-4af4-8a91-31c6b110a338	S001227	Eric Schmitt	Senator	true	2023-01-03		2023-01-03		0	
+sitting	same	ab4b2df1-b279-42e2-9183-c9426ed595b4	S001228	Derek Schmidt	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	4621cde4-07ef-4bbe-b0c2-0af4f4ecaedc	S001229	Jefferson Shreve	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	4acb4354-50cd-4084-8940-53a2237f16b8	S001230	Suhas Subramanyam	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	a062ed4f-c96a-4f3f-b705-712581bd3f4b	S001231	Lateefah Simon	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	30c1481b-62b4-4873-a817-8c9c7957d5c1	S001232	Tim Sheehy	Senator	true	2025-01-03		2025-01-03		0	
+sitting	write	c6dbd5bb-cb0e-4974-bcb7-a3ac47ec973e	T000165	Thomas P. Tiffany	Representative	true	2020-01-03	2027-01-03	2020-05-19	2027-01-03	137	
+sitting	write	c598ba36-ab42-462b-80c4-9b6d6fcad056	T000193	Bennie G. Thompson	Representative	true	1993-01-03	2027-01-03	1993-04-20	2027-01-03	107	
+sitting	write	d0ac116d-2f62-4dd3-8589-53e4756882bc	T000250	John Thune	Senator	true	2005-01-03		2005-01-04		1	
+sitting	same	cf7cddcc-cf96-4c3d-8681-48b3e6c05d41	T000278	Tommy Tuberville	Senator	true	2021-01-03		2021-01-03		0	
+sitting	write	48d00a31-e153-4503-9e8a-5519739fb8e5	T000460	Mike Thompson	Representative	true	1999-01-03	2027-01-03	1999-01-06	2027-01-03	3	
+sitting	write	74349a45-3cad-4f5a-9638-fb850bbec59d	T000463	Michael R. Turner	Representative	true	2003-01-03	2027-01-03	2003-01-07	2027-01-03	4	
+sitting	write	68ccfb27-db44-4ffe-a800-b6fce5e60604	T000467	Glenn Thompson	Representative	true	2009-01-03	2027-01-03	2009-01-06	2027-01-03	3	
+sitting	same	73476779-ef87-41fb-a517-e89103e3da4d	T000468	Dina Titus	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	70885436-57e2-4950-9dea-cfb5bfa9c039	T000469	Paul Tonko	Representative	true	2009-01-03	2027-01-03	2009-01-06	2027-01-03	3	
+sitting	same	3f2388f1-1663-4f81-97aa-17cec3ba79e4	T000472	Mark Takano	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	write	33603f98-c597-4c3c-8419-90a5a5361252	T000474	Norma J. Torres	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	2271adc1-254c-4bdf-ba8b-7112609680da	T000476	Thomas Tillis	Senator	true	2015-01-03		2015-01-06		3	
+sitting	write	8ea85940-40ba-4ed2-8da0-e9384cf89a4b	T000478	Claudia Tenney	Representative	true	2021-01-03	2027-01-03	2021-02-11	2027-01-03	39	
+sitting	same	df7b7d78-1a73-4a20-a2f7-ff5dea800bda	T000480	William R. Timmons	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	e26dc8e2-cb0e-4530-a986-5d466dcf35f4	T000481	Rashida Tlaib	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	00bfc65c-93af-4a46-8b30-e711fd335ce3	T000482	Lori Trahan	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	3f20419e-a77f-4b27-9671-4805c74416da	T000486	Ritchie Torres	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	0fb6f422-90b5-4d2f-9ff7-44043b7ba138	T000487	Jill N. Tokuda	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	2a1a875f-01f3-4034-a306-2500e26df87b	T000488	Shri Thanedar	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	3b884b2b-4aeb-49aa-83ca-1775d868a8f4	T000490	David J. Taylor	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	same	5c0f123b-92b9-40ff-9145-5bc8f5e2c4d0	T000491	Derek Tran	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	29df5992-b75a-400a-8bb9-e4e28a514cb1	T000493	Mark Tedford	Representative	true	2026-01-03	2027-01-03	2026-11-30	2027-01-03	331	
+sitting	same	718051ac-a1a0-4eb4-8ac6-d6dc3a15507b	U000040	Lauren Underwood	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	write	cd949887-7a4e-4c1d-827d-501ad06522de	V000081	Nydia M. Velázquez	Representative	true	1993-01-03	2027-01-03	1993-01-05	2027-01-03	2	
+sitting	same	82cb033e-efe6-4f33-a12c-46afedc073cc	V000128	Chris Van Hollen	Senator	true	2017-01-03		2017-01-03		0	
+sitting	same	a0f07226-4220-4e68-8c83-bb1ba7d5970a	V000129	David G. Valadao	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	06f1abdb-249b-480e-bd3b-addbbc17c8d0	V000130	Juan Vargas	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	5505bb05-21da-43a8-ac46-4129cb3aac36	V000131	Marc A. Veasey	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	2c41c0cc-8095-4c8e-b63b-7d2aa48f3b15	V000133	Jefferson Van Drew	Representative	true	2019-01-03	2027-01-03	2019-01-03	2027-01-03	0	
+sitting	same	f29f341e-cc91-4e86-9ff3-f3b359c4be8d	V000134	Beth Van Duyne	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	same	61960697-0004-4634-85ef-a1419f54e8a3	V000135	Derrick Van Orden	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	b702d04f-3e0d-4a0e-8ec9-4448f9f293c0	V000136	Gabe Vasquez	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+sitting	same	0b87ad8d-9d9c-4a0c-897a-22e5324d003d	V000138	Eugene Simon Vindman	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	99cc88f5-3d91-4f38-b527-e0e789c590f0	V000139	Matt Van Epps	Representative	true	2025-01-03	2027-01-03	2025-12-04	2027-01-03	335	
+sitting	same	b2de3636-54c4-42bf-8241-5467bf64d8c9	W000187	Maxine Waters	Representative	true	1991-01-03	2027-01-03	1991-01-03	2027-01-03	0	
+sitting	write	93194659-1951-4690-8610-0d33d6522e76	W000437	Roger F. Wicker	Senator	true	2007-01-03		2007-12-31		362	
+sitting	write	6ea042c5-3b29-4bc0-ac9e-7639e973d11c	W000779	Ron Wyden	Senator	true	1996-01-03		1996-02-05		33	
+sitting	same	0efbe5ed-ef51-42c4-9de5-e815950b15a5	W000788	Nikema Williams	Representative	true	2021-01-03	2027-01-03	2021-01-03	2027-01-03	0	
+sitting	write	09241404-0840-42a4-8c8a-2f885950660f	W000790	Raphael G. Warnock	Senator	true	2021-01-03		2021-01-20		17	
+sitting	write	ebe736ab-5fd3-461d-acf9-a9fffbd89d17	W000795	Joe Wilson	Representative	true	2001-01-03	2027-01-03	2001-12-19	2027-01-03	350	
+sitting	write	55fe4111-d94c-4e6c-8b5b-2a8eea560330	W000797	Debbie Wasserman Schultz	Representative	true	2005-01-03	2027-01-03	2005-01-04	2027-01-03	1	
+sitting	write	840ac131-9903-4548-ab91-3e4c4fcde099	W000798	Tim Walberg	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	same	6148b393-1a7e-4129-866a-26219278c5f2	W000800	Peter Welch	Senator	true	2023-01-03		2023-01-03		0	
+sitting	write	602156b3-ceba-4bd0-9790-4599b8e72e2a	W000802	Sheldon Whitehouse	Senator	true	2007-01-03		2007-01-04		1	
+sitting	write	f2477e01-cdd8-4ac0-badc-e7d69b1dc533	W000804	Robert J. Wittman	Representative	true	2007-01-03	2027-01-03	2007-12-13	2027-01-03	344	
+sitting	write	9539fa43-d1b6-42f6-bf08-e340ee807265	W000805	Mark R. Warner	Senator	true	2009-01-03		2009-01-06		3	
+sitting	write	8f4e4de5-d4f9-44d5-946e-2e24ba44f94e	W000806	Daniel Webster	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	cef24158-98ad-431b-bc4b-494441f0a0a3	W000808	Frederica S. Wilson	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	write	22a4b727-05b3-4cf5-9a56-c28be63c8254	W000809	Steve Womack	Representative	true	2011-01-03	2027-01-03	2011-01-05	2027-01-03	2	
+sitting	same	4fc5eebe-b44f-4d6b-98c9-ea255b42e213	W000812	Ann Wagner	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	6461587d-53f4-4916-b548-79a509235455	W000814	Randy K. Sr. Weber	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	c360d1bc-b203-4337-a204-48aa53d1fcb5	W000816	Roger Williams	Representative	true	2013-01-03	2027-01-03	2013-01-03	2027-01-03	0	
+sitting	same	183692c1-0f15-4366-bc3e-ed0621f47e29	W000817	Elizabeth Warren	Senator	true	2013-01-03		2013-01-03		0	
+sitting	write	3555ccc9-86ef-48c1-88cb-9812b20aec20	W000821	Bruce Westerman	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	eb6e7f4c-dc9c-47c5-a016-5d499dccd0ac	W000822	Bonnie Watson Coleman	Representative	true	2015-01-03	2027-01-03	2015-01-06	2027-01-03	3	
+sitting	write	d51b47ea-28ee-4df7-a494-6b4fda22fa27	W000829	Tony Wied	Representative	true	2024-01-03	2027-01-03	2024-11-05	2027-01-03	307	
+sitting	same	1b7f0f3d-6ad3-456a-825c-2776c8b7d9af	W000830	George Whitesides	Representative	true	2025-01-03	2027-01-03	2025-01-03	2027-01-03	0	
+sitting	write	0b939682-1183-4efe-9eb0-d28ba51f3f53	W000831	James R. Walkinshaw	Representative	true	2025-01-03	2027-01-03	2025-09-10	2027-01-03	250	
+sitting	write	fdbf3cbe-add2-44ec-b8b2-9d3774d16664	W000832	Aisha Wahab	Representative	true	2026-01-03	2027-01-03	2026-09-02	2027-01-03	242	
+sitting	same	1f7f59ae-8899-493e-864b-879b73c063bc	Y000064	Todd Young	Senator	true	2017-01-03		2017-01-03		0	
+sitting	write	0ba74a34-e300-48fe-b152-0cc82fa71e93	Y000067	Rudy Yakym	Representative	true	2022-01-03	2027-01-03	2022-11-14	2027-01-03	315	
+sitting	same	73dc0acf-c8a3-48e3-a7ae-f6071962cb4a	Z000018	Ryan K. Zinke	Representative	true	2023-01-03	2027-01-03	2023-01-03	2027-01-03	0	
+departed	write	4b0432cc-b13d-42bf-8a47-9240c1a7df38	A000376	Colin Z. Allred	Representative	false	2023-01-03	2025-01-03	2019-01-03	2025-01-03	-1461	
+departed	write	31c4fb8d-6650-4389-b63e-76a042f50a2b	A000377	Kelly Armstrong	Representative	false	2023-01-03	2024-12-14	2019-01-03	2024-12-14	-1461	
+departed	write	3fa01600-dab8-4fa0-a5bb-c9ed34861e82	A000378	Cynthia Axne	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	write	dcdeacd4-02a3-477f-8531-80048de7ff75	B000574	Earl Blumenauer	Representative	false	2023-01-03	2025-01-03	1996-05-30	2025-01-03	-9714	
+departed	write	88fcef99-6ecd-43eb-95e8-c12971a4c7a4	B000575	Roy Blunt	Senator	false	2017-01-03	2023-01-03	2011-01-05	2023-01-03	-2190	
+departed	write	6a09e6c8-fd08-42a2-b1f4-9b8299f39e8c	B000755	Kevin Brady	Representative	false	2021-01-03	2023-01-03	1997-01-07	2023-01-03	-8762	
+departed	write	d758a091-fa36-47d4-b2b0-e264d41f1fc2	B000944	Sherrod Brown	Senator	false	2019-01-03	2025-01-03	2007-01-04	2025-01-03	-4382	
+departed	write	5e80ab02-d193-4d13-989e-032d590e1abc	B001135	Richard Burr	Senator	false	2017-01-03	2023-01-03	2005-01-04	2023-01-03	-4382	
+departed	write	7f89ec6e-53ca-4321-8ca3-2e8b71ef3c15	B001223	Jamaal Bowman	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	a2b0463c-385a-41bd-8c2b-099149183d08	B001224	Cori Bush	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	6b25f432-46f1-4e9c-bba8-63cd084d327c	B001248	Michael C. Burgess	Representative	false	2023-01-03	2025-01-03	2003-01-07	2025-01-03	-7301	
+departed	write	6776f5bb-55d0-448d-8ec5-9866eee60a14	B001251	G. K. Butterfield	Representative	false	2021-01-03	2022-12-30	2004-07-21	2022-12-30	-6010	
+departed	write	2a1c2104-1e63-4e3a-aef6-d0af6bec8de1	B001270	Karen Bass	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	e854f6e2-0ad8-411e-a5e6-8467c86b4cdf	B001274	Mo Brooks	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	5bb1c37e-66d9-42c1-9f35-77d92a57e8b8	B001275	Larry Bucshon	Representative	false	2023-01-03	2025-01-03	2011-01-05	2025-01-03	-4381	
+departed	write	9e5ae009-12bf-422c-9fd9-a9ddd71cdb49	B001286	Cheri Bustos	Representative	false	2021-01-03	2023-01-03	2013-01-03	2023-01-03	-2922	
+departed	write	4f26e8f8-5022-4640-833f-f22b88c7d6bc	B001297	Ken Buck	Representative	false	2023-01-03	2024-03-22	2015-01-06	2024-03-22	-2919	
+departed	write	9fbf6e82-b2a0-4bf4-9e40-f45c0607f8a0	B001304	Anthony G. Brown	Representative	false	2021-01-03	2023-01-03	2017-01-03	2023-01-03	-1461	
+departed	same	8bf979e1-ccf7-42b4-a6fe-ee4380138ea7	B001310	Mike Braun	Senator	false	2019-01-03	2025-01-03	2019-01-03	2025-01-03	0	
+departed	same	a620de76-5213-4e8d-aa76-f93f207c8718	B001312	Carolyn Bourdeaux	Representative	false	2021-01-03	2023-01-03	2021-01-03	2023-01-03	0	
+departed	same	e853c40e-f525-41f5-99fc-5f2c7f94e851	B001320	Laphonza R. Butler	Senator	false	2023-10-03	2024-12-08	2023-10-03	2024-12-08	0	
+departed	write	43cae566-dc3a-4a77-b066-9deaeaba5fdf	C000141	Benjamin L. Cardin	Senator	false	2019-01-03	2025-01-03	2007-01-04	2025-01-03	-4382	
+departed	write	abcaaeae-1485-48da-abc1-1472e3548989	C000174	Thomas R. Carper	Senator	false	2019-01-03	2025-01-03	2001-01-03	2025-01-03	-6574	
+departed	write	959ebebd-ab4d-46d2-9439-969a64bb88aa	C000266	Steve Chabot	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	244c2030-4a94-40c4-b0d7-217eee56bf65	C000754	Jim Cooper	Representative	false	2021-01-03	2023-01-03	2003-01-07	2023-01-03	-6571	
+departed	write	759fd5d8-b9ba-47ad-a38d-3c60720763cb	C001054	Jerry L. Carl	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	a37fa8bf-85b1-42f2-9245-31755020235c	C001070	Robert P. Casey, Jr.	Senator	false	2019-01-03	2025-01-03	2007-01-04	2025-01-03	-4382	
+departed	write	a30d7d12-ecd7-49dc-b2b3-1d00e71e883f	C001078	Gerald E. Connolly	Representative	false	2025-01-03	2025-05-21	2009-01-06	2025-05-21	-5841	
+departed	write	4d6cae18-5d14-4c5a-b503-69685868ee20	C001084	David N. Cicilline	Representative	false	2023-01-03	2023-05-31	2011-01-05	2023-05-31	-4381	
+departed	write	b6aaf6ec-06bb-4fe1-b4d4-e674e06c135d	C001090	Matt Cartwright	Representative	false	2023-01-03	2025-01-03	2013-01-03	2025-01-03	-3652	
+departed	write	7bc01906-95d2-42a9-8394-c68ebbc72775	C001097	Tony Cárdenas	Representative	false	2023-01-03	2025-01-03	2013-01-03	2025-01-03	-3652	
+departed	same	6b8156bd-be8a-4a00-9dec-140b965e88d6	C001104	Madison Cawthorn	Representative	false	2021-01-03	2023-01-03	2021-01-03	2023-01-03	0	
+departed	write	188aaeb6-3ba0-4ccc-bbb9-e5e3b07afb27	C001109	Liz Cheney	Representative	false	2021-01-03	2023-01-03	2017-01-03	2023-01-03	-1461	
+departed	write	6a985db1-59bb-4f29-a3d2-aa7b460a9d46	C001111	Charlie Crist	Representative	false	2021-01-03	2022-08-31	2017-01-03	2022-08-31	-1461	
+departed	write	4591eaf4-fcba-4c1a-94c7-e7d535cc0261	C001127	Sheila Cherfilus-McCormick	Representative	false	2022-01-03	2027-01-03	2022-01-18	2026-04-21	15	
+departed	same	7ccd5f57-db35-44e4-bfd1-37e1c1621b07	C001128	Connie Conway	Representative	false	2022-06-07	2023-01-03	2022-06-07	2023-01-03	0	
+departed	same	55ca7099-9e0d-4363-8ca5-bcd3b10f17a4	C001134	Yadira Caraveo	Representative	false	2023-01-03	2025-01-03	2023-01-03	2025-01-03	0	
+departed	write	01fdcb5c-234c-41d6-a506-b7c30d2ce923	D000191	Peter A. DeFazio	Representative	false	2021-01-03	2023-01-03	1987-01-06	2023-01-03	-12416	
+departed	write	3f5609ef-540b-4499-b25c-6a0a0b566cf0	D000482	Michael F. Doyle	Representative	false	2021-01-03	2022-12-31	1995-01-04	2022-12-31	-9496	
+departed	write	28589af3-7646-4af7-b4f9-d41e4829bbcb	D000610	Theodore E. Deutch	Representative	false	2021-01-03	2022-09-30	2010-04-15	2022-09-30	-3916	
+departed	write	21d70c92-8f70-41b5-ba9c-8c6552bcc2aa	D000615	Jeff Duncan	Representative	false	2023-01-03	2025-01-03	2011-01-05	2025-01-03	-4381	
+departed	write	816aee8e-debf-4960-8385-d3ca2829c9b7	D000619	Rodney Davis	Representative	false	2021-01-03	2023-01-03	2013-01-03	2023-01-03	-2922	
+departed	write	b059a3c2-f209-4013-9411-3e2af1cd67d6	D000627	Val Butler Demings	Representative	false	2021-01-03	2023-01-03	2017-01-03	2023-01-03	-1461	
+departed	write	9b9fb394-8022-4ef4-9a8d-98169c89dd63	D000630	Antonio Delgado	Representative	false	2021-01-03	2022-05-25	2019-01-03	2022-05-25	-731	
+departed	same	ca86c96c-c1d0-4191-b3d1-efba1e4dc202	D000632	Anthony D’Esposito	Representative	false	2023-01-03	2025-01-03	2023-01-03	2025-01-03	0	
+departed	same	205e57ea-5af2-48de-aa1c-f165f1a7dc77	D000633	John S. Duarte	Representative	false	2023-01-03	2025-01-03	2023-01-03	2025-01-03	0	
+departed	write	bdda6246-923e-417e-b1b3-137211ce89c6	E000215	Anna G. Eshoo	Representative	false	2023-01-03	2025-01-03	1993-01-05	2025-01-03	-10955	
+departed	write	77a28764-4257-47fb-a5f9-9a6276b7c650	F000062	Dianne Feinstein	Senator	false	2019-01-03	2023-09-28	1992-11-04	2023-09-28	-9556	
+departed	write	d2953bb7-f754-48fb-b901-0c05ee88ebc7	F000449	Jeff Fortenberry	Representative	false	2021-01-03	2022-03-31	2005-01-04	2022-03-31	-5843	
+departed	write	8b932226-2dec-4198-8cb9-187eed04f050	F000455	Marcia L. Fudge	Representative	false	2021-01-03	2021-03-10	2008-11-19	2021-03-10	-4428	
+departed	write	05d41ee7-2317-4238-98a1-a16bc4ea7997	F000465	A. Drew Ferguson IV	Representative	false	2023-01-03	2025-01-03	2017-01-03	2025-01-03	-2191	
+departed	same	108c7929-fc5e-4916-89ed-f93cd8c9d18f	F000473	Mayra Flores	Representative	false	2022-06-21	2023-01-03	2022-06-21	2023-01-03	0	
+departed	write	de0868e0-020b-4dc5-8f5f-441bdddee0d6	G000061	Mike Garcia	Representative	false	2023-01-03	2025-01-03	2020-05-19	2025-01-03	-959	
+departed	write	dd6e334e-ef46-4f39-b2d9-3df5a85094d2	G000359	Lindsey Graham	Senator	false	2003-01-03		2003-01-07	2026-07-11	4	
+departed	write	036b9a71-92cd-4ea4-be8c-c4b3e0edda7c	G000377	Kay Granger	Representative	false	2023-01-03	2025-01-03	1997-01-07	2025-01-03	-9492	
+departed	write	5a8056a5-f117-4157-ab48-3f84227cb9b9	G000551	Raúl M. Grijalva	Representative	false	2025-01-03	2025-03-13	2003-01-07	2025-03-13	-8032	
+departed	write	9013db85-4e3e-40a9-8fe0-89c76ecba3f2	G000552	Louie Gohmert	Representative	false	2021-01-03	2023-01-03	2005-01-04	2023-01-03	-5843	
+departed	write	99f3b709-4c91-47ab-895e-1afb2f7060e5	G000563	Bob Gibbs	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	d2480a58-f032-4ab6-aca1-1f8b4919cf9a	G000577	Garret Graves	Representative	false	2023-01-03	2025-01-03	2015-01-06	2025-01-03	-2919	
+departed	write	5b0c5194-5595-42ce-bc55-8f84b65dbfd1	G000578	Matt Gaetz	Representative	false	2023-01-03	2024-11-13	2017-01-03	2024-11-13	-2191	
+departed	write	0f6893fe-86a2-4d67-957f-2e3cdf9734dc	G000579	Mike Gallagher	Representative	false	2023-01-03	2024-04-24	2017-01-03	2024-04-24	-2191	
+departed	write	091074c8-a0ed-4cb0-bf76-e9b3378049e8	G000582	Jenniffer González-Colón	Representative	false	2023-01-03	2025-01-03	2017-01-03	2025-01-03	-2191	
+departed	write_future	c06e1cef-41b3-4dee-8923-ac4d1e41193b	G000585	Jimmy Gomez	Representative	false	2017-01-03	2027-01-03	2017-07-11		189	2027-01-03
+departed	write	b9a30221-fc9a-469e-bc5b-0a1e5d632fe4	G000588	Anthony Gonzalez	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	write	6cee156f-a3f9-4fa4-b245-499d975dbb8d	G000590	Mark E. Green	Representative	false	2025-01-03	2025-07-21	2019-01-03	2025-07-21	-2192	
+departed	write	5aaf9669-42ed-4442-999e-5d10a8916513	G000594	Tony Gonzales	Representative	false	2025-01-03	2026-04-14	2021-01-03	2026-04-14	-1461	
+departed	write	65b471ea-fb28-4aa5-9bc8-d94fc6c09acd	G000595	Bob Good	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	42df9ecb-0ab1-42fd-aa9c-02473f380e55	G000596	Marjorie Taylor Greene	Representative	false	2025-01-03	2026-01-05	2021-01-03	2026-01-05	-1461	
+departed	write	38586681-2e71-4ebc-af85-a051cba39098	H000324	Alcee L. Hastings	Representative	false	2021-01-03	2021-04-06	1993-01-05	2021-04-06	-10225	
+departed	write	05c126c0-caae-4ed6-9947-933bf2ad87df	H001038	Brian Higgins	Representative	false	2023-01-03	2024-02-02	2005-01-04	2024-02-02	-6573	
+departed	write	030ce5d3-e73f-4f14-83ff-c54a3e4b7981	H001053	Vicky Hartzler	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	f100cbb3-2822-47a3-8255-7b6e10f309b7	H001056	Jaime Herrera Beutler	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	52b6d5cc-3551-4491-bc70-f9f88d18fe07	H001071	Jody B. Hice	Representative	false	2021-01-03	2023-01-03	2015-01-06	2023-01-03	-2189	
+departed	write	530b7dd3-29ab-4d58-a187-6197ab5fb726	H001074	Trey Hollingsworth	Representative	false	2021-01-03	2023-01-03	2017-01-03	2023-01-03	-1461	
+departed	same	2081c84d-5a72-4355-8339-aa33594b9c1c	H001075	Kamala D. Harris	Senator	false	2017-01-03	2021-01-18	2017-01-03	2021-01-18	0	
+departed	same	84ebcea3-adc3-4f3d-8a27-ec2fec21807f	H001084	Yvette Herrell	Representative	false	2021-01-03	2023-01-03	2021-01-03	2023-01-03	0	
+departed	write	05e8f54c-e0f0-44ef-90de-1969275a481d	H001088	Jim Hagedorn	Representative	false	2021-01-03	2022-02-17	2019-01-03	2022-02-17	-731	
+departed	same	d71e9936-3ea6-4281-820c-f32af10aa82f	H001097	George S. Helmy	Senator	false	2024-09-09	2024-12-08	2024-09-09	2024-12-08	0	
+departed	write	dea1d72f-4b44-4c7c-9d8c-799a157a811c	J000020	Chris Jacobs	Representative	false	2021-01-03	2023-01-03	2020-07-21	2023-01-03	-166	
+departed	write	bdc0684e-215a-4490-9116-c69539536666	J000032	Sheila Jackson Lee	Representative	false	2023-01-03	2024-07-19	1995-01-04	2024-07-19	-10226	
+departed	write	cf05a92c-08da-436c-a6b5-0561243d5ad5	J000126	Eddie Bernice Johnson	Representative	false	2021-01-03	2023-01-03	1993-01-05	2023-01-03	-10225	
+departed	write	132df8d3-43a4-4069-8744-75a1e25fb998	J000292	Bill Johnson	Representative	false	2023-01-03	2024-01-21	2011-01-05	2024-01-21	-4381	
+departed	same	1324f4d3-3277-4936-ba69-0aba36370a91	J000306	Mondaire Jones	Representative	false	2021-01-03	2023-01-03	2021-01-03	2023-01-03	0	
+departed	same	0cfcccf3-7822-4d6b-87bd-3445a0adeba4	J000308	Jeff Jackson	Representative	false	2023-01-03	2024-12-31	2023-01-03	2024-12-31	0	
+departed	write	603085b1-74df-4545-9d65-a33876fa5803	K000188	Ron Kind	Representative	false	2021-01-03	2023-01-03	1997-01-07	2023-01-03	-8762	
+departed	write	c8f26931-0e27-4e1f-9cc5-1d42584f9e73	K000368	Ann Kirkpatrick	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	write	75233f99-c7d0-4915-bdf6-1d326b02fdc9	K000378	Adam Kinzinger	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	a7722a13-248b-4a11-b1a1-ca3b8d4a9850	K000380	Daniel T. Kildee	Representative	false	2023-01-03	2025-01-03	2013-01-03	2025-01-03	-3652	
+departed	write	5802fb71-6522-4cc3-be1a-32b252f45b56	K000381	Derek Kilmer	Representative	false	2023-01-03	2025-01-03	2013-01-03	2025-01-03	-3652	
+departed	write	7962f837-1847-4a2a-8611-67a837327b76	K000382	Ann M. Kuster	Representative	false	2023-01-03	2025-01-03	2013-01-03	2025-01-03	-3652	
+departed	write	ac6de5a3-8ac1-42f7-8915-ff3b486503bb	K000386	John Katko	Representative	false	2021-01-03	2023-01-03	2015-01-06	2023-01-03	-2189	
+departed	write	eb800c2a-5463-4547-b9cc-bb2b8cf724f3	K000395	Fred Keller	Representative	false	2021-01-03	2023-01-03	2019-06-03	2023-01-03	-580	
+departed	same	b86414ac-01f4-4859-9407-3a85262be276	K000396	Kaiali’i Kahele	Representative	false	2021-01-03	2023-01-03	2021-01-03	2023-01-03	0	
+departed	write	dc039ae0-8d5b-4957-bff9-5d3e3b85ebe7	L000174	Patrick J. Leahy	Senator	false	2017-01-03	2023-01-03	1975-01-14	2023-01-03	-15330	
+departed	write	05ea67ec-beb5-4629-92bc-1fac9c29ae9e	L000266	Jake LaTurner	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	33027a2f-dbeb-4bae-b79b-a740c5ac76bd	L000551	Barbara Lee	Representative	false	2023-01-03	2025-01-03	1998-04-21	2025-01-03	-9023	
+departed	write	cf09740b-41fc-43d8-97aa-ba68fb9176d1	L000559	James R. Langevin	Representative	false	2021-01-03	2023-01-03	2001-01-03	2023-01-03	-7305	
+departed	write	3b3739d6-f1d5-453d-8d18-9f04e55a075a	L000564	Doug Lamborn	Representative	false	2023-01-03	2025-01-03	2007-01-04	2025-01-03	-5843	
+departed	write	c8ca6afd-d8f1-4afd-a286-c75a0c5fe97b	L000569	Blaine Luetkemeyer	Representative	false	2023-01-03	2025-01-03	2009-01-06	2025-01-03	-5110	
+departed	write	fcc3c696-3743-488e-878e-22cec9e6276d	L000578	Doug LaMalfa	Representative	false	2025-01-03	2026-01-05	2013-01-03	2026-01-05	-4383	
+departed	write	b67661e9-9c59-4764-b90e-98b61b33911f	L000579	Alan S. Lowenthal	Representative	false	2021-01-03	2023-01-03	2013-01-03	2023-01-03	-2922	
+departed	write	d9506a1d-2d6d-4db4-b3eb-d8b594492925	L000581	Brenda L. Lawrence	Representative	false	2021-01-03	2023-01-03	2015-01-06	2023-01-03	-2189	
+departed	write	07950999-2e39-4e6a-9e49-bfe030507ad5	L000586	Al Lawson, Jr.	Representative	false	2021-01-03	2023-01-03	2017-01-03	2023-01-03	-1461	
+departed	write	35216a94-b868-4a9a-8bb9-9bb4a057586f	L000588	Conor Lamb	Representative	false	2021-01-03	2023-01-03	2018-04-12	2023-01-03	-997	
+departed	write	f4d1baca-8a84-4a70-a1eb-36ad46d1565d	L000589	Debbie Lesko	Representative	false	2023-01-03	2025-01-03	2018-05-07	2025-01-03	-1702	
+departed	write	7b3a2477-45a2-424c-ac1e-54ef7dd08dbc	L000591	Elaine G. Luria	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	write	235e19d5-aba0-43f4-8fe1-b686ea6b2549	L000592	Andy Levin	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	same	316ccbb8-d98b-407e-91d1-d8a5689bde3b	L000604	Greg Lopez	Representative	false	2024-07-08	2025-01-03	2024-07-08	2025-01-03	0	
+departed	same	ee9d88d9-f26f-461d-bbcf-d56c45214c26	L000605	Erica Lee Carter	Representative	false	2024-11-05	2025-01-03	2024-11-05	2025-01-03	0	
+departed	write	31e728b8-931b-45d3-99c2-c5e8a5691a45	M000087	Carolyn B. Maloney	Representative	false	2021-01-03	2023-01-03	1993-01-05	2023-01-03	-10225	
+departed	write	cd7971f7-db88-418c-ae90-379a645930c5	M001135	Kathy E. Manning	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	aad59e36-3b15-4ee2-ae0a-1e721094cdd0	M001156	Patrick T. McHenry	Representative	false	2023-01-03	2025-01-03	2005-01-04	2025-01-03	-6573	
+departed	write	abc5666e-a9cd-44f6-9f66-b7484108d940	M001159	Cathy McMorris Rodgers	Representative	false	2023-01-03	2025-01-03	2005-01-04	2025-01-03	-6573	
+departed	write	5b3e041d-62f2-427a-b923-3106ec3b97bc	M001165	Kevin McCarthy	Representative	false	2023-01-03	2023-12-31	2007-01-04	2023-12-31	-5843	
+departed	write	63fdce6c-ab88-4355-95d5-233fc46902da	M001166	Jerry McNerney	Representative	false	2021-01-03	2023-01-03	2007-01-04	2023-01-03	-5113	
+departed	write	46f2cf2d-7639-4e85-9480-7e68336dcd3d	M001180	David B. McKinley	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	02b75c8e-9589-4def-989e-ae8170b24198	M001183	Joe Manchin, III	Senator	false	2019-01-03	2025-01-03	2010-11-15	2025-01-03	-2971	
+departed	same	b0117909-36e1-47dc-963f-41c69cb809b2	M001186	Peter Meijer	Representative	false	2021-01-03	2023-01-03	2021-01-03	2023-01-03	0	
+departed	write	881c63b7-433d-4aad-a59b-84a54d663e9a	M001195	Alexander X. Mooney	Representative	false	2023-01-03	2025-01-03	2015-01-06	2025-01-03	-2919	
+departed	write	4f81a561-c6d6-4b19-a406-7c82e494bf88	M001200	A. Donald McEachin	Representative	false	2021-01-03	2022-11-28	2017-01-03	2022-11-28	-1461	
+departed	write	e244c281-afe9-4c4e-8db4-baaf28140ce0	M001202	Stephanie N. Murphy	Representative	false	2021-01-03	2023-01-03	2017-01-03	2023-01-03	-1461	
+departed	write	32d38372-2fcc-4e02-9ceb-23e784033e39	M001203	Tom Malinowski	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	write	65a22696-9900-4d7f-87a1-fe69f1db56d2	N000179	Grace F. Napolitano	Representative	false	2023-01-03	2025-01-03	1999-01-06	2025-01-03	-8763	
+departed	write	9aa9b1ab-7381-4996-b0c2-4cb1ae6a9177	N000181	Devin Nunes	Representative	false	2021-01-03	2022-01-03	2003-01-07	2022-01-03	-6571	
+departed	same	b409d4b1-8b23-4a65-bf2d-0e4f95a675c0	N000192	Marie Newman	Representative	false	2021-01-03	2023-01-03	2021-01-03	2023-01-03	0	
+departed	same	a3c113b5-b9e3-43de-96a1-7cd7fd42995f	N000194	Wiley Nickel	Representative	false	2023-01-03	2025-01-03	2023-01-03	2025-01-03	0	
+departed	write	e0caa66d-bc08-4bcb-923a-6fab884577e7	O000171	Tom O’Halleran	Representative	false	2021-01-03	2023-01-03	2017-01-03	2023-01-03	-1461	
+departed	write	7498faad-b9b8-4703-9fd3-1aa85a59dc17	P000096	Bill Pascrell, Jr.	Representative	false	2023-01-03	2024-08-21	1997-01-07	2024-08-21	-9492	
+departed	write	a7d86107-d7b6-4c05-a7cc-fb62332c9824	P000449	Rob Portman	Senator	false	2017-01-03	2023-01-03	2011-01-05	2023-01-03	-2190	
+departed	write	cb169802-b0db-4cad-a420-548fc637f9cf	P000523	David E. Price	Representative	false	2021-01-03	2023-01-03	1997-01-07	2023-01-03	-8762	
+departed	write	d62c4fd7-693d-4195-bf07-04e4b4412e7e	P000593	Ed Perlmutter	Representative	false	2021-01-03	2023-01-03	2007-01-04	2023-01-03	-5113	
+departed	write	58cdf0f3-8ffe-4ab7-8b8f-fbf379f39508	P000599	Bill Posey	Representative	false	2023-01-03	2025-01-03	2009-01-06	2025-01-03	-5110	
+departed	write	41559134-f88c-4a12-8e4a-ff4d4d2fee86	P000601	Steven M. Palazzo	Representative	false	2021-01-03	2023-01-03	2011-01-05	2023-01-03	-3651	
+departed	write	83f6d104-35ee-4d9e-bb64-e44f34506e77	P000604	Donald M. Payne, Jr.	Representative	false	2023-01-03	2024-04-24	2012-11-15	2024-04-24	-3701	
+departed	write	5edb5d1b-e954-4445-97c6-235f706d92cb	P000615	Greg Pence	Representative	false	2023-01-03	2025-01-03	2019-01-03	2025-01-03	-1461	
+departed	write	fa446204-4c92-4b50-9b0d-49dae11d134a	P000616	Dean Phillips	Representative	false	2023-01-03	2025-01-03	2019-01-03	2025-01-03	-1461	
+departed	write	8148d8c1-9158-41a2-82bb-8532816356c5	P000618	Katie Porter	Representative	false	2023-01-03	2025-01-03	2019-01-03	2025-01-03	-1461	
+departed	write	7f8e1d9a-20f4-4531-b22a-c2ee24557d70	P000619	Mary Sattler Peltola	Representative	false	2023-01-03	2025-01-03	2022-09-13	2025-01-03	-112	
+departed	write	811b9165-9a6b-4adf-acff-07115a60575e	R000103	Matthew M. Rosendale, Sr.	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	34c64df9-69cc-4327-b08e-adf8719af3b5	R000486	Lucille Roybal-Allard	Representative	false	2021-01-03	2023-01-03	1993-01-05	2023-01-03	-10225	
+departed	write	976d2304-ecd5-447c-bf17-2c29cd269d3b	R000515	Bobby L. Rush	Representative	false	2021-01-03	2023-01-03	1993-01-05	2023-01-03	-10225	
+departed	write	ac762f8c-d1f1-4877-8f64-a5294212dac0	R000576	C. A. Dutch Ruppersberger	Representative	false	2023-01-03	2025-01-03	2003-01-07	2025-01-03	-7301	
+departed	write	ed55faca-331a-49fb-b381-b8e13fc17537	R000577	Tim Ryan	Representative	false	2021-01-03	2023-01-03	2003-01-07	2023-01-03	-6571	
+departed	write	85f0a388-7de4-4346-b054-1fbffd5d8a0d	R000585	Tom Reed	Representative	false	2021-01-03	2022-05-10	2010-11-18	2022-05-10	-3699	
+departed	write	b25d669e-ff71-47fa-bacf-a7b4ca6e4d4f	R000588	Cedric L. Richmond	Representative	false	2021-01-03	2021-01-15	2011-01-05	2021-01-15	-3651	
+departed	write	b9dcbede-e2fa-4e08-84e8-29b193efc48e	R000595	Marco Rubio	Senator	false	2023-01-03	2025-01-20	2011-01-05	2025-01-20	-4381	
+departed	write	3bfd7fa6-0f83-489c-b3ae-23cc03a9e9d3	R000597	Tom Rice	Representative	false	2021-01-03	2023-01-03	2013-01-03	2023-01-03	-2922	
+departed	write	7705095b-f530-4d5c-b0df-d8a3a05031a2	R000602	Kathleen M. Rice	Representative	false	2021-01-03	2023-01-03	2015-01-06	2023-01-03	-2189	
+departed	write	dcac571a-9326-481e-a66a-6479012cc2cb	S000320	Richard C. Shelby	Senator	false	2017-01-03	2023-01-03	1987-01-06	2023-01-03	-10955	
+departed	write	689868fc-13ff-4b95-8f3a-4d28fcc45b59	S000770	Debbie Stabenow	Senator	false	2019-01-03	2025-01-03	2001-01-03	2025-01-03	-6574	
+departed	write	1c62cd5a-799d-4354-81c8-b2245994d0a5	S001135	Michelle Steel	Representative	false	2023-01-03	2025-01-03	2021-01-03	2025-01-03	-730	
+departed	write	f6fabb68-9331-468e-8ea2-f427f8cceaf8	S001157	David Scott	Representative	false	2003-01-03	2027-01-03	2003-01-07	2026-04-21	4	
+departed	write	1753d8f5-8d6d-4eea-b351-7a80975da987	S001165	Albio Sires	Representative	false	2021-01-03	2023-01-03	2006-11-13	2023-01-03	-5165	
+departed	write	432aaad1-3edb-44ea-9065-5c2802828fb3	S001168	John P. Sarbanes	Representative	false	2023-01-03	2025-01-03	2007-01-04	2025-01-03	-5843	
+departed	write	43719f06-4567-47c3-a67f-7f16953d303d	S001175	Jackie Speier	Representative	false	2021-01-03	2023-01-03	2008-04-08	2023-01-03	-4653	
+departed	write	7d1856ab-8fbe-4005-8c20-2438494900ac	S001177	Gregorio Kilili Camacho Sablan	Representative	false	2023-01-03	2025-01-03	2009-01-06	2025-01-03	-5110	
+departed	write	ef06343e-a5fd-4af7-9b8d-6274e0b9a1e0	S001180	Kurt Schrader	Representative	false	2021-01-03	2023-01-03	2009-01-06	2023-01-03	-4380	
+departed	write	0a6348e8-b91c-4f71-adaf-b5a2b6aa665d	S001187	Steve Stivers	Representative	false	2021-01-03	2021-05-16	2011-01-05	2021-05-16	-3651	
+departed	write	39173fa2-aabe-4a44-879e-ff16c26bc8d3	S001192	Chris Stewart	Representative	false	2023-01-03	2023-09-15	2013-01-03	2023-09-15	-3652	
+departed	write	d217e4d2-b4a6-4402-99e0-23b79167c7a4	S001193	Eric Swalwell	Representative	false	2025-01-03	2026-04-14	2013-01-03	2026-04-14	-4383	
+departed	write	425b16cc-61c8-47e1-be2c-56216b6fa7c3	S001197	Ben Sasse	Senator	false	2021-01-03	2023-01-08	2015-01-06	2023-01-08	-2189	
+departed	write	19b87933-1c70-42ba-9e3a-74b5deed126e	S001204	Michael F. Q. San Nicolas	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	write	9a2c0a92-0c11-4078-abb4-fd26f7331944	S001207	Mikie Sherrill	Representative	false	2025-01-03	2025-11-20	2019-01-03	2025-11-20	-2192	
+departed	write	b9937b6e-089d-49da-a419-491bc8a84ea4	S001209	Abigail Davis Spanberger	Representative	false	2023-01-03	2025-01-03	2019-01-03	2025-01-03	-1461	
+departed	same	82b26245-66aa-4489-a4d1-e4c9421a7832	S001219	Joseph Sempolinski	Representative	false	2022-09-13	2023-01-03	2022-09-13	2023-01-03	0	
+departed	same	7bbf5040-60f3-47ff-895a-1cb5ac23593d	S001222	George Santos	Representative	false	2023-01-03	2023-12-01	2023-01-03	2023-12-01	0	
+departed	write	30871ecc-6e9e-43ad-958b-2f2751f904b1	T000461	Patrick J. Toomey	Senator	false	2017-01-03	2023-01-03	2011-01-05	2023-01-03	-2190	
+departed	write	b422189f-fb98-4efd-98a1-476d7a458a93	T000464	Jon Tester	Senator	false	2019-01-03	2025-01-03	2007-01-04	2025-01-03	-4382	
+departed	write	61c4ef5b-5833-41c1-a3e6-c0f2d02c8a55	T000479	Van Taylor	Representative	false	2021-01-03	2023-01-03	2019-01-03	2023-01-03	-731	
+departed	write	20f3ac13-d36d-42c7-97f6-16c061133e20	T000483	David J. Trone	Representative	false	2023-01-03	2025-01-03	2019-01-03	2025-01-03	-1461	
+departed	same	afba5018-1405-4668-bd95-867bfe046431	T000489	Sylvester Turner	Representative	false	2025-01-03	2025-03-04	2025-01-03	2025-03-04	0	
+departed	write	db73f513-94a4-4d58-996e-f8cbd41087a8	U000031	Fred Upton	Representative	false	2021-01-03	2023-01-03	1987-01-06	2023-01-03	-12416	
+departed	write	a71469ed-1079-437e-823f-07e76901f46d	V000132	Filemon Vela	Representative	false	2021-01-03	2022-03-31	2013-01-03	2022-03-31	-2922	
+departed	same	2721374b-cafa-4fe0-b340-fafbc1aeefe4	V000137	J.D. Vance	Senator	false	2023-01-03	2025-01-09	2023-01-03	2025-01-09	0	
+departed	write	327597e7-34da-4989-9a51-c4d830d0fa4a	W000813	Jackie Walorski	Representative	false	2021-01-03	2022-08-03	2013-01-03	2022-08-03	-2922	
+departed	write	5213e090-a3de-42d5-a0c9-54fd48ddf1ab	W000815	Brad R. Wenstrup	Representative	false	2023-01-03	2025-01-03	2013-01-03	2025-01-03	-3652	
+departed	write	3ad69f52-a3da-4c2e-a351-6c989ab2c89c	W000825	Jennifer Wexton	Representative	false	2023-01-03	2025-01-03	2019-01-03	2025-01-03	-1461	
+departed	write	c6bb4d71-f28f-42a6-bcb9-936c53b495a2	W000826	Susan Wild	Representative	false	2023-01-03	2025-01-03	2018-11-27	2025-01-03	-1498	
+departed	write	9a83ec82-1a8d-4a52-96a1-594a2ecd804c	W000827	Ron Wright	Representative	false	2021-01-03	2021-02-07	2019-01-03	2021-02-07	-731	
+departed	same	5d7a64cc-49a3-41ca-b9c3-76851d5f0c05	W000828	Brandon Williams	Representative	false	2023-01-03	2025-01-03	2023-01-03	2025-01-03	0	
+departed	write	d312c73a-dcde-40e3-9d7d-d62a76c49d0d	Y000033	Don Young	Representative	false	2021-01-03	2022-03-18	1973-03-06	2022-03-18	-17470	
+departed	write	4b3d4ea6-89bd-4a3a-a17e-6bf76d7a45b2	Y000062	John A. Yarmuth	Representative	false	2021-01-03	2023-01-03	2007-01-04	2023-01-03	-5113	
+departed	write	447386f6-30d2-42fd-a063-45f8113fceb4	Z000017	Lee M. Zeldin	Representative	false	2021-01-03	2023-01-03	2015-01-06	2023-01-03	-2189	
