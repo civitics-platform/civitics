@@ -26,6 +26,9 @@
 // FIX-1283 — the list is a `source` option, so /institutions/<slug> reuses
 // this whole shape over governing_bodies' slugs (institution-slug-redirects.ts).
 // Omitted, it is OFFICIAL_REDIRECTS, and nothing above changes.
+//
+// FIX-1475 (cc-370) — a source whose rows are nested (an embed) maps them with
+// `pairs` instead of `from`/`to`: the person list (person-redirects.ts).
 
 /** Which list a resolver reads, and which way it maps. */
 export interface RedirectSource {
@@ -33,11 +36,13 @@ export interface RedirectSource {
   name: string;
   /** PostgREST `<table>?select=…[&filters]`, without the limit. */
   query: string;
-  /** The row field resolved FROM, and the one resolved TO. */
+  /** The row field resolved FROM, and the one resolved TO (top-level fields; unused when `pairs` is set). */
   from: string;
   to: string;
   /** Lowercase keys on load and on lookup (UUIDs: middleware's UUID_RE is case-insensitive). */
   foldCase: boolean;
+  /** The body's rows → (from, to) pairs, for rows `from`/`to` cannot address. Pure; drops what it cannot read. */
+  pairs?: (body: readonly unknown[]) => Iterable<[string, string]>;
 }
 
 export const OFFICIAL_REDIRECTS: RedirectSource = {
@@ -120,11 +125,15 @@ export function createRedirectResolver(opts: RedirectResolverOptions): RedirectR
       if (!Array.isArray(body)) return fail("non-array body");
 
       const map = new Map<string, string>();
-      for (const row of body) {
-        const from = (row as Record<string, unknown> | null)?.[source.from];
-        const to = (row as Record<string, unknown> | null)?.[source.to];
-        if (typeof from === "string" && typeof to === "string") {
-          map.set(fold(from), to);
+      if (source.pairs) {
+        for (const [from, to] of source.pairs(body)) map.set(fold(from), to);
+      } else {
+        for (const row of body) {
+          const from = (row as Record<string, unknown> | null)?.[source.from];
+          const to = (row as Record<string, unknown> | null)?.[source.to];
+          if (typeof from === "string" && typeof to === "string") {
+            map.set(fold(from), to);
+          }
         }
       }
       if (body.length >= ROW_CAP) {

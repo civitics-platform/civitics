@@ -5,6 +5,7 @@ import { getClientIp } from "@/lib/client-ip";
 import { LIMITER_HEALTH_PATH, answerLimiterHealth } from "@/lib/limiter-health";
 import { createRedirectResolver } from "@/lib/official-redirects";
 import { createInstitutionSlugResolver } from "@/lib/institution-slug-redirects";
+import { createPersonRedirectResolver, decideOfficialRedirect } from "@/lib/person-redirects";
 import {
   ORIGIN_AUTH_HEADER,
   ORIGIN_CHECK_HEADER,
@@ -301,6 +302,13 @@ const institutionSlugs = createInstitutionSlugResolver({
   publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
 });
 
+// FIX-1475 (cc-370): the same shape over a person's other records → the
+// person's page (src/lib/person-redirects.ts).
+const personRedirects = createPersonRedirectResolver({
+  supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+});
+
 export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
 
@@ -409,12 +417,21 @@ async function routeRequest(
   // per-request lookup; this is ONE list read per isolate per hour, and it
   // fails open (the page renders exactly as before). /officials/<id>/opengraph-
   // image does not match idGuardMatch and is untouched.
+  //
+  // ── FIX-1475 (cc-370): a person's other record → the person's page (307) ──
+  // Asked second, so the retired-official 308 wins. Same terms: one list read
+  // per isolate per hour, fail open. `?record=1` skips it, so the record's own
+  // page stays reachable (src/lib/person-redirects.ts).
   if (idGuardMatch?.[1] === "officials") {
-    const to = await officialRedirects.resolve(idGuardMatch[2]!);
+    const to = await decideOfficialRedirect(idGuardMatch[2]!, request.nextUrl.searchParams, {
+      retired: officialRedirects,
+      person: personRedirects,
+    });
     if (to) {
       const dest = request.nextUrl.clone();
-      dest.pathname = `/officials/${to}`;
-      return NextResponse.redirect(dest, 308);
+      dest.pathname = to.pathname;
+      if (to.status === 307) dest.hash = to.hash;
+      return NextResponse.redirect(dest, to.status);
     }
   }
 
