@@ -81,8 +81,10 @@ test("FIX-1306 the ten entity kinds — agency canonicalises to its institution 
 
 // Each page, the kind it declares, and the expression its generateMetadata
 // takes the id from — the loaded row, never params.
+// The officials page's id is `canonicalId`: the loaded row's, or its person's
+// page row's for a person's other record (FIX-1475, G7) — pinned just below.
 const PAGES: Array<[string, EntityKind, string]> = [
-  ["officials/[id]/page.tsx", "official", "data.id"],
+  ["officials/[id]/page.tsx", "official", "canonicalId"],
   ["jurisdictions/[id]/page.tsx", "jurisdiction", "data.id"],
   ["districts/[id]/page.tsx", "district", "data.id"],
   ["proposals/[id]/page.tsx", "proposal", "data.id"],
@@ -103,6 +105,15 @@ for (const [file, kind, idExpr] of PAGES) {
     assert.doesNotMatch(body, /canonical[^\n]*params/, "never from the request param");
   });
 }
+
+test("FIX-1475 the officials canonical is the person's page row for a linked record, else the loaded row — never params", () => {
+  const src = read("officials/[id]/page.tsx");
+  const meta = src.slice(src.indexOf("export async function generateMetadata"));
+  const body = meta.slice(0, meta.indexOf("\n}\n"));
+  assert.match(body, /const canonicalId = person\?\.pageOfficialId \?\? data\.id;/);
+  assert.match(body, /const person = personRes\.status === "linked" \? personRes\.person : null;/);
+  assert.match(body, /getCachedOfficialPerson\(params\.id\)/, "the person read keys on the request id, as every fetcher here does");
+});
 
 test("FIX-1306 /agencies/[slug] never renders — it 308s to the institution page", () => {
   const src = read("agencies/[slug]/page.tsx");

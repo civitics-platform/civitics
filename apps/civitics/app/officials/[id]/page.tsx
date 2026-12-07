@@ -40,6 +40,9 @@ import { SourceDetailPopover } from "../../components/SourceDetailPopover";
 import { getCachedOfficial } from "../_lib/get-official";
 import { getOfficialContentBearing } from "../_lib/get-official-content";
 import { classifyOfficialPage, getCachedOfficialPage } from "../_lib/get-official-page";
+import { getCachedOfficialPerson, getCachedRecordFigures } from "../_lib/get-official-person";
+import { PersonRecords } from "../components/PersonRecords";
+import { personHeader, recordAnchor, recordName, type RecordFigures } from "@/lib/person-records";
 import {
   SyntheticMark,
   SyntheticBanner,
@@ -67,9 +70,11 @@ export async function generateStaticParams() {
 export async function generateMetadata(
   { params }: { params: { id: string } }
 ): Promise<Metadata> {
-  const [data, contentBearing] = await Promise.all([
+  const [data, contentBearing, personRes] = await Promise.all([
     getCachedOfficial(params.id),
     getOfficialContentBearing(params.id),
+    // FIX-1475 (G1): React.cache-shared with the page below.
+    getCachedOfficialPerson(params.id),
   ]);
   if (!data) return { title: "Official" };
 
@@ -81,8 +86,17 @@ export async function generateMetadata(
     contentBearing ? await getCachedOfficialPage(params.id) : null,
   );
 
+  // FIX-1475: a linked record's canonical is its person's page on every render
+  // (G7); the person's page names the person's current role (G8).
+  const person = personRes.status === "linked" ? personRes.person : null;
+  const canonicalId = person?.pageOfficialId ?? data.id;
+  const roleTitle =
+    person && person.pageOfficialId === data.id
+      ? personHeader(person.records, { roleTitle: data.role_title, isActive: data.is_active }).roleTitle
+      : data.role_title;
+
   const description = [
-    data.role_title,
+    roleTitle,
     data.party ? `(${data.party.charAt(0).toUpperCase() + data.party.slice(1)})` : null,
     data.district_name,
   ].filter(Boolean).join(" · ");
@@ -95,8 +109,9 @@ export async function generateMetadata(
       description,
       ...(data.photo_url ? { images: [{ url: data.photo_url }] } : {}),
     },
-    // FIX-1306: from the loaded row's id, not params.id.
-    ...canonicalForEntity("official", data.id),
+    // FIX-1306: from the loaded row's id, not params.id — or, for a person's
+    // other record, from its person's page row (FIX-1475, G7).
+    ...canonicalForEntity("official", canonicalId),
     // FIX-683: a recordless official (no votes / donations / connections) is an
     // empty shell — noindex,nofollow so crawlers stop cold-reading the heavy
     // get_official_page RPC on it. Officials with any record (and any cache
@@ -344,7 +359,7 @@ export default async function OfficialProfilePage({
   // votes with proposal hydration done in SQL, AI summary, career, promises,
   // civic responses, synthetic answer-count) into one RPC. The donor
   // rollup MV read + FIX-635 fallback stay separate to avoid a ~10k-row payload.
-  const [officialData, pageRes, donorRollupRes, engagementRollup] =
+  const [officialData, pageRes, donorRollupRes, engagementRollup, personRes] =
     await Promise.all([
       getCachedOfficial(params.id),
       // FIX-683: empty official → skip the RPC; page.* all default to []/null/0
@@ -403,6 +418,9 @@ export default async function OfficialProfilePage({
       // and EngagementBadges renders nothing when there is nothing to show, so a
       // stale or missing MV can never break the profile.
       fetchEngagementRollup(sb, "official", [params.id]),
+      // FIX-1475 (G1): which person this row belongs to — a warm React.cache
+      // hit (generateMetadata asked first). An unlinked row: one PK probe.
+      getCachedOfficialPerson(params.id),
     ]);
 
   // Shim the get_official_page payload back into the per-section result shapes the
@@ -843,12 +861,46 @@ export default async function OfficialProfilePage({
   const party = PARTY_STYLES[official.party ?? ""] ?? DEFAULT_PARTY;
   const recentVotes = (votesRes.data ?? []) as VoteRow[];
 
+  // ── FIX-1475: one person, many records (cc-370) ───────────────────────────
+  // personPage: this row IS a linked person's page — the records section, the
+  // header's current role (G8), each money label naming this record (G4/G9).
+  // otherRecordOf: this row is one of a person's OTHER records, reached with
+  // ?record=1 (or past a failed-open middleware list) — it renders as before,
+  // plus one line naming the person (G7). Neither: the page is unchanged.
+  // A person left with one record (a link deleted, before the linker's next
+  // run dissolves it) is no longer many records: the page renders unlinked.
+  const linkedPerson = personRes.status === "linked" && personRes.person.records.length >= 2 ? personRes.person : null;
+  const personPage = linkedPerson && linkedPerson.pageOfficialId === official.id ? linkedPerson : null;
+  const otherRecordOf = linkedPerson && !personPage ? linkedPerson : null;
+  const pageRecord = personPage?.records.find((r) => r.officialId === official.id) ?? null;
+  const pageRecordName = pageRecord ? recordName(pageRecord) : null;
+  const recordFigures = new Map<string, RecordFigures>();
+  if (personPage) {
+    // G2: the other records' own figures, one .in() over their ids. A failed
+    // read prints no figures on those rows (and a transient one is recorded,
+    // so assertRenderNotDegraded below keeps this render out of the cache).
+    const otherIds = personPage.records.map((r) => r.officialId).filter((id) => id !== official.id).sort();
+    for (const [id, f] of (await getCachedRecordFigures(otherIds.join(","))) ?? []) recordFigures.set(id, f);
+    // This record's own: the figures this page already prints (cc-370 read 4).
+    // A failed page RPC or the FIX-635 partial fallback is not read as a figure.
+    recordFigures.set(official.id, {
+      votes: pageOutcome === "failed" ? null : voteCount,
+      donorRecords: donorDataPartial ? null : donorCount,
+      donationCents: donorDataPartial ? null : totalDonations,
+    });
+  }
+  const header = personPage
+    ? personHeader(personPage.records, { roleTitle: official.role_title, isActive: official.is_active })
+    : { roleTitle: official.role_title, former: official.is_active === false, active: official.is_active === true };
+  // G4/G9: where a label could be read as the person's total, it names the record.
+  const ofRecord = (label: string) => (pageRecordName ? `${label} (${pageRecordName} record)` : label);
+
   // ── JSON-LD structured data (schema.org/Person) ───────────────────────────
   const officialJsonLd = {
     "@context": "https://schema.org",
     "@type": "Person",
     name: official.full_name,
-    jobTitle: official.role_title,
+    jobTitle: header.roleTitle,
     // FIX-1306: the same URL as the canonical.
     url: `${SITE_ORIGIN}${entityPath("official", official.id)}`,
     ...(official.photo_url ? { image: official.photo_url } : {}),
@@ -932,6 +984,20 @@ export default async function OfficialProfilePage({
           <SyntheticBanner scope="entity" className="mb-4" />
         )}
 
+        {/* FIX-1475 (G7): one of a person's other records, shown on its own. */}
+        {otherRecordOf && (
+          <p role="note" className="mb-4 border border-rule bg-paper-2/60 px-4 py-2.5 text-sm text-ink">
+            This is one of {otherRecordOf.displayName || "this person"}&rsquo;s {otherRecordOf.records.length} records, shown
+            on its own.{" "}
+            <a
+              href={`/officials/${otherRecordOf.pageOfficialId}#${recordAnchor(official.id)}`}
+              className="font-medium text-accent hover:underline"
+            >
+              {otherRecordOf.displayName || "Their"}&rsquo;s page lists every record &rarr;
+            </a>
+          </p>
+        )}
+
         {/* ── HEADER ─────────────────────────────────────────────────────── */}
         <div className={`border border-rule bg-card overflow-hidden print:break-inside-avoid ${party.border}`}>
           <div className="p-6">
@@ -978,12 +1044,14 @@ export default async function OfficialProfilePage({
                       {official.chamber.toUpperCase()}
                     </span>
                   )}
-                  {official.is_active === false && (
+                  {/* FIX-1475 (G8): on a person's page, Former only when no
+                      linked record is an office held now. Unlinked: as before. */}
+                  {header.former && (
                     <span className="rounded px-2.5 py-0.5 text-xs font-semibold bg-ink/5 text-ink-soft">
                       Former
                     </span>
                   )}
-                  {official.is_active === true && (
+                  {header.active && (
                     <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium bg-green-ink/10 text-green-ink">
                       <span className="w-1.5 h-1.5 rounded-full bg-green-ink animate-pulse inline-block" />
                       Active
@@ -1007,7 +1075,9 @@ export default async function OfficialProfilePage({
                   {official.full_name}
                   {official.is_synthetic && <SyntheticMark withIcon className="ml-2" />}
                 </h1>
-                <p className="mt-0.5 text-base text-ink-soft">{official.role_title}</p>
+                {/* FIX-1475 (G8): a person's page names the current role — the
+                    first record in the records section's order. */}
+                <p className="mt-0.5 text-base text-ink-soft">{header.roleTitle}</p>
                 {/* FIX-474 — link to the official's governing body (institution page) */}
                 {official.governing_body_id && official.governing_body_name && (
                   <p className="mt-0.5 text-sm text-ink-soft">
@@ -1117,7 +1187,7 @@ export default async function OfficialProfilePage({
                 relabel rather than a recompute. */}
             <StatCell
               value={donorCount.toLocaleString()}
-              label="Donor records"
+              label={ofRecord("Donor records")}
               note={donorCount === 0 ? "FEC sync weekly" : undefined}
             />
             {/* FIX-931: "Itemized donations", not "Total raised". This is the
@@ -1133,7 +1203,7 @@ export default async function OfficialProfilePage({
                 already taken by the IE support/oppose totals. */}
             <StatCell
               value={formatMoney(totalDonations)}
-              label="Itemized donations"
+              label={ofRecord("Itemized donations")}
               note={
                 ieSupport.total > 0 || ieOppose.total > 0
                   ? `+${formatMoney(ieSupport.total)} support · ${formatMoney(ieOppose.total)} oppose`
@@ -1172,6 +1242,12 @@ export default async function OfficialProfilePage({
               viewport width without interaction. */}
           {(totalDonations > 0 || donorCount > 0) && (
             <p className="border-t border-rule bg-card px-4 py-2 text-[10px] leading-relaxed text-ink-soft/60">
+              {pageRecordName && (
+                <>
+                  Both figures are the {pageRecordName} record&apos;s own; each other record&apos;s
+                  are under Records below.{" "}
+                </>
+              )}
               Itemized donations is the sum of FEC-itemized contributions across{" "}
               <span className="whitespace-nowrap">all cycles</span> on record. It excludes two
               different things: giving the FEC never discloses at all (a donor whose cycle total
@@ -1185,6 +1261,12 @@ export default async function OfficialProfilePage({
             </p>
           )}
         </div>
+
+        {/* FIX-1475 (G3/G4/G5): every record linked to this person, each with
+            its own figures and why it is linked. Absent for an unlinked row. */}
+        {personPage && (
+          <PersonRecords person={personPage} pageOfficialId={official.id} figures={recordFigures} />
+        )}
 
         {/* SF-P11 (FIX-599): synthetic records-only officials carry the
             demonstration disclaimer alongside (not instead of) the claim +
@@ -1212,6 +1294,11 @@ export default async function OfficialProfilePage({
           issueStatsCaption={issueStatsCaption}
           voteBreakdown={voteBreakdown}
           allVotes={allVotesForTab}
+          recordNote={
+            pageRecordName
+              ? `The votes and donations in these tabs are the ${pageRecordName} record's own. Each other record's figures are under Records above.`
+              : undefined
+          }
           overview={
             <div className="p-6 space-y-6">
               {/* AI Summary */}
@@ -1279,7 +1366,7 @@ export default async function OfficialProfilePage({
               {/* Top donors preview */}
               {topDonors.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-semibold text-ink mb-3">Top Donors</h3>
+                  <h3 className="text-sm font-semibold text-ink mb-3">{ofRecord("Top Donors")}</h3>
                   <div className="divide-y divide-rule/60 border border-rule overflow-hidden">
                     {topDonors.slice(0, 5).map((d, i) => (
                       <div key={i} className="flex items-center gap-3 px-4 py-3">

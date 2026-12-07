@@ -22,6 +22,11 @@ interface ProfileTabsProps {
   allVotes: TabVote[];
   /** Tier='candidate' rows have no votes by design — hide the Votes tab. FIX-246 */
   isCandidate?: boolean;
+  /**
+   * FIX-1475 (G9): on a linked person's page, one line atop the Votes and
+   * Donations tabs naming whose figures they are — the page's own record's.
+   */
+  recordNote?: string;
 }
 
 export function ProfileTabs({
@@ -36,6 +41,7 @@ export function ProfileTabs({
   voteBreakdown,
   allVotes,
   isCandidate = false,
+  recordNote,
 }: ProfileTabsProps) {
   const [active, setActive] = useState<Tab>("overview");
   // FIX-1482: once opened, the Votes tab stays mounted (hidden when another tab
@@ -87,6 +93,9 @@ export function ProfileTabs({
 
       {/* Tab content */}
       <div className="bg-card border border-t-0 border-rule overflow-hidden">
+        {recordNote && (active === "votes" || active === "donations") && (
+          <p className="border-b border-rule bg-paper-2/50 px-5 py-2 text-[11px] text-ink-soft">{recordNote}</p>
+        )}
         {active === "overview" && overview}
         {!isCandidate && (active === "votes" || votesOpened) && (
           <div hidden={active !== "votes"}>
