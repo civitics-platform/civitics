@@ -2426,7 +2426,7 @@ the primary is the row that carries the bioguide. The plan is
 `supabase/migrations/20261202001000_fix1475_people_official_person_links.sql`.
 cc-350 held it at `supabase/held/`, and cc-354 moved it into the migrations
 with one `git mv` and pushed it on its own. The linker writes the tables.
-Nothing in the app reads them yet.
+The app reads them from cc-370 on: the person page and its 307, below.
 
 **Prod (cc-354).**
 
@@ -2712,6 +2712,59 @@ it under `person_links`.
   - None of the four member rows is a person: their rows are `former`, and
     no listed id reaches another row.
   - Tony Gonzales and Marjorie Taylor Greene have one row each.
+
+#### The person page and its 307 (cc-370)
+
+**The page.** A linked person's page is the primary row's `/officials/[id]`
+(the row `people.primary_official_id` names). It lists every linked record
+under **Records**. Each row shows its role, place, dates (the term, or the FEC
+cycle for a candidacy) and its own figures. It also shows its source and why it
+is linked, read from `evidence_kind` / `evidence_ref`.
+
+- When two or more records hold money, one line under the rows gives their sum.
+  It is labelled as a sum across those records.
+- The header's role line is the first record in that order, so Vance's page
+  reads Vice President. Every tab, and every money figure in the header, is the
+  primary record's own, and its label names that record.
+- The page reads the person with one PostgREST request, by the link's primary
+  key: `app/officials/_lib/get-official-person.ts`. For an unlinked row that
+  request reads 2 buffers. On a person's page a second read takes the other
+  records' figures from `official_homepage_stats_mv`.
+- The pure rules (order, wording, sum, header, the redirect pairs) are
+  `apps/civitics/src/lib/person-records.ts`.
+
+**The 307.** `/officials/<other record>` answers **307** to
+`/officials/<primary>#record-<other record>`. The middleware sends it before
+the page renders. The source is `src/lib/person-redirects.ts`, a second list in
+the FIX-1278 retired-official redirect's shape:
+
+- It reads `official_person_links` (the rows that are not `primary_bioguide`)
+  with each person's `primary_official_id`, once per isolate per hour, and
+  again 60 s after a failed read.
+- It fails open: on a failure the record's page renders as before.
+- Its log prefix is `[person-redirects]`. At cc-370 it held 292 rows, under the
+  1,000-row cap; the resolver logs when a read reaches the cap.
+- The retired-official 308 is asked first and wins.
+- A record whose primary is itself someone else's record is left out of the
+  list, so no redirect chains. Read 8 found 0 such rows on prod.
+- **`?record=1` skips the 307**, so a record's own page (its donors, its
+  sources) stays reachable. Each Records row links there. That page renders as
+  before, plus one line naming the person. Its canonical is the person's page
+  on every render.
+
+**Undoing a link.** Delete the link row, one statement, as `service_role` or
+`postgres`:
+
+```sql
+DELETE FROM public.official_person_links WHERE official_id = '<record id>';
+```
+
+- The page drops the row on its next render (`revalidate = 300`).
+- The 307 stops within the list's hour, on each isolate as its list expires.
+- A person left with one link renders as an unlinked row, with no Records
+  section. The linker dissolves it on its next run (`dissolve`).
+- The redirect is temporary (307) because a link can be undone and a person's
+  primary can change.
 
 ### The official → bill vote edge (FIX-1409)
 

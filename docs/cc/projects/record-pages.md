@@ -25,7 +25,7 @@ steps:
   - {id: s5l, kind: cc, ref: "cc-354", title: "the tables into supabase/migrations and pushed (FIX-1475), then the linker's prod dry run and apply from a manifest built on prod, after s5h", done: 2026-12-02}
   - {id: s5r, kind: cc, ref: "cc-361", title: "ruling R2 (FIX-1475): the linker reads a retired FEC id the member's own row claims, so a merge shell links to its member; manifest format 2, the clone rehearsal, then on Craig's go the prod apply — 242 people created, 13 extended, 265 retired links; 269 people, 561 links", done: 2026-12-04}
   - {id: s5q, kind: cc, ref: "cc-355", title: "the officials page's Votes tab reads a member's whole record (FIX-1482): official_votes_page (one class-P push), GET /api/officials/[id]/votes, Load more back to the oldest stored vote, filters by Congress, cast, kind and chamber, the badge says the cast", done: 2026-12-03}
-  - {id: s5m, kind: cc, ref: "", title: "the person page: the primary row's /officials/[id] shows every linked row's facts, each on its own row (FIX-1475), before s5b"}
+  - {id: s5m, kind: cc, ref: "cc-370", title: "the person page: the primary row's /officials/[id] shows every linked row's facts, each on its own row (FIX-1475), before s5b; another record's URL answers 307 to it, ?record=1 keeps the record's own page", done: 2026-12-07}
   - {id: s5e, kind: cc, ref: "cc-341", title: "the cut member map's rolls repaired from their own files by the re-read walker (FIX-1465, FIX-1466): Write 1 the 158 short 119th rolls, Write 2 every House roll on Craig's go; the nightly refuses a short map or roll (FIX-1467)"}
   - {id: s5n, kind: cc, ref: "cc-352", title: "re-resolution, the code half: the votes re-read walker gets a named pass with its own cursor (FIX-1481); the bill-details walker reads a stamped measure again when an unresolved sponsor or cosponsor now has one officials row (for FIX-1452)", done: 2026-12-01}
   - {id: s5o, kind: cc, ref: "cc-358", title: "the former members' House pass on Craig's go: votes-reread.yml with chamber=house, max_minutes=45, pass=former-members, until the pass's cursor holds every stored House roll (FIX-1481's receipt)", done: 2026-12-03}
@@ -253,3 +253,19 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
 - The person page (s5m) comes before the officials page's bills sponsored
   (s5b, P6). s5l pushes the tables and runs the linker on prod after cc-345
   (s5h), so the former members cc-345 adopts are already primaries when it runs.
+- **cc-370** (s5m) built the person page; it changed no table, function or
+  migration.
+  - **The page.** The primary row's `/officials/[id]` lists every record linked
+    to the person under Records, in a set order: offices held now, then
+    offices that ended, then campaigns. Each row carries its own figures, its
+    source and why it is linked. When two or more records hold money, a sum
+    line under the rows is labelled as a sum across them.
+  - **The header** names the current role (Vance: Vice President). The tabs and
+    the money figures stay the primary record's own, and their labels say so.
+  - **The 307.** Another record's URL answers 307 to the person's page at that
+    record's row, from a second middleware list. `?record=1` keeps the record's
+    own page, which then names the person and canonicalises to that page.
+  - **Not yet.** Search, the directory, the sitemap and the graph still list
+    each record on its own (filed at landing). The reviewed list (X1) is still
+    to come; the page prints any link kind it does not know as stored.
+  - The runbook is OPERATIONS §Person links, "The person page and its 307".
