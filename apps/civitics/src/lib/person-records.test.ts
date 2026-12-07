@@ -1,0 +1,274 @@
+// FIX-1475 (cc-370) — the person page's pure rules, pinned on the clone's own
+// shapes: Hageman (a Representative with two candidacies), Vance (a former
+// Senator whose second record is the Vice President's seed row), and the
+// stored evidence_ref of each kind person-links.ts writes.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  holdsNothing,
+  isTransientReadError,
+  linkReason,
+  orderRecords,
+  personFromRow,
+  personHeader,
+  recordAnchor,
+  recordName,
+  recordStatus,
+  redirectPairs,
+  skipsPersonRedirect,
+  sumAcrossRecords,
+  type PersonRecord,
+} from "./person-records";
+
+const HAG = "ee4b5b14-6d76-4ec4-998b-a66a0a4e9ffe";
+const HAG_SEN = "0e5c0b25-7ee7-4763-bb99-337fee90c680";
+const HAG_HOUSE = "f4c02c90-c5de-47ef-9da0-a45cfd3beefd";
+const VANCE = "2721374b-cafa-4fe0-b340-fafbc1aeefe4";
+const VANCE_VP = "b9ad6389-68cf-45ec-bea9-e669c958d4a8";
+
+function rec(over: Partial<PersonRecord> & { officialId: string }): PersonRecord {
+  return {
+    roleTitle: "Representative",
+    tier: "elected",
+    isActive: true,
+    termStart: null,
+    termEnd: null,
+    cycle: null,
+    bodyName: null,
+    stateName: null,
+    districtName: null,
+    sourceKey: null,
+    sourceUrl: null,
+    evidenceKind: "feed_fec_id",
+    evidenceRef: "x",
+    linkedAt: null,
+    ...over,
+  };
+}
+
+const hageman = [
+  rec({ officialId: HAG_HOUSE, roleTitle: "Candidate for Representative", tier: "candidate", cycle: "2024" }),
+  rec({ officialId: HAG, roleTitle: "Representative", termStart: "2023-01-03", termEnd: "2027-01-03", evidenceKind: "primary_bioguide", evidenceRef: "H001096" }),
+  rec({ officialId: HAG_SEN, roleTitle: "Candidate for Senator", tier: "candidate", cycle: "2026" }),
+];
+const vance = [
+  rec({ officialId: VANCE, roleTitle: "Senator", tier: "former", isActive: false, termStart: "2023-01-03", termEnd: "2025-01-09" }),
+  rec({ officialId: VANCE_VP, roleTitle: "Vice President of the United States", tier: "elected", isActive: true, termStart: "2025-01-20", termEnd: "2029-01-20" }),
+];
+
+// ─── G3 ─────────────────────────────────────────────────────────────────────
+
+test("G3: a record's status — held now, ended, candidacy", () => {
+  assert.equal(recordStatus({ tier: "elected", isActive: true }), "held");
+  assert.equal(recordStatus({ tier: "former", isActive: false }), "ended");
+  assert.equal(recordStatus({ tier: "elected", isActive: null }), "ended", "unknown is not held now");
+  assert.equal(recordStatus({ tier: "candidate", isActive: true }), "candidacy", "an active candidacy is still a candidacy");
+});
+
+test("G3: held now first, then ended, then candidacies newest cycle first (Hageman)", () => {
+  assert.deepEqual(orderRecords(hageman).map((r) => r.officialId), [HAG, HAG_SEN, HAG_HOUSE]);
+});
+
+test("G3: an office held now outranks the ended one (Vance: the vice presidency first)", () => {
+  assert.deepEqual(orderRecords(vance).map((r) => r.officialId), [VANCE_VP, VANCE]);
+});
+
+test("G3: inside a group, newest term_start first; a missing date last; ties to the id", () => {
+  const a = rec({ officialId: "a", termStart: "2019-01-03" });
+  const b = rec({ officialId: "b", termStart: "2023-01-03" });
+  const c = rec({ officialId: "c", termStart: null });
+  const d = rec({ officialId: "d", termStart: "2023-01-03" });
+  assert.deepEqual(orderRecords([c, a, d, b]).map((r) => r.officialId), ["b", "d", "a", "c"]);
+  const x = rec({ officialId: "x", tier: "candidate", cycle: null });
+  const y = rec({ officialId: "y", tier: "candidate", cycle: "2022" });
+  assert.deepEqual(orderRecords([x, y]).map((r) => r.officialId), ["y", "x"]);
+});
+
+test("recordName names the cycle on a candidacy; recordAnchor is the lowercase id", () => {
+  assert.equal(recordName(hageman[2]!), "Candidate for Senator, 2026");
+  assert.equal(recordName(hageman[1]!), "Representative");
+  assert.equal(recordAnchor(HAG_SEN.toUpperCase()), `record-${HAG_SEN}`);
+});
+
+// ─── G5 ─────────────────────────────────────────────────────────────────────
+
+test("G5: primary_bioguide names the bioguide", () => {
+  assert.match(linkReason("primary_bioguide", "H001096"), /bioguide ID H001096 in the congress-legislators data/);
+});
+
+test("G5: feed_fec_id names the file, the FEC id and the bioguide", () => {
+  assert.equal(
+    linkReason("feed_fec_id", "legislators-current.json H001096 id.fec S6WY00209"),
+    "Linked because the congress-legislators file legislators-current.json lists FEC ID S6WY00209 for bioguide H001096.",
+  );
+});
+
+test("G5: a retired feed_fec_id ref (the prod merge shells) says the filings moved — the id is NOT the last token", () => {
+  const s = linkReason("feed_fec_id", "legislators-current.json H001096 id.fec H2WY00166 retired");
+  assert.match(s, /lists FEC ID H2WY00166 for bioguide H001096\./);
+  assert.match(s, /merged into the member's record/);
+  assert.doesNotMatch(s, /FEC ID retired/);
+});
+
+test("G5: several FEC ids, comma-joined as the linker writes them", () => {
+  assert.match(linkReason("feed_fec_id", "legislators-historical.json X000001 id.fec H0AA00001,S2AA00002"), /FEC IDs H0AA00001, S2AA00002 for bioguide X000001/);
+});
+
+test("G5: executive_bioguide names the office and the term start", () => {
+  assert.equal(
+    linkReason("executive_bioguide", "executive.json viceprez 2025-01-20 V000137"),
+    "Linked because the congress-legislators file executive.json names bioguide V000137 as the vice president whose term began 2025-01-20.",
+  );
+  assert.match(linkReason("executive_bioguide", "executive.json prez 2025-01-20 X"), /as the president whose/);
+});
+
+test("G5: an unknown kind (the reviewed list, X1) and an unparseable ref print as stored", () => {
+  assert.equal(linkReason("reviewed", "docs/people.json line 12"), "Linked by reviewed: docs/people.json line 12");
+  assert.equal(linkReason("feed_fec_id", "something else"), "Linked by feed_fec_id: something else");
+  assert.equal(linkReason("executive_bioguide", "executive.json chief 2025-01-20 V000137"), "Linked by executive_bioguide: executive.json chief 2025-01-20 V000137");
+  assert.equal(linkReason("primary_bioguide", "H001096 extra"), "Linked by primary_bioguide: H001096 extra");
+});
+
+// ─── G4 ─────────────────────────────────────────────────────────────────────
+
+test("G4: the sum line is drawn at two or more rows with money, never at one", () => {
+  const rep = { votes: 1647, donorRecords: 3401, donationCents: 495_526_700 };
+  const sen = { votes: 0, donorRecords: 337, donationCents: 83_772_600 };
+  const house = { votes: 0, donorRecords: 178, donationCents: 57_084_300 };
+  const empty = { votes: 0, donorRecords: 0, donationCents: 0 };
+  assert.deepEqual(sumAcrossRecords([rep, sen, house]), { records: 3, cents: 636_383_600, donorRecords: 3916 });
+  assert.deepEqual(sumAcrossRecords([rep, sen, empty]), { records: 2, cents: 579_299_300, donorRecords: 3738 });
+  assert.equal(sumAcrossRecords([rep, empty]), null);
+  assert.equal(sumAcrossRecords([rep]), null);
+  assert.equal(sumAcrossRecords([]), null);
+});
+
+test("G4: a record whose figures were not read is not summed, and is not 'nothing'", () => {
+  const unread = { votes: null, donorRecords: null, donationCents: null };
+  assert.equal(sumAcrossRecords([{ votes: 0, donorRecords: 1, donationCents: 100 }, unread]), null);
+  assert.equal(holdsNothing(unread), false);
+  assert.equal(holdsNothing({ votes: 0, donorRecords: 0, donationCents: 0 }), true);
+  assert.equal(holdsNothing({ votes: 0, donorRecords: 0, donationCents: 5 }), false);
+});
+
+// ─── G8 ─────────────────────────────────────────────────────────────────────
+
+test("G8: Vance's header reads the vice presidency, with no Former badge", () => {
+  const h = personHeader(orderRecords(vance), { roleTitle: "Senator", isActive: false });
+  assert.deepEqual(h, { roleTitle: "Vice President of the United States", former: false, active: true });
+});
+
+test("G8: Hageman's header reads Representative", () => {
+  const h = personHeader(orderRecords(hageman), { roleTitle: "Representative", isActive: true });
+  assert.deepEqual(h, { roleTitle: "Representative", former: false, active: true });
+});
+
+test("G8: no record held now and an inactive row → Former; candidacies are not offices held", () => {
+  const recs = orderRecords([
+    rec({ officialId: "s", roleTitle: "Senator", tier: "former", isActive: false, termStart: "2019-01-03" }),
+    rec({ officialId: "c", roleTitle: "Candidate for Senator", tier: "candidate", isActive: true, cycle: "2026" }),
+  ]);
+  assert.deepEqual(personHeader(recs, { roleTitle: "Senator", isActive: false }), { roleTitle: "Senator", former: true, active: false });
+});
+
+// ─── G1 ─────────────────────────────────────────────────────────────────────
+
+const link = (id: string, kind: string, ref: string, o: Record<string, unknown> = {}) => ({
+  evidence_kind: kind,
+  evidence_ref: ref,
+  linked_at: "2026-12-02T05:24:36.167725+00:00",
+  officials: { id, role_title: "Representative", tier: "elected", is_active: true, term_start: null, term_end: null, district_name: null, primary_source: null, primary_source_url: null, cycle: null, jurisdictions: { name: "Wyoming" }, governing_bodies: { name: "United States House of Representatives", short_name: "House" }, ...o },
+});
+
+test("G1: the read's answer (quoted shape, Hageman) → a Person in G3 order", () => {
+  const row = {
+    person_id: "055f1a26-7e64-4e5c-a152-f365232ca923",
+    people: {
+      id: "055f1a26-7e64-4e5c-a152-f365232ca923",
+      display_name: "Harriet M. Hageman",
+      primary_official_id: HAG,
+      official_person_links: [
+        link(HAG, "primary_bioguide", "H001096", { term_start: "2023-01-03", term_end: "2027-01-03", primary_source: "congress_gov", primary_source_url: "https://www.congress.gov/member/H001096" }),
+        link(HAG_SEN, "feed_fec_id", "legislators-current.json H001096 id.fec S6WY00209", { role_title: "Candidate for Senator", tier: "candidate", cycle: "2026", governing_bodies: { name: "United States Senate", short_name: "Senate" }, primary_source: "fec" }),
+        link(HAG_HOUSE, "feed_fec_id", "legislators-current.json H001096 id.fec H2WY00166", { role_title: "Candidate for Representative", tier: "candidate", cycle: "2024" }),
+      ],
+    },
+  };
+  const p = personFromRow(row)!;
+  assert.equal(p.displayName, "Harriet M. Hageman");
+  assert.equal(p.pageOfficialId, HAG);
+  assert.deepEqual(p.records.map((r) => r.officialId), [HAG, HAG_SEN, HAG_HOUSE]);
+  const sen = p.records[1]!;
+  assert.equal(sen.bodyName, "United States Senate");
+  assert.equal(sen.stateName, "Wyoming");
+  assert.equal(sen.cycle, "2026");
+  assert.equal(sen.sourceKey, "fec");
+  assert.equal(p.records[0]!.sourceUrl, "https://www.congress.gov/member/H001096");
+});
+
+test("G1: no link, or a malformed answer, is no person", () => {
+  assert.equal(personFromRow(null), null);
+  assert.equal(personFromRow({ person_id: "p", people: null }), null);
+  assert.equal(personFromRow({ person_id: "p", people: { id: "p", primary_official_id: null, official_person_links: [] } }), null);
+  // The page's own row is not among the person's records → no section, not a guess.
+  assert.equal(
+    personFromRow({ person_id: "p", people: { id: "p", primary_official_id: HAG, official_person_links: [link(HAG_SEN, "feed_fec_id", "r")] } }),
+    null,
+  );
+});
+
+test("G1: a link whose officials row did not embed is dropped, not invented", () => {
+  const p = personFromRow({
+    person_id: "p",
+    people: { id: "p", display_name: "X", primary_official_id: HAG, official_person_links: [link(HAG, "primary_bioguide", "H001096"), { evidence_kind: "feed_fec_id", evidence_ref: "r", officials: null }] },
+  })!;
+  assert.deepEqual(p.records.map((r) => r.officialId), [HAG]);
+});
+
+test("G1: a timeout, a cancel or a network failure is transient; a schema/embed error is not", () => {
+  assert.equal(isTransientReadError(null), false);
+  assert.equal(isTransientReadError(new Error("Supabase query timed out after 3000ms")), true);
+  assert.equal(isTransientReadError({ code: "57014", message: "canceling statement" }), true);
+  assert.equal(isTransientReadError({ code: "PGRST003" }), true);
+  assert.equal(isTransientReadError({ code: "" , message: "TypeError: fetch failed" }), true);
+  assert.equal(isTransientReadError({ code: "PGRST200", message: "Could not find a relationship" }), false);
+  assert.equal(isTransientReadError({ code: "PGRST201", message: "more than one relationship" }), false);
+  assert.equal(isTransientReadError({ code: "PGRST116" }), false);
+  assert.equal(isTransientReadError({ code: "42P01" }), false);
+  assert.equal(isTransientReadError({ code: "42703" }), false);
+});
+
+// ─── G6 ─────────────────────────────────────────────────────────────────────
+
+const pr = (from: unknown, to: unknown) => ({ official_id: from, people: { primary_official_id: to } });
+
+test("G6: the list's rows → (other record → person's page), self rows dropped, keys lowercased", () => {
+  const m = redirectPairs([pr(HAG_SEN, HAG), pr(HAG_HOUSE.toUpperCase(), HAG), pr(HAG, HAG), pr(VANCE_VP, VANCE)]);
+  assert.deepEqual([...m.entries()].sort(), [
+    [HAG_HOUSE, HAG],
+    [HAG_SEN, HAG],
+    [VANCE_VP, VANCE],
+  ].sort());
+  assert.equal(m.has(HAG), false, "the person's page row is never in the list");
+});
+
+test("G6: a malformed row is dropped", () => {
+  const m = redirectPairs([null, 7, {}, { official_id: HAG_SEN }, { official_id: HAG_SEN, people: null }, pr(HAG_SEN, 5), pr(VANCE_VP, VANCE)]);
+  assert.deepEqual([...m.entries()], [[VANCE_VP, VANCE]]);
+});
+
+test("G6: a person whose page row is someone else's record is dropped (no redirect chains)", () => {
+  // Person A's page row VANCE is linked to person B (page HAG) as one of B's records.
+  const m = redirectPairs([pr(VANCE, HAG), pr(VANCE_VP, VANCE), pr(HAG_SEN, HAG)]);
+  assert.equal(m.get(VANCE_VP), undefined, "A's record would 307 to a page that itself 307s");
+  assert.equal(m.get(VANCE), HAG);
+  assert.equal(m.get(HAG_SEN), HAG);
+});
+
+test("G6: ?record=1 skips the redirect; any other value does not", () => {
+  assert.equal(skipsPersonRedirect(new URLSearchParams("record=1")), true);
+  assert.equal(skipsPersonRedirect(new URLSearchParams("record=0")), false);
+  assert.equal(skipsPersonRedirect(new URLSearchParams("")), false);
+  assert.equal(skipsPersonRedirect(new URLSearchParams("utm_source=x&record=1")), true);
+});
