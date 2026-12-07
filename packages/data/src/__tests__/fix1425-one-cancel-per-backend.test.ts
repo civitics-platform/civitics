@@ -224,6 +224,8 @@ test("text: the revert — fix1101's bodies and comments verbatim, behind the mi
 // ---------------------------------------------------------------------------
 
 const PROBE = "public.fix1425_probe_sleeper";
+/** cc-371: fakeRun's cron.job_run_details runids, this file's own (see fakeRun). */
+let fakeRunid = 9_425_000_000;
 const MARKER = "fix1425-marker: the handler finished";
 const SLEEPER_SQL = `DO $sleeper$
 -- FIX-1425 stand-in for the crawl. The job loop's ILIKE reads this: CALL ${PROBE}
@@ -367,7 +369,16 @@ test("clone: one cancel per backend — (a)–(f) with a sleeper standing in for
          RETURNING id::text`,
         [pid, startedAgo, actedAgo],
       )).rows[0]!.id;
-    /** A one-shot over its job budget on this pid, made as the dispatcher makes one. */
+    /**
+     * A one-shot over its job budget on this pid, made as the dispatcher makes one.
+     *
+     * cc-371: the run row's runid is this file's own (9 425 000 000 up), never
+     * max(runid) + 1. That is the value cron.runid_seq hands the clone's own
+     * scheduler next: box-health-probe takes one each minute, so the scheduler's
+     * insert either collides with this row (`job_run_details_pkey`) or waits on
+     * this case's uncommitted one until its rollback. The cc-153 shape r17 and r18
+     * took in cc-369; postgres has no USAGE on the sequence for nextval.
+     */
     const fakeRun = async (name: string): Promise<string> => {
       const jobid = (await main.query<{ jobid: string }>(
         `SELECT cron.schedule($1, '0 0 1 1 *', 'CALL ${PROBE}()')::text AS jobid`, [name],
@@ -376,11 +387,10 @@ test("clone: one cancel per backend — (a)–(f) with a sleeper standing in for
       await main.query("INSERT INTO public.cron_job_budget (jobname, budget_seconds, note) VALUES ($1, 5, 'cc-335 fake run')", [name]);
       return (await main.query<{ runid: string }>(
         `INSERT INTO cron.job_run_details (jobid, runid, job_pid, database, username, command, status, start_time)
-         SELECT $1::bigint, COALESCE(max(runid), 0) + 1, $2, 'postgres', 'postgres', 'CALL ${PROBE}()', 'running',
-                clock_timestamp() - interval '60 seconds'
-           FROM cron.job_run_details
+         VALUES ($1::bigint, $3::bigint, $2, 'postgres', 'postgres', 'CALL ${PROBE}()', 'running',
+                 clock_timestamp() - interval '60 seconds')
          RETURNING runid::text`,
-        [jobid, pid],
+        [jobid, pid, fakeRunid++],
       )).rows[0]!.runid;
     }
     const outcomes = async () =>

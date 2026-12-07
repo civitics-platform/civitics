@@ -323,6 +323,14 @@ async function stage(c: Client, d: Dials = {}): Promise<void> {
   await box(c, { timeouts: 0 });
   await c.query("UPDATE public.job_registry SET deadline_rule = 'at 0 0 1 1 *' WHERE deadline_rule NOT LIKE 'at %' AND job NOT IN ('ec-crawl', 'fe-crawl', 'dispatcher-tick')");
   await c.query("UPDATE public.job_registry SET deadline_rule = 'stale_after 25 minutes' WHERE job IN ('ec-crawl', 'fe-crawl')");
+  // cc-371: the census counts only this file's rows (cc-369's r11 narrowing). Step 5
+  // maps every occupant it sees (a pipeline's running row, a non-idle backend in a
+  // registry routine, a VACUUM on a registry relation) to a registry row, and a
+  // parked row is still a row. So inside this rolled-back transaction the registry
+  // is the two crawls, the nightly (the L cases' landing) and the tick's own row:
+  // whatever else is live on the clone that second maps to no row and is no unit
+  // ("clone ramp" read `units: 2 live of 1` under a foreign occupant).
+  await c.query("DELETE FROM public.job_registry WHERE job NOT IN ('ec-crawl', 'fe-crawl', 'nightly', 'dispatcher-tick')");
   await c.query("DELETE FROM public.data_sync_log WHERE pipeline IN ('entity_connections_rebuild', 'financial_entity_totals_refresh', 'nightly_cron') AND started_at > now() - interval '7 days'");
   await c.query(
     `INSERT INTO public.data_sync_log (pipeline, status, started_at, completed_at, metadata)
