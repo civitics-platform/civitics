@@ -70,6 +70,8 @@ steps:
   - {id: s37d, kind: receipt, ref: "FIX-1367", title: "Tue 12-08's refresh-derived-mvs-weekly after cc-360's push: dispatch_log.excluded reads the weekly live, the daily `group busy: mvs`, and the crawls' yield names the weekly — both maps now (cc-357's by cadence, cc-362's routine: by unit_call)", after: 2026-12-08T01:30Z}
   - {id: s38, kind: design, ref: "", title: "the hold and its dials on the status tile (get_dispatcher_status is pinned; its dials object does not list the four)"}
   - {id: s39, kind: design, ref: "", title: "a ramp-time leash on the probe unit"}
+  - {id: s40, kind: cc, ref: "cc-371", title: "the canary reads job_registry, BUILT and HELD (FIX-1317): supabase/held/fix1317_canary_reads_job_registry.sql — list_scheduled_rollup_pipelines 56287b11 → b0cf44e0 (override, then the registry's pg_cron by / stale_after rules, then the cron schedule; a registry cadence is never an orphan), ten copies to cadence_hours NULL, the crawls' 24 and the sweeps' 744 kept and re-noted; no threshold moves (the read-back compares the answer before and after); the revert first of the chain; plus fakeRun's own runid (fix1425) and r18 stage()'s narrowed registry, both proven red then green", done: 2026-12-07}
+  - {id: s40a, kind: cc, ref: "FIX-1317", title: "the push, after Monday / Tuesday's records: prod's md5 beside 56287b11, the seventeen rows on prod beside the clone's, the pins moved (dispatcher-r4:460, r6:172 and r6's fix1363 re-apply), git mv into supabase/migrations/ as class P; the canary's next run reads ten pipelines from registry and no new finding", after: 2026-12-09T00:00Z}
 ---
 
 # Job registry + unit dispatcher
@@ -276,3 +278,7 @@ a cancel and a `job startup timeout`), each re-armed 1 h 05 m / 1 h 02 m later.*
 The first new-body cycle opened 03:25:00Z 12-05 and every unit read as built: each non-closing unit rested 240.000 s (its formula), wrote `written` and fed the accumulator (1,041 after the vote arm), with no `error` or `skipped` tick; units start 8 minutes apart, not 5–8 (the rest ends just past an odd tick), so a cycle of two arm units and 16 stats windows is ~2.3 h against the old body's 8.6 h, and s37c's post-landing pass is still Monday's read.
 
 Saturday 12-05's landing took one pass on the pace, and it read as built (cc-366). Every rest equalled its formula, including the first 10 × wall rest (cosponsors, 467 s) and the first 25-minute ceiling (external, 1,214 s). The pass closed 10:47Z Sun, 13.55 h after its donations target. The waiver was not exercised: the cycle open at the hold had banked nothing, so it re-targeted onto the landing. The vacuum request was stamped (1,160,960 writes), but autovacuum consumed it before any arm.
+
+## s40 — the canary reads job_registry, held (cc-371, 2026-12-07)
+
+FIX-1317 is built and held in `supabase/held/` (s40): once pushed (s40a), a returned job's dial is one write to `job_registry.deadline_rule`, ten override rows stop copying it, and the crawls' 24 and the sweeps' 744 stay as written decisions; the file changes no threshold on the day it lands (OPERATIONS §The canary's cadence).

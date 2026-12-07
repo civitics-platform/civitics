@@ -615,6 +615,55 @@ is now stale in two ways: `canary-prod-session.ts` reads it, and
 `claimProdSession()` writes it. The comment is migration text and is left as it
 is rather than rewritten in place; this paragraph is the correction.
 
+### The canary's cadence: override, then job_registry (FIX-1317) — HELD, not live
+
+**Built and held by cc-371, not on prod or the clone.** The file is
+`supabase/held/fix1317_canary_reads_job_registry.sql`; its revert is
+`scripts/fix1317-revert-canary-reads-registry.sql`. Until a push prompt moves it
+into `supabase/migrations/`, the live order is FIX-1221's: override → cron
+schedule → observed median → 168, and the returned jobs' override rows copy
+their registry rule.
+
+After the push, `list_scheduled_rollup_pipelines()` takes `cadence_hours` from
+the first that exists (its `cadence_source` in brackets):
+
+1. the `rollup_watch_overrides` row's `cadence_hours` (`override`);
+2. `job_registry` (`registry`): over the pipeline's `runner = 'pg_cron'` rows, a
+   `by <cron>` rule reads `cron_cadence_hours()` of its cron text and a
+   `stale_after <n> <unit>` rule its interval in hours. Several rows give the
+   smallest, rounded to 2 places as a schedule's is. An `at …` or
+   `dead_tuples …` rule, and every `github_actions` row, give nothing: a
+   request-gated walker rests on `next_due_at` by design (FIX-1460), and its
+   2-hour rule would page on a correct rest;
+3. the correlated cron schedule (`cron_schedule`);
+4. the observed median between closures (`observed_median`);
+5. 168 (`default`).
+
+A pipeline that step 2 gives a cadence is never an orphan, with or without an
+override row. So a returned job needs no row, and its dial is one write:
+`job_registry.deadline_rule`. The orphan class becomes pg_cron rows, no active
+job, no override row and no registry cadence.
+
+What lands with it:
+
+- **Ten rows give up their copy:** `cadence_hours` NULL, and the note says the
+  registry is the source. The rows stay, because a hold or a retirement is
+  written there. They are agency-staffing, contract-flow, donor-party, donor-rollup
+  (12), fe-inbound (24), group-donor, vote-stats (24), treemap, refresh_derived_mvs
+  (24, the smaller of daily and weekly) and run_rule_taggers (24, the same).
+- **Seven keep their number.** The two crawls stay at 24: that is the cycle's
+  cadence, and the registry rule is the unit's. The five monthly sweeps stay at
+  744. `cron_cadence_hours()` reads their `by … 1 * *` as 730, which would move
+  report 1,116 → 1,095 h and escalate 1,860 → 1,825 h, so they stay at 744
+  until Craig rules otherwise.
+- **No threshold moves on the day.** The file's read-back compares the
+  function's answer before and after inside its own transaction and RAISEs if
+  any key but `cadence_source` differs.
+- **Revert order.** Run the FIX-1317 revert first. fix1316's and fix1321's
+  reverts guard on the copy's `cadence_hours` (12, 24), and only it restores
+  them. Every note keeps its `FIX-NNNN (cc-NNN) — ` prefix, so the other older
+  reverts still find their row.
+
 ### The canary's rate line (FIX-978, FIX-1315, FIX-1338) and converting a cutover hold
 
 `check_pipeline_rate_regression()` rates each pipeline's `complete` runs in
@@ -645,7 +694,7 @@ line; it escalates only with ≥ 5 baseline runs.
   the body the same push installs first, and quotes it in the note.
   `cadence_hours` mirrors the registry rule (24 for a daily, 168 for a
   weekly, 744 for a monthly) until the canary reads `job_registry.deadline_rule`
-  (FIX-1317). The shape is `20261027001000_fix1355_…`, then
+  (FIX-1317, built and held: §The canary's cadence). The shape is `20261027001000_fix1355_…`, then
   `20261104001000`–`20261104004000` (FIX-1378). The conversion is gated on
   the row, not the wall: a `complete` row above its band still converts and
   gets its own FIX (FIX-1384, FIX-1385). The revert,
