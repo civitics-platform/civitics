@@ -235,6 +235,8 @@ test("gather: the plan, counted; SET and SELECT only; the receipts' 15 s set bac
     listed_ids: 3, rows: 3, redirects: 0, tables: true, people: 1, links: 3,
     links_by_kind: { primary_bioguide: 1, feed_fec_id: 2, executive_bioguide: 0, reviewed: 0, feed_wikidata_id: 0, primary_reviewed: 0 }, retired_links: 1,
   });
+  // The repo's list is read (cc-377): none of its keys is on these rows, so each link line holds unresolved and nothing drifts.
+  assert.deepEqual(r.plan.reviewed.lines, { link: 18, never: 11, hold: 4 });
   assert.equal(r.plan.already_linked, 2);
   assert.deepEqual(r.drift, { total: 0, rows: [] });
   assert.equal(r.holds.total, 0);
@@ -292,4 +294,50 @@ test("gather: the feeds' bound aborts a hung GET", async () => {
     }),
   });
   assert.ok(isPersonLinksFailed(r), "a hung GET ends as the section's error line");
+});
+
+// ---------------------------------------------------------------------------
+// cc-377 Item 3: the reviewed list and the new kinds
+// ---------------------------------------------------------------------------
+
+test("gather (cc-377): a malformed reviewed list is the section's one error, before a GET or a statement", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc377-list-"));
+  const bad = path.join(dir, "person-links-reviewed.tsv");
+  fs.writeFileSync(bad, "# format: person-links-reviewed/1\nverdict\tprimary_key\trow_key\tevidence_url\treviewed_on\tnote\nlink\tbioguide:W000437\n");
+  const fake = fakeClient();
+  let fetched = false;
+  const r = await gatherPersonLinks(fake.client, {
+    restoreStatementTimeout: "15s", auditsDir: auditsWith(), reviewedFile: bad,
+    feeds: async () => { fetched = true; return FEEDS; },
+  });
+  assert.ok(isPersonLinksFailed(r) && /person-links-reviewed\.tsv line 3: 2 cells, not 6/.test(r.error), JSON.stringify(r));
+  assert.deepEqual([fetched, fake.statements], [false, []]);
+});
+
+test("gather (cc-377): a reviewed link planned and not applied prints as drift, kind reviewed", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc377-list-"));
+  const list = path.join(dir, "person-links-reviewed.tsv");
+  fs.writeFileSync(list, "# format: person-links-reviewed/1\nverdict\tprimary_key\trow_key\tevidence_url\treviewed_on\tnote\n" +
+    "link\tbioguide:W000437\tfec:P00000437\thttps://www.fec.gov/data/candidate/P00000437/\t2026-12-07\tCraig 2026-12-07\n");
+  const campaign = row(9, { fec_candidate_id: "P00000437" });
+  const r = await gatherPersonLinks(fakeClient({ rows: [PRIMARY, STUB_B, STUB_C, campaign] }).client, {
+    restoreStatementTimeout: "15s", auditsDir: auditsWith(), reviewedFile: list, feeds: async () => FEEDS,
+  });
+  assert.ok(!isPersonLinksFailed(r), JSON.stringify(r));
+  if (isPersonLinksFailed(r)) return;
+  assert.deepEqual(r.drift.rows.map((d) => [d.person_key, d.cls, d.official_id, d.evidence_kind]), [["W000437", "link", campaign.id, "reviewed"]]);
+  assert.deepEqual(r.plan.reviewed, { lines: { link: 1, never: 0, hold: 0 }, outcomes: { link: 1 } });
+});
+
+test("primaryFailures (cc-377 D9): a person whose page row is primary_reviewed is read by its seed key, never refused for want of a bioguide", () => {
+  const seed = row(7, { official_seed_id: "potus_current" }, "elected", "President of the United States");
+  const stub = row(8, { fec_candidate_id: "P80001571" });
+  const person: ExistingPerson = { id: "person-p", primary_official_id: seed.id };
+  const links = [
+    link(seed.id, "primary_reviewed", "reviewed 2026-12-07 seed:potus_current https://unitedstates.github.io/congress-legislators/executive.json", person.id),
+    link(stub.id, "reviewed", "reviewed 2026-12-07 fec:P80001571 https://unitedstates.github.io/congress-legislators/executive.json", person.id),
+  ];
+  assert.deepEqual(primaryFailures([person], links, [seed, stub]), []);
+  const twin = row(6, { official_seed_id: "potus_current" });
+  assert.deepEqual(primaryFailures([person], links, [seed, stub, twin]).map((f) => [f.key, f.reason]), [["seed:potus_current", "seed:potus_current is on 2 rows"]]);
 });

@@ -1890,6 +1890,7 @@ function personLinksFixture(over: Partial<PersonLinksRead> = {}): PersonLinksRea
         hold_not_candidate: 0, hold_retired_unheld: 1, hold_reviewed_unresolved: 0, hold_reviewed_never: 0, hold_other_person: 0,
       },
       already_linked: 292, single_row: 308, mixed_claims: 0,
+      reviewed: { lines: { link: 18, never: 11, hold: 4 }, outcomes: { already_linked: 18 } },
     },
     drift: { total: 0, rows: [] },
     holds: {
@@ -1931,6 +1932,7 @@ test("cc-365: a weekly file renders §12 after §11 and before Instrument cost; 
     "| legislators-historical.json | 12195 | Wed, 02 Dec 2026 19:24:00 GMT |",
     "| people | 269 |",
     "| links | 561 (`primary_bioguide` 269 · `feed_fec_id` 291 · `executive_bioguide` 1 · `reviewed` 0 · `feed_wikidata_id` 0 · `primary_reviewed` 0) |",
+    "**Reviewed list (K3):** link 18 · never 11 · hold 4 lines; the link lines plan already_linked 18.",
     "| retired links (`feed_fec_id`, the ref ending ` retired`) | 265 |",
     "Already linked **292**",
     "(`# single_row`) 308; `# mixed_claims` 0.",

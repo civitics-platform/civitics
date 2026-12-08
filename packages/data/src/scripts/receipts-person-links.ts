@@ -10,6 +10,14 @@
  * planner, the feeds, their floors and the SQL are the linker's own
  * (`./link-official-persons.ts`, `../pipelines/congress/person-links.ts`),
  * imported, never copied.
+ *
+ * cc-377 (Item 3): the plan reads the reviewed list (K3) as the linker's dry
+ * run does — the same file, parsed the
+ * same way, so a malformed list is this section's one error line. Until the
+ * list is applied on a database, its links print as drift there, as any
+ * planned and unapplied link does. The counts carry the six evidence kinds
+ * and the reviewed lines' outcomes; a person whose
+ * page row is `primary_reviewed` is read by its seed key (`primaryFailures`).
  */
 
 import { existsSync, readdirSync } from "node:fs";
@@ -32,6 +40,8 @@ import {
   buildPlan,
   fetchFeeds,
   LINKS_SQL,
+  loadReviewedList,
+  REVIEWED_FILE,
   PEOPLE_SQL,
   REDIRECTS_SQL,
   ROWS_SQL,
@@ -170,6 +180,8 @@ export interface PersonLinksRead {
     already_linked: number;
     single_row: number;
     mixed_claims: number;
+    /** K3 (cc-377): the list's lines by verdict, and the `link` lines' outcomes. */
+    reviewed: { lines: Record<string, number>; outcomes: Record<string, number> };
   };
   /** Every row the linker would write today (`primary`, `link`, `dissolve`). Expected 0. */
   drift: { total: number; rows: DriftRow[] };
@@ -204,6 +216,17 @@ export type PersonLinksReceipt = PersonLinksRead | PersonLinksFailed;
 
 export function isPersonLinksFailed(r: PersonLinksReceipt): r is PersonLinksFailed {
   return "error" in r;
+}
+
+/** K3's lines by verdict, and the `link` lines' outcomes (`link`, `already_linked`, a hold class, `earlier_key`). */
+export function reviewedCounts(plan: Pick<PersonPlan, "reviewed">): { lines: Record<string, number>; outcomes: Record<string, number> } {
+  const lines: Record<string, number> = { link: 0, never: 0, hold: 0 };
+  const outcomes: Record<string, number> = {};
+  for (const o of plan.reviewed) {
+    lines[o.verdict] = (lines[o.verdict] ?? 0) + 1;
+    if (o.verdict === "link") outcomes[o.outcome] = (outcomes[o.outcome] ?? 0) + 1;
+  }
+  return { lines, outcomes };
 }
 
 /** Pure: the plan and what it read → the section's data. */
@@ -247,6 +270,7 @@ export function personLinksReceipt(input: {
       already_linked: plan.already_linked,
       single_row: plan.single_row,
       mixed_claims: plan.mixed_claims,
+      reviewed: reviewedCounts(plan),
     },
     drift: driftRows(plan),
     holds: {
@@ -312,6 +336,8 @@ export interface GatherOptions {
   restoreStatementTimeout: string;
   /** Where the committed manifests live (`docs/audits`). */
   auditsDir: string;
+  /** The reviewed list (K3). The default is the linker's own, REVIEWED_FILE. */
+  reviewedFile?: string;
   /** The three GETs. The default is the linker's own `fetchFeeds`. */
   feeds?: (signal: AbortSignal) => Promise<Feeds>;
   feedsTimeoutMs?: number;
@@ -329,13 +355,16 @@ export interface GatherOptions {
 export async function gatherPersonLinks(client: Client, opts: GatherOptions): Promise<PersonLinksReceipt> {
   const t0 = Date.now();
   try {
+    // The list first, as the linker's CLI reads it: a malformed line is the section's error, before a GET or a read.
+    const list = loadReviewedList(opts.reviewedFile ?? REVIEWED_FILE);
+    if ("refusal" in list) throw new Error(list.refusal);
     const feeds = await (opts.feeds ?? fetchFeeds)(AbortSignal.timeout(opts.feedsTimeoutMs ?? PERSON_LINKS_FEEDS_TIMEOUT_MS));
     const t1 = Date.now();
     const timed = timedClient(client);
     let built: Awaited<ReturnType<typeof buildPlan>> | undefined;
     let restoreErr: unknown = null;
     try {
-      built = await buildPlan(timed.client, feeds, opts.log ?? (() => undefined));
+      built = await buildPlan(timed.client, feeds, opts.log ?? (() => undefined), list.lines);
     } finally {
       try {
         await client.query(`SET statement_timeout = '${opts.restoreStatementTimeout}'`);
