@@ -1,0 +1,80 @@
+{
+  "cc": "374",
+  "prompt": "cc-prompt-374-app-lane-monday-records-fix948-lis-key-fix1486-day-after-fix1483-fix1453-fix1459-fix1456-fix1472-fix1464-sundays-fec-bulk-fix1475-weekly-file-fix1413-day-after-files-the-graph-route-prod-reads.md",
+  "started_at": "2026-12-07T23:46:03Z",
+  "finished_at": "2026-12-08T00:07:00Z",
+  "head_before": "e65ff158",
+  "head_after": "93a2b3c6",
+  "commits": [
+    {
+      "sha": "0e6ab988",
+      "subject": "[skip vercel] chore(scripts): five read files for cc-374's Monday records — the nightlies on the Senate key (FIX-948), the Graham rows a day after (FIX-1486), the unstamped measures dated (FIX-1453), the cosponsor arm unit by unit (FIX-1456), the fec-bulk runs and adopted ids (FIX-1472) (cc-374)"
+    },
+    {
+      "sha": "78183139",
+      "subject": "[skip vercel] docs: cc-374's Monday records — OPERATIONS receipts in §Senate casts by LIS id (46 runs, 5,838 inserted, 0 refused, queue A 856), §One Senate key (three nightlies on lis, no Senate roll), §Out-of-term rows (a day after: nothing planned, queue empty, edges equal), the cosponsor arm unit by unit, §The bill-details walker (12-06's 987 s / 564 s, a queued GHA run, three refs with no proposal), §Person links (the weekly file, 257 inactive claimants, six FIX-1474-class lines), §Cost detection (the burn-rate layer still on day 29); record-pages one line a record (cc-374)"
+    },
+    {
+      "sha": "4a06d8f1",
+      "subject": "[skip vercel] chore(fixes): record FIX-1486 on prod — a day after the apply: the senate-out-of-term dry run at 23:57:51Z 12-07 plans nothing (203,373 pairs on 2,237 rolls, every class 0); no vote_edge_stale_pairs row for either Graham and the queue empty after five vote-arm units; the 32 rolls hold one Graham row each, his (28 no, 4 yes); her 48 and his 935 counted proposals equal their vote edges with no difference; her row 97 Senate votes (07-14 → 12-03), his 2,138 (ending 06-24) (cc-374)"
+    },
+    {
+      "sha": "e0a92658",
+      "subject": "[skip vercel] chore(fixes): record FIX-1483 on prod — 46 casts runs since the switch (07:01Z 12-03 → 21:56Z 12-07), all partial / done with casts on; 512 rolls read from queue A and 128 from B, 5,838 votes inserted, 591 ms of casts database time a roll; stamped by Congress 117th 47, 118th 395, 119th 198; refused 0, disagreements 0, over_count empty; the 32 stored_unreached all predate the FIX-1486 apply with no live row, none since; unresolved S236 S306 S401 S403 S419; queue A 856 and B 741 left, queue A ends about 12-13 (cc-374)"
+    },
+    {
+      "sha": "6ad78a33",
+      "subject": "[skip vercel] chore(fixes): record FIX-1456 on prod — eight cosponsor units since 12-01 on six days, each writing exactly the non-withdrawn rows created before its start, no backoff: 19.6 s 51,329 · 30.3 s 58,430 · 46.7 s 69,115 · 50.7 s 81,780 · 51.0 s 95,929 · 50.5 s 102,022 · 31.7 s 102,152 · 44.9 s 102,828; 102,828 co_sponsorship edges at 23:56Z 12-07 (cc-374)"
+    },
+    {
+      "sha": "51f02514",
+      "subject": "[skip vercel] chore(fixes): record FIX-1472 on prod — the fec_bulk runs of 12-05 21:11Z and 12-06 21:13Z carry inactive_claimants_indexed 257; the 12-06 run's six inactive-marked FIX-941 lines are each FIX-1474's class, the inactive row keeping its own fec_candidate_id against an active row's name-derived fec_id (H2CA01177 H2NJ01138 H4FL07137 H4IL09090 H6MT02150 H8VA05106); no row created since 02:27:57Z 12-01 holds an adopted member's id (cc-374)"
+    },
+    {
+      "sha": "a1a45346",
+      "subject": "[skip vercel] chore(fixes): record FIX-1459 on prod — every bill-details run since 12-01 carries its database ms a measure: 41 runs, 28 stamped 3,687 measures at a mean of 487 ms a measure, the slowest run 901 ms (11:25Z 12-03), the slowest measure 9,059 ms; cc-348's table for 11-27 → 11-30 before it; the ring clause was not readable and the line settles on Craig's ruling 4a of 12-04 (cc-374)"
+    },
+    {
+      "sha": "086a222b",
+      "subject": "[skip vercel] chore(fixes): file FIX-1489 (the graph route with no entity took 44.6 s for 1.5 MB on its one prod read; what it should answer with no entity is undecided), lane app, on Craig's ruling 3a (cc-374)"
+    },
+    {
+      "sha": "93a2b3c6",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-374 — prod-only receipt rows for FIX-1486, FIX-1483, FIX-1456, FIX-1472 and FIX-1459 (each closed already, so no count moves); FIX-1489 filed; delta +1, 34 → 35 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1486",
+    "FIX-1483",
+    "FIX-1456",
+    "FIX-1472",
+    "FIX-1459"
+  ],
+  "fixes_filed": [
+    "FIX-1489"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-948 not recorded: no nightly since the landing wrote a Senate roll. All three (12-05, 12-06, 12-07) read senate_key lis, sitting 100/100, unresolved none, but senate_resolved is 0 by every path; each Senate step read 'tail after roll 293: 0 new'. The newest Senate roll is senate-119-2-00293 (12-03), stored before the key landed.",
+    "FIX-1453 not recorded (B8 STOP row, a reading; the conservative branch): three measures are unstamped from before the newest emptied run (23:30:53Z 12-07): 119-HRES-539, 119-S-27, 119-SJRES-53. Their refs were created 2026-04-22 04:26–04:33Z, and each ref's entity_id has no proposals row (on the clone, no bill_details row either), so the unit can never select them. Every measure a nightly created was stamped by the run after it. Whether refs with no proposal fall outside the condition is Craig's call.",
+    "A6 read early: at 00:00Z 12-08 the census window is 21 h (02:59Z 12-07 → 00:00Z 12-08), not the 24 h the line names. The middleware's [person-redirects] lines are unread: no instrument on this box reads a day of Vercel's runtime logs (vercel logs holds about an hour and 100 rows). cc-370's FIX-1475 line stays outstanding.",
+    "A5's burn-rate half cannot be answered: the snapshot's burn-rate layer has read 'day 29 consumption $0.3322' at every snapshot from 00:01Z 12-04 to 23:31Z 12-07 (latest_mtd_day 29); it holds no December day, so not 12-06. Not filed (outside this prompt's filings); cc-368's FIX-1413 line stays outstanding."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-948",
+      "what": "the first nightly that writes a Senate roll (the 12-08 dispatch at the earliest; scripts/fix948-read-senate-key-rows.sql): its congress_votes row reads senate_key lis, senate_resolved.lis above 0, at least 99 sitting senators resolved, and every unresolved member one of the six held by LIS id or a senator seated since 2026-10-01 named with the seat date; the senate-out-of-term prod dry run plans no delete and no move",
+      "after": "2026-12-09T01:05Z"
+    },
+    {
+      "fix": "FIX-1453",
+      "what": "Craig's ruling on the three refs with no proposals row (119-HRES-539, 119-S-27, 119-SJRES-53, created 2026-04-22), then scripts/fix1453-read-unstamped.sql: no other measure unstamped from before the newest emptied run; the unit resting on next_due_at (11:30:56Z 12-08) with the next run on or after it; the 20:03Z 12-07 reap (GHA run 47900113809, queued) quoted with whatever became of that run",
+      "after": "2026-12-08T23:55Z"
+    }
+  ]
+}
