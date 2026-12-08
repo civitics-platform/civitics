@@ -2743,12 +2743,15 @@ The app reads them from cc-370 on: the person page and its 307, below.
 | `primary_bioguide` | the person's primary, the one row that carries the bioguide |
 | `feed_fec_id` | K1: a `candidate` stub every one of whose `authoritativeClaims` the congress-legislators feeds list for that bioguide and no other. K1r, the retired key (R2, cc-361): a merge shell, a `candidate` row with **no** authoritative claim whose retired ids (`merged_fec_candidate_ids`, or the older scalar) the feeds list for that bioguide alone, and which the primary's row claims, every one. Its `evidence_ref` ends ` retired` |
 | `executive_bioguide` | K2: an executive seed row. Its seed id names the office (`potus_current` → `prez`, `vpotus_current` → `viceprez`), and executive.json's term of that office starting on the seed row's `term_start` names the holder's bioguide |
-| `reviewed` | K3: a reviewed list in the repo (not built yet) |
+| `reviewed` | K3: a `link` line of the reviewed list (`person-links-reviewed.tsv`, cc-377), by its two source keys |
+| `feed_wikidata_id` | K4 (cc-377): a row whose OWN source key, `source_ids.wikidata_id` on a `wikidata_agency_leadership` row, is the feeds' `id.wikidata` for that bioguide. Held DDL until the next prompt pushes it |
+| `primary_reviewed` | the person's page row when no row of the person carries a bioguide: the president's seed row, named by a reviewed `seed:` line (D4, X1a, cc-377). Held DDL until the next prompt pushes it |
 
 **What may never link two rows:** a name. `full_name` rides in the manifest
 for the reader and decides nothing. Sanders' two presidential stubs claim
 `P60007168` and `P40019242`, which the feeds do not list for him, so K1 does
-not link them. Once a person has reviewed them, they belong to K3.
+not link them. Craig reviewed them (12-07): `P60007168` is a `link` line of
+the reviewed list and `P40019242` a `hold` line (K3, below).
 
 **The classes**, first match wins, for each row the keys reach:
 
@@ -2762,6 +2765,8 @@ not link them. Once a person has reviewed them, they belong to K3.
 | `hold_unlisted_id` | the sibling claims (a shell: retired) an id the feeds list for no bioguide | never |
 | `hold_not_candidate` | the sibling's tier is not `candidate` | never |
 | `hold_retired_unheld` | a shell only: the primary does not authoritatively claim every one of its retired ids, or its `merged_into`, when it has one, is not the primary, directly or through `official_redirects` (single-hop) | never |
+| `hold_reviewed_unresolved` | K3: a `link` line's row key is on no row or on two, or resolves to the primary itself | never |
+| `hold_reviewed_never` | a key (K1, K1r, K2, K4) would link a pair a `never` line names | never |
 | `hold_other_person` | the sibling, or the primary, is linked to another person already | never |
 
 A listing whose ids only one row claims or retired, with no bioguide row, has
@@ -2796,11 +2801,15 @@ pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod s
 pnpm exec tsx --env-file=C:\Users\Craig\Documents\Civitics\App\.env.local.prod src/scripts/link-official-persons.ts --allow-prod --verify --manifest ..\..\docs\audits\<date>-person-links-manifest.tsv
 ```
 
-**The manifest.** `# format: person-links/2` (cc-361) and `# db:` carry the
-same rules as the former-members manifest. Format 2 adds the `retired` column
-(the row's retired ids, sorted), `hold_retired_unheld` in `# counts:`, and
-the `# retired_links:` and `# mixed_claims:` lines. A missing file, another
-format (format 1 included) and another database all exit 1 before the claim.
+**The manifest.** `# format: person-links/3` (cc-377) and `# db:` carry the
+same rules as the former-members manifest. Format 2 (cc-361) added the
+`retired` column (the row's retired ids, sorted), `hold_retired_unheld` in
+`# counts:`, and the `# retired_links:` and `# mixed_claims:` lines. Format 3
+adds the `row_key` and `source` columns, the two reviewed hold classes, a
+`# reviewed line N:` line for every line of the list with what the plan made
+of it, and the `# wikidata_…` lines (every `wikidata_not_own` row named). A
+missing file, another format (formats 1 and 2 included) and another database
+all exit 1 before the claim.
 Each person's apply locks its rows and its primary's `FOR UPDATE` and re-reads
 what the manifest saw (`linkGuardFailure`):
 
@@ -2809,7 +2818,13 @@ what the manifest saw (`linkGuardFailure`):
   (`claims_moved` otherwise), the same retired ids (`retired_moved`), and the
   locked primary still claims each of them (`primary_released`);
 - K2: the same seed id and term start;
-- the primary: the bioguide it was keyed on, on exactly one row.
+- K3, a reviewed link: no bioguide, the row still holds its `row_key`, and
+  that key is on this row alone (a count under the lock);
+- K4: no bioguide, no FEC claim, the same `Q` in the same key and the same
+  `metadata.source`;
+- the primary: the bioguide it was keyed on, on exactly one row; a
+  `primary_reviewed` page row: the same seed id, on one row, and no row of the
+  person carries a bioguide.
 
 `--verify` reads each written row back by its person, its kind and its
 `evidence_ref`, so a retired link reads back as one.
@@ -2823,7 +2838,9 @@ is removed in it.
 1. A person holds at most one bioguide.
 2. No non-primary link's row carries a bioguide, so no link joins a second
    one.
-3. Every person's primary is one of its links, as its `primary_bioguide`.
+3. Every person's primary is one of its links, as its one `primary_bioguide`
+   or `primary_reviewed` link (cc-377). A `primary_reviewed` person holds no
+   bioguide at all.
 4. No person has fewer than two links.
 
 **The clone rehearsal (cc-350).** 182 people and 379 links: 182
@@ -2994,13 +3011,112 @@ recorded).** Read it: `fix1475-read-first-nightly.sql`,
   logs: `vercel logs` holds about an hour and 100 rows. So the middleware's
   `[person-redirects]` lines are unread.
 
+**The reviewed list (K3, cc-377, Craig's ruling 1a of 12-07).** The file is
+`packages/data/src/pipelines/congress/person-links-reviewed.tsv`, beside the
+planner, so the linker and the weekly read open the same file from the repo
+checkout. Its first line is `# format: person-links-reviewed/1`, then a header
+and one tab-separated line a pair: `verdict`, `primary_key`, `row_key`,
+`evidence_url`, `reviewed_on`, `note`.
+
+- **The keys are source keys, never a row id or a name.** `bioguide:<id>` is
+  `source_ids.congress_gov`; `fec:<id>` the row that authoritatively claims
+  the id (`authoritativeClaims`, never a retired id); `plum:`, `nomination:`,
+  `wikidata:` and `seed:` are `source_ids.plum_id`, `.congress_nomination_id`,
+  `.wikidata_id` and `.official_seed_id`. A key resolves when exactly one row
+  holds it. A primary key is `bioguide:` or `seed:`.
+- **`link`** joins the row key's row to the primary key's person as
+  `reviewed`, its ref `reviewed <reviewed_on> <row_key> <evidence_url>`.
+  First match wins: `hold_no_primary` (the primary key on no row or two) →
+  `hold_reviewed_unresolved` → `hold_cross_bioguide` (the row carries a
+  bioguide, or the feeds list its `fec:` id for another bioguide) →
+  `hold_other_person` → `link`. No tier test: an executive row is `elected`.
+- **A `seed:` primary** (X1a, the president) makes the seed row the person's
+  page, linked `primary_reviewed` with the line's ref, only when no row of the
+  person carries a bioguide. K2's `hold_no_primary` on that seed row goes once
+  a line makes it a page row.
+- **`never`** plans nothing, and a key (K1, K1r, K2, K4) that would link the
+  pair it names is `hold_reviewed_never`. **`hold`** plans nothing: the pair
+  is not decided. `--candidates` leaves out every pair a line names and every
+  row a key links now, and counts both (`named_by_list`, `linked_by_keys`).
+- **The order** (D7): K1, K1r, K2, K4, then the list. A line whose row a key
+  already links to the same person is `already_linked`; a row a key held
+  stays held (`earlier_key` in its `# reviewed line` comment).
+- **Adding, changing or removing a line is a commit**, and the next dry run
+  plans it. A malformed line (a bad key, a bad date, a missing URL on a `link`
+  line, a pair named twice, a row key on two `link` lines) exits 1 naming the
+  line before any GET, read or claim, in every mode, and is §12's one error
+  line in the weekly file.
+- **Undoing a link is one DELETE** of its `official_person_links` row; a
+  person left under two links is a `dissolve` on the next apply. Change the
+  line to `never` in the same commit, or the next apply writes it again.
+
+**The Wikidata key (K4, cc-377, ruling 2a as Cowork narrowed it).** For a
+listing whose bioguide is on exactly one row, a row links as
+`feed_wikidata_id` (ref `<file> <bioguide> id.wikidata <Q>`) when it carries
+no bioguide and no authoritative FEC claim and its OWN source key equals the
+listing's `id.wikidata`: `source_ids.wikidata_id` on a row whose
+`metadata.source` is `wikidata_agency_leadership`. agency-leadership's insert
+is the one writer of that key; no update path writes it, and a name recovery
+maps the `Q` in memory only. A `Q` on any other row decides nothing and is
+named in the manifest (`wikidata_not_own`). Holds: `hold_cross_bioguide` (the
+`Q` listed for two bioguides), `hold_other_person`, `hold_reviewed_never`. A
+listing whose own-key row has no bioguide row is counted
+(`# wikidata_no_primary:`), not listed.
+
+- **Why not `plum_id`** (cc-377 read 2). plum-book's Phase 3a inserts a row
+  with `plum_id` (a `usplum-…` hash or a `Q…`), and Phase 3b writes `plum_id`
+  onto a row it matched BY NAME (`resolvePlumNameMatch` drops only sitting
+  members), replacing any it held. Another source's row keeps its creator's
+  `metadata.source`, but a plum_book row re-keyed by Phase 3b keeps
+  `plum_book`, so `metadata.source` cannot tell a created `Q` from a name's.
+  A `Q` in `plum_id` is therefore never decisive; a pair it suggests is a
+  reviewed line's to make.
+
+**The clone rehearsal of K3 and K4 (cc-377, 12-08 02:57–02:59Z).** The held
+kinds applied, then the dry run (built 02:57:40Z), `--apply` (sync row
+02:57:56–02:57:57Z, 36 inserted), `--verify` and a second dry run.
+14 people created and 6 extended, 36 links (`primary_bioguide` 13, `reviewed`
+18, `feed_wikidata_id` 4: Haaland, Rubio, Zeldin, Zinke; `primary_reviewed`
+1), 0 refused; every one of the 18 lines `link`; 5 own-key listings with no
+bioguide row (Clinton, Kerry, Noem, Pompeo, Sessions); `wikidata_not_own` 0.
+The second dry run planned nothing. On the dev server, Sanders' page lists
+his 2016 campaign with "Linked by review on 2026-12-07" and an fec.gov link;
+Zeldin's lists both EPA rows, each with its own reason; the president's seed
+row lists his campaign stub, and the stub's URL answers one 307 to the seed
+row and settles at 200. The undo deleted exactly the 36 links and 14 people
+the apply wrote and ran the revert: 278 people, 582 links and both
+definitions as before.
+
+**Prod's dry run (cc-377, 03:02Z 12-08, read-only).**
+`docs/audits/2026-12-08-person-links-manifest-3.tsv`: 13 people to create
+and 34 links (`primary_bioguide` 12, `primary_reviewed` 1, `reviewed` 18,
+`feed_wikidata_id` 3), every line `link`. K4 links Rubio, Zeldin and Zinke;
+Haaland's member has no bioguide row on prod, so hers is one of 6 own-key
+listings counted. 18 `Q`s decide nothing, every one a `plum_id`: 2 on
+plum_book rows, 3 on wikidata_agency_leadership rows (Noem, Rubio and
+Zeldin, beside their own `wikidata_id`), 12 on FEC rows and 1 on a
+nomination row. Holds: 32
+`hold_no_primary` (33 in manifest 2; the president's seed row is a page row
+now) and 1 `hold_retired_unheld`. `docs/audits/2026-12-08-person-links-candidates-3.tsv`:
+61 pairs left of manifest 2's 95, every one a member with no bioguide row;
+32 named by the list, 2 whose row K4 links now. Nothing is applied until the
+held kinds are pushed (`supabase/held/fix1475_person_link_kinds.sql`, its
+revert `scripts/fix1475-revert-person-link-kinds.sql`): prod's CHECK refuses
+`primary_reviewed` and `feed_wikidata_id` today, and the weekly §12 prints
+these 34 rows as drift until then.
+
 #### The person page and its 307 (cc-370)
 
 **The page.** A linked person's page is the primary row's `/officials/[id]`
 (the row `people.primary_official_id` names). It lists every linked record
 under **Records**. Each row shows its role, place, dates (the term, or the FEC
 cycle for a candidacy) and its own figures. It also shows its source and why it
-is linked, read from `evidence_kind` / `evidence_ref`.
+is linked, read from `evidence_kind` / `evidence_ref` (`linkReasonParts`). From
+cc-377: a `reviewed` record says "Linked by review on <date>, by this record's
+<key>" with its evidence as an outbound link (http or https only; anything
+else prints as text); a `feed_wikidata_id` record names the feed file, the
+bioguide and the Wikidata id; a `primary_reviewed` page row reads as the
+page's own record. A ref that does not parse prints as stored.
 
 - When two or more records hold money, one line under the rows gives their sum.
   It is labelled as a sum across those records.

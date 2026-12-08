@@ -32,6 +32,8 @@ steps:
   - {id: s5p, kind: cc, ref: "cc-359", title: "the Senate casts by LIS id, on the vote-rolls walker's own read (FIX-1483): one GET and one transaction a roll, unresolved casts kept in the stamp, behind a switch row pushed class P 12-03 05:18Z", done: 2026-12-03}
   - {id: s5s, kind: cc, ref: "cc-367", title: "one Senate key (FIX-948): the nightly and the re-read walker resolve a senator by LIS id, the name map only where a file carries no id; the out-of-term census (FIX-1486) and on Craig's go the prod apply — 32 deleted, 292 moved, all in the Graham / SC slot", done: 2026-12-05}
   - {id: s5t, kind: cc, ref: "cc-375", title: "term dates from the congress-legislators feed (FIX-1487): in this chamber since, on the real day; a departed member gets the feed's end; the page never says present of an ended record; a person's header lines describe one record", done: 2026-12-08}
+  - {id: s5u, kind: cc, ref: "cc-377", title: "the linker reads a reviewed list (K3, ruling 1a: 18 link, 11 never, 4 hold) and the feeds' Wikidata id on a row's own key (K4, ruling 2a narrowed); the president's seed row a page row (primary_reviewed, X1a); the two new kinds as held DDL; the page says why; a clone rehearsal; on prod a dry run only (FIX-1475)", done: 2026-12-08}
+  - {id: s5v, kind: cc, ref: "", title: "on Craig's go: the held kinds file into supabase/migrations and pushed (class P), then the reviewed list and K4 applied on prod from a format-3 manifest built there (FIX-1475 closes on it)"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -291,3 +293,12 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   "present" of a record that has ended, and a person's header lines all
   describe the record its role line names. The runbook is OPERATIONS §Term
   dates.
+- **cc-377** (s5u) gave the linker its reviewed list and its Wikidata key
+  (FIX-1475). The list is a file in the repo, one line a pair of source keys
+  with a verdict, a date and an evidence URL; adding a line is a commit. On the
+  clone all 18 `link` lines link, the president's campaign stub joins his seed
+  row as his page, and K4 joins four executive rows to their members by the
+  feeds' Wikidata id. K4 reads only a `wikidata_id` the agency-leadership
+  pipeline created; a `Q` in `plum_id` can come from a name match and decides
+  nothing. Prod holds neither new kind yet, so its dry run (34 links, 13
+  people) waits on s5v. The runbook is OPERATIONS §Person links.
