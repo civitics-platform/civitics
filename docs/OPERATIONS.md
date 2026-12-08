@@ -4408,6 +4408,116 @@ every stats window (cc-334, cc-356).
     - The ring: 0 samples at `io_time` ≥ 90 % with all-disk ≤ 12 MB/s.
       The landing read 118.9 GB over 100 min (19.8 MB/s), against 11-28's
       120.2 GB / 22.3 MB/s. The hold read 2.6 MB/s.
+- **The pass after Sunday's landing (cc-372)**, Sunday 12-06's, read with the
+  same two files (window `2026-12-06T20:00:00Z` → `2026-12-07T20:20:00Z`, read
+  01:58Z 12-08). P2 now groups a pass close to close, and P3 prints each unit's
+  reap-to-arm. No revert ran. **FIX-1484 was not recorded:** Σ16 stats read
+  341.1 s against the 200 s bar (below). FIX-1441 was recorded.
+  - **The hold, beside Saturday's:**
+    - The nightly armed 21:01:00Z. Its first phase started 21:05:49.9Z
+      (fec, 7,439.8 s).
+    - The first `hold: landing` came at 21:37:00Z, 70.5 s past the 30th
+      minute.
+    - The reap came at 23:21:00Z, wall **8,088 s** (Saturday: 5,969 s).
+    - `landing_until` 06:05:24Z Mon, so the hold was **6.74 h** (Saturday:
+      4.97 h). The ramp ran to 07:05:24Z.
+    - 0 arms inside the hold, and no restart.
+  - **The crawl at the nightly:** resting. The 16:51Z cycle closed 19:03:09Z
+    with `next_due_at` 01:03:09Z, inside the hold. There was no pre-hold
+    donations unit.
+    - The ramp held the 06:00Z daily jobs one at a time: donor-rollup-refresh
+      took 1,917 s, then rule-taggers-daily, then fe-crawl. ec read `yield`
+      06:07–07:01Z.
+    - So the first ec arm came just after the ramp: 07:07:01.79Z,
+      `stale_after 4 minutes → -06:03:51`, with no ramp suffix.
+    - Its unit (07:09:00Z) ran donations window 1 against 22:57:42.97Z, the
+      landing's last FR row.
+  - **By arm.** Rest = formula on all 32 non-closing units, each off by 0.000 s:
+
+    | arm | units | wall s | rest s | Σ rows | written ins / upd / del |
+    |---|---:|---|---|---:|---|
+    | donations windows 1–16 (07:09 → 09:49Z) | 16 | 33.3–84.9 (Σ 662.6) | **332.9–849.0 = 10 × wall** | 443,157 | 25,359 / 38,269 / 0 |
+    | votes, every other arm gated incl. external (09:59) | 1 | **167.75** (objects 4.4 s; the stats probe 163 s) | **1,500 (the ceiling)** | 85 | 85 / 0 / 0 |
+    | stats windows 1–16 (10:31 → 14:35Z) | 16 | 6.5–152.0 (Σ 349.3; objects Σ **341.1**) | 240, two at 403 / 1,500, then the close | 23,915 | 0 / 0 / 0 |
+
+    Saturday's windows were 0.24–7 s and rested the 240 s floor. Sunday's ran
+    33–85 s, so the 10 × wall branch carried the whole donations arm.
+  - **The vacuum on request armed, the first on prod.**
+    - The 09:59 unit left the stats arm next with the accumulator at 63,713
+      (between 10,000 and autovacuum's 560,545). It stamped the request at
+      10:01:47.95Z.
+    - The 10:03:00Z tick armed `ec-vacuum-analyze`: `dead_tuples > 60% of
+      trigger + floor 24 hours → -00:00:01; on request 2026-12-07
+      10:01:47.952724+00`.
+    - The VACUUM ran 100.7 s (`last_vacuum` 10:06:32Z). `relallvisible /
+      relpages` reads 1.0000. Stats window 1 started at 10:31Z.
+    - Autovacuum did not touch the table (`last_autovacuum` is still 12-06
+      08:18Z). The phase moved with the arm, as built.
+  - **Two stats probes, by difference.** No key counts them. The 09:59 unit's
+    wall is 163.3 s over its objects; that probe ran before the vacuum, over a
+    visibility map the windows had cleared. Window 1's unit is 5.4 s over, after
+    the vacuum. Every other stats unit is ≤ 0.4 s over.
+    - **The pre-vacuum probe is what put that unit on the 1,500 s ceiling.**
+  - **Window 8 met the daily backup.**
+    - The ec arm came 11:29:02Z, 2 min late, after `units: 2 live of 2`
+      (vote-rolls and fe-crawl) at 11:27. That tick read 94.9 % io at
+      145.5 MB/s.
+    - Stats window 8 (11:31:00Z) took 151.6 s against a median of ~12 s. Its
+      object set `backoff_until` 13:33:32Z (102.3 s/krow vs 7.90).
+    - The 11:59Z arm ran as a 0.15 s `skipped` row: the body's backoff skip.
+      The dispatcher learns a unit's backoff only from a non-advancing reap.
+      From 12:03Z the dispatcher itself held ec on `backoff: ec-crawl (unit says
+      until …)`; fe-crawl was held on its own `backoff:` from 11:57Z.
+    - The next unit came at 13:39:00Z. **The backoff cost ~1.6 h.** The other
+      15 windows sum to 189.5 s.
+  - **The close:** 14:35:14.45Z, `next_due_at` close + 21,600.075 s, and the
+    accumulator reset. The next cycle (20:39 → 22:55:10Z, 17 units) was a quiet
+    one.
+  - **The hours:** the donations target 22:57:42.97Z → the close is
+    **15.63 h** (Saturday 13.55 h, cc-360's line 14 h, cc-334's old-body pass
+    29.99 h). **`landing_until` → the close is 8.50 h**, against the re-stated
+    bar of 10 h (Saturday: 7.03 h).
+
+    | span | hours |
+    |---|---:|
+    | the landing's tail, target → reap | 0.39 |
+    | the hold | 6.74 |
+    | the ramp (the 06:00Z daily jobs; ec on `yield`) | 1.00 |
+    | donations windows 1–16 (from the ramp's end) | 2.74 |
+    | the arms (incl. the probe unit's 1,500 s rest) | 0.69 |
+    | the vacuum (on request, inside that rest) | 0 |
+    | stats windows 1–16 (incl. the backoff, ~1.6 h) | 4.07 |
+
+  - **Starts:** never under 4 min apart (min 479.9 s).
+    - 12 gaps were 480 s (stats), and 16 were 600 s (donations, whose
+      333–412 s rests end past the 6-minute tick).
+    - 08:27 → 08:39 was 720 s: the 08:35 pick took fe-crawl and ec read
+      `queued`.
+    - No ec arm fell on a :13 or :43 tick, so Saturday's 4-minute-out arm did
+      not recur.
+    - Reap-to-arm p50 was 360.1 s.
+  - **The nets:**
+    - 0 startup timeouts (3,695 runs).
+    - No `box:` skip, hold or strike after `landing_until`. The one
+      `io_saturated` skip was at 23:03Z, inside the landing.
+    - No `error` tick.
+    - The worst edge bucket was 6 / 296 (2.0 %).
+    - The ring: 0 throttle-shaped samples. The landing read 223.0 GB over
+      135 min (27.7 MB/s), against 11-29's 219.6 GB / 29.0 MB/s.
+    - The swap peak was 758 MB at 11:30:22Z, in the daily backup.
+  - **The branches still to read on prod:**
+    - **The waiver.** It fires only when a cycle has banked at least one
+      donations window when a landing writes FR, i.e. the crawl was inside a
+      cycle's donations arm at ~21:05Z. A crawl resting at the nightly, or one
+      whose window 1 had banked nothing (Saturday), re-plans onto the landing
+      instead.
+    - **Autovacuum first.** A pass that writes past autovacuum's trigger
+      (~560,000: an ungated external arm, ~1.16 M writes on Saturday) is
+      vacuumed by Postgres before the request can arm. Between 10,000 and the
+      trigger the request arms, as Sunday's did.
+    - **External's ceiling.** It runs only when its fingerprint moved. Sunday's
+      was gated, so the ceiling branch ran on the probe unit and stats
+      window 8 instead, both under the 1,800 s budget.
 
 - **The dials** (`pipeline_state.ec_crawl`, file 3 sets them; absent = today):
   - `pace_factor` 10 — a crawl unit that does not close its cycle writes

@@ -279,6 +279,8 @@ The first new-body cycle opened 03:25:00Z 12-05 and every unit read as built: ea
 
 Saturday 12-05's landing took one pass on the pace, and it read as built (cc-366). Every rest equalled its formula, including the first 10 × wall rest (cosponsors, 467 s) and the first 25-minute ceiling (external, 1,214 s). The pass closed 10:47Z Sun, 13.55 h after its donations target. The waiver was not exercised: the cycle open at the hold had banked nothing, so it re-targeted onto the landing. The vacuum request was stamped (1,160,960 writes), but autovacuum consumed it before any arm.
 
+Sunday 12-06's landing took one pass on the pace too (cc-372). Every rest equalled its formula, and the vacuum on request armed for the first time on prod (63,713 writes, before stats window 1). The pass closed 14:35Z Mon, 8.50 h after `landing_until`. s37c stays open: stats window 8 met the 11:20Z daily backup (151.6 s) and tripped a 2 h backoff, so Σ16 read 341.1 s against 200 s. s37d stays open: the weekly read `live` and fe-crawl's yield named it, but the daily is not due at 00:47Z, so `group busy: mvs` cannot show. FIX-1441 is recorded.
+
 ## s40 — the canary reads job_registry, held (cc-371, 2026-12-07)
 
 FIX-1317 is built and held in `supabase/held/` (s40): once pushed (s40a), a returned job's dial is one write to `job_registry.deadline_rule`, ten override rows stop copying it, and the crawls' 24 and the sweeps' 744 stay as written decisions; the file changes no threshold on the day it lands (OPERATIONS §The canary's cadence).
