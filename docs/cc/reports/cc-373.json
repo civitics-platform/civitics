@@ -1,0 +1,28 @@
+{
+  "cc": "373",
+  "prompt": "cc-prompt-373-dispatcher-r13-verdict-guard-case-plants-its-own-baseline-the-clones-09-07-row-left-the-90-day-window-tests-only-no-body-no-migration-no-prod.md",
+  "started_at": "2026-12-08T01:51:26Z",
+  "finished_at": "2026-12-08T02:47:00Z",
+  "head_before": "14d21da5",
+  "head_after": "147a7493",
+  "commits": [
+    {
+      "sha": "f23e9571",
+      "subject": "[skip vercel] test(data): dispatcher-r13's verdict-guard case owns its rows — each leg deletes group_donor_rollup_refresh's data_sync_log rows and plants its own baseline; r14's two FIX-1383 cases the same (cc-373)"
+    },
+    {
+      "sha": "147a7493",
+      "subject": "[skip vercel] docs(cc): PROMPT_TEMPLATE §Database — dispatcher-r13 / -r14 as the receipt for \"not on the clock against rows the clone already holds\"; a clone before / after read leaves out rollup_watch_overrides.updated_at (cc-373)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": []
+}
