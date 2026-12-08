@@ -120,8 +120,8 @@ test("M1: the box clause sits on the donations and stats window caps, never on t
   assert.deepEqual([...code.matchAll(BOX)].map((m) => m[1]), ["v_don_arm", "c_stats_arm"]);
   assert.match(code, /IF v_crawl AND v_units_run >= p_max_units THEN\s+v_unit_capped := true;\s+v_next_arm\s+:= v_fn;/, "the generic arm's cap is the live one");
   assert.equal(code.split("v_arm_units0  := v_units_run;").length - 1, 2, "set at the donations arm's and the stats arm's entry");
-  assert.match(code, /IF NOT \(v_don_arm = ANY\(v_done_arms\)\) THEN\s+v_arm_started := clock_timestamp\(\);\s+v_arm_units0  := v_units_run;/);
-  assert.match(code, /ELSIF v_canceled IS NULL AND NOT v_budget_out AND NOT v_unit_capped THEN\s+v_arm_started := clock_timestamp\(\);\s+v_arm_units0  := v_units_run;/);
+  assert.match(code, /IF NOT \(v_don_arm = ANY\(v_done_arms\)\) THEN\s+v_arm_started := clock_timestamp\(\);\s+v_arm_units0 {2}:= v_units_run;/);
+  assert.match(code, /ELSIF v_canceled IS NULL AND NOT v_budget_out AND NOT v_unit_capped THEN\s+v_arm_started := clock_timestamp\(\);\s+v_arm_units0 {2}:= v_units_run;/);
   // the exits that come first are untouched: each still sits where c7d7bacc has it
   for (const exit of [
     /IF clock_timestamp\(\) - v_started >= c_budget THEN\s+v_budget_out := true;\s+v_next_arm := format\('%s \(window %s\/16\)', v_don_arm, i\);/,
@@ -160,7 +160,7 @@ test("M3 / M4: between D7's progress read and the probe, its own subtransaction 
   assert.match(block, /EXCEPTION\s+WHEN query_canceled THEN\s+v_canceled := format\('%s deferred-probe read: %s', c_stats_arm, SQLERRM\);\s+v_next_arm := c_stats_arm;/);
   assert.match(block, /WHEN OTHERS THEN\s+v_stats_hold := NULL;/);
   assert.doesNotMatch(block, /\bCOMMIT\b/);
-  assert.match(code, /RAISE NOTICE '  \[ec-stats\] fingerprint probe skipped[^;]+;\s+ELSIF v_stats_hold IS NOT NULL OR v_canceled IS NOT NULL THEN\s+NULL;\s+ELSE\s+BEGIN\s+v_stats_fp := public\.ec_arm_source_fingerprint\(c_stats_arm\);/);
+  assert.match(code, /RAISE NOTICE ' {2}\[ec-stats\] fingerprint probe skipped[^;]+;\s+ELSIF v_stats_hold IS NOT NULL OR v_canceled IS NOT NULL THEN\s+NULL;\s+ELSE\s+BEGIN\s+v_stats_fp := public\.ec_arm_source_fingerprint\(c_stats_arm\);/);
   assert.match(code, /IF v_canceled IS NOT NULL THEN\s+NULL;\s+ELSIF v_stats_hold IS NOT NULL THEN\s+v_unit_capped := true;\s+v_next_arm\s+:= format\('%s \(window %s\/16\)', c_stats_arm, 1\);/);
   // E2, the stamp: the same text in both bodies
   const e2 = (s: string) => s.slice(s.indexOf("v_wr_min := (v_cfg->>'vacuum_request_min_writes')::bigint;"), s.indexOf("RAISE NOTICE '[rebuild] % in mode=%"));

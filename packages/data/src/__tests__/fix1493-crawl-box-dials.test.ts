@@ -102,7 +102,7 @@ test("the reverts: box removes unit_box_seconds alone; dials the three keys, the
   assert.match(box, /SET value = value - 'unit_box_seconds', updated_at = now\(\)\s+WHERE key = 'ec_crawl' AND value \? 'unit_box_seconds';/);
   assert.doesNotMatch(box, /defer_stats_probe_on_request|probe_wait_minutes|blackout|job_registry/);
   const dials = stripComments(R_DIALS());
-  assert.match(dials, /c_keys   CONSTANT text\[\] := ARRAY\['unit_box_seconds', 'defer_stats_probe_on_request', 'probe_wait_minutes'\];/);
+  assert.match(dials, /c_keys {3}CONSTANT text\[\] := ARRAY\['unit_box_seconds', 'defer_stats_probe_on_request', 'probe_wait_minutes'\];/);
   assert.match(dials, /SET value = jsonb_set\(value, '\{blackout\}', '\[\]'::jsonb\), updated_at = now\(\)\s+WHERE key = 'ec_crawl' AND value->'blackout' = c_window;/);
   assert.match(dials, /SET gates\s+= '\{prod_session\}'::text\[\],\s+updated_at = now\(\)\s+WHERE job IN \('ec-crawl', 'fe-crawl'\)\s+AND gates = '\{prod_session,blackout\}'::text\[\];/);
   assert.doesNotMatch(dials, /DELETE FROM/, "E2's rows are cc-362's, not this package's");
