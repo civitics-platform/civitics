@@ -5,26 +5,33 @@
 -- request, `written`, the 25-minute ceiling, and the ticks. Read-only; four
 -- statements, each one jsonb_pretty row.
 --
--- Written for Saturday 12-05's landing (cc-366). Monday's records re-run it for
--- Sunday 12-06's landing: set the two literals at the top of EACH statement
--- (`w.lo` / `w.hi`; the same pair in all four), e.g. '2026-12-06T20:00:00Z' and
--- the read's instant, and the same pair in scripts/fix1444-read-landing-hold.sql.
--- Nothing else in the file names a date.
+-- Written for Saturday 12-05's landing (cc-366); cc-372 re-runs it for Sunday
+-- 12-06's landing. To re-run: set the two literals at the top of EACH statement
+-- (`w.lo` / `w.hi`; the same pair in all four), and the same pair in
+-- scripts/fix1444-read-landing-hold.sql. Nothing else in the file names a date.
 --
 --   P1 the state: the six pinned md5s; head and count; ec_crawl and fe_crawl
 --      whole; the accumulator; every vacuum_request:% row; the ec-crawl,
 --      fe-crawl and ec-vacuum-analyze registry rows whole; dispatcher_hold;
 --      platform_dials; pg_postmaster_start_time(); entity_connections' dead
 --      tuples, trigger, last vacuum / analyze, relpages and relallvisible.
---   P2 the cycles: every cycle with a unit started inside the window, oldest
---      first: cycle_started_at, donations_target_at, first unit's start, the
---      close (or open), units, Σ wall, Σ rows, Σ written (ins / upd / del), the
---      close's next_due_at, and the seconds from the close to the next cycle's
---      first unit.
+--   P2 the passes (cc-372): a pass runs close to close — every unit after one
+--      closing unit through the next closing unit, or through the window's end
+--      while open. A donations window stamps its own cycle_started_at (cc-366
+--      contradiction 2), so grouping by that id printed each window as a
+--      one-unit cycle. Oldest first: the pass's first unit's start and its
+--      donations_target_at, the count of distinct cycle_started_at values it
+--      holds (and the closing unit's), the close (or open), units, Σ wall,
+--      Σ rows, Σ written (ins / upd / del), the close's next_due_at, the
+--      seconds from the close to the next pass's first unit, and the pass's
+--      span from its first unit's start.
 --   P3 the units: every entity_connections_rebuild row started inside the
 --      window, oldest first: status, wall, closed, next_due_at, the rest it
 --      wrote beside the pace for its wall (from ec_crawl as read now), the gap
---      from the previous unit's start, the cycle's written so far, and each
+--      from the previous unit's start, the reap-to-arm seconds (cc-372: the
+--      last ec-crawl `reaped` tick at or before this unit's arm, and after the
+--      previous unit's start, to that arm — the last ec-crawl `armed` tick at
+--      or before this unit's start), the cycle's written so far, and each
 --      unit object whole (name, seconds, rows, written, rate / median_rate /
 --      samples where carried).
 --   P4 the ticks: dispatch_log rows inside the window that arm or reap
@@ -43,7 +50,7 @@
 -- =============================================================================
 
 -- P1 the state ------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi)
+WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi)
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', now(),
   'window', (SELECT jsonb_build_object('lo', lo, 'hi', hi) FROM w),
@@ -89,7 +96,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS p1_state;
 
 -- P2 the cycles -----------------------------------------------------------------
-WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi),
 u AS (
   SELECT l.id, l.started_at, l.completed_at, l.status, l.metadata,
          EXTRACT(epoch FROM (l.completed_at - l.started_at)) AS wall,
@@ -99,42 +106,52 @@ u AS (
    WHERE l.pipeline = 'entity_connections_rebuild'
      AND l.started_at >= w.lo AND l.started_at < w.hi
      AND l.status <> 'skipped'
+), p AS (
+  -- cc-372: the pass number is the count of closing units started before this
+  -- one, so a closing unit ends its pass and the unit after it opens the next.
+  SELECT u.*, COALESCE(sum(u.closed::int) OVER (ORDER BY u.started_at, u.id
+                                               ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS pass_no
+    FROM u
 ), obj AS (
-  SELECT u.cyc, e FROM u, jsonb_array_elements(COALESCE(u.metadata->'units', '[]'::jsonb)) e
+  SELECT p.pass_no, e FROM p, jsonb_array_elements(COALESCE(p.metadata->'units', '[]'::jsonb)) e
 ), ob AS (
-  SELECT cyc, sum(COALESCE((e->>'rows')::bigint, 0)) AS rows_sum,
+  SELECT pass_no, sum(COALESCE((e->>'rows')::bigint, 0)) AS rows_sum,
          sum(COALESCE((e->'written'->>'ins')::bigint, 0)) AS ins,
          sum(COALESCE((e->'written'->>'upd')::bigint, 0)) AS upd,
          sum(COALESCE((e->'written'->>'del')::bigint, 0)) AS del
-    FROM obj GROUP BY cyc
+    FROM obj GROUP BY pass_no
 ), cy AS (
-  SELECT u.cyc, min(u.started_at) AS first_start, count(*) AS units,
-         round(sum(u.wall)::numeric, 1) AS wall_sum,
-         max(u.metadata->>'donations_target_at') AS donations_target_at,
-         (SELECT c.completed_at FROM u c WHERE c.cyc IS NOT DISTINCT FROM u.cyc AND c.closed ORDER BY c.started_at DESC LIMIT 1) AS closed_at,
-         (SELECT c.metadata->>'next_due_at' FROM u c WHERE c.cyc IS NOT DISTINCT FROM u.cyc AND c.closed ORDER BY c.started_at DESC LIMIT 1) AS close_next_due_at,
-         count(*) FILTER (WHERE u.closed) AS closes
-    FROM u GROUP BY u.cyc
+  SELECT p.pass_no, min(p.started_at) AS first_start, count(*) AS units,
+         round(sum(p.wall)::numeric, 1) AS wall_sum,
+         count(DISTINCT p.cyc) AS n_cycle_started_at,
+         (SELECT f.metadata->>'donations_target_at' FROM p f WHERE f.pass_no = p.pass_no ORDER BY f.started_at, f.id LIMIT 1) AS donations_target_at,
+         (SELECT f.cyc FROM p f WHERE f.pass_no = p.pass_no ORDER BY f.started_at DESC, f.id DESC LIMIT 1) AS last_cyc,
+         (SELECT c.completed_at FROM p c WHERE c.pass_no = p.pass_no AND c.closed ORDER BY c.started_at DESC LIMIT 1) AS closed_at,
+         (SELECT c.metadata->>'next_due_at' FROM p c WHERE c.pass_no = p.pass_no AND c.closed ORDER BY c.started_at DESC LIMIT 1) AS close_next_due_at,
+         count(*) FILTER (WHERE p.closed) AS closes
+    FROM p GROUP BY p.pass_no
 ), cz AS (
   SELECT cy.*, lead(cy.first_start) OVER (ORDER BY cy.first_start) AS next_first_start FROM cy
 )
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', now(),
   'window', (SELECT jsonb_build_object('lo', lo, 'hi', hi) FROM w),
-  'cycles', (SELECT jsonb_agg(jsonb_build_object(
-      'cycle_started_at', cz.cyc, 'donations_target_at', cz.donations_target_at,
-      'first_unit_start', cz.first_start, 'closed_at', cz.closed_at, 'closes', cz.closes,
+  'passes', (SELECT jsonb_agg(jsonb_build_object(
+      'pass_no', cz.pass_no, 'first_unit_start', cz.first_start,
+      'donations_target_at', cz.donations_target_at,
+      'n_cycle_started_at', cz.n_cycle_started_at, 'last_cycle_started_at', cz.last_cyc,
+      'closed_at', cz.closed_at, 'closes', cz.closes,
       'units', cz.units, 'wall_sum_s', cz.wall_sum,
       'rows_sum', ob.rows_sum, 'written', jsonb_build_object('ins', ob.ins, 'upd', ob.upd, 'del', ob.del),
       'close_next_due_at', cz.close_next_due_at,
       'close_to_next_first_unit_s', round(EXTRACT(epoch FROM (cz.next_first_start - cz.closed_at))::numeric, 1),
-      'cycle_span_h', round((EXTRACT(epoch FROM (COALESCE(cz.closed_at, now()) - cz.cyc::timestamptz)) / 3600)::numeric, 2))
+      'pass_span_h', round((EXTRACT(epoch FROM (COALESCE(cz.closed_at, now()) - cz.first_start)) / 3600)::numeric, 2))
       ORDER BY cz.first_start)
-     FROM cz LEFT JOIN ob ON ob.cyc IS NOT DISTINCT FROM cz.cyc)
-)) AS p2_cycles;
+     FROM cz LEFT JOIN ob ON ob.pass_no = cz.pass_no)
+)) AS p2_passes;
 
 -- P3 the units ------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi),
 cfg AS (
   SELECT (value->>'pace_factor')::numeric AS f,
          (value->>'pace_min_minutes')::numeric * 60 AS lo,
@@ -150,11 +167,23 @@ cfg AS (
     FROM public.data_sync_log l, w
    WHERE l.pipeline = 'entity_connections_rebuild'
      AND l.started_at >= w.lo AND l.started_at < w.hi
-), v AS (
+), dl AS (
+  -- cc-372: the crawl's arms and reaps, from an hour before the window so its
+  -- first unit's arm and the reap before it are in reach.
+  SELECT x.ticked_at, x.decision FROM public.dispatch_log x, w
+   WHERE x.ticked_at >= w.lo - interval '1 hour' AND x.ticked_at < w.hi
+     AND x.job = 'ec-crawl' AND x.decision IN ('armed', 'reaped')
+), v0 AS (
   SELECT u.*,
          lag(u.started_at) OVER (ORDER BY u.started_at) AS prev_start,
-         sum(u.wr_call) OVER (PARTITION BY u.metadata->>'cycle_started_at' ORDER BY u.started_at) AS cycle_written_cum
+         sum(u.wr_call) OVER (PARTITION BY u.metadata->>'cycle_started_at' ORDER BY u.started_at) AS cycle_written_cum,
+         (SELECT max(a.ticked_at) FROM dl a WHERE a.decision = 'armed' AND a.ticked_at <= u.started_at) AS arm_at
     FROM u
+), v AS (
+  SELECT v0.*,
+         (SELECT max(r.ticked_at) FROM dl r
+           WHERE r.decision = 'reaped' AND r.ticked_at <= v0.arm_at AND r.ticked_at > v0.prev_start) AS prev_reap_at
+    FROM v0
 )
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', now(),
@@ -171,6 +200,8 @@ SELECT jsonb_pretty(jsonb_build_object(
                  round((EXTRACT(epoch FROM ((v.metadata->>'next_due_at')::timestamptz - v.completed_at))
                         - LEAST(GREATEST(cfg.f * v.wall, cfg.lo), cfg.hi))::numeric, 3) END,
       'gap_from_prev_start_s', round(EXTRACT(epoch FROM (v.started_at - v.prev_start))::numeric, 1),
+      'arm_at', v.arm_at, 'prev_reap_at', v.prev_reap_at,
+      'reap_to_arm_s', round(EXTRACT(epoch FROM (v.arm_at - v.prev_reap_at))::numeric, 1),
       'cycle_started_at', v.metadata->>'cycle_started_at',
       'donations_target_at', v.metadata->>'donations_target_at',
       'wr_call', v.wr_call, 'cycle_written_cum', v.cycle_written_cum,
@@ -184,7 +215,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS p3_units;
 
 -- P4 the ticks ------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-05T20:00:00Z'::timestamptz AS lo, '2026-12-06T20:20:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi),
 l AS (SELECT x.* FROM public.dispatch_log x, w WHERE x.ticked_at >= w.lo AND x.ticked_at < w.hi),
 ex AS (SELECT l.ticked_at, e FROM l, unnest(l.excluded) e
         WHERE e ~ '(ec-crawl|fe-crawl|ec-vacuum-analyze)'),
