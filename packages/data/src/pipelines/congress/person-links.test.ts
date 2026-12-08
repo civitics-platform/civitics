@@ -16,22 +16,37 @@
  * live id and a retired one plans as before; a shell of a bioguide on no row
  * is `hold_no_primary`; existing people stand and a shell extends one; the
  * guard's re-read of a retired link.
+ *
+ * cc-377 (K3, D1–D9): the repo's reviewed list parses; a malformed line throws
+ * with its line number; a campaign line links; a key on two rows holds; a
+ * `fec:` id the feeds list for another bioguide holds; a `never` pair a key
+ * would link holds; the president's seed row and stub become one person whose
+ * page row is `primary_reviewed`, and K2's hold on that row goes; a `seed:`
+ * primary carrying a bioguide holds; D7's earlier keys; the guard, the
+ * primaries read and the invariants of a reviewed page row.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as fs from "fs";
+import * as path from "path";
 import {
   invariantFailures,
   isRetiredLink,
   linkClassCounts,
   linkGuardFailure,
   parseExecutive,
+  parseReviewedList,
   planPersonLinks,
+  primaryFailures,
+  ReviewedListError,
+  REVIEWED_FILE_NAME,
   type ExecutiveEntry,
   type ExistingLink,
   type ExistingPerson,
   type PersonRow,
   type PlanEntry,
+  type ReviewedLine,
 } from "./person-links";
 import type { FeedMember } from "./former-members";
 
@@ -271,7 +286,8 @@ test("linkGuardFailure re-reads what the manifest saw", () => {
   const pr = { cls: "primary", evidence_kind: "primary_bioguide", person_key: "V000137", claims: "", seed_id: "", term_start: "" };
   assert.equal(linkGuardFailure(pr, { id: "v", tier: "former", term_start: null, source_ids: { congress_gov: "V000137" } }), null);
   assert.equal(linkGuardFailure(pr, { id: "v", tier: "former", term_start: null, source_ids: {} }), "primary carries no bioguide, not V000137");
-  assert.match(linkGuardFailure({ ...k1, evidence_kind: "reviewed" }, stub)!, /never written by the linker/);
+  assert.equal(linkGuardFailure({ ...k1, evidence_kind: "reviewed" }, stub), "row_key missing in the manifest", "a reviewed link re-reads its row key (cc-377 D8)");
+  assert.match(linkGuardFailure({ ...k1, evidence_kind: "name" }, stub)!, /never written by the linker/);
 });
 
 // ---------------------------------------------------------------------------
@@ -465,4 +481,158 @@ test("the four invariants: one bioguide a person; no second bioguide row; the pr
     "person empty has 0 links",
     "person lone has 1 link",
   ]);
+});
+
+// ---------------------------------------------------------------------------
+// cc-377 K3: the reviewed list. Rows shaped as the clone holds them (read 4).
+// ---------------------------------------------------------------------------
+
+const LIST_HEAD = "# format: person-links-reviewed/1\nverdict\tprimary_key\trow_key\tevidence_url\treviewed_on\tnote\n";
+const L = (...cells: string[]) => cells.join("\t");
+const list = (...lines: string[]): ReviewedLine[] => parseReviewedList(LIST_HEAD + lines.join("\n") + "\n");
+const SANDERS_ROW = row("83a86ecb", "elected", { congress_gov: "S000033", fec_candidate_id: "S4VT00033" }, { full_name: "Bernard Sanders" });
+const SANDERS_P = row("c532798c", "candidate", { fec_candidate_id: "P60007168" }, { role_title: "Candidate for President", full_name: "Bernard Sanders", source: "fec_bulk_cn" });
+const SANDERS_LINK = L("link", "bioguide:S000033", "fec:P60007168", "https://www.fec.gov/data/candidate/P60007168/", "2026-12-07", "Craig 2026-12-07");
+
+function planWith(listings: FeedMember[], rows: PersonRow[], reviewed: ReviewedLine[], opts: { links?: ExistingLink[]; people?: ExistingPerson[]; executive?: ExecutiveEntry[] } = {}) {
+  return planPersonLinks({ feeds: [{ file: "legislators-current.json", listings }], executive: opts.executive ?? NO_EXEC, rows, links: opts.links ?? [], people: opts.people ?? [], reviewed });
+}
+
+test("D1: the repo's list parses — 18 link, 11 never, 4 hold — and every link line carries an evidence URL", () => {
+  const lines = parseReviewedList(fs.readFileSync(path.join(__dirname, REVIEWED_FILE_NAME), "utf8"));
+  const by = (v: string) => lines.filter((l) => l.verdict === v);
+  assert.deepEqual([by("link").length, by("never").length, by("hold").length], [18, 11, 4]);
+  assert.ok(by("link").every((l) => /^https:\/\//.test(l.evidence_url)));
+  assert.ok(lines.every((l) => l.reviewed_on === "2026-12-07" && l.note.startsWith("Craig 2026-12-07")));
+  assert.deepEqual(by("link").filter((l) => l.primary.kind === "seed").map((l) => [l.primary.value, l.row.kind, l.row.value]), [["potus_current", "fec", "P80001571"]]);
+});
+
+test("D1: a malformed line throws naming its line, before anything is planned", () => {
+  const bad: Array<[string, RegExp]> = [
+    [L("link", "bioguide:S000033", "fec:P60007168", "https://x/", "2026-12-07"), /line 3: 5 cells, not 6/],
+    [L("maybe", "bioguide:S000033", "fec:P60007168", "https://x/", "2026-12-07", "n"), /line 3: verdict 'maybe'/],
+    [L("link", "name:Bernard Sanders", "fec:P60007168", "https://x/", "2026-12-07", "n"), /line 3: primary_key 'name:Bernard Sanders' is not kind:value/],
+    [L("link", "fec:P60007168", "bioguide:S000033", "https://x/", "2026-12-07", "n"), /line 3: primary_key 'fec:P60007168' must be a bioguide: or seed: key/],
+    [L("link", "bioguide:S000033", "fec:P6000716", "https://x/", "2026-12-07", "n"), /line 3: row_key 'fec:P6000716': 'P6000716' is not a fec value/],
+    [L("link", "bioguide:S000033", "fec:P60007168", "", "2026-12-07", "n"), /line 3: a link line needs an evidence_url/],
+    [L("link", "bioguide:S000033", "fec:P60007168", "https://x/", "2026-02-30", "n"), /line 3: reviewed_on '2026-02-30'/],
+    [L("link", "bioguide:S000033", "fec:P60007168", "https://x/", "2026-12-07", ""), /line 3: the note is empty/],
+    [SANDERS_LINK + "\n" + L("never", "bioguide:S000033", "fec:P60007168", "", "2026-12-07", "n"), /line 4: bioguide:S000033 and fec:P60007168 are named on line 3 already/],
+    [SANDERS_LINK + "\n" + L("link", "bioguide:H001075", "fec:P60007168", "https://x/", "2026-12-07", "n"), /line 4: fec:P60007168 is linked on line 3 already/],
+  ];
+  for (const [line, re] of bad) {
+    assert.throws(() => list(line), (e: unknown) => e instanceof ReviewedListError && re.test(e.message), line);
+  }
+  assert.throws(() => parseReviewedList("verdict\tprimary_key\n"), /line 1: the first line must be '# format: person-links-reviewed\/1'/);
+});
+
+test("K3: a campaign line links the stub to the member's row by its keys; the ref carries the date, the key and the URL", () => {
+  const p = planWith([member("S000033", ["S4VT00033", "H8VT01016"], "Bernard Sanders")], [SANDERS_ROW, SANDERS_P], list(SANDERS_LINK));
+  assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.evidence_kind, e.evidence_ref, e.row_key, e.source]), [
+    ["primary", "83a86ecb", "primary_bioguide", "S000033", "", null],
+    ["link", "c532798c", "reviewed", "reviewed 2026-12-07 fec:P60007168 https://www.fec.gov/data/candidate/P60007168/", "fec:P60007168", "fec_bulk_cn"],
+  ]);
+  assert.deepEqual(p.reviewed.map((o) => [o.line, o.outcome, o.official_ids]), [[3, "link", ["c532798c"]]]);
+  // A tier test does not apply (D3): an executive row is `elected` and links.
+  const exec = row("6a0fe551", "elected", { congress_nomination_id: "119-60-08" }, { role_title: "Inspector General, Department of Labor", source: "congress_nominations" });
+  const q = planWith([], [row("ca86c96c", "former", { congress_gov: "D000632" }), exec], list(L("link", "bioguide:D000632", "nomination:119-60-08", "https://oig.dol.gov/x", "2026-12-07", "n")));
+  assert.deepEqual(q.entries.map((e) => [e.cls, e.official_id, e.evidence_kind]), [["primary", "ca86c96c", "primary_bioguide"], ["link", "6a0fe551", "reviewed"]]);
+});
+
+test("K3 holds: a key on two rows, on no row, or on the primary itself; a row carrying a bioguide; a fec: id the feeds list for another bioguide", () => {
+  const twin = row("c532798d", "candidate", { fec_candidate_id: "P60007168" });
+  const two = planWith([], [SANDERS_ROW, SANDERS_P, twin], list(SANDERS_LINK));
+  assert.deepEqual(two.entries.map((e) => [e.cls, e.official_id, e.reason]), [
+    ["hold_reviewed_unresolved", "c532798c", "line 3: fec:P60007168 is on 2 rows"],
+    ["hold_reviewed_unresolved", "c532798d", "line 3: fec:P60007168 is on 2 rows"],
+  ]);
+  const none = planWith([], [SANDERS_ROW], list(SANDERS_LINK));
+  assert.deepEqual([none.entries, none.reviewed.map((o) => [o.outcome, o.reason])], [[], [["hold_reviewed_unresolved", "no row holds fec:P60007168"]]]);
+  const noPrimary = planWith([], [SANDERS_P, { ...SANDERS_ROW, id: "dup" }, row("dup2", "former", { congress_gov: "S000033" })], list(SANDERS_LINK));
+  assert.deepEqual(noPrimary.entries.map((e) => [e.cls, e.official_id, e.primary_official_id, e.reason]), [["hold_no_primary", "c532798c", null, "line 3: bioguide:S000033 is on 2 rows"]]);
+  const self = planWith([], [SANDERS_ROW], list(L("link", "bioguide:S000033", "fec:S4VT00033", "https://x/", "2026-12-07", "n")));
+  assert.deepEqual(self.entries.map((e) => [e.cls, e.reason]), [["hold_reviewed_unresolved", "line 3: fec:S4VT00033 resolves to the primary 83a86ecb itself"]]);
+  const carrier = planWith([], [SANDERS_ROW, { ...SANDERS_P, source_ids: { fec_candidate_id: "P60007168", congress_gov: "Z000001" } }], list(SANDERS_LINK));
+  assert.deepEqual(carrier.entries.map((e) => [e.cls, e.reason]), [["hold_cross_bioguide", "line 3: c532798c carries bioguide Z000001"]]);
+  // FEC's P60007168 listed for another member: the line does not decide against the feed.
+  const crossed = planWith([member("Z000001", ["P60007168"])], [SANDERS_ROW, SANDERS_P, row("z", "elected", { congress_gov: "Z000001" })], list(SANDERS_LINK));
+  assert.deepEqual(crossed.entries.filter((e) => e.person_key === "S000033").map((e) => [e.cls, e.reason]), [["hold_cross_bioguide", "line 3: the feeds list P60007168 for Z000001"]]);
+});
+
+test("D5: never and hold lines plan nothing; a key that would link a pair a never line names is hold_reviewed_never", () => {
+  // Smith's House stub is listed for S000522 in this fixture, so K1 would link it; the never line says another person.
+  const smith = row("f4953d9b", "elected", { congress_gov: "S000522" });
+  const stub = row("233a8076", "candidate", { fec_candidate_id: "H0CA25253" }, { full_name: "Christopher Smith" });
+  const p = planWith([member("S000522", ["H0CA25253"], "Christopher H. Smith")], [smith, stub], list(
+    L("never", "bioguide:S000522", "fec:H0CA25253", "", "2026-12-07", "Craig 2026-12-07; another person of the same name"),
+    L("hold", "bioguide:S000522", "plum:usplum-2c72077b7660e5c162b0a6abc72cb445dbdb4330", "", "2026-12-07", "Craig 2026-12-07; unread"),
+  ));
+  assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.reason]), [
+    ["hold_reviewed_never", "233a8076", `never: ${REVIEWED_FILE_NAME} line 3 names bioguide:S000522 and fec:H0CA25253 (Craig 2026-12-07; another person of the same name)`],
+  ]);
+  assert.deepEqual(p.reviewed.map((o) => [o.line, o.verdict, o.outcome, o.official_ids]), [[3, "never", "never", ["233a8076"]], [4, "hold", "hold", []]]);
+  assert.equal(linkClassCounts(p.entries).primary, 0, "no person: nothing links");
+});
+
+const PRESIDENT_SEED = row("9c39e82d", "elected", { official_seed_id: "potus_current" }, { term_start: "2025-01-20", role_title: "President of the United States", full_name: "Donald J. Trump" });
+const PRESIDENT_STUB = row("579fcb44", "candidate", { fec_candidate_id: "P80001571" }, { role_title: "Candidate for President", full_name: "Donald Trump", source: "fec_bulk_cn" });
+const PRESIDENT_LINE = L("link", "seed:potus_current", "fec:P80001571", "https://unitedstates.github.io/congress-legislators/executive.json", "2026-12-07", "Craig 2026-12-07; X1a");
+
+test("X1a: the president's seed row and his FEC stub become one person; the seed row is the page, linked primary_reviewed; K2's hold on it goes", () => {
+  const before = planWith([], [PRESIDENT_SEED, PRESIDENT_STUB], [], { executive: EXEC });
+  assert.deepEqual(before.entries.map((e) => [e.cls, e.official_id]), [["hold_no_primary", "9c39e82d"]], "K2 alone: no bioguide for the prez term");
+  const p = planWith([], [PRESIDENT_SEED, PRESIDENT_STUB], list(PRESIDENT_LINE), { executive: EXEC });
+  assert.deepEqual(p.entries.map((e) => [e.person_key, e.cls, e.official_id, e.evidence_kind, e.evidence_ref, e.row_key]), [
+    ["seed:potus_current", "primary", "9c39e82d", "primary_reviewed", "reviewed 2026-12-07 seed:potus_current https://unitedstates.github.io/congress-legislators/executive.json", "seed:potus_current"],
+    ["seed:potus_current", "link", "579fcb44", "reviewed", "reviewed 2026-12-07 fec:P80001571 https://unitedstates.github.io/congress-legislators/executive.json", "fec:P80001571"],
+  ]);
+  // The plan applied: the second plan writes nothing, and the invariants and the primaries read hold.
+  const people: ExistingPerson[] = [{ id: "p-potus", primary_official_id: "9c39e82d" }];
+  const links: ExistingLink[] = p.entries.map((e) => ({ official_id: e.official_id, person_id: "p-potus", evidence_kind: e.evidence_kind!, evidence_ref: e.evidence_ref }));
+  const again = planWith([], [PRESIDENT_SEED, PRESIDENT_STUB], list(PRESIDENT_LINE), { executive: EXEC, people, links });
+  assert.deepEqual([again.entries, again.already_linked, again.reviewed[0]!.outcome], [[], 1, "already_linked"]);
+  assert.deepEqual(invariantFailures(people, links.map((l) => ({ ...l, bioguide: null, primary_official_id: "9c39e82d" }))), []);
+  assert.deepEqual(primaryFailures(people, links, [PRESIDENT_SEED, PRESIDENT_STUB]), [], "read by its seed key, never refused for want of a bioguide");
+  assert.deepEqual(primaryFailures(people, links, [{ ...PRESIDENT_SEED, source_ids: { official_seed_id: "potus_2029" } }]).map((f) => [f.key, f.reason]), [["seed:potus_current", "seed_moved potus_2029"]]);
+});
+
+test("D4: a seed: primary beside a row carrying a bioguide refuses — in the plan, the guard and the invariants", () => {
+  const carrying = { ...PRESIDENT_SEED, source_ids: { official_seed_id: "potus_current", congress_gov: "T000999" } };
+  const p = planWith([], [carrying, PRESIDENT_STUB], list(PRESIDENT_LINE), { executive: EXEC });
+  assert.deepEqual(p.entries.filter((e) => e.person_key === "seed:potus_current").map((e) => [e.cls, e.official_id, e.reason]), [
+    ["hold_no_primary", "579fcb44", "line 3: seed:potus_current's row 9c39e82d carries bioguide T000999: it cannot be a page row by review (D4)"],
+  ]);
+  // The vice president's seed row is K2's record of Vance's person: it cannot be a page row too.
+  const vp = row("vp", "elected", { official_seed_id: "vpotus_current" }, { term_start: "2025-01-20" });
+  const q = planWith([], [row("v-senate", "former", { congress_gov: "V000137" }), vp, PRESIDENT_STUB],
+    list(L("link", "seed:vpotus_current", "fec:P80001571", "https://x/", "2026-12-07", "n")), { executive: EXEC });
+  assert.deepEqual(q.entries.filter((e) => e.person_key === "seed:vpotus_current").map((e) => [e.cls, e.reason]), [["hold_other_person", "line 3: seed:vpotus_current's row vp is a record of the person of v-senate in this plan"]]);
+  const pr = { cls: "primary", evidence_kind: "primary_reviewed", person_key: "seed:potus_current", claims: "", seed_id: "potus_current", term_start: "" };
+  assert.equal(linkGuardFailure(pr, PRESIDENT_SEED), null);
+  assert.equal(linkGuardFailure(pr, carrying), "primary carries bioguide T000999");
+  assert.deepEqual(invariantFailures([{ id: "p", primary_official_id: "9c39e82d" }], [
+    { person_id: "p", official_id: "9c39e82d", evidence_kind: "primary_reviewed", bioguide: "T000999", primary_official_id: "9c39e82d" },
+    { person_id: "p", official_id: "579fcb44", evidence_kind: "reviewed", bioguide: null, primary_official_id: "9c39e82d" },
+  ]), ["person p: its page row is linked primary_reviewed and it holds bioguide T000999"]);
+});
+
+test("D7: a line whose row a key links to the same person is already_linked; a row a key held stays held", () => {
+  const listed = planWith([member("S000033", ["S4VT00033", "P60007168"], "Bernard Sanders")], [SANDERS_ROW, SANDERS_P], list(SANDERS_LINK));
+  assert.deepEqual(listed.entries.map((e) => [e.cls, e.official_id, e.evidence_kind]), [["primary", "83a86ecb", "primary_bioguide"], ["link", "c532798c", "feed_fec_id"]]);
+  assert.deepEqual([listed.already_linked, listed.reviewed[0]!.outcome], [1, "already_linked"]);
+  const notCandidate = planWith([member("S000033", ["S4VT00033", "P60007168"])], [SANDERS_ROW, { ...SANDERS_P, tier: "former" }], list(SANDERS_LINK));
+  assert.deepEqual(notCandidate.entries.map((e) => [e.cls, e.official_id]), [["hold_not_candidate", "c532798c"]]);
+  assert.deepEqual(notCandidate.reviewed.map((o) => [o.outcome, o.reason]), [["earlier_key", "an earlier key holds c532798c (hold_not_candidate); it stays as that key left it"]]);
+});
+
+test("D8: a reviewed link's guard re-reads its row key; the apply's count of the rows holding it must be one", () => {
+  const rv = { cls: "link", evidence_kind: "reviewed", person_key: "S000033", claims: "P60007168", seed_id: "", term_start: "", row_key: "fec:P60007168" };
+  const live = { id: "c532798c", tier: "candidate", term_start: null, source_ids: { fec_candidate_id: "P60007168" } };
+  assert.equal(linkGuardFailure(rv, live, undefined, 1), null);
+  assert.equal(linkGuardFailure(rv, live, undefined, 2), "fec:P60007168 is on 2 rows");
+  assert.equal(linkGuardFailure(rv, { ...live, source_ids: { merged_fec_candidate_ids: ["P60007168"] } }, undefined, 1), "key_moved fec:P60007168 is not on this row", "a retired id is no claim");
+  assert.equal(linkGuardFailure(rv, { ...live, source_ids: { fec_candidate_id: "P60007168", congress_gov: "S000033" } }, undefined, 1), "carries bioguide S000033");
+  // An executive row stays linkable whatever its tier.
+  const nom = { ...rv, row_key: "nomination:119-60-08" };
+  assert.equal(linkGuardFailure(nom, { id: "e", tier: "elected", term_start: null, source_ids: { congress_nomination_id: "119-60-08" } }, undefined, 1), null);
 });

@@ -1882,12 +1882,12 @@ function personLinksFixture(over: Partial<PersonLinksRead> = {}): PersonLinksRea
     ],
     read: {
       listed_ids: 9210, rows: 3101, redirects: 1450, tables: true, people: 269, links: 561,
-      links_by_kind: { primary_bioguide: 269, feed_fec_id: 291, executive_bioguide: 1, reviewed: 0 }, retired_links: 265,
+      links_by_kind: { primary_bioguide: 269, feed_fec_id: 291, executive_bioguide: 1, reviewed: 0, feed_wikidata_id: 0, primary_reviewed: 0 }, retired_links: 265,
     },
     plan: {
       counts: {
         primary: 0, link: 0, dissolve: 0, hold_no_primary: 33, hold_cross_bioguide: 0, hold_unlisted_id: 0,
-        hold_not_candidate: 0, hold_retired_unheld: 1, hold_other_person: 0,
+        hold_not_candidate: 0, hold_retired_unheld: 1, hold_reviewed_unresolved: 0, hold_reviewed_never: 0, hold_other_person: 0,
       },
       already_linked: 292, single_row: 308, mixed_claims: 0,
     },
@@ -1930,7 +1930,7 @@ test("cc-365: a weekly file renders §12 after §11 and before Instrument cost; 
   for (const s of [
     "| legislators-historical.json | 12195 | Wed, 02 Dec 2026 19:24:00 GMT |",
     "| people | 269 |",
-    "| links | 561 (`primary_bioguide` 269 · `feed_fec_id` 291 · `executive_bioguide` 1 · `reviewed` 0) |",
+    "| links | 561 (`primary_bioguide` 269 · `feed_fec_id` 291 · `executive_bioguide` 1 · `reviewed` 0 · `feed_wikidata_id` 0 · `primary_reviewed` 0) |",
     "| retired links (`feed_fec_id`, the ref ending ` retired`) | 265 |",
     "Already linked **292**",
     "(`# single_row`) 308; `# mixed_claims` 0.",

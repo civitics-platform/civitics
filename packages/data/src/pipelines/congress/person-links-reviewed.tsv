@@ -1,0 +1,39 @@
+# format: person-links-reviewed/1
+# FIX-1475 K3 — the reviewed person-link list (cc-377). Read by scripts/link-official-persons.ts and the weekly receipts (receipts-person-links.ts).
+# A line is verdict, primary_key, row_key, evidence_url, reviewed_on, note, tab-separated. Keys are source keys (docs/OPERATIONS.md §Person links), never a row id, never a name.
+# link: the row key's row joins the primary key's person (kind reviewed). never: no key may link the pair. hold: not decided; nothing is planned.
+# Adding, changing or removing a line is a commit. A malformed line refuses the whole run.
+verdict	primary_key	row_key	evidence_url	reviewed_on	note
+link	bioguide:B001267	fec:P00011833	https://www.fec.gov/data/candidate/P00011833/	2026-12-07	Craig 2026-12-07
+link	bioguide:B001288	fec:P00009795	https://www.fec.gov/data/candidate/P00009795/	2026-12-07	Craig 2026-12-07
+link	bioguide:G000555	fec:P00009290	https://www.fec.gov/data/candidate/P00009290/	2026-12-07	Craig 2026-12-07
+link	bioguide:G000359	fec:P60007697	https://www.fec.gov/data/candidate/P60007697/	2026-12-07	Craig 2026-12-07
+link	bioguide:H001075	fec:P00009423	https://www.fec.gov/data/candidate/P00009423/	2026-12-07	Craig 2026-12-07
+link	bioguide:H000273	fec:P00010520	https://www.fec.gov/data/candidate/P00010520/	2026-12-07	Craig 2026-12-07
+link	bioguide:K000367	fec:P80006117	https://www.fec.gov/data/candidate/P80006117/	2026-12-07	Craig 2026-12-07
+link	bioguide:M001196	fec:P00011866	https://www.fec.gov/data/candidate/P00011866/	2026-12-07	Craig 2026-12-07
+link	bioguide:P000603	fec:P40003576	https://www.fec.gov/data/candidate/P40003576/	2026-12-07	Craig 2026-12-07
+link	bioguide:P000616	fec:P40016131	https://www.fec.gov/data/candidate/P40016131/	2026-12-07	Craig 2026-12-07
+link	bioguide:R000595	fec:P60006723	https://www.fec.gov/data/candidate/P60006723/	2026-12-07	Craig 2026-12-07
+link	bioguide:S000033	fec:P60007168	https://www.fec.gov/data/candidate/P60007168/	2026-12-07	Craig 2026-12-07
+link	bioguide:S001193	fec:P00011312	https://www.fec.gov/data/candidate/P00011312/	2026-12-07	Craig 2026-12-07
+link	bioguide:W000817	fec:P00009621	https://www.fec.gov/data/candidate/P00009621/	2026-12-07	Craig 2026-12-07
+link	bioguide:Z000017	plum:usplum-74e0f3b21aba4f7a338742b509f86f485919dd7a	https://www.epa.gov/aboutepa/epa-administrator	2026-12-07	Craig 2026-12-07; EPA Administrator, the PLUM row
+link	bioguide:D000632	nomination:119-60-08	https://oig.dol.gov/public/Press%20Releases/OIG-Press-Release-010626.htm	2026-12-07	Craig 2026-12-07; Inspector General of Labor, confirmed 2025-12-18
+link	bioguide:W000828	nomination:119-12-45	https://www.energy.gov/node/4852947	2026-12-07	Craig 2026-12-07; Under Secretary for Nuclear Security, confirmed 2025-09-18
+link	seed:potus_current	fec:P80001571	https://unitedstates.github.io/congress-legislators/executive.json	2026-12-07	Craig 2026-12-07; X1a; executive.json's prez term 2025-01-20 carries this id
+never	bioguide:B001248	plum:usplum-5d8663cd04e5d66bacdb1c7b7743864b84caf4b2		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:D000230	plum:usplum-49bc66f2ec1aa0dc805932fd98927433f10833eb		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:D000482	plum:usplum-cc4a87219050879ceebcc8d07c6f21669db7cc33		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:G000590	plum:usplum-a6480e77bfb34755dc81cb04d3d9c4535417d9e8		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:S000522	plum:usplum-2c72077b7660e5c162b0a6abc72cb445dbdb4330		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:S000522	fec:H0CA25253		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:S000522	fec:P80007263		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:G000598	fec:P00016212		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:H001068	fec:P40008401		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:S001195	fec:P20005559		2026-12-07	Craig 2026-12-07; another person of the same name
+never	bioguide:S001195	fec:P00013607		2026-12-07	Craig 2026-12-07; another person of the same name
+hold	bioguide:S000033	fec:P40019242		2026-12-07	Craig 2026-12-07; FEC lists a Bernard Sanders, unaffiliated, 2024, no committee
+hold	bioguide:H001075	fec:P00004523		2026-12-07	Craig 2026-12-07; FEC's P00004523 is Sharon Wanda Harrell; the stub's name came from a filer
+hold	bioguide:H001075	fec:P90000423		2026-12-07	Craig 2026-12-07; FEC has no such candidate page
+hold	bioguide:H001075	fec:P90022716		2026-12-07	Craig 2026-12-07; unread; the same filings

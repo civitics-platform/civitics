@@ -233,7 +233,7 @@ test("gather: the plan, counted; SET and SELECT only; the receipts' 15 s set bac
   assert.deepEqual(r.feeds.map((f) => [f.file, f.entries]), [["legislators-current.json", 1], ["legislators-historical.json", 0], ["executive.json", 0]]);
   assert.deepEqual(r.read, {
     listed_ids: 3, rows: 3, redirects: 0, tables: true, people: 1, links: 3,
-    links_by_kind: { primary_bioguide: 1, feed_fec_id: 2, executive_bioguide: 0, reviewed: 0 }, retired_links: 1,
+    links_by_kind: { primary_bioguide: 1, feed_fec_id: 2, executive_bioguide: 0, reviewed: 0, feed_wikidata_id: 0, primary_reviewed: 0 }, retired_links: 1,
   });
   assert.equal(r.plan.already_linked, 2);
   assert.deepEqual(r.drift, { total: 0, rows: [] });

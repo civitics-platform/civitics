@@ -61,6 +61,23 @@
  * primary. Office and date, never a name. A holder with no bioguide (a
  * president who never sat in Congress) is `hold_no_primary`.
  *
+ * K3 (cc-377 D1–D5): the reviewed list (`person-links-reviewed.tsv`, beside
+ * this file). A line names two source keys (D2), never a row id or a name. A
+ * `link` line joins its row key's row to its primary key's person; first match
+ * wins: `hold_no_primary` → `hold_reviewed_unresolved` → `hold_cross_bioguide`
+ * → `hold_other_person` → `link`, kind `reviewed`. A `seed:` primary (X1a: the
+ * president, who never sat in Congress) makes the seed row the person's page,
+ * its own link `primary_reviewed`, allowed only when no row of the person
+ * carries a bioguide. `never` and `hold` lines plan nothing; a key (K1, K1r,
+ * K2) that would link a pair a `never` line names is `hold_reviewed_never`.
+ *
+ * D7: one plan, K1, K1r, K2, K3. A row an earlier key linked or held stays
+ * as that key left it; a reviewed line whose row a key links to the same person
+ * is `already_linked`. One exception, of the primary and not the line's row:
+ * K2's `hold_no_primary` on a seed row (executive.json gives its holder no
+ * bioguide) is dropped when a reviewed line makes that seed row a person's
+ * page — that is the case X1a decides.
+ *
  * A new person is the primary's link plus at least one sibling's. An existing
  * person whose links have fallen below two and gains none here is `dissolve`.
  * Who claims an id is `authoritativeClaims()` (../fec-bulk/claims), as in
@@ -70,10 +87,26 @@
 import { authoritativeClaims, retiredClaims } from "../fec-bulk/claims";
 import type { FeedMember } from "./former-members";
 
-export type EvidenceKind = "primary_bioguide" | "feed_fec_id" | "executive_bioguide" | "reviewed";
+export type EvidenceKind =
+  | "primary_bioguide"
+  | "feed_fec_id"
+  | "executive_bioguide"
+  | "reviewed"
+  | "feed_wikidata_id"
+  | "primary_reviewed";
 
-/** The DDL's CHECK, in its order. */
-export const EVIDENCE_KINDS: readonly EvidenceKind[] = ["primary_bioguide", "feed_fec_id", "executive_bioguide", "reviewed"];
+/** The DDL's CHECK, in its order (the four of 20261202001000, then the two of supabase/held/fix1475_person_link_kinds.sql). */
+export const EVIDENCE_KINDS: readonly EvidenceKind[] = [
+  "primary_bioguide",
+  "feed_fec_id",
+  "executive_bioguide",
+  "reviewed",
+  "feed_wikidata_id",
+  "primary_reviewed",
+];
+
+/** D4: a person's page row is linked as one of these, exactly once. */
+export const PRIMARY_KINDS: ReadonlySet<string> = new Set(["primary_bioguide", "primary_reviewed"]);
 
 export type LinkClass =
   | "primary"
@@ -84,6 +117,8 @@ export type LinkClass =
   | "hold_unlisted_id"
   | "hold_not_candidate"
   | "hold_retired_unheld"
+  | "hold_reviewed_unresolved"
+  | "hold_reviewed_never"
   | "hold_other_person";
 
 /** Every class, in the manifest's order. */
@@ -96,6 +131,8 @@ export const LINK_CLASSES: readonly LinkClass[] = [
   "hold_unlisted_id",
   "hold_not_candidate",
   "hold_retired_unheld",
+  "hold_reviewed_unresolved",
+  "hold_reviewed_never",
   "hold_other_person",
 ];
 
@@ -122,6 +159,153 @@ export interface PersonRow {
   /** YYYY-MM-DD; K2 joins a seed row on it. */
   term_start: string | null;
   source_ids: Record<string, unknown> | null;
+  /** `metadata->>'source'`, the pipeline that created the row. K4 reads it (D6); absent reads as none. */
+  source?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// K3 — the reviewed list (cc-377 D1, D2)
+// ---------------------------------------------------------------------------
+
+/** The list's file name; it sits beside this file. */
+export const REVIEWED_FILE_NAME = "person-links-reviewed.tsv";
+/** The list's first line must be `# format: <this>`. */
+export const REVIEWED_FORMAT = "person-links-reviewed/1";
+export const REVIEWED_COLUMNS = ["verdict", "primary_key", "row_key", "evidence_url", "reviewed_on", "note"] as const;
+
+export type ReviewedVerdict = "link" | "never" | "hold";
+export type SourceKeyKind = "bioguide" | "fec" | "plum" | "nomination" | "wikidata" | "seed";
+
+/** D2: a source key. `bioguide` is `source_ids.congress_gov`; `fec` an authoritative claim; the rest the field `SOURCE_KEY_FIELD` names. */
+export interface SourceKey {
+  kind: SourceKeyKind;
+  value: string;
+}
+
+export const SOURCE_KEY_FIELD: Readonly<Record<Exclude<SourceKeyKind, "fec">, string>> = {
+  bioguide: "congress_gov",
+  plum: "plum_id",
+  nomination: "congress_nomination_id",
+  wikidata: "wikidata_id",
+  seed: "official_seed_id",
+};
+
+const KEY_SHAPE: Readonly<Record<SourceKeyKind, RegExp>> = {
+  bioguide: /^[A-Z][0-9]{6}$/,
+  fec: /^[HSP][0-9A-Z]{8}$/,
+  plum: /^[A-Za-z0-9_-]+$/,
+  nomination: /^[0-9]+-[0-9]+-[0-9]+$/,
+  wikidata: /^Q[0-9]+$/,
+  seed: /^[a-z0-9_]+$/,
+};
+
+export const keyText = (k: SourceKey): string => `${k.kind}:${k.value}`;
+
+/** `kind:value` → a key, or why it is not one. */
+export function parseSourceKey(text: string): SourceKey | { error: string } {
+  const i = text.indexOf(":");
+  const kind = i > 0 ? text.slice(0, i) : "";
+  const value = i > 0 ? text.slice(i + 1) : "";
+  if (!(kind in KEY_SHAPE)) return { error: `'${text}' is not kind:value with kind one of ${Object.keys(KEY_SHAPE).join(", ")}` };
+  if (!KEY_SHAPE[kind as SourceKeyKind].test(value)) return { error: `'${text}': '${value}' is not a ${kind} value` };
+  return { kind: kind as SourceKeyKind, value };
+}
+
+/** D2: does the row hold the key? `fec:` is an authoritative claim (`authoritativeClaims`), never a retired id. */
+export function rowHoldsKey(r: { source_ids: Record<string, unknown> | null }, k: SourceKey): boolean {
+  if (k.kind === "fec") return claimsOf(r).includes(k.value);
+  return r.source_ids?.[SOURCE_KEY_FIELD[k.kind]] === k.value;
+}
+
+export interface ReviewedLine {
+  /** 1-based, in the file. */
+  line: number;
+  verdict: ReviewedVerdict;
+  primary: SourceKey;
+  row: SourceKey;
+  evidence_url: string;
+  /** YYYY-MM-DD. */
+  reviewed_on: string;
+  note: string;
+}
+
+/** D1: a malformed list. The message names the file and the line. */
+export class ReviewedListError extends Error {}
+
+const isDate = (s: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+/**
+ * D1 — the list's text → its lines, or a `ReviewedListError` naming the first
+ * malformed line. The first line is `# format: person-links-reviewed/1`; `#`
+ * lines and blank lines are skipped; the first other line is the header, the
+ * six columns in order; every line after it is six tab-separated cells:
+ * a verdict (`link`, `never`, `hold`), a primary key (`bioguide:` or `seed:`,
+ * D4), a row key (any D2 kind, not the primary key), an evidence URL (one
+ * token, required on a `link` line), a real `YYYY-MM-DD` date and a note. A
+ * pair named twice, or a row key on two `link` lines (a row belongs to one
+ * person), is malformed too.
+ */
+export function parseReviewedList(text: string, file = REVIEWED_FILE_NAME): ReviewedLine[] {
+  const fail = (n: number, why: string): never => {
+    throw new ReviewedListError(`${file} line ${n}: ${why}`);
+  };
+  const lines = text.split(/\r?\n/);
+  if (lines[0]?.trim() !== `# format: ${REVIEWED_FORMAT}`) fail(1, `the first line must be '# format: ${REVIEWED_FORMAT}'`);
+  const out: ReviewedLine[] = [];
+  const pairs = new Map<string, number>();
+  const linkedRows = new Map<string, number>();
+  let header = false;
+  for (let i = 1; i < lines.length; i++) {
+    const n = i + 1;
+    const raw = lines[i]!;
+    if (raw.trim() === "" || raw.startsWith("#")) continue;
+    const cells = raw.split("\t");
+    if (!header) {
+      if (cells.join("\t") !== REVIEWED_COLUMNS.join("\t")) fail(n, `the header must be ${REVIEWED_COLUMNS.join(", ")}, tab-separated`);
+      header = true;
+      continue;
+    }
+    if (cells.length !== REVIEWED_COLUMNS.length) fail(n, `${cells.length} cells, not ${REVIEWED_COLUMNS.length}`);
+    const [verdict, pk, rk, url, on, note] = cells.map((c) => c.trim()) as [string, string, string, string, string, string];
+    if (verdict !== "link" && verdict !== "never" && verdict !== "hold") fail(n, `verdict '${verdict}' is not link, never or hold`);
+    const primary = parseSourceKey(pk);
+    if ("error" in primary) return fail(n, `primary_key ${primary.error}`);
+    if (primary.kind !== "bioguide" && primary.kind !== "seed") fail(n, `primary_key '${pk}' must be a bioguide: or seed: key (D4)`);
+    const row = parseSourceKey(rk);
+    if ("error" in row) return fail(n, `row_key ${row.error}`);
+    if (keyText(row) === keyText(primary)) fail(n, `row_key is the primary key`);
+    if (/\s/.test(url)) fail(n, `evidence_url '${url}' is not one token`);
+    if (verdict === "link" && url === "") fail(n, `a link line needs an evidence_url`);
+    if (!isDate(on)) fail(n, `reviewed_on '${on}' is not a YYYY-MM-DD date`);
+    if (note === "") fail(n, `the note is empty`);
+    const pair = `${keyText(primary)}\t${keyText(row)}`;
+    if (pairs.has(pair)) fail(n, `${keyText(primary)} and ${keyText(row)} are named on line ${pairs.get(pair)} already`);
+    pairs.set(pair, n);
+    if (verdict === "link") {
+      if (linkedRows.has(keyText(row))) fail(n, `${keyText(row)} is linked on line ${linkedRows.get(keyText(row))} already; a row belongs to one person`);
+      linkedRows.set(keyText(row), n);
+    }
+    out.push({ line: n, verdict: verdict as ReviewedVerdict, primary, row, evidence_url: url, reviewed_on: on, note });
+  }
+  if (!header) fail(lines.length, "no header line");
+  return out;
+}
+
+/** What the plan made of one reviewed line (K3). */
+export interface ReviewedOutcome {
+  line: number;
+  verdict: ReviewedVerdict;
+  primary_key: string;
+  row_key: string;
+  /** A `link` line: the class it planned, `already_linked`, or `earlier_key` (an earlier key holds the row). A `never` or `hold` line: its verdict. */
+  outcome: string;
+  /** The rows its row key resolves to. */
+  official_ids: string[];
+  reason: string;
 }
 
 export interface ExistingLink {
@@ -207,6 +391,10 @@ export interface PlanEntry {
   retired: string[];
   seed_id: string | null;
   term_start: string | null;
+  /** The source key the row is linked by (cc-377): K3's row key, K4's `wikidata:<Q>`, a seed page row's `seed:<id>`; "" otherwise. The apply re-reads it. */
+  row_key: string;
+  /** The row's `metadata->>'source'`; K4's guard re-reads it. */
+  source: string | null;
   reason: string;
 }
 
@@ -218,6 +406,8 @@ export interface PersonPlan {
   single_row: number;
   /** Rows read with an authoritative claim AND a retired id: K1's by the claim, the retired id unread (D2). */
   mixed_claims: number;
+  /** K3: each reviewed line in file order, and what the plan made of it. */
+  reviewed: ReviewedOutcome[];
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
@@ -245,6 +435,8 @@ export function planPersonLinks(input: {
   people: readonly ExistingPerson[];
   /** `official_redirects`, for a shell's `merged_into` (D1). */
   redirects?: readonly Redirect[];
+  /** K3: the reviewed list's lines (`parseReviewedList`). None: K3 plans nothing. */
+  reviewed?: readonly ReviewedLine[];
 }): PersonPlan {
   // The feeds: one listing a bioguide (both files merged), and who each id is listed for.
   const listing = new Map<string, { file: string; m: FeedMember; fec: Set<string> }>();
@@ -287,8 +479,10 @@ export function planPersonLinks(input: {
   const entries: PlanEntry[] = [];
   let already = 0;
   let single = 0;
-  /** primary id → its written entries so far (links), and the person key. */
-  const groups = new Map<string, { key: string; primary: PersonRow; links: PlanEntry[] }>();
+  /** How the person's page row is linked (D4): by its bioguide, or by a reviewed `seed:` line. */
+  type PrimaryLinkOf = { kind: "primary_bioguide" | "primary_reviewed"; ref: string };
+  /** primary id → its written entries so far (links), the person key, and how its page row is linked. */
+  const groups = new Map<string, { key: string; primary: PersonRow; links: PlanEntry[]; how: PrimaryLinkOf }>();
   /** Rows this plan links, to the primary they join. */
   const planned = new Map<string, string>();
 
@@ -308,9 +502,35 @@ export function planPersonLinks(input: {
     retired: retiredOf(r),
     seed_id: str(r.source_ids?.["official_seed_id"]),
     term_start: r.term_start,
+    row_key: "",
+    source: str(r.source),
     reason: "",
     ...extra,
   });
+
+  // K3's lines, resolved once: the rows each key is on (D2), and the `never` pairs (D5).
+  const lines = input.reviewed ?? [];
+  const onRows = new Map<string, PersonRow[]>();
+  const rowsHolding = (k: SourceKey): PersonRow[] => {
+    const t = keyText(k);
+    let found = onRows.get(t);
+    if (!found) {
+      found = rows.filter((r) => rowHoldsKey(r, k));
+      onRows.set(t, found);
+    }
+    return found;
+  };
+  /** The person key a line's primary names: the bare bioguide, or `seed:<id>`. */
+  const personKeyOf = (k: SourceKey): string => (k.kind === "bioguide" ? k.value : keyText(k));
+  const never = new Map<string, ReviewedLine>();
+  for (const l of lines.filter((x) => x.verdict === "never")) {
+    for (const r of rowsHolding(l.row)) never.set(`${personKeyOf(l.primary)}\t${r.id}`, l);
+  }
+  /** D5: the `never` line naming this pair, as a hold reason, or null. */
+  const neverReason = (key: string, r: PersonRow): string | null => {
+    const l = never.get(`${key}\t${r.id}`);
+    return l ? `never: ${REVIEWED_FILE_NAME} line ${l.line} names ${keyText(l.primary)} and ${keyText(l.row)} (${l.note})` : null;
+  };
 
   /** The hold, or null, for a row that would link to `primary`'s person (both keys). */
   const otherPerson = (r: PersonRow, primary: PersonRow): string | null => {
@@ -324,17 +544,19 @@ export function planPersonLinks(input: {
     return null;
   };
 
-  const addLink = (key: string, primary: PersonRow, e: PlanEntry): void => {
+  /** Plans the link, or counts it already linked (returns false). */
+  const addLink = (key: string, primary: PersonRow, e: PlanEntry, how: PrimaryLinkOf = { kind: "primary_bioguide", ref: key }): boolean => {
     const l = linkOf.get(e.official_id);
     const mine = personOfPrimary.get(primary.id);
     if (l && mine && l.person_id === mine.id) {
       already++;
-      return;
+      return false;
     }
-    const g = groups.get(primary.id) ?? { key, primary, links: [] };
+    const g = groups.get(primary.id) ?? { key, primary, links: [], how };
     g.links.push(e);
     groups.set(primary.id, g);
     planned.set(e.official_id, primary.id);
+    return true;
   };
 
   /** D1: a shell's `merged_into`, when it has one, must be the primary, directly or through one redirect. */
@@ -385,6 +607,7 @@ export function planPersonLinks(input: {
       else if (unlisted.length) hold("hold_unlisted_id", `${unlisted.join(", ")} listed for no bioguide`);
       else if (r.tier !== "candidate") hold("hold_not_candidate", `tier ${r.tier ?? "(none)"}`);
       else if (other) hold("hold_other_person", other);
+      else if (neverReason(b, r)) hold("hold_reviewed_never", neverReason(b, r)!);
       else {
         const ids = claims.filter((id) => l.fec.has(id)).sort();
         addLink(b, primary, entry(b, "link", r, primary, {
@@ -416,6 +639,7 @@ export function planPersonLinks(input: {
       else if (unheld.length) hold("hold_retired_unheld", `${unheld.join(", ")} not claimed by the primary ${primary.id}`);
       else if (into) hold("hold_retired_unheld", into);
       else if (other) hold("hold_other_person", other);
+      else if (neverReason(b, r)) hold("hold_reviewed_never", neverReason(b, r)!);
       else {
         // Every retired id is listed for b alone here (crossed and unlisted are empty).
         addLink(b, primary, entry(b, "link", r, primary, {
@@ -444,8 +668,10 @@ export function planPersonLinks(input: {
     const primary = on[0]!;
     const otherBio = str(r.source_ids?.["congress_gov"]);
     const other = otherPerson(r, primary);
+    const never2 = neverReason(b, r);
     if (otherBio) entries.push(entry(b, "hold_cross_bioguide", r, primary, { reason: `carries bioguide ${otherBio}` }));
     else if (other) entries.push(entry(b, "hold_other_person", r, primary, { reason: other }));
+    else if (never2) entries.push(entry(b, "hold_reviewed_never", r, primary, { reason: never2 }));
     else {
       addLink(b, primary, entry(b, "link", r, primary, {
         evidence_kind: "executive_bioguide",
@@ -453,6 +679,85 @@ export function planPersonLinks(input: {
         reason: `${seed}: executive.json's ${office} term starting ${r.term_start} is ${b}`,
       }));
     }
+  }
+
+  /** Rows an earlier key put in a hold, and the class (D7). */
+  const heldBy = (): Map<string, LinkClass> => new Map(entries.filter((e) => e.cls.startsWith("hold_")).map((e) => [e.official_id, e.cls]));
+
+  // K3 — the reviewed list, in file order (D3–D5, D7).
+  const reviewed: ReviewedOutcome[] = [];
+  /** Seed rows a reviewed line makes (or found) a person's page row. */
+  const reviewedPages = new Set<string>();
+  const heldBeforeK3 = heldBy();
+  for (const line of lines) {
+    const pk = keyText(line.primary);
+    const rk = keyText(line.row);
+    const found = rowsHolding(line.row);
+    const outcome = (o: string, reason: string) =>
+      reviewed.push({ line: line.line, verdict: line.verdict, primary_key: pk, row_key: rk, outcome: o, official_ids: found.map((r) => r.id), reason });
+    if (line.verdict !== "link") {
+      outcome(line.verdict, line.note);
+      continue;
+    }
+    const key = personKeyOf(line.primary);
+    const prim = rowsHolding(line.primary);
+    const ref = `reviewed ${line.reviewed_on} ${rk} ${line.evidence_url}`;
+    const holdAll = (cls: LinkClass, reason: string, primary: PersonRow | null) => {
+      for (const r of found) entries.push(entry(key, cls, r, primary, { row_key: rk, reason: `line ${line.line}: ${reason}` }));
+      outcome(cls, reason);
+    };
+    if (prim.length !== 1) {
+      holdAll("hold_no_primary", prim.length === 0 ? `no row holds ${pk}` : `${pk} is on ${prim.length} rows`, null);
+      continue;
+    }
+    const primary = prim[0]!;
+    if (line.primary.kind === "seed") {
+      // D4: a seed row is a person's page only when no row of the person carries a bioguide.
+      const bio = str(primary.source_ids?.["congress_gov"]);
+      const at = planned.get(primary.id);
+      const linked = linkOf.get(primary.id);
+      const mine = personOfPrimary.get(primary.id);
+      if (bio) { holdAll("hold_no_primary", `${pk}'s row ${primary.id} carries bioguide ${bio}: it cannot be a page row by review (D4)`, null); continue; }
+      if (at !== undefined && at !== primary.id) { holdAll("hold_other_person", `${pk}'s row ${primary.id} is a record of the person of ${at} in this plan`, primary); continue; }
+      if (linked && linked.person_id !== mine?.id) { holdAll("hold_other_person", `${pk}'s row ${primary.id} is a record of person ${linked.person_id}`, primary); continue; }
+    }
+    if (found.length !== 1) {
+      holdAll("hold_reviewed_unresolved", found.length === 0 ? `no row holds ${rk}` : `${rk} is on ${found.length} rows`, primary);
+      continue;
+    }
+    const r = found[0]!;
+    if (r.id === primary.id) {
+      holdAll("hold_reviewed_unresolved", `${rk} resolves to the primary ${primary.id} itself`, primary);
+      continue;
+    }
+    if (planned.get(r.id) === primary.id) {
+      already++;
+      outcome("already_linked", `an earlier key links ${r.id} to this person`);
+      continue;
+    }
+    const earlier = heldBeforeK3.get(r.id);
+    if (earlier) {
+      outcome("earlier_key", `an earlier key holds ${r.id} (${earlier}); it stays as that key left it`);
+      continue;
+    }
+    const otherBio = str(r.source_ids?.["congress_gov"]);
+    const primaryBio = line.primary.kind === "bioguide" ? line.primary.value : null;
+    const crossed = line.row.kind === "fec" ? [...(listedFor.get(line.row.value) ?? [])].filter((x) => x !== primaryBio).sort() : [];
+    const other = otherPerson(r, primary);
+    if (otherBio) { holdAll("hold_cross_bioguide", `${r.id} carries bioguide ${otherBio}`, primary); continue; }
+    if (crossed.length) { holdAll("hold_cross_bioguide", `the feeds list ${line.row.value} for ${crossed.join(", ")}`, primary); continue; }
+    if (other) { holdAll("hold_other_person", other, primary); continue; }
+    const how: PrimaryLinkOf = line.primary.kind === "seed"
+      ? { kind: "primary_reviewed", ref: `reviewed ${line.reviewed_on} ${pk} ${line.evidence_url}` }
+      : { kind: "primary_bioguide", ref: key };
+    const added = addLink(key, primary, entry(key, "link", r, primary, {
+      evidence_kind: "reviewed",
+      evidence_ref: ref,
+      row_key: rk,
+      reason: `${REVIEWED_FILE_NAME} line ${line.line}: ${line.note}`,
+    }), how);
+    if (line.primary.kind === "seed") reviewedPages.add(primary.id);
+    outcome(added ? "link" : "already_linked", added ? line.note : `${r.id} is linked to this person already`);
   }
 
   // The people: a primary entry where the person or its primary link is new.
@@ -464,16 +769,27 @@ export function planPersonLinks(input: {
         entries.push({ ...e, cls: "hold_other_person", evidence_kind: null, evidence_ref: "",
           reason: `the primary ${g.primary.id} is linked to person ${primaryLink.person_id}` });
       }
+      reviewedPages.delete(g.primary.id);
       continue;
     }
     if (!mine || !primaryLink) {
       entries.push(entry(g.key, "primary", g.primary, g.primary, {
-        evidence_kind: "primary_bioguide",
-        evidence_ref: g.key,
-        reason: mine ? "the person's primary link is missing" : `a new person: the row carrying ${g.key}`,
+        evidence_kind: g.how.kind,
+        evidence_ref: g.how.ref,
+        row_key: g.how.kind === "primary_reviewed" ? g.key : "",
+        reason: mine
+          ? "the person's primary link is missing"
+          : g.how.kind === "primary_reviewed" ? `a new person: the row holding ${g.key}, its page by review` : `a new person: the row carrying ${g.key}`,
       }));
     }
     entries.push(...g.links);
+  }
+  // D7's one exception: K2's no-primary hold on a seed row the reviewed list made a page row.
+  if (reviewedPages.size > 0) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const e = entries[i]!;
+      if (e.cls === "hold_no_primary" && e.seed_id && e.primary_official_id === null && reviewedPages.has(e.official_id)) entries.splice(i, 1);
+    }
   }
 
   // An existing person under two links that gains none here.
@@ -483,7 +799,8 @@ export function planPersonLinks(input: {
     const n = linksOfPerson.get(p.id) ?? 0;
     if (n >= 2 || groups.has(p.primary_official_id)) continue;
     const r = rowById.get(p.primary_official_id);
-    const key = str(r?.source_ids?.["congress_gov"]) ?? p.primary_official_id;
+    const seedOf = str(r?.source_ids?.["official_seed_id"]);
+    const key = str(r?.source_ids?.["congress_gov"]) ?? (seedOf ? `seed:${seedOf}` : p.primary_official_id);
     entries.push({
       ...entry(key, "dissolve", r ?? { id: p.primary_official_id, tier: null, role_title: null, full_name: null, term_start: null, source_ids: null }, null, {}),
       primary_official_id: p.primary_official_id,
@@ -494,7 +811,13 @@ export function planPersonLinks(input: {
 
   const rank = new Map(LINK_CLASSES.map((c, i) => [c, i]));
   entries.sort((a, b) => byString(a.person_key, b.person_key) || rank.get(a.cls)! - rank.get(b.cls)! || byString(a.official_id, b.official_id));
-  return { entries, already_linked: already, single_row: single, mixed_claims: mixed };
+  return {
+    entries,
+    already_linked: already,
+    single_row: single,
+    mixed_claims: mixed,
+    reviewed,
+  };
 }
 
 export function linkClassCounts(entries: readonly PlanEntry[]): Record<LinkClass, number> {
@@ -518,6 +841,8 @@ export interface LiveRow {
   tier: string | null;
   term_start: string | null;
   source_ids: Record<string, unknown> | null;
+  /** `metadata->>'source'`; K4's guard re-reads it. */
+  source?: string | null;
 }
 
 /**
@@ -530,16 +855,37 @@ export interface LiveRow {
  * D5: still `candidate`, no bioguide, still no claim, the same retired ids,
  * and `primary` (the primary's row, locked in the same transaction) still
  * authoritatively claims each of them — `retired_moved …`, `primary_released …`.
+ *
+ * cc-377 D8. A reviewed link (K3): no bioguide, the row still holds its row
+ * key, and — `keyHolders`, the apply's count — the key is on this row alone. A
+ * reviewed page row (`primary_reviewed`, a
+ * `seed:` person): no bioguide and the same seed id; the apply checks that the
+ * seed is on one row and that no row of the person carries a bioguide.
  */
 export function linkGuardFailure(
-  row: { cls: string; evidence_kind: string; person_key: string; claims: string; retired?: string; seed_id: string; term_start: string },
+  row: {
+    cls: string; evidence_kind: string; person_key: string; claims: string; retired?: string; seed_id: string; term_start: string;
+    row_key?: string; source?: string;
+  },
   live: LiveRow | undefined,
   primary?: LiveRow,
+  keyHolders?: number,
 ): string | null {
   if (!live) return "row_gone";
   const bio = str(live.source_ids?.["congress_gov"]);
+  if (row.cls === "primary" && row.evidence_kind === "primary_reviewed") {
+    if (bio) return `primary carries bioguide ${bio}`;
+    const seed = str(live.source_ids?.["official_seed_id"]);
+    return seed === row.seed_id ? null : `seed_moved ${seed ?? "(none)"}`;
+  }
   if (row.cls === "primary") return bio === row.person_key ? null : `primary carries ${bio ?? "no bioguide"}, not ${row.person_key}`;
   if (bio) return `carries bioguide ${bio}`;
+  if (row.evidence_kind === "reviewed") {
+    const k = parseSourceKey(row.row_key ?? "");
+    if ("error" in k) return `row_key ${row.row_key ? k.error : "missing in the manifest"}`;
+    if (!rowHoldsKey(live, k)) return `key_moved ${keyText(k)} is not on this row`;
+    return keyHolders !== undefined && keyHolders !== 1 ? `${keyText(k)} is on ${keyHolders} rows` : null;
+  }
   if (row.evidence_kind === "feed_fec_id") {
     if (live.tier !== "candidate") return `tier_changed ${live.tier ?? "(none)"}`;
     const now = [...claimsOf(live)].sort().join(",");
@@ -580,6 +926,11 @@ export interface PrimaryFailure {
  * was keyed on), so a primary whose bioguide CHANGED is caught too. A deleted
  * primary is not here: its foreign key cascades the person away, and the
  * plan's own `primary` and `link` rows say so.
+ *
+ * cc-377 D9: a person whose page row is linked `primary_reviewed` (a `seed:`
+ * person) is read by its seed key — the ref's third token — and fails only
+ * when its row no longer holds that seed, carries a bioguide, or the seed is
+ * on another row too. It is never printed refused for having no bioguide.
  */
 export function primaryFailures(
   people: readonly ExistingPerson[],
@@ -589,17 +940,38 @@ export function primaryFailures(
   const rowById = new Map<string, PersonRow>();
   for (const r of rows) if (!rowById.has(r.id)) rowById.set(r.id, r);
   const onRows = new Map<string, number>();
+  const seedRows = new Map<string, number>();
   for (const r of rowById.values()) {
     const b = str(r.source_ids?.["congress_gov"]);
     if (b) onRows.set(b, (onRows.get(b) ?? 0) + 1);
+    const s = str(r.source_ids?.["official_seed_id"]);
+    if (s) seedRows.set(s, (seedRows.get(s) ?? 0) + 1);
   }
   const primaryRef = new Map<string, string>();
+  const reviewedRef = new Map<string, string>();
   for (const l of links) {
     if (l.evidence_kind === "primary_bioguide" && l.evidence_ref) primaryRef.set(`${l.person_id}\t${l.official_id}`, l.evidence_ref);
+    if (l.evidence_kind === "primary_reviewed") reviewedRef.set(`${l.person_id}\t${l.official_id}`, l.evidence_ref ?? "");
   }
   const out: PrimaryFailure[] = [];
   for (const p of [...people].sort((a, b) => byString(a.id, b.id))) {
     const r = rowById.get(p.primary_official_id);
+    const rev = reviewedRef.get(`${p.id}\t${p.primary_official_id}`);
+    if (rev !== undefined) {
+      // reviewed <date> seed:<id> <url>
+      const seedKey = rev.trim().split(/\s+/)[2] ?? "";
+      const k = parseSourceKey(seedKey);
+      const fail = (reason: string): void => {
+        out.push({ person_id: p.id, primary_official_id: p.primary_official_id, key: seedKey || null, reason });
+      };
+      if ("error" in k || k.kind !== "seed") { fail(`its primary_reviewed ref '${rev}' names no seed key`); continue; }
+      if (!r) { fail(`its row ${p.primary_official_id} is not among the rows read (it holds no seed id now)`); continue; }
+      const g = linkGuardFailure({ cls: "primary", evidence_kind: "primary_reviewed", person_key: seedKey, claims: "", seed_id: k.value, term_start: "" }, r);
+      if (g) { fail(g); continue; }
+      const n = seedRows.get(k.value) ?? 0;
+      if (n !== 1) fail(`${seedKey} is on ${n} rows`);
+      continue;
+    }
     const key = primaryRef.get(`${p.id}\t${p.primary_official_id}`) ?? str(r?.source_ids?.["congress_gov"]);
     const fail = (reason: string): void => {
       out.push({ person_id: p.id, primary_official_id: p.primary_official_id, key, reason });
@@ -637,9 +1009,11 @@ export interface VerifyLink {
 /**
  * The four invariants (L7) over every link: a person holds at most one
  * bioguide; a non-primary link's row carries none, so no link joins a second
- * bioguide; every person's primary is one of its links, as its primary link;
- * no person has fewer than two links. `people` is every person (one with no
- * link at all is caught too). Returns the failures.
+ * bioguide; every person's primary is one of its links, as its one primary
+ * link (`primary_bioguide` or, cc-377 D9, `primary_reviewed`); no person has
+ * fewer than two links. A `primary_reviewed` person holds no bioguide at all.
+ * `people` is every person (one with no link at all is caught too). Returns
+ * the failures.
  */
 export function invariantFailures(people: readonly ExistingPerson[], links: readonly VerifyLink[]): string[] {
   const out: string[] = [];
@@ -655,8 +1029,13 @@ export function invariantFailures(people: readonly ExistingPerson[], links: read
       }
     }
     const pl = mine.find((l) => l.official_id === p.primary_official_id);
+    const primaries = mine.filter((l) => PRIMARY_KINDS.has(l.evidence_kind));
     if (!pl) out.push(`person ${p.id}: its primary ${p.primary_official_id} is not one of its links`);
-    else if (pl.evidence_kind !== "primary_bioguide") out.push(`person ${p.id}: its primary is linked as ${pl.evidence_kind}`);
+    else if (!PRIMARY_KINDS.has(pl.evidence_kind)) out.push(`person ${p.id}: its primary is linked as ${pl.evidence_kind}`);
+    else if (pl.evidence_kind === "primary_reviewed" && bios.length > 0) {
+      out.push(`person ${p.id}: its page row is linked primary_reviewed and it holds bioguide ${bios.join(", ")}`);
+    }
+    if (primaries.length > 1) out.push(`person ${p.id} has ${primaries.length} primary links (${primaries.map((l) => `${l.official_id} ${l.evidence_kind}`).join(", ")})`);
     if (mine.length < 2) out.push(`person ${p.id} has ${mine.length} link${mine.length === 1 ? "" : "s"}`);
   }
   return out;

@@ -27,6 +27,11 @@
  * guard's two new refusals (`retired_moved`, `primary_released`) fire under
  * the person's lock.
  *
+ * cc-377 (format 3): formats 1 and 2 are refused; a malformed reviewed list
+ * exits 1 before any statement and before the claim; the manifest's `row_key`
+ * and `source` columns and its `# reviewed …` lines; the candidates leave out
+ * a pair a line names and a row a key links now; ROWS_SQL's four arrays.
+ *
  * The clone keeps the linker's own rows since cc-354's rehearsal. Each clone
  * case sets them aside inside its transaction (`DELETE FROM public.people`,
  * the links cascade), so it plans from empty tables as cc-350's did, and the
@@ -43,7 +48,10 @@ import {
   applyPersonLinks,
   buildPlan,
   candidatePairs,
+  filterCandidates,
   isRetiredRow,
+  keyHoldersSql,
+  loadReviewedList,
   MANIFEST_COLUMNS,
   MANIFEST_FORMAT,
   manifestRefusal,
@@ -54,13 +62,15 @@ import {
   runCli,
   runDryRun,
   runVerify,
+  rowsSqlParams,
+  REVIEWED_FILE,
   type CliArgs,
   type Feeds,
   type ManifestHeader,
 } from "./link-official-persons";
 import { readManifest } from "./remediation-manifest";
 import type { TxControl } from "./promote-former-members";
-import { parseExecutive, planPersonLinks, type PersonRow } from "../pipelines/congress/person-links";
+import { parseExecutive, parseReviewedList, planPersonLinks, type PersonRow } from "../pipelines/congress/person-links";
 import type { FeedMember } from "../pipelines/congress/former-members";
 
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -141,18 +151,23 @@ test("a rendered manifest reads back whole; another database and another format 
   const text = renderManifest(HEADER(LOCAL_ID), fixturePlan());
   const m = readManifest(tmpFile("m.tsv", text));
   assert.deepEqual(m.header, [...MANIFEST_COLUMNS]);
-  assert.equal(MANIFEST_FORMAT, "person-links/2");
+  assert.equal(MANIFEST_FORMAT, "person-links/3");
   assert.ok(m.comments.includes(`# format: ${MANIFEST_FORMAT}`));
   assert.equal(manifestRefusal(m, LOCAL_ID), null);
   assert.match(manifestRefusal(m, "postgres.xyz@aws-0-us-west-2.pooler.supabase.com:5432/postgres")!, /was built on postgres@127\.0\.0\.1:54322\/postgres/);
-  const old = readManifest(tmpFile("old.tsv", text.replace(`# format: ${MANIFEST_FORMAT}`, "# format: person-links/1")));
-  assert.match(manifestRefusal(old, LOCAL_ID)!, /is format 'person-links\/1'; this build reads format 'person-links\/2' only/);
+  for (const v of ["1", "2"]) {
+    const old = readManifest(tmpFile("old.tsv", text.replace(`# format: ${MANIFEST_FORMAT}`, `# format: person-links/${v}`)));
+    assert.match(manifestRefusal(old, LOCAL_ID)!, new RegExp(`is format 'person-links/${v}'; this build reads format 'person-links/3' only`));
+  }
   assert.deepEqual(m.rows.map((r) => [r["class"], r["evidence_kind"], r["evidence_ref"], r["claims"], r["retired"]]), [
     ["primary", "primary_bioguide", "W000437", "H4MS01078", ""],
     ["link", "feed_fec_id", "legislators-current.json W000437 id.fec S8MS00196", "S8MS00196", ""],
   ]);
   assert.ok(m.comments.some((c) => c.startsWith("# counts: ") && c.includes(" hold_retired_unheld=0 ")), "the new class is counted");
+  assert.ok(m.comments.some((c) => c.startsWith("# counts: ") && c.includes(" hold_reviewed_unresolved=0 hold_reviewed_never=0 ")), "cc-377's two classes are counted");
   assert.ok(m.comments.includes("# retired_links: 0") && m.comments.includes("# mixed_claims: 0"));
+  assert.ok(m.comments.includes("# reviewed_lines: link=0 never=0 hold=0"));
+  assert.deepEqual(MANIFEST_COLUMNS.slice(-3), ["row_key", "source", "reason"]);
 });
 
 test("format 2: a retired link carries its retired ids and its ref ends 'retired'; isRetiredRow reads it back from the file", () => {
@@ -207,6 +222,7 @@ test("L7: a refused --apply returns 1 before the claim — a format-1 manifest, 
   const own = renderManifest(HEADER(LOCAL_ID), fixturePlan());
   const cases: Array<[string, string]> = [
     ["a format-1 manifest", tmpFile("old.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: person-links/1"))],
+    ["a format-2 manifest", tmpFile("old2.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: person-links/2"))],
     ["a manifest for another database", tmpFile("prod.tsv", renderManifest(HEADER("postgres.xyz@aws-0-us-west-2.pooler.supabase.com:5432/postgres"), fixturePlan()))],
     ["a missing file", path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc350-")), "absent.tsv")],
   ];
@@ -258,6 +274,67 @@ test("L9: candidates pair a presidential stub or an executive row with a member 
   ];
   const pairs = candidatePairs(members, new Map([["S000033", "sanders-row"]]), rows, new Set(["p2"]));
   assert.deepEqual(pairs.map((p) => [p[0], p[2], p[4], p[6], p[10]]), [["president_stub", "S000033", "sanders-row", "p1", "P60007168"]]);
+});
+
+const LIST_HEAD = "# format: person-links-reviewed/1\nverdict\tprimary_key\trow_key\tevidence_url\treviewed_on\tnote\n";
+
+test("D1: a malformed reviewed list exits 1 before any statement, in every mode, and never reaches the claim or the mode", async () => {
+  const bad = tmpFile("bad.tsv", LIST_HEAD + "link\tbioguide:S000033\tfec:P60007168\thttps://x/\t2026-13-01\tn\n");
+  const good = tmpFile("good.tsv", renderManifest(HEADER(LOCAL_ID), fixturePlan()));
+  for (const argv of [["--out", tmpFile("o.tsv")], ["--apply", "--manifest", good], ["--verify", "--manifest", good], ["--candidates", tmpFile("c.tsv")]]) {
+    let claimed = false;
+    let ran = false;
+    const errors: string[] = [];
+    const was = console.error;
+    console.error = (m: string) => { errors.push(m); };
+    try {
+      const code = await runCli(parseCliArgs([...argv, "--reviewed", bad]) as CliArgs, LOCAL_ID, {
+        claim: async (run) => { claimed = true; await run(); },
+        main: async () => { ran = true; },
+      });
+      assert.equal(code, 1, argv[0]);
+    } finally {
+      console.error = was;
+    }
+    assert.deepEqual([claimed, ran], [false, false], argv[0]);
+    assert.match(errors.join("\n"), /bad\.tsv line 3: reviewed_on '2026-13-01' is not a YYYY-MM-DD date/);
+  }
+  assert.match((loadReviewedList(path.join(os.tmpdir(), "no-such-list.tsv")) as { refusal: string }).refusal, /does not exist/);
+  // The repo's own list loads, and the CLI reads it by default.
+  assert.equal((parseCliArgs([]) as CliArgs).reviewed, REVIEWED_FILE);
+  assert.equal((loadReviewedList(REVIEWED_FILE) as { lines: unknown[] }).lines.length, 33);
+});
+
+test("D5: candidates leave out a pair a reviewed line names (any verdict) and a row a key links now; both counted", () => {
+  const rows = [
+    { id: "p1", source_ids: { fec_candidate_id: "P60007168" } },
+    { id: "p2", source_ids: { fec_candidate_id: "P40019242" } },
+    { id: "p3", source_ids: { fec_candidate_id: "P80007263" } },
+    { id: "e1", source_ids: { plum_id: "usplum-x" } },
+  ];
+  const pair = (member: string, row: string) => ["president_stub", "k", member, "n", "", "", row, "", "", "", "", "", "", ""];
+  const lines = parseReviewedList(LIST_HEAD + [
+    "link\tbioguide:S000033\tfec:P60007168\thttps://x/\t2026-12-07\tn",
+    "hold\tbioguide:S000033\tfec:P40019242\t\t2026-12-07\tn",
+  ].join("\n"));
+  const out = filterCandidates([pair("S000033", "p1"), pair("S000033", "p2"), pair("S000522", "p3"), pair("S000522", "e1"), pair("Z000017", "p2")], rows, lines, new Set(["p3"]));
+  assert.deepEqual([out.named, out.keyed, out.pairs.map((p) => [p[2], p[6]])], [2, 1, [["S000522", "e1"], ["Z000017", "p2"]]]);
+});
+
+test("ROWS_SQL's arrays: the feeds' fec ids, and each reviewed key kind; keyHoldersSql reads a fec key as a claim", () => {
+  const ref = { url: "f", etag: null, last_modified: null };
+  const m = member("Z000017", ["H8NY01148"], "Lee M. Zeldin");
+  const lines = parseReviewedList(LIST_HEAD + [
+    "link\tbioguide:Z000017\tplum:usplum-74e0\thttps://x/\t2026-12-07\tn",
+    "link\tbioguide:D000632\tnomination:119-60-08\thttps://x/\t2026-12-07\tn",
+    "link\tbioguide:S000033\tfec:P60007168\thttps://x/\t2026-12-07\tn",
+    "never\tbioguide:R000595\twikidata:Q1\t\t2026-12-07\tn",
+  ].join("\n"));
+  assert.deepEqual(rowsSqlParams({ current: { listings: [m], ref }, historical: { listings: [], ref } }, lines), [
+    ["H8NY01148", "P60007168"], ["Q1"], ["usplum-74e0"], ["119-60-08"],
+  ]);
+  assert.match(keyHoldersSql("fec"), /merged_fec_candidate_ids/);
+  assert.match(keyHoldersSql("plum"), /source_ids->>'plum_id' = \$1/);
 });
 
 // ---------------------------------------------------------------------------
