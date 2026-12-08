@@ -19,7 +19,7 @@
 import { resolveSource } from "@civitics/db";
 import {
   holdsNothing,
-  linkReason,
+  linkReasonParts,
   recordAnchor,
   recordStatus,
   sumAcrossRecords,
@@ -51,6 +51,25 @@ function formatMoney(cents: number): string {
   if (dollars >= 1_000) return `$${(dollars / 1_000).toFixed(0)}K`;
   if (dollars > 0) return `$${dollars.toLocaleString()}`;
   return "$0";
+}
+
+/** G5 (cc-377 D11): why the record is linked; a reviewed link's evidence as an outbound link when it is http or https. */
+function LinkReasonText({ kind, evidenceRef }: { kind: string; evidenceRef: string }) {
+  const { text, evidence } = linkReasonParts(kind, evidenceRef);
+  if (!evidence) return <>{text}</>;
+  return (
+    <>
+      {text} Evidence:{" "}
+      {evidence.href ? (
+        <a href={evidence.href} target="_blank" rel="noopener noreferrer" className="hover:text-accent hover:underline">
+          {evidence.label}
+        </a>
+      ) : (
+        evidence.label
+      )}
+      .
+    </>
+  );
 }
 
 function datesLine(r: PersonRecord): string | null {
@@ -146,7 +165,7 @@ export function PersonRecords({
                     .{" "}
                   </>
                 )}
-                {linkReason(r.evidenceKind, r.evidenceRef)}
+                <LinkReasonText kind={r.evidenceKind} evidenceRef={r.evidenceRef} />
               </p>
               {!isThisPage && (
                 <p className="mt-1.5 text-xs print:hidden">

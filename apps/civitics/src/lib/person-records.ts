@@ -11,7 +11,8 @@
 // middleware can import `redirectPairs` and the unit tests can pin each rule:
 //   - G3  the order the records are listed in (`orderRecords`);
 //   - G4  when a sum line is drawn, and what it sums (`sumAcrossRecords`);
-//   - G5  why each record is linked, from the stored evidence (`linkReason`);
+//   - G5  why each record is linked, from the stored evidence (`linkReasonParts`;
+//         cc-377 D11: the reviewed list's date and evidence link, the Wikidata id);
 //   - G8  the header's role line and badges (`personHeader`);
 //   - G6  the list read's rows → (other record → person's page) pairs (`redirectPairs`);
 //   - G1  the one read's answer → a Person (`personFromRow`), and which read
@@ -115,6 +116,42 @@ const EXECUTIVE_OFFICE: Record<string, string> = {
   viceprez: "vice president",
 };
 
+/** The reviewed list's key kinds (cc-377 D2), in the page's words. */
+const KEY_WORDS: Record<string, string> = {
+  bioguide: "bioguide ID",
+  fec: "FEC ID",
+  plum: "Plum Book ID",
+  nomination: "Senate nomination",
+  wikidata: "Wikidata ID",
+  seed: "record key",
+};
+
+/** Why a record is linked: the sentence, and the evidence link when the ref names one (cc-377 D11). */
+export interface LinkReason {
+  text: string;
+  /** `href` is set only for an http or https URL; anything else is printed as text (`label` is then the URL as stored). */
+  evidence: { href: string | null; label: string } | null;
+}
+
+/** A real calendar date, YYYY-MM-DD. */
+const isIsoDate = (s: string | undefined): s is string => {
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
+
+/** The evidence URL: an outbound link only when it is http or https, labelled by its host. */
+function evidenceOf(raw: string): LinkReason["evidence"] {
+  let u: URL | null = null;
+  try {
+    u = new URL(raw);
+  } catch {
+    u = null;
+  }
+  if (u && (u.protocol === "http:" || u.protocol === "https:")) return { href: u.href, label: u.host.replace(/^www\./, "") };
+  return { href: null, label: raw };
+}
+
 /**
  * G5, from the stored evidence (packages/data/src/pipelines/congress/person-links.ts
  * writes each shape):
@@ -123,16 +160,20 @@ const EXECUTIVE_OFFICE: Record<string, string> = {
  *                       record whose filings were merged into the member's
  *                       record, the same with ` retired` after the ids
  *   executive_bioguide  `executive.json <prez|viceprez> <term start> <bioguide>`
- * A kind this build does not know (the reviewed list's, X1), or a ref that does
- * not parse, prints the kind and the ref as stored.
+ *   reviewed            `reviewed <YYYY-MM-DD> <kind>:<key> <evidence URL>` (K3, cc-377)
+ *   feed_wikidata_id    `<file> <bioguide> id.wikidata <Q>` (K4, cc-377)
+ *   primary_reviewed    `reviewed <YYYY-MM-DD> seed:<id> <evidence URL>` — the
+ *                       page's own record, read as primary_bioguide is
+ * A kind this build does not know, or a ref that does not parse, prints the
+ * kind and the ref as stored.
  */
-export function linkReason(kind: string, ref: string): string {
-  const asStored = `Linked by ${kind}: ${ref}`;
+export function linkReasonParts(kind: string, ref: string): LinkReason {
+  const asStored: LinkReason = { text: `Linked by ${kind}: ${ref}`, evidence: null };
   const t = ref.trim().split(/\s+/);
   switch (kind) {
     case "primary_bioguide":
       if (t.length === 1 && t[0]) {
-        return `This record carries bioguide ID ${t[0]} in the congress-legislators data. Every other record here is linked to it through that ID.`;
+        return { text: `This record carries bioguide ID ${t[0]} in the congress-legislators data. Every other record here is linked to it through that ID.`, evidence: null };
       }
       return asStored;
     case "feed_fec_id": {
@@ -143,18 +184,45 @@ export function linkReason(kind: string, ref: string): string {
       if (ids.length === 0) return asStored;
       const idWords = ids.length === 1 ? `FEC ID ${ids[0]}` : `FEC IDs ${ids.join(", ")}`;
       const base = `Linked because the congress-legislators file ${t[0]} lists ${idWords} for bioguide ${t[1]}.`;
-      return retired ? `${base} This record's filings have since been merged into the member's record.` : base;
+      return { text: retired ? `${base} This record's filings have since been merged into the member's record.` : base, evidence: null };
     }
     case "executive_bioguide": {
       // executive.json <office> <term start> <bioguide>
       if (t.length !== 4 || t[0] !== "executive.json") return asStored;
       const office = EXECUTIVE_OFFICE[t[1] ?? ""];
       if (!office || !t[2] || !t[3]) return asStored;
-      return `Linked because the congress-legislators file executive.json names bioguide ${t[3]} as the ${office} whose term began ${t[2]}.`;
+      return { text: `Linked because the congress-legislators file executive.json names bioguide ${t[3]} as the ${office} whose term began ${t[2]}.`, evidence: null };
+    }
+    case "feed_wikidata_id": {
+      // <file> <bioguide> id.wikidata <Q>
+      if (t.length !== 4 || t[2] !== "id.wikidata" || !t[0] || !t[1] || !/^Q\d+$/.test(t[3] ?? "")) return asStored;
+      return {
+        text: `Linked because the congress-legislators file ${t[0]} gives bioguide ${t[1]} the Wikidata ID ${t[3]}, the ID this record was created under.`,
+        evidence: null,
+      };
+    }
+    case "reviewed":
+    case "primary_reviewed": {
+      // reviewed <date> <kind>:<key> <url>
+      if (t.length !== 4 || t[0] !== "reviewed" || !isIsoDate(t[1]) || !t[2] || !t[3]) return asStored;
+      const i = t[2].indexOf(":");
+      const words = i > 0 ? KEY_WORDS[t[2].slice(0, i)] : undefined;
+      if (!words || i === t[2].length - 1) return asStored;
+      const key = t[2].slice(i + 1);
+      const text = kind === "reviewed"
+        ? `Linked by review on ${t[1]}, by this record's ${words} ${key}.`
+        : `This record is this person's page by review on ${t[1]}: none of their records carries a bioguide ID. Every other record here is linked to it.`;
+      return { text, evidence: evidenceOf(t[3]) };
     }
     default:
       return asStored;
   }
+}
+
+/** G5 as one line of text: the sentence, then the evidence as written (the page renders `linkReasonParts`). */
+export function linkReason(kind: string, ref: string): string {
+  const r = linkReasonParts(kind, ref);
+  return r.evidence ? `${r.text} Evidence: ${r.evidence.href ?? r.evidence.label}` : r.text;
 }
 
 // ─── G4: the sum line ───────────────────────────────────────────────────────

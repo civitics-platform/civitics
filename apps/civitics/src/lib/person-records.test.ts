@@ -9,6 +9,7 @@ import {
   holdsNothing,
   isTransientReadError,
   linkReason,
+  linkReasonParts,
   orderRecords,
   personFromRow,
   personHeader,
@@ -127,8 +128,43 @@ test("G5: executive_bioguide names the office and the term start", () => {
   assert.match(linkReason("executive_bioguide", "executive.json prez 2025-01-20 X"), /as the president whose/);
 });
 
-test("G5: an unknown kind (the reviewed list, X1) and an unparseable ref print as stored", () => {
+test("G5 (cc-377 D11): a reviewed link says by review on its date and by which key, with its evidence as an outbound link", () => {
+  const r = linkReasonParts("reviewed", "reviewed 2026-12-07 fec:P60007168 https://www.fec.gov/data/candidate/P60007168/");
+  assert.deepEqual(r, {
+    text: "Linked by review on 2026-12-07, by this record's FEC ID P60007168.",
+    evidence: { href: "https://www.fec.gov/data/candidate/P60007168/", label: "fec.gov" },
+  });
+  assert.equal(linkReason("reviewed", "reviewed 2026-12-07 nomination:119-60-08 https://oig.dol.gov/public/Press%20Releases/OIG-Press-Release-010626.htm"),
+    "Linked by review on 2026-12-07, by this record's Senate nomination 119-60-08. Evidence: https://oig.dol.gov/public/Press%20Releases/OIG-Press-Release-010626.htm");
+  assert.match(linkReasonParts("reviewed", "reviewed 2026-12-07 plum:usplum-74e0 https://www.epa.gov/x").text, /by this record's Plum Book ID usplum-74e0\./);
+});
+
+test("G5 (cc-377 D11): an evidence that is not http or https prints as text, never as a link", () => {
+  for (const url of ["javascript:alert(1)", "ftp://example.org/x", "docs/people.json", "data:text/html,x"]) {
+    assert.deepEqual(linkReasonParts("reviewed", `reviewed 2026-12-07 fec:P60007168 ${url}`).evidence, { href: null, label: url }, url);
+  }
+});
+
+test("G5 (cc-377 D11): feed_wikidata_id names the file, the bioguide and the Wikidata id", () => {
+  assert.equal(
+    linkReason("feed_wikidata_id", "legislators-current.json Z000017 id.wikidata Q16221257"),
+    "Linked because the congress-legislators file legislators-current.json gives bioguide Z000017 the Wikidata ID Q16221257, the ID this record was created under.",
+  );
+  assert.equal(linkReason("feed_wikidata_id", "legislators-current.json Z000017 id.wikidata 16221257"), "Linked by feed_wikidata_id: legislators-current.json Z000017 id.wikidata 16221257");
+});
+
+test("G5 (cc-377 D11): primary_reviewed reads as the page's own record, as primary_bioguide does", () => {
+  const r = linkReasonParts("primary_reviewed", "reviewed 2026-12-07 seed:potus_current https://unitedstates.github.io/congress-legislators/executive.json");
+  assert.equal(r.text, "This record is this person's page by review on 2026-12-07: none of their records carries a bioguide ID. Every other record here is linked to it.");
+  assert.deepEqual(r.evidence, { href: "https://unitedstates.github.io/congress-legislators/executive.json", label: "unitedstates.github.io" });
+});
+
+test("G5: an unknown kind and an unparseable ref print as stored", () => {
   assert.equal(linkReason("reviewed", "docs/people.json line 12"), "Linked by reviewed: docs/people.json line 12");
+  assert.equal(linkReason("reviewed", "reviewed 2026-13-07 fec:P60007168 https://x/"), "Linked by reviewed: reviewed 2026-13-07 fec:P60007168 https://x/");
+  assert.equal(linkReason("reviewed", "reviewed 2026-12-07 name:Trump https://x/"), "Linked by reviewed: reviewed 2026-12-07 name:Trump https://x/");
+  assert.equal(linkReason("primary_reviewed", "reviewed 2026-12-07 seed:potus_current"), "Linked by primary_reviewed: reviewed 2026-12-07 seed:potus_current");
+  assert.equal(linkReason("some_new_kind", "x"), "Linked by some_new_kind: x");
   assert.equal(linkReason("feed_fec_id", "something else"), "Linked by feed_fec_id: something else");
   assert.equal(linkReason("executive_bioguide", "executive.json chief 2025-01-20 V000137"), "Linked by executive_bioguide: executive.json chief 2025-01-20 V000137");
   assert.equal(linkReason("primary_bioguide", "H001096 extra"), "Linked by primary_bioguide: H001096 extra");
