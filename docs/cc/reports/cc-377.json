@@ -1,0 +1,62 @@
+{
+  "cc": "377",
+  "prompt": "cc-prompt-377-fix1475-the-linker-reads-a-reviewed-list-k3-and-the-feeds-wikidata-id-k4-source-keys-never-a-name-a-page-row-with-no-bioguide-link-kinds-as-held-ddl-clone-rehearsal-prod-dry-run-only.md",
+  "started_at": "2026-12-08T02:24:42Z",
+  "finished_at": "2026-12-08T03:10:00Z",
+  "head_before": "e23a54f6",
+  "head_after": "ff42cdea",
+  "commits": [
+    {
+      "sha": "0d7ca316",
+      "subject": "[skip vercel] feat(data): FIX-1475 the reviewed list (K3) — person-links-reviewed.tsv beside the planner (cc-377)"
+    },
+    {
+      "sha": "0c71873f",
+      "subject": "[skip vercel] feat(db): FIX-1475 the two new link kinds as held DDL (cc-377)"
+    },
+    {
+      "sha": "8371b2f5",
+      "subject": "[skip vercel] feat(data): FIX-1475 the weekly read reads the reviewed list (cc-377)"
+    },
+    {
+      "sha": "7420d7ab",
+      "subject": "[skip vercel] feat(data): FIX-1475 K4, the feeds' Wikidata id, on a row's own source key only (cc-377)"
+    },
+    {
+      "sha": "4e59d316",
+      "subject": "feat(app): FIX-1475 a person's page says why each record is linked, for the three new kinds (cc-377)"
+    },
+    {
+      "sha": "22a5f748",
+      "subject": "[skip vercel] docs(audits): FIX-1475 the format-3 dry run and candidates on prod (cc-377)"
+    },
+    {
+      "sha": "63818d9f",
+      "subject": "[skip vercel] docs: FIX-1475 OPERATIONS §Person links — the reviewed list and the Wikidata key (cc-377)"
+    },
+    {
+      "sha": "ff42cdea",
+      "subject": "[skip vercel] chore(fixes): file FIX-1491 — agency-leadership maps Wikidata P457 to Deputy Head (cc-377 read 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1491"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 4 (K4), the plum_id arm only: read 2 found metadata.source cannot tell a plum_book row's own Q from one plum-book's Phase 3b wrote by name (Phase 3b re-keys any non-sitting row, plum_book's own included). Conservative branch: K4 is built on wikidata_id alone; every Q in a plum_id is named as wikidata_not_own and links nothing. The wikidata_id arm passes read 2, so the two fallback list lines were not needed and were not added."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1475",
+      "what": "the held kinds file moved into supabase/migrations and pushed (class P), then the reviewed list and K4 applied on prod from a format-3 manifest built there, on Craig's go: the links written equal the manifest, --verify holds, and the president's page lists his campaign",
+      "after": "2026-12-09T00:00Z"
+    }
+  ]
+}
