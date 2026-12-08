@@ -1,0 +1,26 @@
+# FIX-1453 refs with no proposal — scripts/fix1453-read-orphan-refs.sql (cc-378 read 3), Craig's ruling F of 2026-12-07
+# db: prod (xsazcoxinpgttgquwvuf), read-only, read at 2026-12-08T03:32:20Z (read 3) and 03:36:40Z (these rows)
+# what: every external_source_refs row with source congress_gov, entity_type proposal and no proposals row behind entity_id — 16 rows,
+#   created 2026-04-22T04:26:12Z..04:35:11Z; no votes or bill_details row names any entity_id; each key and each entity_id on one row.
+#   The clone held the same 16 rows, byte for byte.
+# deleted by: supabase/migrations/20261208001000_fix1453_delete_refs_with_no_proposal.sql (cc-378)
+# put one back: INSERT INTO public.external_source_refs (id, source, external_id, entity_type, entity_id, source_url, last_seen_at, metadata, created_at)
+#   VALUES (<the line's nine fields, in order; metadata as jsonb>);
+# rows: 16
+id	source	external_id	entity_type	entity_id	source_url	last_seen_at	metadata	created_at
+a30713dd-32e0-41e7-9df6-6d29a6e29a35	congress_gov	119-HRES-539	proposal	a461bfac-c624-466f-9119-2f685965d284	https://congress.gov/bill/119th-congress/house-resolution/539	2026-04-22T04:26:12.912928Z	{}	2026-04-22T04:26:12.912928Z
+e3fc19d1-c648-4586-8fee-ed6865a7db83	congress_gov	119-S-25-18	proposal	40fd7ff3-21d2-49db-85ac-9b738259ae0e	https://congress.gov/bill/119th-congress/senate-bill/25-18	2026-04-22T04:31:43.148240Z	{}	2026-04-22T04:31:43.148240Z
+4ab97622-8e63-457c-8a3e-f9ff25c71a43	congress_gov	119-S-12-29	proposal	5a5ec1fa-a97b-4575-bd4b-606d2cac1539	https://congress.gov/bill/119th-congress/senate-bill/12-29	2026-04-22T04:31:51.225138Z	{}	2026-04-22T04:31:51.225138Z
+b2731637-6215-4159-8ae5-ac3478e6e5cc	congress_gov	119-S-27	proposal	811eca65-01ae-4162-ba4d-29f1f87be645	https://congress.gov/bill/119th-congress/senate-bill/27	2026-04-22T04:31:54.531628Z	{}	2026-04-22T04:31:54.531628Z
+dc3bdb7d-2d63-48da-a25c-25e56cc369bc	congress_gov	119-S-24-5	proposal	338c2206-762d-42e8-b5cf-14ab3c0f6d32	https://congress.gov/bill/119th-congress/senate-bill/24-5	2026-04-22T04:31:57.473840Z	{}	2026-04-22T04:31:57.473840Z
+d55da05b-e1dc-4c7b-80c4-5998f4b04d52	congress_gov	119-S-12-10	proposal	d54f36d6-c717-4559-aa82-3615ed2a058b	https://congress.gov/bill/119th-congress/senate-bill/12-10	2026-04-22T04:32:14.555642Z	{}	2026-04-22T04:32:14.555642Z
+33928d70-0ba2-46a3-8740-02703437acb5	congress_gov	119-S-25-50	proposal	367bf65e-e3ec-499a-bd56-e51ea388f2d6	https://congress.gov/bill/119th-congress/senate-bill/25-50	2026-04-22T04:32:16.132846Z	{}	2026-04-22T04:32:16.132846Z
+6b471da4-2835-48b5-aa75-e6541e8154d5	congress_gov	119-S-12-38	proposal	fb70db93-0d56-4888-a5e6-c4f6b40dcc91	https://congress.gov/bill/119th-congress/senate-bill/12-38	2026-04-22T04:32:22.764128Z	{}	2026-04-22T04:32:22.764128Z
+9dc5f6aa-67e5-4354-96c9-258332fa90e7	congress_gov	119-S-55-47	proposal	fbc6e533-8365-4b5e-a176-2d9cad6b6fa0	https://congress.gov/bill/119th-congress/senate-bill/55-47	2026-04-22T04:32:51.762354Z	{}	2026-04-22T04:32:51.762354Z
+06dcbbbb-733b-40ff-8d97-f25c6169af48	congress_gov	119-S-12-33	proposal	8b50624a-cccc-4a3e-a727-023e41abca03	https://congress.gov/bill/119th-congress/senate-bill/12-33	2026-04-22T04:32:52.663862Z	{}	2026-04-22T04:32:52.663862Z
+9a8ef6e0-007d-4394-9513-015d84b22762	congress_gov	119-S-13-6	proposal	576d5161-4095-41bb-adc3-19c1a389db50	https://congress.gov/bill/119th-congress/senate-bill/13-6	2026-04-22T04:32:58.864900Z	{}	2026-04-22T04:32:58.864900Z
+f3f7b97a-29be-4976-816b-eaca6d345fec	congress_gov	119-S-12-27	proposal	fde17d55-88ba-4c4c-bb9b-e301a8735722	https://congress.gov/bill/119th-congress/senate-bill/12-27	2026-04-22T04:33:03.441134Z	{}	2026-04-22T04:33:03.441134Z
+b566d523-cdb8-4eb4-aaa5-573c44428f7f	congress_gov	119-SJRES-53	proposal	18380f65-a9fe-4fcb-9a4b-2d8ac1e085ed	https://congress.gov/bill/119th-congress/senate-joint-resolution/53	2026-04-22T04:33:04.957141Z	{}	2026-04-22T04:33:04.957141Z
+9af82637-aaa2-4531-9b56-0272a760b143	congress_gov	119-S-25-1	proposal	7b1aada2-67bb-4ba6-b09f-005005984a0b	https://congress.gov/bill/119th-congress/senate-bill/25-1	2026-04-22T04:33:09.605638Z	{}	2026-04-22T04:33:09.605638Z
+1c5f337d-655b-444b-9559-e28b5f3acc98	congress_gov	119-S-24-6	proposal	8a80c3fd-6779-4a15-b53d-74afe4d6d01c	https://congress.gov/bill/119th-congress/senate-bill/24-6	2026-04-22T04:33:10.634728Z	{}	2026-04-22T04:33:10.634728Z
+5e134c42-341f-4bc6-a3f6-f34016e52a73	congress_gov	119-S-129-4	proposal	fe812150-700b-4afb-9bbf-d0f81b6d6c30	https://congress.gov/bill/119th-congress/senate-bill/129-4	2026-04-22T04:35:11.475444Z	{}	2026-04-22T04:35:11.475444Z
