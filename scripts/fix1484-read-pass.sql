@@ -25,6 +25,11 @@
 --      Σ rows, Σ written (ins / upd / del), the close's next_due_at, the
 --      seconds from the close to the next pass's first unit, and the pass's
 --      span from its first unit's start.
+--      cc-383 (FIX-1493): `units` counts ROWS (one CALL each); `windows` counts
+--      the window objects those rows carry (donations / stats apart). Under the
+--      unit box (ec_crawl.unit_box_seconds) one row can carry several windows,
+--      as a NULL-mode run's always could, so the two differ; `boxed_units` and
+--      `stats_holds` (M3 'request' / M4 'wait') count the rows that say so.
 --   P3 the units: every entity_connections_rebuild row started inside the
 --      window, oldest first: status, wall, closed, next_due_at, the rest it
 --      wrote beside the pace for its wall (from ec_crawl as read now), the gap
@@ -34,6 +39,9 @@
 --      or before this unit's start), the cycle's written so far, and each
 --      unit object whole (name, seconds, rows, written, rate / median_rate /
 --      samples where carried).
+--      cc-383 (FIX-1493): each row's `windows` (its window objects, donations /
+--      stats apart) beside `units`, and its `unit_box_seconds` / `stats_hold`
+--      when it carries them. The rest is still the formula on the ROW's wall.
 --   P4 the ticks: dispatch_log rows inside the window that arm or reap
 --      ec-crawl, fe-crawl or ec-vacuum-analyze (the reason whole); excluded
 --      (held-off) entries naming them, by job and class; every skipped row by
@@ -118,7 +126,10 @@ u AS (
   SELECT pass_no, sum(COALESCE((e->>'rows')::bigint, 0)) AS rows_sum,
          sum(COALESCE((e->'written'->>'ins')::bigint, 0)) AS ins,
          sum(COALESCE((e->'written'->>'upd')::bigint, 0)) AS upd,
-         sum(COALESCE((e->'written'->>'del')::bigint, 0)) AS del
+         sum(COALESCE((e->'written'->>'del')::bigint, 0)) AS del,
+         -- cc-383: window objects, apart from the rows that carry them
+         count(*) FILTER (WHERE e->>'unit' ~ '^donations_\w+_windows window \d+/16$') AS don_windows,
+         count(*) FILTER (WHERE e->>'unit' ~ '^entity_connection_stats_windows window \d+/16$') AS stats_windows
     FROM obj GROUP BY pass_no
 ), cy AS (
   SELECT p.pass_no, min(p.started_at) AS first_start, count(*) AS units,
@@ -128,7 +139,9 @@ u AS (
          (SELECT f.cyc FROM p f WHERE f.pass_no = p.pass_no ORDER BY f.started_at DESC, f.id DESC LIMIT 1) AS last_cyc,
          (SELECT c.completed_at FROM p c WHERE c.pass_no = p.pass_no AND c.closed ORDER BY c.started_at DESC LIMIT 1) AS closed_at,
          (SELECT c.metadata->>'next_due_at' FROM p c WHERE c.pass_no = p.pass_no AND c.closed ORDER BY c.started_at DESC LIMIT 1) AS close_next_due_at,
-         count(*) FILTER (WHERE p.closed) AS closes
+         count(*) FILTER (WHERE p.closed) AS closes,
+         count(*) FILTER (WHERE p.metadata ? 'unit_box_seconds') AS boxed_units,   -- cc-383
+         count(*) FILTER (WHERE p.metadata ? 'stats_hold') AS stats_holds          -- cc-383
     FROM p GROUP BY p.pass_no
 ), cz AS (
   SELECT cy.*, lead(cy.first_start) OVER (ORDER BY cy.first_start) AS next_first_start FROM cy
@@ -141,7 +154,10 @@ SELECT jsonb_pretty(jsonb_build_object(
       'donations_target_at', cz.donations_target_at,
       'n_cycle_started_at', cz.n_cycle_started_at, 'last_cycle_started_at', cz.last_cyc,
       'closed_at', cz.closed_at, 'closes', cz.closes,
-      'units', cz.units, 'wall_sum_s', cz.wall_sum,
+      'units', cz.units,
+      'windows', jsonb_build_object('donations', COALESCE(ob.don_windows, 0), 'stats', COALESCE(ob.stats_windows, 0)),
+      'boxed_units', cz.boxed_units, 'stats_holds', cz.stats_holds,
+      'wall_sum_s', cz.wall_sum,
       'rows_sum', ob.rows_sum, 'written', jsonb_build_object('ins', ob.ins, 'upd', ob.upd, 'del', ob.del),
       'close_next_due_at', cz.close_next_due_at,
       'close_to_next_first_unit_s', round(EXTRACT(epoch FROM (cz.next_first_start - cz.closed_at))::numeric, 1),
@@ -210,6 +226,12 @@ SELECT jsonb_pretty(jsonb_build_object(
       'canceled', v.metadata->'canceled', 'cancel_detail', v.metadata->'cancel_detail',
       'skip_reason', v.metadata->'skip_reason', 'error_message', v.error_message,
       'arms_banked', v.metadata->'arms_banked',
+      -- cc-383: the row's window objects, apart from the row
+      'windows', (SELECT jsonb_build_object(
+                    'donations', count(*) FILTER (WHERE e->>'unit' ~ '^donations_\w+_windows window \d+/16$'),
+                    'stats', count(*) FILTER (WHERE e->>'unit' ~ '^entity_connection_stats_windows window \d+/16$'))
+                    FROM jsonb_array_elements(COALESCE(v.metadata->'units', '[]'::jsonb)) e),
+      'unit_box_seconds', v.metadata->'unit_box_seconds', 'stats_hold', v.metadata->'stats_hold',
       'units', v.metadata->'units')
       ORDER BY v.started_at) FROM v CROSS JOIN cfg)
 )) AS p3_units;
