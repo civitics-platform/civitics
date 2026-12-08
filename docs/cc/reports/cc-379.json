@@ -1,0 +1,57 @@
+{
+  "cc": "379",
+  "prompt": "cc-prompt-379-fix1309-closes-on-a-check-static-budget-rows-kept-clone-case-and-receipts-line-fix1484-fix1367-recorded-on-craigs-rulings-files-backup-window-and-pre-vacuum-probe.md",
+  "started_at": "2026-12-08T04:35:51Z",
+  "finished_at": "2026-12-08T04:53:00Z",
+  "head_before": "20770a29",
+  "head_after": "154ac5f6",
+  "commits": [
+    {
+      "sha": "6f4063ff",
+      "subject": "feat(data): FIX-1309 the static cron_job_budget rows are kept and checked against job_registry — a clone case reads every one, the daily receipts print how many differ (cc-379)"
+    },
+    {
+      "sha": "506d0b31",
+      "subject": "[skip vercel] chore(fixes): file FIX-1492 and FIX-1493, cc-372's two findings, lane ops — a crawl unit inside the 11:20–11:56Z daily backup trips the 2 h backoff (window 8: 151.6 s, ~1.6 h of the pass; ec_crawl.blackout is an empty array crawl_gate already reads), and the unit that leaves the arms probes the stats fingerprint before the vacuum it requests (163.3 s; c7d7bacc's probe runs before the unit-cap check, so that fingerprint is thrown away) (cc-379)"
+    },
+    {
+      "sha": "8c115d36",
+      "subject": "[skip vercel] chore(fixes): record FIX-1484 on prod — Sunday 12-06's pass on the pace: 32 / 32 rests at the formula, the vacuum armed on request at 10:03Z 12-07 (63,713 writes) and ran before stats window 1, landing_until → close 8.50 h against 10 h; Σ16 stats 341.1 s is 189.5 s over fifteen windows and window 8's 151.6 s inside the daily backup (FIX-1492); recorded on Craig's ruling of 12-07, the waiver still owed (cc-379)"
+    },
+    {
+      "sha": "182200f8",
+      "subject": "[skip vercel] chore(fixes): record FIX-1367 on prod — Tue 12-08's weekly (00:49:00 → 01:06:44Z): excluded read the weekly live on 9 ticks, fe-crawl's yield named the weekly on 9 of 9 (10-29 it named the daily), no tick read the daily live; the daily cannot read group busy at 00:47Z, clause 2 re-stated by Craig's ruling of 12-07; ec-crawl was resting (cc-379)"
+    },
+    {
+      "sha": "39176a19",
+      "subject": "[skip vercel] docs: FIX-1484 and FIX-1367 recorded, FIX-1309 closed on a check — dispatcher plan s37c and s37d done 2026-12-08 on Craig's rulings of 12-07, s12b re-stated (no VIEW: the 20 static cron_job_budget rows stay, a clone case and the receipts' §9 line keep them equal to job_registry; it closes on the prod line), s41 (FIX-1492, the crawl's blackout over the daily backup) and s42 (FIX-1493, the unit time-box and the pre-vacuum probe) as design steps; OPERATIONS §The crawl's pace: what the 200 s bar stood for, a window inside the backup is the backup's, the two ids (cc-379)"
+    },
+    {
+      "sha": "154ac5f6",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-379 — FIX-1309 closes local-only (6f4063ff, its prod line owed: the first receipts file after the landing), FIX-1484 (8c115d36) and FIX-1367 (182200f8) prod-only on Craig's rulings of 12-07; FIX-1492 and FIX-1493 filed; delta −1, 34 → 33 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1309",
+    "FIX-1484",
+    "FIX-1367"
+  ],
+  "fixes_filed": [
+    "FIX-1492",
+    "FIX-1493"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1309",
+      "what": "the first daily receipts file written after the landing prints the cron_job_budget line on prod: the static rows, 0 differ from job_registry, 0 name no registry row; a nonzero is the names and Craig's call, never a hand UPDATE",
+      "after": "2026-12-09T00:30Z"
+    }
+  ]
+}
