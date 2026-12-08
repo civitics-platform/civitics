@@ -267,7 +267,12 @@ restating it. Each line is a rule that has cost a real session.
   `cron.job_run_details` row the file's own runid (≥ 9 × 10⁹), never
   `max(runid) + 1` (postgres has no USAGE on `cron.runid_seq`);
   `dispatcher-r11` narrows `job_registry` to its own rows before a tick, so
-  step 5's census maps nothing else. Never stop, pause or wait on the scheduler.
+  step 5's census maps nothing else. `dispatcher-r13` / `-r14` delete the
+  pipeline's `data_sync_log` rows before they plant a rate verdict (cc-373:
+  r13 leaned on a 09-07 clone row and went red the day it left the 90-day
+  window), and a clone before / after read leaves out
+  `rollup_watch_overrides.updated_at`, which `prod-session.test.ts`'s real
+  claim re-stamps by design. Never stop, pause or wait on the scheduler.
 - **A migration that asserts a `rollup_watch_overrides` row runs under the
   gate's own session hold** (cc-253). `session:wait-for-gate`'s claim holds
   every guarded pipeline for its span (`setGuardedHolds`, hold_reason
