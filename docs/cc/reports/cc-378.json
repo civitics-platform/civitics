@@ -1,0 +1,55 @@
+{
+  "cc": "378",
+  "prompt": "cc-prompt-378-fix1475-the-link-kinds-pushed-class-p-then-the-reviewed-list-and-the-wikidata-key-applied-on-prod-from-a-manifest-built-there-on-craigs-go-the-16-bill-refs-with-no-proposal-deleted-ruling-f-fix1475-closes.md",
+  "started_at": "2026-12-08T03:30:06Z",
+  "finished_at": "2026-12-08T04:30:00Z",
+  "head_before": "34aee6ca",
+  "head_after": "8d15b3f4",
+  "commits": [
+    {
+      "sha": "a04c30e8",
+      "subject": "[skip vercel] feat(db): FIX-1475 the link kinds become a migration — one git mv to 20261208000000, the SQL byte-identical below a rewritten header (cc-378)"
+    },
+    {
+      "sha": "324681e0",
+      "subject": "[skip vercel] feat(db): FIX-1453 ruling F — 20261208001000 deletes the 16 congress_gov refs whose proposal is gone (cc-378)"
+    },
+    {
+      "sha": "0c6fcca8",
+      "subject": "[skip vercel] docs(audits): FIX-1475 manifest 4, built on prod read-only at 03:37:46Z 12-08 (cc-378)"
+    },
+    {
+      "sha": "28ec076f",
+      "subject": "[skip vercel] docs: FIX-1475 OPERATIONS §Person links, Receipts (cc-378)"
+    },
+    {
+      "sha": "688ea3c2",
+      "subject": "[skip vercel] chore(fixes): FIX-1475 on prod — people 269 → 282 and links 561 → 595 (cc-378)"
+    },
+    {
+      "sha": "8d15b3f4",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1475 (cc-378)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1475"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261208000000_fix1475_person_link_kinds.sql",
+    "supabase/migrations/20261208001000_fix1453_delete_refs_with_no_proposal.sql"
+  ],
+  "prod_writes": "Two, on Craig's go (a). (W1) One class-P push of two files via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data: gate open 04:11:46Z 12-08 on its first poll (census pass), claim 04:11:51.800–04:11:54.352Z (2.6 s). 20261208000000_fix1475_person_link_kinds.sql: CHECK widened to six kinds, official_person_links_one_primary rebuilt over primary_bioguide and primary_reviewed, two table comments; read-back NOTICE ok, 561 rows. 20261208001000_fix1453_delete_refs_with_no_proposal.sql: 16 external_source_refs rows deleted (congress_gov, proposal, no proposals row), NOTICE 'deleted 16 rows … 0'. Head 20261208001000, 592. (W2) link-official-persons.ts --allow-prod --apply --manifest docs/audits/2026-12-08-person-links-manifest-4.tsv under the script's own FIX-950 claim, 04:12:16.9–04:12:27.3Z; sync row b027d60b complete 04:12:20.819–04:12:26.823Z, 34 inserted, 0 failed, 5,532 ms: 13 people created, 6 extended, 0 refused; links primary_bioguide 12, primary_reviewed 1, reviewed 18, feed_wikidata_id 3. Nothing else.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1475",
+      "what": "Sunday's receipts §12 (docs/receipts/2026-12-13.md): people 282, links 595, drift 0, the 18 reviewed lines already linked, K4 3 linked, holds 33 against manifest 4 with 0 new and 0 gone, primaries 282 of 282",
+      "after": "2026-12-13T03:00Z"
+    }
+  ]
+}
