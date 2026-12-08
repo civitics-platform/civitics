@@ -1463,6 +1463,24 @@ against the newest run that closed with nothing remaining.
   - Those three are older than the newest emptied run (23:30:53Z 12-07), so
     FIX-1453's condition as written does not hold. Its receipt waits on
     whether refs with no proposal count.
+- **The refs with no proposal are gone from prod (cc-378, Craig's ruling F of
+  12-07):** a `congress_gov` ref whose `entity_id` has no `proposals` row is
+  deleted.
+  - Read 3 (`scripts/fix1453-read-orphan-refs.sql`, 03:32:20Z 12-08) found
+    16: the three measures above and thirteen keys that are not measure-shaped
+    (`119-S-25-18`, `119-S-12-29`, `119-S-24-5`, `119-S-12-10`,
+    `119-S-25-50`, `119-S-12-38`, `119-S-55-47`, `119-S-12-33`, `119-S-13-6`,
+    `119-S-12-27`, `119-S-25-1`, `119-S-24-6`, `119-S-129-4`).
+  - All 16 were created 04:26:12–04:35:11Z 2026-04-22. No `votes` or
+    `bill_details` row names an `entity_id`, and each key and each
+    `entity_id` is on one row. The clone held the same 16 rows, byte for
+    byte.
+  - `20261208001000_fix1453_delete_refs_with_no_proposal.sql` deleted them
+    in cc-378's push (04:11:51–04:11:54Z 12-08). Its NOTICE: "deleted 16
+    rows; congress_gov proposal refs with no proposals row: 0".
+  - The rows are kept whole in
+    `docs/audits/2026-12-08-fix1453-refs-with-no-proposal.tsv`; any one goes
+    back by one INSERT, as its header gives it.
 - **Database time a measure since 12-01:** 41 runs, 28 of which stamped,
   carried 3,687 measures at **487 ms a measure**. The slowest run was 901 ms
   a measure (11:25Z 12-03), and the slowest measure took 9,059 ms. By day:
@@ -2744,8 +2762,8 @@ The app reads them from cc-370 on: the person page and its 307, below.
 | `feed_fec_id` | K1: a `candidate` stub every one of whose `authoritativeClaims` the congress-legislators feeds list for that bioguide and no other. K1r, the retired key (R2, cc-361): a merge shell, a `candidate` row with **no** authoritative claim whose retired ids (`merged_fec_candidate_ids`, or the older scalar) the feeds list for that bioguide alone, and which the primary's row claims, every one. Its `evidence_ref` ends ` retired` |
 | `executive_bioguide` | K2: an executive seed row. Its seed id names the office (`potus_current` → `prez`, `vpotus_current` → `viceprez`), and executive.json's term of that office starting on the seed row's `term_start` names the holder's bioguide |
 | `reviewed` | K3: a `link` line of the reviewed list (`person-links-reviewed.tsv`, cc-377), by its two source keys |
-| `feed_wikidata_id` | K4 (cc-377): a row whose OWN source key, `source_ids.wikidata_id` on a `wikidata_agency_leadership` row, is the feeds' `id.wikidata` for that bioguide. Held DDL until the next prompt pushes it |
-| `primary_reviewed` | the person's page row when no row of the person carries a bioguide: the president's seed row, named by a reviewed `seed:` line (D4, X1a, cc-377). Held DDL until the next prompt pushes it |
+| `feed_wikidata_id` | K4 (cc-377): a row whose OWN source key, `source_ids.wikidata_id` on a `wikidata_agency_leadership` row, is the feeds' `id.wikidata` for that bioguide. In the CHECK since cc-378 (`20261208000000`) |
+| `primary_reviewed` | the person's page row when no row of the person carries a bioguide: the president's seed row, named by a reviewed `seed:` line (D4, X1a, cc-377). In the CHECK since cc-378 (`20261208000000`) |
 
 **What may never link two rows:** a name. `full_name` rides in the manifest
 for the reader and decides nothing. Sanders' two presidential stubs claim
@@ -3104,6 +3122,56 @@ held kinds are pushed (`supabase/held/fix1475_person_link_kinds.sql`, its
 revert `scripts/fix1475-revert-person-link-kinds.sql`): prod's CHECK refuses
 `primary_reviewed` and `feed_wikidata_id` today, and the weekly §12 prints
 these 34 rows as drift until then.
+
+**Receipts (cc-378, prod, Craig's go of 12-08 ~04:10Z).**
+
+- **The push:** class P, under the gate's claim 04:11:51.800–04:11:54.352Z
+  12-08 (2.6 s; the gate opened on its first poll, census pass). Two files,
+  in order:
+  - `20261208000000_fix1475_person_link_kinds.sql`, cc-377's held file moved
+    by one `git mv`, its SQL unchanged. Its read-back NOTICE: six kinds, one
+    page-row link a person over `primary_bioguide` and `primary_reviewed`,
+    561 rows.
+  - `20261208001000_fix1453_delete_refs_with_no_proposal.sql` (§The
+    bill-details walker).
+  - Head `20261208001000`, 592 migrations. At 04:12:06Z the CHECK and the
+    index read exactly as the file's read-back words them.
+- **The manifest:** `docs/audits/2026-12-08-person-links-manifest-4.tsv`,
+  built on prod at 03:37:46Z. Its 67 rows are byte-identical to manifest 3's.
+  Only `built_at`, two feeds' `Last-Modified` (19:24:00 → 19:24:02) and the
+  executive ETag differ.
+- **The apply** ran 04:12:16.9–04:12:27.3Z under the script's own claim. The
+  sync row `b027d60b` ran 04:12:20.819–04:12:26.823Z and is complete: 34
+  inserted, 0 failed, 5,532 ms.
+  - It created 13 people and extended 6 (Bennet, Booker, Gillibrand,
+    Hickenlooper, Moulton, Zinke), with 0 removed and 0 refused.
+  - It wrote 34 links: `primary_bioguide` 12, `primary_reviewed` 1 (the
+    president's seed row `9c39e82d`), `reviewed` 18 and `feed_wikidata_id` 3
+    (Rubio `913c2128`, Zeldin `809a4f14`, Zinke `3df053e0`).
+  - Before: 269 people and 561 links (`primary_bioguide` 269, `feed_fec_id`
+    291, `executive_bioguide` 1). After: 282 people and 595 links
+    (`primary_bioguide` 281, `feed_fec_id` 291, `executive_bioguide` 1,
+    `reviewed` 18, `feed_wikidata_id` 3, `primary_reviewed` 1). The newest
+    link is 04:12:26.57Z.
+  - `--verify` held, with 34 of 34 rows read back and the four invariants. A
+    second dry run (04:12:44Z) planned nothing: `already_linked` 313, every
+    one of the 18 lines `already_linked`, and its 33 hold rows byte-identical
+    to manifest 4's.
+  - `--candidates`: 61 pairs (38 executive rows, 23 presidential stubs), the
+    same 61 rows as `docs/audits/2026-12-08-person-links-candidates-3.tsv`.
+- **Undoing one of these links:**
+  - A `reviewed` or `feed_wikidata_id` link is one DELETE of its row:
+    `DELETE FROM public.official_person_links WHERE official_id = '<record id>';`.
+    In the same commit, change its reviewed line to `never` (for a K4 link, add
+    a `never` line for the pair), or the next apply writes it again. A person
+    left under two links is a `dissolve` on the next apply.
+  - The president's person (`primary_reviewed`) goes by its two links, the
+    seed row's and the campaign stub's, in one statement:
+    `DELETE FROM public.official_person_links WHERE person_id = '2229ba4c-4f7a-4554-9fab-2889d2756a76';`.
+    The next apply dissolves the person row (0 links); `DELETE FROM
+    public.people WHERE id = '2229ba4c-…'` instead takes the row and both
+    links by the cascade. Change or remove reviewed line 24
+    (`seed:potus_current` → `fec:P80001571`) in the same commit.
 
 #### The person page and its 307 (cc-370)
 

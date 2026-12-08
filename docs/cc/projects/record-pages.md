@@ -33,7 +33,7 @@ steps:
   - {id: s5s, kind: cc, ref: "cc-367", title: "one Senate key (FIX-948): the nightly and the re-read walker resolve a senator by LIS id, the name map only where a file carries no id; the out-of-term census (FIX-1486) and on Craig's go the prod apply — 32 deleted, 292 moved, all in the Graham / SC slot", done: 2026-12-05}
   - {id: s5t, kind: cc, ref: "cc-375", title: "term dates from the congress-legislators feed (FIX-1487): in this chamber since, on the real day; a departed member gets the feed's end; the page never says present of an ended record; a person's header lines describe one record", done: 2026-12-08}
   - {id: s5u, kind: cc, ref: "cc-377", title: "the linker reads a reviewed list (K3, ruling 1a: 18 link, 11 never, 4 hold) and the feeds' Wikidata id on a row's own key (K4, ruling 2a narrowed); the president's seed row a page row (primary_reviewed, X1a); the two new kinds as held DDL; the page says why; a clone rehearsal; on prod a dry run only (FIX-1475)", done: 2026-12-08}
-  - {id: s5v, kind: cc, ref: "", title: "on Craig's go: the held kinds file into supabase/migrations and pushed (class P), then the reviewed list and K4 applied on prod from a format-3 manifest built there (FIX-1475 closes on it)"}
+  - {id: s5v, kind: cc, ref: "cc-378", title: "on Craig's go: the held kinds file into supabase/migrations and pushed (class P), then the reviewed list and K4 applied on prod from a format-3 manifest built there (FIX-1475 closes on it); with the push, the 16 refs with no proposal deleted (ruling F)", done: 2026-12-08}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -302,3 +302,14 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   pipeline created; a `Q` in `plum_id` can come from a name match and decides
   nothing. Prod holds neither new kind yet, so its dry run (34 links, 13
   people) waits on s5v. The runbook is OPERATIONS §Person links.
+- **cc-378** (s5v) put the reviewed list and the Wikidata key on prod on
+  Craig's go (FIX-1475). One push carried the two new link kinds and, behind
+  them, the delete of the 16 bill refs whose proposal is gone (ruling F; their
+  rows are kept in `docs/audits/2026-12-08-fix1453-refs-with-no-proposal.tsv`).
+  The apply then wrote the 34 links of a manifest built on prod that matched
+  cc-377's row for row: 13 new people, 6 people extended, nothing refused.
+  Prod went from 269 people and 561 links to 282 and 595. The president's
+  campaign stub now belongs to his page, and Rubio, Zeldin and Zinke each have
+  their executive row on their member page. What is left is owned elsewhere:
+  the 61 pairs of members with no bioguide row (FIX-1464's held members), and
+  search, the directory, the sitemap and the graph (FIX-1488).
