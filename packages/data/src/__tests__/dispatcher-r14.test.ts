@@ -17,11 +17,11 @@
  *   - the nine files from fix1374 on are cc-263's manifest in version order;
  *   - the revert matches the FIX-1382 note and restores an md5-pinned note.
  * Clone tests (CIVITICS_CLONE_TESTS=1, inside BEGIN … ROLLBACK): from the
- * FIX-1311 hold the file converts exactly its row, twice; it converts on absent,
- * insufficient_data (the clone as it stands) and seeded ok, and RAISEs on a
- * seeded sustained_regression; a human hold RAISEs and the session's own hold is
- * admitted; the revert restores FIX-1311's hold_reason and note byte-for-byte
- * against a row captured before the apply.
+ * FIX-1311 hold the file converts exactly its row, twice; it converts on seeded
+ * absent, insufficient_data and ok, and RAISEs on a seeded sustained_regression,
+ * each on the pipeline's own rows only (FIX-1426, cc-373); a human hold RAISEs
+ * and the session's own hold is admitted; the revert restores FIX-1311's
+ * hold_reason and note byte-for-byte against a row captured before the apply.
  * FIX-1383 (the same run's tenth file, the sweeps' 744 h conversions) follows, on
  * the same fixture: text anchors, then the clone (it already carries fix1374).
  */
@@ -435,6 +435,8 @@ test("clone FIX-1383: from the RETURN's hold the file converts exactly its rows,
       await c.query(REVERT_744()); // the clone carries the applied file; start from the hold
       const before = await holds(c);
       for (const [p] of SWEEPS) {
+        // cc-373: the sweep's own rows go first, so "(no rated rows)" never rests on the clone's rated rows in the window.
+        await c.query("DELETE FROM public.data_sync_log WHERE pipeline = $1", [p]);
         await c.query(
           `INSERT INTO public.data_sync_log (pipeline, started_at, completed_at, rows_inserted, rows_updated, status, metadata)
            VALUES ($1, now() - interval '30 minutes', now() - interval '25 minutes', 0, 0, 'complete', '{"source": "pg_cron"}'::jsonb)`,
@@ -508,7 +510,9 @@ test("clone FIX-1383: a human hold RAISEs; a bare FIX-1311 note without the appe
     );
     assert.match(
       (await attempt(
-        `INSERT INTO public.data_sync_log (pipeline, started_at, completed_at, rows_inserted, rows_updated, status, metadata)
+        // cc-373: the pipeline's own rows go first, so only the nine planted here decide the verdict.
+        `WITH gone AS (DELETE FROM public.data_sync_log WHERE pipeline = $1)
+         INSERT INTO public.data_sync_log (pipeline, started_at, completed_at, rows_inserted, rows_updated, status, metadata)
          SELECT $1, now() - make_interval(hours => h), now() - make_interval(hours => h) + make_interval(secs => s), n, 0, 'complete', '{"source": "pg_cron"}'::jsonb
            FROM (VALUES (240, 10, 50000), (200, 10, 50000), (160, 10, 50000), (120, 10, 50000), (80, 10, 50000), (40, 10, 50000),
                         (3, 3600, 1000), (2, 3600, 1000), (1, 3600, 1000)) AS v(h, s, n)`,

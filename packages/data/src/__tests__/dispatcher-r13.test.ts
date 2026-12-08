@@ -20,10 +20,11 @@
  *   - the revert matches the FIX-1380 note and restores an md5-pinned note.
  * Clone tests (CIVITICS_CLONE_TESTS=1, inside BEGIN … ROLLBACK): from the
  * FIX-1311 hold the file converts exactly its row, twice; it converts on
- * absent (the clone as it stands) and on seeded insufficient_data and ok, and
- * RAISEs on a seeded sustained_regression; a human hold RAISEs and the
- * session's own hold is admitted; the revert restores FIX-1311's hold_reason
- * and note byte-for-byte against a row captured before the apply.
+ * absent and on seeded insufficient_data and ok, and RAISEs on a seeded
+ * sustained_regression, each leg on its own rows only (cc-373); a human hold
+ * RAISEs and the session's own hold is admitted; the revert restores
+ * FIX-1311's hold_reason and note byte-for-byte against a row captured before
+ * the apply.
  */
 
 import { test } from "node:test";
@@ -247,11 +248,15 @@ test("clone: from the FIX-1311 hold the file converts exactly its row, twice; th
 test("clone: the verdict guard converts on absent / insufficient_data / ok and quotes it; RAISEs on sustained_regression", async (t) => {
   const c = await clone(t);
   if (!c) return;
-  // Each case seeds on top of the clone's own rows (one rated 09-07 refresh), inside a rolled-back transaction.
+  // cc-373 — each leg deletes the pipeline's data_sync_log rows and plants exactly what it asserts, inside its
+  // rolled-back transaction (r14's way, FIX-1426). The clone's own rows never decide a leg: this case used to
+  // lean on the clone's one rated 09-07 refresh as its baseline, and went red when that row left the rate
+  // check's 90-day window (2026-12-06 22:45:37Z); its absent leg leaned the other way (red at 4+ rated rows).
+  // rn 1–3 are the recent window, rn > 3 the baseline; insufficient_data is a baseline under 5 runs.
   const cases: { want: string; rows: [number, number, number][] }[] = [
     { want: "absent", rows: [] },
-    // Three recent runs; the clone's 09-07 row is the only baseline (1 < 5).
-    { want: "insufficient_data", rows: [[3, 100, 47208], [2, 100, 47208], [1, 100, 47208]] },
+    // One baseline run 10 days back (inside the 90), then three recent runs (1 < 5).
+    { want: "insufficient_data", rows: [[240, 100, 47208], [3, 100, 47208], [2, 100, 47208], [1, 100, 47208]] },
     // Six baseline + three recent at one rate.
     { want: "ok", rows: [[240, 100, 47208], [200, 100, 47208], [160, 100, 47208], [120, 100, 47208], [80, 100, 47208], [40, 100, 47208], [3, 100, 47208], [2, 100, 47208], [1, 100, 47208]] },
     // Six fast baseline runs, then three at 3,600 s / 1,000 rows.
@@ -263,6 +268,7 @@ test("clone: the verdict guard converts on absent / insufficient_data / ok and q
       let msg: string | null = null;
       try {
         await c.query(REVERT());
+        await c.query("DELETE FROM public.data_sync_log WHERE pipeline = $1", [PIPELINE]);
         await seed(c, k.rows);
         assert.equal(await verdict(c), k.want, `the seed reads ${k.want}`);
         await c.query("SAVEPOINT s");
