@@ -1,0 +1,67 @@
+{
+  "cc": "372",
+  "prompt": "cc-prompt-372-mon-records-sundays-landing-under-the-hold-and-its-pass-on-the-pace-fix1484-fix1441-on-written-fix1423-monday-half-fix1367-the-weekly-ring-banked-external-arm-read.md",
+  "started_at": "2026-12-08T01:51:20Z",
+  "finished_at": "2026-12-08T02:14:59Z",
+  "head_before": "14d21da5",
+  "head_after": "781b6aa2",
+  "commits": [
+    {
+      "sha": "accd2fc6",
+      "subject": "[skip vercel] feat(scripts): fix1484-read-pass.sql P2 groups a pass close to close (every unit after one closing unit through the next, or the window's end) with its first unit's donations_target_at and the count of distinct cycle_started_at values, so a donations window no longer prints as a one-unit cycle (cc-366 contradiction 2); P3 adds each unit's reap-to-arm seconds from dispatch_log; both read files' literals set to 2026-12-06T20:00Z → 2026-12-07T20:20Z; new fix1367-read-weekly.sql reads Tuesday's refresh-derived-mvs-weekly arm, reap, sync rows and the held-off entries naming the weekly, the daily and both crawls between them (cc-372)"
+    },
+    {
+      "sha": "441a1320",
+      "subject": "[skip vercel] chore(fixes): record FIX-1441 on prod — Sunday 12-06's landing moved 63,613 donation rows (21:14:58 → 22:57:42.97Z) and the sixteen donations windows (07:09 → 09:49Z Mon) wrote 63,628 (25,359 ins / 38,269 upd / 0 del), 1.0002× the rows moved against the 2.0× bar and 8.5× under the old body's 541,050; 638.4 s over 443.157 krows = 1.441 s/krow against 2.26; no cancel, trip or backoff_set on a donations unit; the stats pass after it Σ 341.1 s against 1,200 (cc-372)"
+    },
+    {
+      "sha": "c28027af",
+      "subject": "[skip vercel] chore(fixes): record FIX-1423 on prod, the Monday half — every gap between ec-crawl closes since 03:25Z 12-05 is under 36 h: 06:51:07Z 12-05 (18 units), 15:17:11Z (18; 8.43 h), 10:47:10Z 12-06 (38, Saturday's landing pass; 19.50 h), 19:03:09Z (17; 8.27 h), 14:35:14Z 12-07 (33, Sunday's landing pass; 19.53 h), 22:55:10Z (17; 8.33 h); no canary_check run 12-05 → 12-07 carries rollup:entity_connections_rebuild (cc-372)"
+    },
+    {
+      "sha": "ec0d4c29",
+      "subject": "[skip vercel] docs: FIX-1484 the pass after Sunday's landing — OPERATIONS §The crawl's pace \\\"The pass after Sunday's landing (cc-372)\\\": the hold 6.74 h on an 8,088 s nightly, 32 / 32 rests at the formula with the 10 × wall branch carrying all sixteen donations windows (33-85 s), the first vacuum armed on request on prod (63,713 writes, 10:03Z, before stats window 1), two stats probes by difference (163 s before the vacuum put the arm unit on the ceiling), stats window 8 in the 11:20Z daily backup (151.6 s, a 2 h backoff, Σ16 341.1 s against 200), landing_until → close 8.50 h, the branches still to read; the dispatcher plan's s37b line, s37c and s37d left open (cc-372)"
+    },
+    {
+      "sha": "dc54dd35",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-372 — FIX-1441 closes prod-only (441a1320); FIX-1423's Monday half a prod-only receipt row (c28027af; closed already, so no count moves); FIX-1484 and FIX-1367 not recorded; delta −1, 35 → 34 open"
+    },
+    {
+      "sha": "781b6aa2",
+      "subject": "[skip vercel] docs: FIX-1484 OPERATIONS §The crawl's pace, cc-372's start gaps corrected — of the sixteen 600 s gaps, fourteen follow donations windows (333-423 s rests), one stats window 1's 403 s rest and one a 480 s stats gap held 2 min by units: 2 live of 2 (11:21 → 11:31Z); ec0d4c29 called all sixteen donations (cc-372)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1441",
+    "FIX-1423"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1484 not recorded (J2): expectation 4's Σ16 stats ≤ 200 s MISSED at 341.1 s. Stats window 8 (11:31Z, 151.6 s) ran in the 11:20Z daily backup and tripped a 2 h backoff; the other 15 windows sum to 189.5 s. Every other expectation reads MET or NOT EXERCISED. Craig's ruling.",
+    "FIX-1367 not recorded (J2): clause 2 (the daily `group busy: mvs`) cannot show at 00:47Z, since the daily is not due until 06:00Z, and ec-crawl's half of clause 3 was NOT EXERCISED (resting to 04:55Z). Clause 1 and fe-crawl's half of clause 3 are MET. Craig's ruling on the indirect read in §4.",
+    "One stray prod invocation, `node scripts/db-query.mjs --prod --explain-only` (02:04:29Z). It is not a flag: the script took it as SQL, a `--` comment, so it ran no statement inside its READ ONLY transaction. Tier B stands at 13 statements of 15; the stray ran none."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1484",
+      "what": "the first close that finds a landing waiting (a cycle that had banked a donations window, or was in its stats pass, when a nightly wrote financial_relationships): no next_due_at on that close, ec_crawl.cooldown_waived_close names it, and the next cycle's first arm within 3 ticks; no such close is not a miss",
+      "after": "2026-12-14T16:00Z"
+    },
+    {
+      "fix": "FIX-1484",
+      "what": "the record cc-372 could not make: a post-landing pass whose 16 stats windows sum to 200 s or less with none in the 11:20-11:56Z daily backup, or Craig's ruling on cc-372's 341.1 s (15 windows 189.5 s, window 8 151.6 s in the backup); every other expectation read MET or NOT EXERCISED",
+      "after": "2026-12-08T16:00Z"
+    },
+    {
+      "fix": "FIX-1367",
+      "what": "the record cc-372 could not make: clause 2 (the daily group busy: mvs) cannot show while the weekly runs at 00:47Z because the daily is not due until 06:00Z; Craig's ruling on the indirect read (fe-crawl's yield named the weekly on 9 of 9 ticks with the daily ahead of it in yield_to and in v_ttds), or a re-stated clause; ec-crawl's half of clause 3 waits on a weekly that finds it due",
+      "after": "2026-12-08T16:00Z"
+    }
+  ]
+}
