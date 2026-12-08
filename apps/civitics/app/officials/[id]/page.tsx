@@ -42,7 +42,8 @@ import { getOfficialContentBearing } from "../_lib/get-official-content";
 import { classifyOfficialPage, getCachedOfficialPage } from "../_lib/get-official-page";
 import { getCachedOfficialPerson, getCachedRecordFigures } from "../_lib/get-official-person";
 import { PersonRecords } from "../components/PersonRecords";
-import { personHeader, recordAnchor, recordName, type RecordFigures } from "@/lib/person-records";
+import { headerRecord, personHeader, recordAnchor, recordName, type RecordFigures } from "@/lib/person-records";
+import { termRange, yearsInOffice as yearsInOfficeOf, type TermFacts } from "@/lib/term-line";
 import {
   SyntheticMark,
   SyntheticBanner,
@@ -164,15 +165,6 @@ type OutsideSpenderRow = {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  return new Date(iso).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
 
 function formatMoney(cents: number): string {
   const dollars = cents / 100;
@@ -847,17 +839,6 @@ export default async function OfficialProfilePage({
     }),
   };
 
-  // Years in office
-  const yearsInOffice = official.term_start
-    ? Math.max(
-        0,
-        Math.floor(
-          (Date.now() - new Date(official.term_start).getTime()) /
-            (365.25 * 24 * 60 * 60 * 1000)
-        )
-      )
-    : null;
-
   const party = PARTY_STYLES[official.party ?? ""] ?? DEFAULT_PARTY;
   const recentVotes = (votesRes.data ?? []) as VoteRow[];
 
@@ -894,6 +875,45 @@ export default async function OfficialProfilePage({
     : { roleTitle: official.role_title, former: official.is_active === false, active: official.is_active === true };
   // G4/G9: where a label could be read as the person's total, it names the record.
   const ofRecord = (label: string) => (pageRecordName ? `${label} (${pageRecordName} record)` : label);
+
+  // FIX-1487 (cc-375 T8): on a person's page every header line under the role
+  // describes the record the role line names (records[0]) — the governing body,
+  // the place, the chamber pill, the Term line and Years in office. A line that
+  // record cannot fill is absent, never borrowed from this page's own row.
+  // Unlinked (or another record of a person): this page's own row, as before.
+  const hRec = personPage ? headerRecord(personPage.records) : null;
+  const headerLines: {
+    bodyId: string | null;
+    bodyName: string | null;
+    stateName: string | null;
+    jurisdictionId: string | null;
+    districtName: string | null;
+    chamber: string | null;
+    term: TermFacts;
+  } = hRec
+    ? {
+        bodyId: hRec.bodyId,
+        bodyName: hRec.bodyName,
+        stateName: hRec.stateName,
+        jurisdictionId: hRec.jurisdictionId,
+        districtName: hRec.districtName,
+        chamber: hRec.bodyShortName,
+        term: { termStart: hRec.termStart, termEnd: hRec.termEnd, isActive: hRec.isActive },
+      }
+    : {
+        bodyId: official.governing_body_id,
+        bodyName: official.governing_body_name,
+        stateName: official.state_name,
+        jurisdictionId: official.jurisdiction_id,
+        districtName: official.district_name,
+        chamber: official.chamber,
+        term: { termStart: official.term_start, termEnd: official.term_end, isActive: official.is_active },
+      };
+  // T7: counted to the end of a record that has ended, to today otherwise.
+  const yearsInOffice = yearsInOfficeOf(headerLines.term, new Date());
+  // T8: where the count is not this page's own record's, its label names the record.
+  const yearsLabel = hRec && hRec.officialId !== official.id ? `Years in office (${recordName(hRec)} record)` : "Years in office";
+  const termText = termRange(headerLines.term);
 
   // ── JSON-LD structured data (schema.org/Person) ───────────────────────────
   const officialJsonLd = {
@@ -1039,9 +1059,9 @@ export default async function OfficialProfilePage({
                       Candidate
                     </span>
                   )}
-                  {official.chamber && (
+                  {headerLines.chamber && (
                     <span className="border border-rule px-1.5 py-0.5 font-mono text-[10px] text-ink-soft">
-                      {official.chamber.toUpperCase()}
+                      {headerLines.chamber.toUpperCase()}
                     </span>
                   )}
                   {/* FIX-1475 (G8): on a person's page, Former only when no
@@ -1078,37 +1098,38 @@ export default async function OfficialProfilePage({
                 {/* FIX-1475 (G8): a person's page names the current role — the
                     first record in the records section's order. */}
                 <p className="mt-0.5 text-base text-ink-soft">{header.roleTitle}</p>
-                {/* FIX-474 — link to the official's governing body (institution page) */}
-                {official.governing_body_id && official.governing_body_name && (
+                {/* FIX-474 — link to the official's governing body (institution page).
+                    FIX-1487 (T8): these lines read headerLines — one record. */}
+                {headerLines.bodyId && headerLines.bodyName && (
                   <p className="mt-0.5 text-sm text-ink-soft">
                     <a
-                      href={`/institutions/${official.governing_body_id}`}
+                      href={`/institutions/${headerLines.bodyId}`}
                       className="hover:text-accent hover:underline transition-colors"
                     >
-                      {official.governing_body_name}
+                      {headerLines.bodyName}
                     </a>
                   </p>
                 )}
-                {official.state_name && (
+                {headerLines.stateName && (
                   <p className="mt-0.5 text-sm text-ink-soft">
-                    {official.jurisdiction_id ? (
+                    {headerLines.jurisdictionId ? (
                       <a
-                        href={`/jurisdictions/${official.jurisdiction_id}`}
+                        href={`/jurisdictions/${headerLines.jurisdictionId}`}
                         className="hover:text-accent hover:underline transition-colors"
                       >
-                        {official.state_name}
+                        {headerLines.stateName}
                       </a>
                     ) : (
-                      official.state_name
+                      headerLines.stateName
                     )}
-                    {official.district_name ? ` · ${official.district_name}` : ""}
+                    {headerLines.districtName ? ` · ${headerLines.districtName}` : ""}
                   </p>
                 )}
 
-                {/* Term */}
-                {(official.term_start || official.term_end) && (
+                {/* Term — FIX-1487 (T7): never "present" of a record that has ended. */}
+                {termText && (
                   <p className="mt-2 font-mono text-xs tabular-nums text-ink-soft/80">
-                    Term: {formatDate(official.term_start)} → {official.term_end ? formatDate(official.term_end) : "present"}
+                    Term: {termText}
                   </p>
                 )}
 
@@ -1214,7 +1235,7 @@ export default async function OfficialProfilePage({
             />
             <StatCell
               value={yearsInOffice !== null ? `${yearsInOffice}y` : "—"}
-              label="Years in office"
+              label={yearsLabel}
             />
             {/* FIX-905: a count, not a grade. No letter, no percentage — the
                 A-F grade this cell used to publish had no minimum-sample floor. */}

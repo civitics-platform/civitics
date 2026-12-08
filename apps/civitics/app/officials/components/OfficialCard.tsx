@@ -7,6 +7,7 @@ import { EntityTags } from "../../components/tags/EntityTags";
 import { SyntheticMark } from "../../components/integrity/Synthetic";
 import { EngagementBadges } from "../../components/EngagementBadges";
 import { engagedTier, communityTier, EMPTY_ENGAGEMENT } from "../../lib/engagement";
+import { termRange } from "@/lib/term-line";
 
 type RecentVote = {
   id: string;
@@ -45,11 +46,6 @@ const PARTY_BADGE: Record<string, string> = {
 
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
-}
-
-function formatDate(d: string | null) {
-  if (!d) return null;
-  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function formatMoney(cents: number): string {
@@ -144,6 +140,7 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
 
   // FIX-618: display-only engagement rollup attached server-side in page.tsx.
   const engagement = official.engagement ?? EMPTY_ENGAGEMENT;
+  const termText = termRange({ termStart: official.term_start, termEnd: official.term_end, isActive: official.is_active }, "?");
   const partyBorder = PARTY_BORDER[official.party ?? ""] ?? "border-l-4 border-l-rule";
   const partyBadge  = PARTY_BADGE[official.party ?? ""]  ?? "bg-ink/5 text-ink-soft";
   const partyLabel  = official.party
@@ -203,11 +200,10 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
                 {official.district_name ? ` · ${official.district_name}` : ""}
               </p>
             )}
-            {(official.term_start || official.term_end) && (
+            {/* FIX-1487 (T7): never "present" of a record that has ended; the stored day, in UTC. */}
+            {termText && (
               <p className="mt-1 font-mono text-xs tabular-nums text-ink-soft/80">
-                Term:{" "}
-                {official.term_start ? formatDate(official.term_start) : "?"} →{" "}
-                {official.term_end ? formatDate(official.term_end) : "present"}
+                Term: {termText}
               </p>
             )}
             {/* Engagement badges (FIX-618) — display-only claimed/engaged/community */}

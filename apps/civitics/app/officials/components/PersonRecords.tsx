@@ -28,6 +28,7 @@ import {
   type RecordFigures,
   type RecordStatus,
 } from "@/lib/person-records";
+import { termRange } from "@/lib/term-line";
 
 const UNREAD: RecordFigures = { votes: null, donorRecords: null, donationCents: null };
 
@@ -43,11 +44,6 @@ const STATUS_TONE: Record<RecordStatus, string> = {
   candidacy: "bg-amber/25 text-ink",
 };
 
-// UTC, so a date-only term reads the same day whatever the server's zone.
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-}
-
 // The page's own money words (officials/[id]/page.tsx formatMoney).
 function formatMoney(cents: number): string {
   const dollars = cents / 100;
@@ -59,10 +55,8 @@ function formatMoney(cents: number): string {
 
 function datesLine(r: PersonRecord): string | null {
   if (recordStatus(r) === "candidacy") return r.cycle ? `${r.cycle} election cycle (FEC)` : null;
-  if (r.termStart && r.termEnd) return `${formatDate(r.termStart)} → ${formatDate(r.termEnd)}`;
-  if (r.termStart) return `From ${formatDate(r.termStart)}`;
-  if (r.termEnd) return `Until ${formatDate(r.termEnd)}`;
-  return null;
+  // FIX-1487 (T7): the page's one term wording — never "present" of an ended record.
+  return termRange(r);
 }
 
 function figuresLine(f: RecordFigures): string | null {

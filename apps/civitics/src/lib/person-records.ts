@@ -34,6 +34,10 @@ export interface PersonRecord {
   bodyName: string | null;
   stateName: string | null;
   districtName: string | null;
+  /** FIX-1487 (T8): the header's links and chamber pill, read off the same record. */
+  bodyId: string | null;
+  bodyShortName: string | null;
+  jurisdictionId: string | null;
   /** `officials.primary_source` (a source-registry key) and its URL. */
   sourceKey: string | null;
   sourceUrl: string | null;
@@ -211,6 +215,16 @@ export function personHeader(
   };
 }
 
+/**
+ * FIX-1487 (cc-375 T8): the record a person's header describes — the one its
+ * role line names, the first in G3's order. The governing body, the place, the
+ * chamber pill, the Term line and Years in office all read this record; a line
+ * it cannot fill is absent, never borrowed from the page's own row.
+ */
+export function headerRecord<T extends PersonRecord>(ordered: readonly T[]): T | null {
+  return ordered[0] ?? null;
+}
+
 // ─── G1: the read's row → a Person ──────────────────────────────────────────
 
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
@@ -257,6 +271,9 @@ export function personFromRow(row: unknown): Person | null {
       bodyName: str(body?.["name"]) ?? str(body?.["short_name"]),
       stateName: str(one(o["jurisdictions"])?.["name"]),
       districtName: str(o["district_name"]),
+      bodyId: str(body?.["id"]),
+      bodyShortName: str(body?.["short_name"]),
+      jurisdictionId: str(one(o["jurisdictions"])?.["id"]),
       sourceKey: str(o["primary_source"]),
       sourceUrl: str(o["primary_source_url"]),
       evidenceKind: kind,

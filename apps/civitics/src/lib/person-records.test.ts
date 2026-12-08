@@ -12,6 +12,7 @@ import {
   orderRecords,
   personFromRow,
   personHeader,
+  headerRecord,
   recordAnchor,
   recordName,
   recordStatus,
@@ -38,6 +39,9 @@ function rec(over: Partial<PersonRecord> & { officialId: string }): PersonRecord
     bodyName: null,
     stateName: null,
     districtName: null,
+    bodyId: null,
+    bodyShortName: null,
+    jurisdictionId: null,
     sourceKey: null,
     sourceUrl: null,
     evidenceKind: "feed_fec_id",
@@ -164,6 +168,22 @@ test("G8: Hageman's header reads Representative", () => {
   assert.deepEqual(h, { roleTitle: "Representative", former: false, active: true });
 });
 
+test("FIX-1487 T8: Vance's header lines are the Vice President's record, not the page's Senator row", () => {
+  const vp = { ...vance[1]!, bodyId: "gb-pres", bodyName: "Office of the President of the United States", bodyShortName: "Presidency", jurisdictionId: "j-us", stateName: "United States" };
+  const sen = { ...vance[0]!, bodyId: "gb-sen", bodyName: "United States Senate", bodyShortName: "Senate", jurisdictionId: "j-oh", stateName: "Ohio" };
+  const h = headerRecord(orderRecords([sen, vp]))!;
+  assert.equal(h.officialId, VANCE_VP);
+  assert.deepEqual([h.bodyName, h.bodyShortName, h.stateName, h.districtName, h.termStart, h.termEnd], [
+    "Office of the President of the United States", "Presidency", "United States", null, "2025-01-20", "2029-01-20",
+  ]);
+  assert.equal(h.roleTitle, personHeader(orderRecords([sen, vp]), { roleTitle: "Senator", isActive: false }).roleTitle);
+});
+
+test("FIX-1487 T8: Hageman's header record is the page's own row; no records, no header record", () => {
+  assert.equal(headerRecord(orderRecords(hageman))!.officialId, HAG);
+  assert.equal(headerRecord([]), null);
+});
+
 test("G8: no record held now and an inactive row → Former; candidacies are not offices held", () => {
   const recs = orderRecords([
     rec({ officialId: "s", roleTitle: "Senator", tier: "former", isActive: false, termStart: "2019-01-03" }),
@@ -205,6 +225,12 @@ test("G1: the read's answer (quoted shape, Hageman) → a Person in G3 order", (
   assert.equal(sen.cycle, "2026");
   assert.equal(sen.sourceKey, "fec");
   assert.equal(p.records[0]!.sourceUrl, "https://www.congress.gov/member/H001096");
+  // FIX-1487 (T8): the ids the header links need, when the read embeds them.
+  assert.deepEqual([sen.bodyId, sen.bodyShortName, sen.jurisdictionId], [null, "Senate", null]);
+  const withIds = personFromRow({ ...row, people: { ...row.people, official_person_links: [link(HAG, "primary_bioguide", "H001096", {
+    jurisdictions: { id: "j-wy", name: "Wyoming" }, governing_bodies: { id: "gb-house", name: "United States House of Representatives", short_name: "House" },
+  })] } })!;
+  assert.deepEqual([withIds.records[0]!.bodyId, withIds.records[0]!.bodyShortName, withIds.records[0]!.jurisdictionId], ["gb-house", "House", "j-wy"]);
 });
 
 test("G1: no link, or a malformed answer, is no person", () => {
