@@ -123,6 +123,7 @@ Ask the question with **`pnpm fixes:status FIX-NNN`** (or `pnpm fixes:status` fo
 
 - 🟠 S — **Show LittleSis edges on officials again once FIX-1469 has re-derived the bindings** — Show LittleSis edges on officials again once FIX-1469 has re-derived the bindings: one switch in packages/db withheld-edges and the line on the sources page. Open until then. <!--id:FIX-1471--> <!--lane:app-->
 - 🔴 S — **The pathfinder and the sunburst's group read still return LittleSis edges that touch an official** — The pathfinder and the sunburst's group read still return LittleSis edges that touch an official after FIX-1470's cut: find_entity_path walks every edge (Rep. Jimmy Panetta to the Central Intelligence Agency is a one-hop appointment path) and get_group_connections returns edge rows with no source column (33 of the Senate group's 500 on the clone). Both are SQL bodies. Found by cc-343 read 3. <!--id:FIX-1477--> <!--lane:app-->
+- 🟡 S — **The graph route with no entity: 44.6 s for 1.5 MB** — GET /api/graph/connections with no entity took 44.6 s for 1.5 MB with partial true on its one prod read (23:52:36Z 12-05, cc-368); its count is pg_class.reltuples, an estimate. What the route should answer with no entity (a bounded sample, a refusal, or a cached payload) is undecided, and one reading is the evidence. <!--id:FIX-1489--> <!--lane:app-->
 
 
 ---
