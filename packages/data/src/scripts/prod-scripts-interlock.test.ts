@@ -71,6 +71,8 @@ const READ_ONLY: Record<string, string> = {
     "--status mode of a wrapped writer: reports the sweep cursor and exits",
   "data:treemap:status:prod":
     "--status mode of a wrapped writer: reports the chunk cursor and exits",
+  "data:term-dates:prod":
+    "FIX-1487 dry run; one SELECT inside BEGIN TRANSACTION READ ONLY, then ROLLBACK; writes only its --out file",
 };
 
 /** Every `:prod` entry, with the script file its command runs. */
