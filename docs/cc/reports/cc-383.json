@@ -1,0 +1,40 @@
+{
+  "cc": "383",
+  "prompt": "cc-prompt-383-crawl-unit-time-box-probe-after-the-requested-vacuum-blackout-over-the-daily-backup-built-and-held-body-from-live-plus-hunks-inert-without-dials-clone-rehearsal-no-push.md",
+  "started_at": "2026-12-08T04:57:58Z",
+  "finished_at": "2026-12-08T06:14:28Z",
+  "head_before": "2b71876d",
+  "head_after": "19073fa0",
+  "commits": [
+    {
+      "sha": "3674acf8",
+      "subject": "[skip vercel] feat(crawl): FIX-1493 file 1, HELD — run_entity_connections_rebuild c7d7bacc → 9f795bfc rebuilt from the live definition plus 117 lines: the unit box on the two window loops (ec_crawl.unit_box_seconds; a unit that entered the arm having run nothing takes windows while under the box), no stats probe in the unit that stamps the vacuum request, window 1 waits for that vacuum (probe_wait_minutes), inert without its dials; supabase/held/, not a migration (cc-383)"
+    },
+    {
+      "sha": "ec544711",
+      "subject": "[skip vercel] feat(crawl): FIX-1493 + FIX-1492 file 2, HELD — the dials (unit_box_seconds 60, defer_stats_probe_on_request true, probe_wait_minutes 15), ec_crawl.blackout 11:10–12:00Z and blackout in ec-crawl's and fe-crawl's gates, each matched on its old value behind file 1's md5; the three reverts (the box alone; dials → body, the body refusing while a key is set) (cc-383)"
+    },
+    {
+      "sha": "e11813c8",
+      "subject": "[skip vercel] fix(crawl): FIX-1493 M10 — fix1484-read-pass.sql P2 / P3 print a pass's rows and its window objects apart (donations / stats), with the boxed rows and the stats holds; a boxed unit's row carries several windows, as a NULL-mode run's always could (cc-383)"
+    },
+    {
+      "sha": "245b53dc",
+      "subject": "[skip vercel] docs: FIX-1493 and FIX-1492 held — OPERATIONS §The crawl's pace: the unit box (what it bounds, the rest and the duty cycle unchanged, a burst is the box plus one window), the deferred probe and the wait, the blackout (why a clock, why 11:10, the unit that opens the window, prod_op_gate's check c), the reverts and their order, the readers, the rehearsal; dispatcher plan s43 done, s43a the push (cc-383)"
+    },
+    {
+      "sha": "19073fa0",
+      "subject": "[skip vercel] chore(test): the FIX-1493 suites' regex runs of spaces as {n} (eslint no-regex-spaces, --fix); the same anchors (cc-383)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": []
+}
