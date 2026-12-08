@@ -1,21 +1,26 @@
 /**
- * FIX-1475 (cc-377 Item 2, D10) — `supabase/held/fix1475_person_link_kinds.sql`
- * and its revert `scripts/fix1475-revert-person-link-kinds.sql`: the six
- * evidence kinds and one page-row link a person over both page-row kinds.
+ * FIX-1475 (cc-377 Item 2, D10; cc-378 Item 1) —
+ * `supabase/migrations/20261208000000_fix1475_person_link_kinds.sql` and its
+ * revert `scripts/fix1475-revert-person-link-kinds.sql`: the six evidence
+ * kinds and one page-row link a person over both page-row kinds. cc-377 held
+ * the file at `supabase/held/`; cc-378 moved it into the migrations with one
+ * `git mv`.
  *
  * Runs via:  CIVITICS_CLONE_TESTS=1 tsx --test src/__tests__/fix1475-person-link-kinds-ddl.test.ts
  *
- * Text (no DB, run in CI): the file is held, not a migration, and no
- * migration names the two new kinds; the CHECK lists the six kinds in the
- * planner's order (EVIDENCE_KINDS); the index covers both page-row kinds;
- * no BEGIN / COMMIT, no row written; the read-back RAISEs; the revert names
- * the four kinds and the one.
- * Clone (CIVITICS_CLONE_TESTS=1), inside BEGIN … ROLLBACK: the definitions
- * before; the file applied — the six kinds insert and a seventh does not; two
- * page-row links of either kind on one person do not; a second application
- * changes nothing; the revert refuses while a new-kind row exists, then
- * restores the definitions read before, exactly. Only ZZTEST rows are written,
- * and the ROLLBACK takes them.
+ * Text (no DB, run in CI): the file is a migration, `supabase/held/` holds no
+ * copy, and no other migration names the two new kinds; the CHECK lists the
+ * six kinds in the planner's order (EVIDENCE_KINDS); the index covers both
+ * page-row kinds; no BEGIN / COMMIT, no row written; the read-back RAISEs;
+ * the revert names the four kinds and the one.
+ * Clone (CIVITICS_CLONE_TESTS=1), inside BEGIN … ROLLBACK, on the migrated
+ * clone: the six-kind definitions as migrated; the clone's own new-kind links
+ * set aside and the revert run, so the four-kind definitions are the before;
+ * the file applied — the migrated definitions exactly, the six kinds insert and
+ * a seventh does not; two page-row links of either kind on one person do not;
+ * a second application changes nothing; the revert refuses while a new-kind
+ * row exists, then restores the four-kind definitions exactly. Only ZZTEST
+ * rows are written, and the ROLLBACK takes them and restores the rest.
  */
 
 import { test } from "node:test";
@@ -27,22 +32,26 @@ import { read, stripComments } from "./lib/migration-text";
 import { EVIDENCE_KINDS } from "../pipelines/congress/person-links";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const HELD_FILE = path.join(ROOT, "supabase", "held", "fix1475_person_link_kinds.sql");
-const REVERT_FILE = path.join(ROOT, "scripts", "fix1475-revert-person-link-kinds.sql");
+const MIGRATION_NAME = "20261208000000_fix1475_person_link_kinds.sql";
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
+const MIGRATION_FILE = path.join(MIGRATIONS, MIGRATION_NAME);
+const HELD_DIR = path.join(ROOT, "supabase", "held");
+const REVERT_FILE = path.join(ROOT, "scripts", "fix1475-revert-person-link-kinds.sql");
 const LOCAL_DSN = process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 const kindList = (kinds: readonly string[]) => kinds.map((k) => `'${k}'`).join(", ");
 
-test("D10: held, not a migration; no migration names the two new kinds", () => {
-  assert.ok(fs.existsSync(HELD_FILE));
-  assert.ok(read(HELD_FILE).includes("NOT A MIGRATION YET."));
-  const named = fs.readdirSync(MIGRATIONS).filter((f) => /feed_wikidata_id|primary_reviewed/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
+test("D10 (cc-378): the file is a migration, supabase/held holds no copy, and no other migration names the two new kinds", () => {
+  assert.ok(fs.existsSync(MIGRATION_FILE));
+  assert.ok(!read(MIGRATION_FILE).includes("NOT A MIGRATION YET."));
+  const held = fs.existsSync(HELD_DIR) ? fs.readdirSync(HELD_DIR).filter((f) => f.includes("fix1475_person_link_kinds")) : [];
+  assert.deepEqual(held, [], "supabase/held/ holds no copy");
+  const named = fs.readdirSync(MIGRATIONS).filter((f) => f !== MIGRATION_NAME && /feed_wikidata_id|primary_reviewed/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
   assert.deepEqual(named, []);
 });
 
 test("D10: the CHECK names the six kinds in EVIDENCE_KINDS' order; the one-primary index covers both page-row kinds", () => {
-  const sql = stripComments(read(HELD_FILE));
+  const sql = stripComments(read(MIGRATION_FILE));
   assert.deepEqual([...EVIDENCE_KINDS], ["primary_bioguide", "feed_fec_id", "executive_bioguide", "reviewed", "feed_wikidata_id", "primary_reviewed"]);
   assert.ok(sql.includes(`CHECK (evidence_kind IN (${kindList(EVIDENCE_KINDS)}))`));
   assert.ok(sql.includes("ON public.official_person_links (person_id) WHERE evidence_kind IN ('primary_bioguide', 'primary_reviewed');"));
@@ -55,7 +64,7 @@ test("D10: the CHECK names the six kinds in EVIDENCE_KINDS' order; the one-prima
 });
 
 test("D10: no BEGIN / COMMIT and no row written in either file; each read-back RAISEs on a miss", () => {
-  for (const f of [HELD_FILE, REVERT_FILE]) {
+  for (const f of [MIGRATION_FILE, REVERT_FILE]) {
     const sql = stripComments(read(f));
     assert.doesNotMatch(sql, /^\s*(BEGIN|COMMIT|ROLLBACK)\s*;/m, f);
     const outside = sql.replace(/DO \$\$[\s\S]*?END \$\$;/g, "");
@@ -131,6 +140,13 @@ const INSERT = `INSERT INTO public.official_person_links (official_id, person_id
 
 test("clone: the six kinds insert and a seventh does not; one page-row link a person of either kind; the revert restores the definitions exactly", async (t) => {
   await inTransaction(t, async (c) => {
+    // cc-378: the clone is migrated, so the six kinds are in place. Its own
+    // new-kind links are set aside for this transaction and the revert run,
+    // so the four-kind definitions are the before the file is applied from.
+    const migrated = await definitions(c);
+    assert.match(migrated.check, /'feed_wikidata_id'::text, 'primary_reviewed'::text\]/, "the clone is migrated");
+    await c.query(`DELETE FROM public.official_person_links WHERE evidence_kind IN ('feed_wikidata_id', 'primary_reviewed')`);
+    await c.query(read(REVERT_FILE));
     const before = await definitions(c);
     assert.equal(before.check, "CHECK ((evidence_kind = ANY (ARRAY['primary_bioguide'::text, 'feed_fec_id'::text, 'executive_bioguide'::text, 'reviewed'::text])))");
     assert.equal(before.index, "CREATE UNIQUE INDEX official_person_links_one_primary ON public.official_person_links USING btree (person_id) WHERE (evidence_kind = 'primary_bioguide'::text)");
@@ -138,10 +154,10 @@ test("clone: the six kinds insert and a seventh does not; one page-row link a pe
     // Before: the new kinds are refused.
     assert.equal(await raises(c, INSERT, [f.ids[1], f.person, "feed_wikidata_id"]), "23514");
 
-    await c.query(read(HELD_FILE));
+    await c.query(read(MIGRATION_FILE));
     const after = await definitions(c);
-    assert.match(after.check, /'feed_wikidata_id'::text, 'primary_reviewed'::text\]/);
-    await c.query(read(HELD_FILE));
+    assert.deepEqual(after, migrated, "the file gives the migrated definitions exactly");
+    await c.query(read(MIGRATION_FILE));
     assert.deepEqual(await definitions(c), after, "a second application changes nothing");
 
     // The six kinds: one page-row link (primary_reviewed) and the five others.

@@ -513,9 +513,9 @@ test("clone: promote_candidate_to_elected() on a linked pair returns what it ret
   });
 });
 
-const KINDS_FILE = path.join(__dirname, "..", "..", "..", "..", "supabase", "held", "fix1475_person_link_kinds.sql");
+const KINDS_FILE = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations", "20261208000000_fix1475_person_link_kinds.sql");
 
-test("clone (cc-377): with the held kinds, the president's seed row and stub and Zeldin's three rows apply and read back; a moved key is refused", async (t) => {
+test("clone (cc-377): with the link kinds, the president's seed row and stub and Zeldin's three rows apply and read back; a moved key is refused", async (t) => {
   await withFileApplied(t, async (c) => {
     const have = (await c.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM public.officials WHERE source_ids->>'official_seed_id' = 'potus_current' OR source_ids->>'fec_candidate_id' = 'P80001571'

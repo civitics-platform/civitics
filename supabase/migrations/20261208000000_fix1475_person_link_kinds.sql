@@ -1,13 +1,12 @@
--- supabase/held/fix1475_person_link_kinds.sql
+-- supabase/migrations/20261208000000_fix1475_person_link_kinds.sql
 --
--- NOT A MIGRATION YET. cc-377 (D10) wrote this file outside
--- supabase/migrations/, so that no push carries it before its own prompt. The
--- next prompt moves it into supabase/migrations/ with one `git mv`, the SQL
--- below this header unchanged, and pushes it as its own class-P push, on
--- Craig's go. Until then prod's CHECK names four kinds, and the linker's two
--- new kinds (below) cannot be written there: an --apply of a manifest that
--- plans one is refused row by row by the CHECK, inside the person's
--- transaction, and writes nothing for that person.
+-- cc-377 (D10) wrote this file at supabase/held/, so that no push carried it
+-- before its own prompt. cc-378 moved it here with one `git mv`, the SQL below
+-- this header unchanged, and pushed it as a class-P push on Craig's go, with
+-- 20261208001000 (the refs with no proposal, ruling F) behind it. Before it,
+-- prod's CHECK named four kinds, and an --apply of a manifest that planned
+-- either new kind (below) was refused row by row by the CHECK, inside the
+-- person's transaction.
 --
 -- FIX-1475 (cc-377 D4, D6, D10) — two more evidence kinds on
 -- public.official_person_links, and the one-primary index over both page-row

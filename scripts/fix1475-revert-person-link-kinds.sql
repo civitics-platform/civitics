@@ -1,7 +1,8 @@
 -- scripts/fix1475-revert-person-link-kinds.sql
 --
--- FIX-1475 (cc-377 D10) — the revert of supabase/held/fix1475_person_link_kinds.sql
--- (or of the migration it becomes): the evidence_kind CHECK back to the four
+-- FIX-1475 (cc-377 D10) — the revert of
+-- supabase/migrations/20261208000000_fix1475_person_link_kinds.sql (cc-377
+-- held it at supabase/held/; cc-378 made it a migration): the evidence_kind CHECK back to the four
 -- kinds of 20261202001000, official_person_links_one_primary back to
 -- primary_bioguide alone, and the two table comments back to that migration's
 -- words. Every definition is restored as pg_get_constraintdef /

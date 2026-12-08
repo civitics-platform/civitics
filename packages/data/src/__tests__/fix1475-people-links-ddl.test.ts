@@ -7,7 +7,8 @@
  * Runs via:  CIVITICS_CLONE_TESTS=1 tsx --test src/__tests__/fix1475-people-links-ddl.test.ts
  *
  * Text (no DB, run in CI): the file is a migration, `supabase/held/` holds no
- * copy, and no other migration names either table; the columns; the
+ * copy, and no other migration but the link kinds (cc-378) names either
+ * table; the columns; the
  * evidence_kind CHECK names the four kinds; all three foreign keys are ON
  * DELETE CASCADE; RLS on with one SELECT policy a table; the REVOKE names all
  * four grantees and the GRANTs are SELECT to anon and authenticated, SELECT /
@@ -46,14 +47,18 @@ function tableColumns(table: string): string[] {
   return m[1]!.split("\n").map((l) => /^ {2}([a-z_]+)\s/.exec(l)?.[1]).filter((c): c is string => !!c);
 }
 
-test("L3: the file is a migration, supabase/held holds no copy, and no other migration names either table", () => {
+// cc-378: the link kinds (cc-377's held file, now a migration) widen this
+// file's CHECK and rebuild its one-primary index; it is the one other
+// migration that may name either table.
+const KINDS_MIGRATION_NAME = "20261208000000_fix1475_person_link_kinds.sql";
+
+test("L3: the file is a migration, supabase/held holds no copy, and no other migration but the link kinds names either table", () => {
   assert.ok(fs.existsSync(MIGRATION_FILE));
   assert.ok(!FILE().includes("NOT A MIGRATION YET."));
-  // cc-377 holds a second FIX-1475 file there (the link kinds); this file has no copy.
   const held = fs.existsSync(HELD_DIR) ? fs.readdirSync(HELD_DIR).filter((f) => f.includes("fix1475_people_official_person_links")) : [];
   assert.deepEqual(held, [], "supabase/held/ holds no copy");
   const named = fs.readdirSync(MIGRATIONS).filter((f) => f !== MIGRATION_NAME && /\b(official_person_links|public\.people)\b/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
-  assert.deepEqual(named, []);
+  assert.deepEqual(named, [KINDS_MIGRATION_NAME]);
 });
 
 test("L1: the columns, the four evidence kinds, a non-empty evidence_ref", () => {

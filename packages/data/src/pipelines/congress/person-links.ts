@@ -109,7 +109,7 @@ export type EvidenceKind =
   | "feed_wikidata_id"
   | "primary_reviewed";
 
-/** The DDL's CHECK, in its order (the four of 20261202001000, then the two of supabase/held/fix1475_person_link_kinds.sql). */
+/** The DDL's CHECK, in its order (the four of 20261202001000, then the two of 20261208000000_fix1475_person_link_kinds.sql). */
 export const EVIDENCE_KINDS: readonly EvidenceKind[] = [
   "primary_bioguide",
   "feed_fec_id",
