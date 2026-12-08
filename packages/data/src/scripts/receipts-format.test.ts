@@ -52,6 +52,7 @@ import {
   unitDispatcherFromStatus,
   unitDispatcherLine,
   stallMinutesLine,
+  cronJobBudgetLine,
   dispatchedFirings,
   dispatchedLines,
   type DispatchLogReapedRow,
@@ -68,6 +69,7 @@ import {
 } from "./receipts-format";
 import type { BoxHealthSample } from "@civitics/db";
 import type { PersonLinksRead } from "./receipts-person-links";
+import { cronJobBudgetStatic } from "../lib/cron-job-budget-static";
 
 const BAND: Band = { lo_s: 0, hi_s: 140, source: "test" };
 
@@ -1809,6 +1811,49 @@ test("FIX-1343 stallMinutesLine: all zero is `none`; a pre-FIX-1343 file is `not
     "Stall minutes (24 h, FIX-1343): none",
   );
   assert.equal(stallMinutesLine(undefined), "Stall minutes (24 h, FIX-1343): not read.");
+});
+
+// FIX-1309 (cc-379) — the static cron_job_budget rows against job_registry.
+// Q_CRON_JOB_BUDGET_STATIC's shape: pg returns int4 as numbers, bool as boolean.
+const BUDGET_RAW: Record<string, unknown>[] = [
+  { jobname: "ec-crawl", budget_seconds: 1800, registered: true, registry_seconds: 1800 },
+  { jobname: "box-health-probe", budget_seconds: 61, registered: true, registry_seconds: 60 },
+  { jobname: "platform-counts-daily", budget_seconds: 1800, registered: true, registry_seconds: null },
+  { jobname: "a-retired-job", budget_seconds: 300, registered: false, registry_seconds: null },
+];
+
+test("FIX-1309 cronJobBudgetStatic: one row of each kind — equal, differing, a registry with no budget, no registry row", () => {
+  assert.deepEqual(cronJobBudgetStatic(BUDGET_RAW), {
+    static_rows: 4,
+    differ: [
+      { job: "box-health-probe", budget_seconds: 61, registry_seconds: 60 },
+      { job: "platform-counts-daily", budget_seconds: 1800, registry_seconds: null },
+    ],
+    // counted once: a row with no registry row is never also "differing".
+    no_registry: ["a-retired-job"],
+  });
+  assert.deepEqual(cronJobBudgetStatic([]), { static_rows: 0, differ: [], no_registry: [] });
+});
+
+test("FIX-1309 cronJobBudgetLine: the counts, then the names when either is above 0", () => {
+  assert.equal(
+    cronJobBudgetLine(cronJobBudgetStatic(BUDGET_RAW)),
+    "cron_job_budget: 4 static rows; **2** differ from job_registry; **1** name no registry row" +
+      " — differ: box-health-probe 61 s vs registry 60 s, platform-counts-daily 1800 s vs registry none" +
+      " — no registry row: a-retired-job",
+  );
+  assert.equal(
+    cronJobBudgetLine(cronJobBudgetStatic([BUDGET_RAW[0] as Record<string, unknown>])),
+    "cron_job_budget: 1 static rows; 0 differ from job_registry; 0 name no registry row",
+  );
+});
+
+test("FIX-1309 cronJobBudgetLine: a failed read and a file written before the reader", () => {
+  assert.equal(
+    cronJobBudgetLine({ not_capturable: "cron_job_budget read failed: boom" }),
+    "cron_job_budget: not capturable — cron_job_budget read failed: boom.",
+  );
+  assert.equal(cronJobBudgetLine(undefined), "cron_job_budget: not read.");
 });
 
 // FIX-1325 — the job_registry snapshot check-job-registry.mjs reads.

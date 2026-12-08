@@ -27,6 +27,7 @@ import type { BoxHealthSample } from "@civitics/db";
 import { memoryDay, seriesStats, windowRows, type IoDay, type MemoryDay, type RootDay } from "../lib/box-health-series";
 // Type-only: erased at runtime, so this formatter stays pure (no pg, no linker).
 import type { PersonLinksReceipt } from "./receipts-person-links";
+import type { CronJobBudgetStatic } from "../lib/cron-job-budget-static";
 
 /**
  * Verdict vocabulary.
@@ -1345,6 +1346,38 @@ export function unitDispatcherLine(d: UnitDispatcherReceipt | undefined, asOf: s
 }
 
 /**
+ * FIX-1309 (cc-379) — the receipt's top-level `cron_job_budget`: the static
+ * rows (every row that is not a dispatcher one-shot) read against
+ * `job_registry`, or `not_capturable` when the read failed.
+ */
+export type CronJobBudgetReceipt = { not_capturable: string } | CronJobBudgetStatic;
+
+const fmtBudget = (s: number | null): string => (s === null ? "none" : s + " s");
+
+/**
+ * FIX-1309 — the §9 line. Pure. `undefined` is a file written before the reader
+ * existed. A nonzero count is bold and is followed by the jobs it names; a row
+ * that differs prints both budgets. Never a reason to UPDATE a row by hand:
+ * the names go to Craig.
+ */
+export function cronJobBudgetLine(b: CronJobBudgetReceipt | undefined): string {
+  const head = "cron_job_budget: ";
+  if (b === undefined) return head + "not read.";
+  if ("not_capturable" in b) return head + "not capturable — " + b.not_capturable + ".";
+  const n = (k: number) => (k > 0 ? "**" + k + "**" : String(k));
+  let line =
+    head + b.static_rows + " static rows; " + n(b.differ.length) + " differ from job_registry; " +
+    n(b.no_registry.length) + " name no registry row";
+  if (b.differ.length > 0) {
+    line +=
+      " — differ: " +
+      b.differ.map((r) => r.job + " " + fmtBudget(r.budget_seconds) + " vs registry " + fmtBudget(r.registry_seconds)).join(", ");
+  }
+  if (b.no_registry.length > 0) line += " — no registry row: " + b.no_registry.join(", ");
+  return line;
+}
+
+/**
  * FIX-1318 — one `dispatch_log` row with `decision = 'reaped'`, as read. `job`
  * is the REGISTRY name (`job_registry.job`), which is also the bands.json key —
  * never the one-shot's `disp-<job>-<epoch>` jobname, which no band names.
@@ -1850,6 +1883,11 @@ export interface ReceiptsData {
    * renders, and the checker treats a file without it as "no live snapshot".
    */
   job_registry?: JobRegistrySnapshot;
+  /**
+   * FIX-1309 (cc-379) — the static `cron_job_budget` rows against `job_registry`
+   * (§9's `cron_job_budget:` line). Optional so an older JSON still renders.
+   */
+  cron_job_budget?: CronJobBudgetReceipt;
   not_capturable: string[];
   queries: QueryRecord[];
   /**
@@ -2535,6 +2573,9 @@ export function renderMarkdown(d: ReceiptsData): string {
   p("");
   for (const line of dispatchedLines(d.dispatched)) p(line);
   p("");
+  // FIX-1309 — the static budget rows the watchdog reads, against the registry.
+  p(cronJobBudgetLine(d.cron_job_budget));
+  p("");
   p(
     queryBlock(d.queries, [
       "stall_minutes",
@@ -2551,6 +2592,7 @@ export function renderMarkdown(d: ReceiptsData): string {
       "dispatcher_status",
       "dispatched_24h",
       "dispatch_missed_24h",
+      "cron_job_budget_static",
     ]),
   );
 

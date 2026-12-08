@@ -43,6 +43,7 @@ import { isLocalDsn, receiptsOutDir } from "../lib/receipts-out-dir";
 import type { Client } from "pg";
 import { buildDbUrl } from "../lib/heavy-rebuild";
 import { Q_CRON_JOB_PIPELINES } from "../lib/cron-job-pipelines";
+import { DISPATCH_ONE_SHOT_PATTERN, Q_CRON_JOB_BUDGET_STATIC, cronJobBudgetStatic } from "../lib/cron-job-budget-static";
 import { readBoxHealthRing, upstashCredsFromEnv } from "@civitics/db";
 import { type MemoryDay } from "../lib/box-health-series";
 import { type DispatchStamp, type NightlyRunRow, isAlreadyRanRun, personLinksWanted } from "./receipts-format";
@@ -78,6 +79,7 @@ import {
   type UnitDispatcherReceipt,
   type DispatchedReceipt,
   type JobRegistrySnapshot,
+  type CronJobBudgetReceipt,
   BURST_THRESHOLD,
   bankMemoryWindow,
   compareToBand,
@@ -1435,6 +1437,17 @@ async function main(): Promise<void> {
         ? { not_capturable: "job_registry read failed: " + registryErr }
         : jobRegistrySnapshot(registryRows, new Date().toISOString());
 
+    // FIX-1309 (cc-379) — the static cron_job_budget rows against the registry.
+    // A failed read says so; it is never "0 differ".
+    const budgetRows = await r.run<Record<string, unknown>>("cron_job_budget_static", Q_CRON_JOB_BUDGET_STATIC, [
+      DISPATCH_ONE_SHOT_PATTERN,
+    ]);
+    const budgetErr = r.queries.at(-1)?.error ?? null;
+    const cronJobBudget: CronJobBudgetReceipt =
+      budgetErr !== null
+        ? { not_capturable: "cron_job_budget read failed: " + budgetErr }
+        : cronJobBudgetStatic(budgetRows);
+
     // FIX-1189 O2 — §10.
     const legRows = await r.run<Record<string, unknown>>("legislator_ids", Q_LEGISLATOR_IDS);
     const legRun = (which: string): LegislatorIdsRun | null => {
@@ -1591,6 +1604,7 @@ async function main(): Promise<void> {
       dispatched,
       stall_minutes: stallMinutes,
       job_registry: jobRegistry,
+      cron_job_budget: cronJobBudget,
       not_capturable: NOT_CAPTURABLE,
       queries: r.queries,
       // Undefined on a weekday: JSON.stringify leaves the key out (D2, D6).
