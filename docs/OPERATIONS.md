@@ -4704,6 +4704,14 @@ every stats window (cc-334, cc-356).
     - **External's ceiling.** It runs only when its fingerprint moved. Sunday's
       was gated, so the ceiling branch ran on the probe unit and stats
       window 8 instead, both under the 1,800 s budget.
+  - **Recorded on Craig's ruling of 12-07 (cc-379).** The 200 s bar on the
+    sixteen stats windows stood for one thing, the table vacuumed before stats
+    window 1, and that read MET, so FIX-1484 is recorded on this pass. A window
+    that runs inside the 11:20–11:56Z daily backup is reading the backup's IO,
+    not its own: window 8's 151.6 s and its 2 h backoff are the backup's, and
+    the other fifteen came to 189.5 s. The backup window is FIX-1492 and the
+    pre-vacuum probe (163.3 s in the unit that left the arms) is FIX-1493,
+    both for Cowork's time-box design note and a build prompt after it.
 
 - **The dials** (`pipeline_state.ec_crawl`, file 3 sets them; absent = today):
   - `pace_factor` 10 — a crawl unit that does not close its cycle writes
