@@ -49,7 +49,8 @@ function tableColumns(table: string): string[] {
 test("L3: the file is a migration, supabase/held holds no copy, and no other migration names either table", () => {
   assert.ok(fs.existsSync(MIGRATION_FILE));
   assert.ok(!FILE().includes("NOT A MIGRATION YET."));
-  const held = fs.existsSync(HELD_DIR) ? fs.readdirSync(HELD_DIR).filter((f) => f.includes("fix1475")) : [];
+  // cc-377 holds a second FIX-1475 file there (the link kinds); this file has no copy.
+  const held = fs.existsSync(HELD_DIR) ? fs.readdirSync(HELD_DIR).filter((f) => f.includes("fix1475_people_official_person_links")) : [];
   assert.deepEqual(held, [], "supabase/held/ holds no copy");
   const named = fs.readdirSync(MIGRATIONS).filter((f) => f !== MIGRATION_NAME && /\b(official_person_links|public\.people)\b/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
   assert.deepEqual(named, []);
