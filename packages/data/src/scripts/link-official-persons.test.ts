@@ -30,7 +30,9 @@
  * cc-377 (format 3): formats 1 and 2 are refused; a malformed reviewed list
  * exits 1 before any statement and before the claim; the manifest's `row_key`
  * and `source` columns and its `# reviewed …` lines; the candidates leave out
- * a pair a line names and a row a key links now; ROWS_SQL's four arrays.
+ * a pair a line names and a row a key links now; ROWS_SQL's four arrays. On
+ * the clone: the president's seed row and stub, and Zeldin's EPA rows, apply
+ * and read back; a reviewed link whose key moved to a second row is refused.
  *
  * The clone keeps the linker's own rows since cc-354's rehearsal. Each clone
  * case sets them aside inside its transaction (`DELETE FROM public.people`,
@@ -166,7 +168,7 @@ test("a rendered manifest reads back whole; another database and another format 
   assert.ok(m.comments.some((c) => c.startsWith("# counts: ") && c.includes(" hold_retired_unheld=0 ")), "the new class is counted");
   assert.ok(m.comments.some((c) => c.startsWith("# counts: ") && c.includes(" hold_reviewed_unresolved=0 hold_reviewed_never=0 ")), "cc-377's two classes are counted");
   assert.ok(m.comments.includes("# retired_links: 0") && m.comments.includes("# mixed_claims: 0"));
-  assert.ok(m.comments.includes("# reviewed_lines: link=0 never=0 hold=0"));
+  assert.ok(m.comments.includes("# reviewed_lines: link=0 never=0 hold=0") && m.comments.includes("# wikidata_not_own: 0"));
   assert.deepEqual(MANIFEST_COLUMNS.slice(-3), ["row_key", "source", "reason"]);
 });
 
@@ -321,9 +323,9 @@ test("D5: candidates leave out a pair a reviewed line names (any verdict) and a 
   assert.deepEqual([out.named, out.keyed, out.pairs.map((p) => [p[2], p[6]])], [2, 1, [["S000522", "e1"], ["Z000017", "p2"]]]);
 });
 
-test("ROWS_SQL's arrays: the feeds' fec ids, and each reviewed key kind; keyHoldersSql reads a fec key as a claim", () => {
+test("ROWS_SQL's arrays: the feeds' fec ids and Wikidata ids, and each reviewed key kind; keyHoldersSql reads a fec key as a claim", () => {
   const ref = { url: "f", etag: null, last_modified: null };
-  const m = member("Z000017", ["H8NY01148"], "Lee M. Zeldin");
+  const m = { ...member("Z000017", ["H8NY01148"], "Lee M. Zeldin"), wikidata: "Q16221257" };
   const lines = parseReviewedList(LIST_HEAD + [
     "link\tbioguide:Z000017\tplum:usplum-74e0\thttps://x/\t2026-12-07\tn",
     "link\tbioguide:D000632\tnomination:119-60-08\thttps://x/\t2026-12-07\tn",
@@ -331,7 +333,7 @@ test("ROWS_SQL's arrays: the feeds' fec ids, and each reviewed key kind; keyHold
     "never\tbioguide:R000595\twikidata:Q1\t\t2026-12-07\tn",
   ].join("\n"));
   assert.deepEqual(rowsSqlParams({ current: { listings: [m], ref }, historical: { listings: [], ref } }, lines), [
-    ["H8NY01148", "P60007168"], ["Q1"], ["usplum-74e0"], ["119-60-08"],
+    ["H8NY01148", "P60007168"], ["Q1", "Q16221257"], ["Q16221257", "usplum-74e0"], ["119-60-08"],
   ]);
   assert.match(keyHoldersSql("fec"), /merged_fec_candidate_ids/);
   assert.match(keyHoldersSql("plum"), /source_ids->>'plum_id' = \$1/);
@@ -508,5 +510,56 @@ test("clone: promote_candidate_to_elected() on a linked pair returns what it ret
     without = await promote(c);
     stubWithout = await stubRow(c);
     await c.query("ROLLBACK TO SAVEPOINT before_tables");
+  });
+});
+
+const KINDS_FILE = path.join(__dirname, "..", "..", "..", "..", "supabase", "held", "fix1475_person_link_kinds.sql");
+
+test("clone (cc-377): with the held kinds, the president's seed row and stub and Zeldin's three rows apply and read back; a moved key is refused", async (t) => {
+  await withFileApplied(t, async (c) => {
+    const have = (await c.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.officials WHERE source_ids->>'official_seed_id' = 'potus_current' OR source_ids->>'fec_candidate_id' = 'P80001571'
+          OR source_ids->>'congress_gov' = 'Z000017' OR source_ids->>'wikidata_id' = 'Q16221257'
+          OR source_ids->>'plum_id' = 'usplum-74e0f3b21aba4f7a338742b509f86f485919dd7a'`,
+    )).rows[0]!.n;
+    if (have !== 5) {
+      t.skip(`the clone does not hold the five rows once each (${have})`);
+      return;
+    }
+    await c.query(fs.readFileSync(KINDS_FILE, "utf8"));
+    const lines = parseReviewedList(fs.readFileSync(REVIEWED_FILE, "utf8")).filter((l) => ["seed:potus_current", "bioguide:Z000017"].includes(`${l.primary.kind}:${l.primary.value}`));
+    assert.equal(lines.length, 2);
+    const feeds = await feedsOf([{ ...member("Z000017", ["H4NY01148"], "Lee M. Zeldin"), wikidata: "Q16221257" }])();
+    const { plan } = await buildPlan(c, feeds, () => undefined, lines);
+    const mine = { ...plan, entries: plan.entries.filter((e) => e.person_key === "seed:potus_current" || e.person_key === "Z000017") };
+    assert.deepEqual(mine.entries.map((e) => [e.person_key, e.cls, e.evidence_kind]), [
+      ["Z000017", "primary", "primary_bioguide"],
+      ["Z000017", "link", "feed_wikidata_id"],
+      ["Z000017", "link", "reviewed"],
+      ["seed:potus_current", "primary", "primary_reviewed"],
+      ["seed:potus_current", "link", "reviewed"],
+    ]);
+    assert.equal(plan.entries.filter((e) => e.seed_id === "potus_current" && e.cls.startsWith("hold_")).length, 0, "K2's hold on the seed row is gone");
+    const file = tmpFile("cc377.tsv", renderManifest(HEADER(LOCAL_ID), mine));
+    const m = readManifest(file);
+
+    await c.query("SAVEPOINT before_apply");
+    const r = await applyPersonLinks({ client: c, rows: m.rows, tx: SAVEPOINT_TX, ...quiet });
+    assert.deepEqual([r.created, r.refused_persons, r.refused_links], [2, 0, 0], JSON.stringify(r.refused_named));
+    assert.deepEqual(r.linked, { primary_bioguide: 1, feed_wikidata_id: 1, reviewed: 2, primary_reviewed: 1 });
+    assert.equal(await runVerify(parseCliArgs(["--verify", "--manifest", file]) as CliArgs, c, LOCAL_ID), 0);
+    const second = (await buildPlan(c, feeds, () => undefined, lines)).plan;
+    assert.deepEqual(second.entries.filter((e) => ["primary", "link", "dissolve"].includes(e.cls) && (e.person_key === "Z000017" || e.person_key === "seed:potus_current")), []);
+    await c.query("ROLLBACK TO SAVEPOINT before_apply");
+
+    // Between the manifest and the apply: a second row claims P80001571 — the stub's key no longer resolves to it alone.
+    await c.query(
+      `INSERT INTO public.officials (full_name, role_title, jurisdiction_id, tier, is_active, source_ids)
+       SELECT 'ZZTEST TWIN', 'Candidate for President', jurisdiction_id, 'candidate', true, '{"fec_candidate_id":"P80001571"}'::jsonb
+         FROM public.officials WHERE source_ids->>'official_seed_id' = 'potus_current'`,
+    );
+    const moved = await applyPersonLinks({ client: c, rows: m.rows.filter((x) => x["person_key"] === "seed:potus_current"), tx: SAVEPOINT_TX, ...quiet });
+    assert.deepEqual([moved.removed, moved.refused_links], [1, 1], "the page row alone is under two links: removed in its transaction");
+    assert.deepEqual(moved.refused_named.map((x) => x.reason), ["fec:P80001571 is on 2 rows"]);
   });
 });

@@ -91,6 +91,8 @@ export interface FeedMember {
   fec: string[];
   /** `id.lis`, the Senate roll files' key. Counted, not used (cc-344 read 3). */
   lis: string | null;
+  /** `id.wikidata` (cc-377): the person linker's K4 key. Absent reads as none. */
+  wikidata?: string | null;
   /** In start order. Never empty. */
   terms: FeedTerm[];
 }
@@ -138,6 +140,7 @@ export function parseLegislatorTerms(raw: unknown): FeedMember[] {
       full,
       fec,
       lis: typeof id["lis"] === "string" && id["lis"] ? id["lis"] : null,
+      wikidata: typeof id["wikidata"] === "string" && id["wikidata"] ? id["wikidata"] : null,
       terms,
     });
   }

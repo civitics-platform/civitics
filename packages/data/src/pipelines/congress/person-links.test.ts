@@ -636,3 +636,81 @@ test("D8: a reviewed link's guard re-reads its row key; the apply's count of the
   const nom = { ...rv, row_key: "nomination:119-60-08" };
   assert.equal(linkGuardFailure(nom, { id: "e", tier: "elected", term_start: null, source_ids: { congress_nomination_id: "119-60-08" } }, undefined, 1), null);
 });
+
+// ---------------------------------------------------------------------------
+// cc-377 K4: the feeds' Wikidata id, a row's own source key only (D6, read 2).
+// ---------------------------------------------------------------------------
+
+function wdMember(bioguide: string, q: string, full = "Someone Else"): FeedMember {
+  return { ...member(bioguide, [], full), wikidata: q };
+}
+const ZELDIN = row("447386f6", "former", { congress_gov: "Z000017" }, { full_name: "Lee M. Zeldin" });
+const ZELDIN_WD = row("809a4f14", null as unknown as string, { wikidata_id: "Q16221257" }, { role_title: "Head of EPA", full_name: "Lee Zeldin", source: "wikidata_agency_leadership" });
+
+test("K4: a wikidata_agency_leadership row whose own wikidata_id is the member's id.wikidata links, as feed_wikidata_id", () => {
+  const p = plan([wdMember("Z000017", "Q16221257", "Lee M. Zeldin")], [ZELDIN, ZELDIN_WD]);
+  assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.evidence_kind, e.evidence_ref, e.row_key, e.source]), [
+    ["primary", "447386f6", "primary_bioguide", "Z000017", "", null],
+    ["link", "809a4f14", "feed_wikidata_id", "legislators-current.json Z000017 id.wikidata Q16221257", "wikidata:Q16221257", "wikidata_agency_leadership"],
+  ]);
+  assert.deepEqual([p.wikidata_not_own, p.wikidata_no_primary], [[], 0]);
+});
+
+test("K4 refuses a Q that is not the row's own key: on an FEC stub, a plum_book row's plum_id (read 2), a congress row's plum_id — each named", () => {
+  const rows = [
+    row("r-member", "elected", { congress_gov: "R000595" }),
+    row("stub", "candidate", { fec_candidate_id: "P60006723", plum_id: "Q324546" }, { source: "fec_bulk_cn" }),
+    row("plum", "elected", { plum_id: "Q324546" }, { source: "plum_book" }),
+    row("wd-on-congress", "elected", { wikidata_id: "Q324546" }, { source: "congress_nominations" }),
+    row("wd-with-claim", null as unknown as string, { wikidata_id: "Q324546", fec_candidate_id: "P60006723" }, { source: "wikidata_agency_leadership" }),
+  ];
+  const p = plan([wdMember("R000595", "Q324546", "Marco Rubio")], rows);
+  assert.deepEqual(p.entries, [], "nothing links, so no person");
+  assert.deepEqual(p.wikidata_not_own.map((w) => [w.official_id, w.key, w.q, w.bioguides, w.reason]), [
+    ["plum", "plum_id", "Q324546", ["R000595"], "a plum_id on a plum_book row: plum-book's Phase 3b re-keys any non-sitting row it matches by name, its own included, so this Q may be a name's (cc-377 read 2)"],
+    ["stub", "plum_id", "Q324546", ["R000595"], "a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name"],
+    ["wd-on-congress", "wikidata_id", "Q324546", ["R000595"], "a wikidata_id on a congress_nominations row, not wikidata_agency_leadership's"],
+    ["wd-with-claim", "wikidata_id", "Q324546", ["R000595"], "claims FEC P60006723"],
+  ]);
+});
+
+test("K4 holds: a Q listed for two bioguides; a never pair; a listing whose bioguide is on no row is counted, not listed", () => {
+  const a = row("a", "elected", { congress_gov: "A000001" });
+  const b = row("b", "elected", { congress_gov: "B000001" });
+  const wd = row("wd", null as unknown as string, { wikidata_id: "Q1" }, { source: "wikidata_agency_leadership" });
+  const p = plan([wdMember("A000001", "Q1"), wdMember("B000001", "Q1")], [a, b, wd]);
+  assert.deepEqual(p.entries.map((e) => [e.person_key, e.cls, e.official_id, e.reason]), [
+    ["A000001", "hold_cross_bioguide", "wd", "Q1 also listed for B000001"],
+    ["B000001", "hold_cross_bioguide", "wd", "Q1 also listed for A000001"],
+  ]);
+  const never = planWith([wdMember("A000001", "Q1")], [a, wd], list(L("never", "bioguide:A000001", "wikidata:Q1", "", "2026-12-07", "another")));
+  assert.deepEqual(never.entries.map((e) => [e.cls, e.official_id]), [["hold_reviewed_never", "wd"]]);
+  const noRow = plan([wdMember("C001041", "Q6294", "Hillary Rodham Clinton")], [row("3ff70767", null as unknown as string, { wikidata_id: "Q6294" }, { source: "wikidata_agency_leadership" })]);
+  assert.deepEqual([noRow.entries, noRow.wikidata_no_primary, noRow.wikidata_not_own], [[], 1, []]);
+});
+
+test("K4 and K3 on one person: Zeldin's two EPA rows join his row, each by its own key; a second plan writes nothing", () => {
+  const plumRow = row("b46bbc92", "elected", { plum_id: "usplum-74e0f3b21aba4f7a338742b509f86f485919dd7a" }, { role_title: "ADMINISTRATOR", source: "plum_book" });
+  const lines = list(L("link", "bioguide:Z000017", "plum:usplum-74e0f3b21aba4f7a338742b509f86f485919dd7a", "https://www.epa.gov/aboutepa/epa-administrator", "2026-12-07", "Craig 2026-12-07; EPA Administrator, the PLUM row"));
+  const rows = [ZELDIN, ZELDIN_WD, plumRow];
+  const p = planWith([wdMember("Z000017", "Q16221257")], rows, lines);
+  assert.deepEqual(p.entries.map((e) => [e.cls, e.official_id, e.evidence_kind]), [
+    ["primary", "447386f6", "primary_bioguide"],
+    ["link", "809a4f14", "feed_wikidata_id"],
+    ["link", "b46bbc92", "reviewed"],
+  ]);
+  const people: ExistingPerson[] = [{ id: "p-z", primary_official_id: "447386f6" }];
+  const links: ExistingLink[] = p.entries.map((e) => ({ official_id: e.official_id, person_id: "p-z", evidence_kind: e.evidence_kind!, evidence_ref: e.evidence_ref }));
+  const again = planWith([wdMember("Z000017", "Q16221257")], rows, lines, { people, links });
+  assert.deepEqual([again.entries, again.already_linked], [[], 2]);
+});
+
+test("D8: a Wikidata link's guard — the same Q in the same key, the same source, no bioguide, no FEC claim", () => {
+  const k4 = { cls: "link", evidence_kind: "feed_wikidata_id", person_key: "Z000017", claims: "", seed_id: "", term_start: "", row_key: "wikidata:Q16221257", source: "wikidata_agency_leadership" };
+  const live = { id: "809a4f14", tier: null, term_start: null, source_ids: { wikidata_id: "Q16221257" }, source: "wikidata_agency_leadership" };
+  assert.equal(linkGuardFailure(k4, live), null);
+  assert.equal(linkGuardFailure(k4, { ...live, source_ids: { wikidata_id: "Q1" } }), "key_moved wikidata:Q16221257 is not on this row");
+  assert.equal(linkGuardFailure(k4, { ...live, source: "plum_book" }), "source_moved plum_book");
+  assert.equal(linkGuardFailure(k4, { ...live, source_ids: { wikidata_id: "Q16221257", fec_candidate_id: "H8NY01148" } }), "claims H8NY01148");
+  assert.equal(linkGuardFailure(k4, { ...live, source_ids: { wikidata_id: "Q16221257", congress_gov: "Z000017" } }), "carries bioguide Z000017");
+});

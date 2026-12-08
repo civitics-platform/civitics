@@ -61,6 +61,20 @@
  * primary. Office and date, never a name. A holder with no bioguide (a
  * president who never sat in Congress) is `hold_no_primary`.
  *
+ * K4 (cc-377 D6, ruling 2a as Cowork narrowed it): the feeds' `id.wikidata`.
+ * For a listing whose bioguide is on exactly one row, a row is a Wikidata
+ * sibling when it carries no bioguide and no authoritative FEC claim, and its
+ * OWN source key equals the listing's `id.wikidata`: `source_ids.wikidata_id`
+ * on a row whose `metadata.source` is `wikidata_agency_leadership` (the one
+ * writer of that key, at insert, agency-leadership/index.ts). A `Q` on any
+ * other row decides nothing and is named (`wikidata_not_own`). cc-377 read 2:
+ * a `Q`-shaped `plum_id` is never own here — plum-book's Phase 3b writes
+ * `plum_id` by name onto any non-sitting row it matches, plum_book's own rows
+ * included, so `metadata.source` cannot tell a created `plum_id` from a
+ * re-keyed one; those rows are named too, for the reviewed list. Holds:
+ * `hold_cross_bioguide` (the `Q` is listed for two bioguides),
+ * `hold_other_person`, `hold_reviewed_never`; else `link`, `feed_wikidata_id`.
+ *
  * K3 (cc-377 D1–D5): the reviewed list (`person-links-reviewed.tsv`, beside
  * this file). A line names two source keys (D2), never a row id or a name. A
  * `link` line joins its row key's row to its primary key's person; first match
@@ -69,9 +83,9 @@
  * president, who never sat in Congress) makes the seed row the person's page,
  * its own link `primary_reviewed`, allowed only when no row of the person
  * carries a bioguide. `never` and `hold` lines plan nothing; a key (K1, K1r,
- * K2) that would link a pair a `never` line names is `hold_reviewed_never`.
+ * K2, K4) that would link a pair a `never` line names is `hold_reviewed_never`.
  *
- * D7: one plan, K1, K1r, K2, K3. A row an earlier key linked or held stays
+ * D7: one plan, K1, K1r, K2, K4, K3. A row an earlier key linked or held stays
  * as that key left it; a reviewed line whose row a key links to the same person
  * is `already_linked`. One exception, of the primary and not the line's row:
  * K2's `hold_no_primary` on a seed row (executive.json gives its holder no
@@ -308,6 +322,28 @@ export interface ReviewedOutcome {
   reason: string;
 }
 
+// ---------------------------------------------------------------------------
+// K4 — the feeds' Wikidata id (cc-377 D6)
+// ---------------------------------------------------------------------------
+
+/** The one writer of `source_ids.wikidata_id` on `officials` (agency-leadership/index.ts, at insert). */
+export const WIKIDATA_OWN_SOURCE = "wikidata_agency_leadership";
+const Q_SHAPE = /^Q[0-9]+$/;
+
+/** A row holding a listed member's `id.wikidata` that decides nothing (D6). */
+export interface WikidataNotOwn {
+  official_id: string;
+  /** `wikidata_id` or `plum_id`. */
+  key: string;
+  q: string;
+  /** The bioguides the feeds list the `Q` for. */
+  bioguides: string[];
+  source: string | null;
+  role_title: string | null;
+  name: string;
+  reason: string;
+}
+
 export interface ExistingLink {
   official_id: string;
   person_id: string;
@@ -408,6 +444,10 @@ export interface PersonPlan {
   mixed_claims: number;
   /** K3: each reviewed line in file order, and what the plan made of it. */
   reviewed: ReviewedOutcome[];
+  /** K4: rows holding a listed member's `id.wikidata` that decides nothing, each with why. */
+  wikidata_not_own: WikidataNotOwn[];
+  /** K4: listings whose `id.wikidata` a row holds as its own key, whose bioguide is on no row: counted, not listed. */
+  wikidata_no_primary: number;
 }
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
@@ -438,13 +478,21 @@ export function planPersonLinks(input: {
   /** K3: the reviewed list's lines (`parseReviewedList`). None: K3 plans nothing. */
   reviewed?: readonly ReviewedLine[];
 }): PersonPlan {
-  // The feeds: one listing a bioguide (both files merged), and who each id is listed for.
-  const listing = new Map<string, { file: string; m: FeedMember; fec: Set<string> }>();
+  // The feeds: one listing a bioguide (both files merged), who each id is listed for, and each Wikidata id.
+  const listing = new Map<string, { file: string; m: FeedMember; fec: Set<string>; wikidata: string | null }>();
   const listedFor = new Map<string, Set<string>>();
+  const qListedFor = new Map<string, Set<string>>();
   for (const f of input.feeds) {
     for (const m of f.listings) {
-      const l = listing.get(m.bioguide) ?? { file: f.file, m, fec: new Set<string>() };
+      const l = listing.get(m.bioguide) ?? { file: f.file, m, fec: new Set<string>(), wikidata: null };
       for (const id of m.fec) l.fec.add(id);
+      const q = str(m.wikidata);
+      if (q && Q_SHAPE.test(q)) {
+        if (!l.wikidata) l.wikidata = q;
+        const s = qListedFor.get(q) ?? new Set<string>();
+        s.add(m.bioguide);
+        qListedFor.set(q, s);
+      }
       listing.set(m.bioguide, l);
       for (const id of m.fec) {
         const s = listedFor.get(id) ?? new Set<string>();
@@ -681,8 +729,75 @@ export function planPersonLinks(input: {
     }
   }
 
+  // K4 — the feeds' Wikidata ids (D6): a row's OWN source key only.
   /** Rows an earlier key put in a hold, and the class (D7). */
   const heldBy = (): Map<string, LinkClass> => new Map(entries.filter((e) => e.cls.startsWith("hold_")).map((e) => [e.official_id, e.cls]));
+  const wikidataNotOwn: WikidataNotOwn[] = [];
+  let wikidataNoPrimary = 0;
+  const qSiblings = new Map<string, PersonRow[]>();
+  for (const r of rows) {
+    const held: Array<[string, string]> = [];
+    const wd = str(r.source_ids?.["wikidata_id"]);
+    const plum = str(r.source_ids?.["plum_id"]);
+    if (wd && qListedFor.has(wd)) held.push(["wikidata_id", wd]);
+    if (plum && Q_SHAPE.test(plum) && qListedFor.has(plum)) held.push(["plum_id", plum]);
+    for (const [key, q] of held) {
+      const src = str(r.source);
+      const bio = str(r.source_ids?.["congress_gov"]);
+      const claims = claimsOf(r);
+      const why = key === "plum_id"
+        ? (src === "plum_book"
+          ? "a plum_id on a plum_book row: plum-book's Phase 3b re-keys any non-sitting row it matches by name, its own included, so this Q may be a name's (cc-377 read 2)"
+          : `a plum_id on a ${src ?? "(no source)"} row: plum-book's Phase 3b wrote it by name`)
+        : src !== WIKIDATA_OWN_SOURCE ? `a wikidata_id on a ${src ?? "(no source)"} row, not ${WIKIDATA_OWN_SOURCE}'s`
+        : bio ? `carries bioguide ${bio}`
+        : claims.length ? `claims FEC ${[...claims].sort().join(",")}`
+        : null;
+      if (why === null) {
+        qSiblings.set(q, [...(qSiblings.get(q) ?? []), r]);
+        continue;
+      }
+      wikidataNotOwn.push({
+        official_id: r.id, key, q, bioguides: [...qListedFor.get(q)!].sort(), source: src,
+        role_title: r.role_title, name: r.full_name ?? "", reason: why,
+      });
+    }
+  }
+  const heldBeforeK4 = heldBy();
+  for (const b of [...listing.keys()].sort()) {
+    const l = listing.get(b)!;
+    const siblings = l.wikidata ? qSiblings.get(l.wikidata) ?? [] : [];
+    if (siblings.length === 0) continue;
+    const q = l.wikidata!;
+    const held = holders.get(b) ?? [];
+    if (held.length === 0) {
+      wikidataNoPrimary++;
+      continue;
+    }
+    if (held.length > 1) {
+      for (const r of siblings) entries.push(entry(b, "hold_no_primary", r, null, { row_key: `wikidata:${q}`, reason: `${b} is on ${held.length} rows` }));
+      continue;
+    }
+    const primary = held[0]!;
+    for (const r of siblings) {
+      if (heldBeforeK4.has(r.id)) continue;
+      const crossed = [...qListedFor.get(q)!].filter((x) => x !== b).sort();
+      const other = otherPerson(r, primary);
+      const nv = neverReason(b, r);
+      const hold = (cls: LinkClass, reason: string) => entries.push(entry(b, cls, r, primary, { row_key: `wikidata:${q}`, reason }));
+      if (crossed.length) hold("hold_cross_bioguide", `${q} also listed for ${crossed.join(", ")}`);
+      else if (other) hold("hold_other_person", other);
+      else if (nv) hold("hold_reviewed_never", nv);
+      else {
+        addLink(b, primary, entry(b, "link", r, primary, {
+          evidence_kind: "feed_wikidata_id",
+          evidence_ref: `${l.file} ${b} id.wikidata ${q}`,
+          row_key: `wikidata:${q}`,
+          reason: `its own wikidata_id ${q} (${WIKIDATA_OWN_SOURCE}) is ${b}'s id.wikidata in ${l.file}`,
+        }));
+      }
+    }
+  }
 
   // K3 — the reviewed list, in file order (D3–D5, D7).
   const reviewed: ReviewedOutcome[] = [];
@@ -817,6 +932,8 @@ export function planPersonLinks(input: {
     single_row: single,
     mixed_claims: mixed,
     reviewed,
+    wikidata_not_own: wikidataNotOwn,
+    wikidata_no_primary: wikidataNoPrimary,
   };
 }
 
@@ -858,7 +975,8 @@ export interface LiveRow {
  *
  * cc-377 D8. A reviewed link (K3): no bioguide, the row still holds its row
  * key, and — `keyHolders`, the apply's count — the key is on this row alone. A
- * reviewed page row (`primary_reviewed`, a
+ * Wikidata link (K4): no bioguide, no FEC claim, the same `Q` in the same key
+ * and the same `metadata.source`. A reviewed page row (`primary_reviewed`, a
  * `seed:` person): no bioguide and the same seed id; the apply checks that the
  * seed is on one row and that no row of the person carries a bioguide.
  */
@@ -880,11 +998,16 @@ export function linkGuardFailure(
   }
   if (row.cls === "primary") return bio === row.person_key ? null : `primary carries ${bio ?? "no bioguide"}, not ${row.person_key}`;
   if (bio) return `carries bioguide ${bio}`;
-  if (row.evidence_kind === "reviewed") {
+  if (row.evidence_kind === "reviewed" || row.evidence_kind === "feed_wikidata_id") {
     const k = parseSourceKey(row.row_key ?? "");
     if ("error" in k) return `row_key ${row.row_key ? k.error : "missing in the manifest"}`;
     if (!rowHoldsKey(live, k)) return `key_moved ${keyText(k)} is not on this row`;
-    return keyHolders !== undefined && keyHolders !== 1 ? `${keyText(k)} is on ${keyHolders} rows` : null;
+    if (row.evidence_kind === "reviewed") return keyHolders !== undefined && keyHolders !== 1 ? `${keyText(k)} is on ${keyHolders} rows` : null;
+    if (k.kind !== "wikidata") return `row_key ${keyText(k)} is not a wikidata key`;
+    const src = str(live.source);
+    if (src !== (row.source || null)) return `source_moved ${src ?? "(none)"}`;
+    const now = claimsOf(live);
+    return now.length ? `claims ${[...now].sort().join(",")}` : null;
   }
   if (row.evidence_kind === "feed_fec_id") {
     if (live.tier !== "candidate") return `tier_changed ${live.tier ?? "(none)"}`;

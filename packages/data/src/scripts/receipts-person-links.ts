@@ -11,12 +11,12 @@
  * (`./link-official-persons.ts`, `../pipelines/congress/person-links.ts`),
  * imported, never copied.
  *
- * cc-377 (Item 3): the plan reads the reviewed list (K3) as the linker's dry
- * run does — the same file, parsed the
+ * cc-377 (Item 3): the plan reads the reviewed list (K3) and the feeds'
+ * Wikidata ids (K4) as the linker's dry run does — the same file, parsed the
  * same way, so a malformed list is this section's one error line. Until the
  * list is applied on a database, its links print as drift there, as any
- * planned and unapplied link does. The counts carry the six evidence kinds
- * and the reviewed lines' outcomes; a person whose
+ * planned and unapplied link does. The counts carry the six evidence kinds,
+ * the reviewed lines' outcomes and K4's `wikidata_not_own`; a person whose
  * page row is `primary_reviewed` is read by its seed key (`primaryFailures`).
  */
 
@@ -182,6 +182,8 @@ export interface PersonLinksRead {
     mixed_claims: number;
     /** K3 (cc-377): the list's lines by verdict, and the `link` lines' outcomes. */
     reviewed: { lines: Record<string, number>; outcomes: Record<string, number> };
+    /** K4 (cc-377): links planned, own-key listings with no bioguide row, and the `Q`s that decide nothing. */
+    wikidata: { links: number; no_primary: number; not_own: number };
   };
   /** Every row the linker would write today (`primary`, `link`, `dissolve`). Expected 0. */
   drift: { total: number; rows: DriftRow[] };
@@ -271,6 +273,11 @@ export function personLinksReceipt(input: {
       single_row: plan.single_row,
       mixed_claims: plan.mixed_claims,
       reviewed: reviewedCounts(plan),
+      wikidata: {
+        links: plan.entries.filter((e) => e.cls === "link" && e.evidence_kind === "feed_wikidata_id").length,
+        no_primary: plan.wikidata_no_primary,
+        not_own: plan.wikidata_not_own.length,
+      },
     },
     drift: driftRows(plan),
     holds: {

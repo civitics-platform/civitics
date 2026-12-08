@@ -1922,13 +1922,16 @@ export function personLinksLines(r: PersonLinksReceipt | undefined, targetHost: 
       "; `# mixed_claims` " + r.plan.mixed_claims + ".",
     "",
   );
-  // cc-377: the reviewed list (K3). Absent on a JSON twin built before it.
-  if (r.plan.reviewed) {
+  // cc-377: the reviewed list (K3) and the feeds' Wikidata ids (K4). Absent on a JSON twin built before them.
+  if (r.plan.reviewed && r.plan.wikidata) {
     const lines = r.plan.reviewed.lines;
     const outcomes = Object.entries(r.plan.reviewed.outcomes).map(([k, n]) => k + " " + n).join(" · ");
     out.push(
       "**Reviewed list (K3):** link " + (lines["link"] ?? 0) + " · never " + (lines["never"] ?? 0) + " · hold " + (lines["hold"] ?? 0) +
-        " lines; the link lines plan " + (outcomes === "" ? "nothing" : outcomes) + ".",
+        " lines; the link lines plan " + (outcomes === "" ? "nothing" : outcomes) +
+        ". **Wikidata (K4):** " + r.plan.wikidata.links + " link" + (r.plan.wikidata.links === 1 ? "" : "s") +
+        "; own-key listings with no bioguide row " + r.plan.wikidata.no_primary +
+        "; `wikidata_not_own` " + r.plan.wikidata.not_own + " (a `Q` that is not its row's own key decides nothing).",
       "",
     );
   }

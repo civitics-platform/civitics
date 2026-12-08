@@ -229,6 +229,10 @@ export function renderManifest(header: ManifestHeader, plan: PersonPlan): string
     `# retired_links: ${plan.entries.filter(isRetiredLink).length}`,
     `# mixed_claims: ${plan.mixed_claims}`,
     ...reviewedComments(plan),
+    `# wikidata_links: ${plan.entries.filter((e) => e.cls === "link" && e.evidence_kind === "feed_wikidata_id").length}`,
+    `# wikidata_no_primary: ${plan.wikidata_no_primary}`,
+    `# wikidata_not_own: ${plan.wikidata_not_own.length}`,
+    ...plan.wikidata_not_own.map((w) => `# wikidata_not_own ${w.official_id} ${w.key}=${w.q} (listed for ${w.bioguides.join(",")}) source=${w.source ?? "-"} '${clean(w.role_title)}' — ${clean(w.reason)}`),
     "# --apply writes primary, link and dissolve rows only; every hold is listed, never written. Names decide nothing.",
     MANIFEST_COLUMNS.join("\t"),
   ];
@@ -310,9 +314,10 @@ export function boundRows(rows: readonly ManifestRow[], only: string[] | null): 
 /**
  * Every row a listing's ids can reach — a live, prior or retired claim, the
  * retired one in either shape (D6, cc-361) — every bioguide row and every seed
- * row. cc-377: and every row holding a reviewed line's key (K3: `$1` carries
- * its `fec:` ids, `$2` its `wikidata:`, `$3` its `plum:`, `$4` its
- * `nomination:`), with `metadata->>'source'`. One scan of `officials`: the arms are one WHERE,
+ * row. cc-377: and every row holding a listed member's `id.wikidata` (K4, in
+ * `wikidata_id` or `plum_id`) or a reviewed line's key (K3: `$1` carries its
+ * `fec:` ids, `$2` its `wikidata:`, `$3` its `plum:`, `$4` its `nomination:`),
+ * with `metadata->>'source'`. One scan of `officials`: the arms are one WHERE,
  * never a second query.
  */
 export const ROWS_SQL = `
@@ -330,16 +335,17 @@ SELECT id::text, tier, role_title, full_name, term_start::text AS term_start, so
     OR (source_ids ? 'plum_id' AND source_ids->>'plum_id' = ANY ($3::text[]))
     OR (source_ids ? 'congress_nomination_id' AND source_ids->>'congress_nomination_id' = ANY ($4::text[]))`;
 
-/** ROWS_SQL's four arrays: the feeds' ids and the reviewed lines' keys. Sorted, distinct. */
+/** ROWS_SQL's four arrays: the feeds' ids and Wikidata ids, and the reviewed lines' keys. Sorted, distinct. */
 export function rowsSqlParams(feeds: Pick<Feeds, "current" | "historical">, reviewed: readonly ReviewedLine[]): [string[], string[], string[], string[]] {
   const members = [...feeds.current.listings, ...feeds.historical.listings];
   const keys = reviewed.flatMap((l) => [l.primary, l.row]);
   const of = (kind: SourceKeyKind) => keys.filter((k) => k.kind === kind).map((k) => k.value);
+  const qs = members.map((m) => m.wikidata).filter((q): q is string => typeof q === "string" && /^Q[0-9]+$/.test(q));
   const set = (xs: string[]) => [...new Set(xs)].sort();
   return [
     set([...members.flatMap((m) => m.fec), ...of("fec")]),
-    set(of("wikidata")),
-    set(of("plum")),
+    set([...qs, ...of("wikidata")]),
+    set([...qs, ...of("plum")]),
     set(of("nomination")),
   ];
 }
@@ -434,6 +440,8 @@ export interface DryRunDeps {
   reviewed?: readonly ReviewedLine[];
 }
 
+/** How many `not_own` rows the dry run names; the manifest names all. */
+export const WIKIDATA_NOT_OWN_LOG_MAX = 30;
 
 /** The dry run. Writes the manifest file and nothing else; returns the exit code. */
 export async function runDryRun(args: CliArgs, c: Client, identity: string, deps: DryRunDeps = {}): Promise<number> {
@@ -450,6 +458,13 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
     `links to write: ${counts.primary + counts.link} (${EVIDENCE_KINDS.map((k) => `${k} ${kinds(k)}`).join(", ")}); ` +
     `already linked: ${plan.already_linked}; dissolve: ${counts.dissolve}`);
   for (const l of reviewedComments(plan)) log(`  ${l.slice(2)}`);
+  const wd = plan.entries.filter((e) => e.evidence_kind === "feed_wikidata_id" && e.cls === "link");
+  log(`  K4 wikidata links: ${wd.length}; listings whose own-key row has no bioguide row: ${plan.wikidata_no_primary}; wikidata_not_own: ${plan.wikidata_not_own.length}`);
+  for (const e of wd) log(`    ${e.person_key} ← ${e.official_id} ${e.row_key} source ${e.source ?? "-"} '${e.role_title ?? ""}' '${e.name}'`);
+  for (const w of plan.wikidata_not_own.slice(0, WIKIDATA_NOT_OWN_LOG_MAX)) {
+    log(`    not own: ${w.official_id} ${w.key}=${w.q} (listed for ${w.bioguides.join(",")}) source ${w.source ?? "-"} '${w.role_title ?? ""}' '${w.name}' — ${w.reason}`);
+  }
+  if (plan.wikidata_not_own.length > WIKIDATA_NOT_OWN_LOG_MAX) log(`    …and ${plan.wikidata_not_own.length - WIKIDATA_NOT_OWN_LOG_MAX} more (the manifest names every one)`);
   log(`  retired links: ${plan.entries.filter(isRetiredLink).length} (feed_fec_id by a retired id the primary claims; the ref ends 'retired')`);
   log(`  classes: ${LINK_CLASSES.map((k) => `${k} ${counts[k]}`).join(" · ")}`);
   log(`  listings with no bioguide row that one row alone claims or retired (nobody to link): ${plan.single_row}`);

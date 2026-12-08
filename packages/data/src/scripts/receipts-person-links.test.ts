@@ -237,6 +237,7 @@ test("gather: the plan, counted; SET and SELECT only; the receipts' 15 s set bac
   });
   // The repo's list is read (cc-377): none of its keys is on these rows, so each link line holds unresolved and nothing drifts.
   assert.deepEqual(r.plan.reviewed.lines, { link: 18, never: 11, hold: 4 });
+  assert.deepEqual(r.plan.wikidata, { links: 0, no_primary: 0, not_own: 0 });
   assert.equal(r.plan.already_linked, 2);
   assert.deepEqual(r.drift, { total: 0, rows: [] });
   assert.equal(r.holds.total, 0);
