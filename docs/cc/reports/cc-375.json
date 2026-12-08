@@ -1,0 +1,68 @@
+{
+  "cc": "375",
+  "prompt": "cc-prompt-375-fix1487-term-dates-from-the-congress-legislators-feed-in-this-chamber-since-the-real-day-a-departed-member-gets-the-feeds-end-date-never-present-on-a-former-row-person-header-lines-from-one-record-craigs-look.md",
+  "started_at": "2026-12-07T23:46:05Z",
+  "finished_at": "2026-12-08T01:05:00Z",
+  "head_before": "e65ff158",
+  "head_after": "49121eb3",
+  "commits": [
+    {
+      "sha": "cb95db0a",
+      "subject": "[skip vercel] feat(data): FIX-1487 the term-dates rule and its dry run — term-dates.ts and scripts/term-dates.ts (cc-375)"
+    },
+    {
+      "sha": "c9e9d6de",
+      "subject": "[skip vercel] feat(data): FIX-1487 the officials phase writes term dates from the congress-legislators feed (cc-375)"
+    },
+    {
+      "sha": "3c7640b4",
+      "subject": "[skip vercel] docs(audits): FIX-1487 read 9 — the term-dates dry run against prod (cc-375)"
+    },
+    {
+      "sha": "a8defa95",
+      "subject": "feat(officials): FIX-1487 the page never says present of a record that has ended; a person's header describes one record (cc-375)"
+    },
+    {
+      "sha": "5206901e",
+      "subject": "[skip vercel] docs: FIX-1487 OPERATIONS §Term dates; record-pages s5t ref cc-375 (cc-375)"
+    },
+    {
+      "sha": "28b1516a",
+      "subject": "[skip vercel] chore(fixes): file FIX-1490 — the tenure tag counts years from officials.term_start to today on every row (cc-375 read 5)"
+    },
+    {
+      "sha": "6aa7b494",
+      "subject": "[skip vercel] test(data): FIX-1487 the hung-load case holds the event loop with a ref'd timer (cc-375)"
+    },
+    {
+      "sha": "716d582f",
+      "subject": "[skip vercel] test(data): FIX-1487 data:term-dates:prod joins the interlock's READ_ONLY list (cc-375)"
+    },
+    {
+      "sha": "49121eb3",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-375 — FIX-1487 closes local-only on c9e9d6de"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1487"
+  ],
+  "fixes_filed": [
+    "FIX-1490"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "read 5's STOP fired (the tenure tag decides by term_start and moves 3 sitting members' tags); the landing was held, FIX-1490 filed, and Craig ruled 'Land it now (Recommended)', so Items 1–6 then ran as written"
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1487",
+      "what": "the first nightly after the landing (12-08): the congress_officials sync row's term_dates block reads mode feed with the rows set and kept, and the departed step's counts equal read 9's plan or each difference is named; Darline Graham's row reads 2026-07-14 and Lindsey Graham's 2003-01-07 → 2026-07-11; a second night's departed step writes 0",
+      "after": "2026-12-09T01:05Z"
+    }
+  ]
+}
