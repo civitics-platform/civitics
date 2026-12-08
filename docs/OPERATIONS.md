@@ -4489,8 +4489,10 @@ every stats window (cc-334, cc-356).
     | stats windows 1–16 (incl. the backoff, ~1.6 h) | 4.07 |
 
   - **Starts:** never under 4 min apart (min 479.9 s).
-    - 12 gaps were 480 s (stats), and 16 were 600 s (donations, whose
-      333–412 s rests end past the 6-minute tick).
+    - 12 gaps were 480 s (stats windows), and 16 were 600 s. Fourteen of
+      those follow donations windows, whose 333–423 s rests end past the
+      6-minute tick. One follows stats window 1's 403 s rest. One (11:21 →
+      11:31) was a 480 s stats gap held 2 min by `units: 2 live of 2`.
     - 08:27 → 08:39 was 720 s: the 08:35 pick took fe-crawl and ec read
       `queued`.
     - No ec arm fell on a :13 or :43 tick, so Saturday's 4-minute-out arm did
