@@ -269,3 +269,18 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     each record on its own (filed at landing). The reviewed list (X1) is still
     to come; the page prints any link kind it does not know as stored.
   - The runbook is OPERATIONS §Person links, "The person page and its 307".
+- **cc-374** read the app lane's records on 12-07 and recorded five on prod.
+  - FIX-1486: a day after the repair, nothing is left to move. Each Graham's
+    vote edges match that senator's own rows: 97 Senate votes for Darline
+    Graham, 2,138 for Lindsey Graham.
+  - FIX-1483: 46 runs of the Senate casts walker inserted 5,838 votes and
+    refused none. 856 rolls are left in queue A, which ends about 12-13.
+  - FIX-1456: each of the eight cosponsor units since 12-01 wrote exactly
+    the rows that existed before it.
+  - FIX-1472: Sunday's fec-bulk run indexed 257 inactive claimants and made
+    no row on a former member's id.
+  - FIX-1459: 487 ms of database time a measure over 3,687 measures, settled
+    on Craig's ruling.
+  - Not recorded: FIX-948, because no nightly has written a Senate roll since
+    the key landed, and FIX-1453, because three bill refs have lost their
+    proposal and can never be stamped.

@@ -1153,6 +1153,21 @@ on 2026-11-26; it is off by default in the graph UI.
   and 18.4 s.
 - **Revert:** `scripts/fix1456-revert-ec-cosponsors-arm.sql` restores the
   delete-all + insert body, through the gate.
+- **Unit by unit (cc-374, prod at 23:56Z 12-07; FIX-1456 recorded).** Read
+  it: `scripts/fix1456-read-cosponsor-units.sql`, which reads each unit
+  against the rows created before its own start.
+  - Eight units ran the arm from 04:00Z 12-01, on six days. Each unit's rows
+    equal the non-withdrawn rows created before it began, and none set a
+    backoff. Four more cycles were gated.
+  - The units, with wall time and rows: 10:59Z 12-01, 19.6 s, 51,329;
+    01:19Z 12-02, 30.3 s, 58,430; 16:29Z 12-02, 46.7 s, 69,115; 07:17Z
+    12-03, 50.7 s, 81,780; 21:51Z 12-03, 51.0 s, 95,929; 13:17Z 12-04,
+    50.5 s, 102,022; 13:03Z 12-05, 31.7 s, 102,152; 07:35Z 12-06, 44.9 s,
+    102,828.
+  - At the read, the 102,828 `co_sponsorship` edges equal the non-withdrawn
+    rows created before the newest unit. 165 rows since (the 21:25Z 12-07
+    bill-details run's) wait for the next cycle. 48 rows are withdrawn, as at
+    cc-363.
 
 Run it:
 
@@ -1396,6 +1411,70 @@ it. No run carries one yet.
   cycle (cc-360's body) skipped the arm as unchanged.
   `fix1456-read-cosponsor-arm.sql` splits the rows only at the last unit, so
   the two 12-03 units were not read against the rows created before them.
+
+**Receipts (cc-374, prod at 23:54–23:55Z 12-07; FIX-1459 recorded on
+Craig's ruling, FIX-1453 not recorded).** Read it:
+`fix1452-read-runs.sql`, `fix1452-read-fill.sql`, and
+`scripts/fix1453-read-unstamped.sql`, which dates each unstamped measure
+against the newest run that closed with nothing remaining.
+
+- **The runs since cc-363's read:**
+
+  | started (UTC) | wall | selected | stamped | remaining | stop | `next_due_at` |
+  |---|---|---|---|---|---|---|
+  | 06:41Z 12-05 | 141 s | 27 | 27 | 0 | done | — |
+  | 08:45Z 12-05 | 6 s | 0 | 0 | 0 | done | 20:46:01Z 12-05 |
+  | 04:15Z 12-06 | 987 s | 32 | 9 | 23 | max_minutes | — |
+  | 06:35Z 12-06 | 564 s | 23 | 23 | 0 | done | — |
+  | 08:50Z 12-06 | 1 s | 0 | 0 | 0 | done | 20:50:56Z 12-06 |
+  | 07:15Z 12-07 | 8 s | 0 | 0 | 0 | done | 19:16:04Z 12-07 |
+  | 21:25Z 12-07 | 118 s | 29 | 29 | 0 | done | — |
+  | 23:30Z 12-07 | 4 s | 0 | 0 | 0 | done | 11:30:56Z 12-08 |
+
+- **What gave the unit work on 12-06** was the 12-05 nightly's 32 new
+  measures.
+  - The 08:45Z 12-05 run had rested the unit until 20:46Z. The nightly and
+    its landing hold kept it until 04:15:52Z 12-06.
+  - That run selected the 32 and stopped at `max_minutes` after 9: 35
+    requests in 987 s, of which 7.4 s was database time (822 ms a measure).
+  - The 06:35:56Z run stamped the other 23 in 564 s: 88 requests, 446 ms a
+    measure, 659 cosponsors inserted.
+  - Both were slow per request: 28 s and 6.4 s, against 1.1–1.4 s on 12-05
+    and 12-07. The time was spent outside the database.
+- **Each rest held:** every run that wrote a `next_due_at` was followed by a
+  run that started after it. The 23:30Z 12-07 run's rest, 11:30:56Z 12-08, is
+  still ahead.
+- **One reap of 42 since 12-01 is not `succeeded: GHA`:** 20:03:00Z 12-07,
+  `failed: GHA no congress_bill_details row within 2700 s of the request`
+  (armed 19:17:00Z).
+  - Its GitHub run, 47900113809 (created 19:20:28Z), still read `queued` at
+    23:54Z.
+  - The dispatcher went into its cooldown. After the nightly, the 21:25Z run
+    stamped the 12-07 nightly's 29 measures. 0 missed.
+- **Unstamped at 23:55Z: 3 of 9,225 measures:** `119-HRES-539`, `119-S-27`
+  and `119-SJRES-53`.
+  - Their refs were created 2026-04-22 04:26–04:33Z.
+  - Each ref's `entity_id` has no `proposals` row (and, on the clone, no
+    `bill_details` row). The unit cannot stamp them, so they are never
+    selected.
+  - These are the three cc-363 counted among its 30. The other 27 were
+    stamped at 06:41Z 12-05.
+  - Every other measure is stamped. Voted: 1,580 of 1,580, never asked 0.
+  - Those three are older than the newest emptied run (23:30:53Z 12-07), so
+    FIX-1453's condition as written does not hold. Its receipt waits on
+    whether refs with no proposal count.
+- **Database time a measure since 12-01:** 41 runs, 28 of which stamped,
+  carried 3,687 measures at **487 ms a measure**. The slowest run was 901 ms
+  a measure (11:25Z 12-03), and the slowest measure took 9,059 ms. By day:
+  361, 481, 513, 565, 56, 552, 556. cc-348's table for 11-27 → 11-30 is the
+  baseline before it.
+- **The fill at 23:54Z:**
+  - Stamped 9,222 of 9,225: 117th 759 of 759, 118th 640 of 640, 119th 7,823
+    of 7,826. 4 are `not_found`.
+  - Cosponsors: 102,993 non-withdrawn and 48 withdrawn, against the source's
+    103,438. 8,885 measures equal, 333 under (each short only by members
+    with no `officials` row), 0 over.
+  - Actions: 66,659.
 
 ### The vote-rolls walker (FIX-1448)
 
@@ -1774,6 +1853,29 @@ Two more read files (cc-363), each `--prod --timeout 30s --file`:
   Loeffler (S405) appears in no stamp yet: her rolls are in the 117th's
   queue A.
 
+**Receipts (cc-374, prod at 23:53Z 12-07; FIX-1483 recorded).** Read it:
+`fix1483-read-senate-casts-runs.sql`, `fix1483-read-senate-casts.sql`,
+`fix1483-read-stored-unreached.sql`, and for the stamps against `votes`,
+`scripts/fix1486-read-day-after.sql` (i).
+
+- **46 runs since the switch** (07:01Z 12-03 → 21:56Z 12-07), every one
+  `partial` / `done`: 32 stopped at the limit and 14 in the quiet span. Each
+  carries a casts block with `on` true.
+- **Read:** queue A 512 rolls, queue B 128. 5,838 votes inserted: 117th 846
+  on 47 rolls, 118th 4,806 on 395, 119th 186 on 198. 591 ms of casts
+  database time a roll read. Refused 0, disagreements 0, `over_count` empty.
+- **`stored_unreached` is 32, all from the four runs of 07:01Z 12-03 →
+  06:01Z 12-04** (4, 10, 15, 3), every one Darline Graham's row (`842f162f`).
+  No run since names one. None of the 32 has a `votes` row now.
+- **Unresolved:** S236, S306, S401, S403, S419, five of the six held. S405 is
+  still in the 117th's queue A.
+- **Left:** queue A 856 (117th 646, 118th 210) and queue B 741 (119th).
+  - Since cc-363's read (1,096 / 801), 15 runs read the Senate.
+  - The weekend's landing holds cut 12-06 and 12-07 to five reading runs
+    each.
+  - At about 9 reading runs a weekday, queue A ends about 12-13, or 12-14 if
+    the next weekend's holds cut it the same way.
+
 #### One Senate key: the LIS id everywhere (FIX-948, cc-367)
 
 Every writer that turns a Senate roll file's `<member>` into an official id
@@ -1816,6 +1918,26 @@ stored wrong (FIX-1486, §Out-of-term rows below).
   insert, and no job runs them. `fix1417-verdict-roll.ts` (FIX-1417, applied
   11-21) matched one roll's members to its stored rows. `move-stub-senate-votes.ts`
   (FIX-940) moved stub rows to their twin by surname.
+
+**Receipts (cc-374, prod at 23:53Z 12-07; FIX-948 not recorded).** Read it:
+`scripts/fix948-read-senate-key-rows.sql`.
+
+- **Three nightlies ran on the key:** 12-05 21:06Z (`2e17f46f`), 12-06
+  21:08Z (`0d5a9f9d`) and 12-07 21:07Z (`1444e9bb`).
+  - Each `congress_votes` row reads `senate_key` `lis` with no reason, in
+    221–324 ms.
+  - `senate_sitting` is 100 of 100 with none missing, and
+    `senate_unresolved` is empty.
+  - Each log prints `FIX-948: Senate key lis — 329 LIS ids, 722 bioguide
+    rows · sitting 100/100`, and no unresolved member.
+- **None wrote a Senate roll.**
+  - Each run's Senate step read `tail after roll 293: 0 new, past end at
+    roll 296 (3 consecutive misses)`.
+  - `senate_resolved` is 0 by every path (`lis`, `name_no_lis`, `name_run`).
+  - The newest Senate roll is `senate-119-2-00293` (12-03), stored by the
+    12-04 nightly, before the key landed.
+  - So no member has resolved through the key in the nightly yet. FIX-948's
+    receipt is the first nightly that writes a Senate roll.
 
 #### Out-of-term rows (FIX-1486, cc-367)
 
@@ -1918,6 +2040,31 @@ a second apply refused `the row is gone`.
   the roll is settled. The 269 moved rolls now hold his row, so queue B
   inserts nothing for Graham there. The 23 July 2026 rolls hold hers, so
   S441 resolves to a stored row and leaves no `stored_unreached`.
+
+**Receipts (cc-374, a day after the apply, prod at 23:54–23:58Z 12-07;
+FIX-1486 recorded).** Read it: `scripts/fix1486-read-day-after.sql`.
+
+- **The dry run** (23:57:51Z, `--out` to a scratch file) planned nothing. It
+  read 203,373 pairs on 2,237 rolls in 994 ms, 122 officials with a Senate
+  vote, and every class counted 0. The 2,495 pairs more than at the apply are
+  the casts walker's inserts.
+- **The stamps:** the 32 that name `842f162f` as `stored_unreached` have no
+  `votes` row behind them.
+- **The 32 `delete` rolls** each hold one row for Lindsey Graham (28 no,
+  4 yes) and none for Darline Graham.
+- **The queue:** no `vote_edge_stale_pairs` row for either Graham, and the
+  queue is empty.
+  - The vote arm ran five units since the apply: 12-05 12:55Z (759 rows,
+    1.7 s), 12-06 07:27Z (242), 12-06 16:51Z (349), 12-07 09:59Z (85) and
+    12-07 20:39Z (315).
+  - Its watermark read 13:35:12Z 12-07.
+- **The edges, by §The official → bill vote edge's rule:** her row counts 48
+  proposals and holds 48 vote edges; his counts 935 and holds 935. There is no
+  difference either way, and no edge whose type, strength or deciding vote
+  differs from the rule.
+- **Now:** her row holds 97 Senate votes (2026-07-14 → 12-03) and his holds
+  2,138 (2021-01-20 → 2026-06-24), as after the apply. Her newest is
+  `senate-119-2-00293`, written by the 12-04 nightly.
 
 ### The votes re-read walker (FIX-1466)
 
@@ -2761,6 +2908,56 @@ it under `person_links`.
   - None of the four member rows is a person: their rows are `former`, and
     no listed id reaches another row.
   - Tony Gonzales and Marjorie Taylor Greene have one row each.
+
+**Receipts (cc-374, prod at 23:56Z 12-07; FIX-1475, FIX-1464 open, FIX-1472
+recorded).** Read it: `fix1475-read-first-nightly.sql`,
+`fix1475-read-second-profiles.sql`, `fix1464-read-day-after.sql`, and
+`scripts/fix1472-read-fec-bulk-runs.sql`, which reads the fec-bulk runs'
+`inactive_claimants_indexed` and the rows created on an adopted member's id.
+
+- **The first weekly file, `docs/receipts/2026-12-06.md` §12:**
+  - people 269 and links 561 (`primary_bioguide` 269, `feed_fec_id` 291,
+    `executive_bioguide` 1), already linked 292, drift 0;
+  - holds 34 (33 `hold_no_primary` over 17 keys, 1 `hold_retired_unheld`),
+    with 0 new and 0 gone against manifest 2;
+  - primaries 269 of 269;
+  - under Instrument cost, 3 feed GETs in 530 ms and the planner 1,173 ms
+    over 6 statements, outside the total.
+  - Sections 1–11 read as on the other days. The file's DB total is 5,939 ms
+    over 34 statements, against 1,565 / 2,505 / 2,231 ms on 12-05 / 12-07 /
+    12-08. Each statement took about 80 ms there (about 40 ms on the others),
+    and `sld_coverage` took 2,019 ms (82–128 ms on the others). §12 is not
+    in the total.
+- **Since the file:** people 269 and links 561, newest link 02:23:13Z 12-04.
+  No redirect since, and every person's primary carries its link.
+  `congress_officials` (539 updated) and `congress_legislator_ids_bind`
+  closed `complete` on each nightly from 12-04 to 12-07. Nothing has drifted.
+- **The promoted rows (FIX-1464):** 179, all `former`, inactive,
+  `congress_gov`, none updated since 02:28:31Z 12-01. No bioguide is on two
+  rows, and no candidate carries a bioguide.
+- **The fec-bulk runs since 12-05 20:00Z:** two, both `complete` with
+  `inactive_claimants_indexed` 257.
+  - 12-05 21:11Z: pac only, 284,941 rows.
+  - 12-06 21:13Z → 23:09Z: pac and the 2026 individual files, 4,445,676
+    rows.
+  - 16 `officials` rows were created since cc-345's apply. None holds any of
+    the 177 ids the promoted rows hold, under any key.
+  - No promoted row's live id is claimed by another row.
+- **The six `(candidate, inactive) KEEPS the slot` lines** of the 12-06
+  run's match index are each FIX-1474's class. The inactive row holds the id
+  as its own `fec_candidate_id`, and the active row holds it as a
+  name-derived `fec_id`.
+  - The ids: `H2CA01177`, `H2NJ01138`, `H4FL07137`, `H4IL09090` and
+    `H6MT02150`, the clone's five.
+  - The sixth, `H8VA05106`, is Thomas Perriello's: an inactive stub created
+    10-03 beside his active candidate row.
+- **The second profiles:** Brown and Swalwell still have two rows each, the
+  second ones unchanged since 11-07. Gonzales and Greene have one each.
+- **A day of the person page** (the census, no Postgres): `get_official_page`
+  lost 3 renders in the 21 h from 02:59Z 12-07 to 00:00Z 12-08, against 6 in
+  the 24 h before. No instrument on this box reads a day of Vercel's runtime
+  logs: `vercel logs` holds about an hour and 100 rows. So the middleware's
+  `[person-redirects]` lines are unread.
 
 #### The person page and its 307 (cc-370)
 
@@ -4688,6 +4885,27 @@ node scripts/db-query.mjs --prod "SELECT payload->'cloudflare_edge'->'latest', p
 turned it back on at 2026-12-06 00:21:38Z: one IP walked the site at ~1,700 origin
 requests an hour, under the app limiter's per-IP buckets and under the loop's 3,000/hr.
 The figures and what a next exit needs: `docs/CLOUDFLARE.md` §Pending.
+
+**The day after the 34-minute exit (cc-374, read 23:48Z–23:57Z 12-07;
+FIX-1413 open).** Read it: `node scripts/cf-analytics.mjs --since
+2026-12-06T00:21:38Z --hours 24`, and the burn-rate statement below.
+
+- **The edge, 24 h from 00:21:38Z 12-06:** 7,805 requests, 1,908
+  origin-reaching and 4,178 mitigated. The busiest origin hour had 152
+  (11:00Z 12-06), far below 1,500. The next 24 h, to 23:48Z 12-07, held 5,160
+  origin-reaching, with the busiest hour at 647 (17:00Z 12-07).
+- **The burn-rate layer cannot answer for 12-06.**
+  - Every snapshot from 00:01Z 12-04 to 23:31Z 12-07 reads `day 29
+    consumption $0.3322` (`latest_mtd_day` 29, `history_days` 12). Only the
+    median moved, from $0.1660 to $0.1934 (2.0× → 1.7×, "Normal").
+  - The layer has not reached a December day.
+  - The same snapshot's calendar month reads Vercel usage of $1.8858 month to
+    date over 7 days, projected usage $8.35 and credit used 9.4 %.
+
+```sql
+SELECT payload -> 'burn_rate' ->> 'reason', min(fetched_at), max(fetched_at), count(*)
+  FROM public.platform_usage_snapshot WHERE fetched_at > '2026-12-04T00:00Z' GROUP BY 1 ORDER BY 2;
+```
 
 The route's ack body echoes `cf_origin_requests_hourly`, `cf_security_level`,
 `cf_mitigation_action`, `burn_rate_elevated` and `vercel_billable_overage_usd`
