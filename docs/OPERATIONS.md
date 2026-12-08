@@ -4825,6 +4825,106 @@ every stats window (cc-334, cc-356).
   lifted, `… → -00:00:01; on request <requested_at>`); after a hand
   `VACUUM (ANALYZE)` (26.6 s) the tick read `next: ec-vacuum-analyze in
   23:59:59`, consumed.
+- **HELD, not live: the unit box, the probe after the requested vacuum, and
+  the backup blackout (FIX-1493, FIX-1492; cc-383).** Two files in
+  `supabase/held/`, which cc-384 moves and pushes in this order:
+  `fix1493_1_crawl_unit_box_probe_after_vacuum.sql` (run_entity_connections_rebuild
+  `c7d7bacc…` → `9f795bfc94c13afdf67f2ad624f5b4f8`, the live body plus 117
+  lines) and `fix1493_2_crawl_box_and_blackout_dials.sql` (data). With file 2's
+  keys absent the new body runs the old body's unit sequence (cc-383 case (a)).
+  - **The box** (`ec_crawl.unit_box_seconds` 60). A unit that enters a window
+    arm (the donations windows, the stats windows) having run nothing keeps
+    taking that arm's next window while its own elapsed time is under the box.
+    - It bounds when the unit may START a window, so a unit is at most the box
+      plus one window.
+    - It never carries a unit into the next arm. The unit that finishes the
+      donations windows meets the generic arm's cap, which is unchanged. A
+      unit that ran a generic arm enters the stats arm having run something,
+      so it takes no stats window.
+    - The rest is unchanged: 10 × the unit's own wall, between 4 and 25 min.
+      A burst rests in proportion to its wall, so the duty cycle stays as it
+      was.
+    - A failure, a cancel, a tripped backoff and the 5 h budget end the unit
+      as before.
+    - The window watchdog times each donations window from its own published
+      start, as it already did for a NULL-mode run.
+    - Absent or 0: one window a unit. Negative or not a number: the same, with
+      a WARNING.
+  - **The deferred probe** (`defer_stats_probe_on_request` true). The unit that
+    will stamp the vacuum request caps at the stats arm's entry with no
+    fingerprint probe. That is a unit with no stats window banked this cycle
+    and the cycle's writes at or over `vacuum_request_min_writes`. E2 stamps
+    exactly as before.
+    - On 12-07 that probe cost 163.3 s over a visibility map the windows had
+      cleared, and it set the 1,500 s ceiling rest. Without it, the unit rests
+      the 240 s floor.
+    - Below the dial the probe stays: on a quiet cycle it banks the arm and
+      closes the cycle.
+  - **The wait** (`probe_wait_minutes` 15, same flag). The stats arm caps empty
+    while three things hold: the request carries this cycle's
+    `cycle_started_at`, it is under 15 minutes old, and `entity_connections`'
+    newest `last_vacuum` / `last_autovacuum` is older than it.
+    - The wait unit is ~0.02 s with no unit object, and it rests the 240 s
+      floor.
+    - The tick never writes the key. The vacuum it arms on request consumes it
+      by running.
+    - While the crawl rests, the tick arms the vacuum. With both due, the
+      crawl wins on priority (2 against 4) and the vacuum reads `queued`
+      (cc-383 read 3). The wait is what hands the vacuum the next tick.
+    - After 15 minutes the unit goes on, vacuumed or not.
+  - **The blackout** (FIX-1492): `ec_crawl.blackout` `[{"from": "11:10",
+    "to": "12:00"}]`, and `blackout` in both crawls' `gates`.
+    - **Why a clock:** no reading tells the tick that the daily backup
+      (11:20–11:56Z, an immediate checkpoint first) is about to start. A window
+      inside it reads the backup's IO as its own and trips the 2 h backoff
+      (12-07: stats window 8, 151.6 s).
+    - **Why 11:10:** the tick tests its own instant, and the one-shot fires
+      about 2 minutes later. Ten minutes covers an arm at 11:09 plus a unit's
+      wall.
+    - **Both crawls:** the tick reads `in_blackout('ec_crawl', now)` for any
+      row whose `gates` carry `blackout`, so ec_crawl's window holds fe-crawl
+      too. `fe_crawl.blackout` stays `[]`.
+    - **The unit that opens the window** (armed just before 11:10, fired
+      inside it) meets `crawl_gate`'s own blackout check. It writes
+      `skips.blackout` + 1 and a NOTICE, and no `data_sync_log` row (only a
+      backoff skip writes one). Its one-shot reaps `succeeded` with no
+      advancing row, and the next ticks read `gated: blackout` and arm neither
+      crawl.
+    - **`prod_op_gate` reads the same key** (check c, the operator override
+      since FIX-1124 part 2). A supervised prod operation whose span meets
+      11:10–12:00Z waits until 12:00Z.
+  - **Reverts, in this order** (each guards and reads back):
+    1. `scripts/fix1493-revert-dials.sql`: the three keys removed, the blackout
+       back to `[]`, both `gates` back to `{prod_session}`;
+    2. `scripts/fix1493-revert-body.sql`: `c7d7bacc…` verbatim. It refuses
+       while any of the three keys is set.
+
+    **The box alone, one command:**
+    `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --file scripts/fix1493-revert-box.sql`
+    removes `unit_box_seconds`. The deferred probe, the wait and the blackout
+    stay.
+  - **Readers.**
+    - A boxed row carries several window objects in `metadata.units`, as a
+      NULL-mode run's always did, plus `unit_box_seconds`. A held row carries
+      `stats_hold` (`request` or `wait`).
+    - `scripts/fix1484-read-pass.sql` P2 / P3 print rows and windows apart.
+    - `get_ec_crawl_health` is unchanged and counts rows. `cycles_last5.units`
+      falls with the box for the same windows, and a wait row (no unit
+      object) counts as skipped in `firings_7d`.
+  - **Rehearsed** on the clone (cc-383 Item 3), real CALLs with
+    `vacuum_request_min_writes` at 40. The clone's entity_connections is
+    vacuumed and nearly all-visible, so its probe costs about 1 s, not prod's
+    163 s.
+
+    | unit | today's shape | boxed |
+    |---|---|---|
+    | the 50-row landing's donations windows | 16 units | 1 unit (1.05 s), all 16 windows (10 / 10 / 9 / 10 / 9 updates), every arm gated, then the M3 hold: no probe, the request stamped (`written` 48), the accumulator 0, a 240 s rest |
+    | the wait | — | 0.02 s, `stats_hold` wait, 240 s rest |
+    | the stats pass | 16 units | 1 unit after a hand `VACUUM (ANALYZE)` (2.3 s): the probe (1.0 s over its objects), all 16 windows, the close (close + 21,600 s), the accumulator 0 |
+
+    The restore cycle read the same way. The clone ended as it started (M12):
+    the 50 rows md5-identical, `ec_crawl` byte-identical, and the rehearsal's
+    89 `data_sync_log` rows and both E2 keys deleted.
 
 ### Upgrade Path
 
