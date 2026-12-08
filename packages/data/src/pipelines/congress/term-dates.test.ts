@@ -185,10 +185,14 @@ test("T4: loadTermFeeds never throws — a failed GET is a stored run with the r
   assert.equal(bad.mode, "stored");
   assert.equal(bad.index, null);
   assert.match(bad.reason!, /^feeds: Failed to fetch x: 503/);
+  // AbortSignal.timeout's timer is unref'd; a real GET's socket holds the loop,
+  // the fake does not, so a ref'd timer stands in for it (Node 20 cancels a
+  // test whose loop empties while a promise is pending; cc-367's a4e5c2d7).
+  const socket = setInterval(() => undefined, 10);
   const hung = await loadTermFeeds({
     timeoutMs: 20,
     loadFeeds: (signal) => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
-  });
+  }).finally(() => clearInterval(socket));
   assert.equal(hung.mode, "stored");
   assert.match(hung.reason!, /no answer in 0\.02 s/);
   const ok = await loadTermFeeds({ loadFeeds: async () => FEEDS });
