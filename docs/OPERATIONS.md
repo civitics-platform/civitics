@@ -2606,6 +2606,41 @@ taking its CAND_ID's money.
   - Sherrod Brown reads `Former Senator`, chamber NULL.
   - The chamber facet: house 470, senate 113.
 
+### Term dates (FIX-1487)
+
+A member of Congress's `officials.term_start` is the first day of their
+unbroken service in the chamber the row holds ("in this chamber since"), and
+`term_end` is the day it ended. Both come from the congress-legislators feeds,
+in the officials phase (`congress/officials.ts`), by one rule
+(`congress/term-dates.ts`, `chamberRun`). It takes the member's feed terms of
+the row's chamber, the last one, and walks back while the term before ends no
+more than 31 days before the next one starts. A sitting Representative gets
+that run's end, and a sitting senator's end stays null (not ruled on). After
+the reconcile step, `departed-term-dates.ts` gives every inactive Senator or
+Representative row its run's start and end. It writes only a row whose dates
+differ, so a second night writes 0. It holds back a feed end later than the
+run's day (the end is null and the row is named). **No feed, no write:** the
+two GETs share one 60 s bound and never throw. A failed load sends neither
+column on an update and skips the departed step. A member the feed does not
+list with a term of the row's chamber keeps its stored dates and is named. An
+insert with no feed dates falls back to Jan 3 of Congress.gov's year, with a
+null end. The `congress_officials` sync row carries one `metadata.term_dates`
+block. It holds the mode (`feed`, or `stored` and the reason), `set_from_feed`,
+`kept_as_stored` with up to 20 `kept_named`, and `departed` (rows read,
+written, the classes, the ends held back). **The dry run** reads both feeds and
+every bioguide row in one READ ONLY transaction (30 s, no claim), and writes
+nothing: `pnpm --filter @civitics/data data:term-dates -- --out <tsv>`, or
+`data:term-dates:prod` from the primary checkout. Its file lists every row it
+read with `term_start_before` / `term_end_before` beside the values the
+officials phase will write. Prod's, read before the first write, is
+`docs/audits/2026-12-07-fix1487-term-dates-plan.tsv`. To put a row back, set
+its two columns to its `*_before` cells by id (`UPDATE public.officials SET
+term_start = …, term_end = … WHERE id = …`). A sitting row is rewritten by the
+next nightly while the writer is in the tree; revert the writer first.
+The pages print a term through `apps/civitics/src/lib/term-line.ts`: "present"
+only for an active record with no end, and "end date not on record" for an
+inactive one with none.
+
 ### Person links (FIX-1475)
 
 A row in `officials` is a role, and one person can hold several: a senator

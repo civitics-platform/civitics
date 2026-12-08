@@ -31,6 +31,7 @@ steps:
   - {id: s5o, kind: cc, ref: "cc-358", title: "the former members' House pass on Craig's go: votes-reread.yml with chamber=house, max_minutes=45, pass=former-members, until the pass's cursor holds every stored House roll (FIX-1481's receipt)", done: 2026-12-03}
   - {id: s5p, kind: cc, ref: "cc-359", title: "the Senate casts by LIS id, on the vote-rolls walker's own read (FIX-1483): one GET and one transaction a roll, unresolved casts kept in the stamp, behind a switch row pushed class P 12-03 05:18Z", done: 2026-12-03}
   - {id: s5s, kind: cc, ref: "cc-367", title: "one Senate key (FIX-948): the nightly and the re-read walker resolve a senator by LIS id, the name map only where a file carries no id; the out-of-term census (FIX-1486) and on Craig's go the prod apply — 32 deleted, 292 moved, all in the Graham / SC slot", done: 2026-12-05}
+  - {id: s5t, kind: cc, ref: "cc-375", title: "term dates from the congress-legislators feed (FIX-1487): in this chamber since, on the real day; a departed member gets the feed's end; the page never says present of an ended record; a person's header lines describe one record", done: 2026-12-08}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -284,3 +285,9 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   - Not recorded: FIX-948, because no nightly has written a Senate roll since
     the key landed, and FIX-1453, because three bill refs have lost their
     proposal and can never be stamped.
+- **cc-375** (s5t) took term dates from the congress-legislators feed
+  (FIX-1487). The officials phase writes the first day of a member's unbroken
+  service in the chamber, and a departed member's real end. The pages never say
+  "present" of a record that has ended, and a person's header lines all
+  describe the record its role line names. The runbook is OPERATIONS §Term
+  dates.
