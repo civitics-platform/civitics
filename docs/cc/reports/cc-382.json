@@ -1,0 +1,40 @@
+{
+  "cc": "382",
+  "prompt": "cc-prompt-382-fix1490-the-tenure-tag-takes-the-pages-years-in-office-clock-start-of-unbroken-service-to-the-end-or-to-today-an-ended-record-with-no-end-gets-no-tag-code-only-before-tonights-nightly.md",
+  "started_at": "2026-12-09T04:23:00Z",
+  "finished_at": "2026-12-09T04:50:00Z",
+  "head_before": "2afc05aa",
+  "head_after": "bed33852",
+  "commits": [
+    {
+      "sha": "146a5144",
+      "subject": "[skip vercel] feat(data): FIX-1490 the tenure tag counts on the record page's Years-in-office clock — to the end for an ended record, to the run otherwise, and no tag for an ended record with no end (cc-382)"
+    },
+    {
+      "sha": "d33f6e7b",
+      "subject": "[skip vercel] docs: OPERATIONS §Term dates says the tenure tag reads the page's clock, and record-pages gains s5w (cc-382)"
+    },
+    {
+      "sha": "bed33852",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-382 — FIX-1490 closed local-only on 146a5144, its prod receipt owed after 2026-12-09T21:30Z (the 12-09 nightly); delta −1, 33 → 32 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1490"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1490",
+      "what": "the first nightly whose tagger ran this rule (12-09's): its tag_rules row closed complete; Suozzi sophomore; Kim and Schiff sophomore (the tagger runs after 2026-12-09T12:00Z); McCarthy senior with years_in_office 16; no inactive Senator or Representative row with a null term_end carries a tenure tag (Gomez G000585 none); every inactive bioguide row's years_in_office equals whole years from its term_start to its term_end (scripts/fix1490-read-tenure-tags.sql reads it; cc-376 owes the same read)",
+      "after": "2026-12-09T21:30Z"
+    }
+  ]
+}
