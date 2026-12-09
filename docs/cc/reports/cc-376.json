@@ -1,0 +1,66 @@
+{
+  "cc": "376",
+  "prompt": "cc-prompt-376-app-lane-tuesday-records-fix1487-first-nightly-on-the-feeds-term-dates-fix948-if-a-senate-roll-fix1453-on-ruling-f-cc370s-day-census-files-the-burn-rate-month-boundary-prod-reads.md",
+  "started_at": "2026-12-09T01:17:25Z",
+  "finished_at": "2026-12-09T01:40:00Z",
+  "head_before": "40d5ac0b",
+  "head_after": "4ae955c1",
+  "commits": [
+    {
+      "sha": "1357d2c5",
+      "subject": "[skip vercel] chore(scripts): three read files for cc-376's Tuesday records — the first nightly on the feed's term dates and the rows it left (FIX-1487), the tenure tag on the bioguide rows (FIX-1490), the three measure keys whose refs had no proposal (FIX-1453) (cc-376)"
+    },
+    {
+      "sha": "95696dc6",
+      "subject": "[skip vercel] docs: cc-376's Tuesday records — OPERATIONS receipts in §Term dates (the 12-08 nightly set 539 and kept 0, departed 158 written, the dry run after it plans nothing, Gomez and Armstrong as read), §One Senate key (rolls 294–296 through the key, lis 300, the out-of-term dry run plans nothing), §The bill-details walker (0 unstamped, both rests held, 0 refs with no proposal, GHA 47900113809 still queued), §Person links (cc-370's first full day by the census), §Cost detection (the burn-rate series across a month boundary); record-pages one line a record (cc-376)"
+    },
+    {
+      "sha": "65c5aec5",
+      "subject": "[skip vercel] chore(fixes): record FIX-1487 on prod — the 12-08 nightly (GHA 48161181771; congress_officials 342fecd6 complete 21:06:04–21:06:37Z) wrote term dates from the feed: mode feed, 539 set, 0 kept as stored; the departed step ran, 183 read, 158 written (157 write, 1 write_future), 25 same, 1 end held back (Gomez, feed end 2027-01-03), write_failed 0; Darline Graham 2026-07-14 → null, Lindsey Graham 2003-01-07 → 2026-07-11; all thirteen named rows as planned; no active senator holds an end, no inactive row a future one; the dry run at 01:30:15Z 12-09 plans sitting write 0 / same 539 and departed write 0 / same 183, and 0 of 722 rows differ from the 12-07 plan's after-cells (cc-376)"
+    },
+    {
+      "sha": "c39bd4c9",
+      "subject": "[skip vercel] chore(fixes): record FIX-948 on prod — the 12-08 nightly's congress_votes 5fddfffb (21:06:37–21:07:04Z) stored senate-119-2-00294, -00295 and -00296 with 100 votes each through the key: senate_key lis (498 ms), sitting 100/100, senate_resolved lis 300 / name_no_lis 0 / name_run 0, unresolved none; the 12-05, 12-06 and 12-07 nightlies read lis 100/100 with no roll; the senate-out-of-term dry run at 01:30:47Z 12-09 reads 205,628 pairs on 2,240 rolls, delete=0 move=0 edge=0, every hold 0 (cc-376)"
+    },
+    {
+      "sha": "812d563d",
+      "subject": "[skip vercel] chore(fixes): record FIX-1453 on prod, on ruling F — 0 of 9,252 measures unstamped at 01:27:58Z 12-09 (newest emptied run 23:40:58Z 12-08); each rest held (next_due_at 11:30:56Z 12-08 → run 11:35:53Z; 23:35:58Z → run 23:40:58Z, 30 stamped); 44 reaps since 12-01, 43 succeeded: GHA, the other the 20:03Z 12-07 failed: GHA no congress_bill_details row within 2700 s, whose run 47900113809 still reads queued and never started; refs with no proposal 0 — cc-378 removed the 16 (119-HRES-539, 119-S-27, 119-SJRES-53 and 13 keys of another shape) at 04:11:54Z 12-08, and none of the three measure keys has a ref now (cc-376)"
+    },
+    {
+      "sha": "8da87c70",
+      "subject": "[skip vercel] chore(fixes): file FIX-1494 — the daily burn-rate layer reads last month's day for about the first two weeks of a month (get_platform_daily_cost_deltas returns month-to-date day indexes with no month; computeBurnRateDeltas takes the highest as the latest day; on 12-09 the series held December 1–8 and November 24–29 and the layer read November's day 29), lane hygiene (cc-376 B6, A7)"
+    },
+    {
+      "sha": "42920a30",
+      "subject": "[skip vercel] docs: OPERATIONS §Cost detection names FIX-1494 in cc-376's month-boundary paragraph (cc-376)"
+    },
+    {
+      "sha": "4ae955c1",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-376 — prod-only receipt rows for FIX-1487 (65c5aec5), FIX-948 (c39bd4c9) and FIX-1453 (812d563d), each closed already so no count moves; FIX-1494 filed; delta +1, 33 → 34 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1487",
+    "FIX-948",
+    "FIX-1453"
+  ],
+  "fixes_filed": [
+    "FIX-1494"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1490 not recorded (its condition): docs/cc/reports/cc-382.md does not exist, so the tenure tag still counts years to today. B5 read it at 01:28:35Z 12-09: the tagger last wrote 21:16:56Z 12-08; Suozzi sophomore 2, Kim and Schiff freshman 1, McCarthy senior 19 (16 to his end); 176 of 183 inactive bioguide rows are not start-to-end; Gomez (inactive, null end) carries veteran 9."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1490",
+      "what": "cc-382's landing, then the first nightly after it (scripts/fix1490-read-tenure-tags.sql): tag_rules complete; Suozzi sophomore; Kim and Schiff freshman if the tagger ran before 2026-12-09T12:00Z and sophomore after; McCarthy senior with years_in_office 16; 0 inactive bioguide rows whose years_in_office is not the whole years from term_start to term_end; no inactive Senator or Representative row with a null term_end carries a tenure tag",
+      "after": "2026-12-10T01:28Z"
+    }
+  ]
+}
