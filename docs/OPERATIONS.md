@@ -624,6 +624,20 @@ into `supabase/migrations/`, the live order is FIX-1221's: override → cron
 schedule → observed median → 168, and the returned jobs' override rows copy
 their registry rule.
 
+**As built, the file refuses on prod (cc-380, 2026-12-09).** Five of the ten C4
+rows carry a note on prod that is not the clone's: contract-flow, donor-party,
+group-donor, run_rule_taggers and treemap. Each conversion file (FIX-1378,
+FIX-1380, FIX-1382) wrote its rate verdict into the note in SQL, from the
+database it ran on. So prod's notes quote prod's verdicts, and the clone's
+notes quote the clone's. Every byte before the verdict is the same, and so is
+`cadence_hours` on all seventeen rows. C4 guards on the md5 of the clone's note
+and writes a literal new note, so on prod it would RAISE on those five rows.
+Its literal notes would also carry the clone's verdicts. The registry side of
+C4 (C2 equals the copy) holds on prod for all ten, and C5 passes. The push
+needs C4 and its revert rebuilt so they read the note in two parts: the
+prefix through the mirrors clause, and the verdict tail. Prod's rows and the
+five notes are in `docs/audits/2026-12-09-fix1317-prod-before.json`.
+
 After the push, `list_scheduled_rollup_pipelines()` takes `cadence_hours` from
 the first that exists (its `cadence_source` in brackets):
 
