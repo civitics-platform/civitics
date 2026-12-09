@@ -1,5 +1,8 @@
 // FIX-1487 (cc-375 T7) — the page never says "present" of a record that has
 // ended, and Years in office stop at the end. Shapes from the clone and read 9.
+// The tenure tag runs this clock too (FIX-1490): packages/data/src/pipelines/
+// tags/tenure.ts, whose test carries this file's termHasEnded / yearsInOffice
+// cases. A change to one clock is made to both, and both tables, by hand.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

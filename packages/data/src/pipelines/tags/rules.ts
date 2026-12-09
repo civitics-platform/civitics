@@ -21,6 +21,7 @@ import { startSync, completeSync, failSync } from "../sync-log";
 import { selectDirect, rollupJsonbDirect, callHeavyProcedure } from "../../lib/heavy-rebuild";
 import { withDirectClient, bulkUpsert } from "../../lib/direct-pg-upsert";
 import { VALID_INDUSTRIES, industryDisplay } from "./topics";
+import { tenureTag } from "./tenure";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -621,10 +622,6 @@ function daysBetween(a: Date, b: Date): number {
   return Math.floor((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-function yearsBetween(a: Date, b: Date): number {
-  return (b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24 * 365.25);
-}
-
 // TagInsert field order — the row arrays handed to bulkUpsert align to this.
 const TAG_COLUMNS = [
   "entity_type", "entity_id", "tag", "tag_category",
@@ -1191,22 +1188,22 @@ export async function tagOfficials(db: any): Promise<TagWriteCount> {
     const base = { entity_type: "official", entity_id: official.id as string, generated_by: "rule" as const, confidence: 1.0, pipeline_version: "v1" };
 
     // ── Tenure ───────────────────────────────────────────────────────────
-    if (official.term_start) {
-      const years = yearsBetween(new Date(official.term_start as string), now);
-      let tenureTag: string, tenureLabel: string;
-      if (years < 2)       { tenureTag = "freshman";  tenureLabel = "Freshman"; }
-      else if (years < 6)  { tenureTag = "sophomore"; tenureLabel = "Sophomore"; }
-      else if (years < 12) { tenureTag = "veteran";   tenureLabel = "Veteran"; }
-      else                  { tenureTag = "senior";    tenureLabel = "Senior"; }
-
+    // FIX-1490: the record page's Years-in-office clock (./tenure.ts): start
+    // to the end for a record that has ended, to `now` otherwise; an ended
+    // record with no end on record gets no tag.
+    const tenure = tenureTag(
+      { termStart: official.term_start, termEnd: official.term_end, isActive: official.is_active },
+      now,
+    );
+    if (tenure) {
       allTags.push({
         ...base,
-        tag: tenureTag,
+        tag: tenure.tag,
         tag_category: "pattern",
-        display_label: tenureLabel,
+        display_label: tenure.label,
         display_icon: null,
         visibility: "secondary",
-        metadata: { years_in_office: Math.floor(years) },
+        metadata: { years_in_office: tenure.years, through: tenure.through },
       });
     }
 
