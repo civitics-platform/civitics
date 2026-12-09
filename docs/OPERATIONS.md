@@ -3643,8 +3643,7 @@ If a new pipeline crashes with this exit code, apply the same pattern.
 |---|---|---|---|
 | `/api/cron/nightly-sync` | `0 2 * * *` | Canary marker + grant-expiry sweep; the real nightly is GHA | yes |
 | `/api/cron/notify-followers` | `0 3 * * *` | Follower notification fan-out | yes |
-| `/api/cron/platform-snapshot` | `0 * * * *` | Platform snapshot, both halves in order (FIX-1127, off GHA). Hourly since FIX-1411 (cc-381): the status half's firing lights the swap-in sample after it. FIX-1292 R7 split it for a day (2026-10-10 → 10-11, cc-213 → cc-216) | no |
-| `/api/cron/platform-snapshot/usage` | `30 * * * *` | The usage half alone (the usage write and every alert pass), between the parent's firings, so it keeps 30 minutes (FIX-1411). `/status` has no cron | no |
+| `/api/cron/platform-snapshot` | `*/30 * * * *` | Platform counts snapshot (FIX-1127, off GHA). FIX-1292 R7 split it for a day (2026-10-10 → 10-11, cc-213 → cc-216); the `/usage` and `/status` half routes remain but no cron fires them | no |
 | `/api/cron/front-door-watch` | `*/15 * * * *` | Front-door wedge detector (FIX-1130) | no |
 | `/api/cron/cron-watchdog` | `*/2 * * * *` | Fires **both** budget watchdogs (FIX-1194) | yes |
 | `/api/cron/gha-dispatch/irs990` | `0 15 * * 2` | STARTS `irs990.yml` (FIX-1424); no `schedule:` fallback | yes |
@@ -5388,9 +5387,7 @@ All of the below rides the existing `platform-snapshot` cron — no new workflow
 no new substrate. That cron is a **Vercel cron at `*/30`** since FIX-1127
 (`apps/civitics/vercel.json`); it was a GHA `*/10` that actually fired about
 every 6 hours before that, which is the number every "detects in" figure below
-was really operating under. Since FIX-1411 the 30 minutes are two entries: the
-parent at `0 * * * *` runs both halves, `/usage` alone at `30 * * * *`; every
-alert pass rides the usage half, so its cadence did not move.
+was really operating under.
 
 **R7 split (2026-10-10 → 10-11, FIX-1292), now reverted.** For one day the
 route's two halves fired on separate crons, so the off-box ring could show
@@ -5399,19 +5396,26 @@ at `7,37` (the usage write and every alert pass below) and
 `/api/cron/platform-snapshot/status` at `22,52` (the status write alone).
 cc-216 read verdict **(B), the status half**, and restored the single `*/30`
 parent entry. The half routes and the shared runner,
-`platform-snapshot/_lib/run-platform-snapshot.ts`, stay in the tree. Detection
-latency was the same throughout.
+`platform-snapshot/_lib/run-platform-snapshot.ts`, stay in the tree with no
+cron. Detection latency was the same throughout.
 
-**The status half hourly (2026-12-09, FIX-1411, cc-381).** cc-281 read 5 found
-the `:02`/`:32` samples still LIT; cc-381's bank (12-07 20:10Z → 12-09
-02:08Z) read medians 555.7 / 582.2 pages/s, 30 of 30 above 240 each, and
-24.3 % of all swap-in in 6.7 % of the samples. So the parent fires hourly at
-`:00` (both halves, as before) and `/usage` alone at `:30`; the status
-snapshot's freshness pair moved with the cron to 150 min amber / 4 h stale
-(`STATUS_SNAPSHOT_*` in `apps/civitics/src/lib/snapshot-freshness.ts`), and
-the usage pair stays 75 min / 2 h. The status tiles are up to 60 minutes old
-instead of 30. **Revert:** one commit — the parent back to `*/30 * * * *`, the
-`/usage` entry removed, the status pair back to 2 h / 75 min.
+**The hourly status half was tried and reverted (cc-381 → cc-385, FIX-1411).**
+For two ticks the parent fired at `0 * * * *` and `/usage` alone at
+`30 * * * *` (deployed 2026-12-09 02:19:56Z). pg_cron logged `job startup
+timeout` for `box-health-probe` and `dispatcher-tick` at 03:01:00.000216Z and
+04:01:00.003803Z, the first two parent ticks on the hourly line, against none
+in the 7 days before. The ring read those `:02` samples at 598.9 and 567.6
+swap-ins/s (load1 2.19, 1.92; `io_time_pct` ≤ 2.5 %), beside cc-381's before
+median of 555.7, so the burst did not grow. Read 2 favours phase (H2): on
+`*/30` every status half of the last 24 h started at or after `:01:00.6`
+(median `:01:07`), after pg_cron's `:01:00` launches, while `0 * * * *` started
+it at `:00:49` and `:00:50`, so its first ten seconds straddled them.
+`query_time_ms` also rose (median 20.5 s before, 40.5 s and 34.6 s after), but in
+sections that finished together after a common ~12 s stall, which reads as a
+consequence of that overlap rather than a colder start (H1). Read 2 cannot
+rule H1 out. A second attempt at FIX-1411 starts from
+[the evidence file](audits/2026-12-09-fix1411-hourly-status-evidence.md): any
+schedule that starts the status half before `:01:00` meets pg_cron's launches.
 
 **Four layers, fastest first:**
 
