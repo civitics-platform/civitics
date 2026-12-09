@@ -1,0 +1,43 @@
+{
+  "cc": "385",
+  "prompt": "cc-prompt-385-fix1411-reverted-status-half-back-to-every-30-minutes-startup-timeout-pairs-at-0301z-and-0401z-evidence-read-first-reopens-fix1411-no-crawl-push.md",
+  "started_at": "2026-12-09T04:43:33Z",
+  "finished_at": "2026-12-09T05:40:00Z",
+  "head_before": "bed33852",
+  "head_after": "353d1ad4",
+  "commits": [
+    {
+      "sha": "6c8be601",
+      "subject": "revert(app): FIX-1411 the platform snapshot's status half goes back to every 30 minutes — pg_cron lost the :01 firings of box-health-probe and dispatcher-tick at 03:01Z and 04:01Z, the first two :00 ticks on the hourly line (cc-385)"
+    },
+    {
+      "sha": "f0558fc1",
+      "subject": "[skip vercel] docs: OPERATIONS and packages/db/CLAUDE.md say the platform snapshot runs every 30 minutes again, and record the hourly status half's two ticks and read 2's evidence (cc-385)"
+    },
+    {
+      "sha": "7e420baa",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-385 — FIX-1411 reopened by 6c8be601, the revert of the hourly status half (Ready 04:50:55Z); delta +1, 32 → 33 open"
+    },
+    {
+      "sha": "353d1ad4",
+      "subject": "[skip vercel] docs: the FIX-1411 evidence gains the two after-reads — back on */30 the parent still starts the status half at :00:39–:00:42, the 60-minute-gap tick at 05:00Z ran 27 s across :01:00 with the probe and the tick at 7.4 s and 6.4 s, the 30-minute-gap tick at 05:30Z ran 12 s and ended before it; the verdict is both, not the expression (cc-385)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [
+    "FIX-1411"
+  ],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1411",
+      "what": "after the revert: no job startup timeout on box-health-probe or dispatcher-tick from the first parent tick that follows a :30 status write (06:00Z), through 16:00Z; status_snapshot rows stamped after :00 and :30 again; and each tick's status start and query_time_ms, since */30 now starts the status half at :00:39–:00:42 and a slow 30-minute tick can still cross :01:00 / :31:00",
+      "after": "2026-12-09T16:00Z"
+    }
+  ]
+}
