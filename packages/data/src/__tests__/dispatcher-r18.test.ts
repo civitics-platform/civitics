@@ -323,6 +323,10 @@ async function stage(c: Client, d: Dials = {}): Promise<void> {
   await box(c, { timeouts: 0 });
   await c.query("UPDATE public.job_registry SET deadline_rule = 'at 0 0 1 1 *' WHERE deadline_rule NOT LIKE 'at %' AND job NOT IN ('ec-crawl', 'fe-crawl', 'dispatcher-tick')");
   await c.query("UPDATE public.job_registry SET deadline_rule = 'stale_after 25 minutes' WHERE job IN ('ec-crawl', 'fe-crawl')");
+  // cc-384: the clone carries FIX-1492's window (ec_crawl.blackout 11:10–12:00Z,
+  // `blackout` in both crawls' gates, 20261208003000). The tick holds both crawls
+  // inside it, so a case run then would read `gated: blackout`: no window here.
+  await c.query("UPDATE public.pipeline_state SET value = jsonb_set(value, '{blackout}', '[]'::jsonb) WHERE key = 'ec_crawl'");
   // cc-371: the census counts only this file's rows (cc-369's r11 narrowing). Step 5
   // maps every occupant it sees (a pipeline's running row, a non-idle backend in a
   // registry routine, a VACUUM on a registry relation) to a registry row, and a
