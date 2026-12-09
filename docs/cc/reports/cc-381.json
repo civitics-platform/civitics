@@ -1,0 +1,39 @@
+{
+  "cc": "381",
+  "prompt": "cc-prompt-381-fix1411-status-half-hourly-parent-cron-at-00-usage-half-alone-at-30-status-freshness-thresholds-retuned-with-the-cron-ring-banked-and-folded-first.md",
+  "started_at": "2026-12-09T02:06:45Z",
+  "finished_at": "2026-12-09T02:25:00Z",
+  "head_before": "bd1a6c13",
+  "head_after": "2bc3baa2",
+  "commits": [
+    {
+      "sha": "a58298ab",
+      "subject": "feat(app): FIX-1411 the status half of the platform snapshot runs hourly — the parent cron at :00, the usage half alone at :30; the status snapshot's freshness reads 150 min / 4 h (cc-381)"
+    },
+    {
+      "sha": "d1e28637",
+      "subject": "[skip vercel] docs: OPERATIONS and packages/db/CLAUDE.md say the platform snapshot's status half runs hourly — the parent at :00, /usage alone at :30, the status freshness pair 150 min / 4 h, and the one-commit revert (cc-381)"
+    },
+    {
+      "sha": "2bc3baa2",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-381 — FIX-1411 closed local-only on a58298ab, its prod receipt owed after 2026-12-10T00:00Z; delta −1, 34 → 33 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1411"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1411",
+      "what": "a day on the hourly status half: status_snapshot rows since the deploy stamped at :00–:02 only and platform_usage_snapshot rows at :00 and :30; the ring since the deploy folded by minute (box-health-minute-profile-lit.mjs --after <the deploy>): the :32 slot no longer LIT, the :02 slot's median beside cc-381's before, the two slots' share of swap-in beside the before; each day's swap peak and its instant",
+      "after": "2026-12-10T00:00Z"
+    }
+  ]
+}
