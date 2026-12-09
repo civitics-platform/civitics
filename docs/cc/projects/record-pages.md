@@ -313,3 +313,15 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   their executive row on their member page. What is left is owned elsewhere:
   the 61 pairs of members with no bioguide row (FIX-1464's held members), and
   search, the directory, the sitemap and the graph (FIX-1488).
+- **cc-376** read the app lane's records on 12-09 and recorded three on prod.
+  - FIX-1487: the 12-08 nightly wrote term dates from the feed. It set 539
+    sitting rows and kept none, and re-dated 158 departed rows, one with its
+    end held back (Gomez). Both Grahams' rows read as planned, and the dry run
+    after it plans nothing.
+  - FIX-948: the same nightly stored the Senate's rolls 294–296. All 300
+    votes resolved through the LIS key, with no member unresolved, and the
+    out-of-term dry run plans nothing.
+  - FIX-1453, on ruling F: nothing is unstamped, each of the unit's rests
+    held, and no ref is left without a proposal.
+  - Not recorded: FIX-1490. Its fix (cc-382) has not landed, so the tenure
+    tag still counts years to today on 176 of the 183 departed rows.

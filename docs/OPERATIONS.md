@@ -1508,6 +1508,39 @@ against the newest run that closed with nothing remaining.
     with no `officials` row), 0 over.
   - Actions: 66,659.
 
+**Receipts (cc-376, prod at 01:27:58–01:28:29Z 12-09; FIX-1453 recorded on
+ruling F).** Read it: `scripts/fix1453-read-unstamped.sql`,
+`fix1452-read-runs.sql`, `fix1453-read-orphan-refs.sql`, and
+`scripts/fix1453-read-measure-keys.sql`, which reads whether the three
+measure keys have a ref again.
+
+- **The runs since cc-374's read:**
+
+  | started (UTC) | wall | selected | stamped | remaining | stop | `next_due_at` |
+  |---|---|---|---|---|---|---|
+  | 11:35Z 12-08 | 5 s | 0 | 0 | 0 | done | 23:35:58Z 12-08 |
+  | 23:40Z 12-08 | 117 s | 30 | 30 | 0 | done | — |
+
+  - Each rest held. The 23:30Z 12-07 run rested the unit to 11:30:56Z 12-08,
+    and the next run started at 11:35:53Z. That run rested it to 23:35:58Z,
+    and the next started at 23:40:58Z.
+  - The 23:40Z run stamped the 12-08 nightly's 30 measures with 113 requests
+    and 60 ms of database time a measure. It inserted 265 cosponsors and 101
+    actions.
+- **Unstamped at 01:27:58Z 12-09: 0 of 9,252 measures.** The newest emptied
+  run started at 23:40:58Z 12-08.
+- **Refs with no proposal: 0.** cc-378 deleted the 16. The 04:26–04:36Z
+  2026-04-22 window now holds 181 `congress_gov` proposal refs (197 less the
+  16), of 9,989 in all.
+  - `119-HRES-539`, `119-S-27` and `119-SJRES-53` have no ref under their
+    key now.
+- **Reaps since 12-01: 44, of which 43 read `succeeded: GHA`.** The other is
+  20:03:00Z 12-07, `failed: GHA no congress_bill_details row within 2700 s of
+  the request`. 0 missed.
+  - Its GitHub run, 47900113809 (created 19:20:28Z 12-07), still read
+    `queued` at 01:19Z 12-09, with `updatedAt` at its creation instant. It
+    never started.
+
 ### The vote-rolls walker (FIX-1448)
 
 `public.vote_rolls` (cc-331, `20261127000000`) holds one row per federal roll:
@@ -1970,6 +2003,30 @@ stored wrong (FIX-1486, §Out-of-term rows below).
     12-04 nightly, before the key landed.
   - So no member has resolved through the key in the nightly yet. FIX-948's
     receipt is the first nightly that writes a Senate roll.
+
+**Receipts (cc-376, prod at 01:27:50Z 12-09; FIX-948 recorded).** Read it:
+`scripts/fix948-read-senate-key-rows.sql`, the 12-08 nightly's log, and the
+`senate-out-of-term` prod dry run.
+
+- **The 12-08 nightly wrote the first Senate rolls on the key.** Its
+  `congress_votes` row `5fddfffb` ran 21:06:37–21:07:04Z and is `complete`,
+  with 300 inserted and 202 updated.
+  - It reads `senate_key` `lis` in 498 ms, `senate_sitting` 100 of 100 with
+    none missing, and `vote_rolls_written` 3.
+  - `senate_resolved`: `lis` 300, `name_no_lis` 0, `name_run` 0.
+    `senate_unresolved` is empty.
+  - The log: `Senate session 2: tail after roll 293: 3 new, past end at roll
+    299 (3 consecutive misses)`. Then `senate-119-2-00294`, `-00295` and
+    `-00296` each print `inserted 100 votes`.
+  - The rolls: 294 "On the Resolution" (12-07), 295 "On the Cloture Motion"
+    and 296 "On the Nomination" (12-08). Each has 100 votes stored.
+- **The three nightlies before it** (12-05, 12-06, 12-07) read as cc-374
+  found them: `lis`, 100 of 100, no roll.
+- **The `senate-out-of-term` dry run** (01:30:39–01:30:47Z 12-09) found
+  205,628 pairs on 2,240 rolls and 122 officials. Its counts were
+  `delete=0 move=0 edge=0`, with every hold 0. cc-374's had 203,373 pairs on
+  2,237 rolls. The 2,255 more are the three rolls' 300 votes and the casts
+  walker's 1,955 rows since.
 
 #### Out-of-term rows (FIX-1486, cc-367)
 
@@ -2673,6 +2730,53 @@ The pages print a term through `apps/civitics/src/lib/term-line.ts`: "present"
 only for an active record with no end, and "end date not on record" for an
 inactive one with none.
 
+**Receipts (cc-376, prod at 01:27–01:30Z 12-09; FIX-1487 recorded).** Read it:
+`scripts/fix1487-read-first-nightly.sql`, which prints the sync row's
+`term_dates` block, the thirteen named rows beside the plan's after-cells and
+the classes of the bioguide rows; the nightly's log; and the dry run.
+
+- **The first write was the 12-08 nightly** (GHA 48161181771, created
+  21:05:22Z). Its `congress_officials` row `342fecd6` ran 21:06:04–21:06:37Z
+  and is `complete`: 0 inserted, 539 updated.
+  - `term_dates`: mode `feed` in 264 ms, both feeds Last-Modified Wed, 02 Dec
+    2026 19:24:00 GMT. `set_from_feed` 539, `kept_as_stored` 0,
+    `inserted_year_only` 0.
+  - `departed`: mode `ran`, 183 read. `write` 157, `write_future` 1, `same`
+    25, every other class 0. 158 written, `write_failed` 0. The end held back
+    is Gomez's (feed end 2027-01-03).
+  - The log: `FIX-1487: term dates from the feed — 539 set, 0 kept as stored`,
+    then `FIX-1487: departed members' term dates — 183 inactive rows read, 158
+    written (25 already the feed's; 0 not in the feed; 0 with no term of their
+    chamber; 1 end(s) held back)` and `named: G000585 Jimmy Gomez feed end
+    2027-01-03`. No `⚠` line.
+- **The rows at 01:27:39Z 12-09:** 722 bioguide rows, of which 438 are active
+  Representatives, 101 active Senators, 161 inactive Representatives and 22
+  inactive Senators.
+  - Each of the thirteen named rows reads the plan's after-cells. Darline
+    Graham's is 2026-07-14 → null and Lindsey Graham's 2003-01-07 →
+    2026-07-11. McCarthy's is 2007-01-04 → 2023-12-31 and Feinstein's
+    1992-11-04 → 2023-09-28.
+  - Every active Representative ends 2027-01-03, and no active Senator holds
+    an end. No inactive row's end is after 12-09, and no active row lacks a
+    start. The one inactive member row with a null end is Gomez's (held back).
+- **The dry run after it** (01:30:15Z 12-09, the same feeds) plans nothing.
+  - sitting: `write` 0, `same` 539. departed: `write` 0, `write_future` 0,
+    `same` 183, with Gomez `same (end held back)`.
+  - By `official_id`, its 722 `*_before` cells and `is_active` values equal
+    the 12-07 plan's `*_after` cells and `is_active`: 0 differences.
+- **The two members the feed and Congress.gov disagree on:**
+  - Gomez: Congress.gov dropped him, and his row has been inactive since
+    12-05. The feed still ends his term 2027-01-03. His row reads 2017-07-11
+    → null. The night the feed records the resignation, the departed step
+    writes his end.
+  - Armstrong: the feed ended his Senate term 2026-11-30, when Hern took the
+    seat. Congress.gov still lists him: the 12-08 reconcile read `0 departed
+    members (539 active, feed 539)`, and the Senate pool read 101. His row is
+    an active Senator, 2026-03-24 → null, and Hern's is 2026-11-30 → null.
+    Each of the 12-08 Senate rolls stored 100 votes. When Congress.gov drops
+    him, the reconcile makes him inactive, and the departed step dates him the
+    same night.
+
 ### Person links (FIX-1475)
 
 A row in `officials` is a role, and one person can hold several: a senator
@@ -3042,6 +3146,22 @@ recorded).** Read it: `fix1475-read-first-nightly.sql`,
   the 24 h before. No instrument on this box reads a day of Vercel's runtime
   logs: `vercel logs` holds about an hour and 100 rows. So the middleware's
   `[person-redirects]` lines are unread.
+
+**Receipts (cc-376, the census at 01:21–01:25Z 12-09; Logs API, no
+Postgres).** Read it: `pnpm --filter @civitics/data
+data:census:cancellations:prod -- --start 2026-12-07T02:59:00Z --end
+2026-12-08T02:59:00Z --renders-only`, then the same for the 24 h before.
+
+- **cc-370's first full day** (02:59Z 12-07 → 02:59Z 12-08):
+  `get_official_page` lost 3 renders (10:31:18Z, 17:33:21Z and 18:10:24Z
+  12-07), against 6 in the 24 h before. None fell in the 3 h cc-374's 21 h
+  read did not cover.
+  - Its neighbours `official_is_content_bearing` and `officials` lost 0,
+    against 1 each.
+  - Site-wide: 79 renders lost (92 events), against 87 (99). `data_sync_log`
+    accounts for 42 in each window.
+- **The `[person-redirects]` lines are still unread.** No instrument on this
+  box reads a day of Vercel's runtime logs.
 
 **The reviewed list (K3, cc-377, Craig's ruling 1a of 12-07).** The file is
 `packages/data/src/pipelines/congress/person-links-reviewed.tsv`, beside the
@@ -5358,6 +5478,50 @@ FIX-1413 open).** Read it: `node scripts/cf-analytics.mjs --since
 ```sql
 SELECT payload -> 'burn_rate' ->> 'reason', min(fetched_at), max(fetched_at), count(*)
   FROM public.platform_usage_snapshot WHERE fetched_at > '2026-12-04T00:00Z' GROUP BY 1 ORDER BY 2;
+```
+
+**Across a month boundary (cc-376, prod at 01:28:57–01:29:23Z 12-09; filed,
+hygiene).** Read it: `SELECT * FROM public.get_platform_daily_cost_deltas(12)`,
+and the bucket read below.
+
+- **The function returns one row per `window_days` value, with no month.**
+  At 01:28:57Z 12-09 it held 14 rows: December's days 1–8 and November's days
+  24–29. November's day 30 is absent. The 11-30 Pacific bucket's last snapshot
+  and the 12-01 bucket's first carry no `window_days`.
+- **The rule orders by that index.** `computeBurnRateDeltas` sorts by
+  `mtd_day` and differentiates only consecutive indexes. `evaluateBurnRate`
+  takes the last delta as the latest day. Its one caller,
+  `platform-snapshot.ts`, calls `readBurnRateSeries(anyDb, 12)` and passes no
+  month.
+  - So the latest day is November's day 29, at $0.3322. Its 7-day median,
+    $0.1971, mixes December's days 6–8 with November's days 25–28.
+  - The 01:00:59Z snapshot reads `day 29 consumption $0.3322 vs a 7-day median
+    of $0.1971 (1.7x)`, with `history_days` 12.
+- **December's own days,** gross less base, differentiated (the layer reads
+  none of them): day 2 $0.2721, day 3 $0.2896, day 4 $0.2357, day 5 $0.2973,
+  day 6 $0.2504, day 7 $0.1935, day 8 $0.8966.
+- **When it reads December.** The window is `fetched_at >= now() − 14 days`,
+  bucketed by Pacific day, with the first and last snapshot of each.
+  - A bucket's first snapshot (07:01Z) carries the day before. Its last
+    (06:31Z the next morning) carries its own.
+  - November's day 28 is carried by the 11-28 bucket's last snapshot and by
+    the 11-29 bucket's early ones, until that morning's counter step.
+  - Once the floor passes 11-29's step, about 07:00–09:30Z 12-13, day 29 has
+    no neighbour. The latest day is then December's 12 or 13.
+  - Until then, a December burn cannot trip the layer. The Cloudflare hourly
+    signal and the monthly bands do not read this series.
+
+```sql
+WITH bucketed AS (
+  SELECT id, ((fetched_at - interval '7 hours')::date) AS pac_day, fetched_at
+    FROM public.platform_usage_snapshot WHERE fetched_at >= now() - make_interval(days => 14)
+), c AS (
+  (SELECT DISTINCT ON (pac_day) id, pac_day, fetched_at, 'last' AS side FROM bucketed ORDER BY pac_day, fetched_at DESC)
+  UNION ALL
+  (SELECT DISTINCT ON (pac_day) id, pac_day, fetched_at, 'first' AS side FROM bucketed ORDER BY pac_day, fetched_at ASC)
+)
+SELECT c.pac_day, c.side, c.fetched_at, (s.payload -> 'vercel_breakdown' ->> 'window_days')::int AS wd
+  FROM c JOIN public.platform_usage_snapshot s ON s.id = c.id ORDER BY c.pac_day, c.side DESC;
 ```
 
 The route's ack body echoes `cf_origin_requests_hourly`, `cf_security_level`,
