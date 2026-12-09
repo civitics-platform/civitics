@@ -1,0 +1,35 @@
+{
+  "cc": "384",
+  "prompt": "cc-prompt-384-crawl-package-pushed-class-p-two-held-files-into-migrations-unit-box-deferred-probe-blackout-over-the-daily-backup-prod-read-first-first-boxed-units-read-after-cc380.md",
+  "started_at": "2026-12-09T02:06:51Z",
+  "finished_at": "2026-12-09T04:25:00Z",
+  "head_before": "bd1a6c13",
+  "head_after": "59768ee3",
+  "commits": [],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 4, the landing and the push: STOPPED by STOP row 113 / the template's (d′). pg_cron logged `job startup timeout` for box-health-probe and dispatcher-tick at 03:01:00.000216Z (read 03:33:48Z). On Craig's call the run waited for the 3 h memory, with a stop on any new one at 04:01 or 05:01. Craig's waiver (row 113, on three readings) was read at 04:06:55Z: check 1 failed with a second pair at 04:01:00.003803Z. Nothing landed on main, nothing was pushed, no revert ran on prod.",
+    "Items 4–6 (the gated push, the read-backs, prod_op_gate(60), the first units), Item 7 (docs live) and Item 8's landing: not run. Item 1's two commits, d17cb361 and f79836dd, are on origin/feature/fix-cc-384 only. Both are branch-CI green.",
+    "P3 ('the clone keeps the new body and dials for good'): UNDONE because there was no push. On the clone: fix1493-revert-dials.sql, then -revert-body.sql, then `supabase migration repair --status reverted 20261208002000 20261208003000 --local`. The clone again matches main (head 20261208001000 / 592; main's eight affected suites pass 93 / 93 on it).",
+    "Teardown: worktree fix-cc-384 LEFT. Its branch is unmerged by design, and session:worktree:done refuses unmerged work."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1493",
+      "what": "the push cc-384 could not make: land origin/feature/fix-cc-384 (d17cb361 + f79836dd; 20261208002000 then 20261208003000) once the template's (d′) 3 h reads no `job startup timeout`, then the first whole cycle on the box",
+      "after": "2026-12-09T16:00Z"
+    },
+    {
+      "fix": "FIX-1492",
+      "what": "the blackout rides that same push (file 2); then the first 11:10–12:00Z after it: gated blackout for both crawls, no ec or fe unit starting inside, prod_op_gate's check (c) names the window",
+      "after": "2026-12-09T16:00Z"
+    }
+  ]
+}
