@@ -5,15 +5,13 @@
  * AI budget, activity, resource warnings, officials breakdown. No graph RPCs,
  * no semantic checks — see /api/claude/status/quality for those.
  *
- * Reads the latest row from status_snapshot (populated hourly at :00 by
- * /api/cron/platform-snapshot — FIX-297, cadence per FIX-1411). A row older
- * than STATUS_SNAPSHOT_STALE_MS is served as-is and flagged `served_stale`
- * (FIX-1120); only a missing row falls back to a live recompute via
- * computeStatusPayload, so the dashboard still works during a cron outage.
- * That threshold is 4 h: it was 30 min (FIX-297), then 4 h (FIX-327) to absorb
- * GHA's real 1–3.5 h gaps, 2 h once FIX-1127 moved the tick to a half-hourly
- * Vercel cron, and 4 h again when FIX-1411 made the status half hourly (three
- * missed ticks plus margin — see @/lib/snapshot-freshness). Response shape
+ * Reads the latest row from status_snapshot (populated every 30 min by
+ * /api/cron/platform-snapshot — FIX-297, cadence per FIX-1127). When the
+ * snapshot is missing or older than SNAPSHOT_STALE_MS, falls back to a live
+ * recompute via computeStatusPayload so the dashboard still works during a cron
+ * outage. That threshold is 2 h: it was 30 min (FIX-297), then 4 h (FIX-327) to
+ * absorb GHA's real 1–3.5 h gaps, and came back down to 2 h once FIX-1127 moved
+ * the tick to a Vercel cron that actually honours its schedule. Response shape
  * is unchanged so DashboardClient + useDashboardData continue to work without
  * modification.
  *
@@ -37,7 +35,7 @@ import { withDbTimeoutValue } from "@/lib/supabase-check";
 import {
   computeStatusPayload,
   readStatusSnapshot,
-  STATUS_SNAPSHOT_STALE_MS,
+  SNAPSHOT_STALE_MS,
   SNAPSHOT_COLD_COMPUTE_TIMEOUT_MS,
 } from "../_lib/status-snapshot";
 
@@ -69,7 +67,7 @@ export async function GET(request: Request) {
 
   const fresh =
     snapshot &&
-    Date.now() - new Date(snapshot.fetched_at).getTime() < STATUS_SNAPSHOT_STALE_MS;
+    Date.now() - new Date(snapshot.fetched_at).getTime() < SNAPSHOT_STALE_MS;
 
   let payload;
   let snapshotQueryTimeMs: number | null = null;

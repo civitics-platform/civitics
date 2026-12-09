@@ -1,7 +1,7 @@
 /**
  * Cron-triggered platform usage + status snapshot.
  *
- * Fires hourly at :00 from the `platform-snapshot` cron entry (`0 * * * *`)
+ * Fires every 30 minutes from the half-hourly `platform-snapshot` cron entry
  * in apps/civitics/vercel.json, which invokes this endpoint with
  * `Authorization: Bearer <CRON_SECRET>` — the same header the GHA workflow
  * used, so the move needed no protocol change here.
@@ -41,14 +41,6 @@
  * ./status (write 2) at 22,52 instead of this path, so the ring could show
  * which half carries the half-hour swap-in burst. cc-216 read verdict (B),
  * the status half, and restored this path's half-hourly entry.
- *
- * FIX-1411 (cc-381): the status half's firing still lit the swap-in sample
- * after it (cc-281 read 5), so it runs hourly. This path fires at :00 and runs
- * both halves in order, exactly as before; ./usage fires alone at :30, so the
- * usage write and every alert pass keep their 30 minutes. The status snapshot's
- * freshness pair moved with it (@/lib/snapshot-freshness). The revert is one
- * commit: this entry back to every 30 minutes, the ./usage entry removed, and
- * the status pair back to 2 h / 75 min.
  */
 
 export const dynamic = "force-dynamic";

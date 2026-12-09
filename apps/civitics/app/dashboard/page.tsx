@@ -101,11 +101,11 @@ async function getOpenProposalCount(): Promise<number> {
 
 // Pre-fetch the same status payload that useDashboardData would otherwise
 // pull client-side via /api/claude/status/{core,quality}. Reads from the
-// hourly status_snapshot (FIX-297, cadence per FIX-1411) and serves whatever
-// row exists, fresh or stale (FIX-1120, below); the age is the client cue's to
-// report, on STATUS_SNAPSHOT_AGING_MS / STATUS_SNAPSHOT_STALE_MS. Same source of
-// truth the two status routes use, so SSR and the in-hook background refresh
-// produce identical shapes.
+// 30-min status_snapshot (FIX-297, cadence per FIX-1127), falling back to a
+// live recompute when the snapshot is missing or older than SNAPSHOT_STALE_MS
+// (2 h since FIX-1127; 4 h from FIX-327 before that). Same source of truth the
+// two status routes use, so SSR and the in-hook background refresh produce
+// identical shapes.
 //
 // The platform/usage and platform/anthropic endpoints are NOT prefetched
 // here: anthropic hits an external Admin API on every miss (slow + flaky),

@@ -6,20 +6,18 @@
  * Postgres statement in it. R7 asked which half carries it, so for 24 h the
  * usage half (vendor APIs + the alert passes) fired at 7,37 and the status
  * half (writeStatusSnapshot alone) at 22,52, 15 minutes apart. cc-216 read the
- * verdict (B, the status half) and put the single parent entry back. FIX-1411
- * (cc-381) then made the status half hourly. What this pins:
+ * verdict (B, the status half) and put the single parent entry back. What this
+ * pins:
  *
- *   - vercel.json carries the parent hourly at :00 (both halves, in the
- *     pre-split order) and the usage half alone at :30, so the usage write and
- *     the alert passes keep their 30 minutes and the status write runs once an
- *     hour. No entry fires the status half on its own. The 10-minute
- *     gha-dispatch entry for platform-snapshot.yml is a different workflow and
- *     is left alone.
+ *   - vercel.json carries the parent every 30 minutes and NEITHER half entry, so
+ *     the route fires once per half hour with both halves in the pre-split order.
+ *     The 10-minute gha-dispatch entry for platform-snapshot.yml is a different
+ *     workflow and is left alone.
  *   - each half route stays thin: dynamic, maxDuration, and a GET that hands the
- *     request to the shared runner with its half.
- *   - the parent route runs both halves, so the revert is the parent back to
- *     every 30 minutes and the usage entry removed (with the status freshness
- *     pair, snapshot-freshness.ts), and a plain hit behaves as before the split.
+ *     request to the shared runner with its half. No cron fires them; they are
+ *     kept for FIX-1292's fix.
+ *   - the parent route runs both halves, so the revert is one vercel.json
+ *     edit and a plain hit behaves as before the split.
  *   - the runner gates each write on the half, and the alert passes read the
  *     usage outcome only (D2).
  */
@@ -41,11 +39,11 @@ function code(path: string): string {
   return readFileSync(path, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 }
 
-test("FIX-1411: vercel.json fires the parent at :00 and the usage half alone at :30; nothing fires the status half alone", () => {
+test("FIX-1292 R7: vercel.json fires the parent at */30 and neither half (cc-216's revert)", () => {
   const at = (p: string) => VERCEL.crons.filter((c) => c.path === p).map((c) => c.schedule);
-  assert.deepEqual(at("/api/cron/platform-snapshot"), ["0 * * * *"], "the parent runs both halves, hourly at :00");
-  assert.deepEqual(at("/api/cron/platform-snapshot/usage"), ["30 * * * *"], "the usage half alone at :30");
-  assert.deepEqual(at("/api/cron/platform-snapshot/status"), [], "the status half has no cron of its own");
+  assert.deepEqual(at("/api/cron/platform-snapshot"), ["*/30 * * * *"], "the single parent entry is back");
+  assert.deepEqual(at("/api/cron/platform-snapshot/usage"), [], "the usage half has no cron after R7");
+  assert.deepEqual(at("/api/cron/platform-snapshot/status"), [], "the status half has no cron after R7");
   assert.deepEqual(at("/api/cron/gha-dispatch/platform-snapshot"), ["*/10 * * * *"], "the dispatcher is untouched");
 });
 

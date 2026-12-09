@@ -16,10 +16,6 @@
  *
  * In the response, a half that did not run reports `*_snapshot_ok: null`,
  * and it neither marks the tick partial nor fails it.
- *
- * The schedule (FIX-1411): vercel.json fires the parent ("both") at :00 and
- * ./usage at :30, so the usage half and the alert passes run every 30 minutes
- * and the status half hourly. ./status has no cron.
  */
 
 import { NextResponse, type NextRequest } from "next/server";

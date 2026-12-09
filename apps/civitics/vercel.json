@@ -43,11 +43,7 @@
     },
     {
       "path": "/api/cron/platform-snapshot",
-      "schedule": "0 * * * *"
-    },
-    {
-      "path": "/api/cron/platform-snapshot/usage",
-      "schedule": "30 * * * *"
+      "schedule": "*/30 * * * *"
     },
     {
       "path": "/api/cron/front-door-watch",

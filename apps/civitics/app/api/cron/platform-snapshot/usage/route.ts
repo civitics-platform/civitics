@@ -3,11 +3,9 @@
  *
  * Runs writePlatformUsageSnapshot and the alert passes, which read only the
  * usage payload. apps/civitics/vercel.json fired it at 7,37 for the R7 day
- * (2026-10-10 → 10-11), and no cron fired it from cc-216's revert until
- * FIX-1411: it now fires alone at :30 (`30 * * * *`), between the parent's
- * hourly :00 firings, so the usage half keeps its 30 minutes while the status
- * half runs hourly. The status half is ../status. The body is
- * runPlatformSnapshot() in ../_lib; see ../route.ts for the snapshot itself.
+ * (2026-10-10 → 10-11); since cc-216's revert no cron fires it. The status
+ * half is ../status. The body is runPlatformSnapshot() in ../_lib; see
+ * ../route.ts for the snapshot itself.
  *
  * maxDuration 300 is Vercel's fluid-compute default, which the parent runs
  * under with no export of its own. The half's wall is about 75 s.

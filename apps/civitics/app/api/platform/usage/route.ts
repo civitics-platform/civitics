@@ -2,13 +2,12 @@
  * GET  /api/platform/usage  — Platform resource usage with limits
  * POST /api/platform/usage  — Admin: update/verify/upgrade (requires X-Admin-Key)
  *
- * GET reads the latest row from platform_usage_snapshot (FIX-281), written
- * every 30 minutes: by /api/cron/platform-snapshot at :00 and by
- * /api/cron/platform-snapshot/usage at :30 (FIX-1411). When the snapshot is
- * missing or older than USAGE_SNAPSHOT_STALE_MS (2 h) the route falls back to
- * a live recompute via computePlatformUsagePayload so the dashboard still works
- * during a cron outage. Edge-cached for 60s with 5-min SWR (matches FIX-243
- * pattern).
+ * GET reads the latest row from platform_usage_snapshot (populated every
+ * 10 minutes by /api/cron/platform-snapshot, FIX-281). When the snapshot
+ * is missing or older than 20 minutes (two missed cron ticks) the route
+ * falls back to a live recompute via computePlatformUsagePayload so the
+ * dashboard still works during a cron outage. Edge-cached for 60s with
+ * 5-min SWR (matches FIX-243 pattern).
  */
 
 export const dynamic = "force-dynamic";
@@ -24,15 +23,16 @@ import {
 } from "@civitics/db";
 import { NextResponse } from "next/server";
 import { withDbTimeout } from "@/lib/supabase-check";
-import { SNAPSHOT_FALLBACK_TIMEOUT_MS } from "../../claude/status/_lib/status-snapshot";
-import { USAGE_SNAPSHOT_STALE_MS } from "@/lib/snapshot-freshness";
+import {
+  SNAPSHOT_STALE_MS,
+  SNAPSHOT_FALLBACK_TIMEOUT_MS,
+} from "../../claude/status/_lib/status-snapshot";
 
-// platform_usage_snapshot keeps the 30-minute cadence the status snapshot left
-// behind (FIX-1411), so it reads the USAGE pair, not the status one: 2 h, about
-// three missed ticks plus margin. Past it this route recomputes live, which is
-// the expensive path, so the window is deliberately generous.
+// platform_usage_snapshot is written by the same /api/cron/platform-snapshot
+// route as status_snapshot, so it inherits the same staleness window
+// (FIX-327 — bumped from 20 min to 4 h to absorb GHA cron drift).
 
-// Edge cache: snapshot only changes every 30 min; 60s s-maxage absorbs the
+// Edge cache: snapshot only changes every 10 min; 60s s-maxage absorbs the
 // dashboard-load burst without ever serving meaningfully stale data.
 const CACHE_HEADER = "public, max-age=0, s-maxage=60, stale-while-revalidate=300";
 
@@ -64,7 +64,7 @@ export async function GET() {
     const snapshot = snapRes?.data ?? null;
     const fresh =
       snapshot &&
-      Date.now() - new Date(snapshot.fetched_at).getTime() < USAGE_SNAPSHOT_STALE_MS;
+      Date.now() - new Date(snapshot.fetched_at).getTime() < SNAPSHOT_STALE_MS;
 
     if (fresh && snapshot) {
       return NextResponse.json(snapshot.payload, {

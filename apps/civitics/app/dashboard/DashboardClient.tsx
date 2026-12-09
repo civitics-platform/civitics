@@ -832,7 +832,7 @@ function StatsSection({
 
   // FIX-1146 — Officials, Votes and the "of N total" sublabel are read from the
   // platform_counts cache, refreshed once a day rather than recomputed on every
-  // hourly tick. They are EXACT counts, just not counted a moment ago, so the
+  // 30-minute tick. They are EXACT counts, just not counted a moment ago, so the
   // row says when they were taken. A cached number whose age is invisible is
   // worse than a slow one. Absent (a payload written before this shipped, or
   // before the first refresh) renders nothing rather than a guess.
@@ -2663,7 +2663,6 @@ export function DashboardClient({
       ? classifySnapshotAge(
           data.status.meta.fetched_at ?? data.status.meta.timestamp,
           Date.now(),
-          "status",
         )
       : null;
 
@@ -2683,7 +2682,7 @@ export function DashboardClient({
             title={
               snapshotFreshness.level === "stale"
                 ? "Every number on this page is from that snapshot. Treat them as historical until the refresh recovers."
-                : "The hourly snapshot refresh has missed more than one tick; these numbers are not live."
+                : "The 30-minute snapshot refresh has missed more than one tick; these numbers are not live."
             }
           >
             · {snapshotFreshness.label}
