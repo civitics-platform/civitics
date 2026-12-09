@@ -136,8 +136,9 @@ swap it in one `DO` block: `docs/OPERATIONS.md` §Redefining a live MV.
 - **Daily or weekly:** add the refresh to the in-DB procedure
   `refresh_derived_mvs` (FIX-715), which runs from its job-registry rows —
   never to `runNightlySync()`, whose MV block was removed.
-- **Sub-daily:** extend `apps/civitics/app/api/cron/platform-snapshot/route.ts`
-  (Vercel `*/30`, FIX-1127), each write in its own `Promise.allSettled` slot.
+- **Sub-daily:** extend `apps/civitics/app/api/cron/platform-snapshot/_lib/run-platform-snapshot.ts`
+  on the half that matches its cadence (FIX-1411: the usage half every 30 min,
+  the status half hourly), each write in its own `Promise.allSettled` slot.
 
 A cadence neither fits gets a FIX and a registry row before it gets a new cron.
 
@@ -156,10 +157,11 @@ only by `list_scheduled_rollup_pipelines()`") is stale. The SQL and the rest:
 
 - Wrap snapshot reads in `withDbTimeout` (`apps/civitics/src/lib/supabase-check.ts`)
   and always keep a live-compute fallback for stale or missing rows.
-- The staleness threshold follows the cron that writes the row:
-  `SNAPSHOT_STALE_MS` / `SNAPSHOT_AGING_MS` in
-  `apps/civitics/src/lib/snapshot-freshness.ts` (2 h / 75 min for the `*/30`
-  tick). Re-tune the pair WITH the cron expression, never independently.
+- The staleness threshold follows the cron that writes the row, one pair per
+  table in `apps/civitics/src/lib/snapshot-freshness.ts` (FIX-1411):
+  `STATUS_SNAPSHOT_*` 4 h / 150 min for the hourly status half,
+  `USAGE_SNAPSHOT_*` 2 h / 75 min for the 30-min usage half. Re-tune a pair WITH
+  its cron expression, never independently.
 - **Never put a sub-daily tick on GHA**, and never drive one from pg_cron
   curling a route. Receipt: playbook D1 addendum (FIX-1127, FIX-1120).
 - Single-row MV: `SELECT * FROM <mv> LIMIT 1`. Snapshot table:
