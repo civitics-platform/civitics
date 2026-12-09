@@ -5406,16 +5406,19 @@ timeout` for `box-health-probe` and `dispatcher-tick` at 03:01:00.000216Z and
 04:01:00.003803Z, the first two parent ticks on the hourly line, against none
 in the 7 days before. The ring read those `:02` samples at 598.9 and 567.6
 swap-ins/s (load1 2.19, 1.92; `io_time_pct` ≤ 2.5 %), beside cc-381's before
-median of 555.7, so the burst did not grow. Read 2 favours phase (H2): on
-`*/30` every status half of the last 24 h started at or after `:01:00.6`
-(median `:01:07`), after pg_cron's `:01:00` launches, while `0 * * * *` started
-it at `:00:49` and `:00:50`, so its first ten seconds straddled them.
-`query_time_ms` also rose (median 20.5 s before, 40.5 s and 34.6 s after), but in
-sections that finished together after a common ~12 s stall, which reads as a
-consequence of that overlap rather than a colder start (H1). Read 2 cannot
-rule H1 out. A second attempt at FIX-1411 starts from
-[the evidence file](audits/2026-12-09-fix1411-hourly-status-evidence.md): any
-schedule that starts the status half before `:01:00` meets pg_cron's launches.
+median of 555.7, so the burst did not grow. It was both causes, and the
+expression was not one of them. In the 24 h before, every status half started
+at or after `:01:00.6` (median `:01:07`), just after pg_cron's `:01:00`
+launches. Every parent tick since 02:20Z has started between `:00:39` and
+`:00:50`, on `0 * * * *` and again on `*/30` after the revert (05:00Z,
+05:30Z), for a reason those reads do not show. From that early start, the
+run's length decides. The three ticks that followed a 60-minute gap ran
+27–40 s across `:01:00`: two timed out, and at 05:01Z the probe and the tick
+took 7.4 s and 6.4 s against the 10 s limit. The one that followed a 30-minute
+gap ran 12.1 s and ended at `:00:51`. So `*/30` no longer has the margin it
+had, and a slow 30-minute tick can still cross `:01:00` or `:31:00`. A second
+attempt at FIX-1411 starts from
+[the evidence file](audits/2026-12-09-fix1411-hourly-status-evidence.md).
 
 **Four layers, fastest first:**
 

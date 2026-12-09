@@ -97,7 +97,7 @@ common stall and not of a colder cache section by section.
   `*/30 * * * *`, and the burst now meets pg_cron's `:01:00` launches. It
   predicts the start moved and `query_time_ms` flat.
 
-**What the read shows.**
+**What read 2 showed (04:46Z).**
 
 - The start moved. On `*/30`, all 43 status halves of the last 24 h started at
   or after `:01:00.6` / `:31:00.8`, after pg_cron's `:01:00` / `:31:00`
@@ -105,20 +105,57 @@ common stall and not of a colder cache section by section.
   after the launch, with no timeout.
 - On `0 * * * *` the half started at 03:00:48.9 and 04:00:50.2, about 17 s
   earlier. pg_cron's launch therefore fell about 10 s into its fan-out.
-- The usage row moves by the same 17 s (66.0 → 48.5). The `30 * * * *` `/usage`
-  ticks did not move (63.1), so it is the parent's firing second that changed,
-  not the work.
-- `query_time_ms` also rose, but in a pattern that fits a consequence of the
-  overlap better than a colder start.
+- The usage row moved by the same 17 s (66.0 → 48.5), while the
+  `30 * * * *` `/usage`-alone ticks did not (63.1). Read 2 took that to mean
+  the parent's firing second had changed with the expression.
+  **The after-reads below refute that.** Back on `*/30`, the parent's usage
+  writes landed at 05:00:41.8 and 05:30:38.3.
+- `query_time_ms` also rose: a median of 37.6 s on the two hourly ticks,
+  against 20.5 s before.
 
-**Verdict:** H2 explains the timing. Read 2 cannot rule out H1 as a second
-cause.
+## After the revert (two reads, 05:03Z and 05:34Z)
 
-**Where a second attempt starts.** Any schedule that puts the status half's
-first ~10–20 s across a minute in which pg_cron launches `box-health-probe` and
-`dispatcher-tick` (every minute) will meet a launch. The `*/30` line got away
-with it because its status half started just after a launch, every time. That
-margin was 0.6 s at 01:01Z.
+The revert was Ready at 04:50:55Z, so 05:00Z was a `*/30` parent tick 60
+minutes after the last status write (04:30Z was `/usage` alone). 05:30Z was
+the first tick after a 30-minute gap.
+
+| tick | line | gap | status start | `query_time_ms` | ends | `box-health-probe` / `dispatcher-tick` at :x1 |
+|---|---|---|---|---:|---|---|
+| 03:00Z | `0 * * * *` | 60 min | 03:00:48.9 | 40,505 | 03:01:29.4 | **startup timeout / startup timeout** |
+| 04:00Z | `0 * * * *` | 60 min | 04:00:50.2 | 34,644 | 04:01:24.9 | **startup timeout / startup timeout** |
+| 05:00Z | `*/30` | 60 min | 05:00:42.5 | 27,163 | 05:01:09.6 | launched 05:01:01.13; ran 7,400 / 6,417 ms; succeeded |
+| 05:30Z | `*/30` | 30 min | 05:30:39.4 | 12,104 | 05:30:51.5 | launched 05:31:00.39; ran 109 / 1,229 ms; succeeded |
+
+The parent's usage writes: 05:00:41.8, 05:30:38.3. No startup timeout since
+the 04:01Z pair, read at 05:34:24Z.
+
+**Verdict: both, and H2 as written is wrong about why the start moved.**
+
+- **The start moved, but not with the expression.** Every parent tick since
+  02:20Z, on either line, started between `:00:39` and `:00:50`. Every one in
+  the 24 h before started at or after `:01:00.6`. These reads do not show what
+  moved it. The before rows all came from deployments before 02:19Z, and the
+  after rows from cc-381's and cc-385's. `/usage` alone kept about `:31:03`.
+- **From that early start, the length of the run decides (H1).**
+  - The three ticks after a 60-minute gap ran 27–40 s and all crossed
+    `:01:00`. Two timed out. The third came within about 3 s of the 10 s
+    startup limit: the probe took 7.4 s and the tick 6.4 s.
+  - The one tick after a 30-minute gap ran 12.1 s and ended before the launch.
+- **Seven sections at 04:00Z** finished together after about 12 s, the shape
+  of a stall the overlap causes.
+
+**What the revert leaves.** `*/30` no longer has the margin it had. Its status
+half now starts about `:00:40`, and the before runs were 20.5 s median, 38.9 s
+max. So a slow 30-minute tick can still cross `:01:00` or `:31:00`. cc-385's
+owed read through 16:00Z covers it.
+
+**Where a second attempt starts.**
+
+- `box-health-probe` launches every minute and `dispatcher-tick` on odd
+  minutes (`:01`, `:31` among them). A status half that starts just after a
+  launch has about 55 s before the next.
+- The old `*/30` line had that by accident. The 60-minute gap lengthens the
+  run, and the early start since 02:20Z took the accident away.
 
 ## The statement
 
@@ -1229,4 +1266,195 @@ SET
         }
     ]
 }
+```
+
+## The after-reads, whole
+
+```text
+[db-query] PROD (Supabase Pro) — READ ONLY — statement_timeout=15s
+SET
+SET
+SET
+{
+    "read_at": "2026-12-09T05:03:10.523054+00:00",
+    "usage_newest": [
+        "2026-12-09T05:00:41.76385+00:00",
+        "2026-12-09T04:31:02.615381+00:00",
+        "2026-12-09T04:00:48.921712+00:00"
+    ],
+    "status_newest": [
+        {
+            "error": false,
+            "fetched_at": "2026-12-09T05:01:09.644585+00:00",
+            "started_at": "2026-12-09T05:00:42.481585+00:00",
+            "query_time_ms": 27163
+        },
+        {
+            "error": false,
+            "fetched_at": "2026-12-09T04:01:24.893271+00:00",
+            "started_at": "2026-12-09T04:00:50.249271+00:00",
+            "query_time_ms": 34644
+        },
+        {
+            "error": false,
+            "fetched_at": "2026-12-09T03:01:29.412417+00:00",
+            "started_at": "2026-12-09T03:00:48.907417+00:00",
+            "query_time_ms": 40505
+        }
+    ],
+    "startup_timeouts_since_328064": [
+        {
+            "runid": 328669,
+            "jobname": "box-health-probe",
+            "end_time": "2026-12-09T03:01:10.002175+00:00",
+            "start_time": "2026-12-09T03:01:00.000216+00:00"
+        },
+        {
+            "runid": 328670,
+            "jobname": "dispatcher-tick",
+            "end_time": "2026-12-09T03:01:10.012138+00:00",
+            "start_time": "2026-12-09T03:01:00.000216+00:00"
+        },
+        {
+            "runid": 328825,
+            "jobname": "box-health-probe",
+            "end_time": "2026-12-09T04:01:10.723635+00:00",
+            "start_time": "2026-12-09T04:01:00.003803+00:00"
+        },
+        {
+            "runid": 328826,
+            "jobname": "dispatcher-tick",
+            "end_time": "2026-12-09T04:01:10.787457+00:00",
+            "start_time": "2026-12-09T04:01:00.003803+00:00"
+        }
+    ],
+    "probe_dispatcher_x1_since_0450": [
+        {
+            "dur_ms": 7399.9,
+            "status": "succeeded",
+            "jobname": "box-health-probe",
+            "start_time": "2026-12-09T05:01:01.129599+00:00"
+        },
+        {
+            "dur_ms": 6416.8,
+            "status": "succeeded",
+            "jobname": "dispatcher-tick",
+            "start_time": "2026-12-09T05:01:01.133678+00:00"
+        }
+    ]
+}
+```
+
+```text
+[db-query] PROD (Supabase Pro) — READ ONLY — statement_timeout=15s
+SET
+SET
+SET
+{
+    "read_at": "2026-12-09T05:34:24.923168+00:00",
+    "usage_newest": [
+        "2026-12-09T05:30:38.322142+00:00",
+        "2026-12-09T05:00:41.76385+00:00",
+        "2026-12-09T04:31:02.615381+00:00"
+    ],
+    "status_newest": [
+        {
+            "error": false,
+            "fetched_at": "2026-12-09T05:30:51.456317+00:00",
+            "started_at": "2026-12-09T05:30:39.352317+00:00",
+            "query_time_ms": 12104
+        },
+        {
+            "error": false,
+            "fetched_at": "2026-12-09T05:01:09.644585+00:00",
+            "started_at": "2026-12-09T05:00:42.481585+00:00",
+            "query_time_ms": 27163
+        },
+        {
+            "error": false,
+            "fetched_at": "2026-12-09T04:01:24.893271+00:00",
+            "started_at": "2026-12-09T04:00:50.249271+00:00",
+            "query_time_ms": 34644
+        }
+    ],
+    "startup_timeouts_since_328064": [
+        {
+            "runid": 328669,
+            "jobname": "box-health-probe",
+            "end_time": "2026-12-09T03:01:10.002175+00:00",
+            "start_time": "2026-12-09T03:01:00.000216+00:00"
+        },
+        {
+            "runid": 328670,
+            "jobname": "dispatcher-tick",
+            "end_time": "2026-12-09T03:01:10.012138+00:00",
+            "start_time": "2026-12-09T03:01:00.000216+00:00"
+        },
+        {
+            "runid": 328825,
+            "jobname": "box-health-probe",
+            "end_time": "2026-12-09T04:01:10.723635+00:00",
+            "start_time": "2026-12-09T04:01:00.003803+00:00"
+        },
+        {
+            "runid": 328826,
+            "jobname": "dispatcher-tick",
+            "end_time": "2026-12-09T04:01:10.787457+00:00",
+            "start_time": "2026-12-09T04:01:00.003803+00:00"
+        }
+    ],
+    "probe_dispatcher_x1_since_0450": [
+        {
+            "dur_ms": 7399.9,
+            "status": "succeeded",
+            "jobname": "box-health-probe",
+            "start_time": "2026-12-09T05:01:01.129599+00:00"
+        },
+        {
+            "dur_ms": 6416.8,
+            "status": "succeeded",
+            "jobname": "dispatcher-tick",
+            "start_time": "2026-12-09T05:01:01.133678+00:00"
+        },
+        {
+            "dur_ms": 109.4,
+            "status": "succeeded",
+            "jobname": "box-health-probe",
+            "start_time": "2026-12-09T05:31:00.387897+00:00"
+        },
+        {
+            "dur_ms": 1229.3,
+            "status": "succeeded",
+            "jobname": "dispatcher-tick",
+            "start_time": "2026-12-09T05:31:00.388665+00:00"
+        }
+    ]
+}
+```
+
+The statement both ran:
+
+```sql
+-- cc-385 Item 3 after-read: startup timeouts since runid 328064, the newest status rows, and the probe/dispatcher at :01/:31 since the revert.
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', now(),
+  'startup_timeouts_since_328064',
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('jobname', j.jobname, 'runid', d.runid, 'start_time', d.start_time, 'end_time', d.end_time) ORDER BY d.runid), '[]'::jsonb)
+     FROM cron.job_run_details d LEFT JOIN cron.job j ON j.jobid = d.jobid
+     WHERE d.runid >= 328064 AND d.return_message ILIKE '%startup timeout%'),
+  'status_newest',
+    (SELECT jsonb_agg(jsonb_build_object('fetched_at', fetched_at, 'query_time_ms', query_time_ms, 'error', error IS NOT NULL,
+            'started_at', fetched_at - make_interval(secs => query_time_ms / 1000.0)) ORDER BY fetched_at DESC)
+     FROM (SELECT * FROM public.status_snapshot ORDER BY fetched_at DESC LIMIT 3) s),
+  'usage_newest',
+    (SELECT jsonb_agg(fetched_at ORDER BY fetched_at DESC)
+     FROM (SELECT fetched_at FROM public.platform_usage_snapshot ORDER BY fetched_at DESC LIMIT 3) u),
+  'probe_dispatcher_x1_since_0450',
+    (SELECT jsonb_agg(jsonb_build_object('jobname', j.jobname, 'start_time', d.start_time, 'status', d.status,
+            'dur_ms', round((extract(epoch FROM (d.end_time - d.start_time)) * 1000)::numeric, 1)) ORDER BY d.start_time, j.jobname)
+     FROM cron.job_run_details d JOIN cron.job j ON j.jobid = d.jobid
+     WHERE d.runid > 328825 AND d.start_time > timestamptz '2026-12-09 04:50:00+00'
+       AND extract(minute FROM d.start_time) IN (1, 31)
+       AND j.jobname IN ('box-health-probe', 'dispatcher-tick'))
+));
 ```
