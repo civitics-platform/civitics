@@ -298,9 +298,12 @@ async function fixture(c: Client, o: { waiver?: "equal" | "earlier" | "garbage";
  * crawl_gate, so it first puts the pre-push clone back inside its own
  * transaction, before its fixture: the pace, dials and bodies reverts in order
  * (the bodies revert refuses under the 4-minute rule), on this raw client.
+ * cc-384: FIX-1493's dials and body reverts run first — the clone carries its
+ * body (9f795bfc…, 20261208002000), which the bodies revert does not admit.
  */
 async function toOld(c: Client): Promise<void> {
-  for (const f of ["fix1484-revert-pace.sql", "fix1484-revert-crawl-dials.sql", "fix1484-revert-crawl-bodies.sql"]) {
+  for (const f of ["fix1493-revert-dials.sql", "fix1493-revert-body.sql",
+                   "fix1484-revert-pace.sql", "fix1484-revert-crawl-dials.sql", "fix1484-revert-crawl-bodies.sql"]) {
     await c.query(read(path.join(ROOT, "scripts", f)));
   }
   assert.equal(await gmd5(c), G_WAS, "the reverts put the old crawl_gate back");

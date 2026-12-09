@@ -321,9 +321,12 @@ const md5Of = async (c: Client, name: string) =>
  * any staging: the four reverts in order (pace → dials → bodies → dispatcher),
  * on this raw client. Never through withCurrentPins(): PIN_LINEAGE would rewrite
  * the dispatcher revert's target d0f5bf5b… to af6f430d… (G3).
+ * cc-384: FIX-1493's dials and body reverts run first — the clone carries its
+ * body (9f795bfc…, 20261208002000), which the bodies revert does not admit.
  */
 async function toOld(c: Client): Promise<void> {
-  for (const f of ["fix1484-revert-pace.sql", "fix1484-revert-crawl-dials.sql", "fix1484-revert-crawl-bodies.sql", "fix1484-revert-dispatch-one-unit.sql"]) {
+  for (const f of ["fix1493-revert-dials.sql", "fix1493-revert-body.sql",
+                   "fix1484-revert-pace.sql", "fix1484-revert-crawl-dials.sql", "fix1484-revert-crawl-bodies.sql", "fix1484-revert-dispatch-one-unit.sql"]) {
     await c.query(read(path.join(ROOT, "scripts", f)));
   }
   assert.equal(await md5Of(c, "dispatch_one_unit"), WAS, "the four reverts put FIX-1454's body back");

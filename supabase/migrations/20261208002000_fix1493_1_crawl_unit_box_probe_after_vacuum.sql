@@ -1,13 +1,13 @@
 -- =============================================================================
--- supabase/held/fix1493_1_crawl_unit_box_probe_after_vacuum.sql — FIX-1493
+-- 20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql — FIX-1493
 -- (cc-383, file 1 of 2): run_entity_connections_rebuild, the unit box and the
 -- stats probe after the requested vacuum. One body move:
 --   run_entity_connections_rebuild c7d7bacc253e50a7e18e4b33fc7bb6aa → 9f795bfc94c13afdf67f2ad624f5b4f8
 --
--- NOT A MIGRATION YET. Held outside supabase/migrations/, so `pnpm db:push:prod`
--- (`supabase db push`, which reads supabase/migrations/ only) cannot find it.
--- The push is cc-384's: one `git mv` into supabase/migrations/<version>_fix1493_1_….sql,
--- the SQL below this header unchanged, then file 2. Rebuilt by cc-383 from the
+-- Built and held in supabase/held/ by cc-383; cc-384 moved it here with one
+-- `git mv` (the SQL below this header unchanged) and pushes it with file 2,
+-- 20261208003000_fix1493_2_crawl_box_and_blackout_dials.sql, as one class-P
+-- push, this file first. Rebuilt by cc-383 from the
 -- LIVE definition (the clone's pg_get_functiondef, LF; prod = the clone,
 -- c7d7bacc253e50a7e18e4b33fc7bb6aa) plus only the hunks below, each an anchored replacement.
 --

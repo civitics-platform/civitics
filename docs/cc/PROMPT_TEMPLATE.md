@@ -292,8 +292,10 @@ restating it. Each line is a rule that has cost a real session.
   `1d3507cd4b71439f0cfff51cde49b9d8` (cc-247)) and `run_entity_connections_rebuild`
   (`3315486c187ce91ae80a33837b72dbc8`), which cc-360 moved to
   `c7d7bacc253e50a7e18e4b33fc7bb6aa` (FIX-1484 file 2, `20261203003000`, with
-  `crawl_gate` `9c1c1efb…` → `449f0739f88bc3906336600d23959c3e`); `3315486c…` is
-  now only `scripts/fix1484-revert-crawl-bodies.sql`'s target.
+  `crawl_gate` `9c1c1efb…` → `449f0739f88bc3906336600d23959c3e`) and cc-384 to
+  `9f795bfc94c13afdf67f2ad624f5b4f8` (FIX-1493 file 1, `20261208002000`);
+  `c7d7bacc…` is now only `scripts/fix1493-revert-body.sql`'s target, and
+  `3315486c…` only `scripts/fix1484-revert-crawl-bodies.sql`'s.
 - No heavy prod rebuilds or MV refreshes during Craig's active hours.
 
 #### Drain-and-wait before any second prod op

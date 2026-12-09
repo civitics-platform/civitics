@@ -1,5 +1,6 @@
 -- scripts/fix1493-revert-dials.sql — FIX-1493 + FIX-1492 (cc-383) ROLLBACK of
--- supabase/held/fix1493_2_crawl_box_and_blackout_dials.sql whole: the three
+-- supabase/migrations/20261208003000_fix1493_2_crawl_box_and_blackout_dials.sql
+-- (held until cc-384) whole: the three
 -- ec_crawl keys removed (unit_box_seconds, defer_stats_probe_on_request,
 -- probe_wait_minutes); ec_crawl.blackout back to [] (matched on file 2's
 -- window); ec-crawl's and fe-crawl's gates back to {prod_session} (matched on

@@ -184,9 +184,15 @@ const state = async (c: Client) => {
  * withCurrentPins(): PIN_LINEAGE would rewrite file 1's guard and the dispatcher
  * revert's target d0f5bf5b… to af6f430d…, G3). Their NOTICEs are cleared, so a
  * case's own read-back checks count only its own reverts.
+ * cc-384: the clone also carries FIX-1493's two files (20261208002000 / 003000),
+ * whose body (9f795bfc…) the bodies revert does not admit, so FIX-1493's dials
+ * and body reverts run first and put c7d7bacc… (NEW.r) back.
  */
+const R_FIX1493 = "9f795bfc94c13afdf67f2ad624f5b4f8";
 async function toOld(c: Client, notices: string[]): Promise<void> {
-  assert.deepEqual(await md5s(c), NEW, "the clone carries the three files (cc-360)");
+  assert.deepEqual(await md5s(c), { ...NEW, r: R_FIX1493 }, "the clone carries the three files (cc-360) and FIX-1493's body (cc-384)");
+  for (const f of ["fix1493-revert-dials.sql", "fix1493-revert-body.sql"]) await c.query(read(path.join(SCRIPTS, f)));
+  assert.deepEqual(await md5s(c), NEW, "FIX-1493's reverts put FIX-1484 file 2's body back");
   for (const f of [R_PACE(), R_DIALS(), R_BODIES(), R_DISP()]) await c.query(f);
   assert.deepEqual(await md5s(c), OLD, "the four reverts put the old bodies back");
   notices.length = 0;

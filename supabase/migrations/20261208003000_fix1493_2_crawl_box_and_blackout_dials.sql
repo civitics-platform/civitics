@@ -1,12 +1,13 @@
 -- =============================================================================
--- supabase/held/fix1493_2_crawl_box_and_blackout_dials.sql — FIX-1493 + FIX-1492
+-- 20261208003000_fix1493_2_crawl_box_and_blackout_dials.sql — FIX-1493 + FIX-1492
 -- (cc-383, file 2 of 2): the crawl's dials on. Data only: three ec_crawl keys,
 -- ec_crawl.blackout, `blackout` in both crawls' gates.
 --
--- NOT A MIGRATION YET. Held outside supabase/migrations/, so `pnpm db:push:prod`
--- cannot find it. cc-384 moves it after file 1 (one `git mv` into
--- supabase/migrations/<version>_fix1493_2_….sql, the SQL below this header
--- unchanged) and pushes both.
+-- Built and held in supabase/held/ by cc-383; cc-384 moved it here with one
+-- `git mv` (the SQL below this header unchanged) and pushes it after file 1,
+-- 20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql, as one
+-- class-P push. The guard's RAISE text still names supabase/held/ (SQL, so
+-- byte-identical): file 1 is the migration above.
 --
 -- M8, as built:
 --   ec_crawl || {"unit_box_seconds": 60, "defer_stats_probe_on_request": true, "probe_wait_minutes": 15}

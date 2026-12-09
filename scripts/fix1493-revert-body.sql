@@ -1,5 +1,6 @@
 -- scripts/fix1493-revert-body.sql — FIX-1493 (cc-383) ROLLBACK of
--- supabase/held/fix1493_1_crawl_unit_box_probe_after_vacuum.sql:
+-- supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql
+-- (held in supabase/held/ until cc-384 moved and pushed it):
 -- run_entity_connections_rebuild → c7d7bacc253e50a7e18e4b33fc7bb6aa, prod's pg_get_functiondef
 -- verbatim (cc-383 read it on the clone; prod = the clone, cc-379).
 -- The SECOND of the two package reverts (dials → body). It REFUSES while

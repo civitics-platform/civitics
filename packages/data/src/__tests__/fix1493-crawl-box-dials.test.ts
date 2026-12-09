@@ -1,7 +1,7 @@
 /**
- * cc-383 — FIX-1493 + FIX-1492, file 2 of 2 (HELD until cc-384 moves it) and
- * the package's three reverts:
- *   supabase/held/fix1493_2_crawl_box_and_blackout_dials.sql   (M8)
+ * cc-383 — FIX-1493 + FIX-1492, file 2 of 2 (held by cc-383, moved and pushed
+ * by cc-384) and the package's three reverts:
+ *   supabase/migrations/20261208003000_fix1493_2_crawl_box_and_blackout_dials.sql   (M8)
  *   scripts/fix1493-revert-box.sql · -revert-dials.sql · -revert-body.sql   (M9)
  *
  * Runs via:  tsx --test src/__tests__/fix1493-crawl-box-dials.test.ts
@@ -164,8 +164,22 @@ const state = async (c: Client) => {
   return { cfg, reg, md5: await bodyMd5(c) };
 };
 
+/**
+ * cc-384: the clone carries both files since their move (20261208002000 /
+ * 003000). A case written against the pre-push clone first puts it back inside
+ * its own transaction — the dials revert, then the body revert — and clears
+ * their NOTICEs, so its own checks count only its own statements.
+ */
+async function toPrePush(c: Client, notices: string[]): Promise<void> {
+  await c.query(R_DIALS());
+  await c.query(R_BODY());
+  assert.equal(await bodyMd5(c), WAS, "FIX-1493's reverts put c7d7bacc back");
+  notices.length = 0;
+}
+
 test("clone: file 2 refuses on the old body, naming file 1's md5, and writes nothing", async (t) => {
-  await inTx(t, async (c) => {
+  await inTx(t, async (c, notices) => {
+    await toPrePush(c, notices);  // cc-384
     assert.equal(await bodyMd5(c), WAS, "the clone carries the live body");
     const before = await state(c);
     await refuses(c, F2(), new RegExp(`md5 ${WAS} is not file 1's ${NOW} — apply supabase/held/fix1493_1_`));
@@ -175,6 +189,7 @@ test("clone: file 2 refuses on the old body, naming file 1's md5, and writes not
 
 test("clone: files 1 → 2 twice each (the second a NOTICE); the body revert refuses while a key is set; dials → body puts the clone back as it was", async (t) => {
   await inTx(t, async (c, notices) => {
+    await toPrePush(c, notices);  // cc-384
     const before = await state(c);
     assert.deepEqual(before.reg.map((r) => r.gates), [["prod_session"], ["prod_session"]]);
     assert.deepEqual(before.cfg["blackout"], []);

@@ -1,6 +1,6 @@
 /**
- * cc-383 — FIX-1493, file 1 of 2 (HELD until cc-384 moves it):
- *   supabase/held/fix1493_1_crawl_unit_box_probe_after_vacuum.sql   (M1–M7)
+ * cc-383 — FIX-1493, file 1 of 2 (held by cc-383, moved and pushed by cc-384):
+ *   supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql   (M1–M7)
  *
  * Runs via:  tsx --test src/__tests__/fix1493-crawl-unit-box.test.ts
  *
