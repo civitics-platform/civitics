@@ -5480,8 +5480,8 @@ SELECT payload -> 'burn_rate' ->> 'reason', min(fetched_at), max(fetched_at), co
   FROM public.platform_usage_snapshot WHERE fetched_at > '2026-12-04T00:00Z' GROUP BY 1 ORDER BY 2;
 ```
 
-**Across a month boundary (cc-376, prod at 01:28:57–01:29:23Z 12-09; filed,
-hygiene).** Read it: `SELECT * FROM public.get_platform_daily_cost_deltas(12)`,
+**Across a month boundary (cc-376, prod at 01:28:57–01:29:23Z 12-09;
+FIX-1494 filed, hygiene).** Read it: `SELECT * FROM public.get_platform_daily_cost_deltas(12)`,
 and the bucket read below.
 
 - **The function returns one row per `window_days` value, with no month.**
