@@ -34,6 +34,7 @@ steps:
   - {id: s5t, kind: cc, ref: "cc-375", title: "term dates from the congress-legislators feed (FIX-1487): in this chamber since, on the real day; a departed member gets the feed's end; the page never says present of an ended record; a person's header lines describe one record", done: 2026-12-08}
   - {id: s5u, kind: cc, ref: "cc-377", title: "the linker reads a reviewed list (K3, ruling 1a: 18 link, 11 never, 4 hold) and the feeds' Wikidata id on a row's own key (K4, ruling 2a narrowed); the president's seed row a page row (primary_reviewed, X1a); the two new kinds as held DDL; the page says why; a clone rehearsal; on prod a dry run only (FIX-1475)", done: 2026-12-08}
   - {id: s5v, kind: cc, ref: "cc-378", title: "on Craig's go: the held kinds file into supabase/migrations and pushed (class P), then the reviewed list and K4 applied on prod from a format-3 manifest built there (FIX-1475 closes on it); with the push, the 16 refs with no proposal deleted (ruling F)", done: 2026-12-08}
+  - {id: s5w, kind: cc, ref: "cc-382", title: "the tenure tag takes the page's Years-in-office clock (FIX-1490, ruling 5a): the start of unbroken service to the end for a record that has ended, to today otherwise; no tag for an ended record with no end; code-only, the first nightly after the landing is its receipt", done: 2026-12-09}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -325,3 +326,8 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     held, and no ref is left without a proposal.
   - Not recorded: FIX-1490. Its fix (cc-382) has not landed, so the tenure
     tag still counts years to today on 176 of the 183 departed rows.
+- **cc-382** (s5w) put the tenure tag on the page's clock (FIX-1490): a
+  former member's tag counts to their end, and an ended record with no end
+  on record gets none. On the clone no sitting row moved and 146 of 395
+  departed rows changed bucket; the first nightly after the landing is the
+  receipt.

@@ -2730,6 +2730,21 @@ The pages print a term through `apps/civitics/src/lib/term-line.ts`: "present"
 only for an active record with no end, and "end date not on record" for an
 inactive one with none.
 
+**The tenure tag reads the same clock (cc-382).** The rule tagger's tenure tag
+(`tagOfficials` in `packages/data/src/pipelines/tags/rules.ts`, every night:
+`freshman` under 2 years, `sophomore` under 6, `veteran` under 12, else
+`senior`) counts on the page's Years-in-office clock (FIX-1490, ruling 5a). The
+function is `packages/data/src/pipelines/tags/tenure.ts` (`tenureTag`), a copy
+of `term-line.ts`'s `termHasEnded` and `yearsInOffice`, because `packages/data`
+does not import from the app. A record that has ended (inactive, or an end on
+or before the run's day, UTC) counts to its end, any other to the run, and an
+ended record with no end on record gets no tag. `metadata.years_in_office` is
+the whole years of 365.25 days and `metadata.through` the day counted to.
+`tenure.test.ts` carries `term-line.test.ts`'s table of cases, and the two
+tables are kept equal by hand: change one clock, change both. The tagger
+rewrites every official rule tag each run, so the first nightly after a landing
+is the receipt; `scripts/fix1490-read-tenure-tags.sql` reads it.
+
 **Receipts (cc-376, prod at 01:27–01:30Z 12-09; FIX-1487 recorded).** Read it:
 `scripts/fix1487-read-first-nightly.sql`, which prints the sync row's
 `term_dates` block, the thirteen named rows beside the plan's after-cells and
