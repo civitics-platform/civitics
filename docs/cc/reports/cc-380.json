@@ -1,0 +1,54 @@
+{
+  "cc": "380",
+  "prompt": "cc-prompt-380-fix1317-pushed-class-p-the-canary-reads-job-registry-held-file-into-migrations-five-sweeps-take-730-h-ring-banked-tuesdays-event-lines-read-after-cc378.md",
+  "started_at": "2026-12-09T01:20:10Z",
+  "finished_at": "2026-12-09T01:45:00Z",
+  "head_before": "40d5ac0b",
+  "head_after": "cc07a335",
+  "commits": [
+    {
+      "sha": "e8b10457",
+      "subject": "[skip vercel] feat(ops): scripts/fix1425-fix1392-fix1421-read-events.sql — the three event lines in one read-only statement over two literals (cc-380)"
+    },
+    {
+      "sha": "cc07a335",
+      "subject": "[skip vercel] docs: FIX-1317's push STOPPED at the before-read — prod's notes on five C4 rows quote prod's own rate verdicts (cc-380)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 6, the push: STOPPED by the STOP table's before-read row. Prod's seventeen rows differ from the clone's in the note on five: contract_flow_rollups_rebuild, donor_party_rollup_refresh, group_donor_rollup_refresh, run_rule_taggers and treemap_individuals_global_refresh. The held file's own C4 predicate, run read-only on prod at 01:28:52Z, names exactly those five. Nothing was pushed and no revert ran.",
+    "Item 3 not done: the git mv into supabase/migrations/, the sweeps file (file 2), the test moves (fix1317 test, dispatcher-r4:460, r6:172, r6:89-115). On main, the move would be a pending migration that RAISEs on the next db:push:prod, the app lane's included. File 2 and the tests are written against file 1's notes, and those need rebuilding. H5's before-file did land (cc07a335).",
+    "Items 4, 5 and 7 (branch CI, the pre-landing box read, the FIX-1317 record) and the post-push half of Item 8 were not run: each follows the push. dispatcher.md s40a stays open; OPERATIONS §The canary's cadence gained the stop's paragraph instead of 'live since'.",
+    "Phase 0 order: `turbo run typecheck` ran after Item 1's commit (one new .sql file, no TypeScript), not before any edit. The baseline data suite started before any edit."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1317",
+      "what": "the push of file 1 rebuilt so C4 and its revert read prod's five notes (the verdict tail kept per database), with the sweeps file; then the canary's first 05:00Z run after it lists the ten from registry, the five sweeps at 730, no new finding",
+      "after": "2026-12-09T12:00Z"
+    },
+    {
+      "fix": "FIX-1425",
+      "what": "the first watchdog call that finds a job budget and a window budget due on one backend: one cancel sent, one deferred_sibling_cancel row (none 12-02 00:00Z → 12-09 01:26Z, cc-380's read; NOT EXERCISED)",
+      "after": "2026-12-15T16:00Z"
+    },
+    {
+      "fix": "FIX-1392",
+      "what": "a box: io_throttled skip with mirror_age_s > 180 and throttle_until later than its tick (none 12-02 00:00Z → 12-09 01:26Z, cc-380's read; NOT EXERCISED)",
+      "after": "2026-12-15T16:00Z"
+    },
+    {
+      "fix": "FIX-1421",
+      "what": "a reap reading '; closed N running row(s)', N > 0, on a failed unit, its row's completed_at = the run's end (none 12-02 00:00Z → 12-09 01:26Z, cc-380's read; NOT EXERCISED)",
+      "after": "2026-12-15T16:00Z"
+    }
+  ]
+}
