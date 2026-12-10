@@ -3380,6 +3380,82 @@ DELETE FROM public.official_person_links WHERE official_id = '<record id>';
 - The redirect is temporary (307) because a link can be undone and a person's
   primary can change.
 
+#### One result a person (FIX-1488), held (cc-386)
+
+**Not on prod, and no reader uses it yet.** The SQL is
+`supabase/held/fix1488_person_search_rows.sql`, outside `supabase/migrations/`,
+so `pnpm db:push:prod` cannot find it. A push prompt moves it in; a readers
+prompt ships the typeahead, explorer, directory and graph-picker changes; then
+the switch goes on at Craig's go. Until the readers ship, a collapsed index
+would lose people: the typeahead matches `display_name` only, and "adam
+schiff" does not match "Adam B. Schiff".
+
+**The switch.** `pipeline_state` key `search_index_person_rows`. On is exactly
+`{"enabled": true}`; absent or anything else is off. `rebuild_entity_search_index()`
+reads it once per run, so a change lands on the next daily rebuild
+(`refresh-derived-mvs-daily`, by 06:00Z). No migration writes the key. Off, the
+rebuild writes today's rows byte for byte: no line of the live body is removed,
+and both new columns are NULL.
+
+**What a person's row carries, switch on.** A row linked to a person leaves the
+index. The person gets one row under the page row's id, written when any of
+its records passes the officials block's `WHERE` (a merge shell never does).
+`public.person_search_rows()` derives it with the rules in
+`apps/civitics/src/lib/person-records.ts`:
+
+- the page row's name, photo, party, committees, figures and sort keys (no sum
+  across records);
+- `secondary_label` is the header record's role, the first record in G3's
+  order, with `Former ` in front only when no record is held now and the page
+  row is inactive. `status`, `chamber`, `jurisdiction_level` and `state` come
+  from that record too;
+- `also_records` names every record but the header record, the page's way
+  ("Candidate for Senator, 2024"), shells included;
+- `alt_names` holds the other records' names that differ from the page row's.
+  `get_browse_page` and `get_browse_facets` match it beside `display_name`,
+  and the page row's JSON carries `also_records` only when it is set.
+
+Two changes are not behind the switch: the two readers' `OR alt_names` match
+(NULL until the switch is on), and `get_sitemap_official_ids`, which lists a
+linked row's page row in its place, once.
+
+**Reverts, in order.**
+
+1. Switch off: `DELETE FROM public.pipeline_state WHERE key =
+   'search_index_person_rows';`. The next rebuild restores every row.
+2. `scripts/fix1488-revert-person-search-rows.sql`: the four old bodies behind
+   md5 guards, then `DROP FUNCTION public.person_search_rows()`. The columns and
+   the index stay.
+
+**The read.** `scripts/fix1488-read-person-search-rows.sql` returns one
+read-only `jsonb_pretty` row and runs before and after the push. It reads the
+new columns through `to_jsonb(e)`. Prod at 03:06Z 12-10:
+
+- the four md5s equal the clone's, with no new column, key or function;
+- 282 people and 595 links;
+- 47 other records are in the index today (0 shells), the results the switch
+  takes out; 0 page rows are missing from the index;
+- 5 people have a header record that is not their page row: Vance, Rubio,
+  B. Williams, Zeldin and D'Esposito.
+
+**The clone rehearsal (cc-386, 12-10 03:12–03:25Z).**
+
+| step | rows | time | what it showed |
+|---|---|---|---|
+| A, live body | 360,284 | 191.8 s cold (`_conn` probe 103.8 s) | |
+| B, held body, switch absent | 360,284 | 77.0 s | equal to A in every old column, every row of every kind; new columns NULL; facet counts and the `adam schiff` answers byte for byte |
+| C, switch on | 360,087 | 48.1 s | 197 rows left, each a linked other record; 0 people with no row; 0 unlinked rows moved |
+| D, switch deleted | 360,284 | 48.1 s | equal to A |
+| reset, live body warm | 360,284 | 44.5 s | |
+
+- "adam schiff" found the two candidacies under A and Schiff's page row alone
+  under C, with both candidacies in `also_records`.
+- The page read for "schiff" kept `entity_search_index_name_trgm`, in a
+  BitmapOr with the new `alt_names` index.
+- The sitemap's first 2,500 held 59 other records under A and 0 under C.
+- The held file applied in about 1 s, the index build included. The
+  rehearsal's details are in the cc-386 report.
+
 ### The official → bill vote edge (FIX-1409)
 
 **Prod is on this rule since 2026-11-18 (cc-288).** `20261117000000` was pushed

@@ -35,6 +35,9 @@ steps:
   - {id: s5u, kind: cc, ref: "cc-377", title: "the linker reads a reviewed list (K3, ruling 1a: 18 link, 11 never, 4 hold) and the feeds' Wikidata id on a row's own key (K4, ruling 2a narrowed); the president's seed row a page row (primary_reviewed, X1a); the two new kinds as held DDL; the page says why; a clone rehearsal; on prod a dry run only (FIX-1475)", done: 2026-12-08}
   - {id: s5v, kind: cc, ref: "cc-378", title: "on Craig's go: the held kinds file into supabase/migrations and pushed (class P), then the reviewed list and K4 applied on prod from a format-3 manifest built there (FIX-1475 closes on it); with the push, the 16 refs with no proposal deleted (ruling F)", done: 2026-12-08}
   - {id: s5w, kind: cc, ref: "cc-382", title: "the tenure tag takes the page's Years-in-office clock (FIX-1490, ruling 5a): the start of unbroken service to the end for a record that has ended, to today otherwise; no tag for an ended record with no end; code-only, the first nightly after the landing is its receipt", done: 2026-12-09}
+  - {id: s5x, kind: cc, ref: "cc-386", title: "one search result a person, built and held (FIX-1488): person_search_rows(), alt_names / also_records, the rebuild writes one row a person under a switch row, the two browse reads match alt_names, the sitemap lists the page row once; a revert, a read file, the clone rehearsal and one prod read; no push", done: 2026-12-10}
+  - {id: s5y, kind: cc, ref: "", title: "the push (FIX-1488): the held file into supabase/migrations/ and pushed class P, still inert (no switch row); the live pins of rebuild_entity_search_index move in search-index-former-members and work-mem-allowances"}
+  - {id: s5z, kind: cc, ref: "", title: "the readers (FIX-1488): the typeahead, the explorer rows, the directory and the graph picker select alt_names / also_records and print the also line; then the switch on at Craig's go and the next daily rebuild collapses the index"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -331,3 +334,12 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   on record gets none. On the clone no sitting row moved and 146 of 395
   departed rows changed bucket; the first nightly after the landing is the
   receipt.
+- **cc-386** (s5x) built one search result a person and held it (FIX-1488).
+  `supabase/held/fix1488_person_search_rows.sql` writes, under a switch row,
+  one index row a person: the page row's own name and figures, the label of
+  the header record, an "also" list of the other records and their names to
+  match. On the clone 197 results left, "adam schiff" found Schiff's page row
+  instead of his two candidacies, and with the switch off every row equalled
+  today's. On prod 47 results would leave. Nothing is pushed and no reader
+  uses it; s5y pushes it and s5z ships the readers. Runbook: OPERATIONS
+  §Person links, "One result a person".
