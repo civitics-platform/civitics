@@ -1,0 +1,46 @@
+{
+  "cc": "387",
+  "prompt": "cc-prompt-387-wed-records-every-status-tick-since-the-revert-with-its-start-length-and-its-01-31-firings-startup-timeout-census-with-a-verdict-on-the-3-h-row-fix1439-contracts-arm-fix1309-receipts-line-ring-banked-prod-reads.md",
+  "started_at": "2026-12-10T01:01:52Z",
+  "finished_at": "2026-12-10T01:30:00Z",
+  "head_before": "7d091030",
+  "head_after": "a897881a",
+  "commits": [
+    {
+      "sha": "5406da29",
+      "subject": "[skip vercel] docs: the FIX-1411 evidence gains the ticks after the revert — 41 */30 ticks, 13 crossed :01/:31 and two of them (21:31Z 42.7 s, 00:01Z 34.5 s) lost the probe and the tick to startup timeouts; the start still :00:40 (median 40.3 s); the usage half's span is unchanged and the ~28 s sits before its first sub-fetch; Vercel gives no invocation start; cc-381's owed line void (cc-387)"
+    },
+    {
+      "sha": "a172903e",
+      "subject": "[skip vercel] docs(audits): the startup-timeout census, 11-01 → 12-10 — 16 episodes, 1,154 rows, 5 throttle-shaped; on today's bodies class P's (d) would have opened inside three of them (11-09 09:33–09:51Z, 11-16 09:05–09:15Z, 11-22 23:42–23:50Z) and the dispatcher armed a heavy unit into each; the 3 h row held 62.1 h, \"≥ 3 startup timeouts in 60 min\" closes every open minute at 31.2 h; verdict keep, narrowed; OPERATIONS points at it (cc-387)"
+    },
+    {
+      "sha": "e4211807",
+      "subject": "[skip vercel] chore(fixes): record FIX-1309 on prod — cc-379's owed line: the daily receipts' §9 line on prod reads \"cron_job_budget: 21 static rows; 0 differ from job_registry; 0 name no registry row\" in docs/receipts/2026-12-09.md and again in 2026-12-10.md (generated 2026-12-09T21:20:41Z, after the line's 12-09T00:30Z); closed local-only by 6f4063ff, so this is a receipt and no count moves (cc-387)"
+    },
+    {
+      "sha": "a897881a",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-387 — a prod-only receipt row for FIX-1309 (e4211807), closed already so no count moves; FIX-1439 not exercised (29 contracts units since the merge's push, all gated; irs990 12-08 landed 0 / 0), stays open; delta 0, 33 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1309"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1439 NOT EXERCISED, so not recorded: 29 contracts units since 2026-11-25T01:00Z, every one (gated), 0.5–4.5 s; irs990 12-08 15:01Z complete with 0 inserted / 0 updated; grant count 0; the fingerprint n=5008485;t=2026-11-18 04:47:25.428754+00 stored and live alike. Carried a week (owed).",
+    "cc-381's owed FIX-1411 line (a day on the hourly half) is void but cannot be retired from the board: scripts/board.mjs clears an owed entry only on a done.log receipt row for its FIX, and a FIX-1411 receipt would close a FIX that is open. Named void in the FIX-1411 evidence; it stays outstanding on the board."
+  ],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1439",
+      "what": "only if NOT EXERCISED here (it was): the contracts arm's first run on the merge body after the fingerprint moves, as cc-356's line, read with scripts/fix1439-read-contracts-arm.sql",
+      "after": "2026-12-16T16:00Z"
+    }
+  ]
+}
