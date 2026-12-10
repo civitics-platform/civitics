@@ -1458,3 +1458,237 @@ SELECT jsonb_pretty(jsonb_build_object(
        AND j.jobname IN ('box-health-probe', 'dispatcher-tick'))
 ));
 ```
+
+## The ticks after the revert (cc-387)
+
+Read 2026-12-10T01:06:14Z on prod, read-only, two statements through
+`node scripts/db-query.mjs --prod --timeout 15s` (S2 and S6 below). The
+window starts at the revert's Ready, 04:50:55Z 12-09, so it holds 41 parent
+ticks on `*/30`: 05:00Z after a 60-minute gap (the hourly line's last), then
+40 after 30-minute gaps.
+
+**Two new pairs.** Since runid 328826, pg_cron logged `job startup timeout`
+four times. They are two pairs, each at a launch the status half was running
+across. No timeout fell at any other minute or on any other job.
+
+| runid | job | start_time (Z) | end_time (Z) | the status row beside it |
+|---|---|---|---|---|
+| 331537 | `box-health-probe` | 12-09 21:31:00.000927 | 21:31:10.005240 | started 21:30:37.3, ran 42,718 ms, wrote 21:31:19.4 (30.3-min gap) |
+| 331538 | `dispatcher-tick` | 12-09 21:31:00.000927 | 21:31:10.014397 | the same row |
+| 331920 | `box-health-probe` | 12-10 00:01:00.002256 | 00:01:10.009564 | started 00:00:50.9, ran 34,505 ms, wrote 00:01:25.4 (30.4-min gap) |
+| 331921 | `dispatcher-tick` | 12-10 00:01:00.002256 | 00:01:10.022325 | the same row |
+
+### The table
+
+"Crosses" means the status half was still running at the next minute boundary
+(`fetched_at` after `:01:00` / `:31:00`). The probe and the tick named are the
+runs launched at that boundary. A failed run's milliseconds are its 10 s
+startup timeout.
+
+| ticks | crossed `:01:00` / `:31:00` | of those, probe + tick timed out | probe ms, median / max | tick ms, median / max | status length ms, median (min–max) |
+|---|---:|---:|---|---|---|
+| crossed | 13 | 2 (21:31Z, 00:01Z) | 325.5 / 17,062.3 | 463.4 / 12,177.8 | 22,459 (18,286–42,718) |
+| crossed, the 11 that succeeded | 11 | — | 175.1 / 17,062.3 | 451.5 / 12,177.8 | 21,876 (18,286–27,163) |
+| did not cross | 28 | 0 | 125.0 / 2,415.8 | 580.2 / 1,954.1 | 12,871 (8,517–23,383) |
+| all | 41 | 2 | | | 16,921 (8,517–42,718) |
+
+Of the 40 ticks after a 30-minute gap, 12 crossed. Besides the two pairs, two
+crossing runs went slow without failing: 09:01Z (probe 6,627 ms, tick 5,505 ms)
+and 11:31Z (17,062 / 12,178 ms), the second inside the daily backup window.
+
+- **Is the start still about `:00:40`?** Yes. Median 40.3 s past the minute
+  over all 41 ticks, range 34.5–56.4 s.
+- **Does a 30-minute-gap run that crosses cost anything?** Yes. Two of the 12
+  crossings lost the probe and the dispatcher tick to `job startup timeout`
+  (21:31Z and 00:01Z), and two more ran them 5.5–17.1 s. The 28 that did not
+  cross never ran either past 2.5 s.
+- **The longest run seen** is 42,718 ms, at 21:30:37Z–21:31:19Z on a 30-minute
+  gap. That is longer than any 60-minute-gap run cc-385 saw (40,505 ms). A run
+  crosses when it is longer than about 19–20 s, the time from its start to the
+  boundary. The median run is 16.9 s, so it has about 3 s of margin.
+
+### What moved the start: one attempt, as far as it reads
+
+- **The usage half's own duration is not stored.** `platform_usage_snapshot.payload`
+  has no duration key. Its inner stamps bracket it, though: the earliest
+  `recorded_at` / `verified_at` / `fetched_at` / `checked_at` is when the
+  first sub-fetch landed, and the row's `fetched_at` is when it ended (S6).
+- **The status half starts after the usage row.** In all 41 ticks the start
+  came 0.46–2.76 s (median 1.02 s) after the usage row's insert, as cc-385's
+  "How to read the rows" says.
+- **The usage half did not get shorter. What moved is the time before its
+  first stamp.** In seconds past the half hour:
+
+  | ticks | first inner stamp | usage row | span |
+  |---|---|---|---|
+  | before 02:20Z (12-08 20:01Z → 12-09 02:01Z, 13 rows) | +40.5 to +41.5 | +59.8 to +101.3 | 19.3–60.4 s (median ~24) |
+  | the hourly line's parent (03:00Z, 04:00Z) | +22.8, +22.8 | +48.0, +48.9 | 25.3, 26.1 s |
+  | `/usage` alone at `:30` on the hourly line (02:31Z → 04:31Z) | +41.5 to +41.7 | +62.6 to +65.1 | 21.1–23.4 s |
+  | since the revert (05:00Z 12-09 → 01:00Z 12-10, 41 rows) | +12.5 to +13.3 (11:30Z +17.3) | +33.6 to +54.0 | 20.8–37.5 s |
+
+  So the about 28 s the start moved sits in front of the usage half's first
+  sub-fetch: either Vercel invoking the route later, or the route's own
+  preamble. It moved in two steps, each at a deploy: −18 s at cc-381's (the
+  parent only), and −10 s more at the revert's. Since the revert runs the
+  same code as before 02:20Z, the code alone does not explain it.
+- **Vercel does not give the invocation's start.** One
+  `pnpm dlx vercel@latest logs https://civitics-civitics.vercel.app --json`
+  (01:08Z) returned 51 log rows, 00:38:18Z → 01:06:23Z. None of them is
+  `/api/cron/platform-snapshot`, although the 01:00Z tick fell inside that
+  window. The CLI's window is about an hour and 100 rows, so this cannot be
+  read after the fact. Stopped here, as the prompt asked.
+
+### cc-381's owed line is void
+
+cc-381 owed "a day on the hourly status half" (after 2026-12-10T00:00Z). The
+hourly half was reverted at 04:50:55Z 12-09, so that day will never exist.
+The line is **void**. The board cannot retire it. `scripts/board.mjs` clears
+an owed entry only on a `done.log` receipt row for its FIX, dated on or after
+the entry's `after`. FIX-1411 is open, and a receipt row would close it. So
+the entry stays outstanding on the board, and this paragraph is the record
+that it is void.
+
+FIX-1411 stays open.
+
+### Every tick
+
+| fetched_at (Z) | start | length ms | gap min | crosses | probe | tick |
+|---|---|---:|---:|---|---|---|
+| 12-09 05:01:09 | 05:00:42.4 | 27,163 | 60 (cc-385) | **05:01** | 7,399.9 | 6,416.8 |
+| 12-09 05:30:51 | 05:30:39.3 | 12,104 | 29.7 | — | 109.4 | 1,229.3 |
+| 12-09 06:00:58 | 06:00:35.4 | 23,383 | 30.1 | — | 290.1 | 1,640.8 |
+| 12-09 06:30:56 | 06:30:36.4 | 19,627 | 30 | — | 338 | 456.4 |
+| 12-09 07:01:02 | 07:00:38.7 | 23,741 | 30.1 | **07:01** | 175.1 | 373.5 |
+| 12-09 07:30:46 | 07:30:34.8 | 11,187 | 29.7 | — | 116.4 | 1,471.3 |
+| 12-09 08:00:57 | 08:00:41.9 | 15,596 | 30.2 | — | 118.2 | 1,849.3 |
+| 12-09 08:30:42 | 08:30:34.4 | 8,517 | 29.8 | — | 145.4 | 583.2 |
+| 12-09 09:01:14 | 09:00:51.0 | 23,324 | 30.5 | **09:01** | 6,626.8 | 5,505.4 |
+| 12-09 09:30:47 | 09:30:34.8 | 12,767 | 29.6 | — | 104.7 | 758.8 |
+| 12-09 10:00:57 | 10:00:40.2 | 16,927 | 30.2 | — | 192.6 | 577.1 |
+| 12-09 10:30:55 | 10:30:37.9 | 17,162 | 30 | — | 97.7 | 900.7 |
+| 12-09 11:00:58 | 11:00:38.1 | 20,171 | 30.1 | — | 183.5 | 1,954.1 |
+| 12-09 11:31:14 | 11:30:56.4 | 18,286 | 30.3 | **11:31** | 17,062.3 | 12,177.8 |
+| 12-09 12:00:52 | 12:00:41.6 | 10,482 | 29.6 | — | 297.7 | 845.6 |
+| 12-09 12:30:54 | 12:30:37.3 | 16,921 | 30 | — | 87.5 | 253.9 |
+| 12-09 13:00:53 | 13:00:40.7 | 12,878 | 30 | — | 183.7 | 311.5 |
+| 12-09 13:30:55 | 13:30:38.7 | 16,899 | 30 | — | 102.1 | 998.4 |
+| 12-09 14:01:03 | 14:00:44.7 | 18,826 | 30.1 | **14:01** | 130.7 | 250 |
+| 12-09 14:31:03 | 14:30:38.4 | 24,878 | 30 | **14:31** | 146.4 | 463.4 |
+| 12-09 15:00:57 | 15:00:45.4 | 11,733 | 29.9 | — | 72.2 | 398 |
+| 12-09 15:31:04 | 15:30:41.7 | 22,459 | 30.1 | **15:31** | 547.6 | 440 |
+| 12-09 16:00:53 | 16:00:40.8 | 12,185 | 29.8 | — | 205.9 | 473.8 |
+| 12-09 16:30:49 | 16:30:40.4 | 9,501 | 29.9 | — | 124.7 | 338.2 |
+| 12-09 17:00:50 | 17:00:41.0 | 9,082 | 30 | — | 122.3 | 927.4 |
+| 12-09 17:30:50 | 17:30:36.8 | 13,717 | 30 | — | 125.2 | 1,079.3 |
+| 12-09 18:01:04 | 18:00:44.0 | 20,653 | 30.2 | **18:01** | 150.8 | 334.4 |
+| 12-09 18:31:01 | 18:30:40.7 | 20,759 | 29.9 | **18:31** | 325.5 | 965.8 |
+| 12-09 19:00:56 | 19:00:42.4 | 13,964 | 29.9 | — | 131.7 | 458.8 |
+| 12-09 19:30:59 | 19:30:39.0 | 20,098 | 30 | — | 182.3 | 350.3 |
+| 12-09 20:01:04 | 20:00:42.8 | 21,876 | 30.1 | **20:01** | 101 | 448.4 |
+| 12-09 20:30:47 | 20:30:35.1 | 12,144 | 29.7 | — | 108.4 | 475.4 |
+| 12-09 21:01:00 | 21:00:41.6 | 19,318 | 30.2 | **21:01** | 106.4 | 451.5 |
+| 12-09 21:31:19 | 21:30:37.2 | 42,718 | 30.3 | **21:31** | **failed** 10,004.3 | **failed** 10,013.5 |
+| 12-09 22:00:50 | 22:00:35.7 | 14,928 | 29.5 | — | 93.3 | 940.5 |
+| 12-09 22:30:50 | 22:30:38.5 | 12,280 | 30 | — | 81.8 | 282.1 |
+| 12-09 23:00:51 | 23:00:38.1 | 12,864 | 30 | — | 95.5 | 347 |
+| 12-09 23:30:59 | 23:30:39.2 | 20,420 | 30.1 | — | 2,415.8 | 1,033.9 |
+| 12-10 00:01:25 | 00:00:50.8 | 34,505 | 30.4 | **00:01** | **failed** 10,007.3 | **failed** 10,020.1 |
+| 12-10 00:30:52 | 00:30:40.3 | 12,158 | 29.5 | — | 700.4 | 488.7 |
+| 12-10 01:00:51 | 01:00:40.8 | 10,863 | 30 | — | 216.1 | 417.5 |
+
+### The statements
+
+S2, the ticks, the pairs and the usage payload's keys:
+
+```sql
+-- cc-387 S2 (Item 2): every status_snapshot row since the revert's Ready (04:50:55Z 12-09), its start
+-- (fetched_at - query_time_ms) and length, the minutes since the previous row; for each, the
+-- box-health-probe (jobid 53, * * * * *) and dispatcher-tick (jobid 58, 1-59/2) runs launched at the
+-- first minute boundary inside or after the run; every job startup timeout since runid 328826; and,
+-- for the start question, platform_usage_snapshot's rows and its newest payload's top-level keys.
+WITH
+s AS (
+  SELECT id, fetched_at, query_time_ms, error IS NOT NULL AS has_error,
+         fetched_at - make_interval(secs => query_time_ms / 1000.0) AS started_at,
+         round((extract(epoch FROM fetched_at - lag(fetched_at) OVER (ORDER BY fetched_at)) / 60)::numeric, 1) AS gap_min
+  FROM public.status_snapshot
+  WHERE fetched_at > timestamptz '2026-12-09 04:20:00+00'
+),
+s2 AS (
+  SELECT s.*,
+         date_trunc('minute', started_at) + interval '1 minute' AS boundary
+  FROM s WHERE fetched_at > timestamptz '2026-12-09 04:50:55+00'
+),
+x AS (
+  SELECT s2.*,
+         round((extract(epoch FROM started_at) - 60 * floor(extract(epoch FROM started_at) / 60))::numeric, 1) AS start_s_past_min,
+         (fetched_at > boundary) AS crossed,
+         extract(minute FROM boundary)::int AS boundary_minute,
+         p.start_time AS probe_start, p.status AS probe_status,
+         round((extract(epoch FROM (p.end_time - p.start_time)) * 1000)::numeric, 1) AS probe_ms,
+         t.start_time AS tick_start, t.status AS tick_status,
+         round((extract(epoch FROM (t.end_time - t.start_time)) * 1000)::numeric, 1) AS tick_ms
+  FROM s2
+  LEFT JOIN LATERAL (
+    SELECT d.start_time, d.end_time, d.status FROM cron.job_run_details d
+     WHERE d.runid > 328700 AND d.jobid = 53
+       AND d.start_time >= s2.boundary AND d.start_time < s2.boundary + interval '1 minute'
+     ORDER BY d.start_time LIMIT 1) p ON true
+  LEFT JOIN LATERAL (
+    SELECT d.start_time, d.end_time, d.status FROM cron.job_run_details d
+     WHERE d.runid > 328700 AND d.jobid = 58
+       AND d.start_time >= s2.boundary AND d.start_time < s2.boundary + interval '2 minutes'
+     ORDER BY d.start_time LIMIT 1) t ON true
+)
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'ticks', (SELECT jsonb_agg(jsonb_build_object(
+       'fetched_at', fetched_at, 'started_at', started_at, 'start_s_past_min', start_s_past_min,
+       'query_time_ms', query_time_ms, 'gap_min', gap_min, 'error', has_error,
+       'boundary', to_char(boundary AT TIME ZONE 'UTC', 'HH24:MI'), 'crossed', crossed,
+       'probe', jsonb_build_object('start', probe_start, 'status', probe_status, 'ms', probe_ms),
+       'tick',  jsonb_build_object('start', tick_start, 'status', tick_status, 'ms', tick_ms))
+       ORDER BY fetched_at) FROM x),
+  'startup_timeouts_since_328826',
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('runid', d.runid, 'jobid', d.jobid, 'jobname', j.jobname,
+            'start_time', d.start_time, 'end_time', d.end_time) ORDER BY d.runid), '[]'::jsonb)
+     FROM cron.job_run_details d LEFT JOIN cron.job j ON j.jobid = d.jobid
+     WHERE d.runid > 328826 AND d.status = 'failed' AND d.return_message ILIKE '%startup timeout%'),
+  'usage_rows',
+    (SELECT jsonb_agg(jsonb_build_object('fetched_at', fetched_at, 'error', error IS NOT NULL) ORDER BY fetched_at)
+     FROM public.platform_usage_snapshot WHERE fetched_at > timestamptz '2026-12-09 04:50:55+00'),
+  'usage_payload_keys',
+    (SELECT jsonb_object_agg(k, jsonb_typeof(u.payload->k))
+     FROM (SELECT payload FROM public.platform_usage_snapshot ORDER BY fetched_at DESC LIMIT 1) u,
+          jsonb_object_keys(u.payload) k),
+  'usage_payload_timing_paths',
+    (SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('key', p->'key',
+              'value', CASE WHEN jsonb_typeof(p->'value') IN ('object', 'array') THEN to_jsonb(jsonb_typeof(p->'value')) ELSE p->'value' END)), '[]'::jsonb)
+     FROM (SELECT payload FROM public.platform_usage_snapshot ORDER BY fetched_at DESC LIMIT 1) u,
+          jsonb_path_query(u.payload, 'lax $.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "(ms|_at$|duration|elapsed|took|time)" flag "i")') p)
+));
+```
+
+S6, the usage half bracketed by its inner stamps:
+
+```sql
+-- cc-387 S6 (Item 2, the start): each platform_usage_snapshot row from 12-08 20:00Z, with the earliest and
+-- latest instant stamped inside its payload (any *_at / timestamp key) — the usage half's own span, bracketed.
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'rows', (SELECT jsonb_agg(jsonb_build_object(
+      'fetched_at', u.fetched_at,
+      'payload_timestamp', u.payload->>'timestamp',
+      'inner_min', (SELECT min((p->>'value')::timestamptz) FROM jsonb_path_query(u.payload,
+                     'lax $.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "^(recorded_at|verified_at|fetched_at|checked_at)$")') p
+                    WHERE jsonb_typeof(p->'value') = 'string' AND (p->>'value') ~ '^\d{4}-\d\d-\d\dT'
+                      AND (p->>'value')::timestamptz > u.fetched_at - interval '5 minutes'),
+      'inner_max', (SELECT max((p->>'value')::timestamptz) FROM jsonb_path_query(u.payload,
+                     'lax $.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "^(recorded_at|verified_at|fetched_at|checked_at)$")') p
+                    WHERE jsonb_typeof(p->'value') = 'string' AND (p->>'value') ~ '^\d{4}-\d\d-\d\dT'
+                      AND (p->>'value')::timestamptz <= u.fetched_at + interval '5 minutes'))
+      ORDER BY u.fetched_at)
+    FROM public.platform_usage_snapshot u
+   WHERE u.fetched_at > timestamptz '2026-12-08 20:00:00+00')
+));
+```
