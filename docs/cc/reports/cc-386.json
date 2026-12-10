@@ -1,0 +1,36 @@
+{
+  "cc": "386",
+  "prompt": "cc-prompt-386-fix1488-one-search-result-a-person-built-and-held-the-index-keeps-one-row-a-person-under-a-switch-other-records-names-matched-also-line-stored-sitemap-lists-the-persons-page-clone-rehearsal-one-prod-read-no-push.md",
+  "started_at": "2026-12-10T03:00:18Z",
+  "finished_at": "2026-12-10T03:37:33Z",
+  "head_before": "78ad0384",
+  "head_after": "8b074a23",
+  "commits": [
+    {
+      "sha": "e2a61f16",
+      "subject": "[skip vercel] feat(db): FIX-1488 read file — scripts/fix1488-read-person-search-rows.sql, one read-only statement and one jsonb_pretty row that runs before and after the held person-rows file: the four pinned md5s and person_search_rows(), the two new columns through to_jsonb(e), the switch key, people and links, the other records by evidence_kind (shells, in the index, names the page row's does not contain), the results the switch would take out, page rows not in the index, header records that are not the page row, the index's officials and stamp, and Schiff / Vance / Gallego by bioguide (cc-386)"
+    },
+    {
+      "sha": "dd8e5634",
+      "subject": "[skip vercel] feat(db): FIX-1488 held — supabase/held/fix1488_person_search_rows.sql: entity_search_index.alt_names / also_records and a partial alt_names trigram index; person_search_rows() (G3's order, recordName, G8's header and Former, the page row among its links); rebuild_entity_search_index writes one row a person under the page row's id only when pipeline_state search_index_person_rows = {'enabled': true} (off: 0 lines of the live body moved, today's rows byte for byte); get_browse_page / get_browse_facets also match alt_names and the row carries also_records only when set; get_sitemap_official_ids lists a linked row's page row once. Pins 7fde9dce → 57b6eef5, f89fd21a → 6320e493, 51e558e1 → 10304175, fc12d03c → e82d8293, person_search_rows ff84f212; scripts/fix1488-revert-person-search-rows.sql puts the four bodies back and drops the function, the columns stay (cc-386)"
+    },
+    {
+      "sha": "a997574b",
+      "subject": "[skip vercel] test(data): FIX-1488 search-index-person-rows — text: the held rebuild body is 20261201001000's with 0 lines removed and the FIX-1488 lines listed; the held page / facets / sitemap bodies are the revert's plus D7 / D8's lines; each body's md5 is its file's pin; person_search_rows is STABLE with search_path pinned and EXECUTE revoked; neither file writes a row, and the read file is one read-only statement. Clone, in a rolled-back transaction with the held file applied: person-records.test.ts's G3 and G8 cases planted as rows (Hageman, Vance, the term_start and cycle ties, the Former header) plus a shell that never qualifies and a page row outside its links, read through person_search_rows(). Heavy: the switch off, a full rebuild, no row names a person (cc-386)"
+    },
+    {
+      "sha": "8b074a23",
+      "subject": "[skip vercel] docs: FIX-1488 held — OPERATIONS §Person links gains 'One result a person (FIX-1488), held': the switch (pipeline_state search_index_person_rows = {'enabled': true}, read once per rebuild), what a person's row carries, the two reverts in order, the read file and prod's read 2 (47 results would leave, 5 header records that are not the page row), the clone rehearsal (A 191.8 s cold, B 77.0 s equal to A, C 48.1 s with 197 rows out and 0 people without a row, D equal to A), and that no reader uses it yet; record-pages steps s5x (cc-386, done), s5y the push and s5z the readers (cc-386)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
