@@ -311,7 +311,7 @@ and its database.
 
 | class | what | gate | window |
 |---|---|---|---|
-| **P — push** | `db-push-prod` of DDL / `CREATE OR REPLACE` / row `UPDATE`s on registry, cron, dials or `pipeline_state`; expected wall < 60 s; no rewrite, CONCURRENTLY, VACUUM or MV build | `held=false`, then from the PRIMARY's `packages/data`: `pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "…" --then "node ../../scripts/db-push-prod.mjs --workdir ../.."` (the poll and the max keep the wait inside the Bash tool's 10-min limit) (`prod_op_gate(60)`: (a)'s three phase states, (b), (d), (e), (f); the census); the dry run first | none — the first open gate |
+| **P — push** | `db-push-prod` of DDL / `CREATE OR REPLACE` / row `UPDATE`s on registry, cron, dials or `pipeline_state`; expected wall < 60 s; no rewrite, CONCURRENTLY, VACUUM or MV build | `held=false`, then from the PRIMARY's `packages/data`: `pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "…" --then "node ../../scripts/db-push-prod.mjs --workdir ../.."` (the poll and the max keep the wait inside the Bash tool's 10-min limit) (`prod_op_gate(60)`: (a)'s three phase states, (b), (d), (e), (f); the census); the dry run first. Start the gated command at `:13–:24` or `:43–:54`: a status pair at `:01` / `:31` closes (d) for about 12 min (the timeout's 10, then the `:02` / `:32` watchdog run's wall; cc-388 waited 7 of its 8). cc-389 may move these minutes | none — the first open gate |
 | **B — bulk op** | a data set, CIC / DROP CONCURRENTLY, pg_repack, a backfill, an MV swap, anything with `--apply` and a manifest | (a)–(g) below in full under its own claim; the io cap and `box_is_saturated` | a condition the runner waits on |
 | **S — scheduled bulk** | weeklies, dailies, the crawls, USASpending — dispatcher rows | the dispatcher's own gates (budget row, phase lock, io cap, cooldown/backoff, group, `prod_session`) | the row's deadline rule |
 
@@ -348,16 +348,25 @@ re-reads the (d′) row and the dry run before each (cc-263). History: the 05:45
   whose wall exceeded its job's interval.
 - **(d) Watchdogs.** Both `*/2` jobs 60/60 in the last 60 min, no
   `job startup timeout` on any job, and no budgeted job left `running`.
-- **(d′) The IO throttle's memory is 3 h, not 60 min (FIX-1377, cc-262).** Every
-  class-P and class-B STOP table carries the row **"a `job startup timeout` on
-  any job, OR a box-health ring sample with load1 > 8, within the last 3 h → no
-  push / no op"**. Read it from `cron.job_run_details` and
-  `data:box-health:series --hours 3`. The 11-02 throttle ran 03:51 → 08:07Z, but
-  its startup timeouts came in bursts with clean 15-min buckets between them
-  (04:45, 05:45Z). A 60-min window reopened mid-throttle, and the dispatcher
-  armed a heavy unit into each gap. Since cc-264 `prod_op_gate` (d) reads the
-  mirror's `io:` keys and 3 h (class B) / the live box + 10 min (class P); the
-  STOP row stays as the human read.
+- **(d′) The startup-timeout row (FIX-1377, cc-262; narrowed on Craig's
+  rulings of 12-09, cc-390).** Every class-P STOP table carries the row **"3
+  or more `job startup timeout`s on any job within the last 60 min, a named
+  status pair not counted → no push"**. Read it from `cron.job_run_details`.
+  - A **named status pair** is one `box-health-probe` row and one
+    `dispatcher-tick` row at second 0 of `:01` or `:31`, whose instant falls
+    inside a status run by `status_snapshot` (`fetched_at − query_time_ms` →
+    `fetched_at`). The report names it with that status row. It adds nothing
+    to the count.
+  - **Class B carries no row.** `prod_op_gate` (d) holds class B's startup
+    timeouts 3 h in code: `c_st_window_b CONSTANT interval := interval '3 hours';`.
+  - The row was born of the 11-02 throttle, whose timeouts came in bursts
+    with clean 15-min buckets between them, so a 60-min "any timeout" window
+    reopened mid-throttle and the dispatcher armed a heavy unit into each gap.
+    The census has the numbers: the old row ("any timeout, or a ring sample
+    at load1 > 8, in 3 h") held a class-P push 62.1 h over 11-01 → 12-10,
+    this one 31.2 h, and the code gate alone left open minutes inside three
+    throttles; the load1 clause added none
+    → [`docs/audits/2026-12-10-startup-timeout-census.md`](../audits/2026-12-10-startup-timeout-census.md).
 - **(e) Interlock.** `prod_session_state()` clear, `live_writers` empty.
 - **(f) Front door, in RENDERS (FIX-1232).** Renders lost (57014 statement
   timeouts grouped by second, so one page's 4–6 fanned-out reads count once)

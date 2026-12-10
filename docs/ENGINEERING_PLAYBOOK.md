@@ -937,6 +937,13 @@ mid-throttle. It needs 3 h. No IO-heavy push from the drop night until the
 first post-landing ecs pass completes (~12.5 h).
 *FIX-1375 / FIX-1376 / FIX-1377 · `docs/audits/2026-11-02-io-budget-census.md` · cc-262*
 
+The 3 h row was narrowed on Craig's rulings of 12-09. Class P counts: 3 or
+more startup timeouts in 60 min, a named status pair not counted, closes every
+open minute cc-387's census found and holds a push 31.2 h where 3 h held 62.1 h
+(11-01 → 12-10). Class B's 3 h lives in `prod_op_gate` (d), and the load1
+clause added no minute.
+*`docs/audits/2026-12-10-startup-timeout-census.md` · cc-390*
+
 The mirror half of FIX-1375 landed as `20261104005000`, pushed with cc-263.
 `record_box_health_mem` now stores the eight rates and the nine raw counters.
 *cc-259*

@@ -638,6 +638,20 @@ needs C4 and its revert rebuilt so they read the note in two parts: the
 prefix through the mirrors clause, and the verdict tail. Prod's rows and the
 five notes are in `docs/audits/2026-12-09-fix1317-prod-before.json`.
 
+**Rebuilt by cc-390 (2026-12-10), still held.** C4 now reads each of the ten
+notes in parts: its lead, the mirrors clause and its one `Revert:` pointer.
+It writes the lead, the registry clause, and the rest of the row's own note
+with this file's revert put in front of the pointer. So each database keeps
+its own verdict. The revert applies the inverse. Read on prod read-only
+(04:57Z): no bad row, 10 matched in C4 and 7 in C5, and the replacement and
+its inverse give 30 `true` → `docs/audits/2026-12-10-fix1317-guards-on-prod.md`.
+The sweeps file is built and held beside it:
+`supabase/held/fix1317_2_sweeps_take_registry_cadence.sql` takes the five
+monthly sweeps to NULL, so they read 730 h from the registry (report 1,095,
+escalate 1,825). File 1's C5 admits that state, so file 1 after it writes
+nothing. Rollback is two files, in order: `scripts/fix1317-revert-sweeps-registry-cadence.sql`,
+then `scripts/fix1317-revert-canary-reads-registry.sql`.
+
 After the push, `list_scheduled_rollup_pipelines()` takes `cadence_hours` from
 the first that exists (its `cadence_source` in brackets):
 
@@ -4105,10 +4119,9 @@ Tuesday ~06:00Z). It existed because nothing in code read the disk when 11-02's
 throttle armed heavy units into it. What guards a push now is code, and it does
 not change: `prod_op_gate` (d) (class B remembers startup timeouts 3 h, class P
 10 min plus the live box, both read the io keys), the `io:` rung (a hold honoured
-at any mirror age since FIX-1392 H1), and the template's (d′) STOP row: a `job
-startup timeout` or a ring sample with load1 > 8 in the last 3 h
+at any mirror age since FIX-1392 H1), and the template's (d′) STOP row
 (`docs/cc/PROMPT_TEMPLATE.md`, FIX-1377). → `docs/audits/2026-11-02-io-budget-census.md`.
-cc-387's census of that row reads `keep, narrowed`: for class P, "≥ 3 startup timeouts in 60 min" closes every open minute found and holds 31.2 h where the row held 62.1 h (11-01 → 12-10). For class B the row repeats the code's 3 h. It is a verdict for Craig; the row is unchanged → [`docs/audits/2026-12-10-startup-timeout-census.md`](audits/2026-12-10-startup-timeout-census.md).
+Since cc-390 (Craig's rulings of 12-09) the (d′) row is class P's only: 3 or more `job startup timeout`s on any job in the last 60 min, a named status pair not counted → no push, with the gated command started at `:13–:24` or `:43–:54`; class B's 3 h is the gate's code and the load1 clause is gone → [`docs/audits/2026-12-10-startup-timeout-census.md`](audits/2026-12-10-startup-timeout-census.md).
 
 ### The dispatcher's own hold (FIX-1444) and the restarted-run reap (FIX-1445)
 
@@ -5776,7 +5789,7 @@ does not re-derive: re-check it after any resize.
 
 **The planned-restart recipe** (cc-255; `scripts/fix1379-revert-shared-buffers-256.md`
 is the same steps):
-1. The (d′) 3 h STOP row must be clear (PROMPT_TEMPLATE, FIX-1377).
+1. The (d′) STOP row must be clear: fewer than 3 `job startup timeout`s in the last 60 min, a named status pair not counted (PROMPT_TEMPLATE, FIX-1377; narrowed by cc-390).
 2. `platform_dials.pause = true`, then wait for `live` `[]` and no running row.
 3. The before-reads.
 4. The config change. The CLI call returns before the restart completes.

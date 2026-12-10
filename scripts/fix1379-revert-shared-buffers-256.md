@@ -6,7 +6,8 @@ FIX-1022: delete the key, then set it WITHOUT `--no-restart`; the update
 restarts the database). Run it from the primary checkout's root in PowerShell,
 one command per line, in order. A restart is 1–3 min of front-door downtime: do
 it at a quiet hour (not a Tuesday, not a drop night, not inside the nightly's
-~21:10Z fec phase), with the (d′) 3 h STOP row clear (PROMPT_TEMPLATE, FIX-1377).
+~21:10Z fec phase), with the (d′) STOP row clear (PROMPT_TEMPLATE, FIX-1377;
+narrowed by cc-390 to 3 or more startup timeouts in 60 min).
 
 **Before 11-05 the pool was 256 MB from Supabase's GENERATED config**
 (`/etc/postgresql-custom/generated-optimizations.conf`, `source = configuration
