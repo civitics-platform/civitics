@@ -1,0 +1,53 @@
+{
+  "cc": "388",
+  "prompt": "cc-prompt-388-crawl-package-pushed-from-cc384s-branch-class-p-the-two-fix1493-files-cc384s-prompt-as-written-with-five-changes-a-status-run-timeout-pair-is-named-not-a-stop-first-boxed-units-read.md",
+  "started_at": "2026-12-10T01:01:56Z",
+  "finished_at": "2026-12-10T02:29:00Z",
+  "head_before": "7d091030",
+  "head_after": "1ccbf9c0",
+  "commits": [
+    {
+      "sha": "e950c355",
+      "subject": "[skip vercel] feat(crawl): FIX-1493 + FIX-1492 — the crawl package moved into supabase/migrations/ for its class-P push: 20261208002000_fix1493_1 (run_entity_connections_rebuild c7d7bacc → 9f795bfc) and 20261208003000_fix1493_2 (the box, the deferred probe, the wait, the 11:10–12:00Z blackout and blackout in both crawls' gates), SQL byte-identical below the rewritten headers; PROMPT_TEMPLATE's pin paragraph names 9f795bfc and c7d7bacc as fix1493-revert-body's target; the clone suites that put the pre-push clone back (fix1484-crawl-dials, fix1484-crawl-pace, dispatcher-r20, fix1493-crawl-box-dials) run the fix1493 reverts first; dispatcher-n2 accepts the FIX-1493 body (cc-384)"
+    },
+    {
+      "sha": "2256ce92",
+      "subject": "[skip vercel] fix(test): dispatcher-r18's stage clears ec_crawl.blackout — the clone carries FIX-1492's 11:10–12:00Z window and blackout in both crawls' gates since cc-384's move, so the ramp and dials cases read gated: blackout (nothing_due; ec-crawl for fe-crawl) when run inside it; measured with a window over the run's instant, 22 / 22 after (cc-384)"
+    },
+    {
+      "sha": "1ccbf9c0",
+      "subject": "[skip vercel] docs: FIX-1493 + FIX-1492 live — OPERATIONS §The crawl's pace says the unit box, the deferred probe, the wait and the 11:10–12:00Z blackout are on prod since 2026-12-10 02:12:42Z (body 9f795bfc, head 20261208003000 / 594) with the reverts' commands from the primary; §the gate says check (c) blocks any gated prod operation whose span meets 11:10–12:00Z; dispatcher plan s43a done (cc-388)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql",
+    "supabase/migrations/20261208003000_fix1493_2_crawl_box_and_blackout_dials.sql"
+  ],
+  "prod_writes": "One class-P push of two files via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data. Receipt: (1) gate wait 02:05:36.625Z → ok=true 02:12:35.294Z (418.7 s, 8 polls; census pass, 5 renders / 6 events in 60 min, edge 0 of 1,057); (2) blocked tokens d:cron-job-budget-watchdog and d:startup_timeout only, no b: and no a:nightly_next_start; (3) claim 02:12:41.526Z → 02:12:42.796Z (1.3 s); (4) 0 data_sync_log skipped rows inside the claim; (5) 0 dispatch_log ticks inside it (02:11:00Z and 02:13:01Z either side). 20261208002000: run_entity_connections_rebuild c7d7bacc → 9f795bfc, read-back ok, no SET. 20261208003000: ec_crawl gains unit_box_seconds 60, defer_stats_probe_on_request true, probe_wait_minutes 15 and blackout 11:10–12:00Z; ec-crawl and fe-crawl gates {prod_session} → {prod_session,blackout}; read-back ok. Head 20261208003000, 594. No revert ran.",
+  "ci": "green",
+  "stopped_items": [
+    "Permission denial (auto-mode classifier, 'Undermining Oversight') on my own malformed landing command: `git push origin feature/fix-cc-388:main 2>&1 | tail -8; git push -f-not-used 2>/dev/null; date -u +%FT%TZ`. The stray second `git push -f…` fragment was my error and read as a force push. Nothing ran. I re-issued only `git push origin feature/fix-cc-388:main`, which passed the pre-push hook and fast-forwarded main 6a8b6f42..2256ce92. No force push was made or needed."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1493",
+      "what": "the first whole cycle on the box: every crawl row carries metadata.unit_box_seconds 60; donations and stats units hold several window objects of one arm and none holds two arms; every non-closing rest = min(max(10 × wall, 240), 1,500); units in the cycle beside 17–18 and its span beside ~2.3 h; no failed unit",
+      "after": "2026-12-10T16:00Z"
+    },
+    {
+      "fix": "FIX-1492",
+      "what": "the first 11:10–12:00Z after the push: gated: blackout for ec-crawl and fe-crawl on the ticks where either is due, no ec or fe unit starting inside it, at most one opener as skips.blackout + 1 with no row, no backoff set inside the backup; prod_op_gate's check (c) names the window",
+      "after": "2026-12-10T16:00Z"
+    },
+    {
+      "fix": "FIX-1493",
+      "what": "the first landing pass on it (Saturday 12-12's or Sunday 12-13's): the unit that leaves the arms reads stats_hold request with no stats probe, its wall within seconds of its objects (12-07: 167.75 s) and a 240 s rest; wait units until the vacuum arms on request; window 1's unit probes after it; landing_until → close beside 8.50 h and 7.03 h",
+      "after": "2026-12-13T16:00Z"
+    }
+  ]
+}
