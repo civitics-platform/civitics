@@ -25,6 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments, withCurrentPins } from "./lib/migration-text";
+import { fix1317Applied, fix1317ToOld } from "./lib/fix1317-state";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -96,6 +97,9 @@ test("clone: the file applies UNDER a session hold (the gate's shape), from the 
   try {
     await c.query("BEGIN");
     try {
+      // FIX-1317 (cc-390): fix1363's guard reads the row's cadence 24, which a
+      // clone carrying FIX-1317 has given up; its reverts go first, in this transaction.
+      await fix1317ToOld(c);
       await c.query(read(path.join(ROOT, "scripts", "fix1363-revert-return-refresh-derived-mvs-weekly.sql")));
       await c.query(
         `UPDATE public.rollup_watch_overrides SET held_since = now(), hold_reason = 'prod session held: cc-253 clone test'
@@ -169,7 +173,9 @@ test("clone: the RETURNed row, the hold row's note, jobid 10 parked", async (t) 
       "SELECT held_since, cadence_hours, note FROM public.rollup_watch_overrides WHERE pipeline = 'refresh_derived_mvs'",
     )).rows[0];
     assert.equal(hold.held_since, null);
-    assert.equal(Number(hold.cadence_hours), 24);
+    // FIX-1317 (cc-390): once the clone carries it, the registry is the source.
+    if (await fix1317Applied(c)) assert.equal(hold.cadence_hours, null);
+    else assert.equal(Number(hold.cadence_hours), 24);
     assert.match(hold.note, /^FIX-1355 \(cc-251\)/);
     assert.match(hold.note, /weekly RETURNED 2026-10-28 \(FIX-1363\)$/);
     const cron = (await c.query("SELECT active FROM cron.job WHERE jobname = 'refresh-derived-mvs-weekly'")).rows;

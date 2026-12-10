@@ -35,6 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { fix1317Applied } from "./lib/fix1317-state";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -457,7 +458,10 @@ test("clone: the RETURNed row, the converted hold row, jobid 9 parked", async (t
       "SELECT held_since, hold_reason, cadence_hours, note FROM public.rollup_watch_overrides WHERE pipeline = 'refresh_derived_mvs'",
     )).rows[0];
     assert.equal(hold.held_since, null);
-    assert.equal(Number(hold.cadence_hours), 24, "numeric comes back as a string");
+    // FIX-1317 (cc-390): once the clone carries it, the row gives up the copy and
+    // the canary reads the registry's 24 h; the note keeps its FIX-1355 prefix.
+    if (await fix1317Applied(c)) assert.equal(hold.cadence_hours, null, "FIX-1317: the registry is the source");
+    else assert.equal(Number(hold.cadence_hours), 24, "numeric comes back as a string");
     assert.match(hold.note, /^FIX-1355 \(cc-251\)/);
     const cron = (await c.query("SELECT active FROM cron.job WHERE jobname = 'refresh-derived-mvs-daily'")).rows;
     assert.equal(cron.length, 1);

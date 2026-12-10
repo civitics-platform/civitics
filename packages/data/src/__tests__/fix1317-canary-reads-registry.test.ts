@@ -57,6 +57,7 @@ import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 import { SESSION_HOLD_NOTE, SESSION_HOLD_PREFIX } from "../lib/prod-session";
+import { fix1317ToOld } from "./lib/fix1317-state";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -328,7 +329,10 @@ async function inTx(t: { skip: (m: string) => void }, fn: (c: Client, notices: s
     await c.query("BEGIN");
     try {
       await c.query("LOCK TABLE public.job_registry IN SHARE ROW EXCLUSIVE MODE");
-      assert.equal(await fnMd5(c), OLD, "the clone carries FIX-1221's body (the file is held)");
+      // A clone that carries the files (a rehearsal, or the push) starts each case
+      // from the old state: the two reverts in order, inside this transaction (cc-390).
+      await fix1317ToOld(c);
+      assert.equal(await fnMd5(c), OLD, "the case starts on FIX-1221's body");
       await fn(c, notices);
     } finally {
       await c.query("ROLLBACK");
