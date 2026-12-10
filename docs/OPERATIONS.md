@@ -4027,6 +4027,7 @@ not change: `prod_op_gate` (d) (class B remembers startup timeouts 3 h, class P
 at any mirror age since FIX-1392 H1), and the template's (d′) STOP row: a `job
 startup timeout` or a ring sample with load1 > 8 in the last 3 h
 (`docs/cc/PROMPT_TEMPLATE.md`, FIX-1377). → `docs/audits/2026-11-02-io-budget-census.md`.
+cc-387's census of that row reads `keep, narrowed`: for class P, "≥ 3 startup timeouts in 60 min" closes every open minute found and holds 31.2 h where the row held 62.1 h (11-01 → 12-10). For class B the row repeats the code's 3 h. It is a verdict for Craig; the row is unchanged → [`docs/audits/2026-12-10-startup-timeout-census.md`](audits/2026-12-10-startup-timeout-census.md).
 
 ### The dispatcher's own hold (FIX-1444) and the restarted-run reap (FIX-1445)
 
