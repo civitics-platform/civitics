@@ -36,6 +36,17 @@
  *       (the case that would have caught cc-380's stop);
  *   R3  over the sweeps file's state (the five NULL with its note) the file
  *       writes nothing, and its revert refuses until the sweeps revert runs.
+ *
+ * The sweeps file (cc-380 H3, built by cc-390), held beside file 1:
+ *   supabase/held/fix1317_2_sweeps_take_registry_cadence.sql
+ *   scripts/fix1317-revert-sweeps-registry-cadence.sql   (runs first)
+ * Text: its notes chain file 1's C5 → its own → its revert; its guard reads
+ * file 1's md5 and C2's text; no function, no hold read. Clone: after file 1
+ * and under the gate's session hold it applies; released, the five read
+ * 730 / 1,095 / 1,825 from registry and nothing else moves; the revert gives
+ * every byte back but updated_at; it refuses the old body and a row in neither
+ * state; Item 4's order (file 1 twice, it twice, file 1 again) writes nothing
+ * on the last; the reverts in order give the first state back.
  */
 
 import { test } from "node:test";
@@ -56,8 +67,13 @@ const FIX1221 = path.join(MIGRATIONS, "20260920160000_fix1221_1222_1223_registry
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
+const SWEEPS_HELD = path.join(HELD, "fix1317_2_sweeps_take_registry_cadence.sql");
+const SWEEPS_REVERT_FILE = path.join(ROOT, "scripts", "fix1317-revert-sweeps-registry-cadence.sql");
+
 const FILE = () => read(HELD_FILE);
 const REVERT = () => read(REVERT_FILE);
+const SWEEPS_FILE = () => read(SWEEPS_HELD);
+const SWEEPS_REVERT = () => read(SWEEPS_REVERT_FILE);
 const md5 = (s: string) => crypto.createHash("md5").update(s, "utf8").digest("hex");
 
 const OLD = "56287b117254af747145384038b4b2ea";  // FIX-1221's body, the clone's and (read by the push prompt) prod's
@@ -154,10 +170,11 @@ const SWEEPS = ["donation_edge_orphan_sweep", "donor_party_rollup_orphan_sweep",
 // Text
 // ---------------------------------------------------------------------------
 
-test("held, not a migration: the file is in supabase/held/ alone, and no migration names FIX-1317's registry CTE", () => {
+test("held, not a migration: the two files are in supabase/held/ (file 1 and the sweeps file), and no migration names FIX-1317's registry CTE", () => {
   assert.ok(fs.existsSync(HELD_FILE));
   assert.ok(FILE().includes("NOT A MIGRATION YET."));
-  assert.deepEqual(fs.readdirSync(HELD).filter((f) => f.includes("fix1317")), ["fix1317_canary_reads_job_registry.sql"]);
+  assert.deepEqual(fs.readdirSync(HELD).filter((f) => f.includes("fix1317")).sort(),
+    ["fix1317_2_sweeps_take_registry_cadence.sql", "fix1317_canary_reads_job_registry.sql"]);
   const named = fs.readdirSync(MIGRATIONS).filter((f) => /fix1317|registry_cadence_h/i.test(f + fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
   assert.deepEqual(named, [], "no migration carries the file yet");
 });
@@ -631,5 +648,121 @@ test("clone, cc-253: under the gate's session hold on all seventeen rows, the fi
     assert.ok(after.every((r) => !r.held));
     await c.query(REVERT());
     assert.equal(await fnMd5(c), OLD);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The sweeps file (cc-380 H3, built by cc-390): the five monthly sweeps take
+// the registry's 730 h. Held beside file 1; its revert runs first.
+// ---------------------------------------------------------------------------
+
+test("the sweeps file, text: held beside file 1; its old notes are file 1's C5 notes and its new notes file 1's sweeps_note; the revert is its inverse; the guard reads file 1's md5 and C2's text; no function body; no hold read; file 1's revert names it first", () => {
+  const s = SWEEPS_FILE();
+  const r = SWEEPS_REVERT();
+  assert.ok(s.includes("NOT A MIGRATION YET."));
+  assert.doesNotMatch(s, /CREATE OR REPLACE FUNCTION/, "the sweeps file touches no function");
+  assert.doesNotMatch(r, /CREATE OR REPLACE FUNCTION/, "nor does its revert");
+  assert.match(s, /IF v_m IS DISTINCT FROM 'b0cf44e02c85c128ac6a644b545a1277' THEN/);
+  for (const sql of [s, r]) assert.doesNotMatch(stripComments(sql), /held_since|hold_reason/);
+  // C2: the same text as file 1's body.
+  const c2 = / {4}registry AS \(\n {6}(SELECT j\.pipeline,[\s\S]*?GROUP BY j\.pipeline)\n {4}\),/.exec(body(FILE()))![1]!;
+  assert.ok(s.includes(`  ), registry AS (\n      ${c2}\n  )`), "the sweeps file's guard carries the body's C2 text");
+  // The notes: file 1's C5 → the sweeps file → its revert.
+  const c5 = FILE().slice(FILE().indexOf("── 3. C5"));
+  const f1 = new Map(valuesRows(c5, "want").filter((x) => SWEEPS.includes(x[0]!)).map((x) => [x[0]!, x] as [string, string[]]));
+  const want = valuesRows(s, "want");
+  const want2 = valuesRows(s.slice(s.indexOf("WITH want", s.indexOf("INTO v_bad"))), "want");
+  const back = valuesRows(r, "back");
+  const back2 = valuesRows(r.slice(r.indexOf("WITH back", r.indexOf("INTO v_bad"))), "back");
+  assert.deepEqual(want2, want, "the guard's rows are the UPDATE's");
+  assert.deepEqual(back2, back, "the revert's guard rows are its UPDATE's");
+  assert.deepEqual(want.map((x) => x[0]).sort(), [...SWEEPS].sort());
+  assert.deepEqual(back, want, "the revert carries (pipeline, file 1's note, the sweeps file's note), the same rows");
+  for (const [p, wasNote, note] of want) {
+    const [, , , f1Note, f1Sweeps] = f1.get(p!)!;
+    assert.equal(wasNote, f1Note, `${p}: the old note is the one file 1 leaves`);
+    assert.equal(note, f1Sweeps, `${p}: the new note is the one file 1's C5 admits (R3)`);
+    assert.equal(prefix(note!), prefix(wasNote!), `${p}: the prefix fix1383's revert matches on`);
+    assert.match(prefix(note!), /^FIX-1383 \(cc-263\) — $/);
+    assert.match(note!, /730 h through cron_cadence_hours\(\) \(report 1,095 h, escalate 1,825 h\)/);
+    assert.doesNotMatch(note!, /744/);
+    assert.ok(s.includes(`('${p}', '${md5(note!)}')`), `${p}: the read-back's md5 is the new note's`);
+    assert.ok(r.includes(`('${p}', 744, '${md5(wasNote!)}')`), `${p}: the revert's read-back md5 is file 1's note`);
+  }
+  assert.match(s, /IF v_n NOT IN \(0, 5\) THEN/);
+  assert.match(r, /IF v_n NOT IN \(0, 5\) THEN/);
+  // File 1's revert names this one first, in its header.
+  const head = REVERT().slice(0, REVERT().indexOf("DO $$"));
+  assert.match(head, /FIRST, when the sweeps file \(supabase\/held\/fix1317_2_sweeps_take_registry_cadence\.sql\)\n-- has run: scripts\/fix1317-revert-sweeps-registry-cadence\.sql\./);
+});
+
+test("clone, the sweeps file (H3): after file 1 and under the gate's session hold on the five, it applies and reads back; the release keeps the five; then planted closures read 730 / 1,095 / 1,825 from registry and every other pipeline as before; the sweeps revert gives every byte back but updated_at", async (t) => {
+  await inTx(t, async (c, notices) => {
+    await plantAll(c);
+    await c.query(FILE());
+    const afterFile1 = await rows17(c);
+    const was = await answer(c);
+    await c.query(
+      "UPDATE public.rollup_watch_overrides SET held_since = now(), hold_reason = $2 WHERE pipeline = ANY ($1)",
+      [SWEEPS, `${SESSION_HOLD_PREFIX}cc-390 rehearsal`],
+    );
+    await c.query(SWEEPS_FILE());
+    assert.ok(notices.includes("[fix1317-sweeps] 5 of the five sweeps gave up 744 for the registry's cadence"), notices.join("\n"));
+    assert.ok(notices.some((n) => /^\[fix1317-sweeps\] read-back ok: \d+ pipelines listed, none other moved; 5 of the five listed/.test(n)), notices.join("\n"));
+    // The release (prod-session.ts's pair): the five carry their own note, so the sweep deletes none.
+    await c.query("UPDATE public.rollup_watch_overrides SET held_since = NULL, hold_reason = NULL, updated_at = now() WHERE hold_reason LIKE $1", [`${SESSION_HOLD_PREFIX}%`]);
+    await c.query(
+      "DELETE FROM public.rollup_watch_overrides WHERE note = $1 AND held_since IS NULL AND retired_at IS NULL AND cadence_hours IS NULL",
+      [SESSION_HOLD_NOTE],
+    );
+    const rows = await rows17(c);
+    assert.equal(rows.length, 17, "the release's sweep deletes none of the seventeen");
+    assert.deepEqual(rows.filter((r) => r.h === null).map((r) => r.pipeline).sort(), [...Object.keys(TEN), ...SWEEPS].sort());
+    const a = byPipeline(await answer(c));
+    const b = byPipeline(was);
+    for (const p of SWEEPS) {
+      const e = a.get(p)!;
+      assert.deepEqual([e["cadence_hours"], e["cadence_source"], e["report_after_hours"], e["escalate_after_hours"], e["held"]], [730, "registry", 1095, 1825, false], p);
+    }
+    for (const [p, e] of b) if (!SWEEPS.includes(p)) assert.deepEqual(a.get(p), e, p);
+    await c.query(SWEEPS_REVERT());
+    assert.deepEqual(await rows17(c), afterFile1, "every byte but updated_at");
+    assert.equal(await fnMd5(c), NEW, "the sweeps revert touches no function");
+  });
+});
+
+test("clone, the sweeps file's order and guards: refused on the old body; refused on a row in neither state; each file twice is a NOTICE; file 1 after it writes nothing (R3); the two reverts in order give the first state back", async (t) => {
+  await inTx(t, async (c, notices) => {
+    await plantAll(c);
+    const first = await answer(c);
+    const rows = await rows17(c);
+    await refuses(c, SWEEPS_FILE(), /\[fix1317-sweeps\] list_scheduled_rollup_pipelines md5 56287b117254af747145384038b4b2ea is not FIX-1317's b0cf44e02c85c128ac6a644b545a1277/);
+    await c.query(FILE());
+    await c.query("SAVEPOINT s");
+    await c.query("UPDATE public.rollup_watch_overrides SET cadence_hours = 720 WHERE pipeline = 'donor_rollup_orphan_sweep'");
+    await refuses(c, SWEEPS_FILE(), /\[fix1317-sweeps\] neither the row file 1 left nor this file's state: donor_rollup_orphan_sweep \(cadence 720, note md5 d82edf0e, registry 730\)/);
+    await c.query("ROLLBACK TO SAVEPOINT s");
+    // Item 4's order: file 1 twice, the sweeps file twice, file 1 once more.
+    await c.query(FILE());
+    await c.query(SWEEPS_FILE());
+    await c.query(SWEEPS_FILE());
+    assert.ok(notices.includes("[fix1317-sweeps] 0 of the five sweeps gave up 744 for the registry's cadence"), "idempotent");
+    const stamp = async () =>
+      (await c.query("SELECT pipeline, cadence_hours::text AS h, note, updated_at::text AS u FROM public.rollup_watch_overrides ORDER BY pipeline")).rows;
+    const before = await stamp();
+    notices.length = 0;
+    await c.query(FILE());
+    assert.ok(notices.includes("[fix1317] C4: 0 of the ten override rows gave up their cadence"), notices.join("\n"));
+    assert.ok(notices.includes("[fix1317] C5: 0 of the seven override rows re-noted, cadence kept"), notices.join("\n"));
+    assert.deepEqual(await stamp(), before, "file 1 after the sweeps file writes no row");
+    // The reverts: file 1's refuses first, then sweeps → file 1 in order.
+    await refuses(c, REVERT(), /scripts\/fix1317-revert-sweeps-registry-cadence\.sql runs first/);
+    await c.query(SWEEPS_REVERT());
+    await c.query(SWEEPS_REVERT());
+    assert.ok(notices.includes("[fix1317-sweeps-revert] 0 of the five sweeps restored to 744"), "idempotent");
+    await c.query(REVERT());
+    assert.equal(await fnMd5(c), OLD);
+    assert.deepEqual(await rows17(c), rows);
+    assert.deepEqual(await answer(c), first, "key for key");
   });
 });
