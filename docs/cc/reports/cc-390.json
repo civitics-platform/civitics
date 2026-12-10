@@ -1,0 +1,42 @@
+{
+  "cc": "390",
+  "prompt": "cc-prompt-390-fix1317-rebuilt-and-held-c4-reads-each-note-in-parts-so-a-database-keeps-its-own-verdict-guards-read-on-prod-first-sweeps-file-held-template-startup-timeout-row-narrowed.md",
+  "started_at": "2026-12-10T04:24:22Z",
+  "finished_at": "2026-12-10T06:00:00Z",
+  "head_before": "a301b31c",
+  "head_after": "4c9ff8f7",
+  "commits": [
+    {
+      "sha": "e651490e",
+      "subject": "[skip vercel] feat(db): FIX-1317 held, rebuilt — C4 reads each of the ten notes in parts, never by md5 (cc-390)"
+    },
+    {
+      "sha": "fb2f1de3",
+      "subject": "[skip vercel] docs(audits): FIX-1317's rebuilt guards read on prod (cc-390)"
+    },
+    {
+      "sha": "07e1c0d5",
+      "subject": "[skip vercel] feat(db): FIX-1317 held — the sweeps file beside file 1 (cc-390)"
+    },
+    {
+      "sha": "6340880e",
+      "subject": "[skip vercel] test(data): FIX-1317's clone cases read either state (cc-390)"
+    },
+    {
+      "sha": "4c9ff8f7",
+      "subject": "[skip vercel] docs(cc): the startup-timeout row narrowed (cc-390)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 7 (the three stale remote branches) runs after this report's commit and the teardown, as the prompt orders; its outcome is in the chat, not here."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": []
+}
