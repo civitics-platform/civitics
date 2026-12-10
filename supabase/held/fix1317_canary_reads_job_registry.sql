@@ -1,4 +1,4 @@
--- supabase/held/fix1317_canary_reads_job_registry.sql — FIX-1317 (cc-371)
+-- supabase/held/fix1317_canary_reads_job_registry.sql — FIX-1317 (cc-371, rebuilt by cc-390)
 --
 -- NOT A MIGRATION YET. Held outside supabase/migrations/ (the directory cc-350
 -- and cc-357 held theirs in), so `pnpm db:push:prod` (`supabase db push`, which
@@ -22,13 +22,38 @@
 --      override row. A new returned job needs no row.
 -- C4 — the ten rows whose cadence_hours equals C2's give it up: NULL, and the
 --      note says the registry is the source. Each row stays (it is where a hold
---      or a retirement is written). Guarded on each row's cadence and note md5,
---      and on C2's value equal to the cadence; exactly ten rows.
+--      or a retirement is written). Guarded on each row's cadence, on C2's
+--      value equal to it, and on the note's parts (below); exactly ten rows.
 -- C5 — seven rows keep their number, and their note stops calling it a copy:
 --      the two crawls (24 h is the cycle's cadence; the registry's rule is the
 --      unit's) and the five monthly sweeps (744 h; C2 reads 730 h, which would
 --      move report 1,116 → 1,095 h and escalate 1,860 → 1,825 h — they stay at
---      744 until Craig rules otherwise).
+--      744 here; supabase/held/fix1317_2_sweeps_take_registry_cadence.sql
+--      moves them).
+--
+-- Rebuilt by cc-390 (R1, R3). cc-371's C4 guarded each note on its md5 and
+-- wrote a literal new note. Five of the ten notes (contract_flow_rollups_rebuild,
+-- donor_party_rollup_refresh, group_donor_rollup_refresh, run_rule_taggers,
+-- treemap_individuals_global_refresh) end in a rate verdict that their
+-- conversion file (FIX-1378 / 1380 / 1382) computed in SQL on the database it
+-- ran on, so prod's verdicts are not the clone's, and cc-380's push stopped on
+-- this file's own guard. C4 now reads a note in parts, never by its md5:
+--   lead        the "FIX-NNNN (cc-NNN) — " prefix and what follows it up to
+--               the clause: kept byte for byte;
+--   was_clause  the mirrors clause: replaced by now_clause;
+--   Revert:     the note's one `Revert: <revert_to>` pointer: this file's
+--               revert goes in front of revert_to.
+-- What lies between the clause and the pointer (the verdict included) and what
+-- follows the pointer are kept byte for byte, so each database keeps its own
+-- verdict. The new note is
+--   lead || now_clause || replace(<the rest>, 'Revert: ' || revert_to,
+--     'Revert: scripts/fix1317-revert-canary-reads-registry.sql, then ' || revert_to)
+-- and the revert applies the inverse, so revert(apply(note)) = note on every
+-- row. On the clone it writes, byte for byte, the ten notes cc-371's literals
+-- carried. C5 still guards on md5: its seven notes are equal on prod and the
+-- clone (cc-380's read). C5 also admits the five sweeps in the state the
+-- sweeps file leaves (NULL, that file's note) and touches none of them then,
+-- so this file after that one is a NOTICE and writes no row.
 -- C6 — nothing moves on the day it lands: for every pipeline the function
 --      lists, each key but cadence_source is equal before and after, and
 --      cadence_source moves from 'override' to 'registry' on C4's ten only. The
@@ -38,7 +63,8 @@
 -- reverts (fix1378 / 1380 / 1382 / 1383 / 1355 / 1327) find their row by it.
 -- fix1316's and fix1321's reverts also guard on the copy's cadence_hours (12,
 -- 24), so after this file they match nothing until scripts/fix1317-revert-canary-reads-registry.sql
--- has run: that revert goes FIRST.
+-- has run: that revert goes FIRST, after scripts/fix1317-revert-sweeps-registry-cadence.sql
+-- when the sweeps file has run.
 --
 -- A gated push runs under the gate's session hold (cc-253): every guarded
 -- pipeline's row reads held_since / 'prod session held: …'. No guard here reads
@@ -49,7 +75,8 @@
 -- 20260920160000 (FIX-1221, md5 56287b117254af747145384038b4b2ea). The body is that one
 -- with the registry CTE, its join, the COALESCE / CASE / orphan lines.
 -- Idempotent: the guard admits either body; C4 and C5 accept their rows already
--- in the new state. Revert: scripts/fix1317-revert-canary-reads-registry.sql.
+-- in the new state, and C5 the five sweeps in the sweeps file's state.
+-- Revert: scripts/fix1317-revert-canary-reads-registry.sql.
 
 -- ── 0. The guard, and the answer before ────────────────────────────────────
 DO $$
@@ -378,34 +405,59 @@ COMMENT ON FUNCTION public.list_scheduled_rollup_pipelines(int) IS
   'no registry cadence) pipelines stay LISTED with NULL thresholds. Consumed by canary-check.ts.';
 
 -- ── 2. C4: the ten copies give up their cadence ────────────────────────────
--- (pipeline, the copy's cadence, md5 of the note it carries, the note it gets)
+-- The note is read in parts (cc-390, R1): the lead and the clause from its
+-- start, and its one `Revert: ` pointer. No md5 of a note is read here.
+-- (pipeline, the copy's cadence, the note's lead, the mirrors clause, the clause it gets, the revert the pointer names)
+DROP TABLE IF EXISTS pg_temp.fix1317_c4;
+CREATE TEMP TABLE fix1317_c4 (pipeline text PRIMARY KEY, was_hours numeric NOT NULL, lead text NOT NULL,
+                              was_clause text NOT NULL, now_clause text NOT NULL, revert_to text NOT NULL);
+INSERT INTO pg_temp.fix1317_c4 (pipeline, was_hours, lead, was_clause, now_clause, revert_to) VALUES
+  ('agency_staffing_rollup_refresh', 168, 'FIX-1378 (cc-259) — agency-staffing-rollup-refresh ',
+   'cadence row (168 h mirrors `by 5 0 * * 2` for the canary until it reads job_registry, FIX-1317)',
+   'declaration row: its cadence is job_registry''s `by 5 0 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1378-revert-convert-cutover-holds.sql'),
+  ('contract_flow_rollups_rebuild', 168, 'FIX-1382 (cc-263) — contract-flow-rollups-refresh ',
+   'cadence row (168 h mirrors `by 0 14 * * 4` for the canary until it reads job_registry, FIX-1317)',
+   'declaration row: its cadence is job_registry''s `by 0 14 * * 4` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1382-revert-convert-contract-flow-hold.sql'),
+  ('donor_party_rollup_refresh', 168, 'FIX-1378 (cc-259) — donor-party-rollup-refresh ',
+   'cadence row (168 h mirrors `by 0 15 * * 2` for the canary until it reads job_registry, FIX-1317)',
+   'declaration row: its cadence is job_registry''s `by 0 15 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1378-revert-convert-cutover-holds.sql'),
+  ('donor_rollup_refresh', 12, 'FIX-1316 (cc-234) — donor-rollup-refresh RETURNED via job_registry (stale_after 12 hours)',
+   '; cadence_hours mirrors the registry rule for the canary until it reads job_registry (FIX-1317)',
+   ', the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1316-revert-donor-rollup-return.sql'),
+  ('financial_entity_inbound_rollup', 24, 'FIX-1321 (cc-235) — fe-inbound-rollup-refresh RETURNED via job_registry (by 13 2 * * *)',
+   '; cadence_hours mirrors the registry rule for the canary until FIX-1317',
+   ', the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1321-revert-by-dailies.sql'),
+  ('group_donor_rollup_refresh', 168, 'FIX-1380 (cc-255) — group-donor-rollup-refresh ',
+   'cadence row (168 h mirrors `by 10 3 * * 3` for the canary until it reads job_registry, FIX-1317)',
+   'declaration row: its cadence is job_registry''s `by 10 3 * * 3` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1380-revert-convert-group-donor-hold.sql'),
+  ('official_vote_stats_rebuild', 24, 'FIX-1321 (cc-235) — vote-stats-refresh RETURNED via job_registry (by 30 3 * * *)',
+   '; cadence_hours mirrors the registry rule for the canary until FIX-1317',
+   ', the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1321-revert-by-dailies.sql'),
+  ('treemap_individuals_global_refresh', 168, 'FIX-1378 (cc-259) — treemap-individuals-global-refresh ',
+   'cadence row (168 h mirrors `by 0 14 * * 2` for the canary until it reads job_registry, FIX-1317)',
+   'declaration row: its cadence is job_registry''s `by 0 14 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1378-revert-convert-cutover-holds.sql'),
+  ('refresh_derived_mvs', 24, 'FIX-1355 (cc-251) — refresh-derived-mvs-daily RETURNED via job_registry (by 0 6 * * *)',
+   '; cadence_hours 24 mirrors the daily for the canary until it reads job_registry (FIX-1317)',
+   '. Since FIX-1317 (cc-371) the canary reads its cadence from job_registry, the smaller of the daily''s 24 h and refresh-derived-mvs-weekly''s `by 47 0 * * 2` 168 h: cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1355-revert-return-refresh-derived-mvs-daily.sql'),
+  ('run_rule_taggers', 24, 'FIX-1378 (cc-259) — rule-taggers-daily ',
+   'cadence row (24 h mirrors `by 30 6 * * *` for the canary until it reads job_registry, FIX-1317); shared with rule-taggers-weekly (`by 0 16 * * 2`)',
+   'declaration row: its cadence is job_registry''s, the smaller of rule-taggers-daily''s `by 30 6 * * *` (24 h) and rule-taggers-weekly''s `by 0 16 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement',
+   'scripts/fix1378-revert-convert-cutover-holds.sql');
 DO $$
 DECLARE
   v_bad text;
   v_n   int;
 BEGIN
-  WITH want(pipeline, was_hours, was_note_md5, note) AS (VALUES
-    ('agency_staffing_rollup_refresh', 168::numeric, '50af7a042f12df4d551436b5f6ed5b33',
-     'FIX-1378 (cc-259) — agency-staffing-rollup-refresh declaration row: its cadence is job_registry''s `by 5 0 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipt (armed 00:05Z, complete 62.8 s, mode incremental, 19 agencies rebuilt) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql'),
-    ('contract_flow_rollups_rebuild', 168::numeric, 'f836683f8ee3b4d7ea67f391b3433593',
-     'FIX-1382 (cc-263) — contract-flow-rollups-refresh declaration row: its cadence is job_registry''s `by 0 14 * * 4` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Thu 11-05 receipt (armed 14:01Z, complete 2,995 s, 500 recipients / 1,201 agency-sector rows) and the rate verdict (insufficient_data: recent_min 20.9176 / threshold 164.1899 s/1k = 0.127, denominator rows_written). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1382-revert-convert-contract-flow-hold.sql'),
-    ('donor_party_rollup_refresh', 168::numeric, '7cca99cf04e7f5d08a2bc4c8b855c93d',
-     'FIX-1378 (cc-259) — donor-party-rollup-refresh declaration row: its cadence is job_registry''s `by 0 15 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipt (armed 15:01Z, complete 93.3 s, mode crawl, caught_up true) and the rate verdict (ok: recent_min 0.0231 / threshold 1.6288 s/1k = 0.014, denominator rows_written). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql'),
-    ('donor_rollup_refresh', 12::numeric, '6ad7d2fc0d352c19a5e41bc65530df5b',
-     'FIX-1316 (cc-234) — donor-rollup-refresh RETURNED via job_registry (stale_after 12 hours), the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement. Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1316-revert-donor-rollup-return.sql'),
-    ('financial_entity_inbound_rollup', 24::numeric, 'bb58a677f58013a3a1b15ba3f975b21f',
-     'FIX-1321 (cc-235) — fe-inbound-rollup-refresh RETURNED via job_registry (by 13 2 * * *), the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement. Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1321-revert-by-dailies.sql'),
-    ('group_donor_rollup_refresh', 168::numeric, 'ce9cc961f6559fc1634031c80bddc7fa',
-     'FIX-1380 (cc-255) — group-donor-rollup-refresh declaration row: its cadence is job_registry''s `by 10 3 * * 3` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Wed 11-04 receipt (armed 03:11Z, complete 123.9 s, 581 cohorts / 47,208 donor rows) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1380-revert-convert-group-donor-hold.sql'),
-    ('official_vote_stats_rebuild', 24::numeric, 'acc29801d5e8889990c823177f91fbd0',
-     'FIX-1321 (cc-235) — vote-stats-refresh RETURNED via job_registry (by 30 3 * * *), the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement. Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1321-revert-by-dailies.sql'),
-    ('treemap_individuals_global_refresh', 168::numeric, '2bb964d7892943b1a9b1f5cb75e1ce14',
-     'FIX-1378 (cc-259) — treemap-individuals-global-refresh declaration row: its cadence is job_registry''s `by 0 14 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipt (armed 14:01Z, complete 975.3 s, a fresh sweep (resumed false), slowest chunk 31 s) and the rate verdict (insufficient_data: recent_min 5.1448 / threshold 1654.0308 s/1k = 0.003, denominator rows_written). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql'),
-    ('refresh_derived_mvs', 24::numeric, '5971815a523c6cf363cbe200739709f5',
-     'FIX-1355 (cc-251) — refresh-derived-mvs-daily RETURNED via job_registry (by 0 6 * * *). Since FIX-1317 (cc-371) the canary reads its cadence from job_registry, the smaller of the daily''s 24 h and refresh-derived-mvs-weekly''s `by 47 0 * * 2` 168 h: cadence_hours is NULL and the row stays for a hold or a retirement. Shared with refresh-derived-mvs-weekly, still parked. Converted on the canary''s verdict (recent_min 19006.26 / threshold 423932.76 s/1k = 0.045 < 0.9). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1355-revert-return-refresh-derived-mvs-daily.sql; weekly RETURNED 2026-10-28 (FIX-1363)'),
-    ('run_rule_taggers', 24::numeric, '233d954aaaf4ae8a0394670c51625af2',
-     'FIX-1378 (cc-259) — rule-taggers-daily declaration row: its cadence is job_registry''s, the smaller of rule-taggers-daily''s `by 30 6 * * *` (24 h) and rule-taggers-weekly''s `by 0 16 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipts (daily armed 06:31Z, complete 182.6 s; weekly armed 16:03Z, complete 632.9 s) and the canary''s verdict (ok: recent_min 0.0438 / threshold 0.8271 s/1k = 0.053, denominator desired_rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql')
-  ), registry AS (
+  WITH registry AS (
       SELECT j.pipeline,
              trim_scale(ROUND(min(
                CASE
@@ -418,53 +470,54 @@ BEGIN
       WHERE j.runner = 'pg_cron' AND j.pipeline IS NOT NULL
       GROUP BY j.pipeline
   )
-  SELECT string_agg(format('%s (cadence %s, note md5 %s, registry %s%s)', w.pipeline,
+  SELECT string_agg(format('%s (cadence %s, note %s, registry %s%s)', w.pipeline,
                            CASE WHEN o.pipeline IS NULL THEN 'no row' ELSE COALESCE(o.cadence_hours::text, 'NULL') END,
-                           COALESCE(left(md5(o.note), 8), '-'), COALESCE(rg.registry_h::text, 'none'),
+                           CASE WHEN o.pipeline IS NULL THEN '-'
+                                ELSE CASE WHEN starts_with(o.note, w.lead || w.was_clause) THEN 'mirrors clause'
+                                          WHEN starts_with(o.note, w.lead || w.now_clause) THEN 'registry clause'
+                                          ELSE 'neither clause' END
+                                     || CASE WHEN cardinality(string_to_array(o.note, 'Revert: ')) <> 2
+                                               THEN format(' / %s Revert: pointers', cardinality(string_to_array(o.note, 'Revert: ')) - 1)
+                                             WHEN strpos(o.note, 'Revert: ' || w.revert_to) > 0 THEN ' / its pointer'
+                                             WHEN strpos(o.note, 'Revert: scripts/fix1317-revert-canary-reads-registry.sql, then ' || w.revert_to) > 0 THEN ' / this file''s pointer'
+                                             ELSE ' / another pointer' END
+                           END,
+                           COALESCE(rg.registry_h::text, 'none'),
                            CASE WHEN o.retired_at IS NOT NULL THEN ', retired' ELSE '' END), '; ' ORDER BY w.pipeline)
     INTO v_bad
-    FROM want w
+    FROM fix1317_c4 w
     LEFT JOIN public.rollup_watch_overrides o ON o.pipeline = w.pipeline
     LEFT JOIN registry rg ON rg.pipeline = w.pipeline
    WHERE rg.registry_h IS DISTINCT FROM w.was_hours
       OR o.pipeline IS NULL
       OR o.retired_at IS NOT NULL
-      OR NOT ((o.cadence_hours = w.was_hours AND md5(o.note) = w.was_note_md5)
-              OR (o.cadence_hours IS NULL AND o.note = w.note));
+      OR NOT ((o.cadence_hours IS NOT DISTINCT FROM w.was_hours
+               AND starts_with(o.note, w.lead || w.was_clause)
+               AND cardinality(string_to_array(o.note, 'Revert: ')) = 2
+               AND strpos(o.note, 'Revert: ' || w.revert_to) > 0)
+              OR (o.cadence_hours IS NULL
+               AND starts_with(o.note, w.lead || w.now_clause)
+               AND cardinality(string_to_array(o.note, 'Revert: ')) = 2
+               AND strpos(o.note, 'Revert: scripts/fix1317-revert-canary-reads-registry.sql, then ' || w.revert_to) > 0));
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION '[fix1317] C4: neither the copy this file was built on nor its own state: % — read the rows and the registry, then rebuild', v_bad;
   END IF;
 
-  WITH want(pipeline, was_hours, was_note_md5, note) AS (VALUES
-    ('agency_staffing_rollup_refresh', 168::numeric, '50af7a042f12df4d551436b5f6ed5b33',
-     'FIX-1378 (cc-259) — agency-staffing-rollup-refresh declaration row: its cadence is job_registry''s `by 5 0 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipt (armed 00:05Z, complete 62.8 s, mode incremental, 19 agencies rebuilt) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql'),
-    ('contract_flow_rollups_rebuild', 168::numeric, 'f836683f8ee3b4d7ea67f391b3433593',
-     'FIX-1382 (cc-263) — contract-flow-rollups-refresh declaration row: its cadence is job_registry''s `by 0 14 * * 4` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Thu 11-05 receipt (armed 14:01Z, complete 2,995 s, 500 recipients / 1,201 agency-sector rows) and the rate verdict (insufficient_data: recent_min 20.9176 / threshold 164.1899 s/1k = 0.127, denominator rows_written). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1382-revert-convert-contract-flow-hold.sql'),
-    ('donor_party_rollup_refresh', 168::numeric, '7cca99cf04e7f5d08a2bc4c8b855c93d',
-     'FIX-1378 (cc-259) — donor-party-rollup-refresh declaration row: its cadence is job_registry''s `by 0 15 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipt (armed 15:01Z, complete 93.3 s, mode crawl, caught_up true) and the rate verdict (ok: recent_min 0.0231 / threshold 1.6288 s/1k = 0.014, denominator rows_written). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql'),
-    ('donor_rollup_refresh', 12::numeric, '6ad7d2fc0d352c19a5e41bc65530df5b',
-     'FIX-1316 (cc-234) — donor-rollup-refresh RETURNED via job_registry (stale_after 12 hours), the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement. Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1316-revert-donor-rollup-return.sql'),
-    ('financial_entity_inbound_rollup', 24::numeric, 'bb58a677f58013a3a1b15ba3f975b21f',
-     'FIX-1321 (cc-235) — fe-inbound-rollup-refresh RETURNED via job_registry (by 13 2 * * *), the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement. Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1321-revert-by-dailies.sql'),
-    ('group_donor_rollup_refresh', 168::numeric, 'ce9cc961f6559fc1634031c80bddc7fa',
-     'FIX-1380 (cc-255) — group-donor-rollup-refresh declaration row: its cadence is job_registry''s `by 10 3 * * 3` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Wed 11-04 receipt (armed 03:11Z, complete 123.9 s, 581 cohorts / 47,208 donor rows) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1380-revert-convert-group-donor-hold.sql'),
-    ('official_vote_stats_rebuild', 24::numeric, 'acc29801d5e8889990c823177f91fbd0',
-     'FIX-1321 (cc-235) — vote-stats-refresh RETURNED via job_registry (by 30 3 * * *), the cadence the canary reads since FIX-1317 (cc-371): cadence_hours is NULL and the row stays for a hold or a retirement. Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1321-revert-by-dailies.sql'),
-    ('treemap_individuals_global_refresh', 168::numeric, '2bb964d7892943b1a9b1f5cb75e1ce14',
-     'FIX-1378 (cc-259) — treemap-individuals-global-refresh declaration row: its cadence is job_registry''s `by 0 14 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipt (armed 14:01Z, complete 975.3 s, a fresh sweep (resumed false), slowest chunk 31 s) and the rate verdict (insufficient_data: recent_min 5.1448 / threshold 1654.0308 s/1k = 0.003, denominator rows_written). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql'),
-    ('refresh_derived_mvs', 24::numeric, '5971815a523c6cf363cbe200739709f5',
-     'FIX-1355 (cc-251) — refresh-derived-mvs-daily RETURNED via job_registry (by 0 6 * * *). Since FIX-1317 (cc-371) the canary reads its cadence from job_registry, the smaller of the daily''s 24 h and refresh-derived-mvs-weekly''s `by 47 0 * * 2` 168 h: cadence_hours is NULL and the row stays for a hold or a retirement. Shared with refresh-derived-mvs-weekly, still parked. Converted on the canary''s verdict (recent_min 19006.26 / threshold 423932.76 s/1k = 0.045 < 0.9). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1355-revert-return-refresh-derived-mvs-daily.sql; weekly RETURNED 2026-10-28 (FIX-1363)'),
-    ('run_rule_taggers', 24::numeric, '233d954aaaf4ae8a0394670c51625af2',
-     'FIX-1378 (cc-259) — rule-taggers-daily declaration row: its cadence is job_registry''s, the smaller of rule-taggers-daily''s `by 30 6 * * *` (24 h) and rule-taggers-weekly''s `by 0 16 * * 2` (168 h), read by the canary since FIX-1317 (cc-371), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the Tue 11-03 receipts (daily armed 06:31Z, complete 182.6 s; weekly armed 16:03Z, complete 632.9 s) and the canary''s verdict (ok: recent_min 0.0438 / threshold 0.8271 s/1k = 0.053, denominator desired_rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1378-revert-convert-cutover-holds.sql')
-  )
+  -- The clause and the pointer are replaced; the rest of the note, the verdict
+  -- included, is the row's own, byte for byte.
   UPDATE public.rollup_watch_overrides o
      SET cadence_hours = NULL,
-         note          = w.note,
+         note          = w.lead || w.now_clause
+                         || replace(substr(o.note, length(w.lead || w.was_clause) + 1),
+                                    'Revert: ' || w.revert_to,
+                                    'Revert: scripts/fix1317-revert-canary-reads-registry.sql, then ' || w.revert_to),
          updated_at    = now()
-    FROM want w
+    FROM fix1317_c4 w
    WHERE o.pipeline = w.pipeline
      AND o.cadence_hours = w.was_hours
-     AND md5(o.note) = w.was_note_md5
+     AND starts_with(o.note, w.lead || w.was_clause)
+     AND cardinality(string_to_array(o.note, 'Revert: ')) = 2
+     AND strpos(o.note, 'Revert: ' || w.revert_to) > 0
      AND o.retired_at IS NULL;
   GET DIAGNOSTICS v_n = ROW_COUNT;
   IF v_n NOT IN (0, 10) THEN
@@ -474,26 +527,35 @@ BEGIN
 END $$;
 
 -- ── 3. C5: seven rows keep their number; the note stops calling it a copy ──
+-- cc-390, R3: the guard also admits each of the five sweeps at NULL with the
+-- note supabase/held/fix1317_2_sweeps_take_registry_cadence.sql writes
+-- (sweeps_note), and the UPDATE touches none of them then, so this file after
+-- that one writes no row.
 DO $$
 DECLARE
   v_bad text;
   v_n   int;
 BEGIN
-  WITH want(pipeline, hours, was_note_md5, note) AS (VALUES
+  WITH want(pipeline, hours, was_note_md5, note, sweeps_note) AS (VALUES
     ('donation_edge_orphan_sweep', 744::numeric, '49591491b9efd4cdb4602ec76fbbcba7',
-     'FIX-1383 (cc-263) — donation-edge-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 30 11 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:07Z, complete 99.6 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
+     'FIX-1383 (cc-263) — donation-edge-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 30 11 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:07Z, complete 99.6 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql',
+     'FIX-1383 (cc-263) — donation-edge-orphan-sweep declaration row: its cadence is job_registry''s `by 30 11 1 * *`, 730 h through cron_cadence_hours() (report 1,095 h, escalate 1,825 h), read by the canary since FIX-1317''s sweeps file (cc-390), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:07Z, complete 99.6 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-sweeps-registry-cadence.sql (this note), then scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
     ('donor_party_rollup_orphan_sweep', 744::numeric, '089c682eecb99302062b72b89786f0ca',
-     'FIX-1383 (cc-263) — donor-party-rollup-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 0 13 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:17Z, complete 200.6 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
+     'FIX-1383 (cc-263) — donor-party-rollup-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 0 13 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:17Z, complete 200.6 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql',
+     'FIX-1383 (cc-263) — donor-party-rollup-orphan-sweep declaration row: its cadence is job_registry''s `by 0 13 1 * *`, 730 h through cron_cadence_hours() (report 1,095 h, escalate 1,825 h), read by the canary since FIX-1317''s sweeps file (cc-390), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:17Z, complete 200.6 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-sweeps-registry-cadence.sql (this note), then scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
     ('donor_rollup_orphan_sweep', 744::numeric, '5441c577e14bbcdfd09b5cb7ad1aab7a',
-     'FIX-1383 (cc-263) — donor-rollup-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 30 12 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:11Z, complete 146.0 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
+     'FIX-1383 (cc-263) — donor-rollup-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 30 12 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:11Z, complete 146.0 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql',
+     'FIX-1383 (cc-263) — donor-rollup-orphan-sweep declaration row: its cadence is job_registry''s `by 30 12 1 * *`, 730 h through cron_cadence_hours() (report 1,095 h, escalate 1,825 h), read by the canary since FIX-1317''s sweeps file (cc-390), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:11Z, complete 146.0 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-sweeps-registry-cadence.sql (this note), then scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
     ('entity_connection_stats_orphan_sweep', 744::numeric, 'af5dbe5013cd891638c487f00f7d1a8b',
-     'FIX-1383 (cc-263) — entity-connection-stats-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 30 13 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:23Z, complete 67.4 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
+     'FIX-1383 (cc-263) — entity-connection-stats-orphan-sweep cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 30 13 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:23Z, complete 67.4 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql',
+     'FIX-1383 (cc-263) — entity-connection-stats-orphan-sweep declaration row: its cadence is job_registry''s `by 30 13 1 * *`, 730 h through cron_cadence_hours() (report 1,095 h, escalate 1,825 h), read by the canary since FIX-1317''s sweeps file (cc-390), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:23Z, complete 67.4 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-sweeps-registry-cadence.sql (this note), then scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
     ('financial_entity_totals_reconcile', 744::numeric, 'b3d68f7c3a9f7048998447ab4af768b0',
-     'FIX-1383 (cc-263) — financial-entity-totals-reconcile cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 0 12 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:09Z, complete 583.5 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
+     'FIX-1383 (cc-263) — financial-entity-totals-reconcile cadence row: 744 h is the canary''s monthly cadence (report 1,116 h, escalate 1,860 h) and stays until Craig rules on it. It is not a copy: job_registry''s `by 0 12 1 * *` reads 730 h through cron_cadence_hours() (1,095 / 1,825 h), and this row comes first (FIX-1317, cc-371). Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:09Z, complete 583.5 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1383-revert-convert-five-sweeps-holds.sql',
+     'FIX-1383 (cc-263) — financial-entity-totals-reconcile declaration row: its cadence is job_registry''s `by 0 12 1 * *`, 730 h through cron_cadence_hours() (report 1,095 h, escalate 1,825 h), read by the canary since FIX-1317''s sweeps file (cc-390), so cadence_hours is NULL and the row stays for a hold or a retirement. Converted on the first dispatched run (the 11-01 slot, armed 11-07 01:09Z, complete 583.5 s, rows 0) and the rate verdict (no rated rows). Revert: scripts/fix1317-revert-sweeps-registry-cadence.sql (this note), then scripts/fix1317-revert-canary-reads-registry.sql, then scripts/fix1383-revert-convert-five-sweeps-holds.sql'),
     ('entity_connections_rebuild', 24::numeric, '523d75aeca9f3d011fbddc93fe86ca7c',
-     'FIX-1327 (cc-237) — ec-crawl RETURNED via job_registry (stale_after 10 minutes then, 4 minutes since FIX-1484). cadence_hours 24 is the CYCLE''s cadence: the canary clocks on complete rows, which are cycle closes. The registry''s rule is the unit''s, not a copy of this, so FIX-1317 (cc-371) keeps 24. Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1327-revert-crawls-return.sql'),
+     'FIX-1327 (cc-237) — ec-crawl RETURNED via job_registry (stale_after 10 minutes then, 4 minutes since FIX-1484). cadence_hours 24 is the CYCLE''s cadence: the canary clocks on complete rows, which are cycle closes. The registry''s rule is the unit''s, not a copy of this, so FIX-1317 (cc-371) keeps 24. Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1327-revert-crawls-return.sql', NULL::text),
     ('financial_entity_totals_refresh', 24::numeric, 'ed8f99d254867cee154c6c027c6ff23f',
-     'FIX-1327 (cc-237) — fe-crawl RETURNED via job_registry (stale_after 25 minutes). cadence_hours 24 is the CYCLE''s cadence: the canary clocks on complete rows, which are cycle closes. The registry''s rule is the unit''s, not a copy of this, so FIX-1317 (cc-371) keeps 24. Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1327-revert-crawls-return.sql')
+     'FIX-1327 (cc-237) — fe-crawl RETURNED via job_registry (stale_after 25 minutes). cadence_hours 24 is the CYCLE''s cadence: the canary clocks on complete rows, which are cycle closes. The registry''s rule is the unit''s, not a copy of this, so FIX-1317 (cc-371) keeps 24. Revert: scripts/fix1317-revert-canary-reads-registry.sql (this note), scripts/fix1327-revert-crawls-return.sql', NULL::text)
   )
   SELECT string_agg(format('%s (cadence %s, note md5 %s%s)', w.pipeline,
                            CASE WHEN o.pipeline IS NULL THEN 'no row' ELSE COALESCE(o.cadence_hours::text, 'NULL') END,
@@ -504,8 +566,8 @@ BEGIN
     LEFT JOIN public.rollup_watch_overrides o ON o.pipeline = w.pipeline
    WHERE o.pipeline IS NULL
       OR o.retired_at IS NOT NULL
-      OR o.cadence_hours IS DISTINCT FROM w.hours
-      OR NOT (md5(o.note) = w.was_note_md5 OR o.note = w.note);
+      OR NOT ((o.cadence_hours IS NOT DISTINCT FROM w.hours AND (md5(o.note) = w.was_note_md5 OR o.note = w.note))
+              OR (w.sweeps_note IS NOT NULL AND o.cadence_hours IS NULL AND o.note = w.sweeps_note));
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION '[fix1317] C5: neither the row this file was built on nor its own state: % — read the rows, then rebuild', v_bad;
   END IF;
@@ -570,12 +632,22 @@ BEGIN
     v_missing := v_missing || 'grants: EXECUTE for service_role only'::text;
   END IF;
 
+  -- C4's ten by their parts (cc-390): NULL, the clause this file writes after
+  -- the lead, and one pointer that names this file's revert first.
+  SELECT count(*) INTO v_n
+    FROM fix1317_c4 w
+    JOIN public.rollup_watch_overrides o ON o.pipeline = w.pipeline
+   WHERE w.pipeline = ANY (c_ten)
+     AND o.cadence_hours IS NULL
+     AND starts_with(o.note, w.lead || w.now_clause)
+     AND cardinality(string_to_array(o.note, 'Revert: ')) = 2
+     AND strpos(o.note, 'Revert: scripts/fix1317-revert-canary-reads-registry.sql, then ' || w.revert_to) > 0;
+  IF v_n <> 10 THEN v_missing := v_missing || format('C4: %s of the ten rows read NULL with the new clause and pointer', v_n); END IF;
+  -- C5's seven (R3: or the five sweeps at NULL with the sweeps file's note).
   SELECT count(*) INTO v_n FROM public.rollup_watch_overrides
-   WHERE pipeline = ANY (c_ten) AND cadence_hours IS NULL AND md5(note) IN ('a60e97c7ec332775f02db3d98282defa', 'db06710586c6bbd1e9411cbc36748399', '05a83f9b5c941df0a652b37cef1349ce', '86c6a359ed976e8eff2c795393745a25', '01c85b0ad5e6809826fed60787d6285a', 'f12463a88d6402cbc28c6e838c210111', 'bd11b6610b95d43529fba093a5d0074f', 'd18369c574554a888150bb2a648c90c8', '28bd8f3898a63015668e81680c88d52d', 'a92ebd7ea9025eecea08500bf8f110e4');
-  IF v_n <> 10 THEN v_missing := v_missing || format('C4: %s of the ten rows read NULL with the new note', v_n); END IF;
-  SELECT count(*) INTO v_n FROM public.rollup_watch_overrides
-   WHERE (pipeline, cadence_hours, md5(note)) IN (('donation_edge_orphan_sweep', 744, '40f174e2defcc9699c5bd906285a51db'), ('donor_party_rollup_orphan_sweep', 744, 'e93ca819c1ff84013c9e0d3c91e4361c'), ('donor_rollup_orphan_sweep', 744, 'd82edf0ed193681d5856a28e9643dbad'), ('entity_connection_stats_orphan_sweep', 744, 'c5d2f38128796d37ae53e33dd621fba8'), ('financial_entity_totals_reconcile', 744, '7fc3804a9b60455d35926a39cab57ebc'), ('entity_connections_rebuild', 24, '5687dd0ac74456b0a283ae6ca1f3f25a'), ('financial_entity_totals_refresh', 24, '8225a9e6d3d2bfee156a0dc720206be1'));
-  IF v_n <> 7 THEN v_missing := v_missing || format('C5: %s of the seven rows keep their cadence with the new note', v_n); END IF;
+   WHERE (pipeline, cadence_hours, md5(note)) IN (('donation_edge_orphan_sweep', 744, '40f174e2defcc9699c5bd906285a51db'), ('donor_party_rollup_orphan_sweep', 744, 'e93ca819c1ff84013c9e0d3c91e4361c'), ('donor_rollup_orphan_sweep', 744, 'd82edf0ed193681d5856a28e9643dbad'), ('entity_connection_stats_orphan_sweep', 744, 'c5d2f38128796d37ae53e33dd621fba8'), ('financial_entity_totals_reconcile', 744, '7fc3804a9b60455d35926a39cab57ebc'), ('entity_connections_rebuild', 24, '5687dd0ac74456b0a283ae6ca1f3f25a'), ('financial_entity_totals_refresh', 24, '8225a9e6d3d2bfee156a0dc720206be1'))
+      OR (cadence_hours IS NULL AND (pipeline, md5(note)) IN (('donation_edge_orphan_sweep', '7a2a7e752308b2507e8d9ea670e3f992'), ('donor_party_rollup_orphan_sweep', 'a4fa9d45bcdcb6a1f5e376babe7bb115'), ('donor_rollup_orphan_sweep', '923fd5115875113ffb099d7c73fd34de'), ('entity_connection_stats_orphan_sweep', 'a2c6e4a79fed16b5bf7d50392d27e322'), ('financial_entity_totals_reconcile', 'e3326893dd46b440bb61ff48b2266fdd')));
+  IF v_n <> 7 THEN v_missing := v_missing || format('C5: %s of the seven rows keep their cadence with the new note (or the sweeps file''s state)', v_n); END IF;
 
   -- C6: every listed pipeline, every key but cadence_source equal; cadence_source
   -- 'override' -> 'registry' on the ten and nowhere else.
@@ -609,4 +681,5 @@ BEGIN
     jsonb_array_length(v_after->'pipelines'), cardinality(v_moved), array_to_string(v_moved, ', ');
 END $$;
 
+DROP TABLE pg_temp.fix1317_c4;
 DROP TABLE pg_temp.fix1317_before;

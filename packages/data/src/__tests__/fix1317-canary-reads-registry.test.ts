@@ -1,6 +1,6 @@
 /**
- * FIX-1317 (cc-371) — the canary's pipeline list takes a returned job's cadence
- * from job_registry. Built and HELD:
+ * FIX-1317 (cc-371, rebuilt by cc-390) — the canary's pipeline list takes a
+ * returned job's cadence from job_registry. Built and HELD:
  *   supabase/held/fix1317_canary_reads_job_registry.sql   (not a migration yet)
  *   scripts/fix1317-revert-canary-reads-registry.sql      (its revert)
  *
@@ -9,14 +9,19 @@
  * Text (no DB, run in CI): the file is held, not a migration; its body is
  * FIX-1221's (20260920160000) plus the C1–C3 lines and nothing else; the revert
  * carries FIX-1221's body byte for byte; C2's text is one text in the body and
- * in C4's guard; the seventeen rows' notes cross-check between the two files,
- * each keeps its "FIX-NNNN (cc-NNN) — " prefix; no guard reads a hold (cc-253).
+ * in C4's guard; C4 reads each of the ten notes in parts (its lead, the
+ * mirrors clause, its one `Revert:` pointer) and no md5 of a note (cc-390, R1),
+ * the file's parts are the revert's, and on prod's five notes from the
+ * before-file the replacement keeps the verdict and its inverse gives every
+ * byte back; the seven C5 notes still cross-check by md5; no guard reads a
+ * hold (cc-253).
  *
  * Clone (CIVITICS_CLONE_TESTS=1), each case one rolled-back transaction that
  * applies the held file's text inside it and plants its own data_sync_log rows
  * for every pipeline it asserts on (PROMPT_TEMPLATE §Database, cc-369):
  *   C6  every listed pipeline reads the same before and after, cadence_source
- *       override → registry on the ten and nowhere else;
+ *       override → registry on the ten and nowhere else; on the clone the ten
+ *       new notes are cc-371's literals byte for byte;
  *   the bullet's sentence: one registry write moves donor_rollup_refresh;
  *   C3  a returned job with no override row is not an orphan;
  *   C2  a walker, an `at`-only pipeline and front_door_watch read as before;
@@ -25,7 +30,12 @@
  *   thresholds; the guards refuse; the revert gives the first answer back;
  *   the file and the revert apply under the gate's session hold, and the
  *   release's sweep (`cadence_hours IS NULL` on the session's note only)
- *   deletes none of the seventeen.
+ *   deletes none of the seventeen;
+ *   R6  prod's five notes planted whole: each verdict kept byte for byte, the
+ *       clause and the pointer replaced, the revert gives every byte back
+ *       (the case that would have caught cc-380's stop);
+ *   R3  over the sweeps file's state (the five NULL with its note) the file
+ *       writes nothing, and its revert refuses until the sweeps revert runs.
  */
 
 import { test } from "node:test";
@@ -98,6 +108,48 @@ function valuesRows(src: string, name: string): string[][] {
 }
 const prefix = (note: string) => note.slice(0, note.indexOf(" — ") + 3);
 
+/** C4's parts, one row a pipeline: `INSERT INTO pg_temp.fix1317_c4 (…) VALUES …;` (cc-390, R1). */
+type Parts = { pipeline: string; wasHours: number; lead: string; wasClause: string; nowClause: string; revertTo: string };
+function c4Rows(src: string): Parts[] {
+  const i = src.indexOf("INSERT INTO pg_temp.fix1317_c4 (pipeline, was_hours, lead, was_clause, now_clause, revert_to) VALUES");
+  assert.notEqual(i, -1, "the fix1317_c4 INSERT");
+  const block = src.slice(i, src.indexOf("');\n", i) + 2);
+  const rows: Parts[] = [];
+  for (const m of block.slice(block.indexOf("VALUES") + 6).matchAll(/\(((?:'(?:[^']|'')*'|[^()'])*)\)/g)) {
+    const c = [...m[1]!.matchAll(/'((?:[^']|'')*)'|([^,\s][^,]*)/g)].map((x) => (x[1] !== undefined ? x[1].replace(/''/g, "'") : x[2]!.trim()));
+    assert.equal(c.length, 6, m[0]);
+    rows.push({ pipeline: c[0]!, wasHours: Number(c[1]), lead: c[2]!, wasClause: c[3]!, nowClause: c[4]!, revertTo: c[5]! });
+  }
+  return rows;
+}
+const R_INS = "scripts/fix1317-revert-canary-reads-registry.sql, then ";
+const count = (s: string, t: string) => s.split(t).length - 1;
+/** The file's replacement and the revert's inverse, as their SQL computes them. */
+const apply = (w: Parts, note: string) =>
+  w.lead + w.nowClause + note.slice((w.lead + w.wasClause).length).replace(`Revert: ${w.revertTo}`, `Revert: ${R_INS}${w.revertTo}`);
+const inverse = (w: Parts, note: string) =>
+  w.lead + w.wasClause + note.slice((w.lead + w.nowClause).length).replace(`Revert: ${R_INS}${w.revertTo}`, `Revert: ${w.revertTo}`);
+/** The old state C4 accepts (the guard's first branch, without the cadence). */
+const isOld = (w: Parts, note: string) => note.startsWith(w.lead + w.wasClause) && count(note, "Revert: ") === 1 && note.includes(`Revert: ${w.revertTo}`);
+const isNew = (w: Parts, note: string) => note.startsWith(w.lead + w.nowClause) && count(note, "Revert: ") === 1 && note.includes(`Revert: ${R_INS}${w.revertTo}`);
+const verdict = (note: string) => /verdict \(([^)]*)\)/.exec(note)?.[1];
+
+/** cc-380's read of prod, committed: prod's five notes whole, the seventeen md5s. */
+const BEFORE = path.join(ROOT, "docs", "audits", "2026-12-09-fix1317-prod-before.json");
+const prodBefore = () => JSON.parse(fs.readFileSync(BEFORE, "utf8")) as {
+  rows: Array<{ pipeline: string; cadence_hours: number; note_md5: string }>;
+  cc380_stop: { prod_notes: Record<string, string>; clone_note_md5: Record<string, string> };
+};
+/** The ten notes cc-371's literals carried: what the rebuilt file writes on the clone, byte for byte. */
+const CC371_NEW_MD5 = [
+  "a60e97c7ec332775f02db3d98282defa", "db06710586c6bbd1e9411cbc36748399", "05a83f9b5c941df0a652b37cef1349ce",
+  "86c6a359ed976e8eff2c795393745a25", "01c85b0ad5e6809826fed60787d6285a", "f12463a88d6402cbc28c6e838c210111",
+  "bd11b6610b95d43529fba093a5d0074f", "d18369c574554a888150bb2a648c90c8", "28bd8f3898a63015668e81680c88d52d",
+  "a92ebd7ea9025eecea08500bf8f110e4",
+];
+const SWEEPS = ["donation_edge_orphan_sweep", "donor_party_rollup_orphan_sweep", "donor_rollup_orphan_sweep",
+  "entity_connection_stats_orphan_sweep", "financial_entity_totals_reconcile"];
+
 // ---------------------------------------------------------------------------
 // Text
 // ---------------------------------------------------------------------------
@@ -137,7 +189,7 @@ test("C2 is one text: the body's registry CTE and C4's guard read the rule the s
   const fromBody = / {4}registry AS \(\n {6}(SELECT j\.pipeline,[\s\S]*?GROUP BY j\.pipeline)\n {4}\),/.exec(body(sql));
   assert.ok(fromBody);
   const c4 = sql.slice(sql.indexOf("── 2. C4"), sql.indexOf("── 3. C5"));
-  assert.ok(c4.includes(`), registry AS (\n      ${fromBody[1]}\n  )`), "C4's guard carries the body's C2 text");
+  assert.ok(c4.includes(`  WITH registry AS (\n      ${fromBody[1]}\n  )`), "C4's guard carries the body's C2 text");
   const c2 = fromBody[1]!;
   assert.match(c2, /WHERE j\.runner = 'pg_cron' AND j\.pipeline IS NOT NULL/);
   assert.match(c2, /public\.cron_cadence_hours\(substring\(j\.deadline_rule FROM '\^by\\s\+\(\.\+\)\$'\)\)/);
@@ -145,30 +197,82 @@ test("C2 is one text: the body's registry CTE and C4's guard read the rule the s
   assert.doesNotMatch(c2, /\bat\b|dead_tuples|github_actions/);
 });
 
-test("the seventeen rows: the held file's old md5s are the revert's old notes, its new notes the revert's guard, every prefix kept", () => {
-  const ten = valuesRows(FILE(), "want");  // C4's first block
+test("C4's ten in parts (cc-390, R1): the file's parts are the revert's; each lead keeps its prefix, each old clause mirrors and each new one does not, each pointer names a revert on disk; no md5 of a note in C4 or in the revert's ten", () => {
+  const ten = c4Rows(FILE());
+  assert.deepEqual(c4Rows(REVERT()), ten, "the revert carries the file's parts");
+  assert.deepEqual(ten.map((w) => w.pipeline).sort(), Object.keys(TEN).sort());
+  for (const w of ten) {
+    assert.equal(w.wasHours, TEN[w.pipeline], `${w.pipeline}: hours`);
+    assert.match(prefix(w.lead), /^FIX-\d+ \(cc-\d+\) — $/, `${w.pipeline}: the prefix the older reverts match on`);
+    assert.match(w.wasClause, /mirrors/, `${w.pipeline}: the old note was a copy`);
+    assert.doesNotMatch(w.nowClause, /mirrors/, `${w.pipeline}: the note stops calling it a copy`);
+    assert.match(w.nowClause, /FIX-1317 \(cc-371\)[\s\S]*cadence_hours is NULL and the row stays for a hold or a retirement$/, w.pipeline);
+    assert.notEqual(w.wasClause[0], w.nowClause[0], `${w.pipeline}: the two states part at the clause's first character`);
+    assert.match(w.revertTo, /^scripts\/fix\d+-revert-[a-z0-9-]+\.sql$/);
+    assert.ok(fs.existsSync(path.join(ROOT, w.revertTo)), `${w.pipeline}: ${w.revertTo} exists`);
+    assert.doesNotMatch(w.lead + w.wasClause + w.nowClause, /Revert: /, `${w.pipeline}: no pointer inside the parts`);
+  }
+  const c4 = FILE().slice(FILE().indexOf("── 2. C4"), FILE().indexOf("── 3. C5"));
+  assert.doesNotMatch(stripComments(c4), /md5\(/, "C4 reads no md5");
+  const rev = REVERT();
+  const revTen = rev.slice(rev.indexOf("── The ten"), rev.indexOf("  WITH back(")) +
+    rev.slice(rev.indexOf("  -- The ten: the clause"), rev.lastIndexOf("  WITH back("));
+  assert.doesNotMatch(stripComments(revTen), /md5\(/, "the revert's ten read no md5");
+});
+
+test("R1 / R2 on prod's five notes (the before-file, cc-380): the old state is recognised, the verdict and every byte after the clause are kept, the pointer gains this file's revert, and the inverse gives every byte back", () => {
+  const ten = new Map(c4Rows(FILE()).map((w) => [w.pipeline, w]));
+  const b = prodBefore();
+  const five = Object.entries(b.cc380_stop.prod_notes);
+  assert.deepEqual(five.map(([p]) => p).sort(),
+    ["contract_flow_rollups_rebuild", "donor_party_rollup_refresh", "group_donor_rollup_refresh", "run_rule_taggers", "treemap_individuals_global_refresh"]);
+  for (const [p, note] of five) {
+    const w = ten.get(p)!;
+    assert.equal(md5(note), b.rows.find((r) => r.pipeline === p)!.note_md5, `${p}: the note whole is the one prod's md5 names`);
+    assert.notEqual(md5(note), b.cc380_stop.clone_note_md5[p], `${p}: prod's note is not the clone's`);
+    assert.ok(isOld(w, note), `${p}: C4 accepts prod's note`);
+    const now = apply(w, note);
+    assert.ok(isNew(w, now), `${p}: the new note is in this file's state`);
+    assert.ok(!isOld(w, now) && !isNew(w, note), `${p}: the two states never overlap`);
+    assert.equal(inverse(w, now), note, `${p}: revert(apply(note)) = note`);
+    assert.equal(prefix(now), prefix(note), `${p}: the prefix`);
+    assert.equal(verdict(now), verdict(note), `${p}: prod's verdict is kept`);
+    const tail = (s: string, head: string) => s.slice(head.length);
+    assert.equal(tail(now, w.lead + w.nowClause).replace(`Revert: ${R_INS}`, "Revert: "), tail(note, w.lead + w.wasClause),
+      `${p}: every byte after the clause is the row's own`);
+  }
+});
+
+test("C5's seven still cross-check by md5 (their notes are equal on prod and the clone); the five sweeps carry the sweeps file's note (R3), and the read-back admits it", () => {
   const c5 = FILE().slice(FILE().indexOf("── 3. C5"));
   const seven = valuesRows(c5, "want");
   const back = valuesRows(REVERT(), "back");
-  assert.deepEqual(ten.map((r) => r[0]).sort(), Object.keys(TEN).sort());
   assert.deepEqual(seven.map((r) => r[0]).sort(), Object.keys(SEVEN).sort());
-  assert.equal(back.length, 17);
-  for (const [p, hours, wasMd5, note] of [...ten, ...seven]) {
-    const b = back.find((r) => r[0] === p);
-    assert.ok(b, p);
-    const [, nowHours, nowMd5, , wasHours, wasNote] = b;
-    assert.equal(Number(hours!.replace("::numeric", "")), TEN[p!] ?? SEVEN[p!], `${p}: hours`);
-    assert.equal(Number(wasHours!.replace("::numeric", "")), TEN[p!] ?? SEVEN[p!], `${p}: the revert's hours`);
-    assert.equal(nowHours, p! in TEN ? "NULL::numeric" : `${SEVEN[p!]}::numeric`, `${p}: the state FIX-1317 leaves`);
+  assert.deepEqual(back.map((r) => r[0]).sort(), Object.keys(SEVEN).sort());
+  const b = prodBefore();
+  for (const [p, hours, wasMd5, note, sweepsNote] of seven) {
+    const [, nowHours, nowMd5, , wasHours, wasNote] = back.find((r) => r[0] === p)!;
+    assert.equal(Number(hours!.replace("::numeric", "")), SEVEN[p!], `${p}: hours`);
+    assert.equal(Number(wasHours!.replace("::numeric", "")), SEVEN[p!], `${p}: the revert's hours`);
+    assert.equal(nowHours, `${SEVEN[p!]}::numeric`, `${p}: the state FIX-1317 leaves`);
     assert.equal(md5(wasNote!), wasMd5, `${p}: the held guard's md5 is the revert's old note`);
+    assert.equal(wasMd5, b.rows.find((r) => r.pipeline === p)!.note_md5, `${p}: and prod's (cc-380)`);
     assert.equal(md5(note!), nowMd5, `${p}: the revert's guard is the held file's new note`);
     assert.equal(prefix(note!), prefix(wasNote!), `${p}: the prefix the older reverts match on`);
-    assert.match(prefix(note!), /^FIX-\d+ \(cc-\d+\) — $/);
     assert.doesNotMatch(note!, /mirrors/, `${p}: the note stops calling it a copy`);
     assert.match(wasNote!, /mirrors/, `${p}: the old note was a copy`);
+    if (SWEEPS.includes(p!)) {
+      assert.equal(prefix(sweepsNote!), prefix(note!), `${p}: the sweeps file's note keeps the prefix`);
+      assert.match(sweepsNote!, /cadence_hours is NULL/);
+      assert.match(sweepsNote!, /Revert: scripts\/fix1317-revert-sweeps-registry-cadence\.sql \(this note\), then scripts\/fix1317-revert-canary-reads-registry\.sql, then /);
+      assert.ok(FILE().includes(`('${p}', '${md5(sweepsNote!)}')`), `${p}: the read-back admits the sweeps file's note`);
+    } else {
+      assert.equal(sweepsNote, "NULL::text", `${p}: a crawl has no sweeps state`);
+    }
   }
-  const rdm = ten.find((r) => r[0] === "refresh_derived_mvs")!;
-  assert.ok(rdm[3]!.endsWith("; weekly RETURNED 2026-10-28 (FIX-1363)"), "dispatcher-r6's suffix read survives");
+  // The UPDATE's block is the guard's without the sweeps column.
+  const upd = valuesRows(c5.slice(c5.indexOf("WITH want", c5.indexOf("INTO v_bad"))), "want");
+  assert.deepEqual(upd, seven.map((r) => r.slice(0, 4)));
 });
 
 test("cc-253: no guard in either file reads a hold, so both apply under the gate's session hold", () => {
@@ -178,7 +282,7 @@ test("cc-253: no guard in either file reads a hold, so both apply under the gate
   }
   assert.match(FILE(), /IF v_n NOT IN \(0, 10\) THEN/);
   assert.match(FILE(), /IF v_n NOT IN \(0, 7\) THEN/);
-  assert.match(REVERT(), /IF v_n NOT IN \(0, 17\) THEN/);
+  assert.match(REVERT(), /IF NOT \(\(v_n10 = 0 AND v_n7 = 0\) OR \(v_n10 = 10 AND v_n7 = 7\)\) THEN/);
 });
 
 // ---------------------------------------------------------------------------
@@ -284,6 +388,9 @@ test("clone C6: every listed pipeline reads the same before and after the file; 
     for (const r of await rows17(c)) {
       assert.equal(r.h, r.pipeline in TEN ? null : String(SEVEN[r.pipeline]), `${r.pipeline}: cadence_hours`);
     }
+    // On the clone the parts write, byte for byte, the ten notes cc-371's literals carried.
+    const ten = (await rows17(c)).filter((r) => r.pipeline in TEN).map((r) => md5(r.note)).sort();
+    assert.deepEqual(ten, [...CC371_NEW_MD5].sort());
   });
 });
 
@@ -320,7 +427,7 @@ test("clone C3: a returned job with no override row is not an orphan — one of 
     assert.equal(was.get(P)!["orphan"], true, "the old body: pg_cron rows, no active job, no override row");
     assert.equal(was.get("group_donor_rollup_refresh")!["orphan"], was.get("group_donor_rollup_refresh")!["has_active_job"] !== true);
     // C4 expects all ten rows; with one deleted it refuses (the guard), so the body alone is applied here.
-    await refuses(c, FILE(), /\[fix1317\] C4: neither the copy this file was built on nor its own state: group_donor_rollup_refresh \(cadence no row, note md5 -, registry 168\)/);
+    await refuses(c, FILE(), /\[fix1317\] C4: neither the copy this file was built on nor its own state: group_donor_rollup_refresh \(cadence no row, note -, registry 168\)/);
     const sql = FILE();
     await c.query(sql.slice(0, sql.indexOf("-- ── 2. C4")) + "DROP TABLE pg_temp.fix1317_before;");
     assert.equal(await fnMd5(c), NEW);
@@ -399,13 +506,80 @@ test("clone, the guards: the file refuses on another body; C4 refuses a row that
 
     await c.query("SAVEPOINT g");
     await c.query("UPDATE public.rollup_watch_overrides SET cadence_hours = 167 WHERE pipeline = 'group_donor_rollup_refresh'");
-    await refuses(c, FILE(), /C4: neither the copy this file was built on nor its own state: group_donor_rollup_refresh \(cadence 167, note md5 ce9cc961, registry 168\)/);
+    await refuses(c, FILE(), /C4: neither the copy this file was built on nor its own state: group_donor_rollup_refresh \(cadence 167, note mirrors clause \/ its pointer, registry 168\)/);
+    await c.query("ROLLBACK TO SAVEPOINT g");
+
+    // The parts (cc-390): a note whose clause moved, whose pointer names another
+    // revert, or that carries a second pointer is refused; the verdict is free.
+    await c.query("UPDATE public.rollup_watch_overrides SET note = replace(note, 'mirrors', 'copies') WHERE pipeline = 'agency_staffing_rollup_refresh'");
+    await c.query("UPDATE public.rollup_watch_overrides SET note = replace(note, 'Revert: scripts/fix1380-', 'Revert: scripts/fix9999-') WHERE pipeline = 'group_donor_rollup_refresh'");
+    await c.query("UPDATE public.rollup_watch_overrides SET note = note || ' Revert: scripts/x.sql' WHERE pipeline = 'official_vote_stats_rebuild'");
+    await refuses(c, FILE(), new RegExp(
+      "C4: neither the copy this file was built on nor its own state: " +
+      "agency_staffing_rollup_refresh \\(cadence 168, note neither clause / its pointer, registry 168\\); " +
+      "group_donor_rollup_refresh \\(cadence 168, note mirrors clause / another pointer, registry 168\\); " +
+      "official_vote_stats_rebuild \\(cadence 24, note mirrors clause / 2 Revert: pointers, registry 24\\) —"));
     await c.query("ROLLBACK TO SAVEPOINT g");
 
     await c.query("UPDATE public.job_registry SET deadline_rule = 'stale_after 6 hours' WHERE job = 'donor-rollup-refresh'");
-    await refuses(c, FILE(), /C4: neither the copy this file was built on nor its own state: donor_rollup_refresh \(cadence 12, note md5 6ad7d2fc, registry 6\)/);
+    await refuses(c, FILE(), /C4: neither the copy this file was built on nor its own state: donor_rollup_refresh \(cadence 12, note mirrors clause \/ its pointer, registry 6\)/);
     assert.equal(await fnMd5(c), OLD, "the refusal rolled the body back with it");
     assert.deepEqual(await rows17(c), rows);
+  });
+});
+
+test("clone R6 (cc-390): prod's five notes planted whole from the before-file — the file keeps each verdict byte for byte and replaces only the clause and the pointer; the revert gives every byte back but updated_at", async (t) => {
+  await inTx(t, async (c, notices) => {
+    await plantAll(c);
+    const prod = prodBefore().cc380_stop.prod_notes;
+    for (const [p, note] of Object.entries(prod)) {
+      const n = await c.query("UPDATE public.rollup_watch_overrides SET note = $2 WHERE pipeline = $1 AND cadence_hours = $3", [p, note, TEN[p]]);
+      assert.equal(n.rowCount, 1, p);
+    }
+    const planted = await rows17(c);
+    const ten = new Map(c4Rows(FILE()).map((w) => [w.pipeline, w]));
+    await c.query(FILE());
+    assert.ok(notices.includes("[fix1317] C4: 10 of the ten override rows gave up their cadence"), notices.join("\n"));
+    const after = await rows17(c);
+    for (const [p, note] of Object.entries(prod)) {
+      const w = ten.get(p)!;
+      const now = after.find((r) => r.pipeline === p)!;
+      assert.equal(now.h, null, p);
+      assert.equal(now.note, apply(w, note), `${p}: the SQL's note is the parts' replacement`);
+      assert.equal(verdict(now.note), verdict(note), `${p}: prod's verdict tail is kept`);
+      assert.ok(now.note.startsWith(w.lead + w.nowClause) && !now.note.includes(w.wasClause), `${p}: the clause replaced`);
+      assert.ok(now.note.includes(`Revert: ${R_INS}${w.revertTo}`) && count(now.note, "Revert: ") === 1, `${p}: the pointer replaced`);
+      assert.equal(now.note.slice((w.lead + w.nowClause).length).replace(`Revert: ${R_INS}`, "Revert: "), note.slice((w.lead + w.wasClause).length),
+        `${p}: every other byte is the row's own`);
+    }
+    await c.query(REVERT());
+    assert.equal(await fnMd5(c), OLD);
+    assert.deepEqual(await rows17(c), planted, "every byte but updated_at");
+  });
+});
+
+test("clone R3 (cc-390): over the sweeps file's state (the five NULL with its note) the file is a NOTICE and writes no row; its revert refuses until the sweeps revert has run", async (t) => {
+  await inTx(t, async (c, notices) => {
+    await plantAll(c);
+    await c.query(FILE());
+    const c5 = FILE().slice(FILE().indexOf("── 3. C5"));
+    const sweepsNote = new Map(valuesRows(c5, "want").filter((r) => SWEEPS.includes(r[0]!)).map((r) => [r[0]!, r[4]!] as [string, string]));
+    assert.equal(sweepsNote.size, 5);
+    for (const [p, note] of sweepsNote) {
+      await c.query("UPDATE public.rollup_watch_overrides SET cadence_hours = NULL, note = $2 WHERE pipeline = $1", [p, note]);
+    }
+    const stamp = async () =>
+      (await c.query("SELECT pipeline, cadence_hours::text AS h, note, updated_at::text AS u FROM public.rollup_watch_overrides ORDER BY pipeline")).rows;
+    const was = await stamp();
+    notices.length = 0;
+    await c.query(FILE());
+    assert.deepEqual(notices.filter((n) => /^\[fix1317\] (C4|C5|read-back)/.test(n)).map((n) => n.replace(/; \d+ pipelines listed.*/, "")), [
+      "[fix1317] C4: 0 of the ten override rows gave up their cadence",
+      "[fix1317] C5: 0 of the seven override rows re-noted, cadence kept",
+      "[fix1317] read-back ok: md5 b0cf44e02c85c128ac6a644b545a1277",
+    ]);
+    assert.deepEqual(await stamp(), was, "no row written, updated_at included");
+    await refuses(c, REVERT(), /\[fix1317-revert\] neither FIX-1317's state nor the old one: donation_edge_orphan_sweep \(cadence NULL, note md5 7a2a7e75\);[\s\S]* — if the five sweeps read NULL, scripts\/fix1317-revert-sweeps-registry-cadence\.sql runs first/);
   });
 });
 
