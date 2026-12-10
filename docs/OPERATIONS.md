@@ -4015,6 +4015,11 @@ drop night's `financial_relationships` writes.
 startup timeouts 3 h (`d:startup_timeout`, latest + 3 h). Class P remembers 10 min and
 reads the live box (`d:box_<reason>`, 10 min). Over 14 d, the 10-25 wedge day out,
 (d)'s startup-timeout hours read 7.1 at 60 min, 13.1 at 3 h and 4.0 at 10 min.
+**Check (c) blocks 11:10–12:00Z every day** (since 2026-12-10 02:12Z; FIX-1492,
+cc-388): it reads `pipeline_state.ec_crawl.blackout`, now
+`[{"from": "11:10", "to": "12:00"}]` over the daily backup, so any gated prod
+operation whose span meets 11:10–12:00Z (03:10–04:00 Pacific) reads
+`c:blackout` and waits until 12:00Z (§The crawl's pace).
 
 **The no-push rule is LIFTED** (Craig, Mon 11-09 20:39 PST, "3b"; written down
 by cc-267). It was a calendar rule: no class-P push and no class-B op from the
@@ -4975,13 +4980,18 @@ every stats window (cc-334, cc-356).
   lifted, `… → -00:00:01; on request <requested_at>`); after a hand
   `VACUUM (ANALYZE)` (26.6 s) the tick read `next: ec-vacuum-analyze in
   23:59:59`, consumed.
-- **HELD, not live: the unit box, the probe after the requested vacuum, and
-  the backup blackout (FIX-1493, FIX-1492; cc-383).** Two files in
-  `supabase/held/`, which cc-384 moves and pushes in this order:
-  `fix1493_1_crawl_unit_box_probe_after_vacuum.sql` (run_entity_connections_rebuild
-  `c7d7bacc…` → `9f795bfc94c13afdf67f2ad624f5b4f8`, the live body plus 117
-  lines) and `fix1493_2_crawl_box_and_blackout_dials.sql` (data). With file 2's
-  keys absent the new body runs the old body's unit sequence (cc-383 case (a)).
+- **LIVE on prod since 2026-12-10 02:12:42Z: the unit box, the probe after
+  the requested vacuum, and the backup blackout (FIX-1493, FIX-1492; built by
+  cc-383, pushed by cc-388 as one class-P push).** Two migrations, in this
+  order: `20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql`
+  (run_entity_connections_rebuild `c7d7bacc…` →
+  `9f795bfc94c13afdf67f2ad624f5b4f8`, the live body plus 117 lines, `proconfig`
+  NULL) and `20261208003000_fix1493_2_crawl_box_and_blackout_dials.sql` (data).
+  Read back at 02:13:07Z: the body `9f795bfc…`, `crawl_gate` / `dispatch_one_unit`
+  / `ec_crawl_record_unit` / `prod_op_gate` unmoved, head `20261208003000` / 594,
+  the three keys, the window and both `gates` `{prod_session,blackout}`. With
+  file 2's keys absent the new body runs the old body's unit sequence (cc-383
+  case (a)).
   - **The box** (`ec_crawl.unit_box_seconds` 60). A unit that enters a window
     arm (the donations windows, the stats windows) having run nothing keeps
     taking that arm's next window while its own elapsed time is under the box.
@@ -5043,11 +5053,13 @@ every stats window (cc-334, cc-356).
     - **`prod_op_gate` reads the same key** (check c, the operator override
       since FIX-1124 part 2). A supervised prod operation whose span meets
       11:10–12:00Z waits until 12:00Z.
-  - **Reverts, in this order** (each guards and reads back):
-    1. `scripts/fix1493-revert-dials.sql`: the three keys removed, the blackout
-       back to `[]`, both `gates` back to `{prod_session}`;
-    2. `scripts/fix1493-revert-body.sql`: `c7d7bacc…` verbatim. It refuses
-       while any of the three keys is set.
+  - **Reverts, in this order** (each guards and reads back), each from the
+    PRIMARY checkout:
+    1. `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --file scripts/fix1493-revert-dials.sql`:
+       the three keys removed, the blackout back to `[]`, both `gates` back to
+       `{prod_session}`;
+    2. `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --file scripts/fix1493-revert-body.sql`:
+       `c7d7bacc…` verbatim. It refuses while any of the three keys is set.
 
     **The box alone, one command:**
     `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --file scripts/fix1493-revert-box.sql`
