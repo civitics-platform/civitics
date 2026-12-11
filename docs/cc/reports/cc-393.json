@@ -1,0 +1,56 @@
+{
+  "cc": "393",
+  "prompt": "cc-prompt-393-fix1488-the-readers-typeahead-matches-alt-names-and-prints-the-also-line-explorer-rows-the-directory-lists-a-person-once-the-graph-picker-names-the-record-types-spliced-clone-switched-on-for-craigs-look.md",
+  "started_at": "2026-12-11T06:22:48Z",
+  "finished_at": "2026-12-11T07:08:19Z",
+  "head_before": "3b99dbef",
+  "head_after": "053d3d9e",
+  "commits": [
+    {
+      "sha": "4d11e5f9",
+      "subject": "[skip vercel] chore(scripts): the typeahead's two-column officials match, as one read-only EXPLAIN for prod (cc-393)"
+    },
+    {
+      "sha": "d7a22dc7",
+      "subject": "feat(search): one result a person, the readers — the typeahead matches alt_names and prints the also line, the explorer prints it, the directory lists a person once, the graph picker names the record and drops shells (cc-393)"
+    },
+    {
+      "sha": "947feb2d",
+      "subject": "[skip vercel] docs: FIX-1488's readers shipped — OPERATIONS §Person links (what each reads, the clone off and the two statements for the look, the switch as cc-391 wrote it), record-pages s5z done and s5za / s5zb (cc-393)"
+    },
+    {
+      "sha": "97435e6e",
+      "subject": "[skip vercel] chore(fixes): file FIX-1500, lane hygiene — database.ts regenerated from prod no longer typechecks and the committed file is behind prod (cc-393)"
+    },
+    {
+      "sha": "053d3d9e",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-393 — FIX-1500 filed (hygiene, database.ts behind prod); the sync also logs cc-398's FIX-1499 close local-only on 40965c81; 35 open"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1500"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "D9, the clone for the look: switched on and rebuilt, then PUT BACK. search-index-former-members.test.ts's clone case 'every former row is an inactive bioguide official…' is red with the switch on (Vance's one row reads active over his inactive Senate row, by G8). The clone is OFF; the two statements for the look are in the first lines and in OPERATIONS.",
+    "Permission prompt, denied: `powershell -NoProfile -Command \\\"Get-CimInstance Win32_Process -Filter 'ProcessId=17860' | Select-Object ProcessId,Name,CommandLine | Format-List\\\"` (to confirm the process left on port 3393 was this run's dev server). Not retried in that form; read with tasklist instead, then ended with taskkill."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1488",
+      "what": "Craig's look on local, after switching the clone on (node scripts/db-query.mjs --local with INSERT INTO public.pipeline_state (key, value) VALUES ('search_index_person_rows', jsonb_build_object('enabled', true)), then --timeout 15min SELECT public.rebuild_entity_search_index(); put it back after with the DELETE and the same rebuild), pnpm dev on .env.local: the search box finds adam schiff as one row, Adam B. Schiff, Senator, with both candidacies in its also line; vance reads Vice President of the United States with also: Senator; /search shows the same line on a card and a ledger row; /officials lists Jim Banks once with +2 records (Schiff is not in the directory's first 1,000); the graph's picker for schiff names each candidacy with its cycle and shows no shell",
+      "after": "2026-12-11"
+    },
+    {
+      "fix": "FIX-1488",
+      "what": "Craig's look on prod after the deploy: the search box finds schiff as it did (Adam B. Schiff first), /officials lists a linked person once with +N records (Jim Banks, Alma S. Adams), the graph's picker for schiff names the candidacies with their cycle and shows no shell",
+      "after": "2026-12-11"
+    }
+  ]
+}
