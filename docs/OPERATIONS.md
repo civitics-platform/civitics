@@ -1555,6 +1555,44 @@ measure keys have a ref again.
     `queued` at 01:19Z 12-09, with `updatedAt` at its creation instant. It
     never started.
 
+**Receipts (cc-392, prod at 01:42:26–01:42:52Z 12-11).** Read it:
+`scripts/fix1452-read-runs.sql`, `scripts/fix1453-read-unstamped.sql`, and
+`gh run list` / `gh run view` (01:24Z 12-11).
+
+- **The runs since 23:42Z 12-08.** Each is the GitHub run the dispatcher
+  requested, reaped `succeeded: GHA`.
+
+  | started (UTC) | GHA run | wall | selected | stamped | `next_due_at` |
+  |---|---|---|---|---|---|
+  | 01:45:53Z 12-09 | 48207510909 | 4 s | 0 | 0 | 13:45:57Z 12-09 |
+  | 13:50:53Z 12-09 | 48316788618 | 4 s | 0 | 0 | 01:50:56Z 12-10 |
+  | 01:55:51Z 12-10 | 48452341128 | 92 s | 24 | 23 (1 not found) | — |
+  | 04:00:57Z 12-10 | 48468656005 | 11 s | 0 | 0 | 16:01:08Z 12-10 |
+  | 16:05:55Z 12-10 | 48588309206 | 3 s | 0 | 0 | 04:05:58Z 12-11 |
+
+  - Each rest held, and each next run started 4–5 minutes after its
+    `next_due_at`.
+  - The 01:55Z run took the 12-09 nightly's measures. It made 84 requests at
+    509 ms of database time a measure, inserted 53 cosponsors and 110
+    actions, and set 23 sponsors.
+  - All 48 `congress_bill_details` rows since 12-01 name a GitHub run, so none
+    has no dispatch behind it.
+  - Of 49 reaps since 12-01, 48 read `succeeded: GHA`. The other is still
+    20:03:00Z 12-07.
+- **Unstamped at 01:42:48Z 12-11: 41 of 9,317 measures**, 4 of them voted.
+  Every one was created by the 12-10 nightly (21:06:42–21:06:55Z). None was
+  created before the newest emptied run (16:05:55Z 12-10). The unit rests to
+  04:05:58Z 12-11, and that run is the next to take them.
+- **The stuck runs.** These runs still read `queued`, each with `updatedAt` at
+  its creation instant, about 78 h on:
+  - `bill-details` 47900113809 (created 19:20:28Z 12-07);
+  - two `platform-snapshot` runs, 47900089485 (19:20:10Z 12-07) and
+    47900834940 (19:30:10Z 12-07). The second was made at 19:30, not 19:20.
+
+  None has started. `--limit 100` of `platform-snapshot.yml` reaches back
+  only to 09:00Z 12-10 (it runs every 10 minutes), so read them with
+  `--status queued`. Nothing here cancels or deletes a run.
+
 ### The vote-rolls walker (FIX-1448)
 
 `public.vote_rolls` (cc-331, `20261127000000`) holds one row per federal roll:
@@ -2806,6 +2844,53 @@ the classes of the bioguide rows; the nightly's log; and the dry run.
     him, the reconcile makes him inactive, and the departed step dates him the
     same night.
 
+**Receipts (cc-392, prod at 01:42:13Z 12-11; FIX-1490 recorded).** Read it:
+`scripts/fix1490-read-tenure-tags.sql`, and the logs of the 12-09 and 12-10
+nightlies.
+
+- **The tagger.** Two nightlies have run the rule since cc-382 landed (04:37Z
+  12-09). Both checkouts carry `146a5144`: GHA 48405075483 (created 21:05:22Z
+  12-09, `3884e915`) and 48647350631 (created 21:05:22Z 12-10, `6bd4df5b`).
+  The schedule run of 05:13:52Z 12-09 stood down (`already_ran`).
+  - Each wrote 8,794 official rule tags. The 12-09 run cleared 8,795 prior
+    tags and the 12-10 run 8,794.
+  - The tags on the table are 12-10's. Every tenure tag's `created_at` is
+    21:17:50.284Z, and `tag_rules` closed `complete` 21:10:02–21:17:58Z with
+    122,077 rows.
+- **The named rows:**
+  - Suozzi is `sophomore` 2, counted to today (2024-02-13 →).
+  - Kim and Schiff are each `sophomore` 2 (2024-12-09 →).
+  - McCarthy is `senior` 16, counted to his end (2007-01-04 → 2023-12-31; 19
+    to today).
+  - Lindsey Graham is `senior` 23, to his end on 2026-07-11, and Darline Graham
+    is `freshman` 0.
+- **The bioguide rows:** 721 of 722 carry one tenure tag, and none carries two.
+  - Active: `senior` 166, `veteran` 136, `sophomore` 146, `freshman` 91 (all
+    539).
+  - Inactive: 182 tagged (`senior` 73, `veteran` 48, `sophomore` 44,
+    `freshman` 17). Each counts to its end: `inactive_not_start_to_end` is 0.
+  - `inactive_member_null_end_tagged` is empty. The one untagged bioguide row
+    is therefore the one inactive member with no end, Gomez's.
+- **The log, both nights alike:**
+  - `FIX-1487: term dates from the feed — 539 set, 0 kept as stored` (feeds
+    Last-Modified Wed, 02 Dec 2026 19:24:00 GMT).
+  - `FIX-1487: departed members' term dates — 183 inactive rows read, 0
+    written (183 already the feed's; 0 not in the feed; 0 with no term of
+    their chamber; 1 end(s) held back)`, then `named: G000585 Jimmy Gomez feed
+    end 2027-01-03`.
+  - `reconcile-former-members: 0 departed members (539 active, feed 539)`, and
+    `Senate pool: … → 101 current members`.
+  - `FIX-948: Senate key lis — 329 LIS ids, 722 bioguide rows · sitting
+    100/100`.
+  - The Senate tail: 12-09 `tail after roll 296: 3 new, past end at roll 302`,
+    and 12-10 `tail after roll 299: 2 new, past end at roll 304`.
+- **Gomez:** the feed still ends his term 2027-01-03, so his end stays held
+  back and his row reads 2017-07-11 → null. With no end on record, he has no
+  tenure tag.
+- **Armstrong:** Congress.gov still lists him (0 departed, Senate pool 101,
+  both nights), and no line names him. He is an active Senator in the search
+  index.
+
 ### Person links (FIX-1475)
 
 A row in `officials` is a role, and one person can hold several: a senator
@@ -3469,6 +3554,59 @@ new columns through `to_jsonb(e)`. Prod at 03:06Z 12-10:
 - The sitemap's first 2,500 held 59 other records under A and 0 under C.
 - The held file applied in about 1 s, the index build included. The
   rehearsal's details are in the cc-386 report.
+
+#### The index's state (cc-392)
+
+**The search index has no state for 234 of prod's 539 sitting senators and
+representatives** (45 senators, 189 representatives). The explorer's State
+filter and facet (`get_browse_page` / `get_browse_facets`, on `e.state`) leave
+them out. The directory and the person page read `jurisdictions` and are
+right. Read it: `scripts/search-index-read-state-gap.sql`, prod at 01:43:09Z
+12-11.
+
+- **Why.** `rebuild_entity_search_index` writes `entity_search_index.state`
+  from `officials.metadata->>'state'` alone. Only the FEC bulk writers set
+  that key: 305 sitting members have it (`fec_bulk_cn` 288, `fec_bulk_ie` 17).
+  The body already joins `oj` (`officials.jurisdiction_id`), but only for
+  `jurisdiction_level`. Both officials statements of FIX-1488's body (the
+  page-row statement and the person-row one) take the key the same way.
+- **The 234.** Each points at a jurisdiction whose `short_name` is two
+  capital letters: 231 states, 1 federal district, 2 territories. Of the 305
+  rows that have the key, 0 differ from that `short_name`. No sitting member
+  carries `metadata.state_abbr` or `metadata.district`.
+- **Former members.** 2 of 183 have no key, both Senators, and they read
+  `state` NULL too.
+- **The index.** 6,039 of 33,202 official rows read `state` NULL.
+  - Among sitting members (`primary_source` congress.gov), that is 189 of 438
+    House rows and 45 of 101 Senate rows.
+  - The first ten senators by name are Schiff, Armstrong, Alsobrooks, King,
+    Cassidy, Schumer, Coons, Grassley, Booker and Lummis.
+  - Schiff, Schumer, Cruz, Durbin and Warnock are among them. Gallego reads
+    `AZ`, from FEC bulk metadata.
+- **Other officials.** 5,803 active rows have no `congress_gov` id and no
+  key, nearly all of them FEC candidates. Of these, 5,751 point at the
+  country (`short_name` `US`), 41 at a city and 11 at a state. A fallback to
+  `short_name` therefore needs a type guard, or 5,751 rows would read `US`.
+- **Who else reads the key** (the cc-392 report has the whole list):
+  - The graph's legacy state group (`graph/group/route.ts:444`) and the
+    treemap's state filter with no gb (`graph/treemap/route.ts:454`) filter on
+    `state` OR `state_abbr`.
+  - `graph/my-representatives` and `profile/districts` filter on `state_abbr`,
+    which no sitting member has.
+  - These print `metadata.state` with no fallback: `graph/entities`,
+    `graph/matrix`, the entity detail (`search/entity`), the AI profile prompt
+    (`officials/[id]/summary`) and the AI summary input
+    (`ai-summaries/index.ts`).
+  - FIX-550 moved the group route's gb path onto `jurisdictions`, and the
+    treemap's `deriveState` falls back to `short_name`.
+- **The clone** (Cowork's read of 04:30Z 12-10, and this file at 01:27Z 12-11)
+  read 248 of 537 (47 and 201), 2 of 186 former members, and 0 differ.
+- **The fix is a later prompt on `rebuild_entity_search_index`.** It must
+  decide:
+  - the `COALESCE` to the jurisdiction's `short_name` and its type guard;
+  - both officials statements;
+  - which value wins if a row's key ever differs from its `short_name`;
+  - the readers above.
 
 ### The official → bill vote edge (FIX-1409)
 

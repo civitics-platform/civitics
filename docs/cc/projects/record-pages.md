@@ -343,3 +343,22 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   today's. On prod 47 results would leave. Nothing is pushed and no reader
   uses it; s5y pushes it and s5z ships the readers. Runbook: OPERATIONS
   §Person links, "One result a person".
+- **cc-392** read the app lane's records on 12-11 and recorded three on prod.
+  - FIX-1490: the 12-09 and 12-10 nightlies ran the tenure tag on the page's
+    clock. Suozzi, Kim and Schiff read sophomore, and McCarthy reads senior
+    with 16 years. All 182 tagged former members count to their end, and
+    Gomez, with no end, has no tag.
+  - FIX-1434: Craig's look at /graph with no entity "loaded very fast".
+  - FIX-1435: Craig's look at Roger Marshall's Full Record graph. It opened on
+    him with more than a thousand connections drawn. Its slowness is filed on
+    its own.
+  - The four looks of 12-08 (20:22–20:30 PST), in Craig's words:
+    - the Full Record graph "loaded, but with tons of connections (like
+      1k+?) - very slow", and "~10sec to load, then jittery graphics due to
+      all the nodes moving";
+    - /graph with no entity "loaded very fast";
+    - Sherrod Brown's Votes tab under the 117th / 118th filter "good";
+    - the two Graham Votes tabs "good".
+  - Read and filed, not fixed: the search index has no state for 234 of the
+    539 sitting members. Runbook: OPERATIONS §Person links, "The index's
+    state".
