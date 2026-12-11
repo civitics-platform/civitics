@@ -1,9 +1,11 @@
 -- =============================================================================
 -- FIX-1488 (cc-386) — one search result a person: the READ. One statement, one
--- jsonb_pretty row, read-only. It runs before and after the held file
--- (supabase/held/fix1488_person_search_rows.sql) lands: the two new columns
--- are read through to_jsonb(e), never by name, and person_search_rows() is
--- never called, so a database without them answers too.
+-- jsonb_pretty row, read-only. It runs before and after the two migrations
+-- (supabase/migrations/20261210001000_fix1488_1_person_search_columns.sql and
+-- 20261210002000_fix1488_2_person_search_rows.sql, cc-386's held file split by
+-- cc-391) land: the two new columns are read through to_jsonb(e), never by
+-- name, and person_search_rows() is never called, so a database without them
+-- answers too.
 --
 --   node scripts/db-query.mjs --local --raw --timeout 30s --file scripts/fix1488-read-person-search-rows.sql
 --   node scripts/db-query.mjs --prod  --raw --timeout 30s --file scripts/fix1488-read-person-search-rows.sql

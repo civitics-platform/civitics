@@ -11,10 +11,15 @@
  *
  * Text (always): the file's body against the revert file's old body, line by
  * line — only those lines differ.
- * Clone: the live body is the file's (this is its pin since work-mem-allowances'
- * M1 check carved it out), with SECURITY DEFINER and its search_path. When the
- * clone's index was rebuilt by it (any 'former' row), every former row reads as
- * above and belongs to an inactive bioguide official that is not a merge stub.
+ * Clone: the live body is the newest file's (this is its pin since
+ * work-mem-allowances' M1 check carved it out), with SECURITY DEFINER and its
+ * search_path. Since cc-391 that file is FIX-1488's
+ * 20261210002000_fix1488_2_person_search_rows.sql (7fde9dce… → 57b6eef5…), whose
+ * body is 20261201001000's plus lines that run only under its switch
+ * (search-index-person-rows.test.ts pins that line by line). When the clone's
+ * index was rebuilt on either body (any 'former' row), every former row reads
+ * as above and belongs to an inactive bioguide official that is not a merge
+ * stub.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +32,9 @@ const MIGRATION = path.join(REPO, "supabase", "migrations", "20261201001000_fix1
 const REVERT = path.join(REPO, "scripts", "fix1478-revert-search-index-former-members.sql");
 const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_entity_search_index(";
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const NEW_MD5 = "7fde9dce2b72ab79e8027f567068a020";
+/** The live body's home and md5: FIX-1488's file 2 (cc-391); 20261201001000's was 7fde9dce…. */
+const LIVE = path.join(REPO, "supabase", "migrations", "20261210002000_fix1488_2_person_search_rows.sql");
+const LIVE_MD5 = "57b6eef51b93ae08f4d5d71e83797d27";
 
 /** Lines of `b` not in `a` and of `a` not in `b`, as multisets. */
 function lineDiff(a: string, b: string): { removed: string[]; added: string[] } {
@@ -88,15 +95,15 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
   }
 }
 
-test("clone: the live body is the file's, SECURITY DEFINER, search_path only", async (t) => {
+test("clone: the live body is the newest file's (FIX-1488's file 2), SECURITY DEFINER, search_path only", async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {
     const r = (await c.query<{ s: string; cfg: string[] | null; sec: boolean; m: string }>(
       `SELECT prosrc AS s, proconfig AS cfg, prosecdef AS sec, md5(prosrc) AS m
          FROM pg_proc WHERE oid = 'public.rebuild_entity_search_index()'::regprocedure`)).rows[0]!;
-    assert.equal(r.m, NEW_MD5);
-    assert.equal(r.s.replace(/\r\n/g, "\n"), body(read(MIGRATION), SIG));
+    assert.equal(r.m, LIVE_MD5);
+    assert.equal(r.s.replace(/\r\n/g, "\n"), body(read(LIVE), SIG));
     assert.equal(r.sec, true);
     assert.deepEqual(r.cfg, ["search_path=public, extensions"]);
   } finally {

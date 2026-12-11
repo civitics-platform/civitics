@@ -1,8 +1,12 @@
 /**
- * FIX-1488 (cc-386) — one search result a person, built and held.
+ * FIX-1488 (cc-386, pushed by cc-391) — one search result a person.
  *
- * supabase/held/fix1488_person_search_rows.sql adds entity_search_index.alt_names
- * and .also_records, public.person_search_rows(), and a switch
+ * Two migrations, each its own transaction. File 1
+ * (20261210001000_fix1488_1_person_search_columns.sql) adds
+ * entity_search_index.alt_names and .also_records under lock_timeout 5s. File 2
+ * (20261210002000_fix1488_2_person_search_rows.sql, cc-386's held file moved)
+ * creates the alt_names trigram index under lock_timeout 5s, then
+ * public.person_search_rows() and a switch
  * (pipeline_state 'search_index_person_rows' = {"enabled": true}) under which
  * rebuild_entity_search_index writes one row a person; get_browse_page and
  * get_browse_facets also match alt_names, and get_sitemap_official_ids lists a
@@ -16,14 +20,18 @@
  * either rule changes both files.
  *
  * Text (always):
- *   - the held file's rebuild body is 20261201001000's plus FIX-1488's lines,
- *     as a line multiset: nothing removed, the added lines listed here;
- *   - the held page / facets / sitemap bodies are the revert file's plus D7 /
+ *   - file 2's rebuild body is 20261201001000's plus FIX-1488's lines, as a
+ *     line multiset: nothing removed, the added lines listed here;
+ *   - file 2's page / facets / sitemap bodies are the revert file's plus D7 /
  *     D8's lines only; the revert's rebuild body is 20261201001000's verbatim;
- *   - each body's md5 is the pin its file names (old in the revert, new held);
- *   - neither file writes a row or carries BEGIN / COMMIT; the read file is one
- *     read-only statement.
- * Clone (CIVITICS_CLONE_TESTS=1), inside BEGIN … ROLLBACK: the held file
+ *   - each body's md5 is the pin its file names (old in the revert, new in
+ *     file 2);
+ *   - file 1 holds the lock_timeout pair, the ALTER, the two comments and its
+ *     read-back, and nothing else; in file 2 the index is created inside a
+ *     lock_timeout pair, after its column guard and before any function;
+ *   - no file writes a row or carries BEGIN / COMMIT; the read files are one
+ *     read-only statement each.
+ * Clone (CIVITICS_CLONE_TESTS=1), inside BEGIN … ROLLBACK: file 1 and file 2
  * applied, the planted people read through person_search_rows().
  * Heavy (and CIVITICS_DB_HEAVY_TESTS=1), the same rolled-back transaction: the
  * switch off, a full rebuild, and nothing in the officials block's output names
@@ -41,9 +49,11 @@ import { Client } from "pg";
 import { body, read } from "./lib/migration-text";
 
 const REPO = path.join(__dirname, "..", "..", "..", "..");
-const HELD = path.join(REPO, "supabase", "held", "fix1488_person_search_rows.sql");
+const FILE1 = path.join(REPO, "supabase", "migrations", "20261210001000_fix1488_1_person_search_columns.sql");
+const FILE2 = path.join(REPO, "supabase", "migrations", "20261210002000_fix1488_2_person_search_rows.sql");
 const REVERT = path.join(REPO, "scripts", "fix1488-revert-person-search-rows.sql");
 const READ = path.join(REPO, "scripts", "fix1488-read-person-search-rows.sql");
+const READ_PREMISES = path.join(REPO, "scripts", "fix1488-read-push-premises.sql");
 const MIGRATION_1478 = path.join(REPO, "supabase", "migrations", "20261201001000_fix1478_search_index_keeps_former_members.sql");
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
@@ -87,8 +97,8 @@ const code = (ls: string[]) => ls.filter((l) => l.trim() !== "" && !l.trimStart(
 
 // ─── text ───────────────────────────────────────────────────────────────────
 
-test("the held rebuild body is 20261201001000's plus FIX-1488's lines only", () => {
-  const { removed, added } = lineDiff(body(read(MIGRATION_1478), SIG.rebuild), body(read(HELD), SIG.rebuild));
+test("file 2's rebuild body is 20261201001000's plus FIX-1488's lines only", () => {
+  const { removed, added } = lineDiff(body(read(MIGRATION_1478), SIG.rebuild), body(read(FILE2), SIG.rebuild));
   assert.deepEqual(removed, [], "no line of the live body moves (D1: off is today, byte for byte)");
   assert.deepEqual(code(added), [
     "  v_person_rows boolean;",
@@ -155,8 +165,8 @@ test("the held rebuild body is 20261201001000's plus FIX-1488's lines only", () 
   ]);
 });
 
-test("the held page / facets / sitemap bodies are the revert's plus D7 / D8's lines; the revert's rebuild is 20261201001000's", () => {
-  const held = read(HELD), revert = read(REVERT);
+test("file 2's page / facets / sitemap bodies are the revert's plus D7 / D8's lines; the revert's rebuild is 20261201001000's", () => {
+  const held = read(FILE2), revert = read(REVERT);
   assert.equal(body(revert, SIG.rebuild), body(read(MIGRATION_1478), SIG.rebuild));
   assert.deepEqual(lineDiff(body(revert, SIG.page), body(held, SIG.page)), {
     removed: [
@@ -193,10 +203,10 @@ test("the held page / facets / sitemap bodies are the revert's plus D7 / D8's li
 });
 
 test("each body's md5 is its file's pin; the guards and read-backs name them", () => {
-  const held = read(HELD), revert = read(REVERT);
+  const held = read(FILE2), revert = read(REVERT);
   for (const k of ["rebuild", "page", "facets", "sitemap"] as const) {
     assert.equal(md5(body(revert, SIG[k])), OLD_MD5[k], `revert ${k}`);
-    assert.equal(md5(body(held, SIG[k])), NEW_MD5[k], `held ${k}`);
+    assert.equal(md5(body(held, SIG[k])), NEW_MD5[k], `file 2 ${k}`);
     for (const f of [held, revert]) {
       assert.ok(f.includes(OLD_MD5[k]) && f.includes(NEW_MD5[k]), `${k}: both pins named in each file`);
     }
@@ -206,7 +216,7 @@ test("each body's md5 is its file's pin; the guards and read-backs name them", (
 });
 
 test("person_search_rows: STABLE, search_path pinned, EXECUTE revoked from PUBLIC, anon and authenticated", () => {
-  const held = read(HELD);
+  const held = read(FILE2);
   const i = held.indexOf(SIG.person);
   const head = held.slice(i, held.indexOf("AS $function$", i));
   assert.match(head, /\n LANGUAGE sql\n STABLE\n SET search_path TO 'public', 'extensions'\n/);
@@ -214,7 +224,7 @@ test("person_search_rows: STABLE, search_path pinned, EXECUTE revoked from PUBLI
   assert.match(held, /REVOKE ALL ON FUNCTION public\.person_search_rows\(\) FROM PUBLIC, anon, authenticated;/);
 });
 
-test("neither file writes a row or carries BEGIN / COMMIT; the read file is one read-only statement", () => {
+test("no file writes a row or carries BEGIN / COMMIT; each read file is one read-only statement", () => {
   // Outside the routine bodies (the rebuild's own INSERTs and its stamp are
   // its job), with comments and string literals left out: the guards, the
   // DDL, the grants and the read-backs only. So no file writes the switch key
@@ -223,15 +233,64 @@ test("neither file writes a row or carries BEGIN / COMMIT; the read file is one 
     .replace(/AS \$function\$[\s\S]*?\$function\$/g, "")
     .replace(/--[^\n]*/g, "")
     .replace(/'[^']*'/g, "''");
-  for (const f of [HELD, REVERT]) {
+  for (const f of [FILE1, FILE2, REVERT]) {
     const rest = outside(read(f));
     assert.doesNotMatch(rest, /\b(INSERT|UPDATE|DELETE|TRUNCATE)\b/i, f);
     assert.doesNotMatch(rest, /^\s*(BEGIN|COMMIT|ROLLBACK)\s*;/im, f);
   }
-  const r = read(READ).replace(/--[^\n]*/g, "").replace(/'[^']*'/g, "''");
-  assert.equal(r.split(";").filter((s) => s.trim() !== "").length, 1, "one statement");
-  assert.doesNotMatch(r, /\b(INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER|DROP)\b/i);
-  assert.doesNotMatch(r, /\b(person_search_rows|alt_names|also_records)\b/, "the new names only as strings: through to_jsonb(e), never called or selected");
+  for (const f of [READ, READ_PREMISES]) {
+    const r = read(f).replace(/--[^\n]*/g, "").replace(/'[^']*'/g, "''");
+    assert.equal(r.split(";").filter((s) => s.trim() !== "").length, 1, `${f}: one statement`);
+    assert.doesNotMatch(r, /\b(INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER|DROP)\b/i, f);
+    assert.doesNotMatch(r, /\b(person_search_rows|alt_names|also_records)\b/, `${f}: the new names only as strings: through to_jsonb(e) and the catalog, never called or selected`);
+  }
+});
+
+/**
+ * Top-level statements: dollar-quoted blocks collapsed to `$$…$$`, comments out,
+ * string literals collapsed to `'…'`, whitespace normalised.
+ */
+function statements(sql: string): string[] {
+  return sql
+    .replace(/\$([A-Za-z_]*)\$[\s\S]*?\$\1\$/g, "$$$$…$$$$")
+    .replace(/--[^\n]*/g, "")
+    .replace(/'(?:[^']|'')*'/g, "'…'")
+    .split(";")
+    .map((s) => s.replace(/\s+/g, " ").trim())
+    .filter((s) => s !== "");
+}
+
+test("file 1 is the lock_timeout pair, the ALTER, the two comments and its read-back; file 2 creates the index in a lock_timeout pair before any function", () => {
+  const f1 = read(FILE1), f2 = read(FILE2);
+  assert.deepEqual(statements(f1), [
+    "SET lock_timeout = '…'",
+    "ALTER TABLE public.entity_search_index ADD COLUMN IF NOT EXISTS alt_names text, ADD COLUMN IF NOT EXISTS also_records text[]",
+    "COMMENT ON COLUMN public.entity_search_index.alt_names IS '…'",
+    "COMMENT ON COLUMN public.entity_search_index.also_records IS '…'",
+    "RESET lock_timeout",
+    "DO $$…$$",
+  ]);
+  assert.match(f1, /\nSET lock_timeout = '5s';\n/);
+  assert.match(f1, /RAISE EXCEPTION '\[fix1488\] read-back failed/);
+  assert.match(f1, /RAISE NOTICE '\[fix1488\] columns 2\/2/);
+
+  const s2 = statements(f2);
+  const at = (pred: (s: string) => boolean, what: string) => {
+    const i = s2.findIndex(pred);
+    assert.ok(i >= 0, `file 2: ${what} not found`);
+    return i;
+  };
+  const index = at((s) => s.startsWith("CREATE INDEX IF NOT EXISTS entity_search_index_alt_names_trgm "), "the CREATE INDEX");
+  const firstFn = at((s) => s.startsWith("CREATE OR REPLACE FUNCTION "), "a CREATE FUNCTION");
+  assert.ok(index < firstFn, "the index is created before any function");
+  assert.equal(s2[index - 1], "SET lock_timeout = '…'", "the index's lock_timeout SET is the statement before it");
+  assert.equal(s2[index + 1], "RESET lock_timeout", "the RESET is the statement after it");
+  assert.equal(s2[index - 2], "DO $$…$$", "the column guard runs before the SET");
+  assert.equal(s2.filter((s) => s.startsWith("SET lock_timeout")).length, 1);
+  assert.equal(s2.filter((s) => s === "RESET lock_timeout").length, 1);
+  assert.equal(s2.filter((s) => /^ALTER TABLE\b/.test(s)).length, 0, "the columns are file 1's");
+  assert.match(f2, /\nSET lock_timeout = '5s';\n\nCREATE INDEX IF NOT EXISTS entity_search_index_alt_names_trgm\n/);
+  assert.match(f2, /RAISE EXCEPTION '\[fix1488\] file 1 first/);
 });
 
 // ─── clone ──────────────────────────────────────────────────────────────────
@@ -352,7 +411,8 @@ test("clone D10: person_search_rows() orders, names and heads each planted perso
   try {
     await c.query("BEGIN");
     try {
-      await c.query(read(HELD));
+      await c.query(read(FILE1));
+      await c.query(read(FILE2));
       const persons = await plant(c);
       const rows = (await c.query<PsRow>(
         `SELECT person_id::text, page_official_id::text, header_official_id::text, record_ids::text[] AS record_ids,
@@ -411,7 +471,8 @@ test("clone heavy: with the switch off, a full rebuild's officials block names n
   try {
     await c.query("BEGIN");
     try {
-      await c.query(read(HELD));
+      await c.query(read(FILE1));
+      await c.query(read(FILE2));
       await plant(c);
       await c.query(`DELETE FROM public.pipeline_state WHERE key = 'search_index_person_rows'`);
       await c.query("SELECT public.rebuild_entity_search_index()");

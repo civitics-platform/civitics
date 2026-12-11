@@ -1,17 +1,18 @@
 -- =============================================================================
--- supabase/held/fix1488_person_search_rows.sql — FIX-1488 (cc-386)
+-- 20261210002000_fix1488_2_person_search_rows.sql — FIX-1488 (cc-386, pushed cc-391)
 -- One search result a person: the search index keeps one row a person under a
 -- switch, that row answers to every record's name and carries an "also" list,
 -- and the sitemap lists the person's page.
 --
--- NOT A MIGRATION YET. Held outside supabase/migrations/, so `pnpm db:push:prod`
--- (`supabase db push`, which reads supabase/migrations/ only) cannot find it.
--- The push is a later class-P prompt: one `git mv` into
--- supabase/migrations/<version>_fix1488_person_search_rows.sql. Nothing reads
--- the new columns until the readers prompt ships, and nothing changes in the
--- index until the switch row is written at Craig's go: the next daily rebuild
--- (refresh-derived-mvs-daily, unit rebuild_entity_search_index) then writes one
--- row a person.
+-- FILE 2 OF 2. Built and held by cc-386 as supabase/held/fix1488_person_search_rows.sql;
+-- cc-391 moved it here (`git mv`) and split its two columns out into file 1,
+-- 20261210001000_fix1488_1_person_search_columns.sql, which runs first in its
+-- own transaction. Section (2) below now refuses to run until file 1 has, and
+-- creates only the index. Every other section is the held file's, byte for
+-- byte. Nothing reads the new columns until the readers prompt ships, and
+-- nothing changes in the index until the switch row is written at Craig's go:
+-- the next daily rebuild (refresh-derived-mvs-daily, unit
+-- rebuild_entity_search_index) then writes one row a person.
 --
 -- DECISIONS (Craig's rulings of 12-08, R1(a) R2 R3(a) R4(a); cc-386 D1–D10):
 --   D1 the switch: pipeline_state 'search_index_person_rows'; on is exactly
@@ -67,9 +68,9 @@
 --                                 -> e82d829396e65e25afc3ed514010cf7e
 --   person_search_rows            (new) ff84f2122b4b6d7a6b55b62e61eb0430
 -- packages/data/src/__tests__/search-index-person-rows.test.ts pins this file's
--- rebuild body against 20261201001000's as a line multiset. When this lands,
--- search-index-former-members.test.ts's live pin (7fde9dce…) and
--- work-mem-allowances.test.ts's carve-out move to this file.
+-- rebuild body against 20261201001000's as a line multiset. With this file,
+-- search-index-former-members.test.ts's live pin (7fde9dce… → 57b6eef5…) and
+-- work-mem-allowances.test.ts's carve-out comment name this file (cc-391).
 --
 -- ROLLBACK, in order:
 --   1. the switch off: DELETE FROM public.pipeline_state WHERE key =
@@ -78,11 +79,23 @@
 --      behind md5 guards, then DROP FUNCTION public.person_search_rows(). The
 --      columns and the index stay (NULL; nothing reads them).
 --
--- CLASS: P. Two ADD COLUMN IF NOT EXISTS (nullable, no default: catalog only),
--- one CREATE INDEX IF NOT EXISTS on a partial predicate no row meets (one scan
--- of entity_search_index under a SHARE lock; the only writer is the daily
--- rebuild), five CREATE OR REPLACE, the grants, a read-back. No row written,
--- no rebuild.
+-- CLASS: P. One transaction, as `supabase db push` applies a file. No row
+-- written, no rebuild. The locks, statement by statement:
+--   (1) the guards       read pg_proc only.
+--   (2) the column guard reads the catalog only. Then CREATE INDEX IF NOT
+--                        EXISTS on a partial predicate no row meets: one scan
+--                        of entity_search_index's heap under SHARE, held to the
+--                        commit, so its writer (the daily rebuild, about
+--                        06:00Z) waits and its readers do not. Taken under
+--                        lock_timeout 5s: if a writer holds the table, the file
+--                        fails clean with 55P03 and nothing has changed.
+--   (3)–(6)              five CREATE OR REPLACE FUNCTION and the grants:
+--                        catalog locks on each function only.
+--   (7) the read-back    reads the catalog and pipeline_state.
+-- The index rides with the bodies on purpose: get_browse_page's new q line is
+-- `display_name ILIKE … OR alt_names ILIKE …`, and with the body live and the
+-- trigram index absent that OR has no bitmap path. One transaction leaves no
+-- such moment.
 -- IDEMPOTENT: each guard admits the live body or this file's; person_search_rows
 -- absent or this file's; the DDL is IF NOT EXISTS.
 -- =============================================================================
@@ -132,21 +145,29 @@ BEGIN
 END $$;
 
 -- ═══════════════════════════════════════════════════════════════════════════
--- (2) D2 — two columns and one index
+-- (2) D2 — the two columns are file 1's; one index
 -- ═══════════════════════════════════════════════════════════════════════════
 
-ALTER TABLE public.entity_search_index
-  ADD COLUMN IF NOT EXISTS alt_names text,
-  ADD COLUMN IF NOT EXISTS also_records text[];
+DO $$
+DECLARE
+  v_n int;
+BEGIN
+  SELECT count(*) INTO v_n FROM information_schema.columns
+   WHERE table_schema = 'public' AND table_name = 'entity_search_index'
+     AND ((column_name = 'alt_names' AND data_type = 'text')
+       OR (column_name = 'also_records' AND data_type = 'ARRAY' AND udt_name = '_text'));
+  IF v_n <> 2 THEN
+    RAISE EXCEPTION '[fix1488] file 1 first: entity_search_index has % of alt_names text / also_records text[] (20261210001000_fix1488_1_person_search_columns.sql adds them)', v_n;
+  END IF;
+END $$;
 
-COMMENT ON COLUMN public.entity_search_index.alt_names IS
-  'FIX-1488: on a person''s one row (switch pipeline_state search_index_person_rows), the other records'' distinct full_names that differ from display_name, joined by '' · ''. get_browse_page / get_browse_facets match it beside display_name. NULL on every other row.';
-COMMENT ON COLUMN public.entity_search_index.also_records IS
-  'FIX-1488: on a person''s one row, every record but the header record, named as the person page names it (role, and the cycle on a candidacy), in the page''s order. NULL on every other row.';
+SET lock_timeout = '5s';
 
 CREATE INDEX IF NOT EXISTS entity_search_index_alt_names_trgm
   ON public.entity_search_index USING gin (alt_names gin_trgm_ops)
   WHERE alt_names IS NOT NULL;
+
+RESET lock_timeout;
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- (3) D3 — person_search_rows()
