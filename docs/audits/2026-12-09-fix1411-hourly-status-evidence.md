@@ -1692,3 +1692,242 @@ SELECT jsonb_pretty(jsonb_build_object(
    WHERE u.fetched_at > timestamptz '2026-12-08 20:00:00+00')
 ));
 ```
+
+## The ticks 12-10 (cc-389)
+
+Read 2026-12-11T01:38:20Z on prod, read-only. One statement went through
+`node scripts/db-query.mjs --prod --timeout 15s`: cc-387's S2 with its
+floors moved to 01:00Z 12-10 and runid 331921 (below). It returned 50 parent
+ticks, 01:00:51Z 12-10 → 01:31:02Z 12-11, each after a 29.3–30.6-minute gap.
+The first row (7084, 01:00:51Z) is cc-387's last, read again here as the
+floor. The newest row was 7.3 minutes old at the read, so the snapshot is
+running.
+
+**Three pairs since 01:00Z.** Since runid 331921, pg_cron logged `job startup
+timeout` six times. That is three pairs. Each pair is `box-health-probe` +
+`dispatcher-tick` at second 0 of `:01`, with a status run across it. No
+timeout fell at any other minute or on any other job.
+
+| runid | job | start_time (Z) | end_time (Z) | the status row beside it |
+|---|---|---|---|---|
+| 332240 | `box-health-probe` | 12-10 02:01:00.016230 | 02:01:10.017709 | id 7086: started 02:00:53.6, ran 41,004 ms, wrote 02:01:34.6 (30.6-min gap) |
+| 332241 | `dispatcher-tick` | 12-10 02:01:00.016230 | 02:01:18.511246 | the same row |
+| 334699 | `box-health-probe` | 12-10 18:01:00.006588 | 18:01:10.008249 | id 7118: started 18:00:46.8, ran 37,026 ms, wrote 18:01:23.8 (30.4-min gap) |
+| 334700 | `dispatcher-tick` | 12-10 18:01:00.006588 | 18:01:10.018396 | the same row |
+| 335767 | `box-health-probe` | 12-11 01:01:00.003626 | 01:01:13.646404 | id 7132: started 01:00:52.0, ran 28,634 ms, wrote 01:01:20.6 (30.4-min gap) |
+| 335768 | `dispatcher-tick` | 12-11 01:01:00.003626 | 01:01:13.704672 | the same row |
+
+- The 02:01Z pair is cc-388's.
+- The 18:01Z pair is the "18:00Z hour of 12-10" in
+  `docs/receipts/2026-12-11.md` §9.
+- The 01:01Z 12-11 pair came after those receipts were written (21:19Z
+  12-10), so it is new here. Both its rows took 13.6–13.7 s to fail, not the
+  usual 10.0 s.
+- Since the revert (04:50:55Z 12-09) there have been five pairs: 21:31Z
+  12-09; 00:01Z, 02:01Z and 18:01Z 12-10; and 01:01Z 12-11.
+
+**Do any two pairs fall within 60 minutes of each other? No.** The closest
+two are 00:01Z and 02:01Z 12-10, 2 h apart. The next gaps are 16 h (02:01Z →
+18:01Z) and 7 h (18:01Z → 01:01Z 12-11). No 60-minute window holds more than
+one pair, which is two rows. The census's narrowed rule counts three, and a
+named pair is not counted at all.
+
+### The table
+
+| ticks | n | probe + tick timed out | probe ms, median / max | tick ms, median / max | status length ms, median (min–max) |
+|---|---:|---:|---|---|---|
+| crossed `:01:00` / `:31:00` | 22 (16 at `:01`, 6 at `:31`) | 3 (02:01Z, 18:01Z, 01:01Z) | 1,758.7 / 13,642.8 | 2,239.2 / 18,495.0 | 23,467 (17,545–41,004) |
+| crossed, the 19 that succeeded | 19 | — | 1,532.3 / 11,687.2 | 1,374.5 / 10,856.6 | 22,276 (17,545–33,162) |
+| did not cross | 28 | 0 | 130.7 / 8,008.1 | 635.3 / 9,226.8 | 15,817 (10,695–21,467) |
+| all | 50 | 3 | 170.2 / 13,642.8 | 895.3 / 18,495.0 | 18,326 (10,695–41,004) |
+
+- **The start is still about `:00:40`.** The median is 41.0 s past the minute
+  over all 50 ticks, with a range of 32.7–56.2 s.
+- **Crossing still costs.** Three of the 22 crossings lost the probe and the
+  tick to `job startup timeout`. Five more ran them 5.6–11.7 s (04:01Z,
+  09:01Z, 14:01Z, 23:01Z 12-10, 00:01Z 12-11).
+- **Not crossing no longer means fast.** This is new beside cc-387's "never
+  past 2.5 s". Three runs that did not cross were slow too: 06:01Z
+  (3,557 / 5,940 ms), 19:31Z (8,008 / 9,227 ms) and 22:01Z (1,783 / 3,029 ms).
+- **The margin is the same.** The shortest run that crossed was 17.5 s, and
+  the longest that did not was 21.5 s (20:30:38Z, which started early).
+
+### The run's length by hour of day
+
+Hours are the run's start, in UTC. Bold means the run crossed the next
+minute boundary; ✕ marks a failed pair. Hour 01 holds both days' runs, and
+hour 00 holds 12-11's only.
+
+| hour (Z) | the runs, s (start :00 / :30; **crossed**, failed pair ✕) | median s | over 20 s |
+|---|---|---:|---:|
+| 00 | **32.0** · 19.0 | 25.5 | 1 |
+| 01 | 12-10 10.9 · 12-10 13.9 · 12-11 **28.6** ✕ · 12-11 **23.8** | 18.9 | 2 |
+| 02 | **41.0** ✕ · 14.6 | 27.8 | 1 |
+| 03 | 16.9 · 16.3 | 16.6 | 0 |
+| 04 | **26.1** · 18.9 | 22.5 | 1 |
+| 05 | 17.0 · **18.7** | 17.8 | 0 |
+| 06 | 15.2 · 18.9 | 17.1 | 0 |
+| 07 | **19.3** · 10.7 | 15.0 | 0 |
+| 08 | 13.2 · 12.8 | 13.0 | 0 |
+| 09 | **33.2** · 16.8 | 25.0 | 1 |
+| 10 | **23.1** · **22.0** | 22.6 | 2 |
+| 11 | **17.6** · 13.8 | 15.7 | 0 |
+| 12 | **17.5** · 16.8 | 17.2 | 0 |
+| 13 | 15.3 · 12.8 | 14.1 | 0 |
+| 14 | **31.5** · **21.5** | 26.5 | 2 |
+| 15 | **24.5** · **19.0** | 21.8 | 1 |
+| 16 | 16.5 · **22.3** | 19.4 | 1 |
+| 17 | **22.2** · 18.5 | 20.3 | 1 |
+| 18 | **37.0** ✕ · 15.4 | 26.2 | 1 |
+| 19 | 12.1 · 16.4 | 14.2 | 0 |
+| 20 | **19.3** · 21.5 | 20.4 | 1 |
+| 21 | **24.8** · 17.4 | 21.1 | 1 |
+| 22 | 13.3 · 14.7 | 14.0 | 0 |
+| 23 | **29.0** · 18.2 | 23.6 | 1 |
+**Over 20 s: 17 of 50.** By time past the hour:
+
+| run starts at | runs | median ms | over 20 s | over 30 s | crossed |
+|---|---:|---:|---:|---:|---:|
+| `:00` | 25 | 19,346 | 12 | 5 | 16 |
+| `:30` | 25 | 17,423 | 5 | 0 | 6 |
+
+**Do the long runs keep to the same hours? No.**
+- **By hour of day, no.** The five runs over 30 s started at 02:00Z, 09:00Z,
+  14:00Z and 18:00Z 12-10 and 00:00Z 12-11. The pairs came at 02:01Z,
+  18:01Z and 01:01Z. Of the earlier pairs' hours, 02:00Z repeated as a
+  pair, and 00:00Z repeated as a long run: 32.0 s on 12-11, crossed, no
+  failure. 21:30Z 12-10 ran 17.4 s.
+- **By time past the hour, yes.** They keep to the top of the hour: the
+  `:00` run is the long one, and every run over 30 s, every pair since 12-10
+  and 16 of the 22 crossings are `:00` runs.
+- **Why the `:00` run is longer is not read here.** Hypothesis: the hourly
+  pg_cron and GHA work that starts at `:00` contends with it.
+
+FIX-1411 stays open.
+
+### Every tick (cc-389)
+
+| id | fetched_at (Z) | start | length ms | gap min | crosses | probe | tick |
+|---|---|---|---:|---:|---|---|---|
+| 7084 | 12-10 01:00:51 | 01:00:40.8 | 10,863 | 30 | — | 216.1 | 417.5 |
+| 7085 | 12-10 01:30:56 | 01:30:42.5 | 13,901 | 30.1 | — | 119.7 | 922.8 |
+| 7086 | 12-10 02:01:34 | 02:00:53.6 | 41,004 | 30.6 | **02:01** | **failed** 10,001.5 | **failed** 18,495 |
+| 7087 | 12-10 02:30:51 | 02:30:37.1 | 14,591 | 29.3 | — | 147.1 | 1,624.2 |
+| 7088 | 12-10 03:00:56 | 03:00:39.9 | 16,912 | 30.1 | — | 122.5 | 284.7 |
+| 7089 | 12-10 03:30:55 | 03:30:38.8 | 16,258 | 30 | — | 111.7 | 1,193.3 |
+| 7090 | 12-10 04:01:09 | 04:00:43.7 | 26,068 | 30.2 | **04:01** | 7,293.1 | 5,559.1 |
+| 7091 | 12-10 04:30:51 | 04:30:32.6 | 18,898 | 29.7 | — | 133.9 | 426.1 |
+| 7092 | 12-10 05:00:54 | 05:00:37.6 | 16,956 | 30.1 | — | 119.4 | 964.2 |
+| 7093 | 12-10 05:31:00 | 05:30:42.2 | 18,694 | 30.1 | **05:31** | 193.5 | 299.3 |
+| 7094 | 12-10 06:00:53 | 06:00:38.4 | 15,193 | 29.9 | — | 3,557.1 | 5,940.3 |
+| 7095 | 12-10 06:30:55 | 06:30:36.0 | 18,922 | 30 | — | 140.3 | 685.2 |
+| 7096 | 12-10 07:01:04 | 07:00:44.8 | 19,346 | 30.2 | **07:01** | 923.8 | 768.6 |
+| 7097 | 12-10 07:30:47 | 07:30:36.4 | 10,695 | 29.7 | — | 162.2 | 648.7 |
+| 7098 | 12-10 08:00:55 | 08:00:41.9 | 13,172 | 30.1 | — | 84.1 | 255.4 |
+| 7099 | 12-10 08:30:59 | 08:30:46.3 | 12,811 | 30.1 | — | 124.7 | 579 |
+| 7100 | 12-10 09:01:16 | 09:00:43.7 | 33,162 | 30.3 | **09:01** | 11,687.2 | 8,750.9 |
+| 7101 | 12-10 09:30:54 | 09:30:38.0 | 16,806 | 29.6 | — | 84.2 | 264.1 |
+| 7102 | 12-10 10:01:11 | 10:00:47.9 | 23,096 | 30.3 | **10:01** | 1,576.6 | 1,749.5 |
+| 7103 | 12-10 10:31:01 | 10:30:39.2 | 22,019 | 29.8 | **10:31** | 125.7 | 1,374.5 |
+| 7104 | 12-10 11:01:07 | 11:00:50.0 | 17,608 | 30.1 | **11:01** | 2,777.9 | 3,951.2 |
+| 7105 | 12-10 11:30:48 | 11:30:34.3 | 13,804 | 29.7 | — | 122.5 | 309.4 |
+| 7106 | 12-10 12:01:02 | 12:00:45.1 | 17,545 | 30.2 | **12:01** | 619.7 | 461.5 |
+| 7107 | 12-10 12:30:58 | 12:30:41.6 | 16,778 | 29.9 | — | 130.4 | 327.2 |
+| 7108 | 12-10 13:00:56 | 13:00:40.8 | 15,320 | 30 | — | 122.8 | 825.3 |
+| 7109 | 12-10 13:30:53 | 13:30:41.0 | 12,802 | 30 | — | 761.7 | 2,342.9 |
+| 7110 | 12-10 14:01:25 | 14:00:53.9 | 31,505 | 30.5 | **14:01** | 9,558.7 | 9,195.1 |
+| 7111 | 12-10 14:31:11 | 14:30:50.4 | 21,507 | 29.8 | **14:31** | 1,984.6 | 970 |
+| 7112 | 12-10 15:01:07 | 15:00:43.2 | 24,501 | 29.9 | **15:01** | 340.9 | 972.3 |
+| 7113 | 12-10 15:31:15 | 15:30:56.2 | 19,031 | 30.1 | **15:31** | 1,278.4 | 4,987.9 |
+| 7114 | 12-10 16:00:55 | 16:00:39.4 | 16,509 | 29.7 | — | 130.9 | 343.9 |
+| 7115 | 12-10 16:31:04 | 16:30:41.9 | 22,276 | 30.1 | **16:31** | 137.1 | 457.4 |
+| 7116 | 12-10 17:01:02 | 17:00:40.1 | 22,202 | 30 | **17:01** | 125.5 | 489 |
+| 7117 | 12-10 17:30:59 | 17:30:40.6 | 18,492 | 29.9 | — | 143.8 | 581 |
+| 7118 | 12-10 18:01:23 | 18:00:46.8 | 37,026 | 30.4 | **18:01** | **failed** 10,001.7 | **failed** 10,011.8 |
+| 7119 | 12-10 18:30:57 | 18:30:41.9 | 15,376 | 29.6 | — | 210.9 | 1,242 |
+| 7120 | 12-10 19:00:49 | 19:00:37.8 | 12,080 | 29.9 | — | 83.9 | 763.2 |
+| 7121 | 12-10 19:30:55 | 19:30:39.1 | 16,400 | 30.1 | — | 8,008.1 | 9,226.8 |
+| 7122 | 12-10 20:01:02 | 20:00:43.4 | 19,311 | 30.1 | **20:01** | 1,940.8 | 867.8 |
+| 7123 | 12-10 20:30:59 | 20:30:38.2 | 21,467 | 29.9 | — | 151.9 | 284 |
+| 7124 | 12-10 21:01:06 | 21:00:41.4 | 24,831 | 30.1 | **21:01** | 111.3 | 797.7 |
+| 7125 | 12-10 21:30:57 | 21:30:40.3 | 17,423 | 29.9 | — | 88.7 | 264.5 |
+| 7126 | 12-10 22:00:57 | 22:00:43.7 | 13,335 | 30 | — | 1,782.5 | 3,028.9 |
+| 7127 | 12-10 22:30:52 | 22:30:37.6 | 14,659 | 29.9 | — | 95.2 | 1,173 |
+| 7128 | 12-10 23:01:09 | 23:00:40.3 | 29,007 | 30.3 | **23:01** | 11,265 | 10,856.6 |
+| 7129 | 12-10 23:30:56 | 23:30:38.2 | 18,160 | 29.8 | — | 111.8 | 621.9 |
+| 7130 | 12-11 00:01:18 | 00:00:46.6 | 32,032 | 30.4 | **00:01** | 11,486.9 | 6,812.3 |
+| 7131 | 12-11 00:30:54 | 00:30:35.0 | 18,997 | 29.6 | — | 178.2 | 468.3 |
+| 7132 | 12-11 01:01:20 | 01:00:51.9 | 28,634 | 30.4 | **01:01** | **failed** 13,642.8 | **failed** 13,701 |
+| 7133 | 12-11 01:31:02 | 01:30:38.9 | 23,838 | 29.7 | **01:31** | 1,532.3 | 2,728.9 |
+
+### The statement (cc-389)
+
+cc-387's S2, its floors moved: `status_snapshot` from 00:30Z (for the first
+gap) and 01:00Z 12-10, both `cron.job_run_details` laterals and the
+startup-timeout list from runid 331921 (jobid 53 = `box-health-probe`, 58 =
+`dispatcher-tick`, as before), `platform_usage_snapshot` from 01:00Z 12-10.
+`usage_payload_timing_paths` is dropped, and each tick carries its `id`.
+
+```sql
+-- cc-389 Item 4 (FIX-1411): cc-387's S2 with its floors moved to 01:00Z 12-10 and runid 331921 — every
+-- status_snapshot row since 01:00Z 12-10, its start (fetched_at - query_time_ms) and length, the minutes since
+-- the previous row; for each, the box-health-probe (jobid 53, * * * * *) and dispatcher-tick (jobid 58, 1-59/2)
+-- runs launched at the first minute boundary inside or after the run; every job startup timeout since runid
+-- 331921; and platform_usage_snapshot's rows and its newest payload's top-level keys.
+WITH
+s AS (
+  SELECT id, fetched_at, query_time_ms, error IS NOT NULL AS has_error,
+         fetched_at - make_interval(secs => query_time_ms / 1000.0) AS started_at,
+         round((extract(epoch FROM fetched_at - lag(fetched_at) OVER (ORDER BY fetched_at)) / 60)::numeric, 1) AS gap_min
+  FROM public.status_snapshot
+  WHERE fetched_at > timestamptz '2026-12-10 00:30:00+00'
+),
+s2 AS (
+  SELECT s.*,
+         date_trunc('minute', started_at) + interval '1 minute' AS boundary
+  FROM s WHERE fetched_at > timestamptz '2026-12-10 01:00:00+00'
+),
+x AS (
+  SELECT s2.*,
+         round((extract(epoch FROM started_at) - 60 * floor(extract(epoch FROM started_at) / 60))::numeric, 1) AS start_s_past_min,
+         (fetched_at > boundary) AS crossed,
+         extract(minute FROM boundary)::int AS boundary_minute,
+         p.start_time AS probe_start, p.status AS probe_status,
+         round((extract(epoch FROM (p.end_time - p.start_time)) * 1000)::numeric, 1) AS probe_ms,
+         t.start_time AS tick_start, t.status AS tick_status,
+         round((extract(epoch FROM (t.end_time - t.start_time)) * 1000)::numeric, 1) AS tick_ms
+  FROM s2
+  LEFT JOIN LATERAL (
+    SELECT d.start_time, d.end_time, d.status FROM cron.job_run_details d
+     WHERE d.runid > 331921 AND d.jobid = 53
+       AND d.start_time >= s2.boundary AND d.start_time < s2.boundary + interval '1 minute'
+     ORDER BY d.start_time LIMIT 1) p ON true
+  LEFT JOIN LATERAL (
+    SELECT d.start_time, d.end_time, d.status FROM cron.job_run_details d
+     WHERE d.runid > 331921 AND d.jobid = 58
+       AND d.start_time >= s2.boundary AND d.start_time < s2.boundary + interval '2 minutes'
+     ORDER BY d.start_time LIMIT 1) t ON true
+)
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'ticks', (SELECT jsonb_agg(jsonb_build_object(
+       'id', id, 'fetched_at', fetched_at, 'started_at', started_at, 'start_s_past_min', start_s_past_min,
+       'query_time_ms', query_time_ms, 'gap_min', gap_min, 'error', has_error,
+       'boundary', to_char(boundary AT TIME ZONE 'UTC', 'HH24:MI'), 'crossed', crossed,
+       'probe', jsonb_build_object('start', probe_start, 'status', probe_status, 'ms', probe_ms),
+       'tick',  jsonb_build_object('start', tick_start, 'status', tick_status, 'ms', tick_ms))
+       ORDER BY fetched_at) FROM x),
+  'startup_timeouts_since_331921',
+    (SELECT coalesce(jsonb_agg(jsonb_build_object('runid', d.runid, 'jobid', d.jobid, 'jobname', j.jobname,
+            'start_time', d.start_time, 'end_time', d.end_time) ORDER BY d.runid), '[]'::jsonb)
+     FROM cron.job_run_details d LEFT JOIN cron.job j ON j.jobid = d.jobid
+     WHERE d.runid > 331921 AND d.status = 'failed' AND d.return_message ILIKE '%startup timeout%'),
+  'usage_rows',
+    (SELECT jsonb_agg(jsonb_build_object('fetched_at', fetched_at, 'error', error IS NOT NULL) ORDER BY fetched_at)
+     FROM public.platform_usage_snapshot WHERE fetched_at > timestamptz '2026-12-10 01:00:00+00'),
+  'usage_payload_keys',
+    (SELECT jsonb_object_agg(k, jsonb_typeof(u.payload->k))
+     FROM (SELECT payload FROM public.platform_usage_snapshot ORDER BY fetched_at DESC LIMIT 1) u,
+          jsonb_object_keys(u.payload) k)
+));
+```

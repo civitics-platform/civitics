@@ -362,3 +362,258 @@ SELECT jsonb_build_object(
                  FROM public.dispatch_log x WHERE EXISTS (SELECT 1 FROM w WHERE x.ticked_at >= w.a AND x.ticked_at < w.b))
 )::text;
 ```
+
+## After the census: the watchdog's wall (cc-389)
+
+Read 2026-12-11T01:38:20Z on prod, read-only. One statement (below) went
+through `node scripts/db-query.mjs --prod --timeout 15s`. The question: how
+long a startup-timeout pair closes class P's gate, and what else closes it.
+The template's class-P start minutes, `:13–:24` or `:43–:54` (cc-390), were
+written from cc-388's single wait.
+
+**The replay.** (d) is replayed here from two of its rows only: the startup
+timeouts and the two `*/2` watchdogs' max wall over 10 minutes. The `io:`
+keys, `box_is_saturated` and the budget row are not replayed.
+- A startup timeout blocks from its start to its start + 10 minutes. That is
+  `retry_after = v_t + c_st_window_p`.
+- A watchdog run over 1.0 s blocks from its start + 1.0 s, when its running
+  wall passes the bar, to its start + 10 minutes, when it leaves
+  `start_time > p_now - interval '10 minutes'`. The wall is
+  `end_time - start_time` on every row, a failed one included.
+- Overlapping blocks chain. The 28-runs-in-60-minutes row never fired: each
+  watchdog ran 30 an hour throughout.
+
+### The runs
+
+- **4,420 runs** from 12-08 00:00:00Z to the read: 2,210 of
+  `cron-job-budget-watchdog` (jobid 44) and 2,210 of
+  `derived-mvs-unit-watchdog` (jobid 40). None has a NULL end.
+- **102 ran over 1.0 s:** 96 budget, 6 unit. Their median is 1.737 s and
+  their max 19.246 s (12-09 11:30:00Z, inside the daily backup). Four ran
+  over 5 s: 12-08 10:02Z 7.8 s, and on 12-09 07:42Z 11.8 s, 11:28Z 11.3 s and
+  11:30Z 19.2 s.
+- **No slow run started with a status run in flight.** The status run starts
+  at about `:00:40` / `:30:40`, and in this read it ended by `:01:35` at the
+  latest. That is after the `:00` / `:30` watchdog run and before the `:02` /
+  `:32` one. `status_snapshot` holds rows only from 12-09 06:30:56Z, so for
+  the 43 slow runs before that, "in flight" reads none for want of a row.
+  The 59 after it are a true none.
+
+**By minute of the hour:**
+
+| minute | :00 | :02 | :04 | :06 | :08 | :10 | :12 | :14 | :16 | :18 | :20 | :22 | :24 | :26 | :28 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| runs | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 | 148 |
+| over 1.0 s | 0 | **15** | 9 | 7 | 1 | 0 | 9 | 6 | 2 | 0 | 2 | 4 | 4 | 3 | 3 |
+
+| minute | :30 | :32 | :34 | :36 | :38 | :40 | :42 | :44 | :46 | :48 | :50 | :52 | :54 | :56 | :58 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| runs | 148 | 148 | 148 | 148 | 148 | 146 | 146 | 146 | 146 | 146 | 146 | 146 | 146 | 146 | 146 |
+| over 1.0 s | 1 | **17** | 5 | 1 | 0 | 0 | 2 | 3 | 1 | 1 | 0 | 3 | 3 | 0 | 0 |
+- **`:02` and `:32` hold 32 of the 102 (31.4 %),** from 2 of 30 minutes
+  (6.7 % of runs). At `:02` 15 of 148 runs are slow (10.1 %), and at `:32`
+  17 of 148 (11.5 %). Every other minute together: 70 of 4,124 (1.7 %), and
+  no single one over 9.
+- **The `:00` and `:30` runs, inside the status run's start, are the
+  quietest:** 1 of 296 slow, the 19.2 s one in the backup.
+- **Only 3 of the 32 slow `:02` / `:32` runs followed a pair** (00:02Z,
+  02:02Z and 18:02Z 12-10). The other 29 closed class P with no startup
+  timeout before them.
+
+### Each pair since 12-09, and when class P's (d) would have opened
+
+| pair (second 0) | what closed (d) | (d) opens |
+|---|---|---|
+| 03:01Z 12-09 | the timeouts' 10 min | 03:11:00Z |
+| 04:01Z 12-09 | the timeouts' 10 min | 04:11:00Z |
+| 21:31Z 12-09 | the timeouts' 10 min | 21:41:00Z |
+| 00:01Z 12-10 | + budget 00:02:00.25Z, 2.844 s | 00:12:00Z, for about 1 s: budget 00:12:00.35Z (2.192 s) closes it again to **00:22:00Z** |
+| 02:01Z 12-10 | + budget 02:02:00.28Z, 2.020 s | 02:12:00Z (cc-388's gate read `ok` at its next poll, 02:12:35Z) |
+| 18:01Z 12-10 | + budget 18:02:00.30Z, 1.240 s | 18:12:00Z |
+| 01:01Z 12-11 | + budget 01:04:00.18Z, 2.546 s | **01:14:00Z** |
+
+**The sentence this was read for.** After a pair at `:01`, class P is closed
+until about `:12`.
+- The timeouts' 10 minutes reach `:11:00`.
+- Each of the four `:01` pairs since 12-10 was followed within 3 minutes by
+  a budget-watchdog run over 1.0 s: `:02` three times, `:04` once. That run
+  carried the gate to `:12:00` three times and to `:14:00` once. One of the
+  three (00:01Z) shut again at `:12:01` for 10 more minutes.
+- The 12-09 pairs with no slow run after them (03:01Z, 04:01Z, 21:31Z)
+  opened at `:11` / `:41`.
+- A `:02` / `:32` watchdog run does close class P with no pair before it. It
+  happens on about one such run in ten (32 of 296), and it closes the gate
+  until `:12` / `:42`.
+
+**Beside the template's minutes** (no edit here; Cowork makes any):
+- `:13` held for three of the four `:01` pairs. The 01:01Z 12-11 pair kept
+  the gate shut until 01:14:00Z. `:15` (and `:45`) is the first minute that
+  every pair here left open.
+- A slow run inside the window closes the gate too. The `:12` slot is slow
+  9 times in 148 and closes it to `:22`; `:14` is 6 in 148, to `:24`.
+- So no start minute is free. The window's edge only clears the pair's
+  share.
+
+<details><summary>The 102 runs over 1.0 s</summary>
+
+| start (Z) | job | wall s | minute |
+|---|---|---:|---:|
+| 12-08 00:52:00.637 | budget | 1.352 | :52 |
+| 12-08 00:52:00.687 | unit | 1.201 | :52 |
+| 12-08 00:54:01.044 | budget | 2.896 | :54 |
+| 12-08 02:02:00.412 | budget | 2.073 | :02 |
+| 12-08 03:54:00.334 | budget | 1.217 | :54 |
+| 12-08 04:32:00.829 | budget | 3.260 | :32 |
+| 12-08 05:02:00.703 | budget | 2.189 | :02 |
+| 12-08 05:22:00.299 | budget | 2.454 | :22 |
+| 12-08 05:34:00.349 | budget | 2.583 | :34 |
+| 12-08 06:06:00.564 | budget | 1.195 | :06 |
+| 12-08 06:12:00.343 | budget | 1.399 | :12 |
+| 12-08 07:28:00.219 | budget | 3.028 | :28 |
+| 12-08 10:02:02.758 | budget | 7.797 | :02 |
+| 12-08 10:32:00.504 | budget | 1.914 | :32 |
+| 12-08 11:04:00.118 | budget | 1.025 | :04 |
+| 12-08 11:28:00.406 | budget | 1.232 | :28 |
+| 12-08 13:06:00.158 | budget | 2.117 | :06 |
+| 12-08 14:02:00.512 | budget | 2.095 | :02 |
+| 12-08 14:20:01.410 | unit | 1.811 | :20 |
+| 12-08 14:20:01.487 | budget | 2.642 | :20 |
+| 12-08 15:02:00.529 | budget | 2.414 | :02 |
+| 12-08 15:22:00.415 | budget | 2.131 | :22 |
+| 12-08 15:32:00.542 | budget | 3.234 | :32 |
+| 12-08 15:44:00.333 | budget | 1.093 | :44 |
+| 12-08 16:04:00.545 | budget | 1.449 | :04 |
+| 12-08 16:04:00.585 | unit | 1.006 | :04 |
+| 12-08 16:06:00.338 | unit | 1.099 | :06 |
+| 12-08 16:06:00.349 | budget | 1.453 | :06 |
+| 12-08 16:22:00.426 | budget | 1.051 | :22 |
+| 12-08 16:42:00.201 | budget | 1.099 | :42 |
+| 12-08 18:32:00.534 | budget | 1.675 | :32 |
+| 12-08 19:16:00.192 | budget | 1.123 | :16 |
+| 12-08 21:12:00.946 | unit | 1.180 | :12 |
+| 12-08 21:12:00.964 | budget | 1.431 | :12 |
+| 12-08 21:32:00.404 | budget | 2.150 | :32 |
+| 12-08 22:32:00.490 | budget | 1.735 | :32 |
+| 12-09 00:06:00.122 | budget | 1.366 | :06 |
+| 12-09 01:02:00.590 | budget | 1.068 | :02 |
+| 12-09 01:24:02.442 | budget | 1.238 | :24 |
+| 12-09 01:32:00.566 | budget | 2.992 | :32 |
+| 12-09 03:34:00.099 | budget | 1.142 | :34 |
+| 12-09 06:06:01.209 | budget | 3.787 | :06 |
+| 12-09 06:06:01.393 | unit | 3.134 | :06 |
+| 12-09 06:32:00.082 | budget | 1.225 | :32 |
+| 12-09 07:42:00.804 | budget | 11.843 | :42 |
+| 12-09 08:14:00.109 | budget | 1.929 | :14 |
+| 12-09 08:46:00.161 | budget | 2.098 | :46 |
+| 12-09 11:04:00.599 | budget | 1.728 | :04 |
+| 12-09 11:28:01.264 | budget | 11.301 | :28 |
+| 12-09 11:30:00.377 | budget | 19.246 | :30 |
+| 12-09 12:12:00.410 | budget | 1.095 | :12 |
+| 12-09 13:24:00.620 | budget | 2.662 | :24 |
+| 12-09 15:32:00.431 | budget | 2.556 | :32 |
+| 12-09 15:44:00.322 | budget | 1.887 | :44 |
+| 12-09 16:12:00.292 | budget | 1.525 | :12 |
+| 12-09 16:24:00.355 | budget | 1.344 | :24 |
+| 12-09 17:04:00.295 | budget | 2.212 | :04 |
+| 12-09 17:12:00.587 | budget | 1.796 | :12 |
+| 12-09 17:34:00.122 | budget | 2.480 | :34 |
+| 12-09 18:14:00.572 | budget | 1.447 | :14 |
+| 12-09 19:04:00.397 | budget | 1.315 | :04 |
+| 12-09 20:44:00.291 | budget | 1.016 | :44 |
+| 12-09 21:04:00.471 | budget | 3.875 | :04 |
+| 12-09 21:08:00.229 | budget | 1.033 | :08 |
+| 12-09 21:14:00.518 | budget | 1.229 | :14 |
+| 12-10 00:02:00.248 | budget | 2.844 | :02 |
+| 12-10 00:12:00.354 | budget | 2.192 | :12 |
+| 12-10 00:34:00.478 | budget | 1.184 | :34 |
+| 12-10 01:02:00.084 | budget | 2.711 | :02 |
+| 12-10 01:26:00.329 | budget | 1.691 | :26 |
+| 12-10 02:02:00.283 | budget | 2.020 | :02 |
+| 12-10 03:24:03.042 | budget | 1.636 | :24 |
+| 12-10 05:16:00.330 | budget | 1.129 | :16 |
+| 12-10 05:32:00.099 | budget | 1.840 | :32 |
+| 12-10 06:22:00.086 | budget | 1.325 | :22 |
+| 12-10 06:52:00.244 | budget | 1.030 | :52 |
+| 12-10 07:48:00.255 | budget | 2.911 | :48 |
+| 12-10 08:02:00.333 | budget | 1.517 | :02 |
+| 12-10 08:26:00.132 | budget | 1.832 | :26 |
+| 12-10 09:32:00.556 | budget | 1.574 | :32 |
+| 12-10 11:02:00.598 | budget | 2.479 | :02 |
+| 12-10 11:26:00.527 | budget | 1.529 | :26 |
+| 12-10 12:34:00.339 | budget | 1.174 | :34 |
+| 12-10 13:02:00.790 | budget | 2.615 | :02 |
+| 12-10 14:02:00.300 | budget | 1.123 | :02 |
+| 12-10 14:04:00.626 | budget | 1.070 | :04 |
+| 12-10 15:14:00.293 | budget | 1.748 | :14 |
+| 12-10 16:14:00.484 | budget | 1.874 | :14 |
+| 12-10 16:32:00.197 | budget | 1.005 | :32 |
+| 12-10 17:02:00.773 | budget | 3.096 | :02 |
+| 12-10 18:02:00.302 | budget | 1.240 | :02 |
+| 12-10 18:32:00.215 | budget | 1.998 | :32 |
+| 12-10 20:32:00.218 | budget | 1.168 | :32 |
+| 12-10 20:54:00.121 | budget | 1.112 | :54 |
+| 12-10 21:12:00.451 | budget | 1.239 | :12 |
+| 12-10 21:14:00.491 | budget | 1.737 | :14 |
+| 12-10 21:32:00.649 | budget | 1.787 | :32 |
+| 12-10 22:12:00.311 | budget | 2.286 | :12 |
+| 12-10 22:36:00.171 | budget | 1.213 | :36 |
+| 12-10 23:32:00.365 | budget | 1.964 | :32 |
+| 12-11 01:04:00.178 | budget | 2.546 | :04 |
+| 12-11 01:32:00.485 | budget | 2.757 | :32 |
+</details>
+
+### The statement (cc-389)
+
+```sql
+-- cc-389 Item 5: every run since 2026-12-08T00:00Z of the two */2 watchdogs (cron-job-budget-watchdog,
+-- derived-mvs-unit-watchdog) — runs and runs over 1.0 s per job; each run over 1.0 s whole (instant, wall,
+-- minute of hour, the status run in flight at its start by status_snapshot: fetched_at - query_time_ms ->
+-- fetched_at); runs and runs over 1.0 s by minute of hour; and, for the replay of class P's (d), every job
+-- startup timeout and every status run since 12-08. One scan of cron.job_run_details on start_time, the
+-- predicate in the select list (the prod_op_gate (d) form). (d)'s wall is end_time - start_time on every row,
+-- a failed one included.
+WITH d AS MATERIALIZED (
+  SELECT d.runid, d.jobid, d.status, d.start_time, d.end_time,
+         (d.status = 'failed' AND d.return_message ILIKE '%startup timeout%') AS startup_timeout
+    FROM cron.job_run_details d
+   WHERE d.start_time >= timestamptz '2026-12-08 00:00:00+00'
+),
+wj AS (SELECT jobid, jobname, schedule, active FROM cron.job
+        WHERE jobname IN ('cron-job-budget-watchdog', 'derived-mvs-unit-watchdog')),
+w AS (
+  SELECT d.runid, wj.jobname, d.status, d.start_time, d.end_time,
+         round(extract(epoch FROM (d.end_time - d.start_time))::numeric, 3) AS wall_s,
+         extract(minute FROM (d.start_time AT TIME ZONE 'UTC'))::int AS mm
+    FROM d JOIN wj ON wj.jobid = d.jobid
+),
+s AS (
+  SELECT id, fetched_at, query_time_ms, fetched_at - make_interval(secs => query_time_ms / 1000.0) AS started_at
+    FROM public.status_snapshot
+   WHERE fetched_at >= timestamptz '2026-12-07 23:50:00+00'
+)
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'jobs', (SELECT jsonb_agg(to_jsonb(wj) ORDER BY wj.jobid) FROM wj),
+  'first_start', (SELECT min(start_time) FROM w),
+  'runs', (SELECT jsonb_object_agg(jobname, n) FROM (SELECT jobname, count(*) AS n FROM w GROUP BY 1) x),
+  'runs_over_1s', (SELECT coalesce(jsonb_object_agg(jobname, n), '{}'::jsonb)
+                     FROM (SELECT jobname, count(*) AS n FROM w WHERE wall_s > 1.0 GROUP BY 1) x),
+  'runs_null_end', (SELECT count(*) FROM w WHERE end_time IS NULL),
+  'over_1s', (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                 'runid', w.runid, 'job', w.jobname, 'status', w.status, 'start', w.start_time,
+                 'wall_s', w.wall_s, 'mm', w.mm,
+                 'status_in_flight', (SELECT jsonb_build_object('id', s.id, 'started_at', s.started_at,
+                                                                'fetched_at', s.fetched_at, 'ms', s.query_time_ms)
+                                        FROM s WHERE s.started_at <= w.start_time AND s.fetched_at >= w.start_time
+                                       ORDER BY s.fetched_at LIMIT 1))
+               ORDER BY w.start_time, w.jobname), '[]'::jsonb)
+                FROM w WHERE w.wall_s > 1.0),
+  'by_minute', (SELECT jsonb_object_agg(mm, jsonb_build_array(n, n_over))
+                  FROM (SELECT mm, count(*) AS n, count(*) FILTER (WHERE wall_s > 1.0) AS n_over FROM w GROUP BY mm) x),
+  'startup_timeouts', (SELECT coalesce(jsonb_agg(jsonb_build_array(d.runid, j.jobname, d.start_time, d.end_time)
+                                                 ORDER BY d.start_time, d.runid), '[]'::jsonb)
+                         FROM d LEFT JOIN cron.job j ON j.jobid = d.jobid WHERE d.startup_timeout),
+  'status_runs', (SELECT jsonb_agg(jsonb_build_array(s.id, s.started_at, s.fetched_at, s.query_time_ms) ORDER BY s.fetched_at)
+                    FROM s)
+));
+```
