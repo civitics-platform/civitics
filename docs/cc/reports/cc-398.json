@@ -1,0 +1,34 @@
+{
+  "cc": "398",
+  "prompt": "cc-prompt-398-session-worktree-done-deletes-the-remote-branch-when-every-commit-on-it-is-on-main-one-sweep-of-the-branches-left-behind-session-check-counts-only-branches-main-lacks-files-and-closes-one-fix-no-prod.md",
+  "started_at": "2026-12-11T06:20:33Z",
+  "finished_at": "2026-12-11T07:05:00Z",
+  "head_before": "3b99dbef",
+  "head_after": "813e1d25",
+  "commits": [
+    {
+      "sha": "40965c81",
+      "subject": "[skip vercel] fix(scripts): FIX-1499 session:worktree:done deletes the remote branch when every commit on it is on main — one branch classifier, a delete-only push skips the hook's typecheck, session:check counts the landed leftovers (cc-398)"
+    },
+    {
+      "sha": "813e1d25",
+      "subject": "[skip vercel] feat(scripts): session:branches:sweep — every branch but main in one table, classed; --apply deletes the landed ones; the docs say done deletes the remote branch (cc-398)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1499"
+  ],
+  "fixes_filed": [
+    "FIX-1499"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "read 3 STOP row: the full classification of 111 refs took 14.2 s on the primary (over 10 s), so B6 is the reduced form — session:check keeps its ancestry test and adds one count line; done and the sweep use B1 whole"
+  ],
+  "lane": "hygiene",
+  "project": "cc-loop",
+  "owed": []
+}
