@@ -308,6 +308,12 @@ export function OfficialsList({
                               Former
                             </span>
                           )}
+                          {/* FIX-1488 (R5): one card a person; the person's other records. */}
+                          {(official.more_records ?? 0) > 0 && (
+                            <span className="shrink-0 rounded border border-rule px-1.5 py-0.5 font-mono text-[10px] text-ink-soft">
+                              +{official.more_records} {official.more_records === 1 ? "record" : "records"}
+                            </span>
+                          )}
                         </div>
                         <p className="mt-0.5 truncate text-xs text-ink-soft">
                           {official.role_title}

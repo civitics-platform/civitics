@@ -20,6 +20,8 @@ export type SearchOfficial = {
   connection_count: number;
   total_received_cents: number | null;
   is_synthetic: boolean;
+  /** FIX-1488: a person's other records by name, G3's order; set only when non-empty. */
+  also_records?: string[];
 };
 
 export type SearchProposal = {

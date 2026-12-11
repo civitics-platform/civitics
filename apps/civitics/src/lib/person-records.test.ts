@@ -6,6 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  alsoLine,
+  directoryPersonCards,
+  groupPersonRows,
   holdsNothing,
   isTransientReadError,
   linkReason,
@@ -333,4 +336,105 @@ test("G6: ?record=1 skips the redirect; any other value does not", () => {
   assert.equal(skipsPersonRedirect(new URLSearchParams("record=0")), false);
   assert.equal(skipsPersonRedirect(new URLSearchParams("")), false);
   assert.equal(skipsPersonRedirect(new URLSearchParams("utm_source=x&record=1")), true);
+});
+
+// ─── FIX-1488 (cc-393): the readers ─────────────────────────────────────────
+
+test("R3(a) alsoLine: nothing prints nothing; one; two; three and five show two then +N more", () => {
+  assert.equal(alsoLine(undefined), null);
+  assert.equal(alsoLine(null), null);
+  assert.equal(alsoLine([]), null);
+  assert.equal(alsoLine(["", "  "]), null, "blank names are not records");
+  assert.equal(alsoLine(["Senator"]), "also: Senator");
+  assert.equal(alsoLine(["Representative", "Candidate for Senator, 2024"]), "also: Representative · Candidate for Senator, 2024");
+  assert.equal(alsoLine(["A", "B", "C"]), "also: A · B +1 more");
+  assert.equal(alsoLine(["A", "B", "C", "D", "E"]), "also: A · B +3 more");
+});
+
+// Persons for D5: P (page P0, records P0 P1 P2), Q (page Q0 not in the list, records Q1 Q2), S (page S0 alone).
+const dl = (officialId: string, personId: string, pageOfficialId: string) => ({ officialId, personId, pageOfficialId });
+const LINKS = [
+  dl("P0", "p", "P0"), dl("P1", "p", "P0"), dl("P2", "p", "P0"),
+  dl("Q0", "q", "Q0"), dl("Q1", "q", "Q0"), dl("Q2", "q", "Q0"),
+  dl("S0", "s", "S0"),
+];
+
+test("R5: the page row in the list — the person's other records leave, the page row carries +N", () => {
+  const cards = directoryPersonCards(["P1", "U1", "P0", "P2"], LINKS);
+  assert.deepEqual(cards, [
+    { id: "U1", personPageId: null, moreRecords: 0 },
+    { id: "P0", personPageId: "P0", moreRecords: 2 },
+  ]);
+});
+
+test("R5: only another record in the list — it stays and opens the person's page", () => {
+  assert.deepEqual(directoryPersonCards(["U1", "Q2"], LINKS), [
+    { id: "U1", personPageId: null, moreRecords: 0 },
+    { id: "Q2", personPageId: "Q0", moreRecords: 2 },
+  ]);
+});
+
+test("R5: two other records and no page row — the first in the list's order stays, the second leaves", () => {
+  assert.deepEqual(directoryPersonCards(["Q2", "U1", "Q1"], LINKS), [
+    { id: "Q2", personPageId: "Q0", moreRecords: 2 },
+    { id: "U1", personPageId: null, moreRecords: 0 },
+  ]);
+});
+
+test("R5: an unlinked row is untouched, and the list's order is kept", () => {
+  const ids = ["U3", "U1", "U2"];
+  assert.deepEqual(directoryPersonCards(ids, LINKS).map((c) => c.id), ids);
+  assert.ok(directoryPersonCards(ids, LINKS).every((c) => c.personPageId === null && c.moreRecords === 0));
+  assert.deepEqual(directoryPersonCards(ids, []).map((c) => c.id), ids, "no links read: the list as it was");
+});
+
+test("R5: the page row past the cap — exactly one of the person's records keeps a card", () => {
+  // The first 1,000 hold Q1 and Q2; Q0 sorts past them. Never zero cards for Q.
+  const cards = directoryPersonCards(["Q1", "Q2"], LINKS);
+  assert.equal(cards.length, 1);
+  assert.deepEqual(cards[0], { id: "Q1", personPageId: "Q0", moreRecords: 2 });
+});
+
+test("R5: N = 0 — a person of one record keeps its card with no +N", () => {
+  assert.deepEqual(directoryPersonCards(["S0"], LINKS), [{ id: "S0", personPageId: "S0", moreRecords: 0 }]);
+});
+
+test("R5: every person with a record in the list keeps exactly one card", () => {
+  const ids = ["Q2", "P1", "U1", "S0", "P0", "Q1", "P2"];
+  const cards = directoryPersonCards(ids, LINKS);
+  const perPerson = new Map<string, number>();
+  for (const c of cards) if (c.personPageId) perPerson.set(c.personPageId, (perPerson.get(c.personPageId) ?? 0) + 1);
+  assert.deepEqual([...perPerson.entries()].sort(), [["P0", 1], ["Q0", 1], ["S0", 1]]);
+  assert.deepEqual(cards.map((c) => c.id), ["Q2", "U1", "S0", "P0"]);
+});
+
+test("R6(a): a person's two records apart in the ranking end together, in G3's order, at the best-ranked one's place", () => {
+  type Row = { id: string; person: string | null };
+  const recs = new Map(hageman.map((r) => [r.officialId, r]));
+  // Ranked: the Senate candidacy first, an unlinked row, then the House seat (held now).
+  const ranked: Row[] = [
+    { id: HAG_SEN, person: "hag" },
+    { id: "U1", person: null },
+    { id: HAG, person: "hag" },
+    { id: "U2", person: null },
+  ];
+  const out = groupPersonRows(ranked, (r) => (r.person ? { personId: r.person, record: recs.get(r.id)! } : null));
+  assert.deepEqual(out.map((r) => r.id), [HAG, HAG_SEN, "U1", "U2"]);
+});
+
+test("R6(a): an unlinked row keeps its place; no row is added or dropped", () => {
+  type Row = { id: string; person: string | null };
+  const recs = new Map([...hageman, ...vance].map((r) => [r.officialId, r]));
+  const ranked: Row[] = [
+    { id: "U1", person: null },
+    { id: VANCE, person: "vance" },
+    { id: "U2", person: null },
+    { id: HAG_HOUSE, person: "hag" },
+    { id: VANCE_VP, person: "vance" },
+    { id: HAG, person: "hag" },
+    { id: "U3", person: null },
+  ];
+  const out = groupPersonRows(ranked, (r) => (r.person ? { personId: r.person, record: recs.get(r.id)! } : null));
+  assert.deepEqual(out.map((r) => r.id), ["U1", VANCE_VP, VANCE, "U2", HAG, HAG_HOUSE, "U3"]);
+  assert.equal(out.length, ranked.length);
 });

@@ -1,6 +1,6 @@
 -- =============================================================================
 -- FIX-1488 (cc-386) ROLLBACK, step 2 of 2 — the four bodies back to the ones
--- before supabase/held/fix1488_person_search_rows.sql, then
+-- before supabase/migrations/20261210002000_fix1488_2_person_search_rows.sql, then
 -- DROP FUNCTION public.person_search_rows().
 --
 -- Step 1 first: the switch off, so the next rebuild writes today's rows —

@@ -1,6 +1,8 @@
 import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId, withoutWithheldEdges } from "@civitics/db";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
+import { MERGE_SHELL_FILTERS, pickerPersons, pickerSubtitle, type PickerOfficial } from "@/lib/graph-picker";
+import { groupPersonRows } from "@/lib/person-records";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +12,40 @@ interface SearchRow {
   entity_type: string;
   subtitle: string | null;
   party: string | null;
+}
+
+/**
+ * FIX-1488 (cc-393, D6b) — official id → person id for the matched records:
+ * one read, bounded by the officials read's 20. Empty on a failed read, so the
+ * subtitles and the order are the route's own, as before.
+ */
+async function readPersonOfOfficial(
+  supabase: ReturnType<typeof createAdminClient>,
+  ids: string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (ids.length === 0) return out;
+  // official_person_links is not in database.ts (FIX-1488's types are spliced, not regenerated).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  type LinkRow = { official_id: unknown; person_id: unknown };
+  const { data, error } = await withDbTimeout(
+    // .in() bounded: ids is the officials read's rows, `.limit(20)` — FIX-902
+    sb.from("official_person_links").select("official_id, person_id").in("official_id", ids) as PromiseLike<{
+      data: LinkRow[] | null;
+      error: { message: string } | null;
+    }>,
+    5000,
+    "graph-search:person-links",
+  );
+  if (error) {
+    console.error(`[graph-search:person-links] read failed — records ungrouped: ${error.message}`);
+    return out;
+  }
+  for (const r of data ?? []) {
+    if (typeof r.official_id === "string" && typeof r.person_id === "string") out.set(r.official_id, r.person_id);
+  }
+  return out;
 }
 
 export async function GET(req: Request) {
@@ -25,11 +61,16 @@ export async function GET(req: Request) {
   const like = `%${q}%`;
   const [officialsRes, agenciesRes, financialRes, proposalsRes] = await Promise.all([
     withDbTimeout(
-      supabase
-        .from("officials")
-        .select("id, full_name, role_title, party")
-        .ilike("full_name", like)
-        .limit(20),
+      // FIX-1488 (D6a): a merge shell leaves the read — FIX-939's test, the
+      // one the index rebuild uses. D6b: tier, is_active, term_start and the
+      // cycle name a linked record and order a person's rows (G3).
+      MERGE_SHELL_FILTERS.reduce(
+        (q, [column, operator, value]) => q.filter(column, operator, value),
+        supabase
+          .from("officials")
+          .select("id, full_name, role_title, party, tier, is_active, term_start, cycle:metadata->>cycle")
+          .ilike("full_name", like),
+      ).limit(20),
     ),
     withDbTimeout(
       supabase
@@ -57,20 +98,31 @@ export async function GET(req: Request) {
     ),
   ]);
 
-  type OfficialRow = { id: string; full_name: string; role_title: string | null; party: string | null };
+  type OfficialRow = PickerOfficial & { full_name: string; party: string | null };
   type AgencyRow = { id: string; name: string; acronym: string | null; agency_type: string | null };
   type FinancialRow = { id: string; display_name: string; entity_type: string | null };
   type ProposalRow = { id: string; title: string; type: string | null };
 
+  const officialRows = ((officialsRes as { data: OfficialRow[] | null }).data ?? []);
   const financialRows = ((financialRes as { data: FinancialRow[] | null }).data ?? []);
-  const industryByEntityId = await fetchIndustryTagsByEntityId(
-    supabase,
-    financialRows.map((f) => f.id),
-  );
+  const [industryByEntityId, personOfOfficial] = await Promise.all([
+    fetchIndustryTagsByEntityId(
+      supabase,
+      financialRows.map((f) => f.id),
+    ),
+    readPersonOfOfficial(supabase, officialRows.map((o) => o.id)),
+  ]);
+  const persons = pickerPersons(officialRows, personOfOfficial);
 
   const rows: SearchRow[] = [];
-  for (const o of ((officialsRes as { data: OfficialRow[] | null }).data ?? [])) {
-    rows.push({ id: o.id, label: o.full_name, entity_type: "official", subtitle: o.role_title, party: o.party });
+  for (const o of officialRows) {
+    rows.push({
+      id: o.id,
+      label: o.full_name,
+      entity_type: "official",
+      subtitle: pickerSubtitle(o, persons.has(o.id)),
+      party: o.party,
+    });
   }
   for (const a of ((agenciesRes as { data: AgencyRow[] | null }).data ?? [])) {
     rows.push({
@@ -157,5 +209,9 @@ export async function GET(req: Request) {
       return a.label.localeCompare(b.label);
     });
 
-  return withPublicCdnCache(Response.json(results));
+  // FIX-1488 (D6c, R6a): a person's rows sit together at the best-ranked one's
+  // place, in G3's order. No row is added and none is merged: a node is a record.
+  const grouped = groupPersonRows(results, (r) => (r.type === "official" ? persons.get(r.id) ?? null : null));
+
+  return withPublicCdnCache(Response.json(grouped));
 }

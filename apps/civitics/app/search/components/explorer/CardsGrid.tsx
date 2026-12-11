@@ -10,6 +10,7 @@
 import { useEffect, useRef } from "react";
 import type { BrowseKind, BrowseRow } from "@/lib/browse/types";
 import { BROWSE_REGISTRY } from "@/lib/browse/registry";
+import { alsoLine } from "@/lib/person-records";
 import { SyntheticMark } from "../../../components/integrity/Synthetic";
 import { Chip, chipVariantFor } from "./Chip";
 import { formatDollarsCompact, initials, rowKey, titleizeValue } from "./format";
@@ -73,6 +74,7 @@ export function CardsGrid({
           const picked = selection.has(key);
           const isDetail = detailKey === key;
           const seedable = BROWSE_REGISTRY[row.kind].graphSeedable;
+          const also = alsoLine(row.also_records);
           return (
             <div
               key={key}
@@ -95,6 +97,9 @@ export function CardsGrid({
                   <p className="mt-0.5 truncate font-mono text-[11px] text-ink-soft">
                     {row.secondary_label ?? BROWSE_REGISTRY[row.kind].label}
                   </p>
+                  {also && (
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-ink-soft/70" title={also}>{also}</p>
+                  )}
                 </div>
                 {seedable && (
                   <input

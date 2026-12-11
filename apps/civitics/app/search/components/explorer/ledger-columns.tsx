@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import type { BrowseKind, BrowseRow, BrowseSort } from "@/lib/browse/types";
 import { BROWSE_REGISTRY, ledgerColumnsFor, sortsFor } from "@/lib/browse/registry";
+import { alsoLine } from "@/lib/person-records";
 import { SyntheticMark } from "../../../components/integrity/Synthetic";
 import { Chip, chipVariantFor } from "./Chip";
 import { formatAgeCompact, formatDollarsCompact, initials, titleizeValue } from "./format";
@@ -106,7 +107,19 @@ export function ledgerColumnDefs(kind: BrowseKind | null): LedgerColumn[] {
   cols.push({
     id: "detail",
     header: "DETAIL",
-    render: (row) => <span className={`${DIM} block max-w-[240px] truncate`}>{row.secondary_label ?? "—"}</span>,
+    render: (row) => {
+      // FIX-1488: a person's other records ride on the same line — the ledger
+      // is a fixed-row-height window (LedgerTable measures one row), so a
+      // second line would throw its spacer math off. Absent → as before.
+      const also = alsoLine(row.also_records);
+      if (!also) return <span className={`${DIM} block max-w-[240px] truncate`}>{row.secondary_label ?? "—"}</span>;
+      return (
+        <span className={`${DIM} block max-w-[240px] truncate`} title={`${row.secondary_label ?? "—"} — ${also}`}>
+          {row.secondary_label ?? "—"}
+          <span className="text-ink-soft/60"> — {also}</span>
+        </span>
+      );
+    },
   });
 
   for (const col of ledger) {

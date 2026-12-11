@@ -2592,6 +2592,8 @@ export type Database = {
         Row: {
           activity_at: string | null
           agency_type: string | null
+          also_records: string[] | null
+          alt_names: string | null
           amount_cents: number | null
           amount_label: string | null
           chamber: string | null
@@ -2619,6 +2621,8 @@ export type Database = {
         Insert: {
           activity_at?: string | null
           agency_type?: string | null
+          also_records?: string[] | null
+          alt_names?: string | null
           amount_cents?: number | null
           amount_label?: string | null
           chamber?: string | null
@@ -2646,6 +2650,8 @@ export type Database = {
         Update: {
           activity_at?: string | null
           agency_type?: string | null
+          also_records?: string[] | null
+          alt_names?: string | null
           amount_cents?: number | null
           amount_label?: string | null
           chamber?: string | null
@@ -7800,6 +7806,21 @@ export type Database = {
       peer_wait_gate: {
         Args: { p_pipelines: string[]; p_wait_max_s: number }
         Returns: Json
+      }
+      person_search_rows: {
+        Args: never
+        Returns: {
+          also_records: string[]
+          alt_names: string
+          former: boolean
+          header_official_id: string
+          page_official_id: string
+          person_id: string
+          qualifies: boolean
+          record_ids: string[]
+          secondary_label: string
+          status: string
+        }[]
       }
       primary_industry_tag: {
         Args: { p_entity_ids: string[] }

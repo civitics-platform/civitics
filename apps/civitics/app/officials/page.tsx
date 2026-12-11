@@ -5,8 +5,9 @@ export const revalidate = 300;
 
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
-import { assertRenderNotDegraded } from "@/lib/degraded-render";
-import { fetchChunkedByIds } from "@/lib/paginate";
+import { assertRenderNotDegraded, recordDegradedRead } from "@/lib/degraded-render";
+import { fetchAllRows, fetchChunkedByIds } from "@/lib/paginate";
+import { directoryPersonCards, isTransientReadError, type DirectoryLink } from "@/lib/person-records";
 import { OfficialsList } from "./components/OfficialsList";
 import { PageViewTracker } from "../components/PageViewTracker";
 import { PageHeader } from "@civitics/ui";
@@ -40,7 +41,59 @@ export type OfficialRow = {
   // FIX-618: DISPLAY-ONLY engagement rollup (claimed/engaged/active-community).
   // Attached server-side so the client "Most engaged" sort can order the full set.
   engagement?: EngagementRollup;
+  // FIX-1488 (R5): set on a linked person's one card — the person's page row
+  // (the card opens it) and the person's records − 1 ("+N records").
+  person_page_id?: string;
+  more_records?: number;
 };
+
+const LINKS_LABEL = "officials:directory-links";
+
+/**
+ * FIX-1488 (cc-393, D5) — every official_person_links row with its person's
+ * page row, for R5 (the directory lists a person once). About 600 rows on
+ * prod: one request, paged past PostgREST's 1,000-row cap all the same.
+ * null on a failed read, and the list then renders as it did before R5: a
+ * transient failure is a degraded read (this render is not cached), a
+ * structural one is logged and fails open — get-official-person.ts's rule.
+ */
+async function readDirectoryLinks(supabase: ReturnType<typeof createPublicClient>): Promise<DirectoryLink[] | null> {
+  // official_person_links / people are not in database.ts (FIX-1488's types are spliced, not regenerated).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  type LinkRow = { official_id: unknown; person_id: unknown; people: unknown };
+  const { rows, error } = await fetchAllRows<LinkRow>((from, to) =>
+    withDbTimeout(
+      sb
+        .from("official_person_links")
+        .select("official_id, person_id, people!person_id(primary_official_id)")
+        .order("official_id")
+        .range(from, to) as PromiseLike<{ data: LinkRow[] | null; error: { message: string } | null }>,
+      3000,
+      LINKS_LABEL,
+    ),
+  );
+  if (error) {
+    const e = error as { code?: unknown; message?: unknown };
+    const transient = isTransientReadError(error);
+    console.error(
+      `[${LINKS_LABEL}] read FAILED code=${typeof e.code === "string" && e.code ? e.code : "(none)"} ` +
+        `message=${typeof e.message === "string" ? e.message : String(error)} ` +
+        (transient ? "— degraded, this render is not cached" : "— structural, failing open"),
+    );
+    if (transient) recordDegradedRead(LINKS_LABEL, "read failed");
+    return null;
+  }
+  const str = (v: unknown): string => (typeof v === "string" ? v : "");
+  return rows.map((r) => {
+    const p = Array.isArray(r.people) ? r.people[0] : r.people;
+    return {
+      officialId: str(r.official_id),
+      personId: str(r.person_id),
+      pageOfficialId: str((p as { primary_official_id?: unknown } | null)?.primary_official_id),
+    };
+  });
+}
 
 export default async function OfficialsPage({
   searchParams,
@@ -85,6 +138,9 @@ export default async function OfficialsPage({
   // db-timeout-exempt: `officialsQuery.order(...)` IS wrapped in withDbTimeout below.
   let officialsQuery = supabase.from("officials").select(OFFICIAL_SELECT);
   if (!includeFormer) officialsQuery = officialsQuery.eq("is_active", true);
+
+  // FIX-1488 (R5): started now, alongside the list read; settled before the assert below.
+  const linksRead = readDirectoryLinks(supabase);
 
   const { data, error } = await withDbTimeout(
     officialsQuery.order("last_name"),
@@ -144,6 +200,26 @@ export default async function OfficialsPage({
     for (const o of extra as unknown[]) {
       officials.push(mapOfficial(o));
     }
+  }
+
+  // FIX-1488 (R5): a person appears once — by the page row when it is in the
+  // list, else by the first of the person's records in the list's order, which
+  // opens the person's page. An unlinked row is untouched; a failed links read
+  // leaves the list as it was.
+  const links = await linksRead;
+  if (links) {
+    const byId = new Map(officials.map((o) => [o.id, o]));
+    const kept: OfficialRow[] = [];
+    for (const card of directoryPersonCards(officials.map((o) => o.id), links)) {
+      const o = byId.get(card.id);
+      if (!o) continue;
+      if (card.personPageId) {
+        o.person_page_id = card.personPageId;
+        o.more_records = card.moreRecords;
+      }
+      kept.push(o);
+    }
+    officials.splice(0, officials.length, ...kept);
   }
 
   // FIX-1227: the list reads have settled — never cache a render in which one

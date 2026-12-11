@@ -29,6 +29,7 @@ import {
   tryCompileBrowseToGroupFilter,
 } from "@/lib/browse/graph-compiler";
 import { isGraphSeedableKind } from "@/lib/graph-seedable-kinds";
+import { alsoLine } from "@/lib/person-records";
 import { useBrowseExplorer } from "./useBrowseExplorer";
 import { ScopeTree, FacetBlocks } from "./ScopeRail";
 import { SavedViewsRail, saveViewToServer, type SavedViewItem } from "./SavedViewsRail";
@@ -316,15 +317,27 @@ export function SidebarBrowser({
             ? activeGroupIds.includes(`group-gb-${row.entity_id}`)
             : activeEntityIds.includes(row.entity_id);
           const secondary = row.facets["state"] ?? row.secondary_label;
+          const also = alsoLine(row.also_records);
           return (
             <div
               key={rowKey(row)}
               className="flex items-center gap-2 border-b border-rule/40 px-2 py-[5px] hover:bg-ink/5"
             >
-              <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink" title={row.display_name}>
-                {row.display_name}
-                {secondary && <span className="text-ink-soft/60"> · {secondary}</span>}
-              </span>
+              {also ? (
+                // FIX-1488: a person's other records, under the label.
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-mono text-[11.5px] text-ink" title={row.display_name}>
+                    {row.display_name}
+                    {secondary && <span className="text-ink-soft/60"> · {secondary}</span>}
+                  </span>
+                  <span className="block truncate font-mono text-[10px] text-ink-soft/60" title={also}>{also}</span>
+                </span>
+              ) : (
+                <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink" title={row.display_name}>
+                  {row.display_name}
+                  {secondary && <span className="text-ink-soft/60"> · {secondary}</span>}
+                </span>
+              )}
               <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-soft/50">
                 {formatCountCompact(row.connection_count)}
               </span>

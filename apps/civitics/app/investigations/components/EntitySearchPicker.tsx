@@ -11,6 +11,7 @@
 // Selecting an entity calls onPick; the parent owns the chosen value.
 
 import { useEffect, useRef, useState } from "react";
+import { alsoLine } from "@/lib/person-records";
 import type { PickKind, PickedEntity } from "../_lib/presentation";
 
 type SearchResponse = Record<string, Array<Record<string, unknown>>>;
@@ -72,11 +73,14 @@ export function EntitySearchPicker({
               const name = String(row[kind.nameField] ?? "").trim();
               const id = String(row.id ?? "");
               if (!id || !name) continue;
+              // FIX-1488: an official's other records (absent on every other row).
+              const also = alsoLine(Array.isArray(row.also_records) ? (row.also_records as string[]) : null);
               picks.push({
                 target_type: kind.targetType,
                 target_id: id,
                 name,
                 kindLabel: kind.label,
+                ...(also ? { also } : {}),
               });
             }
           }
@@ -118,7 +122,14 @@ export function EntitySearchPicker({
                     }}
                     className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-paper"
                   >
-                    <span className="truncate text-ink">{r.name}</span>
+                    {r.also ? (
+                      <span className="min-w-0">
+                        <span className="block truncate text-ink">{r.name}</span>
+                        <span className="block truncate text-[11px] text-ink-soft">{r.also}</span>
+                      </span>
+                    ) : (
+                      <span className="truncate text-ink">{r.name}</span>
+                    )}
                     <span className="shrink-0 text-[11px] text-ink-soft">{r.kindLabel}</span>
                   </button>
                 </li>

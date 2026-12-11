@@ -224,6 +224,8 @@ export type PickedEntity = {
   target_id: string;
   name: string;
   kindLabel: string;
+  /** FIX-1488: an official's "also" line (other records), display-only; absent when none. */
+  also?: string;
 };
 
 // ─── Misc ──────────────────────────────────────────────────────────────────────

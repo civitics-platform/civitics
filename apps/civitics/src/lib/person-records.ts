@@ -16,8 +16,12 @@
 //   - G8  the header's role line and badges (`personHeader`);
 //   - G6  the list read's rows → (other record → person's page) pairs (`redirectPairs`);
 //   - G1  the one read's answer → a Person (`personFromRow`), and which read
-//         failures are transient (`isTransientReadError`).
+//         failures are transient (`isTransientReadError`);
+//   - FIX-1488 (cc-393) the readers: the "also" line (`alsoLine`), the
+//         directory's one card a person (`directoryPersonCards`), the graph
+//         picker's rows of one person together (`groupPersonRows`).
 // The copy never says "primary" or "sibling": a record is a record.
+// SQL twin: packages/data/src/__tests__/search-index-person-rows.test.ts reads person_search_rows(); a G3 or G8 change moves both.
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -83,12 +87,15 @@ function newestFirst(a: string | null, b: string | null): number {
   return a < b ? 1 : -1;
 }
 
+/** The fields G3 orders by. */
+export type OrderedFields = Pick<PersonRecord, "officialId" | "tier" | "isActive" | "termStart" | "cycle">;
+
 /**
  * G3: offices held now (newest `term_start` first), then offices that ended
  * (newest `term_start` first), then candidacies (newest cycle first). Ties
  * fall to the id, so the order never depends on the read's row order.
  */
-export function orderRecords<T extends PersonRecord>(records: readonly T[]): T[] {
+export function orderRecords<T extends OrderedFields>(records: readonly T[]): T[] {
   return [...records].sort((a, b) => {
     const sa = recordStatus(a);
     const sb = recordStatus(b);
@@ -102,6 +109,19 @@ export function orderRecords<T extends PersonRecord>(records: readonly T[]): T[]
 /** The record's name in a label: its role, and the cycle for a candidacy. */
 export function recordName(r: Pick<PersonRecord, "roleTitle" | "tier" | "isActive" | "cycle">): string {
   return recordStatus(r) === "candidacy" && r.cycle ? `${r.roleTitle}, ${r.cycle}` : r.roleTitle;
+}
+
+/**
+ * FIX-1488 (R3a) — the "also" line under a person's one search result: the
+ * other records by name (the index's also_records: every record but the
+ * header record, in G3's order), two at most, then "+N more". null when there
+ * is nothing to print, so a row without also_records renders as before.
+ */
+export function alsoLine(records: readonly string[] | null | undefined): string | null {
+  const names = (records ?? []).filter((r) => typeof r === "string" && r.trim() !== "");
+  if (names.length === 0) return null;
+  const shown = `also: ${names.slice(0, 2).join(" · ")}`;
+  return names.length > 2 ? `${shown} +${names.length - 2} more` : shown;
 }
 
 /** The fragment a record's row carries, and the 307 lands on. */
@@ -411,4 +431,96 @@ export function redirectPairs(body: readonly unknown[]): Map<string, string> {
 /** `?record=1` on a record's URL skips the 307, so the record's own page stays reachable. */
 export function skipsPersonRedirect(searchParams: { get(name: string): string | null }): boolean {
   return searchParams.get("record") === "1";
+}
+
+// ─── FIX-1488 R5: the directory lists a person once ────────────────────────
+
+/** One `official_person_links` row, with its person's page row. */
+export interface DirectoryLink {
+  officialId: string;
+  personId: string;
+  /** `people.primary_official_id`: the row whose page is the person's page. */
+  pageOfficialId: string;
+}
+
+/** A card the directory keeps. */
+export interface DirectoryCard {
+  id: string;
+  /** The person's page row; the card opens /officials/<this>. null for an unlinked row. */
+  personPageId: string | null;
+  /** The person's records − 1, printed "+N records" (nothing at 0). 0 for an unlinked row. */
+  moreRecords: number;
+}
+
+/**
+ * R5, from the list's ids in the list's own order and every link:
+ *   - a record whose person's page row is in the list, and which is not that
+ *     page row, leaves;
+ *   - when the person's page row is not in the list (it is inactive, or past
+ *     the first 1,000), the first of that person's records in the list's
+ *     order stays and the rest leave;
+ *   - a kept card of a linked person carries the person's page id and the
+ *     person's records − 1;
+ *   - an unlinked row is untouched.
+ * The kept cards come back in the list's order, and every person with a
+ * record in the list keeps exactly one card. A link missing an id is ignored.
+ */
+export function directoryPersonCards(listIds: readonly string[], links: readonly DirectoryLink[]): DirectoryCard[] {
+  const linkOf = new Map<string, DirectoryLink>();
+  const recordsOf = new Map<string, number>();
+  for (const l of links) {
+    if (!l.officialId || !l.personId || !l.pageOfficialId) continue;
+    linkOf.set(l.officialId, l);
+    recordsOf.set(l.personId, (recordsOf.get(l.personId) ?? 0) + 1);
+  }
+  const inList = new Set(listIds);
+  const carded = new Set<string>();
+  const out: DirectoryCard[] = [];
+  for (const id of listIds) {
+    const l = linkOf.get(id);
+    if (!l) {
+      out.push({ id, personPageId: null, moreRecords: 0 });
+      continue;
+    }
+    const keep = inList.has(l.pageOfficialId) ? id === l.pageOfficialId : !carded.has(l.personId);
+    if (!keep) continue;
+    carded.add(l.personId);
+    out.push({ id, personPageId: l.pageOfficialId, moreRecords: Math.max(0, (recordsOf.get(l.personId) ?? 1) - 1) });
+  }
+  return out;
+}
+
+// ─── FIX-1488 R6(a): the graph picker keeps a person's rows together ───────
+
+/**
+ * After the route's own ranking, a person's rows sit together at the
+ * best-ranked one's place, in G3's order; a row of no person keeps its place.
+ * No row is added and none is merged: a node is a record. `personOf` answers
+ * a row's person and the fields G3 orders by, or null for a row of no person.
+ */
+export function groupPersonRows<T>(
+  ranked: readonly T[],
+  personOf: (row: T) => { personId: string; record: OrderedFields } | null,
+): T[] {
+  const groups = new Map<string, Array<OrderedFields & { row: T }>>();
+  for (const row of ranked) {
+    const p = personOf(row);
+    if (!p) continue;
+    const g = groups.get(p.personId) ?? [];
+    g.push({ ...p.record, row });
+    groups.set(p.personId, g);
+  }
+  const out: T[] = [];
+  const placed = new Set<string>();
+  for (const row of ranked) {
+    const p = personOf(row);
+    if (!p) {
+      out.push(row);
+      continue;
+    }
+    if (placed.has(p.personId)) continue;
+    placed.add(p.personId);
+    for (const r of orderRecords(groups.get(p.personId) ?? [])) out.push(r.row);
+  }
+  return out;
 }

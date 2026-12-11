@@ -25,6 +25,7 @@ import type {
   SearchFinancialEntity, SearchJurisdiction, SearchInstitution,
   SearchInitiative, SearchMeeting,
 } from "@/lib/search/types";
+import { quotedFilterValue } from "@/lib/search/postgrest-filter";
 
 const PER_KIND = 6;
 const INDIV_LIMIT = 4;
@@ -33,7 +34,7 @@ const INDIV_SCAN = 200;
 // Single literal (not concatenated) so postgrest-js keeps the literal type
 // and parses it into a typed row pick.
 const SELECT =
-  "entity_id, display_name, secondary_label, photo_url, party, state, status, proposal_type, agency_type, financial_type, industry, initiative_stage, institution_type, amount_cents, amount_label, connection_count, activity_at, is_synthetic";
+  "entity_id, display_name, secondary_label, photo_url, party, state, status, proposal_type, agency_type, financial_type, industry, initiative_stage, institution_type, amount_cents, amount_label, connection_count, activity_at, is_synthetic, alt_names, also_records";
 
 const AMOUNT_LABELS = new Set(["contract", "grant", "donation", "independent_expenditure"]);
 function amountLabel(v: unknown): SearchFinancialEntity["amount_label"] {
@@ -61,13 +62,17 @@ export async function GET(req: NextRequest) {
   const db = createAdminClient({ fetch: noStoreFetch });
   const like = `%${q}%`;
 
-  const forKind = (kind: string) =>
-    db.from("entity_search_index")
-      .select(SELECT)
-      .eq("kind", kind)
-      .ilike("display_name", like)
+  // FIX-1488 (cc-393, D2): an official also matches on alt_names — a person's
+  // one row carries the other records' names there (NULL on every other row,
+  // so with the switch off this finds exactly what display_name alone did).
+  // The value is quoted: a comma or a parenthesis in q cannot break the or().
+  const officialMatch = `display_name.ilike.${quotedFilterValue(like)},alt_names.ilike.${quotedFilterValue(like)}`;
+  const forKind = (kind: string) => {
+    const base = db.from("entity_search_index").select(SELECT).eq("kind", kind);
+    return (kind === "official" ? base.or(officialMatch) : base.ilike("display_name", like))
       .order("connection_count", { ascending: false })
       .limit(PER_KIND);
+  };
 
   const [
     officialsRes, proposalsRes, agenciesRes, financialRes,
@@ -97,6 +102,7 @@ export async function GET(req: NextRequest) {
     party: r.party ?? null, state: r.state ?? null, photo_url: r.photo_url ?? null,
     is_active: true, relevance_score: 0, connection_count: r.connection_count ?? 0,
     total_received_cents: r.amount_cents ?? null, is_synthetic: r.is_synthetic ?? false,
+    ...(Array.isArray(r.also_records) && r.also_records.length > 0 ? { also_records: r.also_records } : {}),
   }));
 
   const proposals: SearchProposal[] = rowsOf(proposalsRes).map((r) => ({

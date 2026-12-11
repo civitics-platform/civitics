@@ -84,6 +84,12 @@ export interface BrowseRow {
   primary_source: string | null;
   /** The kind's facet column values (party/state/industry/…), non-null only. */
   facets: Record<string, string>;
+  /**
+   * FIX-1488: on a person's one row, every record but the header record, by
+   * name, in G3's order. get_browse_page adds the key only when it is set, so
+   * it is absent — never null — on every other row.
+   */
+  also_records?: string[];
 }
 
 /** The /api/browse response envelope. */

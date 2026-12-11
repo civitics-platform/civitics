@@ -97,6 +97,8 @@ export async function executeBrowse(sp: URLSearchParams): Promise<BrowseExecutio
     const rawRows = page?.rows ?? [];
     const hasMore: boolean = page?.has_more ?? false;
 
+    // FIX-1488: `also_records` rides through on a person's row (the SQL adds
+    // the key only when set); the individual passthrough rows below never carry it.
     for (const { _sort_value, ...r } of rawRows) rows.push(r);
 
     // Next-page cursor from the last INDEX row (passthrough individuals never page).

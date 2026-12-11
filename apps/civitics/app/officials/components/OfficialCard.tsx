@@ -301,7 +301,7 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
       {/* Profile link + Phase 2 teaser */}
       <div className="border-t border-rule px-5 pb-4 space-y-2">
         <a
-          href={`/officials/${official.id}`}
+          href={`/officials/${official.person_page_id ?? official.id}`}
           className="mt-3 block w-full border border-rule bg-paper-2 px-3 py-2 text-center text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors"
         >
           View full profile →

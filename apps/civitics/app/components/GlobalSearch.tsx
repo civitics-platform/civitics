@@ -28,6 +28,7 @@ import type {
   SearchInstitution,
 } from "@/lib/search/types";
 import { Icon } from "@civitics/graph";
+import { alsoLine } from "@/lib/person-records";
 import { FormerBadge } from "./FormerBadge";
 
 // ---------------------------------------------------------------------------
@@ -102,6 +103,8 @@ function hrefFor(r: FlatResult): string {
 
 function OfficialResult({ o, selected }: { o: SearchOfficial; selected: boolean }) {
   const badge = PARTY_BADGE[o.party ?? ""] ?? "border border-rule bg-paper-2 text-ink-soft";
+  // FIX-1488: a person's other records, under the label; absent → as before.
+  const also = alsoLine(o.also_records);
   return (
     <div className={`flex items-center gap-3 px-4 py-2.5 transition-colors ${selected ? "bg-paper-2" : "hover:bg-paper-2"}`}>
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-rule bg-paper-2 text-xs font-semibold text-ink-soft">
@@ -117,6 +120,7 @@ function OfficialResult({ o, selected }: { o: SearchOfficial; selected: boolean 
         <p className="truncate text-xs text-ink-soft">
           {o.role_title}{o.state ? ` · ${o.state}` : ""}
         </p>
+        {also && <p className="truncate text-xs text-ink-soft/80">{also}</p>}
       </div>
       <span className={`shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-semibold ${badge}`}>
         {o.party?.[0]?.toUpperCase() ?? "?"}
