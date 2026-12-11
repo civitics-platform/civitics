@@ -1,0 +1,48 @@
+{
+  "cc": "391",
+  "prompt": "cc-prompt-391-fix1488-pushed-class-p-the-held-file-as-two-migrations-columns-first-then-the-index-and-five-bodies-lock-timeout-5s-inert-until-the-switch-prod-read-first.md",
+  "started_at": "2026-12-11T01:23:56Z",
+  "finished_at": "2026-12-11T02:25:30Z",
+  "head_before": "4fe8a01e",
+  "head_after": "4389c552",
+  "commits": [
+    {
+      "sha": "689014ad",
+      "subject": "[skip vercel] feat(db): FIX-1488 push premises read — scripts/fix1488-read-push-premises.sql (cc-391)"
+    },
+    {
+      "sha": "e191d0e6",
+      "subject": "[skip vercel] feat(db): FIX-1488 for the push — cc-386's held file goes into supabase/migrations/ as TWO files, each its own transaction (cc-391)"
+    },
+    {
+      "sha": "739ba052",
+      "subject": "[skip vercel] test(data): fix1475-people-links-ddl L3 names FIX-1488's file 2 (cc-391)"
+    },
+    {
+      "sha": "4389c552",
+      "subject": "[skip vercel] docs: FIX-1488 pushed and inert — OPERATIONS §Person links and record-pages s5y (cc-391)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261210001000_fix1488_1_person_search_columns.sql",
+    "supabase/migrations/20261210002000_fix1488_2_person_search_rows.sql"
+  ],
+  "prod_writes": "One class-P push of two files via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data, started 02:15:09Z. Receipt: (1) gate wait 02:15:11.918Z → ok=true 02:18:09.021Z (177.1 s, 1 poll; census pass, 5 renders / 5 events in 60 min, edge 4 of 1,093 = 0.37 %); (2) blocked_tokens [], so no b: and no a:nightly_next_start token; (3) claim 02:18:16.699Z → 02:18:18.176Z (1.5 s); (4) 0 data_sync_log skipped rows inside the claim (0 from 02:15 to 02:25Z); (5) 0 dispatch_log ticks inside it (the last before, 02:17:01Z). 20261210001000: columns 2/2 (ALTER TABLE 5.7 ms by pg_stat_statements). 20261210002000: guards on the four live md5s, CREATE INDEX 357.9 ms, read-back ok: rebuild_entity_search_index 57b6eef5, get_browse_page 6320e493, get_browse_facets 10304175, get_sitemap_official_ids e82d8293, person_search_rows ff84f212, switch row absent. Head 20261210002000, 596. No revert ran; no row written; the switch row not written.",
+  "ci": "green",
+  "stopped_items": [
+    "Item 6, the types: pnpm --filter @civitics/db db:types ran after the push, and its diff held much more than the two columns and person_search_rows. It is not committed, by the prompt's rule; the readers prompt takes it (Lead 4).",
+    "Permission prompt, denied: one Bash command that counted the types diff through $(git diff -U0 packages/db/src/types/database.ts) and ended with `git checkout -- packages/db/src/types/database.ts`. The restore did not run and was not retried in another form, so the regenerated database.ts sits modified and uncommitted in worktree fix-cc-391."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1488",
+      "what": "the first refresh-derived-mvs-daily after the push (about 06:03Z 12-11): its rebuild_entity_search_index unit closed complete on body 57b6eef5 with its seconds beside 12-08 / 12-09 / 12-10 (176.3 / 153.9 / 169.1 s); officials beside 33,202; rows_with_alt_names 0 and rows_with_also_records 0 (scripts/fix1488-read-person-search-rows.sql)",
+      "after": "2026-12-11T08:00Z"
+    }
+  ]
+}
