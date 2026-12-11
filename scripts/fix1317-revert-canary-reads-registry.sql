@@ -1,11 +1,11 @@
 -- scripts/fix1317-revert-canary-reads-registry.sql — FIX-1317 (cc-371, rebuilt by cc-390) ROLLBACK of
--- supabase/held/fix1317_canary_reads_job_registry.sql (or the migration it
--- becomes): list_scheduled_rollup_pipelines() → 56287b117254af747145384038b4b2ea, FIX-1221's
+-- supabase/migrations/20261211001000_fix1317_canary_reads_job_registry.sql
+-- (held in supabase/held/ until cc-394): list_scheduled_rollup_pipelines() → 56287b117254af747145384038b4b2ea, FIX-1221's
 -- body (20260920160000, its text verbatim), and the seventeen
 -- rollup_watch_overrides rows back to their cadence_hours and note.
 --   node scripts/db-query.mjs --local --file scripts/fix1317-revert-canary-reads-registry.sql
 --
--- FIRST, when the sweeps file (supabase/held/fix1317_2_sweeps_take_registry_cadence.sql)
+-- FIRST, when the sweeps file (supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql)
 -- has run: scripts/fix1317-revert-sweeps-registry-cadence.sql. Until it has,
 -- the five sweeps read NULL with that file's note, and this revert refuses.
 --

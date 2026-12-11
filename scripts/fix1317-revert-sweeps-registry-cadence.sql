@@ -1,6 +1,6 @@
 -- scripts/fix1317-revert-sweeps-registry-cadence.sql — FIX-1317 (cc-390) ROLLBACK of
--- supabase/held/fix1317_2_sweeps_take_registry_cadence.sql (or the migration it
--- becomes): the five monthly sweeps' rollup_watch_overrides rows back to
+-- supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql
+-- (held in supabase/held/ until cc-394): the five monthly sweeps' rollup_watch_overrides rows back to
 -- cadence_hours 744 and the note file 1 left, exactly.
 --   node scripts/db-query.mjs --local --file scripts/fix1317-revert-sweeps-registry-cadence.sql
 --

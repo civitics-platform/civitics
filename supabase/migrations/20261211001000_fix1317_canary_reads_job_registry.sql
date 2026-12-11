@@ -1,9 +1,10 @@
--- supabase/held/fix1317_canary_reads_job_registry.sql — FIX-1317 (cc-371, rebuilt by cc-390)
+-- supabase/migrations/20261211001000_fix1317_canary_reads_job_registry.sql — FIX-1317 (cc-371, rebuilt by cc-390)
 --
--- NOT A MIGRATION YET. Held outside supabase/migrations/ (the directory cc-350
--- and cc-357 held theirs in), so `pnpm db:push:prod` (`supabase db push`, which
--- reads supabase/migrations/ only) cannot find it. The push is a later class-P
--- prompt: one `git mv` into supabase/migrations/<version>_fix1317_….sql.
+-- File 1 of two, its own transaction. Held in supabase/held/ from cc-371 to
+-- cc-394, which moved it here by `git mv` (no statement changed) for one class-P
+-- push with 20261211002000_fix1317_2_sweeps_take_registry_cadence.sql, the
+-- sweeps file, above it. This file alone is a complete state: the five sweeps
+-- stay at 744 until that one runs.
 --
 -- The canary's pipeline list, list_scheduled_rollup_pipelines(), takes a
 -- returned job's cadence from job_registry, so a dial move is one write, not two
@@ -28,7 +29,7 @@
 --      the two crawls (24 h is the cycle's cadence; the registry's rule is the
 --      unit's) and the five monthly sweeps (744 h; C2 reads 730 h, which would
 --      move report 1,116 → 1,095 h and escalate 1,860 → 1,825 h — they stay at
---      744 here; supabase/held/fix1317_2_sweeps_take_registry_cadence.sql
+--      744 here; supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql
 --      moves them).
 --
 -- Rebuilt by cc-390 (R1, R3). cc-371's C4 guarded each note on its md5 and
@@ -528,7 +529,7 @@ END $$;
 
 -- ── 3. C5: seven rows keep their number; the note stops calling it a copy ──
 -- cc-390, R3: the guard also admits each of the five sweeps at NULL with the
--- note supabase/held/fix1317_2_sweeps_take_registry_cadence.sql writes
+-- note supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql writes
 -- (sweeps_note), and the UPDATE touches none of them then, so this file after
 -- that one writes no row.
 DO $$

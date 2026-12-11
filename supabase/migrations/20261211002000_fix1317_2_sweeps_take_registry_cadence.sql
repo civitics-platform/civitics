@@ -1,10 +1,9 @@
--- supabase/held/fix1317_2_sweeps_take_registry_cadence.sql — FIX-1317, the sweeps file (cc-380 H3, built by cc-390)
+-- supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql — FIX-1317, the sweeps file (cc-380 H3, built by cc-390)
 --
--- NOT A MIGRATION YET. Held outside supabase/migrations/ beside
--- fix1317_canary_reads_job_registry.sql (file 1), so `pnpm db:push:prod`
--- (`supabase db push`, which reads supabase/migrations/ only) cannot find it.
--- The push is a later class-P prompt: a `git mv` of each into
--- supabase/migrations/, file 1 at the lower version and this file above it.
+-- File 2 of two, its own transaction. Held in supabase/held/ from cc-390 to
+-- cc-394, which moved it here by `git mv` (no statement changed) for one class-P
+-- push above file 1, 20261211001000_fix1317_canary_reads_job_registry.sql,
+-- whose body its guard requires.
 --
 -- The five monthly sweeps take the registry's cadence. File 1's C5 kept their
 -- rollup_watch_overrides rows at cadence_hours 744; here they give it up

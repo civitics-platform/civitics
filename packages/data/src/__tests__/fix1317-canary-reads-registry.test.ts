@@ -1,12 +1,14 @@
 /**
  * FIX-1317 (cc-371, rebuilt by cc-390) — the canary's pipeline list takes a
- * returned job's cadence from job_registry. Built and HELD:
- *   supabase/held/fix1317_canary_reads_job_registry.sql   (not a migration yet)
+ * returned job's cadence from job_registry. Built and held (cc-371, cc-390),
+ * moved into the migrations for the push by cc-394:
+ *   supabase/migrations/20261211001000_fix1317_canary_reads_job_registry.sql
  *   scripts/fix1317-revert-canary-reads-registry.sql      (its revert)
  *
  * Runs via:  tsx --test src/__tests__/fix1317-canary-reads-registry.test.ts
  *
- * Text (no DB, run in CI): the file is held, not a migration; its body is
+ * Text (no DB, run in CI): two migrations, file 1 below the sweeps file, and
+ * supabase/held/ holds no FIX-1317 file; its body is
  * FIX-1221's (20260920160000) plus the C1–C3 lines and nothing else; the revert
  * carries FIX-1221's body byte for byte; C2's text is one text in the body and
  * in C4's guard; C4 reads each of the ten notes in parts (its lead, the
@@ -17,7 +19,7 @@
  * hold (cc-253).
  *
  * Clone (CIVITICS_CLONE_TESTS=1), each case one rolled-back transaction that
- * applies the held file's text inside it and plants its own data_sync_log rows
+ * applies the file's text inside it and plants its own data_sync_log rows
  * for every pipeline it asserts on (PROMPT_TEMPLATE §Database, cc-369):
  *   C6  every listed pipeline reads the same before and after, cadence_source
  *       override → registry on the ten and nowhere else; on the clone the ten
@@ -37,8 +39,8 @@
  *   R3  over the sweeps file's state (the five NULL with its note) the file
  *       writes nothing, and its revert refuses until the sweeps revert runs.
  *
- * The sweeps file (cc-380 H3, built by cc-390), held beside file 1:
- *   supabase/held/fix1317_2_sweeps_take_registry_cadence.sql
+ * The sweeps file (cc-380 H3, built by cc-390), the migration above file 1:
+ *   supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql
  *   scripts/fix1317-revert-sweeps-registry-cadence.sql   (runs first)
  * Text: its notes chain file 1's C5 → its own → its revert; its guard reads
  * file 1's md5 and C2's text; no function, no hold read. Clone: after file 1
@@ -62,18 +64,20 @@ import { fix1317ToOld } from "./lib/fix1317-state";
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const HELD = path.join(ROOT, "supabase", "held");
-const HELD_FILE = path.join(HELD, "fix1317_canary_reads_job_registry.sql");
+const FILE1_NAME = "20261211001000_fix1317_canary_reads_job_registry.sql";
+const SWEEPS_NAME = "20261211002000_fix1317_2_sweeps_take_registry_cadence.sql";
+const FILE1_PATH = path.join(MIGRATIONS, FILE1_NAME);
 const REVERT_FILE = path.join(ROOT, "scripts", "fix1317-revert-canary-reads-registry.sql");
 const FIX1221 = path.join(MIGRATIONS, "20260920160000_fix1221_1222_1223_registry_era_retention_burst_weight.sql");
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
-const SWEEPS_HELD = path.join(HELD, "fix1317_2_sweeps_take_registry_cadence.sql");
+const SWEEPS_PATH = path.join(MIGRATIONS, SWEEPS_NAME);
 const SWEEPS_REVERT_FILE = path.join(ROOT, "scripts", "fix1317-revert-sweeps-registry-cadence.sql");
 
-const FILE = () => read(HELD_FILE);
+const FILE = () => read(FILE1_PATH);
 const REVERT = () => read(REVERT_FILE);
-const SWEEPS_FILE = () => read(SWEEPS_HELD);
+const SWEEPS_FILE = () => read(SWEEPS_PATH);
 const SWEEPS_REVERT = () => read(SWEEPS_REVERT_FILE);
 const md5 = (s: string) => crypto.createHash("md5").update(s, "utf8").digest("hex");
 
@@ -171,16 +175,22 @@ const SWEEPS = ["donation_edge_orphan_sweep", "donor_party_rollup_orphan_sweep",
 // Text
 // ---------------------------------------------------------------------------
 
-test("held, not a migration: the two files are in supabase/held/ (file 1 and the sweeps file), and no migration names FIX-1317's registry CTE", () => {
-  assert.ok(fs.existsSync(HELD_FILE));
-  assert.ok(FILE().includes("NOT A MIGRATION YET."));
-  assert.deepEqual(fs.readdirSync(HELD).filter((f) => f.includes("fix1317")).sort(),
-    ["fix1317_2_sweeps_take_registry_cadence.sql", "fix1317_canary_reads_job_registry.sql"]);
+test("two migrations, file 1 below the sweeps file, and supabase/held/ holds no FIX-1317 file (cc-394)", () => {
+  assert.ok(fs.existsSync(FILE1_PATH));
+  assert.ok(fs.existsSync(SWEEPS_PATH));
+  for (const sql of [FILE(), SWEEPS_FILE()]) assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+  const held = fs.existsSync(HELD) ? fs.readdirSync(HELD).filter((f) => /fix1317/i.test(f)) : [];
+  assert.deepEqual(held, [], "supabase/held/ holds no FIX-1317 file");
   const named = fs.readdirSync(MIGRATIONS).filter((f) => /fix1317|registry_cadence_h/i.test(f + fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
-  assert.deepEqual(named, [], "no migration carries the file yet");
+  assert.deepEqual(named, [FILE1_NAME, SWEEPS_NAME], "exactly the two files, file 1 first");
+  const all = fs.readdirSync(MIGRATIONS).filter((f) => /^\d{14}_.*\.sql$/.test(f)).sort();
+  const v = (f: string) => f.slice(0, 14);
+  assert.ok(v(FILE1_NAME) < v(SWEEPS_NAME), "file 1 below the sweeps file");
+  assert.ok(all.every((f) => f === FILE1_NAME || f === SWEEPS_NAME || v(f) < v(FILE1_NAME)),
+    "both above every other migration as cut");
 });
 
-test("the bodies: the revert's is FIX-1221's byte for byte; the held one is it plus C1–C3 and nothing else; one header", () => {
+test("the bodies: the revert's is FIX-1221's byte for byte; file 1's is it plus C1–C3 and nothing else; one header", () => {
   const was = body(read(FIX1221));
   assert.equal(md5(was), OLD);
   assert.equal(body(REVERT()), was, "the revert restores the tree's text");
@@ -273,9 +283,9 @@ test("C5's seven still cross-check by md5 (their notes are equal on prod and the
     assert.equal(Number(hours!.replace("::numeric", "")), SEVEN[p!], `${p}: hours`);
     assert.equal(Number(wasHours!.replace("::numeric", "")), SEVEN[p!], `${p}: the revert's hours`);
     assert.equal(nowHours, `${SEVEN[p!]}::numeric`, `${p}: the state FIX-1317 leaves`);
-    assert.equal(md5(wasNote!), wasMd5, `${p}: the held guard's md5 is the revert's old note`);
+    assert.equal(md5(wasNote!), wasMd5, `${p}: file 1's guard md5 is the revert's old note`);
     assert.equal(wasMd5, b.rows.find((r) => r.pipeline === p)!.note_md5, `${p}: and prod's (cc-380)`);
-    assert.equal(md5(note!), nowMd5, `${p}: the revert's guard is the held file's new note`);
+    assert.equal(md5(note!), nowMd5, `${p}: the revert's guard is file 1's new note`);
     assert.equal(prefix(note!), prefix(wasNote!), `${p}: the prefix the older reverts match on`);
     assert.doesNotMatch(note!, /mirrors/, `${p}: the note stops calling it a copy`);
     assert.match(wasNote!, /mirrors/, `${p}: the old note was a copy`);
@@ -657,13 +667,13 @@ test("clone, cc-253: under the gate's session hold on all seventeen rows, the fi
 
 // ---------------------------------------------------------------------------
 // The sweeps file (cc-380 H3, built by cc-390): the five monthly sweeps take
-// the registry's 730 h. Held beside file 1; its revert runs first.
+// the registry's 730 h. The migration above file 1; its revert runs first.
 // ---------------------------------------------------------------------------
 
-test("the sweeps file, text: held beside file 1; its old notes are file 1's C5 notes and its new notes file 1's sweeps_note; the revert is its inverse; the guard reads file 1's md5 and C2's text; no function body; no hold read; file 1's revert names it first", () => {
+test("the sweeps file, text: the migration above file 1; its old notes are file 1's C5 notes and its new notes file 1's sweeps_note; the revert is its inverse; the guard reads file 1's md5 and C2's text; no function body; no hold read; file 1's revert names it first", () => {
   const s = SWEEPS_FILE();
   const r = SWEEPS_REVERT();
-  assert.ok(s.includes("NOT A MIGRATION YET."));
+  assert.match(s, /^-- supabase\/migrations\/20261211002000_fix1317_2_sweeps_take_registry_cadence\.sql — /);
   assert.doesNotMatch(s, /CREATE OR REPLACE FUNCTION/, "the sweeps file touches no function");
   assert.doesNotMatch(r, /CREATE OR REPLACE FUNCTION/, "nor does its revert");
   assert.match(s, /IF v_m IS DISTINCT FROM 'b0cf44e02c85c128ac6a644b545a1277' THEN/);
@@ -697,7 +707,7 @@ test("the sweeps file, text: held beside file 1; its old notes are file 1's C5 n
   assert.match(r, /IF v_n NOT IN \(0, 5\) THEN/);
   // File 1's revert names this one first, in its header.
   const head = REVERT().slice(0, REVERT().indexOf("DO $$"));
-  assert.match(head, /FIRST, when the sweeps file \(supabase\/held\/fix1317_2_sweeps_take_registry_cadence\.sql\)\n-- has run: scripts\/fix1317-revert-sweeps-registry-cadence\.sql\./);
+  assert.match(head, /FIRST, when the sweeps file \(supabase\/migrations\/20261211002000_fix1317_2_sweeps_take_registry_cadence\.sql\)\n-- has run: scripts\/fix1317-revert-sweeps-registry-cadence\.sql\./);
 });
 
 test("clone, the sweeps file (H3): after file 1 and under the gate's session hold on the five, it applies and reads back; the release keeps the five; then planted closures read 730 / 1,095 / 1,825 from registry and every other pipeline as before; the sweeps revert gives every byte back but updated_at", async (t) => {
