@@ -268,7 +268,8 @@ unmerged). Standing rules:
 - Start each session with **`pnpm session:check`** (read-only + the primary's
   `pull --ff-only`). Tear down a finished worktree with
   **`pnpm session:worktree:done <fix-id>`** (refuses to remove unmerged work
-  without `--force`). Run it from the primary checkout. A `/cc` run does this in
+  without `--force`; deletes the remote branch too when every commit on it is
+  on `main`, cc-398). Run it from the primary checkout. A `/cc` run does this in
   Step 4 without asking.
 
 Full landing recipe is printed by `pnpm session:worktree <fix-id>`. (Assumes

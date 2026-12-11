@@ -182,7 +182,8 @@ restating it. Each line is a rule that has cost a real session.
   per FIX, ff-only landing to `main`, the pre-push hook, the git identity).
 - Create the worktree before `cc:prompt <n> --start` and run that from inside
   it, so the marker names the slot. `/cc` Step 4 tears
-  it down after the report push with `pnpm session:worktree:done <slot>`, run
+  it down after the report push with `pnpm session:worktree:done <slot>` (it
+  deletes the remote branch too when every commit on it is on `main`), run
   from the primary checkout in a tool call that STARTS there (a `cd` in the
   same command still EPERMs). That is the sanctioned teardown of a merged tree
   and needs no approval. A failure is reported as `worktree LEFT: <slot> —

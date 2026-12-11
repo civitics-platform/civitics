@@ -42,6 +42,7 @@ always give the same bytes.
    owe, and from pg_cron and the nightly.
 2. Claude Code runs `/cc <n>` in a worktree, lands its commits on `main`,
    writes the report and runs `pnpm cc:verify <n>`. Only then does it commit
-   the report.
+   the report. Its teardown deletes the remote branch too when every commit on
+   it is on `main`.
 3. `pnpm board` re-renders the page. Cowork reads each report's `.json` claims
    and `.md` prose, and writes the next prompt against what the tree now says.
