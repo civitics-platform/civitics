@@ -3671,6 +3671,72 @@ right. Read it: `scripts/search-index-read-state-gap.sql`, prod at 01:43:09Z
   - which value wins if a row's key ever differs from its `short_name`;
   - the readers above.
 
+#### An official's state (cc-396, FIX-1498)
+
+**An official's state is `officialState()`**
+(`apps/civitics/src/lib/official-state.ts`). It returns the jurisdiction's
+`short_name` when the jurisdiction's type is `state`, `federal_district` or
+`unincorporated_territory`, else `metadata.state`, else
+`metadata.state_abbr`, else null. The jurisdiction wins when the two differ
+(Craig, 12-10). A read selects `OFFICIAL_STATE_EMBED`
+(`jurisdictions!jurisdiction_id(short_name, type)`) beside the columns it
+prints.
+
+- **`metadata.state` is an FEC bulk key, not a sitting member's state.** On
+  the clone (12-11) it is on 18,802 of 18,806 active FEC rows and on all 7,467
+  openstates legislators. Only 289 of the 537 sitting members carry it (prod:
+  305 of 539, above). `metadata.state_abbr` is on 3 rows in all, and
+  `metadata.district` on no sitting member. A filter on either key drops the
+  rest, and a printer on it prints nothing.
+- **A sitting member is `sittingMembers()`:** active, `role_title` exactly
+  `Senator` or `Representative`, and a `congress_gov` key. A title match
+  (`ILIKE '%Senator%'`) also takes in active rows on a state jurisdiction:
+  Candidate for Representative 12,608, State Representative 5,393, Candidate
+  for Senator 2,817 and State Senator 1,972. The exact title alone also takes
+  in 8 openstates legislators (6 Representative, 2 Senator).
+- **The district is `districtNumber(district_name)`.** Of the 437
+  Representatives, 424 read `District N`, 12 have none and 1 reads `04`. The
+  12 are the single-seat states and the delegates: AK, DE, ND, SD, VT, WY, DC,
+  AS, GU, MP, PR and VI. No state mixes numbered and unnumbered seats.
+  `profile/districts` answers `at_large: true` for those 12, and the picker
+  then saves the state with no district.
+- **Moved by cc-396:**
+  - `graph/my-representatives` returns all of the state's sitting Senators.
+    It also returns the Representative whose district is `home_district`, or,
+    with no district, the state's only one.
+  - `profile/districts` lists the state's district numbers.
+  - The graph's legacy state group (`graph/group`, no gb) and the treemap's
+    state filter with no gb now match the state's jurisdictions OR either key.
+    On the clone this widened TX 1,516 → 1,532, CA 1,584 → 1,599 and WA
+    495 → 497. Every added row was a sitting member.
+  - `graph/entities`, `graph/matrix` and the entity detail (`search/entity`)
+    print `officialState()`.
+- **Left as they are:**
+  - **The two AI inputs**, `officials/[id]/summary/route.ts:211` (`State:
+    Unknown`) and `ai-summaries/index.ts:391`.
+    - What makes a stored summary stale is `ai_summary_cache.prompt_version`
+      for the `(official, profile)` pair (`ai-prompt-versions.ts`,
+      `2026-09-20`). The input's value is not part of the key, so reading the
+      state from the jurisdiction regenerates nothing by itself. Only a bump
+      of the pair would, and that file's rule asks for a bump on any prompt
+      wording change.
+    - The clone holds 0 `(official, profile)` rows, only the 6,888 proposal
+      rows, so a bump there regenerates 0. Prod was not read.
+    - By the route's own accounting (`calculateCostUsd`, Haiku 4.5 at $1 / $5
+      a million tokens, `max_tokens` 200), a row costs at most about 0.13
+      cents. That is about 250 input tokens plus at most 200 output tokens.
+      The route's monthly cap is 400 cents. The pipeline takes at most 50
+      officials a run, from a work list of 200.
+    - The change is Craig's call.
+  - **`deriveState` in the treemap** reads the keys before `short_name`. That
+    is the rule's order reversed, though 0 rows differ today.
+  - **Two readers that cc-392's A6 did not list:**
+    `initiatives/_lib/milestones.ts:122` filters on `metadata->>state` (with
+    `metadata->>level`), and `pipelines/elections/index.ts:182` reads
+    `metadata.state` as a state code.
+  - `claude/status/_lib/sections.ts:714`, which counts the gap.
+- **FIX-1496** (the search index's state) must agree with this rule.
+
 ### The official → bill vote edge (FIX-1409)
 
 **Prod is on this rule since 2026-11-18 (cc-288).** `20261117000000` was pushed

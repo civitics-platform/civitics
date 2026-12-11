@@ -80,7 +80,8 @@ source_ids  (JSONB — external IDs)
   source_ids->>'fec_id'
   source_ids->>'congress_gov'
 metadata    (JSONB — flexible fields)
-  metadata->>'state'
+  metadata->>'state'     (set by the FEC bulk and openstates writers; absent on 248
+                         of 537 sitting members: read a state with officialState(), cc-396)
   metadata->>'district'
   metadata->>'level' (federal/state)
 ```
