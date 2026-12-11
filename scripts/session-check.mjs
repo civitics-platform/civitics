@@ -22,7 +22,8 @@
 //   1. main vs origin/main ahead/behind (after a quiet `git fetch origin`),
 //      and the primary's guarded pull
 //   2. every worktree and the branch it is on
-//   3. branches not yet merged into origin/main  ← the stranded-work signal
+//   3. branches not yet merged into origin/main  ← the stranded-work signal,
+//      plus one count line of landed leftovers and the sweep's command (cc-398)
 //   4. open PRs via `gh` (degrades gracefully if gh is absent/unauthenticated)
 //   5. latest tests.yml run on main  ← the red-CI signal (FIX-794)
 //   6. supabase CLI version vs the pinned sentinel (FIX-530)
@@ -38,6 +39,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { classifyBranches, defaultPromptsDir } from "./lib/branch-class.mjs";
 
 const attention = [];
 const NO_PULL = process.argv.includes("--no-pull");
@@ -172,6 +174,24 @@ if (hasOriginMain) {
   } else {
     for (const b of branches) console.log(`  • ${b}`);
     attention.push(`${branches.length} branch(es) not merged into origin/main — stranded work?`);
+  }
+  // cc-398 B6, in the form read 3's STOP row set: the full classifier (one
+  // `git cherry` per non-ancestor) took 14.2 s over 111 refs, so this section
+  // keeps the ancestry test above and adds one count line. The landed
+  // leftovers — ancestors of origin/main that no worktree or `.running` marker
+  // holds — are not attention items; the sweep deletes them, and classes the
+  // rebased-and-landed (`patch-equal`) branches among those listed above.
+  try {
+    const { rows } = classifyBranches(process.cwd(), { cherry: false, promptsDir: defaultPromptsDir() });
+    const landed = rows.filter((r) => r.class === "ancestor");
+    const nRemote = landed.filter((r) => r.scope === "remote").length;
+    console.log(
+      `landed leftovers: ${landed.length} branch(es) whose every commit is on origin/main ` +
+        `(${nRemote} on origin, ${landed.length - nRemote} local) — 'pnpm session:branches:sweep' lists them ` +
+        `with the rebased-and-landed ones above; '--apply' deletes both`,
+    );
+  } catch (e) {
+    console.log(`landed leftovers: (could not classify: ${e.message})`);
   }
 } else {
   console.log("(skipped — origin/main missing)");

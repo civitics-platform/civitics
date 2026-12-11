@@ -172,6 +172,33 @@ try {
     assertTrue("prints what it would have done", out.includes("primary: would pull 1 commit(s) — skipped (--no-pull)"), out);
   }
 
+  // cc-398 B6, in read 3's STOP-row form: the ancestry test stays, and landed
+  // leftovers are one count line, never an attention item.
+  console.log("\nbranches: a landed leftover and a branch with a commit main lacks:");
+  {
+    const f = fixture();
+    git(f.primary, ["branch", "feature/fix-1"]);
+    git(f.primary, ["push", "-q", "origin", "feature/fix-1"]);
+    git(f.primary, ["switch", "-q", "-c", "feature/fix-2"]);
+    writeFileSync(join(f.primary, "d.txt"), "unlanded\n");
+    git(f.primary, ["add", "d.txt"]);
+    git(f.primary, ["commit", "-q", "-m", "work main lacks"]);
+    git(f.primary, ["push", "-q", "origin", "feature/fix-2"]);
+    git(f.primary, ["switch", "-q", "main"]);
+    const out = runCheck(f.primary, ["--no-pull"]);
+    const att = attentionOf(out);
+    assertTrue("the ahead branch is listed", out.includes("  • feature/fix-2") && out.includes("  • remotes/origin/feature/fix-2"), out);
+    assertTrue("…and is an attention item", att.some((l) => l.includes("2 branch(es) not merged into origin/main")), att.join("\n"));
+    assertTrue("the landed leftover is NOT listed as unmerged", !/• .*feature\/fix-1\b/.test(out), out);
+    assertTrue(
+      "it is in the count line, with the sweep's command",
+      out.includes("landed leftovers: 2 branch(es) whose every commit is on origin/main (1 on origin, 1 local)") &&
+        out.includes("pnpm session:branches:sweep"),
+      out,
+    );
+    assertTrue("the count line is not an attention item", !att.some((l) => l.includes("landed")), att.join("\n"));
+  }
+
   console.log("\norigin unreachable (fetch fails):");
   {
     const f = fixture();

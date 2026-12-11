@@ -55,6 +55,31 @@ else
   fi
 fi
 
+# ── A delete-only push (cc-398 B3) ──────────────────────────────────────────
+# `session:worktree:done` and `session:branches:sweep` delete landed feature
+# branches on origin. A delete carries no code, so the typecheck and the trunk
+# check below have nothing to judge. When EVERY ref line is a delete (git sends
+# an all-zero local sha) and none names refs/heads/main, step aside. A push that
+# deletes main, mixes a delete with an update, or sends no ref lines runs the
+# whole hook. The held guard above has already run either way.
+ref_lines=0
+saw_update=""
+saw_main=""
+while read -r l_ref l_sha r_ref r_sha; do
+  [ -z "$l_ref" ] && continue
+  ref_lines=$((ref_lines + 1))
+  case "$l_sha" in
+    ""|*[!0]*) saw_update="yes" ;;
+  esac
+  [ "$r_ref" = "refs/heads/main" ] && saw_main="yes"
+done <<EOF
+$push_refs
+EOF
+if [ "$ref_lines" -gt 0 ] && [ -z "$saw_update" ] && [ -z "$saw_main" ]; then
+  echo "[pre-push] delete-only push of $ref_lines branch ref(s), none of them main — typecheck and fixes:check:trunk skipped (cc-398)."
+  exit 0
+fi
+
 echo "[pre-push] running @civitics/data typecheck ..."
 if ! pnpm --filter @civitics/data typecheck; then
   echo ""

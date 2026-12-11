@@ -211,7 +211,53 @@ console.log("the held guard:");
   assertTrue("any other value of the escape does NOT skip", r.status === 1, `status=${r.status}\n${r.out}`);
 }
 
-// -- 6. teardown -------------------------------------------------------------
+// -- 6. a delete-only push (cc-398 B3) ----------------------------------------
+// git sends `(delete) <all-zero sha> <remote ref> <remote sha>` for a delete.
+// Only a push whose EVERY line is such a delete, and none names main, skips
+// the typecheck and the trunk check.
+const Z = "0".repeat(40);
+const DEL = (ref) => `(delete) ${Z} ${ref} 3333333333333333333333333333333333333333\n`;
+console.log("a delete-only push:");
+{
+  const fx = makeFixture();
+  const r = runHook(fx, {}, DEL("refs/heads/feature/fix-1"));
+  assertTrue("delete of a feature branch ⇒ exits 0", r.status === 0, `status=${r.status}\n${r.out}`);
+  assertTrue("…without the typecheck", !/typecheck/.test(r.calls), JSON.stringify(r.calls));
+  assertTrue("…without fixes:check:trunk", !/fixes:check:trunk/.test(r.calls), JSON.stringify(r.calls));
+  assertTrue("…and says so in one line", /delete-only push of 1 branch ref\(s\), none of them main/.test(r.out), r.out);
+}
+{
+  const fx = makeFixture();
+  const r = runHook(fx, {}, DEL("refs/heads/feature/fix-1") + DEL("refs/heads/feature/fix-cc-2"));
+  assertTrue("a batch of deletes ⇒ exits 0 without the typecheck", r.status === 0 && !/typecheck/.test(r.calls), `status=${r.status} calls=${JSON.stringify(r.calls)}`);
+  assertTrue("…counts both refs", /delete-only push of 2 branch ref\(s\)/.test(r.out), r.out);
+}
+{
+  const fx = makeFixture();
+  const r = runHook(fx, {}, DEL("refs/heads/main"));
+  assertTrue("a delete of main ⇒ the typecheck runs", /typecheck/.test(r.calls), JSON.stringify(r.calls));
+  assertTrue("a delete of main ⇒ fixes:check:trunk runs", /fixes:check:trunk/.test(r.calls), JSON.stringify(r.calls));
+  assertTrue("a delete of main ⇒ no delete-only line", !/delete-only/.test(r.out), r.out);
+}
+{
+  const fx = makeFixture();
+  const r = runHook(fx, {}, DEL("refs/heads/feature/fix-1") + "refs/heads/feature/x 1111111111111111111111111111111111111111 refs/heads/feature/x 2222222222222222222222222222222222222222\n");
+  assertTrue("a delete mixed with an update ⇒ the typecheck runs", /typecheck/.test(r.calls), JSON.stringify(r.calls));
+  assertTrue("a delete mixed with an update ⇒ fixes:check:trunk runs", /fixes:check:trunk/.test(r.calls), JSON.stringify(r.calls));
+}
+{
+  const fx = makeFixture();
+  const r = runHook(fx, { FAKE_TYPECHECK_EXIT: "1" }, DEL("refs/heads/feature/fix-1") + "refs/heads/feature/x 1111111111111111111111111111111111111111 refs/heads/feature/x 2222222222222222222222222222222222222222\n");
+  assertTrue("a mixed push still fails on a typecheck error", r.status === 1, `status=${r.status}\n${r.out}`);
+}
+{
+  const fx = makeFixture();
+  const r = runHook(fx, { FAKE_HELD_EXIT: "1" }, DEL("refs/heads/feature/fix-1"));
+  assertTrue("the held guard still runs first on a delete-only push", /session:held --pre-push/.test(r.calls.split("\n")[0] ?? ""), JSON.stringify(r.calls));
+  assertTrue("…and its refusal still refuses", r.status === 1, `status=${r.status}\n${r.out}`);
+}
+
+// -- 7. teardown -------------------------------------------------------------
 for (const d of cleanups) {
   try {
     rmSync(d, { recursive: true, force: true });

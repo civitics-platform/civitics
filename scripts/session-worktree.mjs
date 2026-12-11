@@ -4,6 +4,10 @@
 //   pnpm session:worktree <fix-id>               → create + `pnpm install` (default)
 //   pnpm session:worktree <fix-id> --no-install  → create, skip the install
 //   pnpm session:worktree:done <fix-id>          → teardown (this file, subcommand "done")
+//   pnpm session:worktree:done <fix-id> --keep-remote → teardown, origin's branch kept
+//
+// Teardown deletes the remote branch too when every commit on it is on main
+// (cc-398: an ancestor of origin/main, or patch-equal by `git cherry`).
 //
 // WHY (the model these enforce — see CLAUDE.md "Parallel sessions"):
 // VSCode is always open on the primary checkout, so any agent committing there
@@ -31,6 +35,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from "node
 import { dirname, join, resolve, relative, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mainCheckoutRoot } from "./lib/cc-config.mjs";
+import { classifyBranches, DELETABLE, defaultPromptsDir } from "./lib/branch-class.mjs";
 
 // Dependency-free synchronous sleep (the teardown path below is sync). Atomics
 // blocks the thread without a busy-spin; ms is clamped to a sane ceiling.
@@ -287,7 +292,9 @@ function done(rawId, argv) {
   const { wtDir } = slotPaths(root, id);
 
   console.log(`[session:worktree] fetching origin ...`);
-  git("fetch", "origin", "--quiet");
+  // --prune: a remote-tracking ref whose branch is already gone must not be
+  // read as a remote branch to delete (cc-398).
+  git("fetch", "origin", "--prune", "--quiet");
 
   const branchExists = git("rev-parse", "--verify", "--quiet", branch).ok;
   const originMainExists = git("rev-parse", "--verify", "--quiet", "origin/main").ok;
@@ -490,11 +497,9 @@ function done(rawId, argv) {
     }
   }
 
-  // Remote branch deletion is NOT automatic — needs explicit confirmation.
-  console.log(
-    `[session:worktree] note: the remote branch (if pushed) was left in place.\n` +
-    `  To delete it too, run:  git push origin --delete ${branch}`,
-  );
+  // cc-398 B2: the remote branch goes too when every commit on it is on main.
+  // A failed delete only warns: it never changes done's exit code.
+  remoteBranchTeardown(branch, { keepRemote: argv.includes("--keep-remote") });
 
   if (dirStranded) {
     const gitSideNote = branchExists
@@ -516,6 +521,73 @@ function done(rawId, argv) {
   console.log(`[session:worktree] ✓ teardown complete for FIX-${id}.`);
 }
 
+// ── the remote branch (cc-398 B2) ───────────────────────────────────────────
+// A prompt pushes its branch for branch CI, then rebases on origin/main and
+// lands by `git push origin feature/fix-<id>:main`. The remote branch keeps its
+// pre-rebase tip: not an ancestor of main, although every commit on it is there
+// by content. Before cc-398 done() printed the delete command and nothing ran
+// it, so origin held 72 branches besides main on 2026-12-11.
+//
+// Deleted only when scripts/lib/branch-class.mjs says `ancestor` or
+// `patch-equal`. `ahead` is kept and its `+` commits named; `live` (a worktree
+// on it, or a .running marker naming its slot) is kept. --force never widens
+// this: it discards LOCAL work only. --keep-remote skips the delete.
+function remoteBranchTeardown(branch, { keepRemote }) {
+  const label = `origin/${branch}`;
+  if (!git("rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`).ok) {
+    console.log(`[session:worktree] (no ${label} — nothing to delete on the remote)`);
+    return;
+  }
+  let row = null;
+  try {
+    row = classifyBranches(process.cwd(), {
+      scopes: ["remote"],
+      names: [branch],
+      promptsDir: defaultPromptsDir(),
+    }).rows[0] ?? null;
+  } catch (e) {
+    console.warn(`[session:worktree] ⚠ could not classify ${label} (${e.message}) — left in place.`);
+    return;
+  }
+  if (!row) {
+    console.warn(`[session:worktree] ⚠ ${label} did not classify — left in place.`);
+    return;
+  }
+  const tip = row.sha.slice(0, 8);
+  if (keepRemote) {
+    console.log(`[session:worktree] --keep-remote: ${label} left in place (tip ${tip}, ${row.class}).`);
+    return;
+  }
+  if (!DELETABLE.has(row.class)) {
+    if (row.class === "ahead") {
+      const what = row.error
+        ? `could not be compared with main (${row.error})`
+        : row.plus.length
+          ? `holds ${row.plus.length} commit(s) main lacks`
+          : `holds ${row.merges} merge commit(s) main lacks`;
+      console.warn(`[session:worktree] ⚠ ${label} ${what} — left in place (tip ${tip}):`);
+      for (const p of row.plus) console.warn(`    + ${p.sha.slice(0, 8)} ${p.date.slice(0, 10)} ${p.subject}`);
+    } else {
+      console.log(
+        `[session:worktree] ${label} left in place (tip ${tip}): ${row.class}` +
+          (row.liveWhy ? ` — ${row.liveWhy}` : "") + ".",
+      );
+    }
+    return;
+  }
+  const del = git("push", "origin", "--delete", branch);
+  if (del.ok) {
+    console.log(
+      `[session:worktree] ✓ deleted remote branch ${label} (tip ${row.sha}, ${row.class}: every commit on it is on main)`,
+    );
+  } else {
+    const why = (del.err || del.out || "unknown").split(/\r?\n/).filter(Boolean).slice(-1)[0];
+    console.warn(
+      `[session:worktree] ⚠ could not delete ${label} (tip ${tip}, ${row.class}): ${why} — left in place; the exit code is unchanged.`,
+    );
+  }
+}
+
 // ── dispatch ────────────────────────────────────────────────────────────────
 // Only dispatch when run directly (so importing this module for unit tests
 // doesn't trigger the CLI). Mirrors the main-guard in scripts/fixes-sync.mjs.
@@ -530,7 +602,7 @@ if (invokedDirectly) {
   } else {
     console.error("Usage:");
     console.error("  pnpm session:worktree <fix-id> [--no-install]  # create a per-FIX worktree (installs deps by default)");
-    console.error("  pnpm session:worktree:done <fix-id>    # tear it down (--force to override safety)");
+    console.error("  pnpm session:worktree:done <fix-id>    # tear it down (--force to override safety; --keep-remote keeps origin's branch)");
     process.exit(1);
   }
 }
