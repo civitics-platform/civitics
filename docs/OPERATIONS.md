@@ -615,16 +615,36 @@ is now stale in two ways: `canary-prod-session.ts` reads it, and
 `claimProdSession()` writes it. The comment is migration text and is left as it
 is rather than rewritten in place; this paragraph is the correction.
 
-### The canary's cadence: override, then job_registry (FIX-1317) — HELD, not live
+### The canary's cadence: override, then job_registry (FIX-1317)
 
-**Built and held by cc-371, not on prod or the clone.** The file is
-`supabase/held/fix1317_canary_reads_job_registry.sql`; its revert is
-`scripts/fix1317-revert-canary-reads-registry.sql`. Until a push prompt moves it
-into `supabase/migrations/`, the live order is FIX-1221's: override → cron
-schedule → observed median → 168, and the returned jobs' override rows copy
-their registry rule.
+**Live on prod since 2026-12-11 03:13:11–17Z (cc-394), one class-P push of two
+files:** `20261211001000_fix1317_canary_reads_job_registry.sql` (file 1:
+`list_scheduled_rollup_pipelines` `56287b11…` → `b0cf44e0…`, ten rows give up
+their copy, seven re-noted) and `20261211002000_fix1317_2_sweeps_take_registry_cadence.sql`
+(the five monthly sweeps to NULL). Head `20261211002000` / 598. Prod's answer
+before the push is `docs/audits/2026-12-11-fix1317-prod-before.json`. After
+it: 55 pipelines and no orphan, as before. The ten read `registry` with every
+number unchanged, and the five read 730 h from the registry (report 1,116 →
+1,095 h, escalate 1,860 → 1,825 h). No other threshold moved. **A returned
+job's dial is now one write, to `job_registry.deadline_rule`**: no override
+row copies it.
 
-**As built, the file refuses on prod (cc-380, 2026-12-09).** Five of the ten C4
+**Rollback, in this order:** `scripts/fix1317-revert-sweeps-registry-cadence.sql`,
+then `scripts/fix1317-revert-canary-reads-registry.sql` (it refuses while the
+sweeps read the sweeps file's note), and only then any of fix1316's, fix1321's
+or fix1327's reverts. fix1316's and fix1321's guard on the copy's
+`cadence_hours` (12, 24), which only FIX-1317's revert restores. fix1327's
+guards on the crawls' 24 and its own prefix, which FIX-1317 keeps, but it
+rewrites the crawls' notes, and FIX-1317's revert reads those by md5.
+
+**Timed on prod (H6, cc-394):** `EXPLAIN (ANALYZE)` through db-query as
+`postgres`, with parallel workers off. It read 1,045.2 / 1,019.5 ms before the
+push and 1,022.4 / 1,022.8 ms after. The canary reads the function through
+PostgREST as `service_role`, which has no `rolconfig`, so it runs under
+`authenticator`'s `statement_timeout=8s`. On a timeout the canary falls back to
+its 1-entry literal with one log line (FIX-1497).
+
+**As built by cc-371, the file refused on prod (cc-380, 2026-12-09).** Five of the ten C4
 rows carry a note on prod that is not the clone's: contract-flow, donor-party,
 group-donor, run_rule_taggers and treemap. Each conversion file (FIX-1378,
 FIX-1380, FIX-1382) wrote its rate verdict into the note in SQL, from the
@@ -638,21 +658,20 @@ needs C4 and its revert rebuilt so they read the note in two parts: the
 prefix through the mirrors clause, and the verdict tail. Prod's rows and the
 five notes are in `docs/audits/2026-12-09-fix1317-prod-before.json`.
 
-**Rebuilt by cc-390 (2026-12-10), still held.** C4 now reads each of the ten
+**Rebuilt by cc-390 (2026-12-10), held until cc-394.** C4 now reads each of the ten
 notes in parts: its lead, the mirrors clause and its one `Revert:` pointer.
 It writes the lead, the registry clause, and the rest of the row's own note
 with this file's revert put in front of the pointer. So each database keeps
 its own verdict. The revert applies the inverse. Read on prod read-only
 (04:57Z): no bad row, 10 matched in C4 and 7 in C5, and the replacement and
 its inverse give 30 `true` → `docs/audits/2026-12-10-fix1317-guards-on-prod.md`.
-The sweeps file is built and held beside it:
-`supabase/held/fix1317_2_sweeps_take_registry_cadence.sql` takes the five
+The sweeps file was built and held beside it, and is now
+`20261211002000_fix1317_2_sweeps_take_registry_cadence.sql`. It takes the five
 monthly sweeps to NULL, so they read 730 h from the registry (report 1,095,
 escalate 1,825). File 1's C5 admits that state, so file 1 after it writes
-nothing. Rollback is two files, in order: `scripts/fix1317-revert-sweeps-registry-cadence.sql`,
-then `scripts/fix1317-revert-canary-reads-registry.sql`.
+nothing.
 
-After the push, `list_scheduled_rollup_pipelines()` takes `cadence_hours` from
+`list_scheduled_rollup_pipelines()` takes `cadence_hours` from
 the first that exists (its `cadence_source` in brackets):
 
 1. the `rollup_watch_overrides` row's `cadence_hours` (`override`);
@@ -672,25 +691,24 @@ override row. So a returned job needs no row, and its dial is one write:
 `job_registry.deadline_rule`. The orphan class becomes pg_cron rows, no active
 job, no override row and no registry cadence.
 
-What lands with it:
+What landed with it:
 
 - **Ten rows give up their copy:** `cadence_hours` NULL, and the note says the
   registry is the source. The rows stay, because a hold or a retirement is
   written there. They are agency-staffing, contract-flow, donor-party, donor-rollup
   (12), fe-inbound (24), group-donor, vote-stats (24), treemap, refresh_derived_mvs
   (24, the smaller of daily and weekly) and run_rule_taggers (24, the same).
-- **Seven keep their number.** The two crawls stay at 24: that is the cycle's
-  cadence, and the registry rule is the unit's. The five monthly sweeps stay at
-  744. `cron_cadence_hours()` reads their `by … 1 * *` as 730, which would move
-  report 1,116 → 1,095 h and escalate 1,860 → 1,825 h, so they stay at 744
-  until Craig rules otherwise.
-- **No threshold moves on the day.** The file's read-back compares the
-  function's answer before and after inside its own transaction and RAISEs if
-  any key but `cadence_source` differs.
-- **Revert order.** Run the FIX-1317 revert first. fix1316's and fix1321's
-  reverts guard on the copy's `cadence_hours` (12, 24), and only it restores
-  them. Every note keeps its `FIX-NNNN (cc-NNN) — ` prefix, so the other older
-  reverts still find their row.
+- **Seven keep their number in file 1.** The two crawls stay at 24: that is
+  the cycle's cadence, and the registry rule is the unit's. File 1 kept the five
+  monthly sweeps at 744. The sweeps file then gave that up for the registry's
+  730 (`cron_cadence_hours()` of `by … 1 * *`), which moved report
+  1,116 → 1,095 h and escalate 1,860 → 1,825 h. A healthy month's longest gap
+  is 744 h, under both.
+- **No other threshold moved.** Each file's read-back compares the function's
+  answer before and after inside its own transaction and RAISEs if any key
+  moves outside its own change.
+- **Revert order:** above. Every note keeps its `FIX-NNNN (cc-NNN) — `
+  prefix, so the older reverts still find their row.
 
 ### The canary's rate line (FIX-978, FIX-1315, FIX-1338) and converting a cutover hold
 
@@ -722,7 +740,8 @@ line; it escalates only with ≥ 5 baseline runs.
   the body the same push installs first, and quotes it in the note.
   `cadence_hours` mirrors the registry rule (24 for a daily, 168 for a
   weekly, 744 for a monthly) until the canary reads `job_registry.deadline_rule`
-  (FIX-1317, built and held: §The canary's cadence). The shape is `20261027001000_fix1355_…`, then
+  (FIX-1317, live on prod since 12-11: §The canary's cadence; a conversion
+  written after it need not copy the rule). The shape is `20261027001000_fix1355_…`, then
   `20261104001000`–`20261104004000` (FIX-1378). The conversion is gated on
   the row, not the wall: a `complete` row above its band still converts and
   gets its own FIX (FIX-1384, FIX-1385). The revert,
