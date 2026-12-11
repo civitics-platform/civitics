@@ -69,6 +69,13 @@ if (heavy) {
 const cloneClass = files.filter((f) => readFileSync(join(pkgDir, f), "utf8").includes("CIVITICS_CLONE_TESTS"));
 const concurrent = files.filter((f) => !cloneClass.includes(f));
 
+// cc-395: the timing mode, off unless CIVITICS_TEST_TIMINGS names a JSON path.
+// The same two passes, each pass-2 file in its own spawn; see run-tests-timings.mjs.
+if (process.env.CIVITICS_TEST_TIMINGS) {
+  const { runTimed } = await import("./run-tests-timings.mjs");
+  process.exit(runTimed({ concurrent, cloneClass }));
+}
+
 // An empty list must not reach tsx: `--test` with no files discovers its own.
 console.log(`\n── pass 1 of 2: ${concurrent.length} file(s), concurrent`);
 const first = concurrent.length > 0 ? runPass(concurrent) : 0;
