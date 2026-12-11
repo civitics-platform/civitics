@@ -36,7 +36,7 @@ steps:
   - {id: s5v, kind: cc, ref: "cc-378", title: "on Craig's go: the held kinds file into supabase/migrations and pushed (class P), then the reviewed list and K4 applied on prod from a format-3 manifest built there (FIX-1475 closes on it); with the push, the 16 refs with no proposal deleted (ruling F)", done: 2026-12-08}
   - {id: s5w, kind: cc, ref: "cc-382", title: "the tenure tag takes the page's Years-in-office clock (FIX-1490, ruling 5a): the start of unbroken service to the end for a record that has ended, to today otherwise; no tag for an ended record with no end; code-only, the first nightly after the landing is its receipt", done: 2026-12-09}
   - {id: s5x, kind: cc, ref: "cc-386", title: "one search result a person, built and held (FIX-1488): person_search_rows(), alt_names / also_records, the rebuild writes one row a person under a switch row, the two browse reads match alt_names, the sitemap lists the page row once; a revert, a read file, the clone rehearsal and one prod read; no push", done: 2026-12-10}
-  - {id: s5y, kind: cc, ref: "", title: "the push (FIX-1488): the held file into supabase/migrations/ and pushed class P, still inert (no switch row); the live pins of rebuild_entity_search_index move in search-index-former-members and work-mem-allowances"}
+  - {id: s5y, kind: cc, ref: "cc-391", title: "the push (FIX-1488): the held file into supabase/migrations/ and pushed class P, still inert (no switch row); the live pins of rebuild_entity_search_index move in search-index-former-members and work-mem-allowances", done: 2026-12-11}
   - {id: s5z, kind: cc, ref: "", title: "the readers (FIX-1488): the typeahead, the explorer rows, the directory and the graph picker select alt_names / also_records and print the also line; then the switch on at Craig's go and the next daily rebuild collapses the index"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -343,6 +343,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   today's. On prod 47 results would leave. Nothing is pushed and no reader
   uses it; s5y pushes it and s5z ships the readers. Runbook: OPERATIONS
   §Person links, "One result a person".
+- **cc-391** (s5y) pushed it, inert, as two files at 02:18Z 12-11 (FIX-1488).
+  It took 1.5 s, and search answered byte for byte as before; the sitemap's
+  first 2,500 now list 0 linked records where there were 56. The switch stays
+  off and no reader uses the columns; s5z is next.
 - **cc-392** read the app lane's records on 12-11 and recorded three on prod.
   - FIX-1490: the 12-09 and 12-10 nightlies ran the tenure tag on the page's
     clock. Suozzi, Kim and Schiff read sophomore, and McCarthy reads senior

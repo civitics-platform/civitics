@@ -3479,15 +3479,52 @@ DELETE FROM public.official_person_links WHERE official_id = '<record id>';
 - The redirect is temporary (307) because a link can be undone and a person's
   primary can change.
 
-#### One result a person (FIX-1488), held (cc-386)
+#### One result a person (FIX-1488), pushed and inert (cc-386, cc-391)
 
-**Not on prod, and no reader uses it yet.** The SQL is
-`supabase/held/fix1488_person_search_rows.sql`, outside `supabase/migrations/`,
-so `pnpm db:push:prod` cannot find it. A push prompt moves it in; a readers
-prompt ships the typeahead, explorer, directory and graph-picker changes; then
-the switch goes on at Craig's go. Until the readers ship, a collapsed index
-would lose people: the typeahead matches `display_name` only, and "adam
-schiff" does not match "Adam B. Schiff".
+**On prod since 02:18:17Z 12-11, inert, and no reader uses it yet.** The
+switch row is absent, so the index's content has not changed. A readers prompt
+ships the typeahead, explorer, directory and graph-picker changes; then the
+switch goes on at Craig's go. Until the readers ship, a collapsed index would
+lose people: the typeahead matches `display_name` only, and "adam schiff" does
+not match "Adam B. Schiff".
+
+**The push (cc-391), two files, each its own transaction.** cc-386 held one
+file; cc-391 split it, because `supabase db push` applies a file in one
+transaction and an `ALTER TABLE` holds ACCESS EXCLUSIVE to the commit, which
+would have kept every search read out for the index's scan.
+
+| file | what | lock | on prod |
+|---|---|---|---|
+| `20261210001000_fix1488_1_person_search_columns.sql` | `alt_names text`, `also_records text[]` and their comments; read-back | ACCESS EXCLUSIVE on `entity_search_index`, under `lock_timeout 5s` | `ALTER TABLE` 5.7 ms |
+| `20261210002000_fix1488_2_person_search_rows.sql` | a "file 1 first" guard; the partial trigram index on `alt_names`; `person_search_rows()` and the four bodies; grants; read-back | SHARE on the table for the index's scan (writers wait, readers do not), under `lock_timeout 5s`, held to the commit | `CREATE INDEX` 357.9 ms |
+
+- Both files ran inside one gated claim, 02:18:16.699 → 02:18:18.176Z
+  (1.5 s). Neither lock wait was hit. The gate opened on its first poll, with
+  no blocked token.
+- Head `20261210002000` / 596. The five md5s: `rebuild_entity_search_index`
+  `57b6eef5…`, `get_browse_page` `6320e493…`, `get_browse_facets`
+  `10304175…`, `get_sitemap_official_ids` `e82d8293…`, `person_search_rows`
+  `ff84f212…`.
+- `scripts/fix1488-read-push-premises.sql` is the push's read. It returns one
+  read-only `jsonb_pretty` row (the md5s, grants, table size, locks, the
+  rebuild, the browse answers and the sitemap). Before (01:27:02Z) and after
+  (02:18:25Z):
+
+  | read | before | after |
+  |---|---|---|
+  | columns / indexes on the table | none / 11 | both / 12 |
+  | heap / total | 129 MB / 408 MB | the same |
+  | officials in the index; stamp | 33,202; `refreshed_at` 06:03:09Z 12-10 | the same |
+  | `rows_with_alt_names` / `rows_with_also_records`; switch | 0 / 0; absent | the same |
+  | `get_browse_page('official', '{}', 'adam schiff')` | `86bdc4d6…`, 0 rows | the same |
+  | `get_browse_page('official', '{}', 'schiff')` | `c7b52125…`, 2 rows | the same |
+  | `get_browse_facets('official', '{}', 'adam schiff')` | `ecd4a919…`, total 0 | the same |
+  | `get_sitemap_official_ids(2500)` | 2,500 ids: 56 linked records that are not a page row, 61 page rows | 2,500 ids: 0 and 73 |
+  | locks on the table that are not AccessShare | none | none |
+
+- The first daily rebuild on the new body is `refresh-derived-mvs-daily`'s
+  next run, about 06:03Z 12-11. With the switch absent it writes today's rows,
+  and both new columns stay NULL.
 
 **The switch.** `pipeline_state` key `search_index_person_rows`. On is exactly
 `{"enabled": true}`; absent or anything else is off. `rebuild_entity_search_index()`
@@ -3525,10 +3562,15 @@ linked row's page row in its place, once.
 2. `scripts/fix1488-revert-person-search-rows.sql`: the four old bodies behind
    md5 guards, then `DROP FUNCTION public.person_search_rows()`. The columns and
    the index stay.
+3. FIX-1478's revert (`scripts/fix1478-revert-search-index-former-members.sql`)
+   can only follow step 2. Its guard admits `rebuild_entity_search_index`
+   `7fde9dce…` (FIX-1478's body, which step 2 restores) or the body before it,
+   and refuses `57b6eef5…`.
 
 **The read.** `scripts/fix1488-read-person-search-rows.sql` returns one
 read-only `jsonb_pretty` row and runs before and after the push. It reads the
-new columns through `to_jsonb(e)`. Prod at 03:06Z 12-10:
+new columns through `to_jsonb(e)`. Prod at 03:06Z 12-10 (cc-391 read it
+again at 01:27Z and 02:18Z 12-11: the same counts):
 
 - the four md5s equal the clone's, with no new column, key or function;
 - 282 people and 595 links;
@@ -3554,6 +3596,8 @@ new columns through `to_jsonb(e)`. Prod at 03:06Z 12-10:
 - The sitemap's first 2,500 held 59 other records under A and 0 under C.
 - The held file applied in about 1 s, the index build included. The
   rehearsal's details are in the cc-386 report.
+- Since cc-391 the clone carries both migrations for good, and the switch is
+  absent there too.
 
 #### The index's state (cc-392)
 
