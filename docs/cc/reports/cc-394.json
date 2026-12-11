@@ -1,0 +1,55 @@
+{
+  "cc": "394",
+  "prompt": "cc-prompt-394-fix1317-pushed-class-p-the-canary-reads-job-registry-five-sweeps-take-730-h-function-timed-on-prod-before-and-after-files-the-canary-fallback-after-cc391.md",
+  "started_at": "2026-12-11T02:28:41Z",
+  "finished_at": "2026-12-11T03:25:00Z",
+  "head_before": "1554d2c9",
+  "head_after": "63b335d9",
+  "commits": [
+    {
+      "sha": "b0ef1540",
+      "subject": "[skip vercel] feat(db): FIX-1317 for the push — the two held files into supabase/migrations/ by git mv (cc-394)"
+    },
+    {
+      "sha": "c287e919",
+      "subject": "[skip vercel] test(data): the reds FIX-1317's move and cc-389's literals left, each fixed by its cause (cc-394)"
+    },
+    {
+      "sha": "c15ec35c",
+      "subject": "[skip vercel] chore(fixes): record FIX-1317 on prod (cc-394)"
+    },
+    {
+      "sha": "e2e94efb",
+      "subject": "[skip vercel] docs: FIX-1317 live, the canary's fallback filed (cc-394)"
+    },
+    {
+      "sha": "63b335d9",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-394"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1317"
+  ],
+  "fixes_filed": [
+    "FIX-1497"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261211001000_fix1317_canary_reads_job_registry.sql",
+    "supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql"
+  ],
+  "prod_writes": "One class-P push of two files via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data, started 03:13:04Z. Receipt: (1) gate wait 03:13:06.738Z → ok=true 03:13:06.960Z (0.2 s, 1 poll; census pass, 3 renders / 3 events in 60 min, edge 0 of 801); (2) blocked_tokens [], so no b: and no a:nightly_next_start token; (3) claim 03:13:11.403Z → 03:13:17.556Z (6.2 s); (4) 0 data_sync_log skipped rows inside the claim; (5) 0 dispatch_log ticks inside it (03:13:00.33Z armed fe-crawl, before the claim). 20261211001000: guard 56287b11, C4 10 of 10, C5 7 of 7, read-back ok md5 b0cf44e0, 55 listed, none moved, override → registry on the ten. 20261211002000: guard b0cf44e0, 5 of the five gave up 744, read-back ok, 55 listed, none other moved, the five each 730 from registry. Head 20261211002000, 598. No revert ran.",
+  "ci": "green",
+  "stopped_items": [
+    "Permission prompt, denied: one Bash command that ran two `sed -i` edits on fix1493-crawl-box-dials.test.ts / fix1493-crawl-unit-box.test.ts and then `rmdir supabase/held` in the worktree. The rmdir was not retried in any form; the two edits were made with the Edit tool. The empty supabase/held/ directory stays on disk in worktree fix-cc-394 (git does not track it), so the local suite could not reproduce CI's missing-directory case; CI proved the fix (tests.yml 48703383725, then main 48703778449)."
+  ],
+  "lane": "ops",
+  "project": "dispatcher",
+  "owed": [
+    {
+      "fix": "FIX-1317",
+      "what": "the canary's first run after the push that did not fall back to its literal (no 'rollup registry query failed' line): it completes, lists the ten pipelines with cadence_source registry and the five sweeps at 730, and raises no finding the run before it did not carry; a run that fell back is named with its instant and the line waits for the next",
+      "after": "2026-12-11T05:30Z"
+    }
+  ]
+}
