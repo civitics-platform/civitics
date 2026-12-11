@@ -58,7 +58,7 @@
 -- =============================================================================
 
 -- P1 the state ------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi)
+WITH w AS (SELECT '2026-12-10T02:12:42Z'::timestamptz AS lo, '2026-12-11T01:36:00Z'::timestamptz AS hi)
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', now(),
   'window', (SELECT jsonb_build_object('lo', lo, 'hi', hi) FROM w),
@@ -104,7 +104,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS p1_state;
 
 -- P2 the cycles -----------------------------------------------------------------
-WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-10T02:12:42Z'::timestamptz AS lo, '2026-12-11T01:36:00Z'::timestamptz AS hi),
 u AS (
   SELECT l.id, l.started_at, l.completed_at, l.status, l.metadata,
          EXTRACT(epoch FROM (l.completed_at - l.started_at)) AS wall,
@@ -167,7 +167,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS p2_passes;
 
 -- P3 the units ------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-10T02:12:42Z'::timestamptz AS lo, '2026-12-11T01:36:00Z'::timestamptz AS hi),
 cfg AS (
   SELECT (value->>'pace_factor')::numeric AS f,
          (value->>'pace_min_minutes')::numeric * 60 AS lo,
@@ -237,7 +237,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS p3_units;
 
 -- P4 the ticks ------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-06T20:00:00Z'::timestamptz AS lo, '2026-12-07T20:20:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-10T02:12:42Z'::timestamptz AS lo, '2026-12-11T01:36:00Z'::timestamptz AS hi),
 l AS (SELECT x.* FROM public.dispatch_log x, w WHERE x.ticked_at >= w.lo AND x.ticked_at < w.hi),
 ex AS (SELECT l.ticked_at, e FROM l, unnest(l.excluded) e
         WHERE e ~ '(ec-crawl|fe-crawl|ec-vacuum-analyze)'),
