@@ -41,7 +41,8 @@ const LOCAL_DSN =
 
 /** Exactly one file ending in `suffix` across `dirs` (held now; a migration after cc-384's move). */
 function one(dirs: string[], suffix: string): string {
-  const hits = dirs.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(suffix)).map((f) => path.join(d, f)));
+  // cc-394: git drops supabase/held/ once it holds no file (FIX-1317's move emptied it), so a missing dir is empty.
+  const hits = dirs.flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d) : []).filter((f) => f.endsWith(suffix)).map((f) => path.join(d, f)));
   assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
   return read(hits[0] as string);
 }

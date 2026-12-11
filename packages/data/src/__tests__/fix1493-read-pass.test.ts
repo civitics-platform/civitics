@@ -63,7 +63,10 @@ test("clone: fix1484-read-pass.sql P2 / P3 print a boxed pass's rows and its win
   const part = (from: string, to: string) => src.slice(src.indexOf(from), src.indexOf(to));
   await inTx(t, async (c) => {
     const w = (await c.query("SELECT (now() - interval '1 hour')::text AS lo, (now() + interval '1 hour')::text AS hi")).rows[0];
-    const lit = (s: string) => s.replaceAll("'2026-12-06T20:00:00Z'", `'${w.lo}'`).replaceAll("'2026-12-07T20:20:00Z'", `'${w.hi}'`);
+    // cc-394: the file's own lo / hi literals, whatever the last read set them to (cc-389's d8c51a48
+    // moved them off the 12-06 / 12-07 pair this case once named, and P2 then read no pass).
+    const [, fileLo, fileHi] = /WITH w AS \(SELECT '([^']+)'::timestamptz AS lo, '([^']+)'::timestamptz AS hi\)/.exec(src)!;
+    const lit = (s: string) => s.replaceAll(`'${fileLo}'`, `'${w.lo}'`).replaceAll(`'${fileHi}'`, `'${w.hi}'`);
     const ins = (mins: number, status: string, md: Record<string, unknown>) =>
       c.query(
         `INSERT INTO public.data_sync_log (pipeline, status, started_at, completed_at, metadata)

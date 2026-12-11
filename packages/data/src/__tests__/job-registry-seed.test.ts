@@ -36,8 +36,11 @@ const BANKED = path.join(ROOT, "docs", "audits", "2026-10-12-cc223-cron-job-read
 function seedFile(): string {
   const override = process.env["JOB_REGISTRY_SEED"];
   if (override) return override;
-  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith("_job_registry.sql"));
-  assert.equal(hits.length, 1, `expected exactly one *_job_registry.sql, found ${hits.join(", ") || "none"}`);
+  // cc-394: the suffix alone also names FIX-1317's 20261211001000_fix1317_canary_reads_job_registry.sql,
+  // which reads job_registry and seeds nothing; the seed is the one that carries the fence.
+  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith("_job_registry.sql")
+    && /^-- job-registry-seed:begin\s*$/m.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
+  assert.equal(hits.length, 1, `expected exactly one *_job_registry.sql carrying the seed fence, found ${hits.join(", ") || "none"}`);
   return path.join(MIGRATIONS, hits[0] as string);
 }
 
