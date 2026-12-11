@@ -1,0 +1,60 @@
+{
+  "mode": "CIVITICS_TEST_TIMINGS",
+  "pass2_files": 63,
+  "pass1": null,
+  "pass2": [
+    {
+      "position": 46,
+      "file": "src/__tests__/fix1493-read-pass.test.ts",
+      "clone": false,
+      "wall_ms": 793,
+      "status": 0,
+      "started_at": "2026-12-11T05:23:03.101Z",
+      "finished_at": "2026-12-11T05:23:03.895Z",
+      "counts": {
+        "tests": 2,
+        "suites": 0,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 1,
+        "todo": 0,
+        "duration_ms": 497.4779
+      },
+      "cases": [
+        {
+          "name": "fix1484-read-pass.sql: P2 counts window objects apart from rows, with the boxed and held rows; P3 prints each row's windows, box and hold",
+          "path": [],
+          "depth": 0,
+          "status": "pass",
+          "type": "test",
+          "duration_ms": 1.5085,
+          "error": null
+        },
+        {
+          "name": "clone: fix1484-read-pass.sql P2 / P3 print a boxed pass's rows and its windows apart, and a row's box and stats hold",
+          "path": [],
+          "depth": 0,
+          "status": "skip",
+          "type": "test",
+          "duration_ms": 0.5233,
+          "error": null
+        }
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "range": "46:46",
+      "budget_s": null,
+      "clone": false,
+      "started_at": "2026-12-11T05:23:03.100Z",
+      "finished_at": "2026-12-11T05:23:03.896Z",
+      "next": null
+    }
+  ],
+  "node": "v24.14.0",
+  "platform": "win32",
+  "head": "7053148c",
+  "next": null
+}
