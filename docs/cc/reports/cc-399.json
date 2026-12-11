@@ -1,0 +1,23 @@
+{
+  "cc": "399",
+  "prompt": "cc-prompt-399-swap-resting-level-stepped-up-200-mb-on-12-10-who-holds-it-ring-banked-metrics-scrape-backends-by-age-the-steps-hour-beside-the-night-before-prod-reads-before-any-restart.md",
+  "started_at": "2026-12-11T06:58:18Z",
+  "finished_at": "2026-12-11T07:12:00Z",
+  "head_before": "053d3d9e",
+  "head_after": "2c71cbf6",
+  "commits": [
+    {
+      "sha": "2c71cbf6",
+      "subject": "[skip vercel] docs(audits): the 12-10 swap step, read before any restart — in at 21:32Z and 22:02Z 12-10, out in one sample at 02:12Z 12-11; no backend, job, vacuum or slot spans it (cc-399)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
