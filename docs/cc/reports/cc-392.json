@@ -1,0 +1,59 @@
+{
+  "cc": "392",
+  "prompt": "cc-prompt-392-app-lane-wednesday-records-fix1490-first-nightly-on-the-pages-clock-fix1434-fix1435-on-craigs-looks-files-the-full-record-graph-and-the-search-index-state-gap-prod-reads.md",
+  "started_at": "2026-12-11T01:22:23Z",
+  "finished_at": "2026-12-11T01:51:00Z",
+  "head_before": "4fe8a01e",
+  "head_after": "f653f6a3",
+  "commits": [
+    {
+      "sha": "07ae3d43",
+      "subject": "[skip vercel] feat(db): search-index state-gap read — scripts/search-index-read-state-gap.sql, one read-only statement and one jsonb_pretty row: active Senator / Representative congress_gov rows with no metadata state (by role, by their jurisdiction's type, two-letter short_name, state_abbr instead, the key's source, rows whose key differs from the short_name), the same counts for inactive congress_gov rows, entity_search_index official rows with state NULL by status / chamber / primary_source beside each total and the first ten active senators, other active officials with no key by primary_source and jurisdiction type, and six named senators; clone 248 of 537 (47 senators, 201 representatives), 2 of 186 inactive, 0 differ, Cowork's numbers (cc-392)"
+    },
+    {
+      "sha": "b53cd453",
+      "subject": "[skip vercel] feat(db): search-index state-gap read counts state_abbr and district — scripts/search-index-read-state-gap.sql (i) also counts the active Senator / Representative rows that carry metadata state_abbr, and district, at all, the keys my-representatives and profile/districts filter on; clone 0 and 0 of 537, the rest unchanged (cc-392)"
+    },
+    {
+      "sha": "58cacedb",
+      "subject": "[skip vercel] docs: cc-392's receipts — OPERATIONS §Term dates 'Receipts (cc-392)' (the 12-09 and 12-10 nightlies ran the tenure tag on the page's clock: Suozzi, Kim, Schiff sophomore 2, McCarthy senior 16, 182 former members to their end, Gomez untagged with no end; the FIX-1487 / FIX-948 / Senate-tail lines; Gomez held back, Armstrong still listed), §The bill-details walker 'Receipts (cc-392)' (five runs since 23:42Z 12-08 each with its dispatch and rest, 41 of 9,317 unstamped all from the 12-10 nightly, 47900113809 and two platform-snapshot runs still queued), §Person links 'The index's state (cc-392)' (234 of 539 sitting members read state NULL in entity_search_index, 45 senators and 189 representatives; every one has a two-letter short_name, 0 differ; 5,751 other rows point at the country; who else reads the key); record-pages: one line a record and the four looks in Craig's words (cc-392)"
+    },
+    {
+      "sha": "7d653a3a",
+      "subject": "[skip vercel] chore(fixes): file FIX-1495 and FIX-1496, lane app — a Full Record graph on a member with thousands of connections takes about 10 s to load and never settles (Craig's look of 12-08 at Roger Marshall's); the search index has no state for 234 of 539 sitting members on prod (45 senators, 189 representatives) because rebuild_entity_search_index reads officials.metadata state alone (cc-392)"
+    },
+    {
+      "sha": "619fe013",
+      "subject": "[skip vercel] chore(fixes): record FIX-1490 on prod — the 12-10 nightly's tagger wrote every tenure tag at 21:17:50Z on the page's clock (tag_rules complete 21:10:02–21:17:58Z): Suozzi sophomore 2, Kim sophomore 2, Schiff sophomore 2, McCarthy senior 16; inactive_not_start_to_end 0 and inactive_member_null_end_tagged 0, Gomez untagged (cc-392)"
+    },
+    {
+      "sha": "c751f224",
+      "subject": "[skip vercel] chore(fixes): record FIX-1435 on prod — Craig's look at https://www.civitics.com/graph?addEntityIds=60f87348-1ffc-427f-b80c-5f416967cd41&addEntityTypes=official&preset=full-record, 2026-12-08 20:22–20:30 PST: 'loaded, but with tons of connections (like 1k+?) - very slow'; asked how slow, '~10sec to load, then jittery graphics due to all the nodes moving' (cc-392)"
+    },
+    {
+      "sha": "c4809722",
+      "subject": "[skip vercel] chore(fixes): record FIX-1434 on prod — Craig's look at https://www.civitics.com/graph with no entity, 2026-12-08 20:22–20:30 PST (04:22–04:30Z 12-09): 'loaded very fast' (cc-392)"
+    },
+    {
+      "sha": "f653f6a3",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-392 — prod-only receipt rows for FIX-1490 (619fe013), FIX-1435 (c751f224) and FIX-1434 (c4809722), each closed already so no count moves; FIX-1495 and FIX-1496 filed open; delta +2, 32 → 34 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1490",
+    "FIX-1435",
+    "FIX-1434"
+  ],
+  "fixes_filed": [
+    "FIX-1495",
+    "FIX-1496"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
