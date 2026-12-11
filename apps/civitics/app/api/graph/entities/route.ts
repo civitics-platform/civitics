@@ -14,6 +14,7 @@
 import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId } from "@civitics/db";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
+import { OFFICIAL_STATE_EMBED, officialState, type OfficialStateRow } from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
@@ -260,10 +261,10 @@ export async function GET(request: Request) {
   if (officialIds.length > 0) {
     const { data: offData } = await supabase
       .from("officials")
-      .select("id, metadata, source_ids")
+      .select(`id, metadata, source_ids, ${OFFICIAL_STATE_EMBED}`)
       .in("id", officialIds);
 
-    type OffRow = {
+    type OffRow = OfficialStateRow & {
       id: string;
       metadata: Record<string, string> | null;
       source_ids: Record<string, string> | null;
@@ -281,7 +282,8 @@ export async function GET(request: Request) {
       // Federal = has a congress_gov source ID
       if (o.source_ids?.["congress_gov"]) federalIds.add(o.id);
 
-      // State: metadata.state → metadata.state_abbr → fec_candidate_id only.
+      // State: officialState() (cc-396 — the jurisdiction's short_name, then
+      // metadata.state, then metadata.state_abbr) → fec_candidate_id only.
       // fec_id is intentionally excluded — it's a committee/filing ID that can
       // encode a different state than the official's actual state (e.g. Tammy
       // Baldwin has fec_id="S0VA00070" but represents WI).
@@ -293,10 +295,7 @@ export async function GET(request: Request) {
         stateFromFec = VALID_STATES.has(code) ? code : undefined;
       }
 
-      const state =
-        o.metadata?.["state"] ||
-        o.metadata?.["state_abbr"] ||
-        stateFromFec;
+      const state = officialState(o) ?? stateFromFec;
 
       const result = results.find((r) => r.id === o.id);
       if (result && state) result.state = state;

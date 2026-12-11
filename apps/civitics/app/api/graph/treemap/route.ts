@@ -2,6 +2,7 @@ import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId, fetchEnti
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 import { fetchAllRows, ID_CHUNK_SIZE } from "@/lib/paginate";
+import { legacyStateOrFilter, readStateJurisdictionIds } from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
@@ -449,9 +450,16 @@ export async function GET(request: Request) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     if (party) officialsQuery = officialsQuery.eq("party", party as any);
     if (state) {
-      // Match either metadata field — they're kept in sync by the FIX-124 backfill
-      // but accept both for robustness.
-      officialsQuery = officialsQuery.or(`metadata->>state.eq.${state},metadata->>state_abbr.eq.${state}`);
+      // cc-396 (FIX-1498) — either metadata field, as before, OR the row sits on
+      // one of the state's jurisdictions (src/lib/official-state.ts): the
+      // cohort widens, never narrows. The keys alone missed every member whose
+      // metadata is {} (FIX-550's trap; 248 of the clone's 537 sitting members).
+      const { ids: stateJurIds, error: jurErr } = await readStateJurisdictionIds(supabase, state);
+      if (jurErr) {
+        console.error("[graph/treemap] state jurisdictions error:", jurErr);
+        return Response.json({ error: jurErr }, { status: 500 });
+      }
+      officialsQuery = officialsQuery.or(legacyStateOrFilter(state, stateJurIds));
     }
   }
 

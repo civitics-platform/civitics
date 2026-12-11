@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient, noStoreFetch, isMergeStubSourceIds } from "@civitics/db";
+import { OFFICIAL_STATE_EMBED, officialState } from "@/lib/official-state";
 import { meetingsEnabled } from "@/lib/meetings-flag";
 
 interface EntityDetail {
@@ -79,7 +80,7 @@ export async function GET(req: NextRequest) {
       const { data } = await db2
         .from("officials")
         // FIX-939: source_ids so the merge-stub check below can run.
-        .select("id, full_name, role_title, party, photo_url, is_active, metadata, source_ids, primary_source, primary_source_url")
+        .select(`id, full_name, role_title, party, photo_url, is_active, metadata, source_ids, primary_source, primary_source_url, ${OFFICIAL_STATE_EMBED}`)
         .eq("id", id)
         .single();
       if (!data) return NextResponse.json(null, { status: 404 });
@@ -98,10 +99,12 @@ export async function GET(req: NextRequest) {
           .eq("entity_id", id).eq("entity_type", "official").maybeSingle(),
       ]);
 
+      // cc-396 — the jurisdiction's short_name first (src/lib/official-state.ts).
+      const state = officialState(data);
       const detail: EntityDetail = {
         id, type,
         name: data.full_name,
-        subtitle: [data.role_title, data.metadata?.state].filter(Boolean).join(" · "),
+        subtitle: [data.role_title, state].filter(Boolean).join(" · "),
         photo_url: data.photo_url ?? null,
         party: data.party ?? null,
         description: aiRes?.data?.summary_text ?? null,
@@ -110,7 +113,7 @@ export async function GET(req: NextRequest) {
         primary_source: data.primary_source ?? null,
         primary_source_url: data.primary_source_url ?? null,
         meta: {
-          State: data.metadata?.state ?? null,
+          State: state,
           Chamber: data.metadata?.chamber ?? null,
           Status: data.is_active ? "Active" : "Inactive",
         },

@@ -3,19 +3,22 @@ import { withPublicCdnCache } from "@/lib/cdn-cache";
 import type { NextRequest } from "next/server";
 import { createAdminClient, noStoreFetch } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
+import { OFFICIAL_STATE_EMBED, officialState, type OfficialStateRow } from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-interface OfficialRow {
+interface OfficialRow extends OfficialStateRow {
   id: string;
   full_name: string;
   party: string | null;
   district_name: string | null;
-  // officials has no `state` / `chamber` column post-cutover — both live in
-  // metadata. Selecting them directly 500s the whole route (oErr fires before
-  // the votes fetch is even read), so derive from metadata instead.
+  // officials has no `state` / `chamber` column post-cutover. Selecting them
+  // directly 500s the whole route (oErr fires before the votes fetch is even
+  // read). chamber is derived from metadata; state from the jurisdiction
+  // embed first (officialState, cc-396), since a federal member's metadata
+  // is {} by design (FIX-550).
   metadata: Record<string, unknown> | null;
 }
 
@@ -108,7 +111,7 @@ export async function GET(req: NextRequest) {
     await Promise.all([
       supabase
         .from("officials")
-        .select("id, full_name, party, district_name, metadata")
+        .select(`id, full_name, party, district_name, metadata, ${OFFICIAL_STATE_EMBED}`)
         // .in() bounded: `ids` is UUID-validated and `.slice(0, MAX_OFFICIALS)`d
         // to 25 at parse time, max 25 — FIX-902
         .in("id", ids),
@@ -141,7 +144,8 @@ export async function GET(req: NextRequest) {
       id: r.id,
       name: r.full_name,
       party: r.party,
-      state: (r.metadata?.state as string | undefined) ?? null,
+      // cc-396 — the jurisdiction's short_name first (src/lib/official-state.ts).
+      state: officialState(r),
       chamber: (r.metadata?.chamber as string | undefined) ?? null,
     }));
 

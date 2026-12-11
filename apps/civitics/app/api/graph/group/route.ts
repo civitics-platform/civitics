@@ -11,6 +11,7 @@ import { isGbExpandableJurisdictionType } from "@/lib/graph-seedable-kinds";
 // FIX-886/887 — hand-picked cohort parsing + live-path admission rules, kept
 // pure in @/lib so they carry unit tests the route itself can't.
 import { parseOfficialIds, checkLiveCohort } from "@/lib/graph-cohort";
+import { legacyStateOrFilter, readStateJurisdictionIds } from "@/lib/official-state";
 import type { GraphEdgeV2 as GraphEdge, GraphNodeV2 as GraphNode, NodeTypeV2 as NodeType } from "@civitics/graph";
 // FIX-842 — group Top-N donor default aligned to the shared client cap.
 import { DEFAULT_DONATION_LIMIT } from "@civitics/graph";
@@ -441,14 +442,19 @@ export async function GET(req: NextRequest) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         memberQuery = memberQuery.eq("party", party as any);
 
-      if (state)
-        // FIX-175: match metadata.state OR metadata.state_abbr to mirror the
-        // treemap route's filter. FIX-124 backfilled state_abbr for federal
-        // officials whose state lives in source_ids/jurisdictions; checking
-        // only metadata.state silently drops them from state-filtered groups.
-        memberQuery = memberQuery.or(
-          `metadata->>state.eq.${state},metadata->>state_abbr.eq.${state}`,
-        );
+      if (state) {
+        // FIX-175 matched metadata.state OR metadata.state_abbr. cc-396
+        // (FIX-1498) widens it, never narrows: OR the row sits on one of the
+        // state's jurisdictions (src/lib/official-state.ts). Federal officials'
+        // metadata is {} by design (FIX-550's trap), so 248 of the clone's 537
+        // sitting members carried neither key and fell out of every legacy
+        // state group (Cruz again); state_abbr is on 3 rows in all.
+        const { ids: stateJurIds, error: jurErr } = await readStateJurisdictionIds(supabase, state);
+        if (jurErr) {
+          return NextResponse.json({ error: jurErr }, { status: 500 });
+        }
+        memberQuery = memberQuery.or(legacyStateOrFilter(state, stateJurIds));
+      }
 
       // QWEN-ADDED: Add generic type to withDbTimeout for officials query with count
       const { count, data: memberData } = await withDbTimeout<{
