@@ -1,0 +1,49 @@
+{
+  "cc": "396",
+  "prompt": "cc-prompt-396-my-representatives-and-the-district-picker-match-no-member-state-read-from-the-jurisdiction-one-helper-the-two-routes-and-five-other-readers-of-metadata-state-files-and-closes-one-fix-code-only.md",
+  "started_at": "2026-12-11T06:22:51Z",
+  "finished_at": "2026-12-11T06:53:00Z",
+  "head_before": "3b99dbef",
+  "head_after": "2d0e912b",
+  "commits": [
+    {
+      "sha": "2be25571",
+      "subject": "[skip vercel] chore(fixes): file FIX-1498, lane app — my-representatives and the district picker match no member: both filter officials on metadata state_abbr, on 0 of 539 sitting members on prod and 3 rows in all on the clone (cc-396)"
+    },
+    {
+      "sha": "e19f5148",
+      "subject": "fix(app): FIX-1498 my representatives and the district picker read a member's state from the jurisdiction — one helper, src/lib/official-state.ts; a sitting member is active, titled exactly Senator or Representative, with a congress_gov key; WA district 8 reads Cantwell, Murray and Schrier on the clone, WY and DC their at-large seat (cc-396)"
+    },
+    {
+      "sha": "65a2ffae",
+      "subject": "fix(app): the graph's two legacy state filters widen to the state's jurisdictions, and three printers read officialState — TX 1,516 → 1,532, CA 1,584 → 1,599, WA 495 → 497 on the clone, every added row a sitting member (Cruz, Schiff); entities, matrix and the entity detail print Armstrong OK, Schiff CA, Smith WA (cc-396)"
+    },
+    {
+      "sha": "ba548b56",
+      "subject": "[skip vercel] docs(operations): an official's state is officialState() — metadata.state is an FEC bulk key on 289 of the clone's 537 sitting members; the readers cc-396 moved, and the two AI inputs it left with what a change would regenerate (0 official profiles on the clone, about 0.13 cents a row) (cc-396)"
+    },
+    {
+      "sha": "2d0e912b",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-396 — FIX-1498 filed and closed local-only on e19f5148 (my-representatives and the district picker read the member's state from the jurisdiction); delta 0, 34 → 34 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1498"
+  ],
+  "fixes_filed": [
+    "FIX-1498"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1498",
+      "what": "Craig's look on prod after the deploy, signed in: /profile, pick Washington, the House District list reads 1 to 10; save a district; /graph then shows the state's two senators and that district's representative",
+      "after": "2026-12-11"
+    }
+  ]
+}
