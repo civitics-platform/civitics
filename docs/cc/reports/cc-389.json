@@ -1,0 +1,46 @@
+{
+  "cc": "389",
+  "prompt": "cc-prompt-389-thu-records-fix1493-first-boxed-cycles-fix1492-first-blackout-over-the-backup-fix1455-none-starved-status-pairs-since-0100z-watchdog-walls-by-minute-ring-banked-prod-reads.md",
+  "started_at": "2026-12-11T01:32:08Z",
+  "finished_at": "2026-12-11T01:51:00Z",
+  "head_before": "4fe8a01e",
+  "head_after": "399781d2",
+  "commits": [
+    {
+      "sha": "d8c51a48",
+      "subject": "[skip vercel] chore(scripts): fix1484-read-pass.sql's literals set to the window since the FIX-1493 push, 2026-12-10T02:12:42Z → 2026-12-11T01:36Z, for the first boxed cycles and the first 11:10–12:00Z blackout (cc-389)"
+    },
+    {
+      "sha": "d11be279",
+      "subject": "[skip vercel] docs: FIX-1493's first boxed cycles on prod — OPERATIONS §The crawl's pace: three passes since the 02:12:42Z 12-10 push, 5 units / 48.7 min (08:03Z), 4 / 40.4 min (14:55Z) and 1 / 8 s (21:39Z, every arm gated) beside the old body's 17–18 / 2 h 12 min; every row carries unit_box_seconds 60; 7 / 7 rests at the formula; one arm a unit; no failed unit; the longest unit 68.6 s, 8.6 s over the box by the window in progress; FIX-1493 stays open on its landing pass (cc-389)"
+    },
+    {
+      "sha": "feedff37",
+      "subject": "[skip vercel] docs(audits): the status ticks 12-10 and the watchdog's wall — FIX-1411's audit gains \\\"The ticks 12-10 (cc-389)\\\": 50 ticks since 01:00Z 12-10, 22 crossed (16 at :01, 6 at :31), three pairs (02:01Z, 18:01Z 12-10 and a new 01:01Z 12-11), none within 60 minutes of another, no timeout off the pair shape; the :00 run is the long one (12 of 25 over 20 s, every run over 30 s), not any hour of day. The census gains \\\"After the census: the watchdog's wall (cc-389)\\\": 4,420 watchdog runs since 12-08, 102 over 1.0 s, 32 of them at :02 / :32 (one such run in ten, 29 with no pair before it); after a :01 pair class P's (d) opened at :12 three times and :14 once (01:04Z's 2.546 s run), so :15 / :45 is the first minute every pair here left open; the template is not edited (cc-389)"
+    },
+    {
+      "sha": "e0332280",
+      "subject": "[skip vercel] chore(fixes): record FIX-1492 on prod — the first 11:10–12:00Z blackout over the daily backup, 12-10: fe-crawl was due from 11:19Z and every one of the 21 ticks 11:19:00 → 11:59:00Z read nothing_due \\\"gated: blackout (fe-crawl)\\\" (ec-crawl rested 08:51 → 14:51Z and was not due inside it); no entity_connections_rebuild or financial_entity_totals_refresh row started 11:10–12:00Z (fe 10:53:00Z, then 12:03:00Z, armed 12:01:00.99Z, 61 s after the window); ec_crawl.skips.blackout 527 as at the push, which the rule gives when no unit armed before 11:10Z fires inside; no backoff set 11:10–12:10Z; prod_op_gate's check (c) named the window at cc-388's 02:13:08Z read (cc-389)"
+    },
+    {
+      "sha": "6afd5f04",
+      "subject": "[skip vercel] chore(fixes): record FIX-1455 on prod — cc-364's owed line, none starved: the run due at next_due_at 2026-12-10T08:21:03Z armed at 08:23:00Z, ran 08:25:58 → 08:33:52Z complete (409 asked, 46 written) and reaped succeeded at 08:35:00Z; of 5,136 candidates with no summary, 0 are never-asked, so the 27 measures of 12-04 21:07:53–21:08:19Z carry metadata.crs.asked_at, and 0 never-asked measures were created before the newest run's start (23:55:54Z 12-10); closed local-only by 6090058b, so this is a receipt and no count moves (cc-389)"
+    },
+    {
+      "sha": "399781d2",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-389 — FIX-1492 closed prod-only on e0332280 (the first 11:10–12:00Z blackout, 12-10, MET); a prod-only receipt row for FIX-1455 (6afd5f04), closed already so no count moves; FIX-1493 and FIX-1411 stay open; delta −1, 33 → 32 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1492",
+    "FIX-1455"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
