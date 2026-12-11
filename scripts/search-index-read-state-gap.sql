@@ -32,6 +32,7 @@
 --                        two capital letters, and how many carry
 --                        metadata->>'state_abbr' instead (the key
 --                        my-representatives and profile/districts filter on);
+--                        how many carry state_abbr, and district, at all;
 --                        the key's `source` among the rows that have it; of
 --                        the rows that have the key, how many differ from the
 --                        short_name, named.
@@ -66,6 +67,7 @@ WITH o AS MATERIALIZED (
          (o.source_ids ? 'congress_gov')          AS has_cg,
          NULLIF(o.metadata ->> 'state', '')       AS meta_state,
          NULLIF(o.metadata ->> 'state_abbr', '')  AS meta_state_abbr,
+         NULLIF(o.metadata ->> 'district', '')    AS meta_district,
          o.metadata ->> 'source'                  AS meta_source,
          CASE WHEN o.source_ids ? 'congress_gov' OR o.source_ids ? 'bioguide_id' THEN 'congress.gov'
               WHEN o.source_ids ? 'openstates' THEN 'openstates' ELSE NULL END AS primary_source,
@@ -96,6 +98,8 @@ SELECT jsonb_pretty(jsonb_build_object(
                              FROM m WHERE meta_state IS NULL GROUP BY 1) s),
     'no_key_two_letter_short_name', (SELECT count(*) FROM m WHERE meta_state IS NULL AND j_two),
     'no_key_with_state_abbr', (SELECT count(*) FROM m WHERE meta_state IS NULL AND meta_state_abbr IS NOT NULL),
+    'with_state_abbr', (SELECT count(*) FROM m WHERE meta_state_abbr IS NOT NULL),
+    'with_district', (SELECT count(*) FROM m WHERE meta_district IS NOT NULL),
     'with_key', (SELECT count(*) FROM m WHERE meta_state IS NOT NULL),
     'with_key_by_source', (SELECT jsonb_object_agg(coalesce(meta_source, '(none)'), n) FROM (
                              SELECT meta_source, count(*) AS n FROM m WHERE meta_state IS NOT NULL GROUP BY 1) s),
