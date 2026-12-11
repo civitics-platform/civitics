@@ -1,0 +1,35 @@
+{
+  "cc": "395",
+  "prompt": "cc-prompt-395-data-suite-census-clone-pass-seconds-per-file-twice-each-case-classed-live-or-superseded-what-an-archive-rule-and-a-file-filter-would-save-nothing-moved-code-only.md",
+  "started_at": "2026-12-11T04:11:18Z",
+  "finished_at": "2026-12-11T05:56:00Z",
+  "head_before": "73bb01b6",
+  "head_after": "453201e5",
+  "commits": [
+    {
+      "sha": "a55b975f",
+      "subject": "[skip vercel] test(data): a timing mode in the data runner, off by default (cc-395)"
+    },
+    {
+      "sha": "7053148c",
+      "subject": "[skip vercel] chore(scripts): the data suite's mechanical census, and its output for this tree (cc-395)"
+    },
+    {
+      "sha": "7fc84994",
+      "subject": "[skip vercel] chore(scripts): the census reads a migration that creates no object as data-only, not superseded (cc-395)"
+    },
+    {
+      "sha": "453201e5",
+      "subject": "[skip vercel] docs(audits): the data suite, measured — pass 2 is 98.6 % of the clone suite and 11 live clone cases are 87 % of it (cc-395)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": []
+}
