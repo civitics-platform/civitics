@@ -249,7 +249,9 @@ const migrations = [...migrationsRead].sort().map((f) => {
     version: versionOf(f),
     held: f.startsWith("supabase/held/"),
     objects,
-    newest_for_all: objects.length > 0 && objects.every((o) => o.newest),
+    // A file that creates no object (row writes, cron MOVEs) is data-only: null, not false.
+    data_only: objects.length === 0,
+    newest_for_all: objects.length === 0 ? null : objects.every((o) => o.newest),
     superseded_objects: objects.filter((o) => !o.newest).length,
   };
 });

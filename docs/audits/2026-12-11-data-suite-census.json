@@ -1,6 +1,6 @@
 {
  "generated_by": "scripts/data-suite-census.mjs (cc-395 M4)",
- "head": "a55b975f",
+ "head": "7053148c",
  "clone": {
   "file": "docs/audits/2026-12-11-data-suite-census.clone.json",
   "read_at": "2026-12-11T04:17:33Z",
@@ -10485,6 +10485,7 @@
      "newest_definer": "supabase/migrations/20260525000000_round3_incremental_donations_votes.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 16
   },
@@ -10509,6 +10510,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -10523,6 +10525,7 @@
      "newest_definer": "supabase/migrations/20260621000000_qa_v2_proposals.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -10537,6 +10540,7 @@
      "newest_definer": "supabase/migrations/20261126001000_fix1449_official_page_votes_say_what_they_count.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -10551,6 +10555,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -10559,7 +10564,8 @@
    "version": "20260729010000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -10583,6 +10589,7 @@
      "newest_definer": "supabase/migrations/20260911000100_fix950_guards_rollup_family.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -10597,6 +10604,7 @@
      "newest_definer": "supabase/migrations/20261104000000_fix1338_rate_regression_work_done_denominator.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -10626,6 +10634,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -10665,6 +10674,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -10679,6 +10689,7 @@
      "newest_definer": "supabase/migrations/20261111005000_fix1293_get_ec_crawl_health_firings_bounded.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -10708,6 +10719,7 @@
      "newest_definer": "supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 4
   },
@@ -10752,6 +10764,7 @@
      "newest_definer": "supabase/migrations/20260911000200_fix950_guards_rebuild_family.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -10771,6 +10784,7 @@
      "newest_definer": "supabase/migrations/20261210002000_fix1488_2_person_search_rows.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -10790,6 +10804,7 @@
      "newest_definer": "supabase/migrations/20261004190000_fix1145_homepage_stats_mv_reads_rollups.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -10874,6 +10889,7 @@
      "newest_definer": "supabase/migrations/20260911000200_fix950_guards_rebuild_family.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 9
   },
@@ -10888,6 +10904,7 @@
      "newest_definer": "supabase/migrations/20261004010000_fix1177_1172_freshness_honours_holds.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -10922,6 +10939,7 @@
      "newest_definer": "supabase/migrations/20261117000000_fix1409_vote_edge_question_rule.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -10951,6 +10969,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11020,6 +11039,7 @@
      "newest_definer": "supabase/migrations/20261010010000_fix1295_work_mem_m2.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 8
   },
@@ -11079,6 +11099,7 @@
      "newest_definer": "supabase/migrations/20261009030000_fix1294_fix1295_fix1287_work_mem_m1.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 8
   },
@@ -11093,6 +11114,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11127,6 +11149,7 @@
      "newest_definer": "supabase/migrations/20261009030000_fix1294_fix1295_fix1287_work_mem_m1.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11141,6 +11164,7 @@
      "newest_definer": "supabase/migrations/20261010010000_fix1295_work_mem_m2.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11155,6 +11179,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11184,6 +11209,7 @@
      "newest_definer": "supabase/migrations/20261111001000_fix1397_fix1398_mirror_disk_all_reads_status_readings_io.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11203,6 +11229,7 @@
      "newest_definer": "supabase/migrations/20261111003000_fix1392_io_hold_survives_stale_mirror.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11222,6 +11249,7 @@
      "newest_definer": "supabase/migrations/20261211001000_fix1317_canary_reads_job_registry.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11316,6 +11344,7 @@
      "newest_definer": "supabase/migrations/20260930010000_fix1252_fix1245_dominant_naics_provenance_first_labels.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 9
   },
@@ -11350,6 +11379,7 @@
      "newest_definer": "supabase/migrations/20261009030000_fix1294_fix1295_fix1287_work_mem_m1.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11358,7 +11388,8 @@
    "version": "20261002010000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11377,6 +11408,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11391,6 +11423,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11425,6 +11458,7 @@
      "newest_definer": "supabase/migrations/20261116000000_fix1384_contract_flow_one_pass_stage.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -11433,7 +11467,8 @@
    "version": "20261003040000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11447,6 +11482,7 @@
      "newest_definer": "supabase/migrations/20261013010000_fix1296_group_donor_work_mem_64mb.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11476,6 +11512,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11510,6 +11547,7 @@
      "newest_definer": "supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11534,6 +11572,7 @@
      "newest_definer": "supabase/migrations/20261111004000_fix1393_donor_bulk_preloop_transaction_timeout.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11542,7 +11581,8 @@
    "version": "20261005100000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11566,6 +11606,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11580,6 +11621,7 @@
      "newest_definer": "supabase/migrations/20261009030000_fix1294_fix1295_fix1287_work_mem_m1.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11614,6 +11656,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -11643,6 +11686,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11682,6 +11726,7 @@
      "newest_definer": "supabase/migrations/20261116000000_fix1384_contract_flow_one_pass_stage.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11696,6 +11741,7 @@
      "newest_definer": "supabase/migrations/20261111005000_fix1293_get_ec_crawl_health_firings_bounded.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11710,6 +11756,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11724,6 +11771,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11732,7 +11780,8 @@
    "version": "20261013230000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11740,7 +11789,8 @@
    "version": "20261014220000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11774,6 +11824,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -11813,6 +11864,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11837,6 +11889,7 @@
      "newest_definer": "supabase/migrations/20261111001000_fix1397_fix1398_mirror_disk_all_reads_status_readings_io.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11845,7 +11898,8 @@
    "version": "20261017020000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11853,7 +11907,8 @@
    "version": "20261017021000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11861,7 +11916,8 @@
    "version": "20261018000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11869,7 +11925,8 @@
    "version": "20261018001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11903,6 +11960,7 @@
      "newest_definer": "supabase/migrations/20261111001000_fix1397_fix1398_mirror_disk_all_reads_status_readings_io.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -11911,7 +11969,8 @@
    "version": "20261020001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11919,7 +11978,8 @@
    "version": "20261021000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -11933,6 +11993,7 @@
      "newest_definer": "supabase/migrations/20261111005000_fix1293_get_ec_crawl_health_firings_bounded.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11967,6 +12028,7 @@
      "newest_definer": "supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 4
   },
@@ -11981,6 +12043,7 @@
      "newest_definer": "supabase/migrations/20261111003000_fix1392_io_hold_survives_stale_mirror.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -11989,7 +12052,8 @@
    "version": "20261026000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12013,6 +12077,7 @@
      "newest_definer": "supabase/migrations/20261111001000_fix1397_fix1398_mirror_disk_all_reads_status_readings_io.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 3
   },
@@ -12021,7 +12086,8 @@
    "version": "20261027001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12029,7 +12095,8 @@
    "version": "20261028000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12037,7 +12104,8 @@
    "version": "20261028001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12045,7 +12113,8 @@
    "version": "20261028002000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12059,6 +12128,7 @@
      "newest_definer": "supabase/migrations/20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12067,7 +12137,8 @@
    "version": "20261029001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12075,7 +12146,8 @@
    "version": "20261030000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12083,7 +12155,8 @@
    "version": "20261030001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12091,7 +12164,8 @@
    "version": "20261031000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12099,7 +12173,8 @@
    "version": "20261031001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12107,7 +12182,8 @@
    "version": "20261031002000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12115,7 +12191,8 @@
    "version": "20261101000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12123,7 +12200,8 @@
    "version": "20261102000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12137,6 +12215,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12145,7 +12224,8 @@
    "version": "20261104001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12153,7 +12233,8 @@
    "version": "20261104002000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12161,7 +12242,8 @@
    "version": "20261104003000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12169,7 +12251,8 @@
    "version": "20261104004000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12183,6 +12266,7 @@
      "newest_definer": "supabase/migrations/20261111001000_fix1397_fix1398_mirror_disk_all_reads_status_readings_io.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12191,7 +12275,8 @@
    "version": "20261104006000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12199,7 +12284,8 @@
    "version": "20261106000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12207,7 +12293,8 @@
    "version": "20261107000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12226,6 +12313,7 @@
      "newest_definer": "supabase/migrations/20261111001000_fix1397_fix1398_mirror_disk_all_reads_status_readings_io.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 2
   },
@@ -12240,6 +12328,7 @@
      "newest_definer": "supabase/migrations/20261111003000_fix1392_io_hold_survives_stale_mirror.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12259,6 +12348,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12267,7 +12357,8 @@
    "version": "20261108004000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12275,7 +12366,8 @@
    "version": "20261111000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12294,6 +12386,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12302,7 +12395,8 @@
    "version": "20261111002000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12321,6 +12415,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12335,6 +12430,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12349,6 +12445,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12357,7 +12454,8 @@
    "version": "20261115000000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12376,6 +12474,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12405,6 +12504,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12419,6 +12519,7 @@
      "newest_definer": "supabase/migrations/20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12427,7 +12528,8 @@
    "version": "20261119001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12435,7 +12537,8 @@
    "version": "20261119002000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12449,6 +12552,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12463,6 +12567,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12477,6 +12582,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12496,6 +12602,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12510,6 +12617,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12524,6 +12632,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12538,6 +12647,7 @@
      "newest_definer": "supabase/migrations/20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12552,6 +12662,7 @@
      "newest_definer": "supabase/migrations/20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12566,6 +12677,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12600,6 +12712,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12614,6 +12727,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12622,7 +12736,8 @@
    "version": "20261126008000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12641,6 +12756,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12649,7 +12765,8 @@
    "version": "20261127001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12668,6 +12785,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12682,6 +12800,7 @@
      "newest_definer": "supabase/migrations/20261210002000_fix1488_2_person_search_rows.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12701,6 +12820,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12735,6 +12855,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12749,6 +12870,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12757,7 +12879,8 @@
    "version": "20261203001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12771,6 +12894,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12790,6 +12914,7 @@
      "newest_definer": "supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql"
     }
    ],
+   "data_only": false,
    "newest_for_all": false,
    "superseded_objects": 1
   },
@@ -12798,7 +12923,8 @@
    "version": "20261203004000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12812,6 +12938,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12826,6 +12953,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12834,7 +12962,8 @@
    "version": "20261208003000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12842,7 +12971,8 @@
    "version": "20261210001000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   },
   {
@@ -12881,6 +13011,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12895,6 +13026,7 @@
      "newest_definer": null
     }
    ],
+   "data_only": false,
    "newest_for_all": true,
    "superseded_objects": 0
   },
@@ -12903,7 +13035,8 @@
    "version": "20261211002000",
    "held": false,
    "objects": [],
-   "newest_for_all": false,
+   "data_only": true,
+   "newest_for_all": null,
    "superseded_objects": 0
   }
  ]
