@@ -3500,12 +3500,11 @@ DELETE FROM public.official_person_links WHERE official_id = '<record id>';
 
 #### One result a person (FIX-1488), pushed and inert (cc-386, cc-391)
 
-**On prod since 02:18:17Z 12-11, inert, and no reader uses it yet.** The
-switch row is absent, so the index's content has not changed. A readers prompt
-ships the typeahead, explorer, directory and graph-picker changes; then the
-switch goes on at Craig's go. Until the readers ship, a collapsed index would
-lose people: the typeahead matches `display_name` only, and "adam schiff" does
-not match "Adam B. Schiff".
+**On prod since 02:18:17Z 12-11, inert. The readers shipped 12-11 (cc-393, below).**
+The switch row is absent, so the index's content has not changed. Next come
+the index's state (FIX-1496, a class-P push), then the switch at Craig's go.
+Before the readers, a collapsed index would have lost people: the typeahead
+matched `display_name` only, and "adam schiff" does not match "Adam B. Schiff".
 
 **The push (cc-391), two files, each its own transaction.** cc-386 held one
 file; cc-391 split it, because `supabase db push` applies a file in one
@@ -3573,6 +3572,47 @@ its records passes the officials block's `WHERE` (a merge shell never does).
 Two changes are not behind the switch: the two readers' `OR alt_names` match
 (NULL until the switch is on), and `get_sitemap_official_ids`, which lists a
 linked row's page row in its place, once.
+
+**The readers (cc-393).** The line is `alsoLine` in
+`apps/civitics/src/lib/person-records.ts`: "also: A · B", then "+N more" (R3a).
+A row with no `also_records` renders as before.
+
+| reader | what it reads | at the deploy | with the switch on |
+|---|---|---|---|
+| `/api/browse/typeahead` (the search box, the investigations picker) | `entity_search_index`; kind `official` matches `display_name` OR `alt_names`, with the value double-quoted by `quotedFilterValue` (`src/lib/search/postgrest-filter.ts`); it selects `alt_names, also_records` | the same rows as before | one row a person, the also line under the label |
+| the explorer (`/search` cards, ledger, sidebar) | `get_browse_page`'s row JSON; `BrowseRow.also_records` is absent when unset | as before | the also line under the label; in the ledger, on the label's line (a fixed-row-height window) |
+| `/officials` | `officials` and every `official_person_links` row with its person's page row (`officials:directory-links`, one request for ~600 rows, beside the list read) | one card a person (`directoryPersonCards`, R5): the page row when it is in the list, else the person's first record there; "+N records"; the profile link opens the person's page | the same: it does not read the index |
+| `/api/graph/search` | `officials` without merge shells (`source_ids-><key> IS NULL` for FIX-939's three keys); `official_person_links` for the 20 matched ids | shells gone; a linked record's subtitle names it ("Candidate for Senator, 2024"); a person's rows together in G3's order (R6a, no collapse) | the same: it does not read the index |
+
+A failed links read leaves the directory and the picker as they were. On the
+clone, 14 of the directory's first 1,000 cards leave and 15 kept cards carry
+"+N records".
+
+**The clone is OFF.** cc-393 switched it on and rebuilt (6 min 15 s: 33,119
+officials, 278 person rows), then put it back, because a clone case goes red
+with the switch on. `search-index-former-members.test.ts`, "every former row is
+an inactive bioguide official…", counts index rows that read `active` over an
+inactive `officials` row. With the switch on, Vance's one row does: his page row
+is the ended Senate record, and its label and status come from the vice
+presidency (G8, by design). That case has to change before the switch goes on
+prod. For a look on local, switch the clone on (`--local` only):
+
+```bash
+node scripts/db-query.mjs --local "INSERT INTO public.pipeline_state (key, value) VALUES ('search_index_person_rows', jsonb_build_object('enabled', true))"
+node scripts/db-query.mjs --local --timeout 15min "SELECT public.rebuild_entity_search_index()"
+```
+
+Put it back afterwards:
+
+```bash
+node scripts/db-query.mjs --local "DELETE FROM public.pipeline_state WHERE key = 'search_index_person_rows'"
+node scripts/db-query.mjs --local --timeout 15min "SELECT public.rebuild_entity_search_index()"
+```
+
+`jsonb_build_object('enabled', true)` is the same value as `'{"enabled": true}'`
+(the rebuild compares as `jsonb`), with no quotes inside quotes for the shell.
+The switch on prod, at Craig's go, as cc-391 wrote it:
+`INSERT INTO public.pipeline_state (key, value) VALUES ('search_index_person_rows', '{"enabled": true}')`.
 
 **Reverts, in order.**
 

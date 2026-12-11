@@ -37,7 +37,9 @@ steps:
   - {id: s5w, kind: cc, ref: "cc-382", title: "the tenure tag takes the page's Years-in-office clock (FIX-1490, ruling 5a): the start of unbroken service to the end for a record that has ended, to today otherwise; no tag for an ended record with no end; code-only, the first nightly after the landing is its receipt", done: 2026-12-09}
   - {id: s5x, kind: cc, ref: "cc-386", title: "one search result a person, built and held (FIX-1488): person_search_rows(), alt_names / also_records, the rebuild writes one row a person under a switch row, the two browse reads match alt_names, the sitemap lists the page row once; a revert, a read file, the clone rehearsal and one prod read; no push", done: 2026-12-10}
   - {id: s5y, kind: cc, ref: "cc-391", title: "the push (FIX-1488): the held file into supabase/migrations/ and pushed class P, still inert (no switch row); the live pins of rebuild_entity_search_index move in search-index-former-members and work-mem-allowances", done: 2026-12-11}
-  - {id: s5z, kind: cc, ref: "", title: "the readers (FIX-1488): the typeahead, the explorer rows, the directory and the graph picker select alt_names / also_records and print the also line; then the switch on at Craig's go and the next daily rebuild collapses the index"}
+  - {id: s5z, kind: cc, ref: "cc-393", title: "the readers (FIX-1488): the typeahead matches alt_names and prints the also line, the explorer rows print it, the directory lists a person once, the graph picker names the record and drops shells", done: 2026-12-11}
+  - {id: s5za, kind: cc, ref: "", title: "the index's state (FIX-1496), a class-P push"}
+  - {id: s5zb, kind: cc, ref: "", title: "the switch at Craig's go (FIX-1488): the switch row on prod, after search-index-former-members' clone case reads a person's row by its header record; the next daily rebuild collapses the index"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -366,3 +368,7 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   - Read and filed, not fixed: the search index has no state for 234 of the
     539 sitting members. Runbook: OPERATIONS §Person links, "The index's
     state".
+- **cc-393** (s5z) shipped the readers (FIX-1488): inert in search until the
+  switch, while /officials lists a person once and the graph picker drops
+  shells from the deploy on; the clone was switched on, then put back because
+  a former-members clone case reads Vance's one row as wrong (s5zb fixes it).
