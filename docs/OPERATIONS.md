@@ -5176,6 +5176,39 @@ every stats window (cc-334, cc-356).
     The restore cycle read the same way. The clone ended as it started (M12):
     the 50 rows md5-identical, `ec_crawl` byte-identical, and the rehearsal's
     89 `data_sync_log` rows and both E2 keys deleted.
+  - **The first boxed cycles on prod (cc-389).** Read at 01:35Z 12-11 with
+    `scripts/fix1484-read-pass.sql` over 02:12:42Z 12-10 → 01:36Z 12-11.
+    There were three passes and 10 rows. Every row carries
+    `unit_box_seconds` 60. None failed, none was canceled, and no backoff
+    tripped.
+
+    | pass | first unit → close (12-10) | units | windows (don / stats) | Σ wall | span | close's `next_due_at` |
+    |---|---|---:|---|---:|---:|---|
+    | 1 | 08:03:00 → 08:51:44Z | 5 | 0 / 16 | 236.1 s | 48.7 min | 14:51:44Z |
+    | 2 | 14:55:00 → 15:35:24Z | 4 | 0 / 16 | 169.8 s | 40.4 min | 21:35:24Z |
+    | 3 | 21:39:00 → 21:39:08Z | 1 | 0 / 0 | 7.8 s | 8 s | 03:39:08Z 12-11 |
+
+    The old body's last cycle (23:47Z 12-09 → 01:59:08Z 12-10) ran 17–18
+    units over 2 h 12 min.
+    - **Pass 1, unit by unit:** votes (15.5 s, 4,636 written), cosponsors
+      with eight arms `(gated)` (52.5 s), stats windows 1–5 (61.1 s), 6–11
+      (62.6 s), then 12–16 and the close (44.4 s). The 08:01:00.58Z tick
+      armed the first unit, 112.6 s after the 07:59:08Z due. The 07:59 tick
+      came 8 s before it.
+    - **Rests:** 7 of 7 non-closing units rest at the formula, off by
+      0.000 s. Each close rests 21,600 s, the 360-minute cooldown.
+    - **One arm a unit:** a boxed stats unit holds consecutive
+      `entity_connection_stats_windows` windows and nothing else, and each
+      window appears once in its cycle. A generic arm's unit holds that arm
+      plus the arms it skipped as `(gated)`: 0 rows, the FIX-1117 objects
+      the body has written since cc-238. No donations window ran, because
+      nothing has landed since 12-06 (`donations_target_at` 22:57:42Z).
+    - **The box overshoots by the window in progress.** The longest unit ran
+      68.6 s (15:05Z, seven windows, the seventh started at about 59.8 s),
+      8.6 s over the 60. Pass 1's longest ran 62.6 s.
+    - **Pass 3** found every arm unchanged, the stats arm too (`(gated)`,
+      2.9 s), and closed in one unit.
+    - FIX-1493 stays open until its landing pass (after 12-13T16:00Z).
 
 ### Upgrade Path
 
