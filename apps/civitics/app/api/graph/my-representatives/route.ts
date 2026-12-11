@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient, createAdminClient } from "@civitics/db";
+import {
+  pickRepresentatives,
+  readSittingMembersOfState,
+  type SittingMemberRow,
+} from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +23,10 @@ interface AlignmentScore {
 }
 
 // GET /api/graph/my-representatives
-// Returns the signed-in user's federal representatives (2 senators + 1 house rep)
-// derived from user_preferences.home_state / home_district, with alignment scores
+// Returns the signed-in user's federal representatives (their state's sitting
+// Senators + the Representative for home_district, or the state's only one when
+// it has one and no district is set), derived from user_preferences.home_state /
+// home_district (src/lib/official-state.ts), with alignment scores
 // computed via compute_alignment_score() RPC.
 //
 // Response: { configured: boolean, reps: RepNode[] }
@@ -44,36 +51,25 @@ export async function GET() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const admin = createAdminClient() as any;
 
+  // cc-396 — the state is the member's jurisdiction, not metadata.state_abbr
+  // (on 0 of 539 sitting members on prod, so this route returned no one), and a
+  // member is a sitting one (sittingMembers), not any title containing
+  // "Senator" or "Representative". All of the state's Senators are returned (a
+  // seat can hold two active rows for a while); the Representative is picked
+  // in code from the state's sitting Representatives by district_name.
+  const homeState = String(prefs.home_state).toUpperCase();
   const [senatorsRes, houseRes] = await Promise.all([
-    admin
-      .from("officials")
-      .select("id, full_name, role_title, party, photo_url, metadata")
-      .eq("is_active", true)
-      .ilike("role_title", "%Senator%")
-      .filter("metadata->>state_abbr", "eq", prefs.home_state)
-      .limit(2),
-    prefs.home_district
-      ? admin
-          .from("officials")
-          .select("id, full_name, role_title, party, photo_url, metadata")
-          .eq("is_active", true)
-          .ilike("role_title", "%Representative%")
-          .filter("metadata->>state_abbr", "eq", prefs.home_state)
-          .filter("metadata->>district", "eq", String(prefs.home_district))
-          .limit(1)
-      : Promise.resolve({ data: [] }),
+    readSittingMembersOfState(admin, homeState, "Senator"),
+    readSittingMembersOfState(admin, homeState, "Representative"),
   ]);
+  if (senatorsRes.error || houseRes.error) {
+    console.error("[graph/my-representatives]", senatorsRes.error ?? houseRes.error);
+    return NextResponse.json({ error: "officials read failed" }, { status: 500 });
+  }
 
-  const officials: Array<{
-    id: string;
-    full_name: string;
-    role_title: string;
-    party: string | null;
-    photo_url: string | null;
-    metadata: Record<string, unknown>;
-  }> = [
-    ...(senatorsRes.data ?? []),
-    ...(houseRes.data ?? []),
+  const officials: SittingMemberRow[] = [
+    ...senatorsRes.rows,
+    ...pickRepresentatives(houseRes.rows, prefs.home_district ?? null),
   ];
 
   if (!officials.length) {

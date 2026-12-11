@@ -34,17 +34,20 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
   const [homeState, setHomeState] = useState(initialState ?? "");
   const [homeDistrict, setHomeDistrict] = useState<number | "">(initialDistrict ?? "");
   const [districts, setDistricts] = useState<number[]>([]);
+  // cc-396 — the state's seat carries no number (the single-seat states and the
+  // delegates): one disabled "At-large" entry, and the state saves with no district.
+  const [atLarge, setAtLarge] = useState(false);
   const [reps, setReps] = useState<Rep[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
   // Fetch district list whenever state changes
   useEffect(() => {
-    if (!homeState) { setDistricts([]); return; }
+    if (!homeState) { setDistricts([]); setAtLarge(false); return; }
     fetch(`/api/profile/districts?state=${homeState}`, { credentials: "include" })
       .then(r => r.json())
-      .then(d => setDistricts(d.districts ?? []))
-      .catch(() => setDistricts([]));
+      .then(d => { setDistricts(d.districts ?? []); setAtLarge(d.at_large === true); })
+      .catch(() => { setDistricts([]); setAtLarge(false); });
     setHomeDistrict("");
   }, [homeState]);
 
@@ -123,7 +126,7 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
             disabled={!homeState || districts.length === 0}
             className="w-full border border-rule bg-paper px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:bg-paper-2 disabled:text-ink-soft/50"
           >
-            <option value="">Select district…</option>
+            <option value="">{atLarge ? "At-large" : "Select district…"}</option>
             {districts.map(d => (
               <option key={d} value={d}>CD-{d}</option>
             ))}

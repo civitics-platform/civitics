@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient, noStoreFetch } from "@civitics/db";
+import { districtChoices, readSittingMembersOfState } from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/profile/districts?state=CO
-// Returns sorted House district numbers for a given state abbreviation.
+// Returns sorted House district numbers for a given state abbreviation, and
+// at_large: true when the state's only seat(s) carry no number.
 // Used by the district picker UI to populate the CD dropdown.
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -17,22 +19,19 @@ export async function GET(request: Request) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = createAdminClient({ fetch: noStoreFetch }) as any;
 
-  const { data } = await supabase
-    .from("officials")
-    .select("metadata")
-    .eq("is_active", true)
-    .ilike("role_title", "%Representative%")
-    .filter("metadata->>state_abbr", "eq", state.toUpperCase());
+  // cc-396 — the state's sitting Representatives by jurisdiction, and the
+  // district from district_name. The old read filtered on metadata.state_abbr
+  // (0 of 539 sitting members on prod) and metadata.district (0 of 437 on the
+  // clone), so the list was empty for every state.
+  const { rows, error } = await readSittingMembersOfState(supabase, state.toUpperCase(), "Representative");
+  if (error) {
+    console.error("[profile/districts]", error);
+    return NextResponse.json({ error: "officials read failed" }, { status: 500 });
+  }
 
-  const districts = [
-    ...new Set<number>(
-      (data ?? [])
-        .map((o: { metadata: Record<string, unknown> }) =>
-          parseInt(o.metadata?.district as string, 10)
-        )
-        .filter((d: number) => !isNaN(d) && d > 0)
-    ),
-  ].sort((a: number, b: number) => a - b);
+  // at_large: the state has Representatives and none carries a number (the
+  // single-seat states and the delegates); the picker then saves no district.
+  const { districts, at_large } = districtChoices(rows);
 
-  return NextResponse.json({ districts });
+  return NextResponse.json({ districts, at_large });
 }
