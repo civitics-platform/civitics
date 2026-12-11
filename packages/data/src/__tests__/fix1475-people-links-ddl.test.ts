@@ -51,14 +51,21 @@ function tableColumns(table: string): string[] {
 // file's CHECK and rebuild its one-primary index; it is the one other
 // migration that may name either table.
 const KINDS_MIGRATION_NAME = "20261208000000_fix1475_person_link_kinds.sql";
+// cc-391: FIX-1488's file 2 (cc-386's held file, now a migration) READS both
+// tables — person_search_rows() and the sitemap's page-row join — and never
+// writes or alters either; the case below holds it to that.
+const PERSON_SEARCH_MIGRATION_NAME = "20261210002000_fix1488_2_person_search_rows.sql";
 
-test("L3: the file is a migration, supabase/held holds no copy, and no other migration but the link kinds names either table", () => {
+test("L3: the file is a migration, supabase/held holds no copy, and no other migration but the link kinds and FIX-1488's reader names either table", () => {
   assert.ok(fs.existsSync(MIGRATION_FILE));
   assert.ok(!FILE().includes("NOT A MIGRATION YET."));
   const held = fs.existsSync(HELD_DIR) ? fs.readdirSync(HELD_DIR).filter((f) => f.includes("fix1475_people_official_person_links")) : [];
   assert.deepEqual(held, [], "supabase/held/ holds no copy");
   const named = fs.readdirSync(MIGRATIONS).filter((f) => f !== MIGRATION_NAME && /\b(official_person_links|public\.people)\b/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
-  assert.deepEqual(named, [KINDS_MIGRATION_NAME]);
+  assert.deepEqual(named, [KINDS_MIGRATION_NAME, PERSON_SEARCH_MIGRATION_NAME]);
+  const reader = stripComments(fs.readFileSync(path.join(MIGRATIONS, PERSON_SEARCH_MIGRATION_NAME), "utf8"));
+  assert.doesNotMatch(reader, /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE|CREATE\s+(UNIQUE\s+)?INDEX\b[^;]*\bON)\s+(public\.)?(people|official_person_links)\b/i,
+    "FIX-1488's file 2 only reads the two tables");
 });
 
 test("L1: the columns, the four evidence kinds, a non-empty evidence_ref", () => {
