@@ -111,7 +111,16 @@ test("clone: the live body is the newest file's (FIX-1488's file 2), SECURITY DE
   }
 });
 
-test("clone: every former row is an inactive bioguide official, labelled Former, no chamber, no activity_at", async (t) => {
+/**
+ * cc-400 (Q6): with FIX-1488's switch on, a person with more than one record
+ * is one index row under its page row's id, with also_records set, and its
+ * label, status and chamber are its HEADER record's (G8), which need not be the
+ * page row (Vance: page row his ended Senate record, header the vice
+ * presidency, status active). Those rows are read against person_search_rows();
+ * every other row keeps the per-official asserts. Passes with the switch on
+ * and off (off, no row carries also_records).
+ */
+test("clone: every former row is an inactive bioguide official, labelled Former, no chamber, no activity_at; a person's row reads its header record", async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {
@@ -123,8 +132,20 @@ test("clone: every former row is an inactive bioguide official, labelled Former,
               o.role_title AS role, o.is_active AS active, o.source_ids ? 'congress_gov' AS bioguide,
               o.source_ids ?| ARRAY['merged_fec_candidate_id','merged_fec_candidate_ids','merged_into'] AS stub
          FROM public.entity_search_index e LEFT JOIN public.officials o ON o.id = e.entity_id
-        WHERE e.kind = 'official' AND e.status = 'former'`)).rows;
-    if (rows.length === 0) { t.skip("the clone's index has not been rebuilt since 20261201001000"); return; }
+        WHERE e.kind = 'official' AND e.status = 'former' AND e.also_records IS NULL`)).rows;
+    const persons = (await c.query<{
+      id: string; status: string | null; label: string | null; chamber: string | null;
+      ps_status: string | null; ps_label: string | null; ps_former: boolean | null;
+    }>(
+      `SELECT e.entity_id::text AS id, e.status, e.secondary_label AS label, e.chamber,
+              ps.status AS ps_status, ps.secondary_label AS ps_label, ps.former AS ps_former
+         FROM public.entity_search_index e
+         LEFT JOIN public.person_search_rows() ps ON ps.page_official_id = e.entity_id
+        WHERE e.kind = 'official' AND e.also_records IS NOT NULL`)).rows;
+    if (rows.length === 0 && !persons.some((p) => p.status === "former")) {
+      t.skip("the clone's index has not been rebuilt since 20261201001000");
+      return;
+    }
     for (const r of rows) {
       assert.equal(r.active, false, `${r.id} is active`);
       assert.equal(r.bioguide, true, `${r.id} carries no bioguide`);
@@ -133,9 +154,15 @@ test("clone: every former row is an inactive bioguide official, labelled Former,
       assert.equal(r.chamber, null, `${r.id} chamber`);
       assert.equal(r.activity, null, `${r.id} activity_at`);
     }
+    for (const p of persons) {
+      assert.notEqual(p.ps_status, null, `${p.id}: a person's row with no person_search_rows() row`);
+      assert.equal(p.status, p.ps_status, `${p.id} status`);
+      assert.equal(p.label, p.ps_label, `${p.id} label`);
+      if (p.ps_former) assert.equal(p.chamber, null, `${p.id} chamber`);
+    }
     const bad = Number((await c.query<{ n: string }>(
       `SELECT count(*) AS n FROM public.entity_search_index e JOIN public.officials o ON o.id = e.entity_id
-        WHERE e.kind = 'official' AND e.status = 'active' AND NOT o.is_active`)).rows[0]!.n);
+        WHERE e.kind = 'official' AND e.status = 'active' AND NOT o.is_active AND e.also_records IS NULL`)).rows[0]!.n);
     assert.equal(bad, 0, "an inactive official reads active");
   } finally {
     await c.end();
