@@ -8,7 +8,8 @@
  * Runs via:  tsx --test src/__tests__/fix1317-canary-reads-registry.test.ts
  *
  * Text (no DB, run in CI): two migrations, file 1 below the sweeps file, and
- * supabase/held/ holds no FIX-1317 file; its body is
+ * supabase/held/ holds no FIX-1317 file; no migration above file 1 creates or
+ * replaces the function, so the pin is the live body (cc-401); its body is
  * FIX-1221's (20260920160000) plus the C1–C3 lines and nothing else; the revert
  * carries FIX-1221's body byte for byte; C2's text is one text in the body and
  * in C4's guard; C4 reads each of the ten notes in parts (its lead, the
@@ -55,6 +56,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
@@ -175,19 +177,80 @@ const SWEEPS = ["donation_edge_orphan_sweep", "donor_party_rollup_orphan_sweep",
 // Text
 // ---------------------------------------------------------------------------
 
+/** A migration's 14-digit version. */
+const v = (f: string) => f.slice(0, 14);
+
+/** A statement that creates or replaces the function, read with `--` comments stripped. */
+const REDEFINES = /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?list_scheduled_rollup_pipelines\s*\(/i;
+
+/** The migrations in `dir` above `version` that create or replace list_scheduled_rollup_pipelines. */
+function redefinersAbove(dir: string, version: string): string[] {
+  return fs
+    .readdirSync(dir)
+    .filter((f) => /^\d{14}_.*\.sql$/.test(f) && v(f) > version)
+    .filter((f) => REDEFINES.test(stripComments(read(path.join(dir, f)))))
+    .sort();
+}
+
+/**
+ * cc-401 (F6) — the real tripwire the "above every other migration" assert
+ * stood in for. This file pins file 1's body (NEW) as the live one, so a
+ * later redefinition turns it red on purpose, with the remedy in the message.
+ */
+function assertFile1IsTheLiveBody(dir: string, version: string): void {
+  const later = redefinersAbove(dir, version);
+  assert.deepEqual(
+    later,
+    [],
+    `a migration above ${FILE1_NAME} creates or replaces list_scheduled_rollup_pipelines: ` +
+      `${later.join(", ")}. File 1's pinned body (NEW = ${NEW}) is no longer the live one. ` +
+      `Move the pin to the newest of these: this file's NEW and its body / header cases, ` +
+      `with the old md5 added to PIN_LINEAGE in __tests__/lib/migration-text.ts.`,
+  );
+}
+
 test("two migrations, file 1 below the sweeps file, and supabase/held/ holds no FIX-1317 file (cc-394)", () => {
   assert.ok(fs.existsSync(FILE1_PATH));
   assert.ok(fs.existsSync(SWEEPS_PATH));
   for (const sql of [FILE(), SWEEPS_FILE()]) assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
   const held = fs.existsSync(HELD) ? fs.readdirSync(HELD).filter((f) => /fix1317/i.test(f)) : [];
   assert.deepEqual(held, [], "supabase/held/ holds no FIX-1317 file");
-  const named = fs.readdirSync(MIGRATIONS).filter((f) => /fix1317|registry_cadence_h/i.test(f + fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
-  assert.deepEqual(named, [FILE1_NAME, SWEEPS_NAME], "exactly the two files, file 1 first");
-  const all = fs.readdirSync(MIGRATIONS).filter((f) => /^\d{14}_.*\.sql$/.test(f)).sort();
-  const v = (f: string) => f.slice(0, 14);
   assert.ok(v(FILE1_NAME) < v(SWEEPS_NAME), "file 1 below the sweeps file");
-  assert.ok(all.every((f) => f === FILE1_NAME || f === SWEEPS_NAME || v(f) < v(FILE1_NAME)),
-    "both above every other migration as cut");
+  // cc-401 (F6): the `named` equality and the "both above every other migration"
+  // assert are gone. The next migration to land failed the second, and any later
+  // migration that names FIX-1317 in a comment failed the first. What they stood
+  // in for is the case below.
+});
+
+test("no migration above file 1 creates or replaces list_scheduled_rollup_pipelines, so file 1's pin is the live body (cc-401)", () => {
+  assertFile1IsTheLiveBody(MIGRATIONS, v(FILE1_NAME));
+});
+
+test("that assertion goes red: pointed below file 1 it names file 1; in temp data it names a later redefinition and ignores a comment (cc-401)", () => {
+  // The same assertion, pinned at FIX-1221's version: file 1 is above it and
+  // creates the function, so it must fail and name file 1.
+  assert.deepEqual(redefinersAbove(MIGRATIONS, v(path.basename(FIX1221))), [FILE1_NAME]);
+  assert.throws(() => assertFile1IsTheLiveBody(MIGRATIONS, v(path.basename(FIX1221))), /move the pin/i);
+
+  // The test's own temp data, never supabase/migrations/: file 1, a later
+  // redefinition, and a later file that only mentions the function in a comment.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cc401-fix1317-"));
+  try {
+    fs.copyFileSync(FILE1_PATH, path.join(tmp, FILE1_NAME));
+    fs.writeFileSync(
+      path.join(tmp, "20991231000000_later_redefinition.sql"),
+      "CREATE OR REPLACE FUNCTION public.list_scheduled_rollup_pipelines(p_lookback_days integer DEFAULT 90)\n" +
+        " RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;\n",
+    );
+    fs.writeFileSync(
+      path.join(tmp, "20991231000001_mentions_it.sql"),
+      "-- CREATE OR REPLACE FUNCTION public.list_scheduled_rollup_pipelines( is FIX-1317's (comment only)\nSELECT 1;\n",
+    );
+    assert.deepEqual(redefinersAbove(tmp, v(FILE1_NAME)), ["20991231000000_later_redefinition.sql"]);
+    assert.throws(() => assertFile1IsTheLiveBody(tmp, v(FILE1_NAME)), /20991231000000_later_redefinition\.sql/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("the bodies: the revert's is FIX-1221's byte for byte; file 1's is it plus C1–C3 and nothing else; one header", () => {
