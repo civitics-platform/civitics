@@ -4020,6 +4020,66 @@ prints.
   NULL in the index, so the explorer's State filter lists real states only.
   `officialState()` still prints `FR` for them; nothing in the app changed.
 
+#### A user's districts (cc-407, FIX-1508)
+
+**A user's districts are `readUserDistricts()`**
+(`apps/civitics/src/lib/user-districts.ts`), in one order. First come the
+user's live constituent grants on jurisdictions (`isGrantActive`: active and
+unexpired). Else the `user_preferences` pair (`home_state`, `home_district`)
+the Desk's picker saves. Else none. `home_jurisdiction_id` is not read.
+
+- **From the grants:**
+  - The congressional district's row gives the state (`metadata.state_abbr`,
+    else the parent's `short_name`) and the House number (`metadata.district_id`).
+    `00` (the six at-large states), `98` (DC's delegate) and a missing id read
+    `at-large`.
+  - With no congressional grant, a grant on a `state`, `federal_district` or
+    `unincorporated_territory` row gives the state alone.
+  - Grants that give no state fall through to the pair.
+  - The `upper` row gives `upperId` and the `lower` rows give `lowerIds`. A
+    point can sit in two lower districts: on the clone, Manchester, NH is in
+    Hillsborough 24 and Hillsborough 41.
+- **Verification neither writes nor clears the pair.** The grants win while
+  they are live. When they lapse, the pair is read again.
+- **`graph/my-representatives` reads it,** through `readUserRepresentatives()`
+  (same file). This supersedes cc-396's `home_district` read above.
+  - Federal: the state's sitting Senators and the House member, by cc-396's
+    helpers.
+  - State, only when the districts come from grants: active officials whose
+    `metadata->>district_jurisdiction_id` is the upper or a lower id, the read
+    `/districts/[id]` uses. On the clone, all 7,371 officials so linked are
+    openstates legislators whose `org_classification` is that chamber. Eight
+    of them carry the plain title `Representative` or `Senator`, so no title
+    filter is applied.
+  - Each rep carries `level` (`federal` first), and the response carries
+    `source` (`grants` | `preferences` | `none`).
+  - A state legislator carries the null alignment shape. No state roll is
+    stored, so `compute_alignment_score` is not called for one.
+  - The Desk server-renders the same two reads for a user with live grants.
+- **"I moved".** After its matched upserts, `POST /api/auth/verify-constituent`
+  ends the user's other live `constituent` / `jurisdiction` grants whose target
+  the new address did not match.
+  - An ended grant gets `status = 'expired'` and `expires_at = now()`, plus one
+    `grant_events` row: `event = 'ended_on_reverification'`, `actor_id` NULL,
+    `metadata = {evidence_id}`.
+  - It is not `revoked`: nothing was taken away for cause. The 02:00 UTC
+    sweep's event is `expired`.
+  - `reconcileConstituentGrants()` decides what is kept, added and ended. An
+    inconclusive result returns before this step, and an empty match ends
+    nothing.
+  - A past constituent mark is stamped when it is written, so ending a grant
+    changes none: a comment's, position's or statement's
+    `constituent_jurisdiction_id`, or a signature's `verification_tier`. The
+    only SQL that reads the live grant for a mark is the three writers
+    (`submit_comment`, `set_entity_position`, `submit_statement`).
+- **An unverified pick is the state and the congressional district.** State
+  legislators come with verification (Craig, 12-11).
+  - The picker saves each pick at once: one PUT, a "Saved" mark, no button.
+  - It resets the district only when the state changes after mount, so a saved
+    pair shows on a reload.
+  - It lists AS, GU, MP, PR and VI. `profile/districts` answers `at_large`
+    for them, and each has a sitting delegate.
+
 ### The official → bill vote edge (FIX-1409)
 
 **Prod is on this rule since 2026-11-18 (cc-288).** `20261117000000` was pushed
