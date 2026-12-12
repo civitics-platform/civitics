@@ -11,7 +11,9 @@
 // Decisions encoded here (see FIX-362):
 //   - Args-based interface; no $EDITOR interactive mode in v1.
 //   - Next free ID = max(FIXES.md, done.log, fixes-archive.md) + 1 — same
-//     allocator as fixes-housekeep.mjs.
+//     allocator as fixes-housekeep.mjs. FIX-771 folds in origin/main's
+//     FIXES.md; FIX-1506 (cc-404) every local branch's and every other
+//     worktree's, so an id filed but not landed yet is not handed out twice.
 //   - Optimistic concurrency: read FIXES.md → hash → format → re-read →
 //     write iff hash unchanged. One retry. Then bail (solo-dev scale).
 //   - Section match is case-insensitive substring on `^## ` headers.
@@ -37,7 +39,7 @@
 //
 // Output (stdout): the allocated FIX-ID, e.g. "FIX-362". Errors → stderr.
 
-import { execSync } from "node:child_process";
+import { execSync, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { resolve } from "node:path";
@@ -151,14 +153,64 @@ const maxOf = (nums) => nums.reduce((m, n) => (n > m ? n : m), 0);
 /**
  * Pure next-id computation across every id source — no git, no fs, so it is
  * unit-testable. `origin` is the origin/main FIXES.md text (markers only); pass
- * "" when unavailable. Returns { nextId, localMax, originMax } so the caller can
- * warn on divergence.
+ * "" when unavailable. `others` (FIX-1506, cc-404) is the FIXES.md text of
+ * every local branch and every other worktree's working copy — what is filed
+ * but not landed yet (markers only). Returns { nextId, localMax, originMax,
+ * othersMax, othersMaxAt } so the caller can warn on divergence and name
+ * where an id above this tree and origin/main was found (`othersMaxAt` is
+ * the index into `others`, -1 when none is above).
  */
-export function computeNextId({ fixes, done = "", archive = "", origin = "" }) {
+export function computeNextId({ fixes, done = "", archive = "", origin = "", others = [] }) {
   const localMax = maxOf(markerIds(fixes));
   const originMax = maxOf(markerIds(origin));
-  const max = Math.max(localMax, maxOf(looseIds(done)), maxOf(markerIds(archive)), originMax);
-  return { nextId: `FIX-${String(max + 1).padStart(3, "0")}`, localMax, originMax };
+  let othersMax = 0;
+  let othersMaxAt = -1;
+  others.forEach((text, i) => {
+    const m = maxOf(markerIds(text ?? ""));
+    if (m > othersMax) {
+      othersMax = m;
+      othersMaxAt = i;
+    }
+  });
+  const max = Math.max(localMax, maxOf(looseIds(done)), maxOf(markerIds(archive)), originMax, othersMax);
+  if (othersMax <= Math.max(localMax, originMax)) othersMaxAt = -1;
+  return { nextId: `FIX-${String(max + 1).padStart(3, "0")}`, localMax, originMax, othersMax, othersMaxAt };
+}
+
+/**
+ * `git worktree list --porcelain` → each worktree's path (FIX-1506). Pure.
+ */
+export function parseWorktreePorcelain(text) {
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (line.startsWith("worktree ")) out.push(line.slice("worktree ".length).trim());
+  }
+  return out;
+}
+
+/**
+ * `git cat-file --batch` output for the requests `names` (one `<ref>:<path>`
+ * each, in order) → [{ name, text }], `text` null for a missing object
+ * (FIX-1506). Sizes are bytes, so the output is read as a Buffer. Pure.
+ */
+export function parseCatFileBatch(buf, names) {
+  const out = [];
+  let pos = 0;
+  for (const name of names) {
+    const nl = buf.indexOf(0x0a, pos);
+    if (nl === -1) break;
+    const header = buf.subarray(pos, nl).toString("utf8");
+    pos = nl + 1;
+    if (header.endsWith(" missing") || header.endsWith(" ambiguous")) {
+      out.push({ name, text: null });
+      continue;
+    }
+    const size = parseInt(header.split(" ")[2], 10);
+    if (!Number.isFinite(size)) break;
+    out.push({ name, text: buf.subarray(pos, pos + size).toString("utf8") });
+    pos += size + 1; // the content, then its trailing newline
+  }
+  return out;
 }
 
 // FIX-771: a worktree's working-tree docs/FIXES.md is stale for the whole life
@@ -185,12 +237,94 @@ function readOriginMainFixes() {
   }
 }
 
+// FIX-1506 (cc-404): this tree and origin/main are not every id in use. A
+// concurrent prompt files its FIX in its own worktree and lands it later, so
+// on 2026-12-11 three runs filing at once drew the same ids until one landed.
+// Worktrees share one object store and one refs/heads, and fix:add writes its
+// tree at once, so the ids not landed yet are readable here: (a) every local
+// branch's committed docs/FIXES.md, in one `git cat-file --batch` process, and
+// (b) every other worktree's working copy, from disk. Markers only (FIX-368).
+// Best-effort and bounded: a failed read is a WARN line, never an abort.
+const MAX_BRANCH_REFS = 200;
+const READ_TIMEOUT_MS = 5000;
+const FIXES_REL = "docs/FIXES.md";
+
+function warnLine(msg) {
+  process.stderr.write(`fix:add — WARN ${msg}\n`);
+}
+
+const firstLine = (e) => String(e?.message ?? e).split("\n")[0];
+
+export function readUnlandedFixes({ repoRoot = REPO_ROOT, warn = warnLine } = {}) {
+  const t0 = Date.now();
+  const texts = [];
+  const labels = [];
+
+  try {
+    const refs = execFileSync("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      timeout: READ_TIMEOUT_MS,
+    })
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, MAX_BRANCH_REFS);
+    if (refs.length > 0) {
+      const names = refs.map((r) => `${r}:${FIXES_REL}`);
+      const buf = execFileSync("git", ["cat-file", "--batch"], {
+        cwd: repoRoot,
+        input: names.join("\n") + "\n",
+        timeout: READ_TIMEOUT_MS,
+        maxBuffer: 256 * 1024 * 1024,
+      });
+      for (const { name, text } of parseCatFileBatch(buf, names)) {
+        if (text === null) continue;
+        texts.push(text);
+        labels.push(`branch ${name.slice(0, -(FIXES_REL.length + 1))}`);
+      }
+    }
+  } catch (e) {
+    warn(`could not read the local branches' ${FIXES_REL} (${firstLine(e)}) — allocating without them`);
+  }
+
+  try {
+    const norm = (p) => {
+      const r = resolve(p);
+      return process.platform === "win32" ? r.toLowerCase() : r;
+    };
+    const here = norm(repoRoot);
+    const porcelain = execFileSync("git", ["worktree", "list", "--porcelain"], {
+      cwd: repoRoot,
+      encoding: "utf8",
+      timeout: READ_TIMEOUT_MS,
+    });
+    for (const p of parseWorktreePorcelain(porcelain)) {
+      if (norm(p) === here) continue;
+      const file = resolve(p, FIXES_REL);
+      try {
+        if (!existsSync(file)) continue;
+        texts.push(readFileSync(file, "utf8"));
+        labels.push(`worktree ${p}`);
+      } catch (e) {
+        warn(`could not read ${file} (${firstLine(e)}) — allocating without it`);
+      }
+    }
+  } catch (e) {
+    warn(`could not list the worktrees (${firstLine(e)}) — allocating without their working copies`);
+  }
+
+  return { texts, labels, ms: Date.now() - t0 };
+}
+
 function allocateNextId() {
-  const { nextId, localMax, originMax } = computeNextId({
+  const unlanded = readUnlandedFixes();
+  const { nextId, localMax, originMax, othersMax, othersMaxAt } = computeNextId({
     fixes: readLf(FIXES_PATH),
     done: existsSync(DONE_PATH) ? readLf(DONE_PATH) : "",
     archive: existsSync(ARCHIVE_PATH) ? readLf(ARCHIVE_PATH) : "",
     origin: readOriginMainFixes(),
+    others: unlanded.texts,
   });
   if (originMax > localMax) {
     process.stderr.write(
@@ -198,6 +332,15 @@ function allocateNextId() {
         `working tree only reaches FIX-${String(localMax).padStart(3, "0")}. Allocating above origin/main ` +
         `to avoid a collision — rebase/pull to sync the working tree.\n`,
     );
+  }
+  if (othersMaxAt >= 0) {
+    process.stderr.write(
+      `fix:add — FIX-${String(othersMax).padStart(3, "0")} is already filed on ${unlanded.labels[othersMaxAt]}, ` +
+        `not landed yet — allocating above it.\n`,
+    );
+  }
+  if (unlanded.ms > 2000) {
+    warnLine(`reading the unlanded branches and worktrees took ${(unlanded.ms / 1000).toFixed(1)} s`);
   }
   return nextId;
 }
