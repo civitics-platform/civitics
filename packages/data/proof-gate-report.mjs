@@ -55,7 +55,8 @@ export function gateBlock(entries, mode = proofsMode()) {
   const listed = mode.toLowerCase();
   if (!["auto", "all", "none"].includes(listed)) {
     const names = listed.split(",").map((s) => s.trim()).filter(Boolean);
-    const declared = new Set(entries.flatMap((e) => e.objects.map((o) => o.toLowerCase())));
+    // cc-406: a state key is declared as an object is.
+    const declared = new Set(entries.flatMap((e) => [...e.objects, ...(e.stateKeys ?? [])].map((o) => o.toLowerCase())));
     const unknown = names.filter((n) => !declared.has(n));
     if (unknown.length) lines.push(`   ${MODE_VAR} names ${unknown.join(", ")}, which no gated case declares`);
   }

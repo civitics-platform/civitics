@@ -9,6 +9,10 @@
  * is held to its file, its case's test line, its sources on disk and object
  * names a migration carries.
  *
+ * cc-406: a changed file is matched on gateText() (no comments, no function
+ * bodies, a DO block's body kept), and a case names the pipeline_state keys it
+ * reads in place of the table. G5's three pushes are pinned on the real files.
+ *
  * This file stays in pass 1: it never spells the clone variable out (it reads
  * CLONE_VAR), and the last case asserts that.
  */
@@ -23,6 +27,7 @@ import {
   LOG_VAR,
   MODE_VAR,
   decide,
+  gateText,
   parseMode,
   proofGate,
   type ChangedSet,
@@ -34,7 +39,14 @@ const read = (f: string) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 
 const DECL = {
   objects: ["rebuild_entity_connection_stats_window", "entity_connection_stats_mv"],
+  stateKeys: [] as string[],
   sources: ["supabase/migrations/20261122002000_fix1443_conn_windows_upper_bound_index_condition.sql", "scripts/fix1443-revert.sql"],
+};
+/** cc-406: a case that reads a pipeline_state row (fix1441's shape). */
+const KEYED = {
+  objects: ["rebuild_ec_donations_incr_window", "ec_donations_incr_dirty"],
+  stateKeys: ["entity_connections_donations"],
+  sources: [] as string[],
 };
 const changed = (...files: [string, string | null][]): ChangedSet => ({ ok: true, files: files.map(([p, text]) => ({ path: p, text })) });
 const AUTO = parseMode(undefined);
@@ -78,10 +90,115 @@ test("auto: a migration that replaces a declared routine runs it, on that file a
   });
 });
 
-test("auto: a migration that names a declared object only in a comment runs it (naming errs toward running)", () => {
+test("auto: a migration that names a declared object only in a comment skips it (cc-406: comments are not read)", () => {
   const d = decide(AUTO, changed([NEW_MIGRATION, "-- does not touch entity_connection_stats_mv\nSELECT 1;"]), DECL);
-  assert.equal(d.run, true);
-  assert.equal(d.on, `entity_connection_stats_mv in ${NEW_MIGRATION}`);
+  assert.equal(d.run, false);
+  assert.equal(d.on, null);
+});
+
+test("gateText (cc-406 H1): comments go first, then every dollar body but a DO block's; string literals stay", () => {
+  const sql = [
+    "-- a line comment names a $$ and entity_connection_stats_mv",
+    "/* a block /* nested */ still a comment: entity_connection_stats_mv */ SELECT 1;",
+    "CREATE FUNCTION public.f(p int) RETURNS int LANGUAGE sql AS $$ SELECT $1 + gone_empty $$;",
+    "CREATE FUNCTION public.g() RETURNS void LANGUAGE plpgsql AS $function$ BEGIN PERFORM gone_tagged(); END $function$;",
+    "COMMENT ON FUNCTION public.g() IS 'kept_literal';",
+    "DO $$ BEGIN PERFORM kept_do(); EXECUTE $q$ SELECT kept_inner $q$; END $$;",
+    "DO LANGUAGE plpgsql $do$ BEGIN PERFORM kept_language(); END $do$;",
+    "SELECT a$b$ AS kept_identifier;",
+    "CREATE FUNCTION public.h() RETURNS int AS $x$ SELECT kept_unterminated",
+  ].join("\n");
+  const t = gateText(sql);
+  for (const gone of ["line comment", "nested", "entity_connection_stats_mv", "gone_empty", "gone_tagged"]) {
+    assert.ok(!t.includes(gone), `${gone} is gone: ${t}`);
+  }
+  for (const kept of ["CREATE FUNCTION public.f(p int)", "kept_literal", "kept_do", "kept_inner", "kept_language", "kept_identifier", "kept_unterminated"]) {
+    assert.ok(t.includes(kept), `${kept} stays: ${t}`);
+  }
+  assert.equal(gateText("SELECT 1;\n"), "SELECT 1;\n", "plain SQL is unchanged");
+});
+
+test("auto (cc-406): a function body that only calls a declared routine skips; its CREATE OR REPLACE header runs", () => {
+  const caller = "CREATE OR REPLACE FUNCTION public.some_caller()\nRETURNS void LANGUAGE plpgsql AS $function$\nBEGIN\n  PERFORM public.rebuild_entity_connection_stats_window(NULL, NULL);\nEND\n$function$;";
+  assert.equal(decide(AUTO, changed([NEW_MIGRATION, caller]), DECL).run, false);
+  const header = "CREATE OR REPLACE FUNCTION public.rebuild_entity_connection_stats_window(p_lo uuid, p_hi uuid)\nRETURNS jsonb LANGUAGE plpgsql AS $function$\nBEGIN\n  RETURN NULL;\nEND\n$function$;";
+  assert.deepEqual(decide(AUTO, changed([NEW_MIGRATION, header]), DECL), {
+    run: true,
+    reason: `${NEW_MIGRATION} names rebuild_entity_connection_stats_window`,
+    on: `rebuild_entity_connection_stats_window in ${NEW_MIGRATION}`,
+  });
+});
+
+test("auto (cc-406): an ALTER TABLE on a declared table runs; so does a top-level UPDATE of one", () => {
+  const alter = "ALTER TABLE public.ec_donations_incr_dirty ADD COLUMN IF NOT EXISTS x int;";
+  assert.equal(decide(AUTO, changed([NEW_MIGRATION, alter]), KEYED).on, `ec_donations_incr_dirty in ${NEW_MIGRATION}`);
+  const update = "UPDATE public.entity_connection_stats_mv SET n = 0 WHERE false;";
+  assert.equal(decide(AUTO, changed([NEW_MIGRATION, update]), DECL).on, `entity_connection_stats_mv in ${NEW_MIGRATION}`);
+});
+
+test("auto (cc-406): a DO block that rewrites a declared key runs; a function body that reads it skips", () => {
+  const rewrite = "DO $$\nBEGIN\n  UPDATE public.pipeline_state SET value = '{}' WHERE key = 'entity_connections_donations';\nEND $$;";
+  assert.deepEqual(decide(AUTO, changed([NEW_MIGRATION, rewrite]), KEYED), {
+    run: true,
+    reason: `${NEW_MIGRATION} names entity_connections_donations`,
+    on: `entity_connections_donations in ${NEW_MIGRATION}`,
+  });
+  const reader = "CREATE OR REPLACE FUNCTION public.some_reader() RETURNS jsonb LANGUAGE sql AS $$\n  SELECT value FROM public.pipeline_state WHERE key = 'entity_connections_donations'\n$$;";
+  assert.equal(decide(AUTO, changed([NEW_MIGRATION, reader]), KEYED).run, false);
+});
+
+test("auto (cc-406): a /* … */ mention skips; a file that names only pipeline_state and no declared key skips", () => {
+  assert.equal(decide(AUTO, changed([NEW_MIGRATION, "/* rebuild_ec_donations_incr_window, entity_connections_donations */ SELECT 1;"]), KEYED).run, false);
+  const other = "UPDATE public.pipeline_state SET value = value || '{\"enabled\": true}' WHERE key = 'search_index_person_rows';";
+  const d = decide(AUTO, changed([NEW_MIGRATION, other]), KEYED);
+  assert.equal(d.run, false);
+  assert.match(d.reason, /touches none of what it proves/);
+});
+
+test("a list takes a state key as it takes an object (cc-406 H3)", () => {
+  assert.deepEqual(decide(parseMode("entity_connections_donations"), changed(), KEYED), {
+    run: true,
+    reason: `${MODE_VAR} names entity_connections_donations`,
+    on: "entity_connections_donations",
+  });
+  const miss = decide(parseMode("pipeline_state"), changed(), KEYED);
+  assert.equal(miss.run, false);
+  assert.match(miss.reason, /names none of its objects or keys/);
+});
+
+test("G5 (cc-406 H5): the last three pushes' two migration files each, as auto reads them", () => {
+  const PUSHES: [string, string[]][] = [
+    ["cc-388", ["20261208002000", "20261208003000"]],
+    ["cc-391", ["20261210001000", "20261210002000"]],
+    ["cc-394", ["20261211001000", "20261211002000"]],
+  ];
+  const dir = path.join(ROOT, "supabase", "migrations");
+  const all = fs.readdirSync(dir);
+  const ran: Record<string, [string, string | null][]> = {};
+  for (const [push, stamps] of PUSHES) {
+    const files = stamps.map((s) => {
+      const f = all.filter((x) => x.startsWith(`${s}_`));
+      assert.equal(f.length, 1, `${s}: one file`);
+      return { path: `supabase/migrations/${f[0]}`, text: read(path.join(dir, f[0]!)) };
+    });
+    ran[push] = Object.entries(CLONE_PROOFS)
+      .map(([key, d]) => [key, decide(AUTO, { ok: true, files }, d)] as const)
+      .filter(([, r]) => r.run)
+      .map(([key, r]) => [key, r.on]);
+  }
+  const seconds = (r: [string, string | null][]) => Math.round(r.reduce((a, [k]) => a + CLONE_PROOFS[k]!.seconds, 0) * 10) / 10;
+  assert.deepEqual(Object.values(ran).map(seconds), [177.1, 52.7, 0]);
+  const f1493 = "supabase/migrations/20261208002000_fix1493_1_crawl_unit_box_probe_after_vacuum.sql";
+  assert.deepEqual(ran, {
+    "cc-388": [["fix1493 (a) M5", f1493], ["fix1493 (f) M4", f1493]],
+    "cc-391": [["fix1416 D8", "entity_search_index in supabase/migrations/20261210001000_fix1488_1_person_search_columns.sql"]],
+    "cc-394": [],
+  });
+  // By its keys alone, (a) runs on the dials file: its DO block reads and updates the ec_crawl row.
+  const dials = all.find((x) => x.startsWith("20261208003000_"))!;
+  const onNames = decide(AUTO, changed([`supabase/migrations/${dials}`, read(path.join(dir, dials))]),
+    { ...CLONE_PROOFS["fix1493 (a) M5"]!, objects: [], sources: [] });
+  assert.equal(onNames.on, `ec_crawl in supabase/migrations/${dials}`);
 });
 
 test("auto: a migration that names nothing declared skips, and the reason names the variable", () => {
@@ -104,7 +221,7 @@ test("auto: a changed source runs it, even with no text (a deleted file) and out
   const d = decide(AUTO, changed(["scripts/fix1443-revert.sql", null]), DECL);
   assert.deepEqual(d, { run: true, reason: "scripts/fix1443-revert.sql changed (a source)", on: "scripts/fix1443-revert.sql" });
   const json = decide(AUTO, changed(["packages/data/src/pipelines/congress/passage-questions.json", null]),
-    { objects: ["vote_roll_class"], sources: ["packages/data/src/pipelines/congress/passage-questions.json"] });
+    { objects: ["vote_roll_class"], stateKeys: [], sources: ["packages/data/src/pipelines/congress/passage-questions.json"] });
   assert.equal(json.run, true);
 });
 
@@ -170,6 +287,27 @@ test("every declaration: its case's test line takes proofGate(<its key>), its so
     }
     for (const s of d.sources) assert.ok(fs.existsSync(path.join(ROOT, s)), `${key}: ${s} is not on disk`);
   }
+});
+
+test("every declaration (cc-406 H3): no pipeline_state or data_sync_log among its objects; each state key is a row a migration carries", () => {
+  for (const [key, d] of Object.entries(CLONE_PROOFS)) {
+    assert.ok(!d.objects.includes("pipeline_state") && !d.objects.includes("data_sync_log"), `${key}: the table, not its keys`);
+    assert.ok(Array.isArray(d.stateKeys), `${key}: stateKeys`);
+    assert.equal(new Set(d.stateKeys).size, d.stateKeys.length, `${key}: a key twice`);
+    for (const k of d.stateKeys) {
+      assert.match(k, /^[a-z_][a-z0-9_:.-]*$/, `${key}: ${k}`);
+      assert.ok(!d.objects.includes(k), `${key}: ${k} is both an object and a key`);
+    }
+  }
+  const migrations = fs.readdirSync(path.join(ROOT, "supabase", "migrations")).filter((f) => f.endsWith(".sql"));
+  const corpus = migrations.map((f) => read(path.join(ROOT, "supabase", "migrations", f))).join("\n");
+  const keys = new Set(Object.values(CLONE_PROOFS).flatMap((d) => d.stateKeys));
+  for (const k of keys) assert.ok(corpus.includes(`'${k}'`), `no migration carries the key '${k}'`);
+  // The six that read state, as cc-406 read them.
+  assert.deepEqual(
+    Object.entries(CLONE_PROOFS).filter(([, d]) => d.stateKeys.length > 0).map(([k]) => k).sort(),
+    ["fix1409 _votes_full", "fix1409 incremental", "fix1416 D8", "fix1441 08-20 landing", "fix1493 (a) M5", "fix1493 (f) M4"],
+  );
 });
 
 test("every proofGate(…) in a test file names a declaration, and each declaration is used once", () => {
