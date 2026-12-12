@@ -38,7 +38,7 @@ steps:
   - {id: s5x, kind: cc, ref: "cc-386", title: "one search result a person, built and held (FIX-1488): person_search_rows(), alt_names / also_records, the rebuild writes one row a person under a switch row, the two browse reads match alt_names, the sitemap lists the page row once; a revert, a read file, the clone rehearsal and one prod read; no push", done: 2026-12-10}
   - {id: s5y, kind: cc, ref: "cc-391", title: "the push (FIX-1488): the held file into supabase/migrations/ and pushed class P, still inert (no switch row); the live pins of rebuild_entity_search_index move in search-index-former-members and work-mem-allowances", done: 2026-12-11}
   - {id: s5z, kind: cc, ref: "cc-393", title: "the readers (FIX-1488): the typeahead matches alt_names and prints the also line, the explorer rows print it, the directory lists a person once, the graph picker names the record and drops shells", done: 2026-12-11}
-  - {id: s5za, kind: cc, ref: "", title: "the index's state (FIX-1496), a class-P push"}
+  - {id: s5za, kind: cc, ref: "cc-400", title: "the index's state (FIX-1496), a class-P push", done: 2026-12-12}
   - {id: s5zb, kind: cc, ref: "", title: "the switch at Craig's go (FIX-1488): the switch row on prod, after search-index-former-members' clone case reads a person's row by its header record; the next daily rebuild collapses the index"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -378,3 +378,7 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   columns empty and 'schiff' at 2 rows. The bill-details unit stamped the 12-10
   nightly's 41 measures at 04:10Z 12-11. The 12-11 nightly's 27 wait for the
   unit's 06:21Z 12-12 run.
+- **cc-400** pushed FIX-1496 at 07:22:13Z 12-12: the index reads an official's
+  state from the jurisdiction (236 rows gain one at the 12-13 daily, none
+  loses or changes one). The former-members case reads a person's row by its
+  header record, and the clone stays switched on for the look.

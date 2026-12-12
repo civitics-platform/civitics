@@ -3553,8 +3553,9 @@ DELETE FROM public.official_person_links WHERE official_id = '<record id>';
 #### One result a person (FIX-1488), pushed and inert (cc-386, cc-391)
 
 **On prod since 02:18:17Z 12-11, inert. The readers shipped 12-11 (cc-393, below).**
-The switch row is absent, so the index's content has not changed. Next come
-the index's state (FIX-1496, a class-P push), then the switch at Craig's go.
+The switch row is absent, so the index's content has not changed. The index's
+state (FIX-1496) is on prod since 07:22:13Z 12-12 (cc-400, "The index's
+state, pushed", below). Next is the switch, at Craig's go.
 Before the readers, a collapsed index would have lost people: the typeahead
 matched `display_name` only, and "adam schiff" does not match "Adam B. Schiff".
 
@@ -3640,24 +3641,29 @@ A failed links read leaves the directory and the picker as they were. On the
 clone, 14 of the directory's first 1,000 cards leave and 15 kept cards carry
 "+N records".
 
-**The clone is OFF.** cc-393 switched it on and rebuilt (6 min 15 s: 33,119
-officials, 278 person rows), then put it back, because a clone case goes red
-with the switch on. `search-index-former-members.test.ts`, "every former row is
-an inactive bioguide official…", counts index rows that read `active` over an
-inactive `officials` row. With the switch on, Vance's one row does: his page row
-is the ended Senate record, and its label and status come from the vice
-presidency (G8, by design). That case has to change before the switch goes on
-prod. For a look on local, switch the clone on (`--local` only):
+**The clone is ON (cc-400), on FIX-1496's body.** It holds the switch row and
+an index rebuilt at 04:59:41Z 12-12 on `fd45f82f…`: 360,087 rows, 33,119
+officials, 278 person rows. cc-393 had put it back OFF because
+`search-index-former-members.test.ts`, "every former row is…", went red with
+the switch on: it counted index rows that read `active` over an inactive
+`officials` row, and Vance's one row does (his page row is the ended Senate
+record; his label and status come from the vice presidency, G8, by design).
+cc-400 changed that case: a person's row (`also_records` set) is read against
+`person_search_rows()` (status and label equal, chamber NULL when the person is
+former), and every other row keeps the per-official asserts. The data suite is
+green with the switch on.
 
-```bash
-node scripts/db-query.mjs --local "INSERT INTO public.pipeline_state (key, value) VALUES ('search_index_person_rows', jsonb_build_object('enabled', true))"
-node scripts/db-query.mjs --local --timeout 15min "SELECT public.rebuild_entity_search_index()"
-```
-
-Put it back afterwards:
+Put it back OFF (`--local` only):
 
 ```bash
 node scripts/db-query.mjs --local "DELETE FROM public.pipeline_state WHERE key = 'search_index_person_rows'"
+node scripts/db-query.mjs --local --timeout 15min "SELECT public.rebuild_entity_search_index()"
+```
+
+Switch it on again:
+
+```bash
+node scripts/db-query.mjs --local "INSERT INTO public.pipeline_state (key, value) VALUES ('search_index_person_rows', jsonb_build_object('enabled', true))"
 node scripts/db-query.mjs --local --timeout 15min "SELECT public.rebuild_entity_search_index()"
 ```
 
@@ -3670,12 +3676,16 @@ The switch on prod, at Craig's go, as cc-391 wrote it:
 
 1. Switch off: `DELETE FROM public.pipeline_state WHERE key =
    'search_index_person_rows';`. The next rebuild restores every row.
-2. `scripts/fix1488-revert-person-search-rows.sql`: the four old bodies behind
+2. FIX-1496's revert (`scripts/fix1496-revert-search-index-state.sql`, cc-400)
+   puts file 2's body (`57b6eef5…`) back. Its guard admits `fd45f82f…` or
+   `57b6eef5…`. The next rebuild writes `state` from the key alone again.
+3. `scripts/fix1488-revert-person-search-rows.sql`: the four old bodies behind
    md5 guards, then `DROP FUNCTION public.person_search_rows()`. The columns and
-   the index stay.
-3. FIX-1478's revert (`scripts/fix1478-revert-search-index-former-members.sql`)
-   can only follow step 2. Its guard admits `rebuild_entity_search_index`
-   `7fde9dce…` (FIX-1478's body, which step 2 restores) or the body before it,
+   the index stay. Its guard admits only `57b6eef5…` or `7fde9dce…`, so it
+   follows step 2.
+4. FIX-1478's revert (`scripts/fix1478-revert-search-index-former-members.sql`)
+   can only follow step 3. Its guard admits `rebuild_entity_search_index`
+   `7fde9dce…` (FIX-1478's body, which step 3 restores) or the body before it,
    and refuses `57b6eef5…`.
 
 **The read.** `scripts/fix1488-read-person-search-rows.sql` returns one
@@ -3818,6 +3828,93 @@ right. Read it: `scripts/search-index-read-state-gap.sql`, prod at 01:43:09Z
   - which value wins if a row's key ever differs from its `short_name`;
   - the readers above.
 
+#### The index's state, pushed (FIX-1496, cc-400)
+
+**On prod since 07:22:13Z 12-12, as `20261212001000_fix1496_search_index_state_from_jurisdiction.sql`
+(class P, one `CREATE OR REPLACE`, no row).** `rebuild_entity_search_index`
+is `fd45f82f…` (was `57b6eef5…`). The index changes at the next
+`refresh-derived-mvs-daily` (about 06:03Z 12-13); FIX-1496 stays
+open until that run is read (cc-405).
+
+- The gate opened at 07:22:08Z after 300.3 s and 6 polls. Each poll was
+  blocked by `d:cron-job-budget-watchdog`, whose window rolled 10 minutes
+  ahead each time. The census passed (4 renders, ratio 2.02, floor 6).
+- The claim ran 07:22:13.037 → 07:22:14.088Z (1.1 s). The guard's NOTICE read
+  `57b6eef5…` and the read-back's `fd45f82f…`.
+- `scripts/fix1488-read-push-premises.sql`, after (07:22:21Z) against before
+  (06:31:18Z, after the 12-12 daily):
+  - moved: the md5 and the head (`20261212001000` / 599);
+  - unchanged: the grants, the officials count (33,202), the stamp
+    (`refreshed_at` 06:05:21Z 12-12), the three browse answers, and locks on
+    the table (none).
+
+**The two lines.** The officials statement's `o.metadata->>'state',` and the
+person statement's `h.metadata->>'state',` each became the rule, with `h.` in
+the second (its `oj` is already the header record's jurisdiction):
+
+```sql
+    COALESCE(
+      CASE WHEN oj.type::text IN ('state', 'federal_district', 'unincorporated_territory')
+                AND oj.is_synthetic IS NOT TRUE
+           THEN NULLIF(btrim(oj.short_name), '') END,
+      NULLIF(btrim(o.metadata->>'state'), ''),
+      NULLIF(btrim(o.metadata->>'state_abbr'), '')),
+```
+
+No other line of the body moved (`fix1496-search-index-state.test.ts` pins it
+as a line multiset, and evaluates the rule from the file's text on planted
+rows in both aliases).
+
+**What the next daily writes on prod** (`scripts/fix1496-read-state-change.sql`,
+04:51:53Z 12-12, over the officials statement's 33,202 rows):
+
+| change | rows |
+|---|---|
+| NULL → a value | **236**: Representative on a `state` 186, Senator on a `state` 44, Representative on an `unincorporated_territory` 2, on the `federal_district` 1 (233 sitting members); former Senators on a `state` 3 |
+| a value → another value | 0 |
+| a value → NULL | 0 |
+| an empty-string key | 0 |
+| a value that is not two capital letters | 0 |
+| unchanged | 32,966 |
+| still NULL | 5,803: 5,751 on the `country` row, 41 on a `city`, 11 on the synthetic State of Franklin (`FR`: 9 Delegate, 1 Delegate (Speaker), 1 Governor) |
+
+The index read before the push: 233 of its 538 sitting members' rows read
+state NULL; 236 rows would move, all NULL → a value.
+
+**A person's row** (only with the switch on, which is off on prod) reads its
+header record's state. Prod's five people whose header is not their page row
+all have their header on the `country` row, so their row reads state NULL, as
+it would have on `57b6eef5…` (the header's key is NULL too):
+
+| person | page row | page row's state | header | person row's state |
+|---|---|---|---|---|
+| Anthony D'Esposito | Representative (inactive) | NY | Inspector General, Department of Labor | NULL |
+| Brandon Williams | Representative (inactive) | NY | Under Secretary for Nuclear Security | NULL |
+| J.D. Vance | Senator (inactive) | OH | Vice President of the United States | NULL |
+| Lee M. Zeldin | Representative (inactive) | NY | Head of EPA | NULL |
+| Marco Rubio | Senator (inactive) | FL | Head of DOS | NULL |
+
+**The switched-on rebuild, timed on the clone** (360,087 rows each time it is
+on; `node scripts/db-query.mjs --local --timeout 15min "SELECT public.rebuild_entity_search_index()"`):
+
+| run | body | switch | wall | `_conn` stage | beside it |
+|---|---|---|---|---|---|
+| cc-386 C | `57b6eef5…` (held) | on | 48.1 s | | alone |
+| cc-393 | `57b6eef5…` | on | 6 min 15 s | | cc-396's and cc-398's builds |
+| cc-393 put back | `57b6eef5…` | off | 75.8 s | | |
+| cc-400 run 1 | `57b6eef5…` | on | **219.4 s** | 124.7 s (`stats_table`) | 0 other active backends |
+| cc-400 run 2 | `fd45f82f…` | on | **70.7 s** | 3.3 s (`stats_table`) | 0 other active backends |
+
+Run 1's extra 120 s is the `_conn` stage (`ec_stats_table_currency()`'s
+fingerprint probe and the stats read), not the body: outside `_conn` the two
+runs took about 95 s and 67 s. Prod's daily unit, switch off: 153.1 s (12-11), 147.8 s (12-12).
+
+**Reverts, in order (from cc-400).** `scripts/fix1496-revert-search-index-state.sql`
+puts file 2's body (`57b6eef5…`) back; its guard admits `fd45f82f…` or
+`57b6eef5…`. `scripts/fix1488-revert-person-search-rows.sql`'s guard admits
+only `57b6eef5…` or `7fde9dce…`, so the order is FIX-1496's, then FIX-1488's,
+then FIX-1478's. Nothing on prod is reverted without Craig.
+
 #### An official's state (cc-396, FIX-1498)
 
 **An official's state is `officialState()`**
@@ -3882,7 +3979,11 @@ prints.
     `metadata->>level`), and `pipelines/elections/index.ts:182` reads
     `metadata.state` as a state code.
   - `claude/status/_lib/sections.ts:714`, which counts the gap.
-- **FIX-1496** (the search index's state) must agree with this rule.
+- **FIX-1496** (cc-400) writes the index's `state` with this rule, and one
+  difference more (Q2): a synthetic jurisdiction's `short_name` is not a
+  state. Franklin's 11 officials (the State of Franklin, `FR`) read `state`
+  NULL in the index, so the explorer's State filter lists real states only.
+  `officialState()` still prints `FR` for them; nothing in the app changed.
 
 ### The official → bill vote edge (FIX-1409)
 
