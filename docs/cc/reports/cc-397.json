@@ -1,0 +1,24 @@
+{
+  "cc": "397",
+  "prompt": "cc-prompt-397-app-lane-friday-records-fix1488-first-daily-rebuild-on-the-new-body-its-seconds-beside-three-days-before-the-bill-details-units-0405z-run-over-the-41-unstamped-prod-reads-no-record-commit.md",
+  "started_at": "2026-12-12T02:38:15Z",
+  "finished_at": "2026-12-12T02:52:00Z",
+  "head_before": "44dfd6bc",
+  "head_after": "c76b6b02",
+  "commits": [
+    {
+      "sha": "c76b6b02",
+      "subject": "[skip vercel] docs(ops): FIX-1488's first daily rebuild on the new body — 153.1 s against 176.3 / 153.9 / 169.1, 33,202 officials, 0 and 0, switch absent; bill-details stamped the 41 at 04:10Z 12-11, 27 from the 12-11 nightly wait (cc-397)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
