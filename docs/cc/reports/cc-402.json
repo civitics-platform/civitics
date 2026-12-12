@@ -1,0 +1,39 @@
+{
+  "cc": "402",
+  "prompt": "cc-prompt-402-data-suite-the-eleven-slow-clone-proofs-go-behind-a-gate-each-runs-when-the-branch-touches-what-it-proves-all-on-a-flag-full-run-stamp-clone-pass-about-4-min-code-only.md",
+  "started_at": "2026-12-12T03:24:03Z",
+  "finished_at": "2026-12-12T04:38:09Z",
+  "head_before": "b69cc866",
+  "head_after": "29a00a20",
+  "commits": [
+    {
+      "sha": "b487b80e",
+      "subject": "[skip vercel] chore(fixes): file FIX-1501, lane hygiene — the data suite's eleven slow clone proofs run on every clone pass (cc-402)"
+    },
+    {
+      "sha": "14286001",
+      "subject": "test(data): gate the eleven slow clone proofs on what the branch touches; CIVITICS_CLONE_PROOFS, a block after pass 2, a full-run stamp (FIX-1501)"
+    },
+    {
+      "sha": "979defc8",
+      "subject": "[skip vercel] docs: the census gains \\\"The gate (cc-402)\\\": the eleven's declarations, four measured runs, the three-push backtest; the template's clone-pass lines"
+    },
+    {
+      "sha": "29a00a20",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-402 — FIX-1501 closed local-only on 14286001 (the eleven slow clone proofs run when the branch touches what they prove; CIVITICS_CLONE_PROOFS=all runs them, with a stamp); filed and closed, delta 0, 34 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1501"
+  ],
+  "fixes_filed": [
+    "FIX-1501"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": []
+}
