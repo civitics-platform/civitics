@@ -1,5 +1,6 @@
 import { DistrictPickerForm } from "../../profile/DistrictPickerForm";
 import { VerifyConstituentForm } from "../../profile/VerifyConstituentForm";
+import { MovedVerify } from "./MovedVerify";
 
 export type VerifiedJurisdiction = { id: string; name: string };
 export type OfficialClaim = {
@@ -9,11 +10,25 @@ export type OfficialClaim = {
   expires_at: string | null;
   name: string;
 };
+/** One granted jurisdiction, linked to its page. */
+export type DeskDistrict = { id: string; name: string; href: string };
+/** One representative, as readUserRepresentatives() gives it. */
+export type DeskRepresentative = {
+  id: string;
+  name: string;
+  role: string;
+  level: "federal" | "state";
+};
 
 /**
  * Verification — the Desk's identity surface (subsumes the old /profile).
- * Constituent grant state + official-claim state (logic lifted from
- * profile/page.tsx), the constituent verify form, and the district picker.
+ *
+ * cc-407 (FIX-1508): a verified constituent's districts are read from their
+ * grants (src/lib/user-districts.ts), so a verified user gets no dropdowns:
+ * the verified card, "Your districts", "Your representatives" (federal, then
+ * state) and an "I moved" link that opens the verify form in place. A user
+ * who has not verified gets the verify form, then the picker (their state and
+ * congressional district), then one line on what verification adds.
  */
 export function VerificationModule({
   verifiedJurisdictions,
@@ -21,13 +36,23 @@ export function VerificationModule({
   officialClaims,
   initialState,
   initialDistrict,
+  districts,
+  representatives,
 }: {
   verifiedJurisdictions: VerifiedJurisdiction[];
   earliestExpiry: string | null;
   officialClaims: OfficialClaim[];
   initialState: string | null;
   initialDistrict: number | null;
+  /** The granted jurisdictions, for a verified user. */
+  districts: DeskDistrict[];
+  /** The verified user's representatives; null when the read failed. */
+  representatives: DeskRepresentative[] | null;
 }) {
+  const verified = verifiedJurisdictions.length > 0;
+  const federal = (representatives ?? []).filter((r) => r.level === "federal");
+  const state = (representatives ?? []).filter((r) => r.level === "state");
+
   return (
     <section className="border border-rule bg-paper p-5 sm:p-6">
       <h2 className="font-serif text-lg font-semibold text-ink">Verification &amp; identity</h2>
@@ -36,30 +61,71 @@ export function VerificationModule({
         your jurisdictions and is not stored.
       </p>
 
-      {/* Constituent state — verified card, else the verify form */}
-      {verifiedJurisdictions.length > 0 ? (
-        <div className="mt-5 border border-accent/40 bg-paper-2 p-5">
-          <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-accent">
-            Verified constituent
-          </p>
-          <p className="mt-1.5 text-sm text-ink">
-            Verified constituent of {verifiedJurisdictions.map((j) => j.name).join(", ")}.
-            {earliestExpiry && (
+      {verified ? (
+        <>
+          {/* Constituent state — the verified card */}
+          <div className="mt-5 border border-accent/40 bg-paper-2 p-5">
+            <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-accent">
+              Verified constituent
+            </p>
+            <p className="mt-1.5 text-sm text-ink">
+              Verified constituent of {verifiedJurisdictions.map((j) => j.name).join(", ")}.
+              {earliestExpiry && (
+                <>
+                  {" "}
+                  Expires{" "}
+                  {new Date(earliestExpiry).toLocaleDateString("en-US", {
+                    year: "numeric",
+                    month: "long",
+                    day: "numeric",
+                  })}
+                  .
+                </>
+              )}
+            </p>
+          </div>
+
+          {/* Your districts — one line per granted jurisdiction */}
+          <div className="mt-6 border border-rule bg-paper p-5">
+            <h3 className="font-serif text-base font-semibold text-ink">Your districts</h3>
+            <ul className="mt-3 divide-y divide-rule">
+              {districts.map((d) => (
+                <li key={d.id} className="py-2">
+                  <a href={d.href} className="text-sm font-medium text-ink hover:text-accent">
+                    {d.name}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Your representatives — federal, then state */}
+          <div className="mt-6 border border-rule bg-paper p-5">
+            <h3 className="font-serif text-base font-semibold text-ink">Your representatives</h3>
+            {representatives === null ? (
+              <p className="mt-3 text-sm text-ink-soft">Your representatives could not be read just now.</p>
+            ) : representatives.length === 0 ? (
+              <p className="mt-3 text-sm text-ink-soft">No sitting representative is on record for your districts.</p>
+            ) : (
               <>
-                {" "}
-                Expires{" "}
-                {new Date(earliestExpiry).toLocaleDateString("en-US", {
-                  year: "numeric",
-                  month: "long",
-                  day: "numeric",
-                })}
-                .
+                {federal.length > 0 && (
+                  <RepGroup label="Federal" reps={federal} />
+                )}
+                {state.length > 0 && (
+                  <RepGroup label="State" reps={state} />
+                )}
               </>
             )}
-          </p>
-        </div>
+            <MovedVerify />
+          </div>
+        </>
       ) : (
-        <VerifyConstituentForm />
+        <>
+          <VerifyConstituentForm />
+          {/* District picker — sets home_state/home_district for the USER graph node */}
+          <DistrictPickerForm initialState={initialState} initialDistrict={initialDistrict} />
+          <p className="mt-3 text-sm text-ink-soft">Verify your address to add your state legislators.</p>
+        </>
       )}
 
       {/* Official profile claims — one row per claimed official, latest claim wins */}
@@ -102,9 +168,24 @@ export function VerificationModule({
           </ul>
         </div>
       )}
-
-      {/* District picker — sets home_state/home_district for the USER graph node */}
-      <DistrictPickerForm initialState={initialState} initialDistrict={initialDistrict} />
     </section>
+  );
+}
+
+function RepGroup({ label, reps }: { label: string; reps: DeskRepresentative[] }) {
+  return (
+    <div className="mt-3">
+      <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-soft">{label}</p>
+      <ul className="mt-1.5 space-y-1.5">
+        {reps.map((r) => (
+          <li key={r.id} className="text-sm">
+            <a href={`/officials/${r.id}`} className="font-medium text-ink hover:text-accent">
+              {r.name}
+            </a>
+            <span className="text-ink-soft/70"> &middot; {r.role}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

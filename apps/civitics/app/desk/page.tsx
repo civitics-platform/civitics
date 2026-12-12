@@ -1,14 +1,21 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@civitics/db";
-import { withDbTimeout } from "@/lib/supabase-check";
+import { withDbTimeout, withDbTimeoutValue } from "@/lib/supabase-check";
 import { effectiveGrantStatus, holdsElevatedDesk, isGrantActive } from "@/lib/active-grants";
+import { readUserDistricts, readUserRepresentatives, userJurisdictionHref } from "@/lib/user-districts";
 import { resolveEntityLabels } from "../../src/lib/entity-labels";
 import { InboxModule, type InboxNotification } from "./components/InboxModule";
 import { WatchingModule, type WatchingItem } from "./components/WatchingModule";
 import { ReceiptsModule, type ReceiptItem } from "./components/ReceiptsModule";
 import { PickUpModule, type ResumeInvestigation, type ResumeEvidenceCard } from "./components/PickUpModule";
-import { VerificationModule, type VerifiedJurisdiction, type OfficialClaim } from "./components/VerificationModule";
+import {
+  VerificationModule,
+  type VerifiedJurisdiction,
+  type OfficialClaim,
+  type DeskDistrict,
+  type DeskRepresentative,
+} from "./components/VerificationModule";
 import { PrioritiesModule } from "./components/PrioritiesModule";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +43,11 @@ export default async function DeskPage() {
   // Consumers cast `.data` downstream, so a permissive shape is sufficient.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type DbRes = { data: any; error: any; count?: number | null };
+
+  // cc-407 — the user's districts, one reader for the Desk and the
+  // my-representatives route: live constituent grants first, else the saved
+  // pair. Started here so it runs beside wave 1.
+  const districtsPromise = withDbTimeoutValue(readUserDistricts(sbAny, user.id), 3000, "desk:districts");
 
   // ── Wave 1: identity + grants + the read-only module sources (parallel) ──────
   const [
@@ -277,6 +289,45 @@ export default async function DeskPage() {
     id: g.id,
     name: labels.get(`jurisdiction:${g.target_id}`)?.label ?? "your jurisdiction",
   }));
+
+  // ── A verified user's districts and representatives (cc-407 D3) ──────────────
+  // The districts come from the grants (readUserDistricts' order). When the
+  // grants give no state (no congressional or state row among them), the
+  // granted rows are still listed, linked as jurisdictions.
+  const districtsRead = await districtsPromise;
+  if (districtsRead?.error) console.error("[desk] districts", districtsRead.error);
+  const userDistricts = districtsRead && !districtsRead.error ? districtsRead.districts : null;
+  const isVerified = constituentGrants.length > 0;
+
+  const deskDistricts: DeskDistrict[] = !isVerified
+    ? []
+    : userDistricts?.source === "grants"
+      ? userDistricts.jurisdictions.map((j) => ({ id: j.id, name: j.name, href: userJurisdictionHref(j) }))
+      : constituentGrants.map((g) => ({
+          id: g.target_id,
+          name: labels.get(`jurisdiction:${g.target_id}`)?.label ?? "your jurisdiction",
+          href: `/jurisdictions/${g.target_id}`,
+        }));
+
+  let deskRepresentatives: DeskRepresentative[] | null = [];
+  if (isVerified && userDistricts?.state) {
+    const repsRead = await withDbTimeoutValue(
+      readUserRepresentatives(sbAny, userDistricts),
+      3000,
+      "desk:representatives",
+    );
+    if (!repsRead || repsRead.error) {
+      if (repsRead?.error) console.error("[desk] representatives", repsRead.error);
+      deskRepresentatives = null;
+    } else {
+      deskRepresentatives = [
+        ...repsRead.federal.map((o) => ({ id: o.id, name: o.full_name, role: o.role_title, level: "federal" as const })),
+        ...repsRead.state.map((o) => ({ id: o.id, name: o.full_name, role: o.role_title, level: "state" as const })),
+      ];
+    }
+  } else if (isVerified && !userDistricts) {
+    deskRepresentatives = null;
+  }
   const officialClaims: OfficialClaim[] = officialClaimRows.map((g) => ({
     id: g.id,
     target_id: g.target_id,
@@ -362,6 +413,8 @@ export default async function DeskPage() {
             officialClaims={officialClaims}
             initialState={prefs?.home_state ?? null}
             initialDistrict={prefs?.home_district ?? null}
+            districts={deskDistricts}
+            representatives={deskRepresentatives}
           />
         </div>
       </div>

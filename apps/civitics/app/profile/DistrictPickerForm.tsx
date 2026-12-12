@@ -1,21 +1,24 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
+// cc-407 — the five territories join the list: each has a sitting delegate,
+// and /api/profile/districts answers at_large: true for them.
 const US_STATES: [string, string][] = [
-  ["AL", "Alabama"], ["AK", "Alaska"], ["AZ", "Arizona"], ["AR", "Arkansas"],
-  ["CA", "California"], ["CO", "Colorado"], ["CT", "Connecticut"], ["DE", "Delaware"],
-  ["DC", "District of Columbia"], ["FL", "Florida"], ["GA", "Georgia"], ["HI", "Hawaii"],
-  ["ID", "Idaho"], ["IL", "Illinois"], ["IN", "Indiana"], ["IA", "Iowa"],
-  ["KS", "Kansas"], ["KY", "Kentucky"], ["LA", "Louisiana"], ["ME", "Maine"],
-  ["MD", "Maryland"], ["MA", "Massachusetts"], ["MI", "Michigan"], ["MN", "Minnesota"],
-  ["MS", "Mississippi"], ["MO", "Missouri"], ["MT", "Montana"], ["NE", "Nebraska"],
-  ["NV", "Nevada"], ["NH", "New Hampshire"], ["NJ", "New Jersey"], ["NM", "New Mexico"],
-  ["NY", "New York"], ["NC", "North Carolina"], ["ND", "North Dakota"], ["OH", "Ohio"],
-  ["OK", "Oklahoma"], ["OR", "Oregon"], ["PA", "Pennsylvania"], ["RI", "Rhode Island"],
+  ["AL", "Alabama"], ["AK", "Alaska"], ["AS", "American Samoa"], ["AZ", "Arizona"],
+  ["AR", "Arkansas"], ["CA", "California"], ["CO", "Colorado"], ["CT", "Connecticut"],
+  ["DE", "Delaware"], ["DC", "District of Columbia"], ["FL", "Florida"], ["GA", "Georgia"],
+  ["GU", "Guam"], ["HI", "Hawaii"], ["ID", "Idaho"], ["IL", "Illinois"],
+  ["IN", "Indiana"], ["IA", "Iowa"], ["KS", "Kansas"], ["KY", "Kentucky"],
+  ["LA", "Louisiana"], ["ME", "Maine"], ["MD", "Maryland"], ["MA", "Massachusetts"],
+  ["MI", "Michigan"], ["MN", "Minnesota"], ["MS", "Mississippi"], ["MO", "Missouri"],
+  ["MT", "Montana"], ["NE", "Nebraska"], ["NV", "Nevada"], ["NH", "New Hampshire"],
+  ["NJ", "New Jersey"], ["NM", "New Mexico"], ["NY", "New York"], ["NC", "North Carolina"],
+  ["ND", "North Dakota"], ["MP", "Northern Mariana Islands"], ["OH", "Ohio"], ["OK", "Oklahoma"],
+  ["OR", "Oregon"], ["PA", "Pennsylvania"], ["PR", "Puerto Rico"], ["RI", "Rhode Island"],
   ["SC", "South Carolina"], ["SD", "South Dakota"], ["TN", "Tennessee"], ["TX", "Texas"],
-  ["UT", "Utah"], ["VT", "Vermont"], ["VA", "Virginia"], ["WA", "Washington"],
-  ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
+  ["VI", "U.S. Virgin Islands"], ["UT", "Utah"], ["VT", "Vermont"], ["VA", "Virginia"],
+  ["WA", "Washington"], ["WV", "West Virginia"], ["WI", "Wisconsin"], ["WY", "Wyoming"],
 ];
 
 interface Rep {
@@ -30,6 +33,18 @@ interface Props {
   initialDistrict: number | null;
 }
 
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+/**
+ * The Desk's picker for a user who has not verified an address: their state
+ * and congressional district, saved to user_preferences. State legislators
+ * come with verification (Craig, 2026-12-11), so this picks nothing below the
+ * congressional district.
+ *
+ * cc-407: a pick saves at once (one PUT, a "Saved" mark, no button); the
+ * district resets only when the state changes after mount, so a saved pair
+ * shows on a reload.
+ */
 export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
   const [homeState, setHomeState] = useState(initialState ?? "");
   const [homeDistrict, setHomeDistrict] = useState<number | "">(initialDistrict ?? "");
@@ -38,17 +53,22 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
   // delegates): one disabled "At-large" entry, and the state saves with no district.
   const [atLarge, setAtLarge] = useState(false);
   const [reps, setReps] = useState<Rep[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  // The state the district list was last loaded for. The mount run matches
+  // it, so the saved district survives; a later state change does not.
+  const loadedStateRef = useRef(initialState ?? "");
 
-  // Fetch district list whenever state changes
+  // Fetch the district list whenever the state changes.
   useEffect(() => {
+    if (loadedStateRef.current !== homeState) {
+      loadedStateRef.current = homeState;
+      setHomeDistrict("");
+    }
     if (!homeState) { setDistricts([]); setAtLarge(false); return; }
     fetch(`/api/profile/districts?state=${homeState}`, { credentials: "include" })
       .then(r => r.json())
       .then(d => { setDistricts(d.districts ?? []); setAtLarge(d.at_large === true); })
       .catch(() => { setDistricts([]); setAtLarge(false); });
-    setHomeDistrict("");
   }, [homeState]);
 
   // Load representatives if we already have a configured district on mount
@@ -63,29 +83,38 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleSave() {
-    setSaving(true);
-    setSaved(false);
+  async function save(state: string, district: number | "") {
+    setStatus("saving");
     try {
-      await fetch("/api/profile/preferences", {
+      const res = await fetch("/api/profile/preferences", {
         method: "PUT",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          home_state: homeState || null,
-          home_district: homeDistrict !== "" ? homeDistrict : null,
+          home_state: state || null,
+          home_district: district !== "" ? district : null,
         }),
       });
-      setSaved(true);
+      if (!res.ok) { setStatus("error"); return; }
+      setStatus("saved");
       // Refresh representatives preview
-      const res = await fetch("/api/graph/my-representatives", { credentials: "include" });
-      const d = await res.json();
-      if (d.configured) setReps(d.reps ?? []);
+      const repsRes = await fetch("/api/graph/my-representatives", { credentials: "include" });
+      const d = await repsRes.json();
+      setReps(d.configured ? (d.reps ?? []) : []);
     } catch {
-      // fail silently — user can retry
-    } finally {
-      setSaving(false);
+      setStatus("error");
     }
+  }
+
+  function pickState(state: string) {
+    setHomeState(state);
+    setHomeDistrict("");
+    void save(state, "");
+  }
+
+  function pickDistrict(district: number | "") {
+    setHomeDistrict(district);
+    void save(homeState, district);
   }
 
   const partyColor = (party?: string) => {
@@ -104,10 +133,12 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         {/* State picker */}
         <div className="flex-1">
-          <label className="block text-xs font-medium text-ink-soft mb-1">State</label>
+          <label htmlFor="dp-state" className="block text-xs font-medium text-ink-soft mb-1">State</label>
           <select
+            id="dp-state"
             value={homeState}
-            onChange={e => setHomeState(e.target.value)}
+            onChange={e => pickState(e.target.value)}
+            disabled={status === "saving"}
             className="w-full border border-rule bg-paper px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
           >
             <option value="">Select state…</option>
@@ -119,11 +150,12 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
 
         {/* District picker */}
         <div className="flex-1">
-          <label className="block text-xs font-medium text-ink-soft mb-1">House District</label>
+          <label htmlFor="dp-district" className="block text-xs font-medium text-ink-soft mb-1">House District</label>
           <select
+            id="dp-district"
             value={homeDistrict}
-            onChange={e => setHomeDistrict(e.target.value === "" ? "" : parseInt(e.target.value, 10))}
-            disabled={!homeState || districts.length === 0}
+            onChange={e => pickDistrict(e.target.value === "" ? "" : parseInt(e.target.value, 10))}
+            disabled={!homeState || districts.length === 0 || status === "saving"}
             className="w-full border border-rule bg-paper px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent disabled:bg-paper-2 disabled:text-ink-soft/50"
           >
             <option value="">{atLarge ? "At-large" : "Select district…"}</option>
@@ -133,14 +165,13 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
           </select>
         </div>
 
-        {/* Save button */}
-        <button
-          onClick={handleSave}
-          disabled={!homeState || saving}
-          className="shrink-0 border-[1.5px] border-ink bg-ink px-4 py-2 text-sm font-semibold text-paper transition-colors hover:border-accent hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed"
+        {/* Save mark — a pick saves at once */}
+        <p
+          aria-live="polite"
+          className="shrink-0 min-w-[4.5rem] py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-soft"
         >
-          {saving ? "Saving…" : saved ? "Saved" : "Save"}
-        </button>
+          {status === "saving" ? "Saving…" : status === "saved" ? <span className="text-accent">Saved</span> : status === "error" ? <span className="text-red-700">Not saved</span> : null}
+        </p>
       </div>
 
       {/* Representatives preview */}
