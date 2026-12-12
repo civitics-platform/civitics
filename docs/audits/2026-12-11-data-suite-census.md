@@ -668,3 +668,81 @@ The changed set for each row is the push's two migration files, read at its last
 - **Without `pipeline_state` and `data_sync_log`:** cc-388 is unchanged at 9 and 1,184.7 s, cc-391 drops to 9 and 1,279.0 s, and cc-394 to 0.
 - **Without every written table:** cc-388 stays at 9 and 1,184.7 s, cc-391 drops to 2 and 271.4 s (`contract-flow-stage`, `fix1443 D4 (search)`), and cc-394 to 0.
 - **The ruling:** G2 says "the tables it writes", so the declarations keep them. Narrowing them is Craig's call, and these are the numbers for it.
+
+## The rule, narrowed (cc-406)
+
+**Craig's ruling, 12-11 21:28 PST ("recs good"):** the gate reads a changed file without its comments or its function bodies, and a case names the `pipeline_state` rows it reads in place of the table. FIX-1502. The declarations' objects are unchanged but for the two tables, and no gated test file changed.
+
+**The rule, in four lines:**
+- **The text.** A changed file under `supabase/migrations/`, `supabase/held/` or `scripts/` is read as `gateText()`. Comments go first (`--` to the end of the line, and `/* … */`, nested). Then every dollar-quoted body goes, any tag and `$$` included, except a `DO` block's (`DO` is the last keyword before the tag, with or without `LANGUAGE <name>`). String literals stay.
+- **What names a case.** A declared object or state key matches as a whole word in that text. So a `CREATE OR REPLACE` header, an `ALTER TABLE`, a top-level write or a `DO` block names it. A function body that calls a routine or reads a table does not, and neither does a comment.
+- **State keys.** `pipeline_state` and `data_sync_log` left every `objects` list. Each case now lists the `pipeline_state` keys its slow part reads or writes, in `stateKeys`. `CIVITICS_CLONE_PROOFS=<key>` runs a case as an object name does.
+- **Unchanged:** sources (read before names), the three modes, the list mode, the three dirs, the changed set, and "git cannot answer → every gated case runs".
+
+**Each case's keys.** They come from the test's own SQL and from the bodies it runs, one callee down, at the line quoted:
+
+| case | `stateKeys` | read from |
+|---|---|---|
+| `fix1441 08-20 landing` | `entity_connections_donations` | the test's `windows()` resets its windows; `rebuild_ec_donations_incr_window`'s `c_key` (`20261122000000`, lines 119, 131, 311–325) |
+| `fix1409 _votes_full` | `entity_connections_votes` | `_votes_full()`'s watermark write (`20261117000000`, line 470) |
+| `fix1409 incremental` | `entity_connections_votes` | the test sets the watermark; `rebuild_entity_connections_votes` reads and advances it (`20261126006000`, lines 164, 231, 303) |
+| `fix1416 D8` | `entity_connections_votes` | through its merge, `_votes_full()`; the script and the test name no key |
+| `fix1493 (a) M5`, `(f) M4` | the crawl's fourteen, below | |
+| the other five | none | No body they run names `pipeline_state`. `contract-flow-stage` runs three statements cut from `20261116000000`, and the routine's `contract_flow_rollups_state` write (line 341) is not one of them. |
+
+**The crawl's fourteen:**
+- **`run_entity_connections_rebuild`** (`20261208002000`) reads or writes ten of them:
+  - `ec_crawl` (lines 314, 459, 1076, 1634–1663);
+  - `entity_connections_rebuild_cursor`, `entity_connections_rebuild_budget` and `entity_connections_rebuild_written`;
+  - `entity_connection_stats_progress` and `entity_connections_window_inflight`;
+  - `ec_arm_parked` and `ec_arm_source_fingerprints`;
+  - `vacuum_request:ec-vacuum-analyze` (lines 1184, 1705) and `entity_connections_donations` (lines 577, 1638).
+- **One callee down:**
+  - `fec_bulk_run_state`, read by `fec_bulk_interlock_state`;
+  - `prod_session`, read by `prod_session_state`;
+  - `entity_connections_votes`, from the two vote arms;
+  - the donations steps and `ec_arm_source_fingerprint` repeat keys already listed above.
+  - `ec_crawl_gate` and `ec_crawl_record_unit` pass `ec_crawl` and the cursor key on to `crawl_gate`.
+- **The test's own setup only:** `fe_crawl`, whose backoff `quiet()` clears.
+- **Not declared:** `data_sync_log`'s pipeline `entity_connections_rebuild`. The case reads the rows it wrote itself, inside its own transaction. The old body and the new one read the same sensor history, and `quiet()` parks the backoff.
+
+**G5 again: the same three pushes.** The changed set is the same six files. Each file was committed once, so the tree's text is the push's text. Seconds are cc-395's means.
+
+| push | cc-402's rule | cc-406's rule | seconds | decided on |
+|---|---|---|---:|---|
+| cc-388, FIX-1493 (`20261208002000`, `…3000`) | 9 of 11, 1,184.7 s | 2: fix1493 (a), (f) | 177.1 | file 1 is a source of both |
+| cc-391, FIX-1488 (`20261210001000`, `…2000`) | 11 of 11, 1,456.1 s | 1: `fix1416 D8` | 52.7 | `entity_search_index`, in file 1's `ALTER TABLE` |
+| cc-394, FIX-1317 (`20261211001000`, `…2000`) | 2 of 11, 177.1 s | 0 | 0 | none |
+
+- **Against Cowork's harness:** every row's cases and seconds are equal. The one difference is in "decided on". cc-388's two cases run on file 1 as a source, because sources are read before names. By name alone they would run on file 1's `CREATE OR REPLACE` header. By key alone they would run on file 2's `DO` block, which reads and updates the `ec_crawl` row. `proof-gate.test.ts` pins both.
+- **cc-391's file 2** counts the `search_index_person_rows` row. No case declares that key, so nothing runs on it.
+- **Where the rule and the reason for it (prompt H4) part, on these files.** None of the three changes a row.
+  - `20261208002000`'s read-back `DO` block names `ec_crawl_record_unit` in a `pg_proc` read. That checks that the body did not move.
+  - `20261208003000` names `prod_session` as a `job_registry` gate value (`'{prod_session}'::text[]`), not as the `pipeline_state` row. The same `DO` block rewrites `ec_crawl`.
+  - `20261210002000` names `entity_search_index` in an `information_schema` read-back and in a `CREATE INDEX`. File 1's `ALTER TABLE` decides that row first.
+
+**Measured (cc-406, 12-12, local clone).**
+- The clone: head `20261212001000` / 599. The person switch is on (`{"enabled": true}`, cc-400), and the index holds 360,087 rows.
+- Every run went through the timing mode, one tool call each. Only `cc-406.running` was in the folder.
+- The cells read tests / pass / skipped / fail.
+
+| run | at (Z) | pass 1 | pass 2 | wall | the gate |
+|---|---|---|---|---|---|
+| no clone variable, main (`56df40eb`) | 22:02:49–22:04:59 | 39.1 s · 2,141 / 2,121 / 20 / 0 | 89.8 s · 735 / 502 / 233 / 0 | 2 min 10 s | none (G9) |
+| no clone variable, this branch (`8293849a`) | 22:05:13–22:07:23 | 38.1 s · 2,149 / 2,129 / 20 / 0 | 89.5 s · 735 / 502 / 233 / 0 | 2 min 10 s | none (G9) |
+| `auto`, this branch (`c71ccb3d`), cold | 22:08:11–22:15:22 | 28.7 s · 2,149 / 2,129 / 20 / 0 | 398.6 s · 755 / 742 / 13 / 0 | 7 min 11 s | 0 ran, 11 skipped |
+| `auto` again, warm | 22:16:08–22:20:28 | 29.9 s · 2,149 / 2,129 / 20 / 0 | 227.4 s · 755 / 742 / 13 / 0 | **4 min 20 s** | 0 ran, 11 skipped |
+
+- **CI's shape is unchanged (H7).** Without the clone variable, pass 2 equals main's. Pass 1 is +8: this run's eight new `proof-gate.test.ts` cases.
+- **Main moved since cc-402.** It was 2,141 / 730 then; the +5 pass-2 cases are other runs' work, and both clone runs count them.
+- **The cold run's extra three minutes** are one file. `fix1493-crawl-unit-box` took 148.1 s, and its (d) alone took 119.6 s. Its "slow, ungated" list named (d), (e) (25.6 s), `fix1409`'s `vote_roll_class` (17.6 s) and `fix1422`'s 5,000 votes (11.2 s).
+  - The same file, timed alone straight after, took 11.8 s, with (d) at 4.4 s.
+  - The clone had sat idle since cc-400's runs, and (d) pays the cold read that (a) pays when it runs (cc-402's note above).
+  - The warm run listed nothing as slow, ungated.
+- **Beside cc-402's 3 min 55 s,** the warm run is 25 s longer. Pass 1 took +8.7 s and pass 2 +16.0 s, with five more pass-2 cases.
+- **The stamp** read 0.8 days old, so there was no `FULL RUN DUE` and no `all` run.
+
+**What the rule still misses (H6).** These are written down, not closed; the weekly full run is their net.
+- **A callee two levels down.** `crawl_gate`, under `ec_crawl_gate`, is one.
+- **A body that changes what it passes to an unchanged arm.** A changed caller is read only as a body.
+- **A `--` or a `$tag$` inside a string literal.** The text reads the rest of that line as a comment, or the quote as a body.

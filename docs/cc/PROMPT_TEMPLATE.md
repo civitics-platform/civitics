@@ -463,7 +463,8 @@ passing, and both failures the clock rather than the data.
   `CIVITICS_CLONE_PROOFS` unset is `auto`, which reads the branch and runs each
   gated case only when a changed file is one of its sources, or a changed file
   under `supabase/migrations/`, `supabase/held/` or `scripts/` names one of its
-  objects. A code-only, unattended prompt that runs the clone pass and reads
+  objects or `pipeline_state` keys outside its comments and its function bodies
+  (a `DO` block's body is read; cc-406). A code-only, unattended prompt that runs the clone pass and reads
   `FULL RUN DUE` at its end runs it once more with `CIVITICS_CLONE_PROOFS=all`
   before it lands, if no other `cc-*.running` marker is in the prompts folder,
   and prints its counts; a supervised or prod-writes prompt never does. A clone
