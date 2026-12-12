@@ -281,12 +281,22 @@ history is in `docs/archive/claude-md-root-2026-10-23.md`.
 | command | does |
 |---|---|
 | `pnpm fixes:status [FIX-NNN …] [--open\|--closed] [--since D] [--json]` | the derived status, e.g. `FIX-914 closed 2026-09-09 42b36de3 prod-only …` |
-| `pnpm fix:add --title "…" --severity "🟠" --size S --section "…" --lane ops --body "…"` | appends a bullet with the next free id and its `<!--lane:…-->` marker; prints the id |
+| `pnpm fix:add --title "…" --severity "🟠" --size S --section "…" --lane ops --body "…"` | appends a bullet with the next free id and its `<!--lane:…-->` marker; prints the id. The id is one above every one in use (below) |
 | `pnpm fix:reopen FIX-NNN --note "…"` | appends a `reopen` row; refuses an id with no bullet marker, or one already OPEN |
 | `pnpm fixes:sync` (`fixes:sync:dry`) | scans trunk-ancestor trailers and appends `(id, sha, verified)` rows to `done.log`, dated by the committer instant in UTC (FIX-1319); never touches FIXES.md |
 | `pnpm fixes:check` | exits 1 on drift, an off-trunk completion, or a checkbox that contradicts the log |
 | `pnpm fixes:test` | the parser, derivation, trunk-guard, `fixes:clean` and `session:check` suites — run after touching `scripts/fixes-sync.mjs` |
 | `pnpm fixes:clean [--older-than N]` / `fixes:archive` / `fixes:housekeep` | the only in-place FIXES.md edits: run **deliberately** — by hand or the weekly bot, never by a session's sync — behind the trunk guard |
+
+**What `fix:add` reads for the next id** (FIX-771, FIX-1506): the id markers
+in this tree's `FIXES.md`, `origin/main:docs/FIXES.md` (after a quiet
+`git fetch`), every local branch's committed `FIXES.md` (one
+`git cat-file --batch`), and every other worktree's working copy from disk;
+any `FIX-NNN` in `done.log`; the archive's markers. The branches and
+worktrees are what concurrent prompts have filed and not landed yet. A
+source it cannot read is a `WARN` line, not an abort. When a branch or a
+worktree holds an id above this tree's and `origin/main`'s, one line names
+it. On the primary the read takes about 80 ms over 9 copies (cc-404).
 
 **The weekly bot** (FIX-1345): `.github/workflows/fixes-housekeep.yml`, Mondays 10:00Z, runs `fixes:clean --older-than 7` → `fixes:archive` → `fixes:check:trunk` (the hook's checker) + `fixes:test` and commits the move as `github-actions[bot]`; a red check pushes nothing.
 The 7-day grace keeps a bullet closed this week in its live section, where this week's worktrees append, so the move never conflicts with one; `fixes:status` still sees an archived id.
@@ -3955,9 +3965,36 @@ prints.
     495 → 497. Every added row was a sitting member.
   - `graph/entities`, `graph/matrix` and the entity detail (`search/entity`)
     print `officialState()`.
+- **Moved by cc-404:**
+  - **A sitting member's chamber is `officialChamber()`** (same file). A
+    sitting member (active, a `congress_gov` key) titled exactly `Senator`
+    reads `senate`, exactly `Representative` reads `house`. Any other row
+    reads `metadata.chamber`, else null. No row on the clone carries
+    `metadata.chamber` (12-12), so `graph/matrix` and `search/entity` printed
+    null for every member; they print this now. The `congress_gov` key keeps
+    the 8 openstates legislators with the exact titles out of the federal
+    vocabulary. The treemap's own `chamber` field (its row builder) still
+    reads the title alone and labels those 8 `senate` / `house`.
+  - **The treemap's `deriveState`** calls `officialState()` first, then the
+    FEC candidate id, which `VALID_STATES` still checks. For TX, CA and WA,
+    the same rows and the same md5 of `id:state` before and after. Across all
+    33,238 active officials 11 differ: Franklin's officials, `""` → `FR`. The
+    rule's answer is not checked against `VALID_STATES`, because that would
+    turn the 3,335 presidential candidates' `US` into `""`.
 - **Left as they are:**
-  - **The two AI inputs**, `officials/[id]/summary/route.ts:211` (`State:
-    Unknown`) and `ai-summaries/index.ts:391`.
+  - **The two AI inputs**, `officials/[id]/summary/route.ts` (`State:
+    Unknown`) and `ai-summaries/index.ts` (`fetchOfficials`).
+    - cc-404 built the change and did not land it. In the change, the rule
+      moved to `@civitics/db`, both producers read `officialState()`, and
+      the version was not bumped. Its STOP asked for the two producers'
+      prompt texts for one member to be identical, and they are not. The
+      cause is a line the change does not touch: for Nanette Diaz Barragán
+      the route's `Votes on record` is 2,560 (a count of her `votes` rows)
+      and the pipeline's is 2,506 (its rollup, `aggregateOfficialStats`).
+      Her `State:` line reads `Unknown` in both before and `CA` in both
+      with the change. The two producers' donor lines also come from
+      different reads (`official_homepage_stats_mv` and
+      `get_official_donor_rollup`).
     - What makes a stored summary stale is `ai_summary_cache.prompt_version`
       for the `(official, profile)` pair (`ai-prompt-versions.ts`,
       `2026-09-20`). The input's value is not part of the key, so reading the
@@ -3972,12 +4009,10 @@ prints.
       The route's monthly cap is 400 cents. The pipeline takes at most 50
       officials a run, from a work list of 200.
     - The change is Craig's call.
-  - **`deriveState` in the treemap** reads the keys before `short_name`. That
-    is the rule's order reversed, though 0 rows differ today.
   - **Two readers that cc-392's A6 did not list:**
     `initiatives/_lib/milestones.ts:122` filters on `metadata->>state` (with
-    `metadata->>level`), and `pipelines/elections/index.ts:182` reads
-    `metadata.state` as a state code.
+    `metadata->>level`, which no active official carries: FIX-1507), and
+    `pipelines/elections/index.ts:182` reads `metadata.state` as a state code.
   - `claude/status/_lib/sections.ts:714`, which counts the gap.
 - **FIX-1496** (cc-400) writes the index's `state` with this rule, and one
   difference more (Q2): a synthetic jurisdiction's `short_name` is not a
