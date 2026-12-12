@@ -37,6 +37,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { proofGate } from "./lib/proof-gate";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -185,7 +186,7 @@ async function arm(c: Client): Promise<Merge> {
   return m;
 }
 
-test("clone (f): equal to the old body under the 2026-11-21 ruling, then 0 written, then 18 planted grants write at most 18", async (t) => {
+test("clone (f): equal to the old body under the 2026-11-21 ruling, then 0 written, then 18 planted grants write at most 18", { skip: proofGate("fix1439 (f)") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {

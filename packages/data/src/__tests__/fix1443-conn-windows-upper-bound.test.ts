@@ -35,6 +35,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { proofGate } from "./lib/proof-gate";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -276,7 +277,7 @@ async function statsImage(c: Client): Promise<string[]> {
   return res.rows.map((r) => `${r.b} ${r.n} ${r.d}`);
 }
 
-test("clone D4 (stats): from one perturbed state, the old and new sixteen returns and the resulting tables are equal", async (t) => {
+test("clone D4 (stats): from one perturbed state, the old and new sixteen returns and the resulting tables are equal", { skip: proofGate("fix1443 D4 (stats)") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   const log = (s: string) => console.info(`[fix1443 D4 stats] ${s}`);
@@ -343,7 +344,7 @@ test("clone D4 (stats): from one perturbed state, the old and new sixteen return
   }
 });
 
-test("clone D4 (search): per window, old EXCEPT ALL new and new EXCEPT ALL old are both 0", async (t) => {
+test("clone D4 (search): per window, old EXCEPT ALL new and new EXCEPT ALL old are both 0", { skip: proofGate("fix1443 D4 (search)") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {

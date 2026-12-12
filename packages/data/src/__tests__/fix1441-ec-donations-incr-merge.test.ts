@@ -40,6 +40,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { proofGate } from "./lib/proof-gate";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -321,7 +322,7 @@ test("clone: the live body is this file's; proconfig NULL", async (t) => {
   }
 });
 
-test("clone: on the 08-20 landing, untouched rows keep id/ctid/derived_at, a second pass writes 0, and the old body leaves the same edges", async (t) => {
+test("clone: on the 08-20 landing, untouched rows keep id/ctid/derived_at, a second pass writes 0, and the old body leaves the same edges", { skip: proofGate("fix1441 08-20 landing") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {

@@ -34,6 +34,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { proofGate } from "./lib/proof-gate";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -261,7 +262,7 @@ test("clone: the live body is this file's; proconfig NULL; the stage exists with
   }
 });
 
-test("clone: the stage-derived SELECTs equal treemap_recipients_by_contracts_full(500) and chord_contract_flows_full()", async (t) => {
+test("clone: the stage-derived SELECTs equal treemap_recipients_by_contracts_full(500) and chord_contract_flows_full()", { skip: proofGate("contract-flow-stage") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   const code = stripComments(NEW());

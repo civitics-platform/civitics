@@ -73,13 +73,31 @@ const concurrent = files.filter((f) => !cloneClass.includes(f));
 // The same two passes, each pass-2 file in its own spawn; see run-tests-timings.mjs.
 if (process.env.CIVITICS_TEST_TIMINGS) {
   const { runTimed } = await import("./run-tests-timings.mjs");
-  process.exit(runTimed({ concurrent, cloneClass }));
+  process.exit(await runTimed({ concurrent, cloneClass }));
 }
+
+// cc-402: with the clone, eleven slow proofs take a gate (src/__tests__/lib/proof-gate.ts,
+// CIVITICS_CLONE_PROOFS). Each gated case logs its decision to a temp file; after
+// pass 2 the runner prints them as one block, and the last full run's stamp.
+const clone = process.env.CIVITICS_CLONE_TESTS === "1";
+const report = clone ? await import("./proof-gate-report.mjs") : null;
+const gateLog = report ? report.newGateLog() : null;
+if (gateLog) process.env[report.LOG_VAR] = gateLog.path;
+const t0 = Date.now();
 
 // An empty list must not reach tsx: `--test` with no files discovers its own.
 console.log(`\n── pass 1 of 2: ${concurrent.length} file(s), concurrent`);
 const first = concurrent.length > 0 ? runPass(concurrent) : 0;
 console.log(`\n── pass 2 of 2: ${cloneClass.length} clone-class file(s), serial (FIX-1388)`);
 const second = cloneClass.length > 0 ? runPass(["--test-concurrency=1", ...cloneClass]) : 0;
+
+if (report && gateLog) {
+  await report.reportGate({
+    entries: report.readGateLog(gateLog.path),
+    failed: first || second ? null : 0,
+    wall_s: (Date.now() - t0) / 1000,
+  });
+  gateLog.done();
+}
 
 process.exit(first || second);

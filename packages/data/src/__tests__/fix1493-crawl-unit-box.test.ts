@@ -40,6 +40,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { proofGate } from "./lib/proof-gate";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -353,7 +354,7 @@ test("clone: file 1 as applied reads back its md5 and no proconfig, and the roll
   });
 });
 
-test("clone (a) M5: with no dial, one cycle on the new body reads the same unit sequence as the old body on the same landing", async (t) => {
+test("clone (a) M5: with no dial, one cycle on the new body reads the same unit sequence as the old body on the same landing", { skip: proofGate("fix1493 (a) M5") }, async (t) => {
   await inTx(t, async (c, notices) => {
     await copies(c);
     await quiet(c);
@@ -491,7 +492,7 @@ async function m4(c: Client, notices: string[], requestedAt: string, waitMinutes
   return unit(c, notices, "cc383_new");
 }
 
-test("clone (f) M4: this cycle's request, young and unconsumed → an empty unit; requested past the wait → it goes on; after VACUUM (ANALYZE) → it probes and takes windows", async (t) => {
+test("clone (f) M4: this cycle's request, young and unconsumed → an empty unit; requested past the wait → it goes on; after VACUUM (ANALYZE) → it probes and takes windows", { skip: proofGate("fix1493 (f) M4") }, async (t) => {
   const c0 = await clone(t);
   if (!c0) return;
   let t1 = "";

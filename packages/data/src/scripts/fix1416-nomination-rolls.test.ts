@@ -19,6 +19,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "pg";
+import { proofGate } from "../__tests__/lib/proof-gate";
 import {
   MANIFEST_COLUMNS,
   TYPED_HOLDERS,
@@ -289,7 +290,7 @@ async function merge(c: Client): Promise<{ line: string; ms: number; counts: Rec
   return { line, ms, counts: { deleted, retyped, updated, inserted, untouched } };
 }
 
-test("clone (D8): re-point, merge and retire in one transaction, measured, then ROLLBACK leaves the clone as it was", async (t) => {
+test("clone (D8): re-point, merge and retire in one transaction, measured, then ROLLBACK leaves the clone as it was", { skip: proofGate("fix1416 D8") }, async (t) => {
   if (process.env["CIVITICS_CLONE_TESTS"] !== "1") {
     t.skip("set CIVITICS_CLONE_TESTS=1 to run against the migrated clone");
     return;

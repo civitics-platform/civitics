@@ -32,6 +32,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { proofGate } from "./lib/proof-gate";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -199,7 +200,7 @@ async function arm(c: Client): Promise<Merge> {
   return m;
 }
 
-test("clone: equal to the old body from empty and over its own output; again writes 0; one insert, one withdrawal, one flip", async (t) => {
+test("clone: equal to the old body from empty and over its own output; again writes 0; one insert, one withdrawal, one flip", { skip: proofGate("fix1456 merge") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {

@@ -38,6 +38,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { proofGate } from "./lib/proof-gate";
 import passageQuestions from "../pipelines/congress/passage-questions.json";
 import { FEDERAL_ROLL_CALL_ID, voteQuestionClass } from "../pipelines/congress/bill-status";
 
@@ -372,7 +373,7 @@ test("clone: vote_roll_class() ≡ voteQuestionClass() on every distinct (vote_q
   }
 });
 
-test("clone: _votes_full() is a merge — equal to the rule 0/0, exact counts from a perturbed state, then 0 written", async (t) => {
+test("clone: _votes_full() is a merge — equal to the rule 0/0, exact counts from a perturbed state, then 0 written", { skip: proofGate("fix1409 _votes_full") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {
@@ -438,7 +439,7 @@ test("clone: _votes_full() is a merge — equal to the rule 0/0, exact counts fr
   }
 });
 
-test("clone: the incremental arm, on a dirty set of ten rolls' votes, leaves those pairs equal to the full set", async (t) => {
+test("clone: the incremental arm, on a dirty set of ten rolls' votes, leaves those pairs equal to the full set", { skip: proofGate("fix1409 incremental") }, async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {
