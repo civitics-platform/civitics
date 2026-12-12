@@ -7,7 +7,9 @@
  *
  *   official — gb cohort (governingBody slug/uuid; chamber= is a legacy alias
  *              for the senate/house slugs, FIX-495) composed with party/state,
- *              OR the legacy no-gb path (is_active + party + metadata-state).
+ *              OR the legacy no-gb path (is_active + party + state: the
+ *              state's jurisdictions OR the two metadata keys,
+ *              legacyStateOrFilter in src/lib/official-state.ts, cc-396).
  *   pac      — industry-tagged PACs → top recipients (industry optional).
  *   proposal — topic-tag bubble (tag REQUIRED — 400 without).
  *   agency   — ALL active agencies; every filter field is ignored.
@@ -205,7 +207,8 @@ function compileOfficial(facets: FacetMap): GroupFilter {
     filter.governingBody = chamber;
   } else if (level !== undefined) {
     // Without a chamber the route falls to the legacy no-gb path (is_active +
-    // party + metadata-state), which cannot scope by jurisdiction level.
+    // party + state by jurisdiction or metadata key, legacyStateOrFilter),
+    // which cannot scope by jurisdiction level.
     throw new UncompilableBrowseStateError(
       `A "${level}"-level officials cohort isn't resolvable as a live group — drill into Senate or House, or filter by state/party only`,
     );

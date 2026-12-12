@@ -115,6 +115,35 @@ export function sittingMembers<
   return titled.eq("is_active", true).not("source_ids->>congress_gov", "is", null);
 }
 
+// ── A sitting member's chamber ──────────────────────────────────────────────
+
+export type OfficialChamberRow = {
+  is_active?: boolean | null;
+  role_title?: string | null;
+  source_ids?: Record<string, unknown> | null;
+  metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * An official's chamber, in the graph's and the search index's vocabulary
+ * (cc-404): a sitting member (`sittingMembers()`'s test, read off the row)
+ * titled exactly `Senator` reads `senate`, exactly `Representative` reads
+ * `house`; any other row reads `metadata.chamber`; else null.
+ *
+ * WHY THE TITLE HERE. No sitting member carries `metadata.chamber` (clone,
+ * 2026-12-12: 0 of 537, and 0 rows in all of `officials`), so the two printers
+ * that read only the key printed null for every member of Congress (cc-396).
+ * The congress_gov key is part of the test because the exact titles alone
+ * also name 8 active openstates legislators (6 `Representative`, 2 `Senator`
+ * on the clone, 2026-12-12), whose chamber is not the federal one.
+ */
+export function officialChamber(row: OfficialChamberRow): string | null {
+  const sitting = row.is_active === true && row.source_ids?.["congress_gov"] != null;
+  if (sitting && row.role_title === "Senator") return "senate";
+  if (sitting && row.role_title === "Representative") return "house";
+  return nonEmpty(row.metadata?.["chamber"]);
+}
+
 /**
  * Narrow a read that selected `OFFICIAL_STATE_EMBED_INNER` to one state's
  * jurisdiction (FIX-550's shape: the filter sits on the referenced table).

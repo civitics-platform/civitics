@@ -2,7 +2,7 @@ import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId, fetchEnti
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 import { fetchAllRows, ID_CHUNK_SIZE } from "@/lib/paginate";
-import { legacyStateOrFilter, readStateJurisdictionIds } from "@/lib/official-state";
+import { OFFICIAL_STATE_EMBED, legacyStateOrFilter, officialState, readStateJurisdictionIds, type OfficialStateRow } from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
@@ -423,9 +423,9 @@ export async function GET(request: Request) {
 
   // treemap_officials_by_donations RPC was retired in the shadow→public promotion.
   // Query the filtered officials + aggregate their donations app-side.
-  // FIX-124: select source_ids + jurisdictions.short_name so we can derive
-  // state with the same fallback chain the old RPC used. Pure metadata lookups
-  // missed every federal Senator/Rep before the state_abbr backfill.
+  // FIX-124: select source_ids + the jurisdiction so we can derive state.
+  // Pure metadata lookups missed every federal Senator/Rep before the
+  // state_abbr backfill. cc-404: the embed carries the type, for officialState().
   // FIX-219: skip the 1000-row-capped per-batch financial_relationships scan
   // unless an industry_filter is active, by reading a precomputed per-official
   // total. FIX-942 moved that total from officials.total_received_cents to
@@ -433,7 +433,7 @@ export async function GET(request: Request) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let officialsQuery = (supabase as any)
     .from("officials")
-    .select("id, full_name, party, role_title, metadata, source_ids, jurisdictions:jurisdiction_id(short_name)");
+    .select(`id, full_name, party, role_title, metadata, source_ids, ${OFFICIAL_STATE_EMBED}`);
 
   if (gbId) {
     // FIX-853 — governing_body_id cohort + current-member predicate (is_active +
@@ -475,15 +475,17 @@ export async function GET(request: Request) {
     "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
     "VA","WA","WV","WI","WY","DC","PR","GU","VI","AS","MP",
   ]);
-  function deriveState(
-    metadata: Record<string, unknown> | null,
-    sourceIds: Record<string, unknown> | null,
-    jurShortName: string | null,
-  ): string {
-    const meta = metadata ?? {};
-    if (typeof meta["state_abbr"] === "string" && meta["state_abbr"]) return meta["state_abbr"] as string;
-    if (typeof meta["state"]      === "string" && meta["state"])      return meta["state"]      as string;
-    if (jurShortName && jurShortName.length === 2 && VALID_STATES.has(jurShortName)) return jurShortName;
+  // cc-404 — the rule first (src/lib/official-state.ts: the state-type
+  // jurisdiction's short_name, then metadata.state, then state_abbr), then the
+  // FEC candidate id, which VALID_STATES still checks. The old chain read the
+  // two metadata keys before the jurisdiction. On the clone (2026-12-12) 0 rows
+  // differ for TX, CA and WA, and 11 of 33,238 active officials differ in all:
+  // the synthetic Franklin officials, whose state jurisdiction reads FR (as
+  // they do on every other surface) where the old chain read "". The rule's answer is not checked against
+  // VALID_STATES: that would turn the 3,335 presidential candidates' "US" into "".
+  function deriveState(row: OfficialStateRow, sourceIds: Record<string, unknown> | null): string {
+    const ruled = officialState(row);
+    if (ruled) return ruled;
     const cand = (sourceIds?.["fec_candidate_id"] as string | undefined) ?? "";
     if (/^[SH][0-9][A-Z]{2}/.test(cand)) {
       const code = cand.substring(2, 4);
@@ -499,19 +501,11 @@ export async function GET(request: Request) {
     state: string;
   }>();
   for (const o of officials ?? []) {
-    // jurisdictions:jurisdiction_id(short_name) collapses to a single object
-    // because jurisdiction_id is a singular FK.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const jur = (o as any).jurisdictions as { short_name: string | null } | null;
     officialById.set(o.id, {
       full_name: o.full_name,
       party: o.party,
       role_title: o.role_title,
-      state: deriveState(
-        o.metadata as Record<string, unknown> | null,
-        o.source_ids as Record<string, unknown> | null,
-        jur?.short_name ?? null,
-      ),
+      state: deriveState(o as OfficialStateRow, o.source_ids as Record<string, unknown> | null),
     });
   }
 

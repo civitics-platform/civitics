@@ -21,6 +21,7 @@ import { createAdminClient, fetchIndustryTagsByEntityId, withoutWithheldEdges } 
 import type { Json } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import { fetchChunkedByIds } from "@/lib/paginate";
+import { quotedFilterValue } from "@/lib/search/postgrest-filter";
 
 export const dynamic = "force-dynamic";
 // revalidate = 60 is overridden by force-dynamic; Cache-Control header is set manually.
@@ -142,7 +143,8 @@ async function resolveEntityByName(
     supabase
       .from("agencies")
       .select("id, name, acronym, agency_type")
-      .or(`name.ilike.${like},acronym.ilike.${like}`)
+      // cc-404 — quoted: a comma in the name broke the or() (PostgREST 400).
+      .or(`name.ilike.${quotedFilterValue(like)},acronym.ilike.${quotedFilterValue(like)}`)
       .limit(1)
       .maybeSingle(),
     supabase

@@ -19,6 +19,7 @@ import {
   pickRepresentatives,
   districtChoices,
   sittingMembers,
+  officialChamber,
   onStateJurisdiction,
   legacyStateOrFilter,
 } from "./official-state";
@@ -153,6 +154,42 @@ test("sittingMembers: exact title, active, a congress_gov key", () => {
   const b = recorder();
   sittingMembers(b.q);
   assert.deepEqual(b.calls[0], ["in", "role_title", ["Senator", "Representative"]]);
+});
+
+// ── officialChamber: a sitting member by the title, else the key ────────────
+
+const MEMBER_SRC = { congress_gov: "S000522", fec_candidate_id: "S0CA00199" };
+
+test("a sitting Senator reads senate and a sitting Representative reads house", () => {
+  assert.equal(officialChamber({ is_active: true, role_title: "Senator", source_ids: MEMBER_SRC, metadata: {} }), "senate");
+  assert.equal(officialChamber({ is_active: true, role_title: "Representative", source_ids: MEMBER_SRC, metadata: null }), "house");
+});
+
+test("the title wins over a different metadata.chamber on a sitting member", () => {
+  assert.equal(
+    officialChamber({ is_active: true, role_title: "Representative", source_ids: MEMBER_SRC, metadata: { chamber: "senate" } }),
+    "house",
+  );
+});
+
+test("a state legislator with the exact title is not a member of Congress: it reads its key", () => {
+  // The clone's 6 openstates `Representative` rows and 2 `Senator` rows (cc-404).
+  const src = { openstates_id: "ocd-person/0000" };
+  assert.equal(officialChamber({ is_active: true, role_title: "Representative", source_ids: src, metadata: {} }), null);
+  assert.equal(officialChamber({ is_active: true, role_title: "Senator", source_ids: src, metadata: { chamber: "upper" } }), "upper");
+  assert.equal(officialChamber({ is_active: true, role_title: "State Senator", source_ids: src, metadata: {} }), null);
+});
+
+test("a candidate reads its key, never the federal chamber", () => {
+  const src = { fec_candidate_id: "S6TX00000" };
+  assert.equal(officialChamber({ is_active: true, role_title: "Candidate for Senator", source_ids: src, metadata: {} }), null);
+  assert.equal(officialChamber({ is_active: true, role_title: "Senator", source_ids: src, metadata: {} }), null);
+});
+
+test("a former member (inactive) reads its key; a blank key is null", () => {
+  assert.equal(officialChamber({ is_active: false, role_title: "Senator", source_ids: MEMBER_SRC, metadata: {} }), null);
+  assert.equal(officialChamber({ is_active: false, role_title: "Senator", source_ids: MEMBER_SRC, metadata: { chamber: " " } }), null);
+  assert.equal(officialChamber({ role_title: "Senator", source_ids: MEMBER_SRC }), null);
 });
 
 test("onStateJurisdiction filters the referenced table on short_name and the three types", () => {

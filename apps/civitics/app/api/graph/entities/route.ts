@@ -15,6 +15,7 @@ import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId } from "@c
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import { OFFICIAL_STATE_EMBED, officialState, type OfficialStateRow } from "@/lib/official-state";
+import { quotedFilterValue } from "@/lib/search/postgrest-filter";
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +92,9 @@ export async function GET(request: Request) {
       supabase
         .from("agencies")
         .select("id, name, acronym, agency_type, primary_source, primary_source_url")
-        .or(`name.ilike.${like},acronym.ilike.${like}`)
+        // cc-404 — quoted: a comma in q broke the or() (PostgREST 400, the
+        // agencies dropped from the answer in silence).
+        .or(`name.ilike.${quotedFilterValue(like)},acronym.ilike.${quotedFilterValue(like)}`)
         .limit(20),
     ),
     withDbTimeout(

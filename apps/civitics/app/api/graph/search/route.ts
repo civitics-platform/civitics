@@ -3,6 +3,7 @@ import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import { MERGE_SHELL_FILTERS, pickerPersons, pickerSubtitle, type PickerOfficial } from "@/lib/graph-picker";
 import { groupPersonRows } from "@/lib/person-records";
+import { quotedFilterValue } from "@/lib/search/postgrest-filter";
 
 export const dynamic = "force-dynamic";
 
@@ -76,7 +77,9 @@ export async function GET(req: Request) {
       supabase
         .from("agencies")
         .select("id, name, acronym, agency_type")
-        .or(`name.ilike.${like},acronym.ilike.${like}`)
+        // cc-404 — quoted: a comma in q broke the or() (PostgREST 400, the
+        // agencies dropped from the answer in silence).
+        .or(`name.ilike.${quotedFilterValue(like)},acronym.ilike.${quotedFilterValue(like)}`)
         .limit(20),
     ),
     withDbTimeout(

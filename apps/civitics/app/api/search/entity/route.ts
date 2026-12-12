@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient, noStoreFetch, isMergeStubSourceIds } from "@civitics/db";
-import { OFFICIAL_STATE_EMBED, officialState } from "@/lib/official-state";
+import { OFFICIAL_STATE_EMBED, officialChamber, officialState } from "@/lib/official-state";
 import { meetingsEnabled } from "@/lib/meetings-flag";
 
 interface EntityDetail {
@@ -114,7 +114,8 @@ export async function GET(req: NextRequest) {
         primary_source_url: data.primary_source_url ?? null,
         meta: {
           State: state,
-          Chamber: data.metadata?.chamber ?? null,
+          // cc-404 — a sitting member's title, else metadata (officialChamber).
+          Chamber: officialChamber(data),
           Status: data.is_active ? "Active" : "Inactive",
         },
       };

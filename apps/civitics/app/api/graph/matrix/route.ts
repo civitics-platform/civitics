@@ -3,7 +3,7 @@ import { withPublicCdnCache } from "@/lib/cdn-cache";
 import type { NextRequest } from "next/server";
 import { createAdminClient, noStoreFetch } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
-import { OFFICIAL_STATE_EMBED, officialState, type OfficialStateRow } from "@/lib/official-state";
+import { OFFICIAL_STATE_EMBED, officialChamber, officialState, type OfficialStateRow } from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
@@ -16,10 +16,14 @@ interface OfficialRow extends OfficialStateRow {
   district_name: string | null;
   // officials has no `state` / `chamber` column post-cutover. Selecting them
   // directly 500s the whole route (oErr fires before the votes fetch is even
-  // read). chamber is derived from metadata; state from the jurisdiction
-  // embed first (officialState, cc-396), since a federal member's metadata
-  // is {} by design (FIX-550).
+  // read). state is read from the jurisdiction embed first (officialState,
+  // cc-396), since a federal member's metadata is {} by design (FIX-550);
+  // chamber from a sitting member's title, else metadata (officialChamber,
+  // cc-404).
   metadata: Record<string, unknown> | null;
+  role_title: string | null;
+  is_active: boolean | null;
+  source_ids: Record<string, unknown> | null;
 }
 
 interface AgreementPairRow {
@@ -111,7 +115,7 @@ export async function GET(req: NextRequest) {
     await Promise.all([
       supabase
         .from("officials")
-        .select(`id, full_name, party, district_name, metadata, ${OFFICIAL_STATE_EMBED}`)
+        .select(`id, full_name, party, district_name, metadata, role_title, is_active, source_ids, ${OFFICIAL_STATE_EMBED}`)
         // .in() bounded: `ids` is UUID-validated and `.slice(0, MAX_OFFICIALS)`d
         // to 25 at parse time, max 25 — FIX-902
         .in("id", ids),
@@ -146,7 +150,8 @@ export async function GET(req: NextRequest) {
       party: r.party,
       // cc-396 — the jurisdiction's short_name first (src/lib/official-state.ts).
       state: officialState(r),
-      chamber: (r.metadata?.chamber as string | undefined) ?? null,
+      // cc-404 — no sitting member carries metadata.chamber; the title does.
+      chamber: officialChamber(r),
     }));
 
   if (officials.length < 2) {
