@@ -1,0 +1,54 @@
+{
+  "cc": "406",
+  "prompt": "cc-prompt-406-clone-gate-reads-a-changed-file-without-comments-or-function-bodies-state-keys-replace-pipeline-state-three-pushes-backtested-files-three-findings-code-only.md",
+  "started_at": "2026-12-12T21:51:22Z",
+  "finished_at": "2026-12-12T22:47:00Z",
+  "head_before": "56df40eb",
+  "head_after": "bb3c7eb9",
+  "commits": [
+    {
+      "sha": "ae795666",
+      "subject": "[skip vercel] chore(fixes): file FIX-1502, lane hygiene — the clone proofs' gate runs a case on any mention of its objects (cc-406)"
+    },
+    {
+      "sha": "c32a8a7e",
+      "subject": "[skip vercel] chore(fixes): file FIX-1503, lane ops — a canary run that falls back to its literal makes the next good run escalate stale rollups that never changed (cc-406)"
+    },
+    {
+      "sha": "3080a128",
+      "subject": "[skip vercel] chore(fixes): file FIX-1504, lane hygiene — ec-donation-edges-for-donors.test.ts's drift check guards a body prod no longer runs (cc-406)"
+    },
+    {
+      "sha": "8293849a",
+      "subject": "[skip vercel] chore(fixes): file FIX-1505, lane hygiene — 34 pass-1 test files open a database client with no clone gate (cc-406)"
+    },
+    {
+      "sha": "c71ccb3d",
+      "subject": "[skip vercel] test(data): the clone proofs' gate reads a changed file without its comments or its function bodies, and a case names the pipeline_state keys it reads in place of the table (cc-406)"
+    },
+    {
+      "sha": "ba09adf6",
+      "subject": "[skip vercel] docs: the clone proofs' rule, narrowed (cc-406) — the census gains each case's state keys, G5 again (9 -> 2, 11 -> 1, 2 -> 0), the measured runs and the three known misses; the template's clone-pass bullet says what naming now means"
+    },
+    {
+      "sha": "bb3c7eb9",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-406 — FIX-1502 closed local-only on c71ccb3d (the clone proofs' gate reads a changed file without its comments or its function bodies; a case names its pipeline_state keys); FIX-1503, FIX-1504 and FIX-1505 filed and open; delta +3, 34 → 37 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1502"
+  ],
+  "fixes_filed": [
+    "FIX-1502",
+    "FIX-1503",
+    "FIX-1504",
+    "FIX-1505"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": []
+}
