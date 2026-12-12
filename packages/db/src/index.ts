@@ -646,6 +646,13 @@ export {
   sqlAttribution,
   isAttributableField,
   sanitizeLike,
+  queryLogLines,
+  queryLinesBySource,
+  sqlLogLines,
+  sqlLinesBySource,
+  isLogsSourceName,
+  logLineAtMs,
+  LOG_LINE_FIELDS,
   ATTRIBUTABLE_FIELDS,
   MGMT_BASE,
   LOGS_ENDPOINT,
@@ -664,6 +671,9 @@ export type {
   LogsRenderSecond,
   LogsAttributionRow,
   AttributableField,
+  LogsLine,
+  LogLineField,
+  LogsSourceMinute,
 } from "./supabase-logs";
 
 // FIX-1194 P2-A — the cron-watchdog route's decision logic, pure for the same

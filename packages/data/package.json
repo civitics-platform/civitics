@@ -187,6 +187,7 @@
     "data:receipts:daily": "tsx --env-file=../../.env.local src/scripts/receipts-daily.ts",
     "data:receipts:daily:prod": "tsx --env-file=../../.env.local.prod src/scripts/receipts-daily.ts --prod",
     "data:census:cancellations:prod": "tsx --env-file=../../.env.local.prod src/scripts/cancellation-census.ts",
+    "data:logs:window:prod": "tsx --env-file=../../.env.local.prod src/scripts/logs-window.ts",
     "data:receipts:daily:ci": "tsx src/scripts/receipts-daily.ts --prod",
     "data:canary-check": "tsx --env-file=../../.env.local src/scripts/canary-check.ts",
     "data:canary-check:ci": "tsx src/scripts/canary-check.ts --allow-prod",

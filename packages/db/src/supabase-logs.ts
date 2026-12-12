@@ -7,12 +7,14 @@
  *
  * Supabase removed `analytics/endpoints/logs.all` (BigQuery dialect, one table
  * per source, nested `metadata` reached by `cross join unnest`) on 2026-09-23;
- * it has answered 410 Gone since ~10:00 UTC 09-24 (changelog 48235). Two
+ * it has answered 410 Gone since ~10:00 UTC 09-24 (changelog 48235). Three
  * consumers read through this file and nothing else may build a Logs URL:
  *
  *   * `packages/data/src/scripts/cancellation-census.ts` — gate (f), `--by`, and
  *     the renders reading (FIX-1232) the paced runner reads through it
  *   * `apps/civitics/app/api/cron/front-door-watch/route.ts` — the corroborator
+ *   * `packages/data/src/scripts/logs-window.ts` — a short window's raw lines
+ *     and lines a minute by source, by hand (cc-403)
  *
  * Before this, each consumer carried its own copy of the edge query, which is
  * how a removal took both of them dark on the same morning.
@@ -629,4 +631,145 @@ export async function queryAttribution(
       count: Number(r.n) || 0,
     })),
   };
+}
+
+// ─────────────────────────────── raw lines and sources (cc-403) ───────────────
+//
+// The two reads a "what ended in this minute" question needs, and nothing the
+// census or the route uses (`logs-window.ts` is the reader): every line of one
+// or more sources in a short window, with the parsed fields a `postgres_logs`
+// row carries, and lines a minute by source across every source with a line.
+//
+// RAW, NOT AGGREGATED, unlike every builder above. That is only safe on a
+// window of minutes: `queryLogs` already reads an answer at the row cap as
+// dark, and the reader halves the window rather than trusting a short read.
+// `timestamp` comes back as the naive ISO string with microseconds the header
+// describes ("2026-09-24T09:30:26.262000"); `logLineAtMs` reads it as UTC.
+//
+// The parsed keys are named, not the whole map: `SELECT *` answers "Backend
+// error!" (cc-155 D2), and a key a row does not carry reads '' rather than
+// failing. `session_start_time` and `process_id` are the csvlog fields the old
+// BigQuery `metadata.parsed` carried; if this endpoint dropped them they read ''
+// and `session_id` (Postgres' `%c`, "<start, hex seconds>.<pid, hex>") still
+// carries both.
+
+/** A source name is interpolated into the SQL, so it is held to the shape every measured one has. */
+export function isLogsSourceName(v: string): boolean {
+  return /^[a-z][a-z0-9_]{0,40}$/.test(v);
+}
+
+/** The parsed keys a raw line carries, in output order. Fixed, so nothing a caller passes reaches the SQL. */
+export const LOG_LINE_FIELDS = [
+  "user_name",
+  "application_name",
+  "backend_type",
+  "session_id",
+  "session_start_time",
+  "process_id",
+  "connection_from",
+  "database_name",
+  "command_tag",
+  "error_severity",
+  "sql_state_code",
+] as const;
+
+export type LogLineField = (typeof LOG_LINE_FIELDS)[number];
+
+/** One raw line. `parsed` holds the LOG_LINE_FIELDS keys; '' where the row carries none. */
+export interface LogsLine {
+  /** The row's timestamp as the endpoint returned it (UTC, microseconds). */
+  at: string;
+  /** ms since epoch; NaN when `at` is not the measured shape. */
+  atMs: number;
+  source: string;
+  severity: string;
+  message: string;
+  /** The first 200 characters of `parsed.query`, whitespace collapsed. */
+  query: string;
+  parsed: Record<LogLineField, string>;
+}
+
+/** The endpoint's naive ISO timestamp → ms since epoch, read as UTC. NaN on any other shape. */
+export function logLineAtMs(at: unknown): number {
+  if (typeof at !== "string") return NaN;
+  const m = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d:\d\d)(\.\d{1,9})?$/.exec(at);
+  if (!m) return NaN;
+  const frac = (m[3] ?? ".0").slice(0, 4).padEnd(4, "0");
+  return Date.parse(`${m[1]}T${m[2]}${frac}Z`);
+}
+
+/**
+ * Every line of `sources` in the window, oldest first; with `like`, only lines
+ * whose message contains it. `like` goes through `sanitizeLike`; a source
+ * through `isLogsSourceName`. Throws on either, as `sqlAttribution` does.
+ */
+export function sqlLogLines(sources: readonly string[], like: string | null): string {
+  if (sources.length === 0) throw new Error("sqlLogLines needs at least one source");
+  for (const s of sources) if (!isLogsSourceName(s)) throw new Error(`not a source name: ${s}`);
+  if (like !== null && sanitizeLike(like) !== like) throw new Error(`unusable like: ${like}`);
+  const attr = (k: string) => `log_attributes['parsed.${k}']`;
+  const fields = LOG_LINE_FIELDS.map((f) => `  ${attr(f)} AS ${f},`).join("\n");
+  const likeClause = like ? `\n  AND event_message LIKE '%${like}%'` : "";
+  return `
+SELECT
+  timestamp AS ts,
+  source AS src,
+  severity_text AS sev,
+  event_message AS msg,
+${fields}
+  substringUTF8(replaceRegexpAll(${attr("query")}, '[[:space:]]+', ' '), 1, 200) AS q
+FROM logs
+WHERE source IN (${sources.map((s) => `'${s}'`).join(", ")})
+  AND ${TIME_FILTER}${likeClause}
+ORDER BY timestamp`;
+}
+
+export async function queryLogLines(
+  opts: Omit<QueryLogsOptions, "sql"> & { sources: readonly string[]; like: string | null },
+): Promise<LogsAnswer<LogsLine>> {
+  const { sources, like, ...rest } = opts;
+  const a = await queryLogs<Record<string, unknown>>({ ...rest, sql: sqlLogLines(sources, like) });
+  if (a.kind !== "rows") return a;
+  const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+  return {
+    kind: "rows",
+    rows: a.rows.map((r) => ({
+      at: str(r["ts"]),
+      atMs: logLineAtMs(r["ts"]),
+      source: str(r["src"]),
+      severity: str(r["sev"]),
+      message: str(r["msg"]),
+      query: str(r["q"]),
+      parsed: Object.fromEntries(LOG_LINE_FIELDS.map((f) => [f, str(r[f])])) as Record<LogLineField, string>,
+    })),
+  };
+}
+
+/** Lines in one minute from one source. */
+export interface LogsSourceMinute {
+  startMs: number;
+  source: string;
+  lines: number;
+}
+
+/** Lines a minute by source, for every source with a line in the window. */
+export function sqlLinesBySource(): string {
+  return `
+SELECT
+  toUnixTimestamp(toStartOfInterval(timestamp, INTERVAL 60 SECOND)) AS b,
+  source AS src,
+  count() AS n
+FROM logs
+WHERE ${TIME_FILTER}
+GROUP BY b, src
+ORDER BY b, src`;
+}
+
+export async function queryLinesBySource(opts: Omit<QueryLogsOptions, "sql">): Promise<LogsAnswer<LogsSourceMinute>> {
+  const a = await queryLogs<{ b: unknown; src: unknown; n: unknown }>({ ...opts, sql: sqlLinesBySource() });
+  return mapRows(a, (r) => ({
+    startMs: bucketStartMs(r.b),
+    source: String(r.src ?? ""),
+    lines: Number(r.n) || 0,
+  }));
 }
