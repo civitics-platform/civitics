@@ -1,0 +1,54 @@
+{
+  "cc": "404",
+  "prompt": "cc-prompt-404-app-leftovers-agency-search-quoted-chamber-by-title-treemap-state-ai-inputs-read-officialstate-fix-add-reads-unlanded-branches-six-branches-go-files-the-initiatives-fix-code-only.md",
+  "started_at": "2026-12-12T22:58:13Z",
+  "finished_at": "2026-12-12T23:33:00Z",
+  "head_before": "831bea30",
+  "head_after": "619b74b3",
+  "commits": [
+    {
+      "sha": "52856b3c",
+      "subject": "fix(app): three agency searches quote their value; a sitting member's chamber is read from the title; the treemap reads state in the rule's order; /districts leaves the sitemap (cc-404)"
+    },
+    {
+      "sha": "0fb3fb89",
+      "subject": "[skip vercel] chore(fixes): file FIX-1506, lane hygiene — fix:add gives out an id an unlanded branch already took (cc-404)"
+    },
+    {
+      "sha": "84ddde79",
+      "subject": "[skip vercel] fix(fixes): FIX-1506 fix:add reads the ids filed on every local branch and in every other worktree before it allocates (cc-404)"
+    },
+    {
+      "sha": "725e3131",
+      "subject": "[skip vercel] chore(fixes): file FIX-1507, lane app — an initiative's response window opens for no official (cc-404)"
+    },
+    {
+      "sha": "26a77c79",
+      "subject": "[skip vercel] docs: an official's state gains the chamber helper and the treemap's order, and says why the two AI inputs were left; fix:add's id sources (cc-404)"
+    },
+    {
+      "sha": "619b74b3",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-404 — FIX-1506 closed local-only on 84ddde79 (fix:add reads the ids filed on every local branch and in every other worktree); FIX-1507 filed and open (an initiative's response window opens for no official); delta +1, 37 → 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1506"
+  ],
+  "fixes_filed": [
+    "FIX-1506",
+    "FIX-1507"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 2 (A5) skipped on its STOP row: the two producers' prompt texts for one member are not identical after the change. Votes on record reads 2,560 from the route and 2,506 from the pipeline for Nanette Diaz Barragán; that line comes from reads the change does not touch, and the State lines agree (CA in both). Neither producer was edited and the rule was not moved.",
+    "A9 feature/fix-1443 (local and origin) kept: its evidence did not hold. git diff origin/main feature/fix-1443 is non-empty for 2 of its 3 files (main is newer: cc-312's comment, cc-402's proofGate).",
+    "A9 origin/feature/fix-342 kept: its evidence did not hold. git diff eeaf1beb 25c038e5 --stat names 13 files, not record-pages.md alone (the branch carries 5 commits; the stat is a tree diff).",
+    "A9 feature/fix-918 (local) kept: its evidence did not hold literally. The only main commit on its migration, 6cceba55, is dated 2026-09-27, not after it.",
+    "A9's delete push did not run: both of its names were kept."
+  ],
+  "lane": "app",
+  "owed": []
+}
