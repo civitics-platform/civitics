@@ -1612,6 +1612,39 @@ measure keys have a ref again.
   only to 09:00Z 12-10 (it runs every 10 minutes), so read them with
   `--status queued`. Nothing here cancels or deletes a run.
 
+**Receipts (cc-397, prod at 02:41:32–02:41:36Z 12-12).** Read it:
+`scripts/fix1452-read-runs.sql`, `scripts/fix1453-read-unstamped.sql`, and
+`gh run list --workflow bill-details.yml --limit 6` (02:40Z 12-12).
+
+- **The runs since cc-392's read (01:42Z 12-11).** Each is the
+  `workflow_dispatch` GitHub run the dispatcher requested, reaped
+  `succeeded: GHA`.
+
+  | started (UTC) | GHA run | wall | selected | stamped | `next_due_at` | reaped |
+  |---|---|---|---|---|---|---|
+  | 04:10:57Z 12-11 | 48711228429 | 190 s | 41 | 41 | — | 04:15:00Z, 189,947 ms |
+  | 06:15:54Z 12-11 | 48726879507 | 7 s | 0 | 0 | 18:16:00Z 12-11 | 06:17:00Z, 6,676 ms |
+  | 18:20:54Z 12-11 | 48846190263 | 4 s | 0 | 0 | 06:20:58Z 12-12 | 18:21:00Z, 3,912 ms |
+
+  - The 04:10Z run started 5 minutes after the 04:05:58Z rest. It took the
+    12-10 nightly's 41 measures:
+    - 152 requests, at 254 ms of database time a measure (the slowest
+      1,373 ms);
+    - 282 cosponsors and 158 actions inserted, and 41 sponsors set;
+    - 0 failed and 0 not found.
+  - It closed with remaining 0 and no `next_due_at`. The next run started
+    about 2 h later, found nothing and set the 12 h rest. The run after it
+    started 4 minutes 54 s after that rest.
+  - All 51 `congress_bill_details` rows since 12-01 name a GitHub run, so
+    every run had a dispatch behind it. Of 52 reaps since 12-01, 51 read
+    `succeeded: GHA`. The other is still 20:03:00Z 12-07. None was missed.
+- **Unstamped at 02:41:36Z 12-12: 27 of 9,344 measures**, 2 of them voted.
+  - Every one was created by the 12-11 nightly (21:07:01–21:07:03Z). None was
+    created before the newest emptied run (18:20:54Z 12-11).
+  - None of cc-392's 41 is still unstamped.
+  - The unit rests until 06:20:58Z 12-12, and that run is the next to take
+    them.
+
 ### The vote-rolls walker (FIX-1448)
 
 `public.vote_rolls` (cc-331, `20261127000000`) holds one row per federal roll:
@@ -3657,6 +3690,61 @@ again at 01:27Z and 02:18Z 12-11: the same counts):
   rehearsal's details are in the cc-386 report.
 - Since cc-391 the clone carries both migrations for good, and the switch is
   absent there too.
+
+**Receipts (cc-397, prod at 02:41:16–02:41:26Z 12-12, behind cc-348's gate at
+02:41:00Z; FIX-1488 is open, so nothing is recorded).** Read it:
+`scripts/fix1488-read-push-premises.sql` and
+`scripts/fix1488-read-person-search-rows.sql`.
+
+- **The first daily rebuild on body `57b6eef5…`** was
+  `refresh-derived-mvs-daily`'s run at 06:03Z 12-11. It ran 06:03:00.120 →
+  06:06:26.408Z, `complete`, 13 of 13 units. Its `rebuild_entity_search_index`
+  unit took **153.1 s**:
+
+  | daily | unit seconds | body |
+  |---|---|---|
+  | 12-08 | 176.3 | the one before |
+  | 12-09 | 153.9 | the one before |
+  | 12-10 | 169.1 | the one before |
+  | 12-11 | **153.1** | `57b6eef5…` |
+
+- **The index after it.**
+  - 33,202 officials, as before.
+  - The stamp's `refreshed_at` is 06:03:10Z 12-11 (06:03:09Z 12-10 before),
+    with 396,300 rows (396,247 before).
+  - `rows_with_alt_names` 0 and `rows_with_also_records` 0; the switch row is
+    absent.
+  - Heap 129 MB, total 408 MB, 12 indexes. No lock but AccessShare, and no
+    rebuild running.
+  - The five md5s are the pushed ones, and each function's grants equal file
+    2's read-back. Head is `20261211002000` / 598 (FIX-1317's two files have
+    landed since).
+- **Search beside cc-391's after-read (02:18:25Z 12-11):**
+
+  | read | cc-391, after the push | cc-397 |
+  |---|---|---|
+  | `get_browse_page('official', '{}', 'adam schiff')` | `86bdc4d6…`, 0 rows | the same |
+  | `get_browse_page('official', '{}', 'schiff')` | `c7b52125…`, 2 rows | `23e534d7…`, 2 rows |
+  | `get_browse_facets('official', '{}', 'adam schiff')` | `ecd4a919…`, total 0 | the same |
+  | `get_sitemap_official_ids(2500)` | `2710f582…`: 0 linked records that are not a page row, 73 page rows | the same |
+
+  - The 'schiff' md5 moved, and the rows stayed at 2. This is the day's new
+    figures: each row carries `amount_cents`, `connection_count` and
+    `activity_at`, which the rebuild rewrites. Adam B. Schiff's index row reads
+    `activity_at` 21:06:36Z 12-10, which is after the 06:03Z 12-10 rebuild that
+    cc-391 read.
+  - The read does not return the rows, so which other figure moved is not
+    known.
+- **The person read equals cc-391's after the push.**
+  - 282 people and 595 links.
+  - 47 other records are in the index (0 shells), across 44 people. 0 page rows
+    are unlinked or missing from the index.
+  - The same five header records: Vance, Rubio, B. Williams, Zeldin and
+    D'Esposito.
+  - `alt_names` and `also_records` are null on Schiff's, Vance's and Gallego's
+    rows.
+  - `official_content_ids` holds 9,494 ids, 179 of them linked records that
+    are not a page.
 
 #### The index's state (cc-392)
 

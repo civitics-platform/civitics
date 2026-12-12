@@ -372,3 +372,9 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   switch, while /officials lists a person once and the graph picker drops
   shells from the deploy on; the clone was switched on, then put back because
   a former-members clone case reads Vance's one row as wrong (s5zb fixes it).
+- **cc-397** read the app lane's records on 12-12 and recorded none, because
+  FIX-1488 is open. The first daily rebuild on the new body (06:03Z 12-11) took
+  153.1 s against 169.1 the day before. It left 33,202 officials, both new
+  columns empty and 'schiff' at 2 rows. The bill-details unit stamped the 12-10
+  nightly's 41 measures at 04:10Z 12-11. The 12-11 nightly's 27 wait for the
+  unit's 06:21Z 12-12 run.
