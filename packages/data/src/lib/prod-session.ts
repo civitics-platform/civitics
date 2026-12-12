@@ -839,11 +839,15 @@ export async function clearClaimantResidue(
   return { holds: held.rowCount ?? 0, label: (dropped.rowCount ?? 0) > 0 };
 }
 
-/** Open a client, run `fn`, always close. Returns null on a connect failure. */
+/**
+ * Open a client, run `fn`, always close. Returns null on a connect failure.
+ * `onConnectError` hands that failure's text to a caller that reports it
+ * itself (FIX-1497's registry read), since null alone does not carry it.
+ */
 export async function withClient<T>(
   dbUrl: string,
   fn: (client: Client) => Promise<T | null>,
-  opts: { connectTimeoutMs?: number; quiet?: boolean } = {},
+  opts: { connectTimeoutMs?: number; quiet?: boolean; onConnectError?: (message: string) => void } = {},
 ): Promise<T | null> {
   let client: Client;
   try {
@@ -851,6 +855,7 @@ export async function withClient<T>(
     client = new PgClient({ connectionString: dbUrl, connectionTimeoutMillis: opts.connectTimeoutMs });
     await client.connect();
   } catch (err) {
+    opts.onConnectError?.(errText(err));
     if (!opts.quiet) {
       console.warn(
         `  [prod-session] preflight connection failed (${errText(err)}) — ` +

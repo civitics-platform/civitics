@@ -73,6 +73,14 @@ import {
 import { SESSION_HOLD_PREFIX, readProdSessionState, withClient } from "../lib/prod-session";
 import { KEY_MEM_STALE, KEY_PROBE_STALE, type BoxHealthCanary, classifyBoxHealth } from "./canary-box-health";
 import { classifyRateRegressions } from "./canary-rate";
+import {
+  KEY_REGISTRY_FALLBACK,
+  type PreviousRun,
+  type RegistryAnswer,
+  type RegistryRead,
+  parseRegistryStamp,
+  readRollupRegistry,
+} from "./canary-rollup-registry";
 import { buildDbUrl } from "../lib/heavy-rebuild";
 
 /** FIX-1224 — a direct-pg read's status, with the error text when it threw. */
@@ -395,9 +403,10 @@ type RollupRegistry = { watches: RollupWatch[]; orphans: RollupOrphan[] };
  * Census, correlation and cadence are all computed in
  * list_scheduled_rollup_pipelines() from cron.job + data_sync_log, so a new
  * scheduled rollup joins the watch list on its first run with no code change
- * here. Falls back to the old literal only when the RPC is absent (an
- * environment not yet migrated), because a canary that hard-fails on a missing
- * detector is worse than one that watches less.
+ * here. Falls back to the old literal when the read fails or lists nothing,
+ * because a canary that hard-fails on a missing detector is worse than one that
+ * watches less. FIX-1497: that fallback is no longer silent; it raises
+ * `rollup_registry_fallback` (canary-rollup-registry.ts).
  */
 function fallbackRegistry(): RollupRegistry {
   return {
@@ -421,17 +430,99 @@ function fallbackRegistry(): RollupRegistry {
   };
 }
 
-async function fetchRollupRegistry(): Promise<RollupRegistry> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const db = createAdminClient() as any;
-  const { data, error } = await db.rpc("list_scheduled_rollup_pipelines");
-  if (error) {
-    console.warn(
-      `[canary-check] rollup registry query failed (non-fatal, falling back to the ` +
-        `${FALLBACK_ROLLUP_PIPELINES.length}-entry literal): ${error.message}`,
-    );
-    return fallbackRegistry();
+/** FIX-1497 — a stuck connect must not hold the canary; the statement has its own 30 s. */
+const REGISTRY_CONNECT_TIMEOUT_MS = 15_000;
+
+/**
+ * FIX-1497 — one attempt at the registry, by direct pg.
+ *
+ * `withClient(buildDbUrl(), …)` is the FIX-1224 path: `postgres` over the
+ * session pooler, with `statement_timeout = '30s'` set on the session, where
+ * PostgREST ran it as `service_role` under `authenticator`'s 8 s. When
+ * `buildDbUrl()` cannot compose a DSN (no `SUPABASE_DB_PASSWORD`), PostgREST
+ * stays the path for that run, and a failure there is a fallback like any other.
+ */
+function registryReader(): { path: "direct pg" | "PostgREST"; read: () => Promise<RegistryAnswer> } {
+  let dbUrl: string | null;
+  try {
+    dbUrl = buildDbUrl();
+  } catch {
+    dbUrl = null;
   }
+  if (dbUrl !== null) {
+    const url = dbUrl;
+    return {
+      path: "direct pg",
+      read: async () => {
+        let connectError: string | null = null;
+        const out = await withClient(
+          url,
+          async (client) => {
+            const t0 = Date.now();
+            const { rows } = await client.query("SELECT public.list_scheduled_rollup_pipelines() AS r");
+            return { answer: (rows[0] as { r?: unknown } | undefined)?.r ?? null, ms: Date.now() - t0 };
+          },
+          {
+            quiet: true,
+            connectTimeoutMs: REGISTRY_CONNECT_TIMEOUT_MS,
+            onConnectError: (m) => {
+              connectError = m;
+            },
+          },
+        );
+        if (out === null) throw new Error(`direct pg connection failed: ${connectError ?? "no error text"}`);
+        return out;
+      },
+    };
+  }
+  return {
+    path: "PostgREST",
+    read: async () => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const db = createAdminClient() as any;
+      const t0 = Date.now();
+      const { data, error } = await db.rpc("list_scheduled_rollup_pipelines");
+      if (error) throw new Error(error.message);
+      return { answer: data, ms: Date.now() - t0 };
+    },
+  };
+}
+
+/**
+ * FIX-1497 — the registry, read by direct pg with one retry (see
+ * canary-rollup-registry.ts). A fallback still judges the literal, and now also
+ * comes back with the `rollup_registry_fallback` condition and the meta row's
+ * `rollup_registry` stamp. `previous` is the run before's meta row, which sets
+ * the condition's tier.
+ */
+async function fetchRollupRegistry(
+  previous: PreviousRun,
+): Promise<RegistryRead<RollupRegistry> & { path: string }> {
+  const reader = registryReader();
+  const read = await readRollupRegistry({
+    read: reader.read,
+    map: mapRollupRegistry,
+    fallback: fallbackRegistry,
+    literalLength: FALLBACK_ROLLUP_PIPELINES.length,
+    previous,
+  });
+  if (read.fallback) {
+    console.warn(
+      `[canary-check] rollup registry read fell back over ${reader.path} after ` +
+        `${read.stamp.attempts} attempt(s) (non-fatal, judging the ` +
+        `${FALLBACK_ROLLUP_PIPELINES.length}-entry literal; raises ${KEY_REGISTRY_FALLBACK} ` +
+        `at ${read.fallback.tier}): ${read.error}`,
+    );
+  }
+  return { ...read, path: reader.path };
+}
+
+/**
+ * The function's answer → the registry. Unchanged by FIX-1497 but for where the
+ * 0-pipeline case is caught: readRollupRegistry() checks the count first and
+ * calls this only on an answer that lists at least one pipeline.
+ */
+function mapRollupRegistry(data: unknown): RollupRegistry {
   const r = (data ?? {}) as {
     available?: boolean;
     pipelines?: {
@@ -453,10 +544,6 @@ async function fetchRollupRegistry(): Promise<RollupRegistry> {
     orphans?: RollupOrphan[];
   };
   const list = Array.isArray(r.pipelines) ? r.pipelines : [];
-  if (list.length === 0) {
-    console.warn("[canary-check] rollup registry returned 0 pipelines — falling back to the literal");
-    return fallbackRegistry();
-  }
   return {
     watches: list.map((p) => ({
       pipeline: p.pipeline,
@@ -1252,17 +1339,21 @@ function buildMetadata(
 }
 
 /**
- * FIX-1036 — the previous run's verdict, read BEFORE this run's row can be
- * mistaken for it. Filtering on `started_at < startedAt` is what makes that
- * safe: writeMetaRow has already inserted this run's row by the time this is
- * called (the meta row must land even if everything after it fails), so the
- * newest row is ours.
+ * FIX-1036 — the previous run's verdict, never this run's own row. Filtering on
+ * `started_at < startedAt` is what makes that safe whenever it is called: this
+ * run's row carries `started_at = startedAt` exactly, so it is excluded before
+ * writeMetaRow inserts it and after.
  *
- * Returns null when there is no readable prior verdict — no previous row, a
- * previous row from before this shipped (no `conditions` key), or a failed
+ * FIX-1497 — read at the top of main(), before the registry, because the
+ * `rollup_registry_fallback` condition's tier depends on whether the run before
+ * carried it, and the same row's `rollup_registry` stamp gives its detail the
+ * last good count. It is still one read of one row.
+ *
+ * `conditions` is null when there is no readable prior verdict — no previous
+ * row, a previous row from before FIX-1036 (no `conditions` key), or a failed
  * read. Every condition then reads as `new` exactly once, and the email says so.
  */
-async function fetchPreviousConditions(startedAt: Date): Promise<Condition[] | null> {
+async function fetchPreviousRun(startedAt: Date): Promise<PreviousRun> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = createAdminClient() as any;
   const { data, error } = await db
@@ -1274,11 +1365,14 @@ async function fetchPreviousConditions(startedAt: Date): Promise<Condition[] | n
     .limit(1);
   if (error) {
     console.warn(`[canary-check] previous-verdict read failed (non-fatal, treating as first run): ${error.message}`);
-    return null;
+    return { conditions: null, rollupRegistry: null };
   }
-  const rows = (data ?? []) as { metadata?: { conditions?: Condition[] } }[];
+  const rows = (data ?? []) as { metadata?: { conditions?: Condition[]; rollup_registry?: unknown } }[];
   const prev = rows[0]?.metadata?.conditions;
-  return Array.isArray(prev) ? prev : null;
+  return {
+    conditions: Array.isArray(prev) ? prev : null,
+    rollupRegistry: parseRegistryStamp(rows[0]?.metadata?.rollup_registry),
+  };
 }
 
 /** FIX-1036 — stamp the alert outcome onto the row this run already wrote. */
@@ -1745,13 +1839,16 @@ Triage: the missing/killed sections above usually explain it. If the ` +
  *   3. There was no prior-state read at all, so the same condition paged every
  *      night forever with a byte-identical `; `-joined subject.
  *
- * Now: build the keyed conditions and failures[] FIRST -> write the meta row
- * (it always lands) -> read the PREVIOUS run's conditions -> classify each as
+ * Now: read the PREVIOUS run's row (FIX-1497 needs it for one tier) -> build
+ * the keyed conditions and failures[] -> write the meta row (it always lands)
+ * -> classify each condition against the previous run's as
  * new/worsening/unchanged/recovered -> send only on a transition (or the 7-run
  * STILL RED floor) -> stamp the outcome back onto the row this run wrote.
  */
 async function main(): Promise<number> {
   const now      = new Date();
+  // FIX-1036 / FIX-1497 — the run before's row. `now` excludes this run's own.
+  const previousRun = await fetchPreviousRun(now);
   const expected = expectedDates(now, CHECK_DAYS);
   const actual   = await fetchActualDates(CHECK_DAYS);
   const killedSet = await fetchKilledDates(CHECK_DAYS);
@@ -1764,10 +1861,14 @@ async function main(): Promise<number> {
   // inside its window?
   // FIX-977 — the watch list is derived from the schedule, not hand-listed.
   // FIX-1011 — and from every pipeline in data_sync_log, not just pg_cron's.
-  const { watches: registry, orphans } = await fetchRollupRegistry();
+  // FIX-1497 — by direct pg, one retry; a fallback raises a condition below.
+  const registryRead = await fetchRollupRegistry(previousRun);
+  const { watches: registry, orphans } = registryRead.registry;
   console.info(
     `[canary-check] rollup registry: ${registry.length} pipeline(s) ` +
-      `(was a hand-maintained literal of ${FALLBACK_ROLLUP_PIPELINES.length}); ` +
+      `(${registryRead.stamp.source} over ${registryRead.path}, ${registryRead.stamp.read_ms} ms, ` +
+      `${registryRead.stamp.attempts} attempt(s); was a hand-maintained literal of ` +
+      `${FALLBACK_ROLLUP_PIPELINES.length}); ` +
       `${orphans.length} orphaned, ` +
       `${registry.filter((r) => r.retired || r.held).length} retired/held`,
   );
@@ -1907,6 +2008,11 @@ async function main(): Promise<number> {
   for (const o of orphans) {
     push(`orphan:${o.pipeline}`, "report", 1, `orphaned watch entry ${o.pipeline} (no active pg_cron job, no override row)`);
   }
+  // FIX-1497 — the rollups above were judged against the 1-entry literal. Report
+  // the first time, escalate when the run before fell back too.
+  if (registryRead.fallback) {
+    push(KEY_REGISTRY_FALLBACK, registryRead.fallback.tier, registryRead.fallback.severity, registryRead.fallback.detail);
+  }
   for (const s of tiers?.perJob ?? []) {
     push(`cron_startup_streak:${s.jobid}`, "escalate", s.streak, `pg_cron startup-timeout streak — ${describeStreak(s)}`);
   }
@@ -2030,6 +2136,10 @@ async function main(): Promise<number> {
   // the registry or the fallback list named them.
   metadata["gha_dispatch"] = ghaDispatch?.stamps ?? null;
   metadata["gha_dispatch_source"] = ghaDispatch?.source ?? null;
+  // FIX-1497 — what the registry read was, on every run: the source it judged,
+  // its count, the SELECT's milliseconds, and the attempts. The standing measure
+  // of the function's time on prod, and a fallen-back run readable from the table.
+  metadata["rollup_registry"] = registryRead.stamp;
   const meta = await writeMetaRow(metadata, now);
   if (!meta.ok) {
     // FIX-980 — the row IS the evidence this process ran. A run that leaves
@@ -2042,9 +2152,9 @@ async function main(): Promise<number> {
   }
 
   // -------------------------------------------------------------------------
-  // FIX-1036 STEP 3 — what changed? `now` excludes the row just written.
+  // FIX-1036 STEP 3 — what changed? Against the row read at the top of main().
   // -------------------------------------------------------------------------
-  const previous    = await fetchPreviousConditions(now);
+  const previous    = previousRun.conditions;
   const firstRun    = previous === null;
   const transitions = classifyTransitions(conditions, previous);
   const decision    = decideAlert(conditions, transitions, firstRun);

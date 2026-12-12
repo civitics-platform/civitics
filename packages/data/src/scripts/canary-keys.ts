@@ -31,6 +31,7 @@ import { KEY_FRONT_DOOR_BLIND } from "./canary-front-door";
 import { KEY_BLIND, KEY_MISSING, KEY_UNCOLLECTED } from "./canary-fec-drop";
 import { KEY_HOLD_STALE, KEY_LABEL_STALE, KEY_OVERRUN, KEY_READ_FAILED } from "./canary-prod-session";
 import { KEY_MEM_STALE, KEY_PROBE_STALE } from "./canary-box-health";
+import { KEY_REGISTRY_FALLBACK } from "./canary-rollup-registry";
 
 /**
  * Every condition key with a FIXED spelling, as `canary-check.ts` pushes it.
@@ -59,6 +60,7 @@ export const CONDITION_KEYS: readonly string[] = [
   //                                                    uncollected drop
   KEY_PROBE_STALE, //      box_health_probe_stale    (FIX-1194 P1-B, report-only)
   KEY_MEM_STALE, //        box_health_mem_stale      (FIX-1125, report-only)
+  KEY_REGISTRY_FALLBACK, // rollup_registry_fallback (FIX-1497; report, escalate on a repeat)
 ];
 
 /**
