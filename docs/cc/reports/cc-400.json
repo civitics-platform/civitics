@@ -1,0 +1,47 @@
+{
+  "cc": "400",
+  "prompt": "cc-prompt-400-fix1496-pushed-class-p-search-index-state-from-the-jurisdiction-former-members-case-reads-a-persons-row-switched-on-rebuild-timed-twice-clone-left-on-for-craigs-look.md",
+  "started_at": "2026-12-12T04:48:44Z",
+  "finished_at": "2026-12-12T07:26:00Z",
+  "head_before": "d8cd4fc3",
+  "head_after": "b2c6d3c1",
+  "commits": [
+    {
+      "sha": "665a8c66",
+      "subject": "[skip vercel] chore(scripts): fix1496-read-state-change.sql — what the state rule changes in the search index, one read-only statement (cc-400)"
+    },
+    {
+      "sha": "757dc182",
+      "subject": "[skip vercel] test(data): the former-members clone case reads a person's row by its header record (cc-400 Q6)"
+    },
+    {
+      "sha": "0019e583",
+      "subject": "[skip vercel] feat(db): rebuild_entity_search_index reads an official's state from the jurisdiction in both officials statements (FIX-1496, class P, cc-400)"
+    },
+    {
+      "sha": "b2c6d3c1",
+      "subject": "[skip vercel] docs: FIX-1496 pushed (cc-400) — the index's state from the jurisdiction on prod since 07:22:13Z 12-12; the clone stays switched on; the revert order gains FIX-1496's"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261212001000_fix1496_search_index_state_from_jurisdiction.sql"
+  ],
+  "prod_writes": "one gated class-P push of 20261212001000_fix1496_search_index_state_from_jurisdiction.sql — (1) the gate opened 07:22:08.391Z after 300.3 s and 6 polls blocked by d:cron-job-budget-watchdog, census pass (4 renders, ratio 2.02, floor 6); (2) the claim ran 07:22:13.037Z to 07:22:14.088Z, 1.1 s, --then exit 0; (3) the guard NOTICE read 57b6eef51b93ae08f4d5d71e83797d27; (4) the read-back NOTICE read fd45f82fb5d014406960f8a3bcf9ec33; (5) read 4 at 07:22:21Z: head 20261212001000 / 599, grants, officials 33,202, stamp and the three browse answers unchanged, no lock. No row written, no rebuild run.",
+  "ci": "green",
+  "stopped_items": [
+    "Item 2: a process listing to tell the four node.exe processes apart before timed run 1 was refused by the permission layer and not retried — powershell -NoProfile -Command \\\"Get-CimInstance Win32_Process -Filter \\\\\\\"Name='node.exe'\\\\\\\" | ForEach-Object {...}\\\". Run 1 went ahead on netstat (no listener on :3000) and pg_stat_activity (0 other active backends).",
+    "Item 4, first read (06:31:32–06:32:00Z): the census FAILed (10 renders lost in 60 min, ratio 5.05 against 2, P99 floor 6; 8 of them in 06:00:57–06:01:30Z). Item 4 was read again at 07:07:17–07:07:32Z and was clear; the push moved from the 06:47 slot to 07:17."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1496",
+      "what": "the first refresh-derived-mvs-daily after the push (about 06:03Z): its rebuild_entity_search_index unit closed complete on the new body with its seconds beside 153.1; scripts/search-index-read-state-gap.sql reads 0 sitting members with a NULL state in the index (234 before); the officials count beside the day before; scripts/fix1496-read-state-change.sql reads 0 rows the rule would still move",
+      "after": "2026-12-13T08:00Z"
+    }
+  ]
+}
