@@ -639,10 +639,29 @@ rewrites the crawls' notes, and FIX-1317's revert reads those by md5.
 
 **Timed on prod (H6, cc-394):** `EXPLAIN (ANALYZE)` through db-query as
 `postgres`, with parallel workers off. It read 1,045.2 / 1,019.5 ms before the
-push and 1,022.4 / 1,022.8 ms after. The canary reads the function through
-PostgREST as `service_role`, which has no `rolconfig`, so it runs under
-`authenticator`'s `statement_timeout=8s`. On a timeout the canary falls back to
-its 1-entry literal with one log line (FIX-1497).
+push and 1,022.4 / 1,022.8 ms after. Until FIX-1497 the canary read the
+function through PostgREST as `service_role`, which has no `rolconfig`, so it
+ran under `authenticator`'s `statement_timeout=8s`. On a timeout the canary fell
+back to its 1-entry literal with one log line.
+
+**The canary's read of it (FIX-1497, cc-401).** `fetchRollupRegistry()` reads
+`SELECT public.list_scheduled_rollup_pipelines()` by direct pg, through
+`withClient(buildDbUrl(), …)` (the FIX-1224 path). That is `postgres` over the
+session pooler, with `statement_timeout = '30s'` on the session and a 15 s
+connect timeout. On an error it tries once more after 5 s. A 0-pipeline answer
+is not retried. If both attempts fail, or the answer lists nothing, the run
+still judges the 1-entry literal, and it also pushes `rollup_registry_fallback`.
+Its detail carries the error text, the count judged, and the last good count
+when the previous run's row holds one. It is `report` on a first fallback and
+`escalate` when the run before carried it too. One repeat is the bar, not the
+7-run STILL RED floor. Every meta row records the read as
+`metadata->'rollup_registry'` = `{source: registry | fallback_literal,
+pipelines, read_ms, attempts}`. `read_ms` is the SELECT's own time, with the
+connect excluded, so it reads beside the EXPLAIN numbers above. The log line
+`rollup registry: N pipeline(s) (…)` carries the same values and the path.
+PostgREST stays the path only when `buildDbUrl()` cannot compose a DSN (no
+`SUPABASE_DB_PASSWORD`). The read and the classifier are in
+`packages/data/src/scripts/canary-rollup-registry.ts`.
 
 **As built by cc-371, the file refused on prod (cc-380, 2026-12-09).** Five of the ten C4
 rows carry a note on prod that is not the clone's: contract-flow, donor-party,
@@ -4516,7 +4535,7 @@ not change: `prod_op_gate` (d) (class B remembers startup timeouts 3 h, class P
 10 min plus the live box, both read the io keys), the `io:` rung (a hold honoured
 at any mirror age since FIX-1392 H1), and the template's (d′) STOP row
 (`docs/cc/PROMPT_TEMPLATE.md`, FIX-1377). → `docs/audits/2026-11-02-io-budget-census.md`.
-Since cc-390 (Craig's rulings of 12-09) the (d′) row is class P's only: 3 or more `job startup timeout`s on any job in the last 60 min, a named status pair not counted → no push, with the gated command started at `:13–:24` or `:43–:54`; class B's 3 h is the gate's code and the load1 clause is gone → [`docs/audits/2026-12-10-startup-timeout-census.md`](audits/2026-12-10-startup-timeout-census.md).
+Since cc-390 (Craig's rulings of 12-09) the (d′) row is class P's only: 3 or more `job startup timeout`s on any job in the last 60 min, a named status pair not counted → no push, with the gated command started at `:17–:24` or `:47–:54` (cc-401: (d) opens by `:12`–`:14` after a `:01` / `:31` pair, and the census pacer moves a wait launched in a quarter hour's first two minutes); class B's 3 h is the gate's code and the load1 clause is gone → [`docs/audits/2026-12-10-startup-timeout-census.md`](audits/2026-12-10-startup-timeout-census.md).
 
 ### The dispatcher's own hold (FIX-1444) and the restarted-run reap (FIX-1445)
 
