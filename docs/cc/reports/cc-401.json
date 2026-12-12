@@ -1,0 +1,45 @@
+{
+  "cc": "401",
+  "prompt": "cc-prompt-401-fix1497-the-canary-reads-its-rollup-registry-by-direct-pg-a-fallback-is-a-condition-fix1317-test-tripwire-dropped-template-class-p-start-minutes-17-24-and-47-54-code-only.md",
+  "started_at": "2026-12-12T02:40:12Z",
+  "finished_at": "2026-12-12T03:20:00Z",
+  "head_before": "44dfd6bc",
+  "head_after": "3e201bfd",
+  "commits": [
+    {
+      "sha": "d371279b",
+      "subject": "fix(canary): read the rollup registry by direct pg, one retry; a fallback raises rollup_registry_fallback (FIX-1497)"
+    },
+    {
+      "sha": "696d907c",
+      "subject": "[skip vercel] test(fix1317): drop the \\\"above every other migration\\\" tripwire; assert no later migration redefines the function instead (cc-401)"
+    },
+    {
+      "sha": "d4327f14",
+      "subject": "[skip vercel] docs: class P starts at :17–:24 / :47–:54; OPERATIONS names the canary's registry read (FIX-1497) (cc-401)"
+    },
+    {
+      "sha": "3e201bfd",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-401 — FIX-1497 closed local-only on d371279b (the canary reads its rollup registry by direct pg, one retry; a fallback raises rollup_registry_fallback); delta −1, 35 → 34 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1497"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "a prod read I should not have issued (posture is no prod connection): node scripts/db-query.mjs --prod with a SELECT of recent canary_check durations from data_sync_log, for the 5-minute job budget. It exited 2 before building a URL (the worktree has no .env.local.prod, so SUPABASE_DB_PASSWORD not found), so nothing reached prod. Not retried; the durations came from gh run list instead"
+  ],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1497",
+      "what": "the canary's first run on this code (sync-canary-check, 05:00Z dispatch): its meta row reads rollup_registry.source registry, pipelines 55 or what the function then lists, read_ms beside cc-394's 1.0 s, attempts 1; no rollup_registry_fallback condition; and if a later run falls back, the condition is there with the error in its detail",
+      "after": "2026-12-12T05:30Z"
+    }
+  ]
+}
