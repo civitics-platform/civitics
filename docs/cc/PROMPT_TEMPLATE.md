@@ -458,6 +458,19 @@ passing, and both failures the clock rather than the data.
   `--dry-run` it performs them. It refuses a doc that code or a migration
   cites by path. Add a line to `docs/archive/README.md`.
 - `pnpm fixes:check` after each commit.
+- **The clone pass gates its slow proofs (FIX-1501, cc-402).** A push prompt's
+  clone suite (`CIVITICS_CLONE_TESTS=1`) needs no other flag:
+  `CIVITICS_CLONE_PROOFS` unset is `auto`, which reads the branch and runs each
+  gated case only when a changed file is one of its sources, or a changed file
+  under `supabase/migrations/`, `supabase/held/` or `scripts/` names one of its
+  objects. A code-only, unattended prompt that runs the clone pass and reads
+  `FULL RUN DUE` at its end runs it once more with `CIVITICS_CLONE_PROOFS=all`
+  before it lands, if no other `cc-*.running` marker is in the prompts folder,
+  and prints its counts; a supervised or prod-writes prompt never does. A clone
+  case whose own time is 10 s or more takes the gate: an entry in
+  `CLONE_PROOFS` (`packages/data/src/__tests__/lib/proof-gate.ts`) and
+  `{ skip: proofGate("<key>") }` on its test line; a session that edits a gated
+  case runs it with `CIVITICS_CLONE_PROOFS=<one of its objects>`.
 - **A GHA-workflow FIX's receipt is the next run AT ITS SLOT — dispatched or
   scheduled** (rule 71, rewritten by FIX-1218). `nightly.yml`,
   `sync-canary-check.yml`, `platform-snapshot.yml`, `irs990.yml`, `audit.yml`

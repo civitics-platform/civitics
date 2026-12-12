@@ -582,3 +582,89 @@ It is measured against today's tree, not each push's.
    - `20261122000000_fix1441` replaced that function, so the check compares against a body prod no longer runs.
 2. **FIX-1439 has no `done.log` row.** Its migration (`20261122001000_fix1439_ec_contracts_arm_merge.sql`) is on the tree, and its test is pass 2's second-slowest file.
 3. **34 pass-1 files open a database client without the clone gate.** pass 1 runs concurrently, which is the FIX-1388 class the serial pass exists for.
+
+## The gate (cc-402)
+
+**Craig's ruling, 12-10 22:56 PST:** the eleven slow cases are gated. Each one runs when a push touches what it proves, and all eleven run weekly. Everything else runs as it did, and there is no archive rule. FIX-1501. No test was deleted, archived, re-ordered or rewritten. Each of the eight files gains one import and a `skip` on its slow case or cases.
+
+**How it reads, with `CIVITICS_CLONE_TESTS=1`:**
+- `CIVITICS_CLONE_PROOFS` unset or `auto`. The changed set is `git diff --name-only origin/main...HEAD`, plus the working tree's uncommitted and untracked files. A case runs when one of those files is among its **sources**, or when a file under `supabase/migrations/`, `supabase/held/` or `scripts/` names one of its **objects** as a whole word anywhere in its text, comments included. If git cannot answer (no `origin/main`, or a shallow clone), every gated case runs, and the run says why.
+- `all` runs all eleven, and `none` runs none of them. A comma list of object names runs the cases that declare one of them.
+- Without `CIVITICS_CLONE_TESTS` the gate is `false`. Each case then skips inside its body, as before and with the same reason, so CI's counts do not move.
+- After pass 2 the runner prints one block: what ran and on what, what skipped, and the seconds the skipped cases took in cc-395's runs. It then prints the age of `<promptsDir>/suite/proofs-last-full.json`, with `FULL RUN DUE` when the file is absent or over 8 days old. A run under `all` with no failure writes that stamp.
+- The timing mode lists any pass-2 case with an own time of 10 s or more and no declaration as "slow, ungated". It is a list, not a failure.
+- The declarations are in `CLONE_PROOFS` in `packages/data/src/__tests__/lib/proof-gate.ts`. `proof-gate.test.ts` (pass 1, no database) holds each declaration to its test line, its sources on disk, and object names that a migration carries.
+
+**How each declaration was read** (from the test's text and from the newest body of each routine it runs):
+- **objects:** the routines the slow part re-applies or executes;
+  - their callees one level down, named as calls or as quoted names (the crawl's `EXECUTE format(… %I …)` arms);
+  - the tables written by the case's own SQL and by those bodies (temp tables left out).
+- **sources:** the files the case re-applies or cuts statements from, the script it drives, and the lists it reads.
+
+### The eleven and what each waits for
+
+| s (cc-395) | key | case | objects | sources |
+|---:|---|---|---|---|
+| 282.2 | `fix1443 D4 (stats)` | `fix1443-conn-windows-upper-bound` · clone D4 (stats) | `rebuild_entity_connection_stats_window`, `entity_connection_stats_mv`, `entity_connections` | `20261122002000_fix1443_…`, `scripts/fix1443-revert-conn-windows-upper-bound.sql` |
+| 274.5 | `fix1439 (f)` | `fix1439-ec-contracts-merge` · clone (f) | `rebuild_entity_connections_contracts`, `entity_connections`, `financial_relationships` | `20261122001000_fix1439_…`, `scripts/fix1439-revert-ec-contracts-arm.sql` |
+| 226.1 | `contract-flow-stage` | `contract-flow-stage` · clone: the stage-derived SELECTs | `refresh_contract_flow_rollups`, `treemap_recipients_by_contracts_full`, `chord_contract_flows_full`, `primary_industry_tag`, `contract_flow_stage` | `20261116000000_fix1384_…` (the statements it cuts) |
+| 225.6 | `fix1441 08-20 landing` | `fix1441-ec-donations-incr-merge` · clone: on the 08-20 landing | `rebuild_ec_donations_incr_window`, `entity_connections`, `pipeline_state`, `ec_donations_incr_dirty` | `20261122000000_fix1441_…`, `scripts/fix1441-revert-ec-donations-incr-window.sql` |
+| 110.0 | `fix1409 _votes_full` | `fix1409-vote-edge-rule` · clone: `_votes_full()` is a merge | `rebuild_entity_connections_votes_full`, `vote_roll_class`, `watermark_horizon`, `entity_connections`, `pipeline_state` | `20261117000000_fix1409_…`, `pipelines/congress/passage-questions.json`, `pipelines/congress/bill-status.ts` (its expected set) |
+| 95.1 | `fix1493 (a) M5` | `fix1493-crawl-unit-box` · clone (a) M5 | `run_entity_connections_rebuild`, its 23 callees (below), `data_sync_log`, `pipeline_state`, `financial_relationships` | `20261208002000_fix1493_1_…`, `20261203003000_fix1484_2_…` (the new and old copies) |
+| 82.0 | `fix1493 (f) M4` | `fix1493-crawl-unit-box` · clone (f) M4 | `run_entity_connections_rebuild`, its 23 callees, `data_sync_log`, `pipeline_state` | the same two |
+| 52.7 | `fix1416 D8` | `fix1416-nomination-rolls` · clone (D8) | `rebuild_entity_connections_votes_full`, `vote_roll_class`, `watermark_horizon`, `votes`, `entity_connections`, `pipeline_state`, `bill_details`, `proposals`, `external_source_refs`, `entity_tags`, `entity_search_index`, `enrichment_queue` | `packages/data/src/scripts/fix1416-nomination-rolls.ts` |
+| 52.5 | `fix1409 incremental` | `fix1409-vote-edge-rule` · clone: the incremental arm | `rebuild_entity_connections_votes`, `rebuild_entity_connections_votes_full`, `vote_roll_class`, `watermark_horizon`, `entity_connections`, `pipeline_state`, `vote_edge_stale_pairs`, `votes` | as `_votes_full`, and `20261126006000_fix1422_…` (the arm's live definer) |
+| 45.3 | `fix1443 D4 (search)` | `fix1443-conn-windows-upper-bound` · clone D4 (search) | `entity_search_conn_window` | as D4 (stats) |
+| 10.4 | `fix1456 merge` | `fix1456-ec-cosponsors-merge` · clone: equal to the old body | `rebuild_entity_connections_cosponsors`, `entity_connections`, `proposal_cosponsors` | `20261126007000_fix1456_…`, `scripts/fix1456-revert-ec-cosponsors-arm.sql` |
+
+**The crawl's 23 callees** (`run_entity_connections_rebuild`, as `20261208002000` and `20261203003000` both name them):
+- `ec_arm_source_fingerprint`, `ec_crawl_gate`, `ec_crawl_record_unit`, `fec_bulk_interlock_state`, `fr_watermark_horizon`, `prod_session_state`;
+- `rebuild_ec_donations_full_prepare`, `rebuild_ec_donations_full_window`, `rebuild_ec_donations_incr_close`, `rebuild_ec_donations_incr_prepare`, `rebuild_ec_donations_incr_window`;
+- `rebuild_entity_connection_stats_window`;
+- `rebuild_entity_connections_{appointments, contracts, cosponsors, external, gifts, holds, investigation, lobbying, oversight, votes, votes_full}`.
+
+The seconds are cc-395's means and sum to 1,456.1 s.
+
+**Not sources:** the test files. This run edits all eight, and a test file that triggered itself would run all eleven on this branch. A session that edits a gated case runs it with `CIVITICS_CLONE_PROOFS=<one of its objects>` (`docs/cc/PROMPT_TEMPLATE.md` §Verification).
+
+### The measured runs (cc-402, 12-12, local clone)
+
+The clone was at head `20261211002000` / 598, with `search_index_person_rows` absent (the person switch off). The search index was last rebuilt at 12-11 06:45Z (360,284 rows). Every run went through the timing mode, one tool call each, with only `cc-402.running` in the prompts folder. The cells read tests / pass / skipped / fail.
+
+| run | at (Z) | pass 1 | pass 2 | wall | the gate |
+|---|---|---|---|---|---|
+| read 2: before any edit, clone, no flag (`b69cc866`) | 03:27:04–03:47:40 | 28.2 s · 2,126 / 2,106 / 20 / 0 | 1,205.9 s · 750 / 748 / 2 / 0 | 20 min 36 s | — |
+| `auto` on this branch (`14286001`) | 03:51:00–03:54:55 | 21.2 s · 2,141 / 2,121 / 20 / 0 | **211.4 s** · 750 / 737 / 13 / 0 | **3 min 55 s** | 0 ran, 11 skipped; `FULL RUN DUE` (no stamp yet) |
+| `all` | 03:55:15–04:16:09 | 21.9 s · 2,141 / 2,121 / 20 / 0 | 1,229.0 s · 750 / 748 / 2 / 0 | 20 min 54 s | 11 ran, 0 fail; stamp written |
+| list `entity_connection_stats_mv,entity_search_conn_window` | 04:16:25–04:22:58 | 23.1 s · 2,141 / 2,121 / 20 / 0 | 367.9 s · 750 / 739 / 11 / 0 | 6 min 33 s | exactly fix1443's two ran |
+| no clone variable | 04:27:16–04:28:38 | 22.5 s · 2,141 / 2,121 / 20 / 0 | 59.0 s · 730 / 498 / 232 / 0 | 1 min 22 s | no block, no gate entry (G9) |
+
+- **Beside cc-395:**
+  - **Clone runs:** cc-395's two clone runs averaged 28.3 min, and read 2 took 20.6 min on today's clone, with the same eleven cases slowest. Its pass 2 was 1,205.9 s against 1,672.8 s, and the eleven took 1,017 s of it.
+  - **No-clone run:** cc-395's no-clone pass 2 was 728 / 496 / 232 / 0. The +2 are cc-401's two new text cases in `fix1317-canary-reads-registry`, and the skipped count is equal.
+  - **Pass 1:** its +25 cases are cc-401's 10 and this run's `proof-gate.test.ts` (15).
+- **The stamp** is `<promptsDir>/suite/proofs-last-full.json`:
+  - `at` 2026-12-12T04:16:08.898Z, `head` `14286001`;
+  - 11 of 11 ran, 0 failed;
+  - counts 2,891 / 2,869 / 22 skipped / 0;
+  - `wall_s` 1,250.9.
+  - A clone run prints its age, and `FULL RUN DUE` again after 2026-12-20T04:16Z.
+- **`rebuild_entity_connection_stats_window` alone is not fix1443's two.** That list runs D4 (stats) and fix1493's (a) and (f), because the crawl procedure calls the function. It does not run D4 (search), which declares only `entity_search_conn_window`. The list that names exactly fix1443's two is the one above.
+- **"Slow, ungated" listed two cases once.** In the `auto` run, fix1493 (d) took 27.7 s and (e) took 11.7 s. They took 2.9 and 3.0 s in read 2, under 5 s in `all`, and 7.2 s and under 5 s in the list run. Each comes right after (a) M5, whose 70 s cycle reads the same windows first. When (a) skips, (d) pays the cold read. They are not gated: G2 changes no other case. The cost moves from (a) to (d); it is not added.
+- **`fix1456 merge`** took 7.2 s and 6.8 s here, under 10 s. It stays gated, as the ruling named it.
+
+### G5: what `auto` would have run for the last three pushes
+
+The changed set for each row is the push's two migration files, read at its last commit. The same push's whole diff (its `scripts/` revert and read files included) gives the same rows. Seconds are cc-395's means. The other 52 cases of pass 2 always run: about 211 s today.
+
+| push | `auto` runs | seconds | decided on | cc-395 Lead 5: (a) M4's object lists · (b) any name |
+|---|---|---:|---|---|
+| cc-388, FIX-1493 (`20261208002000`, `…3000`) | 9 of 11: all but `contract-flow-stage` and `fix1443 D4 (search)` | 1,184.7 | file 1 redefines `run_entity_connections_rebuild`, which names every arm, so every arm's proof runs | 10 files, 578 s · 49 files, 1,636 s |
+| cc-391, FIX-1488 (`20261210001000`, `…2000`) | 11 of 11 | 1,456.1 | `pipeline_state` in file 1 (six cases); `entity_connection_stats_mv`, `entity_connections`, `primary_industry_tag` and `entity_search_conn_window` in file 2 | 5 files, 345 s · 42 files, 1,630 s |
+| cc-394, FIX-1317 (`20261211001000`, `…2000`) | 2: fix1493 (a), (f) | 177.1 | `data_sync_log` in file 1 | 1 file, 12 s · 15 files, 64 s |
+
+**Where the generosity comes from:**
+- **The tables a case writes as setup** carry most of it: `pipeline_state` and `entity_connections`, which most pipeline migrations name.
+- **Without `pipeline_state` and `data_sync_log`:** cc-388 is unchanged at 9 and 1,184.7 s, cc-391 drops to 9 and 1,279.0 s, and cc-394 to 0.
+- **Without every written table:** cc-388 stays at 9 and 1,184.7 s, cc-391 drops to 2 and 271.4 s (`contract-flow-stage`, `fix1443 D4 (search)`), and cc-394 to 0.
+- **The ruling:** G2 says "the tables it writes", so the declarations keep them. Narrowing them is Craig's call, and these are the numbers for it.
