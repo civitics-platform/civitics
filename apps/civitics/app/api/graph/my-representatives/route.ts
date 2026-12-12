@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient, createAdminClient } from "@civitics/db";
-import {
-  pickRepresentatives,
-  readSittingMembersOfState,
-  type SittingMemberRow,
-} from "@/lib/official-state";
+import { readUserDistricts, readUserRepresentatives } from "@/lib/user-districts";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +18,34 @@ interface AlignmentScore {
   }>;
 }
 
+const NO_ALIGNMENT: AlignmentScore = {
+  alignment_ratio: null,
+  matched_votes: 0,
+  total_votes: 0,
+  vote_details: [],
+};
+
+type Party = "democrat" | "republican" | "independent" | undefined;
+
 // GET /api/graph/my-representatives
-// Returns the signed-in user's federal representatives (their state's sitting
-// Senators + the Representative for home_district, or the state's only one when
-// it has one and no district is set), derived from user_preferences.home_state /
-// home_district (src/lib/official-state.ts), with alignment scores
-// computed via compute_alignment_score() RPC.
+// The signed-in user's representatives, from their districts as
+// readUserDistricts() reads them (cc-407): a verified constituent's live
+// constituent grants first, else the user_preferences pair the Desk's picker
+// saves, else none.
 //
-// Response: { configured: boolean, reps: RepNode[] }
-// configured = false when the user has not set home_state yet.
+// Federal: the state's sitting Senators + the House member for the district
+// number (or the state's only one when it has one and no number is known), by
+// cc-396's helpers in src/lib/official-state.ts. State, only when the
+// districts come from grants: the active officials linked to the user's
+// upper and lower legislative districts. Federal come first.
+//
+// Each federal rep carries an alignment score from compute_alignment_score().
+// A state legislator carries the null shape: no state roll is stored, so the
+// RPC is not called for one.
+//
+// Response: { configured: boolean, source: "grants" | "preferences" | "none", reps: RepNode[] }
+// configured = false when the districts give no state. Each rep has
+// level: "federal" | "state".
 export async function GET() {
   const cookieStore = await cookies();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -38,78 +53,69 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { data: prefs } = await supabase
-    .from("user_preferences")
-    .select("home_state, home_district")
-    .eq("user_id", user.id)
-    .maybeSingle();
-
-  if (!prefs?.home_state) {
-    return NextResponse.json({ configured: false, reps: [] });
-  }
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const admin = createAdminClient() as any;
 
+  const { districts, error: districtsError } = await readUserDistricts(admin, user.id);
+  if (districtsError) {
+    console.error("[graph/my-representatives] districts", districtsError);
+    return NextResponse.json({ error: "districts read failed" }, { status: 500 });
+  }
+
+  if (!districts.state) {
+    return NextResponse.json({ configured: false, source: districts.source, reps: [] });
+  }
+
   // cc-396 — the state is the member's jurisdiction, not metadata.state_abbr
-  // (on 0 of 539 sitting members on prod, so this route returned no one), and a
-  // member is a sitting one (sittingMembers), not any title containing
-  // "Senator" or "Representative". All of the state's Senators are returned (a
-  // seat can hold two active rows for a while); the Representative is picked
-  // in code from the state's sitting Representatives by district_name.
-  const homeState = String(prefs.home_state).toUpperCase();
-  const [senatorsRes, houseRes] = await Promise.all([
-    readSittingMembersOfState(admin, homeState, "Senator"),
-    readSittingMembersOfState(admin, homeState, "Representative"),
-  ]);
-  if (senatorsRes.error || houseRes.error) {
-    console.error("[graph/my-representatives]", senatorsRes.error ?? houseRes.error);
+  // (on 0 of 539 sitting members on prod), and a member is a sitting one
+  // (sittingMembers), not any title containing "Senator" or "Representative".
+  const { federal, state, error } = await readUserRepresentatives(admin, districts);
+  if (error) {
+    console.error("[graph/my-representatives]", error);
     return NextResponse.json({ error: "officials read failed" }, { status: 500 });
   }
 
-  const officials: SittingMemberRow[] = [
-    ...senatorsRes.rows,
-    ...pickRepresentatives(houseRes.rows, prefs.home_district ?? null),
-  ];
-
-  if (!officials.length) {
-    return NextResponse.json({ configured: true, reps: [] });
+  if (!federal.length && !state.length) {
+    return NextResponse.json({ configured: true, source: districts.source, reps: [] });
   }
 
-  const reps = await Promise.all(
-    officials.map(async (official) => {
+  const federalReps = await Promise.all(
+    federal.map(async (official) => {
       const { data: scoreRows } = await admin.rpc("compute_alignment_score", {
         p_user_id: user.id,
         p_official_id: official.id,
       });
-
-      const score: AlignmentScore = scoreRows?.[0] ?? {
-        alignment_ratio: null,
-        matched_votes: 0,
-        total_votes: 0,
-        vote_details: [],
-      };
-
-      return {
-        id: official.id,
-        name: official.full_name,
-        type: "official" as const,
-        role: official.role_title,
-        party: (official.party?.toLowerCase() ?? undefined) as
-          | "democrat"
-          | "republican"
-          | "independent"
-          | undefined,
-        photoUrl: official.photo_url ?? undefined,
-        alignment: {
-          ratio: score.alignment_ratio,
-          matchedVotes: score.matched_votes,
-          totalVotes: score.total_votes,
-          voteDetails: score.vote_details,
-        },
-      };
+      const score: AlignmentScore = scoreRows?.[0] ?? NO_ALIGNMENT;
+      return toRep(official, "federal", score);
     })
   );
+  const stateReps = state.map((official) => toRep(official, "state", NO_ALIGNMENT));
 
-  return NextResponse.json({ configured: true, reps });
+  return NextResponse.json({
+    configured: true,
+    source: districts.source,
+    reps: [...federalReps, ...stateReps],
+  });
+}
+
+function toRep(
+  official: { id: string; full_name: string; role_title: string; party: string | null; photo_url: string | null },
+  level: "federal" | "state",
+  score: AlignmentScore,
+) {
+  return {
+    id: official.id,
+    name: official.full_name,
+    type: "official" as const,
+    role: official.role_title,
+    level,
+    party: (official.party?.toLowerCase() ?? undefined) as Party,
+    photoUrl: official.photo_url ?? undefined,
+    alignment: {
+      ratio: score.alignment_ratio,
+      matchedVotes: score.matched_votes,
+      totalVotes: score.total_votes,
+      voteDetails: score.vote_details,
+    },
+  };
 }

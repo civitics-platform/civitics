@@ -6,6 +6,8 @@ import {
   isKillSwitchEnabled,
   recordServiceUsage,
 } from "@civitics/db";
+import { isGrantActive } from "@/lib/active-grants";
+import { reconcileConstituentGrants } from "@/lib/user-districts";
 
 export const dynamic = "force-dynamic";
 
@@ -268,6 +270,56 @@ export async function POST(request: NextRequest) {
           actor_id: null,
           metadata: { source: "mapbox_geocode_v6" },
         });
+      }
+    }
+  }
+
+  // 8. "I moved" (cc-407 D6, FIX-1508) — an approved verification ends the
+  // user's other live constituent grants: one the new address did not match
+  // is a jurisdiction the user no longer lives in. Status 'expired', not
+  // 'revoked' (nothing was taken away for cause), expires_at now, and one
+  // grant_events row each. Reached only with at least one match (the
+  // zero-match branch returned above); reconcileConstituentGrants also ends
+  // nothing on an empty match. A past constituent mark (a comment's, a
+  // position's, a statement's) is stamped at write time, so ending a grant
+  // changes none.
+  const { data: liveRows, error: liveErr } = await admin
+    .from("entity_grants")
+    .select("id, target_id, status, expires_at")
+    .eq("user_id", user.id)
+    .eq("role", "constituent")
+    .eq("target_type", "jurisdiction")
+    .eq("status", "active");
+  if (liveErr) {
+    console.error("[verify-constituent] live grants read", liveErr.message ?? liveErr);
+  } else {
+    const now = Date.now();
+    const live = ((liveRows ?? []) as Array<{ id: string; target_id: string; status: string; expires_at: string | null }>)
+      .filter((g) => isGrantActive(g, now));
+    const { end } = reconcileConstituentGrants(
+      live.map((g) => g.target_id),
+      matched.map((j) => j.id),
+    );
+    const endSet = new Set(end);
+    const endIds = live.filter((g) => endSet.has(g.target_id)).map((g) => g.id);
+    if (endIds.length > 0) {
+      const { data: ended, error: endErr } = await admin
+        .from("entity_grants")
+        .update({ status: "expired", expires_at: new Date(now).toISOString() })
+        .in("id", endIds)
+        .eq("status", "active")
+        .select("id");
+      if (endErr) {
+        console.error("[verify-constituent] end grants", endErr.message ?? endErr);
+      } else if (ended && ended.length > 0) {
+        await admin.from("grant_events").insert(
+          (ended as Array<{ id: string }>).map((g) => ({
+            grant_id: g.id,
+            event: "ended_on_reverification",
+            actor_id: null,
+            metadata: { evidence_id: evidenceRow.id },
+          })),
+        );
       }
     }
   }
