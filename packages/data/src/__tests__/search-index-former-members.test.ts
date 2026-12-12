@@ -13,10 +13,13 @@
  * line — only those lines differ.
  * Clone: the live body is the newest file's (this is its pin since
  * work-mem-allowances' M1 check carved it out), with SECURITY DEFINER and its
- * search_path. Since cc-391 that file is FIX-1488's
+ * search_path. Since cc-391 that file was FIX-1488's
  * 20261210002000_fix1488_2_person_search_rows.sql (7fde9dce… → 57b6eef5…), whose
  * body is 20261201001000's plus lines that run only under its switch
- * (search-index-person-rows.test.ts pins that line by line). When the clone's
+ * (search-index-person-rows.test.ts pins that line by line). Since cc-400 it is
+ * FIX-1496's 20261212001000_fix1496_search_index_state_from_jurisdiction.sql
+ * (57b6eef5… → fd45f82f…): file 2's body with the state rule in its two
+ * officials statements (fix1496-search-index-state.test.ts pins that). When the clone's
  * index was rebuilt on either body (any 'former' row), every former row reads
  * as above and belongs to an inactive bioguide official that is not a merge
  * stub.
@@ -32,9 +35,12 @@ const MIGRATION = path.join(REPO, "supabase", "migrations", "20261201001000_fix1
 const REVERT = path.join(REPO, "scripts", "fix1478-revert-search-index-former-members.sql");
 const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_entity_search_index(";
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-/** The live body's home and md5: FIX-1488's file 2 (cc-391); 20261201001000's was 7fde9dce…. */
-const LIVE = path.join(REPO, "supabase", "migrations", "20261210002000_fix1488_2_person_search_rows.sql");
-const LIVE_MD5 = "57b6eef51b93ae08f4d5d71e83797d27";
+/**
+ * The live body's home and md5: FIX-1496's file (cc-400). FIX-1488's file 2's
+ * was 57b6eef5… (cc-391); 20261201001000's was 7fde9dce….
+ */
+const LIVE = path.join(REPO, "supabase", "migrations", "20261212001000_fix1496_search_index_state_from_jurisdiction.sql");
+const LIVE_MD5 = "fd45f82fb5d014406960f8a3bcf9ec33";
 
 /** Lines of `b` not in `a` and of `a` not in `b`, as multisets. */
 function lineDiff(a: string, b: string): { removed: string[]; added: string[] } {
@@ -95,7 +101,7 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
   }
 }
 
-test("clone: the live body is the newest file's (FIX-1488's file 2), SECURITY DEFINER, search_path only", async (t) => {
+test("clone: the live body is the newest file's (FIX-1496's), SECURITY DEFINER, search_path only", async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {

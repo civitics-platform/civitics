@@ -32,7 +32,11 @@
  *   - no file writes a row or carries BEGIN / COMMIT; the read files are one
  *     read-only statement each.
  * Clone (CIVITICS_CLONE_TESTS=1), inside BEGIN … ROLLBACK: file 1 and file 2
- * applied, the planted people read through person_search_rows().
+ * applied, the planted people read through person_search_rows(). Since cc-400
+ * the live rebuild body is FIX-1496's (fd45f82f…), which file 2's guard
+ * refuses, so each clone case first runs scripts/fix1496-revert-search-index-state.sql
+ * (its guard admits either body) to put file 2's body back inside the same
+ * rolled-back transaction.
  * Heavy (and CIVITICS_DB_HEAVY_TESTS=1), the same rolled-back transaction: the
  * switch off, a full rebuild, and nothing in the officials block's output names
  * a person — every planted record is its own row, as today, and no row carries
@@ -55,6 +59,8 @@ const REVERT = path.join(REPO, "scripts", "fix1488-revert-person-search-rows.sql
 const READ = path.join(REPO, "scripts", "fix1488-read-person-search-rows.sql");
 const READ_PREMISES = path.join(REPO, "scripts", "fix1488-read-push-premises.sql");
 const MIGRATION_1478 = path.join(REPO, "supabase", "migrations", "20261201001000_fix1478_search_index_keeps_former_members.sql");
+/** cc-400: FIX-1496's revert puts file 2's rebuild body back, so file 2's guard admits the clone. */
+const REVERT_1496 = path.join(REPO, "scripts", "fix1496-revert-search-index-state.sql");
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 const SIG = {
@@ -411,6 +417,7 @@ test("clone D10: person_search_rows() orders, names and heads each planted perso
   try {
     await c.query("BEGIN");
     try {
+      await c.query(read(REVERT_1496));
       await c.query(read(FILE1));
       await c.query(read(FILE2));
       const persons = await plant(c);
@@ -471,6 +478,7 @@ test("clone heavy: with the switch off, a full rebuild's officials block names n
   try {
     await c.query("BEGIN");
     try {
+      await c.query(read(REVERT_1496));
       await c.query(read(FILE1));
       await c.query(read(FILE2));
       await plant(c);
