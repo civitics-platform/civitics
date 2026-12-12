@@ -1,0 +1,46 @@
+{
+  "cc": "403",
+  "prompt": "cc-prompt-403-fri-records-the-day-after-the-swap-step-ring-banked-before-1258z-the-12-11-backup-window-fix1497-first-run-on-the-direct-read-fix1317-canary-line-postmaster-start-prod-reads.md",
+  "started_at": "2026-12-12T07:35:07Z",
+  "finished_at": "2026-12-12T08:04:00Z",
+  "head_before": "e829098c",
+  "head_after": "f9b7ea76",
+  "commits": [
+    {
+      "sha": "87fdcbc8",
+      "subject": "[skip vercel] chore(fixes): record FIX-1497 on prod — cc-401's owed line: the canary's first run on d371279b (sync-canary-check run 48933793061, the 05:00Z 12-12 workflow_dispatch, on d8cd4fc3) wrote its canary_check row started 05:00:36.821Z 12-12, complete in 17.9 s, stamped rollup_registry {\\\"source\\\": \\\"registry\\\", \\\"read_ms\\\": 2519, \\\"attempts\\\": 1, \\\"pipelines\\\": 55}; 55 rollups judged, 6 conditions and none of them rollup_registry_fallback; read_ms is 2.5 times cc-394's 1,020 ms EXPLAIN; closed local-only by d371279b, so this is a receipt and no count moves (cc-403)"
+    },
+    {
+      "sha": "db4f275b",
+      "subject": "[skip vercel] chore(fixes): record FIX-1317 on prod — cc-394's owed line: the canary's first run started after the 03:13:17Z 12-11 push that did not fall back is 05:00:43.691Z 12-11 (sync-canary-check run 48717393759 on 73bb01b6, complete in 20.5 s): 55 rollups judged, 15 from registry; the ten at 168 / 252 / 420 (agency-staffing, contract-flow, donor-party, group-donor, treemap), 12 / 18 / 30 (donor-rollup) and 24 / 36 / 60 (fe-inbound, vote-stats, refresh_derived_mvs, run_rule_taggers), the five sweeps at 730 / 1,095 / 1,825, all fifteen fresh and none reporting; two condition keys the 20:22:46Z 12-10 row did not carry, neither a pipeline FIX-1317 moved: rollup:congress_crs_summaries (observed_median 2.25 h, last complete 19:33:48Z 12-10) and vm_degraded:entity_tags (40 % all-visible); the one run since the push that fell back is 21:31:22.389Z 12-11, on 44dfd6bc before FIX-1497, 1 entry from fallback_literal; closed prod-only by cc-394's own c15ec35c, so this is a receipt and no count moves (cc-403)"
+    },
+    {
+      "sha": "eaee2c5f",
+      "subject": "[skip vercel] feat(data): logs-window — a short window's raw Logs lines and lines a minute by source, read-only, through the one Logs helper (cc-403)"
+    },
+    {
+      "sha": "edb260d8",
+      "subject": "[skip vercel] docs(audits): the day after the swap step (cc-403) — no second step; since the exit swap peaked 690 MB at 04:14:22Z 12-12 and MemAvailable bottomed 208 at 06:34:22Z, the minute 12-11's 230 fell in; the 12-11 backup window peaked 557 at 11:26:22Z (605 on 12-10, 855 on 12-09); the postmaster still 11-23 02:03:20Z; the exit minute's log names no holder"
+    },
+    {
+      "sha": "bc6969b4",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-403 — receipt rows for FIX-1497 (87fdcbc8, prod-only: the canary's first run on d371279b, 05:00:36Z 12-12, read the registry, 55 pipelines, 2,519 ms, one attempt) and FIX-1317 (db4f275b, prod-only: the first run after the push that did not fall back, 05:00:43Z 12-11, fifteen from registry); both already closed, delta 0, 34 → 34 open"
+    },
+    {
+      "sha": "f9b7ea76",
+      "subject": "[skip vercel] test(data): data:logs:window:prod is an audited read — the interlock census's READ_ONLY gains the cc-403 reader beside the census it mirrors (Logs API only, no Postgres connection); tests.yml 48948980944 on edb260d8 was red on exactly this, the one failure of 1,878 (cc-403)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1497",
+    "FIX-1317"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
