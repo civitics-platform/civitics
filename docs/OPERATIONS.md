@@ -1748,6 +1748,36 @@ measure keys have a ref again.
   - The unit rests until 06:20:58Z 12-12, and that run is the next to take
     them.
 
+**Receipts (cc-405, prod at 08:10:26–08:10:38Z 12-13).** Read it:
+`scripts/fix1452-read-runs.sql`, `scripts/fix1453-read-unstamped.sql`, and
+`gh run list --workflow bill-details.yml --limit 6` (08:05Z 12-13).
+
+- **The runs since cc-397's read (02:41Z 12-12).** Each is a
+  `workflow_dispatch` GitHub run the dispatcher requested, `success`, reaped
+  `succeeded: GHA`:
+
+  | started (UTC) | GHA run | wall | selected | stamped | `next_due_at` | reaped |
+  |---|---|---|---|---|---|---|
+  | 06:25:52Z 12-12 | 48941463175 | 141 s | 27 | 27 | — | 06:29:00Z, 141,444 ms |
+  | 08:35:51Z 12-12 | 48953056964 | 4 s | 0 | 0 | 20:35:54Z 12-12 | 08:37:00Z, 3,249 ms |
+  | 04:45:52Z 12-13 | 49068198855 | 773 s | 56 | 56 | — | 04:59:00Z, 773,328 ms |
+  | 07:05:51Z 12-13 | 49079987621 | 4 s | 0 | 0 | 19:05:54Z 12-13 | 07:07:00Z, 3,800 ms |
+
+  - The 06:25Z run took the 12-11 nightly's 27: 100 requests, 729 ms of
+    database time a measure (the slowest 1,051 ms), 129 cosponsors and 143
+    actions inserted, 27 sponsors set, 0 failed and 0 not found.
+  - The 04:45Z run took the 12-12 nightly's 56: 196 requests, 333 ms a measure
+    (the slowest 503 ms), 87 cosponsors and 159 actions inserted, 56 sponsors
+    set, 0 failed and 0 not found.
+  - The 20:35:54Z 12-12 rest ended inside the nightly's yield; the dispatcher
+    armed the unit again at 04:41Z 12-13, under the ramp after the landing hold
+    (`landing_until` 04:20:24Z 12-13, the nightly's 6,508 s wall × 3).
+  - All 55 `congress_bill_details` rows since 12-01 name a GitHub run. Of 56
+    reaps since 12-01, 55 read `succeeded: GHA`; the other is still 20:03:00Z
+    12-07. None was missed.
+- **Unstamped at 08:10:38Z 12-13: 0 of 9,400 measures** (0 voted). The newest
+  emptied run started 07:05:51Z 12-13.
+
 ### The vote-rolls walker (FIX-1448)
 
 `public.vote_rolls` (cc-331, `20261127000000`) holds one row per federal roll:
@@ -3590,6 +3620,27 @@ data:census:cancellations:prod -- --start 2026-12-07T02:59:00Z --end
 - **The `[person-redirects]` lines are still unread.** No instrument on this
   box reads a day of Vercel's runtime logs.
 
+**Receipts (cc-405, Sunday's file `docs/receipts/2026-12-13.md`, generated
+22:54:42Z 12-12; FIX-1475 recorded).** §12 as printed:
+
+- Feeds: `legislators-current.json` 539, `legislators-historical.json` 12,232,
+  `executive.json` 80; each `Last-Modified` 02 Dec 2026 19:24:00–19:24:02 GMT.
+- As read: 1,401 `officials` rows (a bioguide, a seed, or a claim on one of
+  1,739 listed ids); 15 `official_redirects`; **282 people**; **595 links**
+  (`primary_bioguide` 281, `feed_fec_id` 291, `executive_bioguide` 1,
+  `reviewed` 18, `feed_wikidata_id` 3, `primary_reviewed` 1); 265 retired
+  links.
+- Plan: primary 0, link 0, dissolve 0, `hold_no_primary` 32,
+  `hold_retired_unheld` 1, every other hold 0. Already linked 313; single-row
+  listings 308; mixed claims 0.
+- Reviewed list (K3): link 18, never 11, hold 4 lines; the 18 link lines plan
+  `already_linked`. Wikidata (K4): 0 new links (the 3 `feed_wikidata_id` links
+  stand); 6 own-key listings with no bioguide row; `wikidata_not_own` 18.
+- **Drift 0. Holds 33** (32 over 16 keys, 1 over 1 key) against manifest 4:
+  **0 new, 0 gone.** **Primaries 282 of 282.**
+- People and links equal cc-378's after-apply (282 and 595), so no one is new
+  since 12-08.
+
 **The reviewed list (K3, cc-377, Craig's ruling 1a of 12-07).** The file is
 `packages/data/src/pipelines/congress/person-links-reviewed.tsv`, beside the
 planner, so the linker and the weekly read open the same file from the repo
@@ -4016,6 +4067,51 @@ again at 01:27Z and 02:18Z 12-11: the same counts):
     rows.
   - `official_content_ids` holds 9,494 ids, 179 of them linked records that
     are not a page.
+
+**Receipts (cc-405, prod at 08:09:59–08:10:16Z 12-13, behind cc-348's gate at
+08:09:37Z; FIX-1488 is open, so nothing is recorded for it; FIX-1496 is
+recorded and closes).** Read it: `scripts/fix1488-read-push-premises.sql`,
+`scripts/search-index-read-state-gap.sql` and
+`scripts/fix1496-read-state-change.sql`.
+
+- **The dailies of 12-12 and 12-13.** Both `complete`. FIX-1496's push
+  (07:22:13Z 12-12) fell between them, so 12-12 is the last on `57b6eef5…` and
+  12-13 the first on `fd45f82f…`:
+
+  | daily | start → end (UTC) | status | search unit | body |
+  |---|---|---|---|---|
+  | 12-11 | 06:03:00.120 → 06:06:26.408Z | complete | 153.1 s | `57b6eef5…` |
+  | 12-12 | 06:05:00.404 → 06:08:20.160Z | complete | 147.8 s | `57b6eef5…` |
+  | 12-13 | 06:03:00.186 → 06:06:16.399Z | complete | **153.9 s** | `fd45f82f…` |
+
+- **The index after the 12-13 daily.**
+  - 33,228 officials (33,202 on 12-11 and 12-12).
+  - The stamp's `refreshed_at` is 06:03:11Z 12-13, with 397,326 rows and
+    `conn_seconds` 27.7 ("entity_connections changed since the stats arm last
+    banked").
+  - `rows_with_alt_names` 0 and `rows_with_also_records` 0; the switch row is
+    absent.
+  - Heap 129 MB, total 401 MB, 12 indexes. No lock but AccessShare, no long
+    statement, no rebuild running. Head `20261212001000` / 599. The five
+    functions' grants equal the asserted values.
+  - Search: 'schiff' `3d475eec…`, 2 rows (the day's figures and the new state
+    moved its md5); 'adam schiff' `86bdc4d6…`, 0 rows; its facets
+    `ecd4a919…`, total 0; the sitemap's 2,500 `2710f582…`, 73 page rows and 0
+    linked records that are not a page.
+- **The state gap, before and after:**
+
+  | read | sitting members' rows | state NULL in the index |
+  |---|---|---|
+  | cc-392, 12-11 | 539 | 234 |
+  | cc-400, 04:51Z 12-12 | 538 | 233 |
+  | **cc-405, 08:10Z 12-13** | **538** | **0** |
+
+  - The officials' own `metadata->>'state'` is still unset on 233 of the 538
+    (FIX-1496 changed what the index reads, not the rows).
+  - `fix1496-read-state-change.sql` reads `would_move` 0 and
+    `sitting_state_null` 0 in the index. 5,803 index rows still read NULL, as
+    cc-400 read 3 said they would: 5,751 on the `country` row, 41 on a city,
+    and the 11 Franklin rows the synthetic guard keeps NULL.
 
 #### The index's state (cc-392)
 

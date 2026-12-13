@@ -408,3 +408,12 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
   reads, no migration (OPERATIONS §The Bills tab's read).
+- **cc-405** read the app lane's records on 12-13 and recorded two on prod:
+  FIX-1475 on Sunday's §12 (people 282, links 595, drift 0, 0 new and 0 gone)
+  and FIX-1496, which closes: the 06:03Z 12-13 daily ran on `fd45f82f…` in
+  153.9 s and left 0 of 538 sitting members without a state in the index (233
+  the day before). The bill-details unit stamped the 27 at 06:25Z 12-12 and has
+  0 of 9,400 unstamped. On prod the 17 double-encoded counties are cc-413's 17,
+  the five map digests equal the baked files', no official profile summary is
+  stored, and Eleanor Holmes Norton's 874 cosponsored rows are the Bills tab's
+  largest read (median 134).
