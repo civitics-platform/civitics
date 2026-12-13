@@ -46,7 +46,7 @@
     600
    ],
    "margin": 10,
-   "rule": "rotate [-mid longitude, 0]; parallels at 1/6 and 5/6 of the latitude span; both from the bounds of the outline's largest parts holding 99.9 % of its area, fitted to them, clipped to the frame",
+   "rule": "rotate [-mid longitude, 0]; parallels at 1/6 and 5/6 of the latitude span of the frame; fitted to the frame; clipped to the canvas. The frame is the whole outline unless that draws the state under 0.8 of the scale of its largest parts holding 99.9 % of its area (+ each county's and district's largest part); then those parts",
    "params": {
     "AK": {
      "rotate": [
@@ -54,14 +54,17 @@
       0
      ],
      "parallels": [
-      54.571733,
-      67.996395
+      54.577608,
+      68.025774
      ],
      "frame": {
-      "parts": 115,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 549,
       "of": 549,
-      "area_share": 0.999003,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "AL": {
@@ -74,10 +77,13 @@
       34.210579
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 5,
       "of": 5,
-      "area_share": 0.999794,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "AR": {
@@ -90,10 +96,13 @@
       35.917049
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "AS": {
@@ -106,10 +115,13 @@
       -11.630561
      ],
      "frame": {
-      "parts": 7,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 9,
       "of": 9,
-      "area_share": 0.999508,
-      "shapes_added": 1
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "AZ": {
@@ -122,10 +134,13 @@
       36.058913
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "CA": {
@@ -138,10 +153,13 @@
       40.43031
      ],
      "frame": {
-      "parts": 4,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 15,
       "of": 15,
-      "area_share": 0.999363,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "CO": {
@@ -154,10 +172,13 @@
       40.334941
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "CT": {
@@ -166,14 +187,17 @@
       0
      ],
      "parallels": [
-      41.164765,
-      41.873423
+      41.158551,
+      41.87218
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 0.9928,
+      "parts": 11,
       "of": 11,
-      "area_share": 0.999637,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "DC": {
@@ -186,10 +210,13 @@
       38.961199
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "DE": {
@@ -202,10 +229,13 @@
       39.607705
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 4,
       "of": 4,
-      "area_share": 0.99934,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "FL": {
@@ -214,14 +244,17 @@
       0
      ],
      "parallels": [
-      25.62057,
-      29.924824
+      25.601235,
+      29.920957
      ],
      "frame": {
-      "parts": 6,
+      "mode": "outline",
+      "scale_ratio": 0.9961,
+      "parts": 121,
       "of": 121,
-      "area_share": 0.999132,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "GA": {
@@ -234,10 +267,13 @@
       34.227345
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 2,
       "of": 2,
-      "area_share": 0.999997,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "GU": {
@@ -246,14 +282,17 @@
       0
      ],
      "parallels": [
-      13.314284,
-      13.586363
+      13.304221,
+      13.584351
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 0.9713,
+      "parts": 2,
       "of": 2,
-      "area_share": 0.999216,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "HI": {
@@ -266,10 +305,13 @@
       21.678896
      ],
      "frame": {
+      "mode": "main parts",
+      "scale_ratio": 0.2511,
       "parts": 8,
       "of": 27,
       "area_share": 0.999255,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 16
      }
     },
     "IA": {
@@ -282,10 +324,13 @@
       42.980273
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "ID": {
@@ -298,10 +343,13 @@
       47.832128
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "IL": {
@@ -314,10 +362,13 @@
       41.585451
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "IN": {
@@ -330,10 +381,13 @@
       41.095784
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "KS": {
@@ -346,15 +400,18 @@
       39.501471
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "KY": {
      "rotate": [
-      85.691123,
+      85.76824,
       0
      ],
      "parallels": [
@@ -362,15 +419,18 @@
       38.705737
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 0.9801,
+      "parts": 2,
       "of": 2,
-      "area_share": 0.999338,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "LA": {
      "rotate": [
-      91.523508,
+      91.430082,
       0
      ],
      "parallels": [
@@ -378,10 +438,13 @@
       32.337649
      ],
      "frame": {
-      "parts": 3,
+      "mode": "outline",
+      "scale_ratio": 0.9992,
+      "parts": 42,
       "of": 42,
-      "area_share": 0.999112,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MA": {
@@ -394,10 +457,13 @@
       42.611818
      ],
      "frame": {
-      "parts": 6,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 34,
       "of": 34,
-      "area_share": 0.999114,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MD": {
@@ -410,10 +476,13 @@
       39.421155
      ],
      "frame": {
-      "parts": 4,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 18,
       "of": 18,
-      "area_share": 0.999443,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "ME": {
@@ -422,14 +491,17 @@
       0
      ],
      "parallels": [
-      43.793135,
-      46.726376
+      43.724751,
+      46.712699
      ],
      "frame": {
-      "parts": 41,
+      "mode": "outline",
+      "scale_ratio": 0.9813,
+      "parts": 212,
       "of": 212,
-      "area_share": 0.999004,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MI": {
@@ -438,14 +510,17 @@
       0
      ],
      "parallels": [
-      42.778594,
-      47.108499
+      42.786565,
+      47.148353
      ],
      "frame": {
-      "parts": 9,
+      "mode": "outline",
+      "scale_ratio": 0.9929,
+      "parts": 111,
       "of": 111,
-      "area_share": 0.999075,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MN": {
@@ -458,10 +533,13 @@
       48.403527
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 4,
       "of": 4,
-      "area_share": 0.999982,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MO": {
@@ -474,10 +552,13 @@
       39.843981
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MP": {
@@ -490,10 +571,13 @@
       19.479451
      ],
      "frame": {
-      "parts": 16,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 19,
       "of": 19,
-      "area_share": 0.999721,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MS": {
@@ -506,10 +590,13 @@
       34.192605
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 8,
       "of": 8,
-      "area_share": 0.999761,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "MT": {
@@ -522,10 +609,13 @@
       48.227485
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "NC": {
@@ -538,10 +628,13 @@
       36.130484
      ],
      "frame": {
-      "parts": 4,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 13,
       "of": 13,
-      "area_share": 0.999174,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "ND": {
@@ -554,10 +647,13 @@
       48.489656
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "NE": {
@@ -570,15 +666,18 @@
       42.501423
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "NH": {
      "rotate": [
-      71.630523,
+      71.583934,
       0
      ],
      "parallels": [
@@ -586,10 +685,13 @@
       44.870728
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 4,
       "of": 4,
-      "area_share": 0.999989,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "NJ": {
@@ -602,10 +704,13 @@
       40.952606
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 2,
       "of": 2,
-      "area_share": 0.999996,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "NM": {
@@ -618,10 +723,13 @@
       36.055577
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "NV": {
@@ -634,10 +742,13 @@
       40.835482
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "NY": {
@@ -650,10 +761,13 @@
       44.262559
      ],
      "frame": {
-      "parts": 2,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 23,
       "of": 23,
-      "area_share": 0.999582,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "OH": {
@@ -666,10 +780,13 @@
       41.381504
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 16,
       "of": 16,
-      "area_share": 0.999749,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "OK": {
@@ -682,10 +799,13 @@
       36.437811
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "OR": {
@@ -694,14 +814,17 @@
       0
      ],
      "parallels": [
-      42.704996,
-      45.557802
+      42.708301,
+      45.574327
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 0.9922,
+      "parts": 6,
       "of": 6,
-      "area_share": 0.999989,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "PA": {
@@ -714,15 +837,18 @@
       41.84485
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "PR": {
      "rotate": [
-      66.595023,
+      66.58324,
       0
      ],
      "parallels": [
@@ -730,10 +856,13 @@
       18.410566
      ],
      "frame": {
-      "parts": 5,
+      "mode": "outline",
+      "scale_ratio": 0.9914,
+      "parts": 16,
       "of": 16,
-      "area_share": 0.999133,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "RI": {
@@ -746,10 +875,13 @@
       41.873388
      ],
      "frame": {
-      "parts": 6,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 14,
       "of": 14,
-      "area_share": 0.999138,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "SC": {
@@ -762,10 +894,13 @@
       34.685767
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 4,
       "of": 4,
-      "area_share": 0.999992,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "SD": {
@@ -778,10 +913,13 @@
       45.367814
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "TN": {
@@ -794,10 +932,13 @@
       36.395594
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "TX": {
@@ -810,10 +951,13 @@
       34.723483
      ],
      "frame": {
-      "parts": 1,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 32,
       "of": 32,
-      "area_share": 0.99907,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "UT": {
@@ -826,10 +970,13 @@
       41.167746
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "VA": {
@@ -842,10 +989,13 @@
       38.978466
      ],
      "frame": {
-      "parts": 2,
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 14,
       "of": 14,
-      "area_share": 0.999814,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "VI": {
@@ -854,14 +1004,17 @@
       0
      ],
      "parallels": [
-      17.797635,
-      18.289463
+      17.798201,
+      18.292292
      ],
      "frame": {
-      "parts": 34,
+      "mode": "outline",
+      "scale_ratio": 0.9954,
+      "parts": 44,
       "of": 44,
-      "area_share": 0.999029,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "VT": {
@@ -874,15 +1027,18 @@
       44.635025
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "WA": {
      "rotate": [
-      120.824582,
+      120.839529,
       0
      ],
      "parallels": [
@@ -890,26 +1046,32 @@
       48.426002
      ],
      "frame": {
-      "parts": 10,
+      "mode": "outline",
+      "scale_ratio": 0.9998,
+      "parts": 60,
       "of": 60,
-      "area_share": 0.999031,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "WI": {
      "rotate": [
-      89.862984,
+      89.846765,
       0
      ],
      "parallels": [
-      43.238069,
-      46.222411
+      43.256756,
+      46.315848
      ],
      "frame": {
-      "parts": 4,
+      "mode": "outline",
+      "scale_ratio": 0.9752,
+      "parts": 31,
       "of": 31,
-      "area_share": 0.999067,
-      "shapes_added": 0
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "WV": {
@@ -922,10 +1084,13 @@
       40.065915
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     },
     "WY": {
@@ -938,10 +1103,13 @@
       44.337304
      ],
      "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
       "parts": 1,
       "of": 1,
       "area_share": 1,
-      "shapes_added": 0
+      "shapes_added": 0,
+      "parts_clipped": 0
      }
     }
    }
@@ -1649,7 +1817,7 @@
  },
  "files": {
   "ak-counties.json": {
-   "bytes": 62737,
+   "bytes": 62727,
    "shapes": 30,
    "objects": {
     "counties": 30
@@ -1678,7 +1846,7 @@
    }
   },
   "ak-sldl.json": {
-   "bytes": 62158,
+   "bytes": 62155,
    "shapes": 40,
    "objects": {
     "sldl": 40
@@ -2419,7 +2587,7 @@
    }
   },
   "ct-counties.json": {
-   "bytes": 13052,
+   "bytes": 13014,
    "shapes": 9,
    "objects": {
     "counties": 9
@@ -2437,18 +2605,18 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 2086,
-    "points_kept": 924,
-    "stray_p99": 0.501,
-    "stray_max": 0.521,
-    "dropped_point_shift_p99": 0.76,
-    "dropped_point_shift_max": 1.161,
+    "points_kept": 920,
+    "stray_p99": 0.497,
+    "stray_max": 0.517,
+    "dropped_point_shift_p99": 0.756,
+    "dropped_point_shift_max": 1.152,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "ct-sldl.json": {
-   "bytes": 65093,
+   "bytes": 64889,
    "shapes": 151,
    "objects": {
     "sldl": 151
@@ -2466,18 +2634,18 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 8392,
-    "points_kept": 3902,
-    "stray_p99": 0.554,
-    "stray_max": 0.769,
-    "dropped_point_shift_p99": 0.898,
-    "dropped_point_shift_max": 2.215,
+    "points_kept": 3878,
+    "stray_p99": 0.556,
+    "stray_max": 0.778,
+    "dropped_point_shift_p99": 0.892,
+    "dropped_point_shift_max": 2.199,
     "rings_pruned": 1,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "ct-sldu.json": {
-   "bytes": 31605,
+   "bytes": 31485,
    "shapes": 36,
    "objects": {
     "sldu": 36
@@ -2495,18 +2663,18 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 4976,
-    "points_kept": 2770,
-    "stray_p99": 0.398,
-    "stray_max": 0.494,
-    "dropped_point_shift_p99": 0.697,
-    "dropped_point_shift_max": 4.244,
+    "points_kept": 2756,
+    "stray_p99": 0.395,
+    "stray_max": 0.491,
+    "dropped_point_shift_p99": 0.692,
+    "dropped_point_shift_max": 4.213,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "ct.json": {
-   "bytes": 9339,
+   "bytes": 9288,
    "shapes": 6,
    "objects": {
     "state": 1,
@@ -2526,11 +2694,11 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 2042,
-    "points_kept": 861,
-    "stray_p99": 0.487,
-    "stray_max": 0.52,
-    "dropped_point_shift_p99": 0.742,
-    "dropped_point_shift_max": 1.367,
+    "points_kept": 855,
+    "stray_p99": 0.484,
+    "stray_max": 0.516,
+    "dropped_point_shift_p99": 0.737,
+    "dropped_point_shift_max": 1.357,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
@@ -2715,7 +2883,7 @@
    }
   },
   "fl-counties.json": {
-   "bytes": 38189,
+   "bytes": 38094,
    "shapes": 67,
    "objects": {
     "counties": 67
@@ -2733,18 +2901,18 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 17155,
-    "points_kept": 2391,
-    "stray_p99": 0.422,
-    "stray_max": 0.563,
-    "dropped_point_shift_p99": 0.805,
-    "dropped_point_shift_max": 2.271,
+    "points_kept": 2380,
+    "stray_p99": 0.426,
+    "stray_max": 0.561,
+    "dropped_point_shift_p99": 0.804,
+    "dropped_point_shift_max": 2.296,
     "rings_pruned": 1,
     "stepped_down": [],
     "parts_dropped": 90
    }
   },
   "fl-sldl.json": {
-   "bytes": 51498,
+   "bytes": 51392,
    "shapes": 120,
    "objects": {
     "sldl": 120
@@ -2762,18 +2930,18 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 20053,
-    "points_kept": 3193,
-    "stray_p99": 0.417,
-    "stray_max": 0.62,
-    "dropped_point_shift_p99": 0.767,
-    "dropped_point_shift_max": 2.271,
+    "points_kept": 3179,
+    "stray_p99": 0.418,
+    "stray_max": 0.617,
+    "dropped_point_shift_p99": 0.765,
+    "dropped_point_shift_max": 2.296,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 91
    }
   },
   "fl-sldu.json": {
-   "bytes": 26209,
+   "bytes": 26128,
    "shapes": 40,
    "objects": {
     "sldu": 40
@@ -2791,18 +2959,18 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 13297,
-    "points_kept": 2056,
-    "stray_p99": 0.414,
-    "stray_max": 0.535,
-    "dropped_point_shift_p99": 0.851,
-    "dropped_point_shift_max": 2.271,
+    "points_kept": 2046,
+    "stray_p99": 0.417,
+    "stray_max": 0.533,
+    "dropped_point_shift_p99": 0.854,
+    "dropped_point_shift_max": 2.296,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 87
    }
   },
   "fl.json": {
-   "bytes": 22869,
+   "bytes": 22811,
    "shapes": 29,
    "objects": {
     "state": 1,
@@ -2822,11 +2990,11 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 12086,
-    "points_kept": 1888,
-    "stray_p99": 0.427,
-    "stray_max": 0.588,
-    "dropped_point_shift_p99": 0.907,
-    "dropped_point_shift_max": 2.271,
+    "points_kept": 1881,
+    "stray_p99": 0.426,
+    "stray_max": 0.585,
+    "dropped_point_shift_p99": 0.903,
+    "dropped_point_shift_max": 2.296,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 175
@@ -2951,7 +3119,7 @@
    }
   },
   "gu-counties.json": {
-   "bytes": 4219,
+   "bytes": 4217,
    "shapes": 1,
    "objects": {
     "counties": 1
@@ -2968,19 +3136,19 @@
    "simplify": {
     "min_weight": 1,
     "quantization": 10000,
-    "points_in": 576,
-    "points_kept": 420,
-    "stray_p99": 0.542,
-    "stray_max": 0.613,
-    "dropped_point_shift_p99": 0.666,
-    "dropped_point_shift_max": 0.853,
+    "points_in": 579,
+    "points_kept": 419,
+    "stray_p99": 0.526,
+    "stray_max": 0.595,
+    "dropped_point_shift_p99": 0.647,
+    "dropped_point_shift_max": 0.829,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "gu.json": {
-   "bytes": 4228,
+   "bytes": 4226,
    "shapes": 1,
    "objects": {
     "state": 1,
@@ -3001,12 +3169,12 @@
    "simplify": {
     "min_weight": 1,
     "quantization": 10000,
-    "points_in": 576,
-    "points_kept": 420,
-    "stray_p99": 0.542,
-    "stray_max": 0.613,
-    "dropped_point_shift_p99": 0.666,
-    "dropped_point_shift_max": 0.853,
+    "points_in": 579,
+    "points_kept": 419,
+    "stray_p99": 0.526,
+    "stray_max": 0.595,
+    "dropped_point_shift_p99": 0.647,
+    "dropped_point_shift_max": 0.829,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
@@ -3721,7 +3889,7 @@
    }
   },
   "ky-counties.json": {
-   "bytes": 70790,
+   "bytes": 70228,
    "shapes": 120,
    "objects": {
     "counties": 120
@@ -3738,19 +3906,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 22991,
-    "points_kept": 4831,
-    "stray_p99": 0.439,
-    "stray_max": 0.589,
-    "dropped_point_shift_p99": 0.835,
-    "dropped_point_shift_max": 1.824,
+    "points_in": 23016,
+    "points_kept": 4762,
+    "stray_p99": 0.431,
+    "stray_max": 0.577,
+    "dropped_point_shift_p99": 0.829,
+    "dropped_point_shift_max": 1.788,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "ky-sldl.json": {
-   "bytes": 64329,
+   "bytes": 63709,
    "shapes": 100,
    "objects": {
     "sldl": 100
@@ -3767,19 +3935,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 24965,
-    "points_kept": 5270,
-    "stray_p99": 0.422,
-    "stray_max": 0.589,
-    "dropped_point_shift_p99": 0.873,
-    "dropped_point_shift_max": 1.854,
+    "points_in": 24990,
+    "points_kept": 5192,
+    "stray_p99": 0.428,
+    "stray_max": 0.577,
+    "dropped_point_shift_p99": 0.869,
+    "dropped_point_shift_max": 1.817,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 4
    }
   },
   "ky-sldu.json": {
-   "bytes": 36751,
+   "bytes": 36319,
    "shapes": 38,
    "objects": {
     "sldu": 38
@@ -3796,19 +3964,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 16547,
-    "points_kept": 3434,
-    "stray_p99": 0.427,
-    "stray_max": 0.514,
-    "dropped_point_shift_p99": 0.834,
-    "dropped_point_shift_max": 1.824,
+    "points_in": 16572,
+    "points_kept": 3380,
+    "stray_p99": 0.419,
+    "stray_max": 0.503,
+    "dropped_point_shift_p99": 0.833,
+    "dropped_point_shift_max": 1.788,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "ky.json": {
-   "bytes": 15789,
+   "bytes": 15669,
    "shapes": 7,
    "objects": {
     "state": 1,
@@ -3827,19 +3995,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 7312,
-    "points_kept": 1677,
-    "stray_p99": 0.418,
-    "stray_max": 0.479,
-    "dropped_point_shift_p99": 0.661,
-    "dropped_point_shift_max": 1.619,
+    "points_in": 7337,
+    "points_kept": 1662,
+    "stray_p99": 0.419,
+    "stray_max": 0.498,
+    "dropped_point_shift_p99": 0.655,
+    "dropped_point_shift_max": 1.587,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "la-counties.json": {
-   "bytes": 54321,
+   "bytes": 54303,
    "shapes": 64,
    "objects": {
     "counties": 64
@@ -3857,18 +4025,18 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 17896,
-    "points_kept": 4204,
+    "points_kept": 4201,
     "stray_p99": 0.444,
     "stray_max": 0.597,
-    "dropped_point_shift_p99": 0.772,
-    "dropped_point_shift_max": 2.13,
+    "dropped_point_shift_p99": 0.773,
+    "dropped_point_shift_max": 2.128,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 11
    }
   },
   "la-sldl.json": {
-   "bytes": 70779,
+   "bytes": 70728,
    "shapes": 105,
    "objects": {
     "sldl": 105
@@ -3886,18 +4054,18 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 24791,
-    "points_kept": 5792,
+    "points_kept": 5784,
     "stray_p99": 0.431,
     "stray_max": 0.597,
-    "dropped_point_shift_p99": 0.733,
-    "dropped_point_shift_max": 2.13,
+    "dropped_point_shift_p99": 0.75,
+    "dropped_point_shift_max": 2.128,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 11
    }
   },
   "la-sldu.json": {
-   "bytes": 50562,
+   "bytes": 50525,
    "shapes": 39,
    "objects": {
     "sldu": 39
@@ -3917,18 +4085,18 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 21467,
-    "points_kept": 4907,
-    "stray_p99": 0.435,
+    "points_kept": 4903,
+    "stray_p99": 0.436,
     "stray_max": 0.597,
-    "dropped_point_shift_p99": 0.854,
-    "dropped_point_shift_max": 2.363,
+    "dropped_point_shift_p99": 0.853,
+    "dropped_point_shift_max": 2.361,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 11
    }
   },
   "la.json": {
-   "bytes": 28798,
+   "bytes": 28763,
    "shapes": 7,
    "objects": {
     "state": 1,
@@ -3948,11 +4116,11 @@
     "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 12468,
-    "points_kept": 3090,
-    "stray_p99": 0.437,
+    "points_kept": 3086,
+    "stray_p99": 0.441,
     "stray_max": 0.552,
     "dropped_point_shift_p99": 0.949,
-    "dropped_point_shift_max": 3.495,
+    "dropped_point_shift_max": 3.492,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 20
@@ -4195,7 +4363,7 @@
    }
   },
   "me-counties.json": {
-   "bytes": 27644,
+   "bytes": 27088,
    "shapes": 16,
    "objects": {
     "counties": 16
@@ -4212,19 +4380,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 8821,
-    "points_kept": 2333,
-    "stray_p99": 0.429,
-    "stray_max": 0.501,
-    "dropped_point_shift_p99": 0.831,
-    "dropped_point_shift_max": 2.109,
+    "points_in": 8765,
+    "points_kept": 2276,
+    "stray_p99": 0.424,
+    "stray_max": 0.525,
+    "dropped_point_shift_p99": 0.826,
+    "dropped_point_shift_max": 2.07,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 80
+    "parts_dropped": 87
    }
   },
   "me-sldl.json": {
-   "bytes": 67885,
+   "bytes": 67113,
    "shapes": 151,
    "objects": {
     "sldl": 151
@@ -4241,19 +4409,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 15221,
-    "points_kept": 4138,
-    "stray_p99": 0.424,
-    "stray_max": 0.501,
+    "points_in": 15165,
+    "points_kept": 4055,
+    "stray_p99": 0.421,
+    "stray_max": 0.525,
     "dropped_point_shift_p99": 0.854,
-    "dropped_point_shift_max": 6.591,
+    "dropped_point_shift_max": 6.468,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 86
+    "parts_dropped": 93
    }
   },
   "me-sldu.json": {
-   "bytes": 39244,
+   "bytes": 38554,
    "shapes": 35,
    "objects": {
     "sldu": 35
@@ -4270,19 +4438,19 @@
    "simplify": {
     "min_weight": 0.25,
     "quantization": 10000,
-    "points_in": 10504,
-    "points_kept": 3550,
-    "stray_p99": 0.304,
-    "stray_max": 0.395,
-    "dropped_point_shift_p99": 0.704,
-    "dropped_point_shift_max": 3.62,
+    "points_in": 10448,
+    "points_kept": 3477,
+    "stray_p99": 0.31,
+    "stray_max": 0.388,
+    "dropped_point_shift_p99": 0.691,
+    "dropped_point_shift_max": 3.553,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 87
+    "parts_dropped": 94
    }
   },
   "me.json": {
-   "bytes": 20336,
+   "bytes": 19732,
    "shapes": 3,
    "objects": {
     "state": 1,
@@ -4301,19 +4469,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 7403,
-    "points_kept": 1962,
-    "stray_p99": 0.431,
-    "stray_max": 0.501,
-    "dropped_point_shift_p99": 0.694,
-    "dropped_point_shift_max": 1.32,
+    "points_in": 7347,
+    "points_kept": 1906,
+    "stray_p99": 0.425,
+    "stray_max": 0.525,
+    "dropped_point_shift_p99": 0.704,
+    "dropped_point_shift_max": 1.561,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 160
+    "parts_dropped": 174
    }
   },
   "mi-counties.json": {
-   "bytes": 40119,
+   "bytes": 39982,
    "shapes": 83,
    "objects": {
     "counties": 83
@@ -4330,19 +4498,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 15698,
-    "points_kept": 2104,
-    "stray_p99": 0.408,
-    "stray_max": 0.491,
-    "dropped_point_shift_p99": 0.779,
-    "dropped_point_shift_max": 2.131,
+    "points_in": 15689,
+    "points_kept": 2091,
+    "stray_p99": 0.407,
+    "stray_max": 0.574,
+    "dropped_point_shift_p99": 0.799,
+    "dropped_point_shift_max": 2.116,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 72
+    "parts_dropped": 73
    }
   },
   "mi-sldl.json": {
-   "bytes": 46581,
+   "bytes": 46441,
    "shapes": 110,
    "objects": {
     "sldl": 110
@@ -4359,19 +4527,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 19942,
-    "points_kept": 2838,
+    "points_in": 19933,
+    "points_kept": 2824,
     "stray_p99": 0.408,
-    "stray_max": 0.605,
-    "dropped_point_shift_p99": 0.821,
-    "dropped_point_shift_max": 2.131,
+    "stray_max": 0.601,
+    "dropped_point_shift_p99": 0.819,
+    "dropped_point_shift_max": 2.116,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 72
+    "parts_dropped": 73
    }
   },
   "mi-sldu.json": {
-   "bytes": 25649,
+   "bytes": 25488,
    "shapes": 38,
    "objects": {
     "sldu": 38
@@ -4388,19 +4556,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 16114,
-    "points_kept": 2050,
-    "stray_p99": 0.415,
-    "stray_max": 0.515,
-    "dropped_point_shift_p99": 0.833,
-    "dropped_point_shift_max": 2.131,
+    "points_in": 16105,
+    "points_kept": 2034,
+    "stray_p99": 0.419,
+    "stray_max": 0.574,
+    "dropped_point_shift_p99": 0.853,
+    "dropped_point_shift_max": 2.116,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 72
+    "parts_dropped": 73
    }
   },
   "mi.json": {
-   "bytes": 18199,
+   "bytes": 18065,
    "shapes": 14,
    "objects": {
     "state": 1,
@@ -4419,15 +4587,15 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 14136,
-    "points_kept": 1690,
-    "stray_p99": 0.411,
-    "stray_max": 0.491,
-    "dropped_point_shift_p99": 0.813,
-    "dropped_point_shift_max": 2.131,
+    "points_in": 14127,
+    "points_kept": 1678,
+    "stray_p99": 0.415,
+    "stray_max": 0.574,
+    "dropped_point_shift_p99": 0.819,
+    "dropped_point_shift_max": 2.116,
     "rings_pruned": 0,
     "stepped_down": [],
-    "parts_dropped": 144
+    "parts_dropped": 146
    }
   },
   "mn-counties.json": {
@@ -5290,7 +5458,7 @@
    }
   },
   "nh-counties.json": {
-   "bytes": 11502,
+   "bytes": 11497,
    "shapes": 10,
    "objects": {
     "counties": 10
@@ -5319,7 +5487,7 @@
    }
   },
   "nh-sldl.json": {
-   "bytes": 60139,
+   "bytes": 60135,
    "shapes": 164,
    "objects": {
     "sldl": 164
@@ -5379,9 +5547,9 @@
     "points_in": 6222,
     "points_kept": 2170,
     "stray_p99": 0.597,
-    "stray_max": 0.726,
+    "stray_max": 0.727,
     "dropped_point_shift_p99": 0.982,
-    "dropped_point_shift_max": 1.808,
+    "dropped_point_shift_max": 1.809,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 3
@@ -5417,7 +5585,7 @@
    }
   },
   "nh.json": {
-   "bytes": 7088,
+   "bytes": 7084,
    "shapes": 3,
    "objects": {
     "state": 1,
@@ -6156,7 +6324,7 @@
    }
   },
   "or-counties.json": {
-   "bytes": 23892,
+   "bytes": 23808,
    "shapes": 36,
    "objects": {
     "counties": 36
@@ -6174,18 +6342,18 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 8646,
-    "points_kept": 1675,
-    "stray_p99": 0.592,
-    "stray_max": 0.703,
-    "dropped_point_shift_p99": 0.797,
-    "dropped_point_shift_max": 1.578,
+    "points_kept": 1666,
+    "stray_p99": 0.588,
+    "stray_max": 0.697,
+    "dropped_point_shift_p99": 0.791,
+    "dropped_point_shift_max": 1.566,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 3
    }
   },
   "or-sldl.json": {
-   "bytes": 30085,
+   "bytes": 29971,
    "shapes": 60,
    "objects": {
     "sldl": 60
@@ -6203,18 +6371,18 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 12557,
-    "points_kept": 2159,
-    "stray_p99": 0.602,
-    "stray_max": 0.687,
-    "dropped_point_shift_p99": 0.888,
-    "dropped_point_shift_max": 2.101,
+    "points_kept": 2146,
+    "stray_p99": 0.588,
+    "stray_max": 0.79,
+    "dropped_point_shift_p99": 0.884,
+    "dropped_point_shift_max": 2.085,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 3
    }
   },
   "or-sldu.json": {
-   "bytes": 19510,
+   "bytes": 19404,
    "shapes": 30,
    "objects": {
     "sldu": 30
@@ -6232,18 +6400,18 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 9401,
-    "points_kept": 1598,
-    "stray_p99": 0.581,
-    "stray_max": 0.66,
+    "points_kept": 1586,
+    "stray_p99": 0.587,
+    "stray_max": 0.655,
     "dropped_point_shift_p99": 0.819,
-    "dropped_point_shift_max": 1.7,
+    "dropped_point_shift_max": 1.687,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 3
    }
   },
   "or.json": {
-   "bytes": 9590,
+   "bytes": 9517,
    "shapes": 7,
    "objects": {
     "state": 1,
@@ -6263,11 +6431,11 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 5774,
-    "points_kept": 926,
-    "stray_p99": 0.557,
-    "stray_max": 0.66,
-    "dropped_point_shift_p99": 0.719,
-    "dropped_point_shift_max": 1.684,
+    "points_kept": 919,
+    "stray_p99": 0.552,
+    "stray_max": 0.677,
+    "dropped_point_shift_p99": 0.714,
+    "dropped_point_shift_max": 1.671,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 6
@@ -6392,7 +6560,7 @@
    }
   },
   "pr-counties.json": {
-   "bytes": 43990,
+   "bytes": 43859,
    "shapes": 78,
    "objects": {
     "counties": 78
@@ -6410,18 +6578,18 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 8870,
-    "points_kept": 2870,
-    "stray_p99": 0.597,
-    "stray_max": 0.743,
-    "dropped_point_shift_p99": 0.955,
-    "dropped_point_shift_max": 2.017,
+    "points_kept": 2855,
+    "stray_p99": 0.604,
+    "stray_max": 0.736,
+    "dropped_point_shift_p99": 0.959,
+    "dropped_point_shift_max": 2,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "pr.json": {
-   "bytes": 7915,
+   "bytes": 9820,
    "shapes": 1,
    "objects": {
     "state": 1,
@@ -6440,14 +6608,14 @@
     }
    },
    "simplify": {
-    "min_weight": 1,
+    "min_weight": 0.5,
     "quantization": 10000,
     "points_in": 2325,
-    "points_kept": 811,
-    "stray_p99": 0.617,
-    "stray_max": 0.743,
-    "dropped_point_shift_p99": 0.978,
-    "dropped_point_shift_max": 1.743,
+    "points_kept": 1047,
+    "stray_p99": 0.425,
+    "stray_max": 0.497,
+    "dropped_point_shift_p99": 0.532,
+    "dropped_point_shift_max": 0.763,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
@@ -7349,7 +7517,7 @@
    }
   },
   "vi-counties.json": {
-   "bytes": 8714,
+   "bytes": 8662,
    "shapes": 3,
    "objects": {
     "counties": 3
@@ -7367,18 +7535,18 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 2216,
-    "points_kept": 837,
-    "stray_p99": 0.647,
-    "stray_max": 0.776,
-    "dropped_point_shift_p99": 0.778,
-    "dropped_point_shift_max": 1.154,
+    "points_kept": 832,
+    "stray_p99": 0.644,
+    "stray_max": 0.773,
+    "dropped_point_shift_p99": 0.774,
+    "dropped_point_shift_max": 1.149,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
    }
   },
   "vi.json": {
-   "bytes": 8346,
+   "bytes": 8294,
    "shapes": 1,
    "objects": {
     "state": 1,
@@ -7400,11 +7568,11 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 2216,
-    "points_kept": 837,
-    "stray_p99": 0.647,
-    "stray_max": 0.776,
-    "dropped_point_shift_p99": 0.778,
-    "dropped_point_shift_max": 1.154,
+    "points_kept": 832,
+    "stray_p99": 0.644,
+    "stray_max": 0.773,
+    "dropped_point_shift_p99": 0.774,
+    "dropped_point_shift_max": 1.149,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 0
@@ -7529,7 +7697,7 @@
    }
   },
   "wa-counties.json": {
-   "bytes": 35693,
+   "bytes": 35675,
    "shapes": 39,
    "objects": {
     "counties": 39
@@ -7547,7 +7715,7 @@
     "min_weight": 1,
     "quantization": 10000,
     "points_in": 13696,
-    "points_kept": 2871,
+    "points_kept": 2870,
     "stray_p99": 0.566,
     "stray_max": 0.886,
     "dropped_point_shift_p99": 0.903,
@@ -7558,7 +7726,7 @@
    }
   },
   "wa-sldl.json": {
-   "bytes": 49816,
+   "bytes": 49812,
    "shapes": 49,
    "objects": {
     "sldl": 49
@@ -7580,14 +7748,14 @@
     "stray_p99": 0.415,
     "stray_max": 0.565,
     "dropped_point_shift_p99": 0.752,
-    "dropped_point_shift_max": 2.652,
+    "dropped_point_shift_max": 2.651,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 16
    }
   },
   "wa-sldu.json": {
-   "bytes": 49865,
+   "bytes": 49861,
    "shapes": 49,
    "objects": {
     "sldu": 49
@@ -7609,14 +7777,14 @@
     "stray_p99": 0.415,
     "stray_max": 0.565,
     "dropped_point_shift_p99": 0.752,
-    "dropped_point_shift_max": 2.652,
+    "dropped_point_shift_max": 2.651,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 16
    }
   },
   "wa.json": {
-   "bytes": 28593,
+   "bytes": 28603,
    "shapes": 11,
    "objects": {
     "state": 1,
@@ -7638,7 +7806,7 @@
     "points_in": 11056,
     "points_kept": 2997,
     "stray_p99": 0.415,
-    "stray_max": 0.583,
+    "stray_max": 0.582,
     "dropped_point_shift_p99": 0.647,
     "dropped_point_shift_max": 1.907,
     "rings_pruned": 0,
@@ -7647,7 +7815,7 @@
    }
   },
   "wi-counties.json": {
-   "bytes": 32171,
+   "bytes": 32096,
    "shapes": 72,
    "objects": {
     "counties": 72
@@ -7664,19 +7832,19 @@
    "simplify": {
     "min_weight": 1,
     "quantization": 10000,
-    "points_in": 9874,
-    "points_kept": 1493,
-    "stray_p99": 0.583,
-    "stray_max": 0.668,
-    "dropped_point_shift_p99": 0.797,
-    "dropped_point_shift_max": 3.15,
+    "points_in": 9919,
+    "points_kept": 1481,
+    "stray_p99": 0.588,
+    "stray_max": 0.739,
+    "dropped_point_shift_p99": 0.832,
+    "dropped_point_shift_max": 3.072,
     "rings_pruned": 1,
     "stepped_down": [],
     "parts_dropped": 5
    }
   },
   "wi-sldl.json": {
-   "bytes": 43402,
+   "bytes": 43106,
    "shapes": 99,
    "objects": {
     "sldl": 99
@@ -7695,19 +7863,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 14070,
-    "points_kept": 2773,
-    "stray_p99": 0.424,
-    "stray_max": 0.499,
-    "dropped_point_shift_p99": 0.833,
-    "dropped_point_shift_max": 2.51,
+    "points_in": 14115,
+    "points_kept": 2734,
+    "stray_p99": 0.42,
+    "stray_max": 0.486,
+    "dropped_point_shift_p99": 0.887,
+    "dropped_point_shift_max": 2.448,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 5
    }
   },
   "wi-sldu.json": {
-   "bytes": 23212,
+   "bytes": 22991,
    "shapes": 33,
    "objects": {
     "sldu": 33
@@ -7726,19 +7894,19 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 10421,
-    "points_kept": 1906,
-    "stray_p99": 0.431,
-    "stray_max": 0.499,
-    "dropped_point_shift_p99": 0.849,
-    "dropped_point_shift_max": 2.51,
+    "points_in": 10466,
+    "points_kept": 1876,
+    "stray_p99": 0.438,
+    "stray_max": 0.486,
+    "dropped_point_shift_p99": 0.914,
+    "dropped_point_shift_max": 2.448,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 5
    }
   },
   "wi.json": {
-   "bytes": 14647,
+   "bytes": 14454,
    "shapes": 9,
    "objects": {
     "state": 1,
@@ -7757,12 +7925,12 @@
    "simplify": {
     "min_weight": 0.5,
     "quantization": 10000,
-    "points_in": 7867,
-    "points_kept": 1445,
-    "stray_p99": 0.42,
-    "stray_max": 0.499,
-    "dropped_point_shift_p99": 0.789,
-    "dropped_point_shift_max": 2.51,
+    "points_in": 7912,
+    "points_kept": 1417,
+    "stray_p99": 0.438,
+    "stray_max": 0.486,
+    "dropped_point_shift_p99": 0.953,
+    "dropped_point_shift_max": 2.448,
     "rings_pruned": 0,
     "stepped_down": [],
     "parts_dropped": 10
