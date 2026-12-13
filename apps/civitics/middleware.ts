@@ -510,8 +510,12 @@ async function routeRequest(
   return response;
 }
 
+// cc-411: `maps/` is the baked district maps (public/maps/<year>/*.json), static
+// files /districts fetches one to four at a time. Nothing above applies to them
+// (no bucket, no redirect, no auth), and a signed-in visitor's request would
+// otherwise pay a Supabase getUser round-trip per file.
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|maps/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

@@ -171,6 +171,7 @@ const nextConfig = {
     // Route → cache policy (complete map, post-FIX-796):
     //   /_next/static/*             browser immutable (content-hashed)
     //   /favicon.ico                1 day, 7 days stale (FIX-1395)
+    //   /maps/*                     edge 1 day / 7 days stale, browser 1 h (cc-411)
     //   PAGE ALLOWLIST (publicPages
     //   + `/` + /dashboard)         edge 300/600 (dashboard: 1800/3600)
     //   PINNED NO-STORE             /auth, /profile, /desk, /admin,
@@ -184,6 +185,7 @@ const nextConfig = {
     //                               api/browse/jurisdictions,
     //                               api/officials|proposals [id]/summary,
     //                               api/officials/[id]/responsiveness,
+    //                               api/districts/holders (cc-411),
     //                               api/attribution, api/dashboard/stats;
     //                               api/browse keeps its own Cache-Control
     //                               s-maxage=60 (predates this, same idea)
@@ -290,6 +292,19 @@ const nextConfig = {
         source: "/favicon.ico",
         headers: [
           { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+        ],
+      },
+      {
+        // cc-411: the baked district maps, public/maps/<year>/*.json (cc-410).
+        // Static, viewer-independent pictures; Vercel serves public/ with
+        // max-age=0, so without this every /districts view re-asked for each
+        // file. A day at the edge (a week stale), an hour in the browser: a
+        // re-bake inside a year is seen within a day. The security catch-all
+        // above still applies — Next merges every matching rule.
+        source: "/maps/:path*",
+        headers: [
+          ...cdnHot(86400, 604800),
+          { key: "Cache-Control", value: "public, max-age=3600" },
         ],
       },
       // ── Pinned no-store guards ─────────────────────────────────────────────

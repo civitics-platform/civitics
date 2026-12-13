@@ -45,7 +45,7 @@ function Hero({ stats, receiptDate }: { stats: HomeStats; receiptDate: string })
           </div>
           <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] font-semibold">
             {[
-              { label: "Find your representatives", href: "/officials" },
+              { label: "Find your representatives", href: "/districts" },
               { label: "Open comment periods", href: "/proposals?status=open" },
               { label: "Explore the connection graph", href: "/graph" },
             ].map((link) => (

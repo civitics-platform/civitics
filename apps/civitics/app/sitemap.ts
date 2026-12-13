@@ -54,10 +54,8 @@ const STATIC_PATHS = [
   "/institutions", "/jurisdictions", "/graph", "/search",
   // FIX-1119 — "/meetings" removed: it has no index route, so the sitemap was
   // submitting a 404 to search engines. Restore alongside a real index page.
-  // cc-404 — "/districts" removed for the same reason: app/districts/ holds
-  // [id] and no index page. Restore alongside a real index page. The district
-  // records themselves stay listed below (/districts/[id]).
-  "/donors", "/initiatives",
+  // cc-411 — "/districts" is back: its index page finds a district on a map.
+  "/districts", "/donors", "/initiatives",
 ];
 
 type IdRow = { id: string };
