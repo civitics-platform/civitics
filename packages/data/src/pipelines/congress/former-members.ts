@@ -53,6 +53,20 @@
  * `feed_fec_id`, person-links.ts). No merge. A sibling's `plum_id` does not
  * stop the adopt: the sibling is not written.
  *
+ * adopt_after_release (cc-415 F4, ruling H3; FIX-1480's shape). A member
+ * whose ONLY cross claim is one listed id X sitting as a PRIOR id
+ * (`prior_fec_candidate_ids`, never the live id) on one row R that carries
+ * another bioguide, where the dataset lists X for this member alone and R
+ * claims no other id of the member, and whose OTHER claimants class as
+ * `adopt` (the lone-stub rule or R2′). The plan names the release (R, X, R's
+ * bioguide and live id) and where X goes: onto the adopted row's prior ids
+ * (`adopted`) when no other remaining claimant holds it — a prior id of
+ * another office is a legal claim on a member's row (FIX-1187's
+ * `priorClaims`, never role-gated), so X keeps exactly one claimant — or
+ * `kept:<row>` when one remaining claimant already claims it. Any other cross
+ * claim, two remaining claimants of X, no other claimant, or a remainder that
+ * holds stays `hold_cross_bioguide` with the reason.
+ *
  * F2 (cc-415, ruling H2) — a `plum_id` on the stub to be adopted passes the
  * lone-stub test only when a `same_person` line of
  * `former-members-reviewed.tsv` names exactly the member's bioguide, the
@@ -79,7 +93,7 @@
  * row id, so the plan does not depend on the order rows were read in.
  */
 
-import { authoritativeClaims, hasAnyRetiredClaim } from "../fec-bulk/claims";
+import { authoritativeClaims, hasAnyRetiredClaim, priorClaims } from "../fec-bulk/claims";
 import { roleMayHoldFecOffice } from "../fec-bulk/electable-role";
 import { canonicalizePersonName } from "../irs990/writer";
 import { reviewedVerdictFor, type FormerReviewedLine } from "./former-members-reviewed";
@@ -195,6 +209,7 @@ export type FormerClass =
   | "hold_multi"
   | "hold_not_stub"
   | "hold_office"
+  | "adopt_after_release"
   | "adopt"
   | "insert";
 
@@ -204,12 +219,29 @@ export const FORMER_CLASSES: readonly FormerClass[] = [
   "hold_multi",
   "hold_not_stub",
   "hold_office",
+  "adopt_after_release",
   "adopt",
   "insert",
 ];
 
 /** The classes `--apply` writes. Every hold is listed and never written. */
-export const APPLIED_CLASSES: ReadonlySet<FormerClass> = new Set(["adopt", "insert"]);
+export const APPLIED_CLASSES: ReadonlySet<FormerClass> = new Set(["adopt_after_release", "adopt", "insert"]);
+
+/** The two classes that adopt a stub; `--verify`'s one rule reads both. */
+export const ADOPT_CLASSES: ReadonlySet<FormerClass> = new Set(["adopt_after_release", "adopt"]);
+
+/** cc-415 F4 — the release an `adopt_after_release` makes before its adopt, in the same transaction. */
+export interface Release {
+  /** The row that gives the id up (another member's). */
+  official_id: string;
+  /** The id, one of its prior ids. */
+  fec_id: string;
+  /** Its bioguide and live id, asserted by the release's UPDATE. */
+  bioguide: string;
+  live: string | null;
+  /** Where the id is claimed after: `adopted` (appended to the adopted row's prior ids) or `kept:<row id>`. */
+  to: string;
+}
 
 /** One `officials` row that claims some CAND_ID, as the classifier reads it. */
 export interface ClaimRow {
@@ -270,6 +302,8 @@ export interface PlanEntry {
   expected_plum: string | null;
   /** adopt under R2′: the other claimants, never written. Empty otherwise. */
   siblings: Sibling[];
+  /** adopt_after_release: the release; else null. */
+  release: Release | null;
   claimants: Claimant[];
   reason: string;
 }
@@ -374,17 +408,19 @@ export function planFormerMembers(
       fec_cycle: null as number | null,
       expected_plum: null as string | null,
       siblings: [] as Sibling[],
+      release: null as Release | null,
       claimants,
     };
 
-    const cross: string[] = [];
+    const feedCross: string[] = [];
     for (const id of base.fec) {
       const others = [...(listedFor.get(id) ?? [])].filter((b) => b !== m.bioguide).sort();
-      if (others.length > 0) cross.push(`${id} also listed for ${others.join(", ")}`);
+      if (others.length > 0) feedCross.push(`${id} also listed for ${others.join(", ")}`);
     }
-    for (const c of claimants) if (c.bioguide !== null) cross.push(`claimed by ${c.id} (bioguide ${c.bioguide})`);
+    const bound = claimants.filter((c) => c.bioguide !== null);
+    const cross = [...feedCross, ...bound.map((c) => `claimed by ${c.id} (bioguide ${c.bioguide})`)];
     if (cross.length > 0) {
-      out.push({ ...base, cls: "hold_cross_bioguide", reason: cross.join("; ") });
+      out.push({ ...base, ...classifyRelease(m, feedCross, bound, claimants, claimantRows, reviewed, cross.join("; ")) });
       continue;
     }
     out.push({ ...base, ...classifyStubs(m, claimants, claimantRows, reviewed) });
@@ -392,9 +428,50 @@ export function planFormerMembers(
   return out;
 }
 
-/** What `classifyStubs` decides; merged over the entry's base. */
+/** What `classifyStubs` / `classifyRelease` decide; merged over the entry's base. */
 type StubOutcome = Pick<PlanEntry, "cls" | "reason"> &
-  Partial<Pick<PlanEntry, "official_id" | "expected_live" | "fec_election_yr" | "fec_cycle" | "expected_plum" | "siblings">>;
+  Partial<Pick<PlanEntry, "official_id" | "expected_live" | "fec_election_yr" | "fec_cycle" | "expected_plum" | "siblings" | "release">>;
+
+/**
+ * cc-415 F4 — a cross claim that is FIX-1480's shape is `adopt_after_release`;
+ * every other is `hold_cross_bioguide` (`crossReason`, plus why a releasable
+ * one still holds). `bound` are the claimants carrying a bioguide.
+ */
+function classifyRelease(
+  m: FeedMember,
+  feedCross: readonly string[],
+  bound: readonly Claimant[],
+  claimants: readonly Claimant[],
+  rowsById: ReadonlyMap<string, ClaimRow>,
+  reviewed: readonly FormerReviewedLine[],
+  crossReason: string,
+): StubOutcome {
+  const hold = (why?: string): StubOutcome => ({ cls: "hold_cross_bioguide", reason: why ? `${crossReason}; ${why}` : crossReason });
+  // The only cross claim: no id listed for another bioguide, one claimant carrying a bioguide.
+  if (feedCross.length > 0 || bound.length !== 1) return hold();
+  const r = bound[0]!;
+  const row = rowsById.get(r.id)!;
+  const mine = authoritativeClaims(carrier(row)).filter((id) => m.fec.includes(id));
+  if (mine.length !== 1) return hold();
+  const x = mine[0]!;
+  // A prior id, never the live one.
+  if (r.live === x || !priorClaims(carrier(row)).includes(x)) return hold();
+  const rest = claimants.filter((c) => c.id !== r.id);
+  if (rest.length === 0) return hold(`releasable ${r.id}:${x}, but no other row claims the member's ids`);
+  const after = classifyStubs(m, rest, rowsById, reviewed);
+  if (after.cls !== "adopt") return hold(`releasable ${r.id}:${x}, but without it ${after.cls}: ${after.reason}`);
+  const keepers = rest.filter((c) => authoritativeClaims(carrier(rowsById.get(c.id)!)).includes(x));
+  if (keepers.length > 1) return hold(`releasable ${r.id}:${x}, but ${keepers.length} other rows claim ${x}`);
+  const to = keepers.length === 1 ? `kept:${keepers[0]!.id}` : "adopted";
+  return {
+    ...after,
+    cls: "adopt_after_release",
+    release: { official_id: r.id, fec_id: x, bioguide: r.bioguide!, live: r.live, to },
+    reason:
+      `release ${x} from ${r.id} (bioguide ${r.bioguide}, live ${r.live ?? "-"}), then ${after.reason}; ` +
+      `${x} → ${to === "adopted" ? `${after.official_id}'s prior ids` : `kept on ${keepers[0]!.id}`}`,
+  };
+}
 
 function claimantLine(c: Claimant): string {
   return `${c.id} ${c.tier ?? "?"} live ${c.live ?? "-"} yr ${c.fec_election_yr ?? "-"}${c.holds_last_chamber_id ? " (last chamber's id)" : ""}`;

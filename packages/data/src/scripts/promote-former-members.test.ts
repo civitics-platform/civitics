@@ -34,6 +34,7 @@ import {
   applyEntry,
   applyManifest,
   applyPreflight,
+  CLAIMANTS_OF_SQL,
   CYCLE_DONATIONS_FLOOR,
   CYCLE_DONATIONS_SQL,
   dbIdentity,
@@ -47,6 +48,9 @@ import {
   PROVENANCE_KEY,
   readBackFailures,
   readReviewedFile,
+  releaseFailures,
+  releaseKeeper,
+  releaseOf,
   renderManifest,
   REVIEWED_FILE,
   reviewedRefusal,
@@ -313,6 +317,33 @@ test("cc-415 F3: the dry run prints PLUM's facts for a plum_id claimant and the 
   const refused = await run(["--reviewed", broken]);
   assert.equal(refused.code, 1);
   assert.match(refused.log.join("\n"), /REFUSED — the reviewed list: broken\.tsv line 3: 2 cells, not 7/);
+});
+
+test("cc-415 F4: the release's cells, its keeper, and --verify's release rule", () => {
+  const son = "00000000-0000-0000-0000-00000000b001";
+  const dad = "00000000-0000-0000-0000-00000000b002";
+  const row: ManifestRow = {
+    bioguide: "M000639", class: "adopt_after_release", official_id: dad, expected_live: "S6NJ00289",
+    release: `${son}:H2NJ13075`, release_bioguide: "M001226", release_live: "H2NJ08232", release_to: "adopted",
+  };
+  assert.deepEqual(releaseOf(row), { official_id: son, fec_id: "H2NJ13075", bioguide: "M001226", live: "H2NJ08232", to: "adopted" });
+  assert.equal(releaseKeeper(row), dad, "adopted: the adopted row keeps it");
+  assert.equal(releaseKeeper({ ...row, release_to: "kept:abc" }), "abc");
+  assert.equal(releaseKeeper({ ...row, release_to: "elsewhere" }), null);
+  assert.equal(releaseOf({ ...row, release: "" }), null);
+  const good = { row: { bioguide: "M001226", live: "H2NJ08232", source_ids: { congress_gov: "M001226", fec_candidate_id: "H2NJ08232" } }, claimants: [dad] };
+  assert.deepEqual(releaseFailures(row, good), []);
+  assert.deepEqual(releaseFailures(row, { ...good, row: { ...good.row, source_ids: { ...good.row.source_ids, prior_fec_candidate_ids: ["H2NJ13075"] } } }), [
+    `M000639: the releasing row ${son} still claims H2NJ13075`,
+  ]);
+  assert.deepEqual(releaseFailures(row, { ...good, row: { ...good.row, live: "H2NJ99999" } }), ["M000639: the releasing row's live id H2NJ99999 ≠ H2NJ08232"]);
+  assert.deepEqual(releaseFailures(row, { ...good, claimants: [] }), [`M000639: H2NJ13075 is claimed by no row, not ${dad} alone`]);
+  assert.deepEqual(releaseFailures(row, { ...good, claimants: [dad, son] }), [`M000639: H2NJ13075 is claimed by ${dad}, ${son}, not ${dad} alone`]);
+  assert.deepEqual(releaseFailures(row, { row: null, claimants: [dad] }), [`M000639: the releasing row ${son} is gone`]);
+  assert.deepEqual(releaseFailures({ bioguide: "X000001", class: "adopt" }, { row: null, claimants: [] }), [], "no release, nothing read");
+  // --verify's one rule holds for both adopt classes.
+  assert.deepEqual(readBackFailures(row, [{ id: dad, tier: "former", is_active: false, live: "S6NJ00289" }]), []);
+  assert.deepEqual(readBackFailures(row, [{ id: son, tier: "former", is_active: false, live: "S6NJ00289" }]), [`M000639: carried by ${son}, not the stub ${dad}`]);
 });
 
 test("E5: --verify fails on an applied row still candidate; one rule for adopt and insert", async () => {
@@ -592,6 +623,61 @@ test("clone: cc-415 F1 — an R2′ adopt writes the adopted row only; the sibli
       assert.deepEqual(siblingFailures(row, new Map([[sibling, after.updated_at]])), []);
       const sib = (await c.query(`SELECT tier, is_active, source_ids FROM public.officials WHERE id = $1`, [sibling])).rows[0];
       assert.deepEqual([sib.tier, sib.is_active, sib.source_ids.congress_gov], ["candidate", true, undefined], "it stays a campaign record");
+    });
+  } finally {
+    await c.end();
+  }
+});
+
+test("clone: cc-415 F4 — a release, then the adopt, in one transaction; a second run is already_applied; a moved releasing row refuses and writes nothing", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await inRollback(c, async () => {
+      const ctx = await ctxOf(c);
+      // The son's elected row holds the father's House id as a prior id (prod's FIX-1480 shape, synthetic ids).
+      const son = await insertStub(c, ctx, "H9ZZ99010", 2026);
+      await c.query(
+        `UPDATE public.officials SET tier = 'elected', role_title = 'Representative',
+                source_ids = source_ids || '{"congress_gov":"Z990010","prior_fec_candidate_ids":["H9ZZ99011"]}' WHERE id = $1`, [son],
+      );
+      const dad = await insertStub(c, ctx, "S9ZZ99011", 2024, null, "Candidate for Senator");
+      const sonBefore = (await c.query(`SELECT * FROM public.officials WHERE id = $1`, [son])).rows[0];
+      const row: ManifestRow = {
+        ...adoptRow("Z990011", dad, "S9ZZ99011"), class: "adopt_after_release", chamber: "Senate", role_title: "Senator", district_name: "",
+        release: `${son}:H9ZZ99011`, release_bioguide: "Z990010", release_live: "H9ZZ99010", release_to: "adopted",
+      };
+      const r = await applyManifest({ client: c, ctx, tx: SAVEPOINT_TX, log: () => undefined, rows: [row] });
+      assert.deepEqual([r.adopted, r.refused], [1, 0]);
+      assert.deepEqual(r.released_named, [{ bioguide: "Z990011", from: son, fec_id: "H9ZZ99011", to: "adopted" }]);
+      const sonAfter = (await c.query(`SELECT * FROM public.officials WHERE id = $1`, [son])).rows[0];
+      const { prior_fec_candidate_ids: gone, ...sonKept } = sonBefore.source_ids;
+      assert.deepEqual(gone, ["H9ZZ99011"]);
+      assert.deepEqual(sonAfter.source_ids, sonKept, "only the id came off; an emptied array is dropped; the live id and bioguide stay");
+      assert.deepEqual([sonAfter.tier, sonAfter.is_active, sonAfter.full_name], [sonBefore.tier, sonBefore.is_active, sonBefore.full_name]);
+      const dadAfter = (await c.query(`SELECT tier, is_active, source_ids, metadata FROM public.officials WHERE id = $1`, [dad])).rows[0];
+      assert.deepEqual([dadAfter.tier, dadAfter.is_active, dadAfter.source_ids.congress_gov, dadAfter.source_ids.fec_candidate_id], ["former", false, "Z990011", "S9ZZ99011"]);
+      assert.deepEqual(dadAfter.source_ids.prior_fec_candidate_ids, ["H9ZZ99011"], "the released id is the father's prior id");
+      assert.deepEqual(dadAfter.metadata[PROVENANCE_KEY].released, { from: son, fec_id: "H9ZZ99011", to: "adopted" });
+      assert.equal(dadAfter.metadata[PROVENANCE_KEY].mode, "adopt_after_release");
+      const claimants = (await c.query<{ id: string }>(CLAIMANTS_OF_SQL, ["H9ZZ99011"])).rows.map((x) => x.id);
+      assert.deepEqual(claimants, [dad], "the id keeps exactly one claimant");
+      assert.deepEqual(releaseFailures(row, { row: { bioguide: sonAfter.source_ids.congress_gov, live: sonAfter.source_ids.fec_candidate_id, source_ids: sonAfter.source_ids }, claimants }), []);
+      assert.deepEqual(await applyEntry(c, row, ctx, SAVEPOINT_TX), { kind: "already_applied", id: dad }, "a resumed run");
+
+      // A releasing row whose live id moved since the dry run: refused, and neither row is written.
+      const son2 = await insertStub(c, ctx, "H9ZZ99012", 2026);
+      await c.query(`UPDATE public.officials SET tier = 'elected', source_ids = source_ids || '{"congress_gov":"Z990012","prior_fec_candidate_ids":["H9ZZ99013"]}' WHERE id = $1`, [son2]);
+      const dad2 = await insertStub(c, ctx, "S9ZZ99013", 2024, null, "Candidate for Senator");
+      const snap = async (): Promise<unknown[]> =>
+        (await c.query(`SELECT id, xmin::text FROM public.officials WHERE id = ANY ($1::uuid[]) ORDER BY id`, [[son2, dad2]])).rows;
+      const before = await snap();
+      const moved = await applyEntry(c, {
+        ...row, bioguide: "Z990013", official_id: dad2, expected_live: "S9ZZ99013",
+        release: `${son2}:H9ZZ99013`, release_bioguide: "Z990012", release_live: "H9ZZ99099",
+      }, ctx, SAVEPOINT_TX);
+      assert.deepEqual(moved, { kind: "refused", reason: "release_live_moved H9ZZ99012" });
+      assert.deepEqual(await snap(), before, "neither row was written");
     });
   } finally {
     await c.end();

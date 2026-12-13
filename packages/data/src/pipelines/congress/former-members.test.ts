@@ -185,8 +185,8 @@ test("R3′: the year and cycle decide nothing — the Rubio / Vance / Sasse sha
   }
 });
 
-test("the six classes, in their precedence order", () => {
-  assert.deepEqual([...FORMER_CLASSES], ["hold_cross_bioguide", "hold_multi", "hold_not_stub", "hold_office", "adopt", "insert"]);
+test("the seven classes, in their precedence order (cc-415 F5: adopt_after_release before adopt)", () => {
+  assert.deepEqual([...FORMER_CLASSES], ["hold_cross_bioguide", "hold_multi", "hold_not_stub", "hold_office", "adopt_after_release", "adopt", "insert"]);
 });
 
 test("every member of the set lands in exactly one class", () => {
@@ -194,7 +194,7 @@ test("every member of the set lands in exactly one class", () => {
   const out = planFormerMembers(set, listings, ROWS);
   assert.equal(out.length, set.length);
   assert.deepEqual(classCounts(out), {
-    hold_cross_bioguide: 1, hold_multi: 0, hold_not_stub: 2, hold_office: 1, adopt: 3, insert: 2,
+    hold_cross_bioguide: 1, hold_multi: 0, hold_not_stub: 2, hold_office: 1, adopt_after_release: 0, adopt: 3, insert: 2,
   });
 });
 
@@ -291,6 +291,93 @@ test("R2′: a sibling that is not candidate tier, or whose live id is not liste
   ]);
   assert.equal(plumPrimary.cls, "hold_multi");
   assert.match(plumPrimary.reason, /a002 holds the last chamber's id, but carries a plum_id, not reviewed — /);
+});
+
+// ---------------------------------------------------------------------------
+// cc-415 F4 — FIX-1480's shape: a release, then an adopt
+// ---------------------------------------------------------------------------
+
+const X = "H2NJ13075";
+const SON = "00000000-0000-0000-0000-00000000b001";
+const DAD_S = "00000000-0000-0000-0000-00000000b002";
+const DAD_H = "00000000-0000-0000-0000-00000000b003";
+
+/** The father (House then Senate, NJ) and the son, who sits; prod's shape: the son's row holds the father's House id as a prior id. */
+function menendez(sonFec: string[] = ["H2NJ08232"]): { dad: FeedMember; son: FeedMember } {
+  const dad: FeedMember = {
+    bioguide: "Z000639", first: "Robert", last: "Elder", full: "Robert Elder", fec: [X, "S6NJ00289"], lis: "S306",
+    terms: [
+      { type: "rep", start: "1993-01-05", end: "2006-01-17", state: "NJ", district: 13, party: "Democrat" },
+      { type: "sen", start: "2019-01-03", end: "2024-08-20", state: "NJ", district: null, party: "Democrat" },
+    ],
+  };
+  const son: FeedMember = {
+    bioguide: "Z001226", first: "Robert", last: "Younger", full: "Robert Younger", fec: sonFec, lis: null,
+    terms: [{ type: "rep", start: "2025-01-03", end: "2027-01-03", state: "NJ", district: 8, party: "Democrat" }],
+  };
+  return { dad, son };
+}
+
+function sonRow(extra: Record<string, unknown> = {}): ClaimRow {
+  return {
+    ...stub(SON, "H2NJ08232", "Representative", 2026, { congress_gov: "Z001226", prior_fec_candidate_ids: [X], ...extra }),
+    tier: "elected",
+  };
+}
+
+function planDad(rows: ClaimRow[], sonFec?: string[], reviewed: FormerReviewedLine[] = []): PlanEntry {
+  const { dad, son } = menendez(sonFec);
+  return planFormerMembers([dad], [dad, son], rows, reviewed)[0]!;
+}
+
+test("F4: the prod shape — the son's row gives up the prior id, the father's Senate stub is adopted, the id goes onto its prior ids", () => {
+  const e = planDad([sonRow(), stub(DAD_S, "S6NJ00289", "Candidate for Senator", 2024)]);
+  assert.equal(e.cls, "adopt_after_release");
+  assert.deepEqual(e.release, { official_id: SON, fec_id: X, bioguide: "Z001226", live: "H2NJ08232", to: "adopted" });
+  assert.deepEqual([e.official_id, e.expected_live, e.siblings], [DAD_S, "S6NJ00289", []]);
+  assert.equal(e.reason, `release ${X} from ${SON} (bioguide Z001226, live H2NJ08232), then ${DAD_S} holds S6NJ00289; ${X} → ${DAD_S}'s prior ids`);
+});
+
+test("F4: a remaining claimant that already holds the id keeps it (the clone's shape plus prod's); R2′ names it a sibling", () => {
+  const e = planDad([sonRow(), stub(DAD_S, "S6NJ00289", "Candidate for Senator", 2024), stub(DAD_H, X, "Candidate for Representative", 2020)]);
+  assert.equal(e.cls, "adopt_after_release");
+  assert.equal(e.release!.to, `kept:${DAD_H}`);
+  assert.deepEqual(e.siblings.map((s) => s.id), [DAD_H]);
+  // Two remaining claimants of the id: the release would leave two — hold.
+  const two = planDad([
+    sonRow(), stub(DAD_S, "S6NJ00289", "Candidate for Senator", 2024, { prior_fec_candidate_ids: [X] }),
+    stub(DAD_H, X, "Candidate for Representative", 2020),
+  ]);
+  assert.equal(two.cls, "hold_cross_bioguide");
+  assert.match(two.reason, new RegExp(`releasable ${SON}:${X}, but 2 other rows claim ${X}$`));
+  assert.equal(two.release, null);
+});
+
+test("F4: every way it is not the only cross claim stays hold_cross_bioguide", () => {
+  const dadS = stub(DAD_S, "S6NJ00289", "Candidate for Senator", 2024);
+  const held = (e: PlanEntry, re?: RegExp): void => {
+    assert.equal(e.cls, "hold_cross_bioguide");
+    assert.equal(e.release, null);
+    assert.equal(e.official_id, null);
+    if (re) assert.match(e.reason, re);
+  };
+  // The id is the son's LIVE id, not a prior one.
+  held(planDad([{ ...stub(SON, X, "Representative", 2026, { congress_gov: "Z001226" }), tier: "elected" }, dadS]), /claimed by .*b001 \(bioguide Z001226\)$/);
+  // The son's row claims two of the father's ids.
+  held(planDad([sonRow({ prior_fec_candidate_ids: [X, "S6NJ00289"] }), stub(DAD_S, "S6NJ00999", "Candidate for Senator", 2024, { prior_fec_candidate_ids: ["S6NJ00289"] })]));
+  // The feed lists the id for the son too.
+  held(planDad([sonRow(), dadS], ["H2NJ08232", X]), new RegExp(`${X} also listed for Z001226`));
+  // A second row carrying a bioguide claims one of the father's ids.
+  held(planDad([sonRow(), { ...stub(DAD_S, "S6NJ00289", "Senator", 2024, { congress_gov: "Z009999" }), tier: "elected" }]));
+  // No other row claims the father's ids: nothing to adopt after the release.
+  held(planDad([sonRow()]), /releasable .*b001:H2NJ13075, but no other row claims the member's ids$/);
+  // The rest holds: the father's stub carries a plum_id no line reviews.
+  held(planDad([sonRow(), stub(DAD_S, "S6NJ00289", "Candidate for Senator", 2024, { plum_id: "usplum-z" })]),
+    /releasable .*b001:H2NJ13075, but without it hold_not_stub: .*b002: carries a plum_id, not reviewed$/);
+  // The id is retired on the son's row: no claim, so no cross claim at all — the father's stub is a plain adopt.
+  const retired = planDad([sonRow({ merged_fec_candidate_ids: [X] }), dadS]);
+  assert.equal(retired.cls, "adopt");
+  assert.equal(retired.release, null);
 });
 
 // ---------------------------------------------------------------------------

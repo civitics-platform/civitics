@@ -33,6 +33,18 @@
  *           and gains PROVENANCE_KEY. The FEC id slots are never touched.
  *   insert  INSERT … WHERE no row carries the bioguide AND no row claims one of
  *           the member's ids (F6)
+ *   adopt_after_release (cc-415 F4, FIX-1480's shape) — in ONE transaction:
+ *           RELEASE_SQL takes the id off the named row's prior ids (guarded:
+ *           that row still carries the manifest's bioguide and live id, the
+ *           live id is another, the id is among its prior ids; nothing else
+ *           on it moves); then the adopt above; then, `release_to` `adopted`,
+ *           APPEND_PRIOR_SQL puts the id on the adopted row's prior ids; then
+ *           the id's claimants are read and must be exactly the one row the
+ *           manifest names — else the whole transaction rolls back, refused.
+ *           The dry run prints what hangs on the releasing row under the id:
+ *           the store keys no row by a CAND_ID except `external_source_refs`
+ *           (counted), and a money row keeps none, so the row's money is
+ *           printed in all and the part under the id is said to be untold.
  * then the `external_source_refs` row `officials.ts` writes for a member, and
  * the primary-source refresh for the row, in the same transaction. Zero rows
  * written is a refusal: counted and named, never retried — except a row that
@@ -83,6 +95,7 @@ import { refreshPrimarySourceOn } from "../lib/direct-pg-upsert";
 import { runUnderProdSession } from "../lib/prod-session";
 import { STATE_DATA } from "../jurisdictions/us-states";
 import { readManifest, type Manifest, type ManifestRow } from "./remediation-manifest";
+import { authoritativeClaims } from "../pipelines/fec-bulk/claims";
 import { startSync, completeSync, failSync } from "../pipelines/sync-log";
 import {
   CURRENT_FLOOR,
@@ -95,6 +108,7 @@ import {
 import { fetchCongressApi, mapParty, type CongressMemberListResponse } from "../pipelines/congress/members";
 import { buildBioguideMap } from "../pipelines/congress/votes-maps";
 import {
+  ADOPT_CLASSES,
   APPLIED_CLASSES,
   buildNameIndex,
   classCounts,
@@ -240,6 +254,7 @@ export function isLocalIdentity(identity: string): boolean {
 export const MANIFEST_COLUMNS = [
   "bioguide", "class", "name", "first_name", "last_name", "chamber", "role_title", "state",
   "district_name", "party", "term_start", "term_end", "official_id", "expected_live", "expected_plum", "siblings",
+  "release", "release_bioguide", "release_live", "release_to",
   "fec_election_yr", "fec_cycle", "current_cycle_donations", "fec_ids", "claimants", "plum_facts", "name_collision", "reason",
 ] as const;
 
@@ -293,7 +308,7 @@ export function renderManifest(
     cycleDonations === null
       ? "# current_cycle_donations: not read — the column is empty; --with-cycle-donations fills it"
       : `# current_cycle_donations: each adopt stub's donation rows of cycle ${CYCLE_DONATIONS_FLOOR} or later (--with-cycle-donations)`,
-    "# --apply writes adopt and insert rows only; every hold is listed, never written. Every adopt becomes the member's former row; an adopt's siblings are never written.",
+    "# --apply writes adopt_after_release, adopt and insert rows only; every hold is listed, never written. Every adopt becomes the member's former row; an adopt's siblings are never written; an adopt_after_release first removes the release's id from the named row's prior ids, in the same transaction.",
     MANIFEST_COLUMNS.join("\t"),
   ];
   for (const e of plan) {
@@ -316,6 +331,10 @@ export function renderManifest(
       expected_live: e.expected_live ?? "",
       expected_plum: e.expected_plum ?? "",
       siblings: renderSiblings(e),
+      release: e.release ? `${e.release.official_id}:${e.release.fec_id}` : "",
+      release_bioguide: e.release?.bioguide ?? "",
+      release_live: e.release?.live ?? "",
+      release_to: e.release?.to ?? "",
       fec_election_yr: e.fec_election_yr === null ? "" : String(e.fec_election_yr),
       fec_cycle: e.fec_cycle === null ? "" : String(e.fec_cycle),
       current_cycle_donations: cycleDonations !== null && e.official_id ? String(cycleDonations.get(e.official_id) ?? 0) : "",
@@ -436,6 +455,70 @@ SELECT $2, $3, $4, $5, $6::uuid, $7::uuid, $8::public.party, $9, $10::date, $11:
              AND x.source_ids->'prior_fec_candidate_ids' ?| $14::text[]))
 RETURNING id::text AS id`;
 
+/**
+ * cc-415 F4 — the release: the id ($2) comes off the named row's prior ids,
+ * guarded by a re-read that the row still carries the bioguide ($3) and the
+ * live id ($4) the dry run read, that the live id is another, and that the id
+ * is among its prior ids. The live id and every other key are untouched; an
+ * emptied array is dropped, as the readers never write an empty one.
+ */
+export const RELEASE_SQL = `
+UPDATE public.officials o
+   SET source_ids = CASE
+         WHEN (o.source_ids->'prior_fec_candidate_ids') - $2::text = '[]'::jsonb
+           THEN o.source_ids - 'prior_fec_candidate_ids'
+         ELSE jsonb_set(o.source_ids, '{prior_fec_candidate_ids}', (o.source_ids->'prior_fec_candidate_ids') - $2::text)
+       END
+ WHERE o.id = $1::uuid
+   AND o.source_ids->>'congress_gov' = $3::text
+   AND o.source_ids->>'fec_candidate_id' IS NOT DISTINCT FROM $4::text
+   AND o.source_ids->>'fec_candidate_id' IS DISTINCT FROM $2::text
+   AND jsonb_typeof(o.source_ids->'prior_fec_candidate_ids') = 'array'
+   AND o.source_ids->'prior_fec_candidate_ids' ? $2::text
+RETURNING o.id::text AS id`;
+
+/** cc-415 F4 — the released id ($2) becomes a prior id of the adopted row ($1, carrying the bioguide $3), appended once. */
+export const APPEND_PRIOR_SQL = `
+UPDATE public.officials o
+   SET source_ids = o.source_ids || jsonb_build_object('prior_fec_candidate_ids',
+         COALESCE(CASE WHEN jsonb_typeof(o.source_ids->'prior_fec_candidate_ids') = 'array'
+                       THEN o.source_ids->'prior_fec_candidate_ids' END, '[]'::jsonb) || to_jsonb($2::text))
+ WHERE o.id = $1::uuid
+   AND o.source_ids->>'congress_gov' = $3::text
+   AND o.source_ids->>'fec_candidate_id' IS DISTINCT FROM $2::text
+   AND NOT COALESCE(jsonb_typeof(o.source_ids->'prior_fec_candidate_ids') = 'array'
+                    AND o.source_ids->'prior_fec_candidate_ids' ? $2::text, false)
+RETURNING o.id::text AS id`;
+
+/** The rows that authoritatively claim an id ($1): live or prior, minus a row that retired it (`authoritativeClaims` in SQL). */
+export const CLAIMANTS_OF_SQL = `
+SELECT o.id::text AS id FROM public.officials o
+ WHERE (o.source_ids->>'fec_candidate_id' = $1::text
+        OR (jsonb_typeof(o.source_ids->'prior_fec_candidate_ids') = 'array' AND o.source_ids->'prior_fec_candidate_ids' ? $1::text))
+   AND NOT COALESCE(jsonb_typeof(o.source_ids->'merged_fec_candidate_ids') = 'array'
+                    AND o.source_ids->'merged_fec_candidate_ids' ? $1::text, false)
+   AND o.source_ids->>'merged_fec_candidate_id' IS DISTINCT FROM $1::text
+ ORDER BY o.id`;
+
+/** A manifest row's release: the row and the id (`<official id>:<fec id>`), its bioguide and live id, where the id goes. */
+export function releaseOf(row: ManifestRow): { official_id: string; fec_id: string; bioguide: string; live: string | null; to: string } | null {
+  const cell = row["release"] ?? "";
+  const i = cell.lastIndexOf(":");
+  if (i <= 0) return null;
+  return {
+    official_id: cell.slice(0, i), fec_id: cell.slice(i + 1), bioguide: row["release_bioguide"] ?? "",
+    live: orNull(row["release_live"]), to: row["release_to"] ?? "",
+  };
+}
+
+/** The one row that must claim the released id after the transaction. */
+export function releaseKeeper(row: ManifestRow): string | null {
+  const r = releaseOf(row);
+  if (!r) return null;
+  if (r.to === "adopted") return row["official_id"] ?? null;
+  return r.to.startsWith("kept:") ? r.to.slice(5) : null;
+}
+
 /** The `external_source_refs` row `officials.ts` writes for a member (FIX-403), on the same conflict key. */
 export const XSR_SQL = `
 INSERT INTO public.external_source_refs (source, external_id, entity_type, entity_id, source_url, last_seen_at, metadata)
@@ -497,12 +580,31 @@ export async function loadWriteContext(c: Client, provenance: WriteContext["prov
 }
 
 export type Outcome =
-  | { kind: "adopted"; id: string }
+  | { kind: "adopted"; id: string; released?: { from: string; fec_id: string; to: string } }
   | { kind: "inserted"; id: string }
   | { kind: "already_applied"; id: string }
   | { kind: "refused"; reason: string };
 
 const orNull = (s: string | undefined): string | null => (s && s.length > 0 ? s : null);
+
+/** cc-415 F4 — why the release wrote nothing: a resumed run, or the named row moved. */
+async function diagnoseRelease(c: Client, row: ManifestRow, rel: NonNullable<ReturnType<typeof releaseOf>>): Promise<Outcome> {
+  const id = row["official_id"]!;
+  const own = (await c.query<{ bioguide: string | null }>(
+    `SELECT source_ids->>'congress_gov' AS bioguide FROM public.officials WHERE id = $1::uuid`, [id],
+  )).rows[0];
+  if (own?.bioguide === row["bioguide"]) return { kind: "already_applied", id };
+  const cur = (await c.query<{ bioguide: string | null; live: string | null; prior: unknown }>(
+    `SELECT source_ids->>'congress_gov' AS bioguide, source_ids->>'fec_candidate_id' AS live,
+            source_ids->'prior_fec_candidate_ids' AS prior
+       FROM public.officials WHERE id = $1::uuid`, [rel.official_id],
+  )).rows[0];
+  if (!cur) return { kind: "refused", reason: `release_row_gone ${rel.official_id}` };
+  if (cur.bioguide !== rel.bioguide) return { kind: "refused", reason: `release_bioguide_moved ${cur.bioguide ?? "(none)"}` };
+  if (cur.live !== rel.live) return { kind: "refused", reason: `release_live_moved ${cur.live ?? "(none)"}` };
+  if (!(Array.isArray(cur.prior) && cur.prior.includes(rel.fec_id))) return { kind: "refused", reason: `release_id_not_prior ${rel.fec_id}` };
+  return { kind: "refused", reason: "release_guard_miss" };
+}
 
 /** Why a guarded write wrote nothing: re-read the target. */
 async function diagnose(c: Client, row: ManifestRow): Promise<Outcome> {
@@ -529,12 +631,25 @@ async function diagnose(c: Client, row: ManifestRow): Promise<Outcome> {
   return { kind: "refused", reason: "guard_miss" };
 }
 
-/** One member, one transaction. The write, its xsr row, its primary-source refresh — or nothing. */
+/**
+ * One member, one transaction. The write, its xsr row, its primary-source
+ * refresh — or nothing. cc-415 F4: an `adopt_after_release` runs the release
+ * first, then the adopt, then (release_to `adopted`) the id onto the adopted
+ * row's prior ids, then reads the id's claimants: exactly the one the manifest
+ * names, or the whole transaction rolls back and is refused.
+ */
 export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext, tx: TxControl = REAL_TX): Promise<Outcome> {
   const cls = row["class"] as FormerClass;
   const bioguide = row["bioguide"]!;
   const url = memberUrl(bioguide);
-  const provenance = JSON.stringify({ ...ctx.provenance, mode: cls === "insert" ? "insert" : "adopt" });
+  const rel = cls === "adopt_after_release" ? releaseOf(row) : null;
+  if (cls === "adopt_after_release" && (!rel || !releaseKeeper(row))) {
+    throw new Error(`applyEntry: ${bioguide} is adopt_after_release with no well-formed release (release '${row["release"] ?? ""}', release_to '${row["release_to"] ?? ""}')`);
+  }
+  const released = rel ? { from: rel.official_id, fec_id: rel.fec_id, to: rel.to } : undefined;
+  const provenance = JSON.stringify({
+    ...ctx.provenance, mode: cls === "insert" ? "insert" : cls, ...(released ? { released } : {}),
+  });
   const body = row["chamber"] === "Senate" ? ctx.senateId : ctx.houseId;
   const jurisdiction = ctx.stateIds.get(row["state"] ?? "") ?? ctx.federalId;
 
@@ -542,7 +657,14 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
   try {
     await c.query(`SET LOCAL statement_timeout = '${TX_STATEMENT_TIMEOUT}'`);
     let written: string | null = null;
-    if (cls === "adopt") {
+    if (rel) {
+      const r = await c.query<{ id: string }>(RELEASE_SQL, [rel.official_id, rel.fec_id, rel.bioguide, rel.live]);
+      if (!r.rows[0]) {
+        await tx.rollback(c);
+        return diagnoseRelease(c, row, rel);
+      }
+    }
+    if (cls === "adopt" || cls === "adopt_after_release") {
       const r = await c.query<{ id: string }>(ADOPT_FORMER_SQL, [
         row["official_id"], bioguide, url, row["term_start"], row["term_end"], row["role_title"], body, jurisdiction,
         orNull(row["district_name"]), orNull(row["party"]), row["name"], orNull(row["first_name"]), orNull(row["last_name"]),
@@ -563,10 +685,26 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
       await tx.rollback(c);
       return diagnose(c, row);
     }
+    if (rel) {
+      if (rel.to === "adopted") {
+        const a = await c.query<{ id: string }>(APPEND_PRIOR_SQL, [written, rel.fec_id, bioguide]);
+        if (!a.rows[0]) {
+          await tx.rollback(c);
+          return { kind: "refused", reason: `release_append_miss ${rel.fec_id} on ${written}` };
+        }
+      }
+      const claimants = (await c.query<{ id: string }>(CLAIMANTS_OF_SQL, [rel.fec_id])).rows.map((x) => x.id);
+      const keeper = releaseKeeper(row)!;
+      if (claimants.length !== 1 || claimants[0] !== keeper) {
+        await tx.rollback(c);
+        return { kind: "refused", reason: `release_claimants ${rel.fec_id}: ${claimants.join(",") || "(none)"}, not ${keeper} alone` };
+      }
+    }
     await c.query(XSR_SQL, [bioguide, written, url]);
     await refreshPrimarySourceOn(c, "official", [written]);
     await tx.commit(c);
-    return cls === "insert" ? { kind: "inserted", id: written } : { kind: "adopted", id: written };
+    if (cls === "insert") return { kind: "inserted", id: written };
+    return released ? { kind: "adopted", id: written, released } : { kind: "adopted", id: written };
   } catch (err) {
     await tx.rollback(c).catch(() => undefined);
     throw err;
@@ -581,6 +719,8 @@ export interface ApplyResult {
   already_applied: number;
   refused: number;
   refused_named: Array<{ bioguide: string; reason: string }>;
+  /** cc-415 F4 — each adopt that released an id first. */
+  released_named: Array<{ bioguide: string; from: string; fec_id: string; to: string }>;
   wall_ms: number;
 }
 
@@ -595,7 +735,7 @@ export async function applyManifest(opts: {
   const t0 = Date.now();
   const out: ApplyResult = {
     considered: opts.rows.length, held_listed: 0, adopted: 0, inserted: 0,
-    already_applied: 0, refused: 0, refused_named: [], wall_ms: 0,
+    already_applied: 0, refused: 0, refused_named: [], released_named: [], wall_ms: 0,
   };
   for (const row of opts.rows) {
     if (!APPLIED_CLASSES.has(row["class"] as FormerClass)) { out.held_listed++; continue; }
@@ -603,6 +743,10 @@ export async function applyManifest(opts: {
     const who = `${row["bioguide"]} ${row["name"]}`;
     if (o.kind === "adopted") {
       out.adopted++;
+      if (o.released) {
+        out.released_named.push({ bioguide: row["bioguide"]!, ...o.released });
+        log(`  release ${o.released.fec_id} from ${o.released.from} → ${o.released.to}`);
+      }
       log(`  adopt   ${who} → ${o.id}`);
     } else if (o.kind === "inserted") {
       out.inserted++;
@@ -669,6 +813,13 @@ export const CYCLE_DONATIONS_SQL = `
 SELECT to_id::text AS id, count(*)::int AS n FROM public.financial_relationships
  WHERE to_type = 'official' AND relationship_type = 'donation' AND cycle_year >= $2 AND to_id = ANY ($1::uuid[])
  GROUP BY 1`;
+
+/** cc-415 F4 — the releasing row's money rows by type, with their cycles: context for the release, never a decision. */
+export const RELEASE_MONEY_SQL = `
+SELECT relationship_type::text AS t, count(*)::int AS n, min(cycle_year) AS lo, max(cycle_year) AS hi
+  FROM public.financial_relationships
+ WHERE to_type = 'official' AND to_id = $1::uuid
+ GROUP BY 1 ORDER BY 1`;
 
 /** F2 — `/member/congress/119`, paged through members.ts' fetch. */
 async function fetchCongressMembers(apiKey: string, congress: number): Promise<Array<{ bioguideId: string; name: string }>> {
@@ -855,6 +1006,20 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
   const withSiblings = plan.filter((e) => e.siblings.length > 0);
   log(`  adopt of one of two or more stubs (R2′; the siblings are not written, the person linker joins them): ${withSiblings.length}`);
   for (const e of withSiblings) log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
+  // cc-415 F4 — each release, and what hangs on the releasing row under its id.
+  const releases = plan.filter((e) => e.release);
+  log(`  adopt_after_release (FIX-1480's shape: an id comes off another member's row first): ${releases.length}`);
+  for (const e of releases) {
+    const rel = e.release!;
+    log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
+    const xsr = (await c.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM public.external_source_refs WHERE external_id = $1`, [rel.fec_id],
+    )).rows[0]?.n ?? 0;
+    const money = (await c.query<{ t: string; n: number; lo: number | null; hi: number | null }>(RELEASE_MONEY_SQL, [rel.official_id])).rows;
+    log(`      rows keyed by ${rel.fec_id} in the store: external_source_refs ${xsr}; a money row keeps no CAND_ID ` +
+      "(financial_relationships.metadata: source, donor_fingerprint / fec_committee_id, tx_count, aggregated)");
+    log(`      ${rel.official_id}'s money in all: ${money.length ? money.map((x) => `${x.t} ${x.n} (cycles ${x.lo ?? "?"}–${x.hi ?? "?"})`).join(", ") : "none"} — the part that came in under ${rel.fec_id} cannot be told from the rest`);
+  }
   const plumAdopts = plan.filter((e) => e.expected_plum);
   if (plumAdopts.length > 0) {
     log(`  adopt of a plum_id stub on a same_person line (F2): ${plumAdopts.length}`);
@@ -952,6 +1117,7 @@ export async function runApply(args: CliArgs, c: Client, identity: string): Prom
         already_applied: r.already_applied,
         refused: r.refused,
         refused_named: r.refused_named,
+        released_named: r.released_named,
         wall_ms: r.wall_ms,
       },
     });
@@ -982,7 +1148,7 @@ export function readBackFailures(r: ManifestRow, got: readonly ReadBackRow[]): s
   if (got.length > 1) return [`${b}: ${got.length} rows carry it`];
   const g = got[0]!;
   const out: string[] = [];
-  if (r["class"] === "adopt" && g.id !== r["official_id"]) out.push(`${b}: carried by ${g.id}, not the stub ${r["official_id"]}`);
+  if (ADOPT_CLASSES.has(r["class"] as FormerClass) && g.id !== r["official_id"]) out.push(`${b}: carried by ${g.id}, not the stub ${r["official_id"]}`);
   const expected = r["expected_live"] || null;
   if (g.live !== expected) out.push(`${b}: fec_candidate_id ${g.live ?? "(none)"} ≠ ${expected ?? "(none)"}`);
   if (g.tier !== "former" || g.is_active) out.push(`${b}: ${g.tier}/${g.is_active ? "active" : "inactive"}, not former/inactive`);
@@ -1000,6 +1166,39 @@ export function siblingFailures(r: ManifestRow, now: ReadonlyMap<string, string 
   for (const s of parseSiblings(r["siblings"])) {
     if (!now.has(s.id)) out.push(`${r["bioguide"]}: sibling ${s.id} is gone`);
     else if (now.get(s.id) !== s.updated_at) out.push(`${r["bioguide"]}: sibling ${s.id} updated_at moved ${s.updated_at ?? "(none)"} → ${now.get(s.id) ?? "(none)"}`);
+  }
+  return out;
+}
+
+/** cc-415 F4 — the releasing row as `--verify` reads it back. */
+export interface ReleaseReadBack {
+  /** Null: the row is gone. */
+  row: { bioguide: string | null; live: string | null; source_ids: Record<string, unknown> | null } | null;
+  /** The rows that claim the released id now (`CLAIMANTS_OF_SQL`). */
+  claimants: string[];
+}
+
+/**
+ * cc-415 F4 — an applied release reads back: the releasing row still carries
+ * its bioguide and live id and no longer claims the id, and the id has exactly
+ * the one claimant the manifest named. Returns the failures, empty when it holds.
+ */
+export function releaseFailures(r: ManifestRow, got: ReleaseReadBack): string[] {
+  const rel = releaseOf(r);
+  if (!rel) return [];
+  const b = r["bioguide"];
+  const out: string[] = [];
+  if (!got.row) out.push(`${b}: the releasing row ${rel.official_id} is gone`);
+  else {
+    if (got.row.bioguide !== rel.bioguide) out.push(`${b}: the releasing row carries ${got.row.bioguide ?? "(none)"}, not ${rel.bioguide}`);
+    if (got.row.live !== rel.live) out.push(`${b}: the releasing row's live id ${got.row.live ?? "(none)"} ≠ ${rel.live ?? "(none)"}`);
+    if (authoritativeClaims({ source_ids: (got.row.source_ids ?? {}) as Record<string, string> }).includes(rel.fec_id)) {
+      out.push(`${b}: the releasing row ${rel.official_id} still claims ${rel.fec_id}`);
+    }
+  }
+  const keeper = releaseKeeper(r);
+  if (got.claimants.length !== 1 || got.claimants[0] !== keeper) {
+    out.push(`${b}: ${rel.fec_id} is claimed by ${got.claimants.join(", ") || "no row"}, not ${keeper ?? "(none)"} alone`);
   }
   return out;
 }
@@ -1022,6 +1221,7 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
   if (map.collisions.length > 0) failures.push(`bioguide map: ${map.collisions.length} collision(s) — ${map.collisions.map((x) => x.key).join(", ")}`);
   let checked = 0;
   let siblings = 0;
+  let releases = 0;
   for (const r of rows) {
     const got = (await c.query<ReadBackRow>(
       `SELECT id::text, tier, is_active, source_ids->>'fec_candidate_id' AS live
@@ -1037,9 +1237,19 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
       siblings += sibIds.length;
       failures.push(...siblingFailures(r, now));
     }
+    const rel = releaseOf(r);
+    if (rel) {
+      const row = (await c.query<{ bioguide: string | null; live: string | null; source_ids: Record<string, unknown> | null }>(
+        `SELECT source_ids->>'congress_gov' AS bioguide, source_ids->>'fec_candidate_id' AS live, source_ids
+           FROM public.officials WHERE id = $1::uuid`, [rel.official_id],
+      )).rows[0] ?? null;
+      const claimants = (await c.query<{ id: string }>(CLAIMANTS_OF_SQL, [rel.fec_id])).rows.map((x) => x.id);
+      releases++;
+      failures.push(...releaseFailures(r, { row, claimants }));
+    }
   }
   console.info(
-    `  verify: ${checked} of ${rows.length} applied rows read back; ${siblings} sibling(s) read; ` +
+    `  verify: ${checked} of ${rows.length} applied rows read back; ${siblings} sibling(s) read; ${releases} release(s) read; ` +
       `bioguide map ${map.map.size} entries, ${map.collisions.length} collisions`,
   );
   if (failures.length > 0) {
