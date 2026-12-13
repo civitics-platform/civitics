@@ -1,0 +1,49 @@
+{
+  "cc": "414",
+  "prompt": "cc-prompt-414-a-members-page-gets-a-bills-tab-sponsored-then-cosponsored-on-record-here-by-congress-a-link-to-the-full-record-one-route-no-migration-files-and-closes-one-fix-code-only.md",
+  "started_at": "2026-12-13T06:03:43Z",
+  "finished_at": "2026-12-13T06:58:55Z",
+  "head_before": "68f18437",
+  "head_after": "84ed141f",
+  "commits": [
+    {
+      "sha": "7b682c12",
+      "subject": "[skip vercel] chore(fixes): file FIX-1512, lane app — a member's page lists no measure they sponsored or cosponsored (cc-414)"
+    },
+    {
+      "sha": "e5cbf1c8",
+      "subject": "feat(app): FIX-1512 — a member's page gets a Bills tab: the measures they sponsored, then cosponsored, as they are on record here, counted by Congress, with a link to their Congress.gov page; GET /api/officials/[id]/bills (summary, sponsored, cosponsored), two indexed PostgREST reads, no migration (cc-414)"
+    },
+    {
+      "sha": "075da662",
+      "subject": "[skip vercel] docs: the Bills tab's read — OPERATIONS gains the section beside the Votes tab's (the route, its three views and bounds, the 400s, the reads and their indexes, the calls on open, what \"on record here\" means and why there is no \"N of M\", a held member's rows, how to read its day); record-pages s5b takes ref cc-414 and one line (cc-414)"
+    },
+    {
+      "sha": "84ed141f",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-414 — FIX-1512 filed and closed local-only on e5cbf1c8 (a member's page gets a Bills tab: sponsored then cosponsored, on record here, by Congress, the Congress.gov link); delta 0, 40 → 40 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1512"
+  ],
+  "fixes_filed": [
+    "FIX-1512"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Permission prompt (auto-mode classifier denied): powershell.exe -NoProfile -Command Get-CimInstance Win32_Process -Filter ProcessId=13044 | Select-Object ProcessId,CommandLine — reading the server's command line before stopping it. Not worked around: port 3414 had no listener before this run started next start on it, so the listener's PID was taken from netstat and stopped by PID (both servers this run started).",
+    "Load more was not pressed in the browser: no member on the clone holds more than 50 cosponsored rows (the most is Carter's 21), so no tab draws the button. The cursor was checked through the route against SQL's order instead (four cursors, a same-date pair included)."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1512",
+      "what": "Craig's look on prod after the deploy: a sitting member's page (his own representative's, and one senator's) has a Bills tab; it opens with the on-record sentence and the Congress.gov link, lists sponsored then cosponsored with counts by Congress, Load more works, and a row opens a bill page that names the member; a candidate's page has no Bills tab",
+      "after": "2026-12-13"
+    }
+  ]
+}
