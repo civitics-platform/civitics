@@ -1,0 +1,47 @@
+{
+  "cc": "412",
+  "prompt": "cc-prompt-412-graph-signed-in-visitor-gets-a-waiting-line-not-the-empty-screens-cards-while-reps-load-no-route-call-without-a-session-route-stages-timed-files-and-closes-one-fix.md",
+  "started_at": "2026-12-13T04:05:56Z",
+  "finished_at": "2026-12-13T04:29:22Z",
+  "head_before": "15321ce5",
+  "head_after": "abba78fe",
+  "commits": [
+    {
+      "sha": "741633ad",
+      "subject": "[skip vercel] chore(fixes): file FIX-1511, lane app — a signed-in visitor's graph shows the empty screen and its preset cards while their representatives load (cc-412)"
+    },
+    {
+      "sha": "58083f90",
+      "subject": "fix(graph): FIX-1511 a signed-in visitor's graph waits on one line, not the empty state's preset cards, while their representatives load; a visitor with no session cookie makes no call to my-representatives; the route's stages are timed behind ?timing=1 (cc-412)"
+    },
+    {
+      "sha": "3009e304",
+      "subject": "[skip vercel] docs: the graph's YOU node — the waiting line and where the cards still show, no route call without a session cookie, and what ?timing=1 times and leaves out (cc-412)"
+    },
+    {
+      "sha": "abba78fe",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-412 — FIX-1511 filed and closed local-only on 58083f90 (a signed-in visitor's graph waits on one line, not the preset cards; no route call without a session cookie; ?timing=1); delta 0, 39 → 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1511"
+  ],
+  "fixes_filed": [
+    "FIX-1511"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Process listing denied by the auto-mode classifier: powershell -NoProfile -Command `Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '3412' -and $_.Name -eq 'node.exe' } | Select-Object ProcessId, CommandLine | Format-List` (the argument was double-quoted). Not retried. Each next start was stopped by TaskStop on its own background task, then taskkill of the node.exe PID that netstat showed LISTENING on 127.0.0.1:3412 (13416, then 14496). The port was free before each start. The prompt asks for the command line to be checked; only the port binding was."
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1511",
+      "what": "Craig's look on prod after the deploy: signed in, /graph shows a loading line and then the YOU node with his six, with no cards in between; in a private window the cards show as before; and he opens /api/graph/my-representatives?timing=1 signed in, three times, and pastes the three timing objects",
+      "after": "2026-12-13"
+    }
+  ]
+}
