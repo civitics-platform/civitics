@@ -4448,6 +4448,42 @@ the Desk's picker saves. Else none. `home_jurisdiction_id` is not read.
       check, and a second `getUser()` when the request carries an `sb-`
       cookie), a cold start, and the network. On the clone the browser's wall
       was 160–253 ms against a `total_ms` of 74–125.
+    - **On prod** (Craig, 2026-12-13 00:03 PST, signed in, one paste, so a
+      cold start may be in it): auth 226, districts 482, reps 1,399,
+      alignment 325, total 2,431 ms. The clone's were 51–91, 4–25, 14–25,
+      4–8 and 74–125.
+      - The functions run in Vercel's `iad1` (Washington, D.C.). The
+        database is in `us-west-2` (Oregon). Every stage crosses the
+        country (cc-416: `vercel inspect` on the production deployment;
+        `apps/civitics/vercel.json` names no `regions`).
+      - The one-wave stages took 226 ms (auth) and 325 ms (alignment).
+        Districts' two waves took 482. The reps stage is also one wave, and
+        it took 1,399.
+  - **The reps wave's three `officials` reads scan the whole table on the
+    clone** (FIX-1513, cc-416). Each is a sequential scan of 2,460 pages
+    (37,197 rows), all from memory: 14.6, 16.3 and 16.5 ms. No index covers
+    `role_title`, `source_ids->>'congress_gov'` or
+    `metadata->>'district_jurisdiction_id'`. The district read is the one
+    `/districts/[id]` runs.
+    - **Prod's plans are not read yet.** The 19:30–23:30Z blackout refused
+      cc-416's Tier B, which is owed under FIX-1513. The plans are
+      `scripts/my-reps-plan-senators.sql`, `-representatives.sql` and
+      `-district-link.sql`, with `scripts/officials-read-scan-facts.sql`.
+    - **PostgREST (14.4) sends each read as a named prepared statement.**
+      Every value is a bind parameter, the JSON keys included
+      (`metadata->>$2`). An expression index matches only once the values
+      are folded into a custom plan; a generic plan cannot use it.
+    - **Two candidates, rehearsed on the clone** in one rolled-back
+      transaction:
+      - `officials ((metadata->>'district_jurisdiction_id')) WHERE is_active
+        AND (metadata->>'district_jurisdiction_id') IS NOT NULL`: built in
+        63 ms, 440 kB, 7,725 entries. The district read took 0.40 ms warm,
+        and 0.065 ms with the two ids as a constant, as PostgREST sends them.
+      - `officials (role_title, jurisdiction_id) WHERE is_active AND
+        (source_ids->>'congress_gov') IS NOT NULL`: built in 19 ms, 32 kB,
+        537 entries. Senators took 0.53 ms and Representatives 0.79 ms warm.
+      - The planner proved both partial predicates, so neither needed the
+        plainer `WHERE is_active`.
 - **"I moved".** After its matched upserts, `POST /api/auth/verify-constituent`
   ends the user's other live `constituent` / `jurisdiction` grants whose target
   the new address did not match.
