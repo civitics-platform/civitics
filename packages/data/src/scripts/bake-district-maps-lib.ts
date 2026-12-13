@@ -202,6 +202,29 @@ export function conicParams(bounds: [[number, number], [number, number]]): Conic
   return { rotate: [round6(-mid), 0], parallels: [round6(p1), round6(p2)] };
 }
 
+/** The share of a state's area its frame must hold (fitFrameParts). */
+export const FRAME_AREA_SHARE = 0.999;
+
+/**
+ * Which polygon parts of a state's outline its projection is framed on: the
+ * largest parts, by area, until they hold `share` of the whole — so a speck
+ * far from the rest (the Northwestern Hawaiian Islands, ~0.05 % of Hawaii out
+ * to Kure Atoll) does not shrink the state into a corner. Returns the kept
+ * parts' indices in their original order; the largest part is always kept.
+ */
+export function fitFrameParts(areas: number[], share = FRAME_AREA_SHARE): number[] {
+  const total = areas.reduce((s, a) => s + a, 0);
+  const order = areas.map((a, i) => ({ a, i })).sort((x, y) => y.a - x.a || x.i - y.i);
+  const kept: number[] = [];
+  let sum = 0;
+  for (const { a, i } of order) {
+    if (kept.length > 0 && sum >= share * total) break;
+    kept.push(i);
+    sum += a;
+  }
+  return kept.sort((x, y) => x - y);
+}
+
 // ── the join (B7) ────────────────────────────────────────────────────────────
 
 export interface ShapeRef {

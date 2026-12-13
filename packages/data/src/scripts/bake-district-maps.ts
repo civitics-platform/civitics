@@ -54,7 +54,7 @@ import * as unzipper from "unzipper";
 import { open as openShapefile } from "shapefile";
 import { Client } from "pg";
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from "geojson";
-import { geoAlbersUsa, geoBounds, geoConicEqualArea, geoStream, type GeoProjection } from "d3-geo";
+import { geoAlbersUsa, geoArea, geoBounds, geoConicEqualArea, geoStream, type GeoProjection } from "d3-geo";
 import { topology } from "topojson-server";
 import { presimplify, simplify } from "topojson-simplify";
 import { quantize } from "topojson-client";
@@ -67,6 +67,7 @@ import {
   cmp,
   conicParams,
   dropSmallParts,
+  fitFrameParts,
   countyLabel,
   districtLabel,
   idDigest,
@@ -374,8 +375,70 @@ function nationProjection(states: Array<Polygon | MultiPolygon>): GeoProjection 
   return geoAlbersUsa().precision(0).fitSize(NATION_SIZE, fc);
 }
 
-function stateProjection(outline: Polygon | MultiPolygon): { proj: GeoProjection; params: ReturnType<typeof conicParams> } {
-  const feature: Feature = { type: "Feature", properties: {}, geometry: outline };
+interface StateFrame {
+  proj: GeoProjection;
+  params: ReturnType<typeof conicParams>;
+  /**
+   * Parts of the outline the frame was fitted on, of all its parts, and the
+   * share of the area they hold; `shapes_added` counts the counties and
+   * districts whose largest part lay outside those and was added to the frame.
+   */
+  frame: { parts: number; of: number; area_share: number; shapes_added: number };
+}
+
+function polygonParts(g: Polygon | MultiPolygon): Polygon[] {
+  return g.type === "Polygon" ? [g] : g.coordinates.map((c) => ({ type: "Polygon", coordinates: c }));
+}
+
+function partArea(p: Polygon): number {
+  return geoArea({ type: "Feature", properties: {}, geometry: p });
+}
+
+/** A shape's largest part: the piece of it every frame must hold. */
+function largestPart(g: Polygon | MultiPolygon): Polygon {
+  const parts = polygonParts(g);
+  let best = parts[0]!;
+  let bestA = partArea(best);
+  for (const p of parts.slice(1)) {
+    const a = partArea(p);
+    if (a > bestA) {
+      best = p;
+      bestA = a;
+    }
+  }
+  return best;
+}
+
+/**
+ * One conic equal-area per state (B4): its rotation and parallels from the
+ * bounds of the frame, fitted to the frame inside 960 × 600 with a 10-unit
+ * margin, and clipped to 960 × 600, so a speck the frame leaves out is cut at
+ * the edge rather than drawn off the canvas. The frame is the outline's
+ * largest parts holding FRAME_AREA_SHARE of its area, plus the largest part
+ * of every county and district drawn for the state (`members`), so no shape
+ * of ours can fall wholly outside it (American Samoa's Rose Island is a
+ * county of one atoll).
+ */
+function stateProjection(outline: Polygon | MultiPolygon, members: Array<Polygon | MultiPolygon>): StateFrame {
+  const parts = polygonParts(outline);
+  const areas = parts.map(partArea);
+  const keep = fitFrameParts(areas);
+  const total = areas.reduce((a, b) => a + b, 0);
+  const keptArea = keep.reduce((a, i) => a + areas[i]!, 0);
+  const frameParts: Polygon[] = keep.map((i) => parts[i]!);
+  const framed: Feature = { type: "Feature", properties: {}, geometry: { type: "MultiPolygon", coordinates: frameParts.map((p) => p.coordinates) } };
+  // A member whose largest part has no point in the outline's kept parts' bounds joins the frame.
+  const [[bw, bs], [be, bn]] = geoBounds(framed);
+  const inBounds = ([x, y]: number[]): boolean => y! >= bs && y! <= bn && (bw <= be ? x! >= bw && x! <= be : x! >= bw || x! <= be);
+  let added = 0;
+  for (const m of members) {
+    const lp = largestPart(m);
+    if (!lp.coordinates[0]!.some((pt) => inBounds(pt))) {
+      frameParts.push(lp);
+      added++;
+    }
+  }
+  const feature: Feature = { type: "Feature", properties: {}, geometry: { type: "MultiPolygon", coordinates: frameParts.map((p) => p.coordinates) } };
   const params = conicParams(geoBounds(feature) as [[number, number], [number, number]]);
   const proj = geoConicEqualArea()
     .parallels(params.parallels)
@@ -387,8 +450,16 @@ function stateProjection(outline: Polygon | MultiPolygon): { proj: GeoProjection
         [STATE_SIZE[0] - STATE_MARGIN, STATE_SIZE[1] - STATE_MARGIN],
       ],
       feature,
-    );
-  return { proj, params };
+    )
+    .clipExtent([
+      [0, 0],
+      [STATE_SIZE[0], STATE_SIZE[1]],
+    ]);
+  return {
+    proj,
+    params,
+    frame: { parts: keep.length, of: parts.length, area_share: Math.round((keptArea / (total || 1)) * 1e6) / 1e6, shapes_added: added },
+  };
 }
 
 // ── topology: one per output file (B3) ───────────────────────────────────────
@@ -793,8 +864,21 @@ async function main(): Promise<void> {
     .map((x) => x.shape.key)
     .filter((st) => args.states === null || args.states.includes(st.toLowerCase()))
     .sort(cmp);
-  const stateProj = new Map<string, { proj: GeoProjection; params: ReturnType<typeof conicParams> }>();
-  for (const st of statesDrawn) stateProj.set(st, stateProjection(stateShapeByPostal.get(st)!.geometry));
+  const stateProj = new Map<string, StateFrame>();
+  for (const st of statesDrawn) {
+    const fp = stateShapeByPostal.get(st)!.stateFp;
+    const members = (["cd", "sldu", "sldl", "counties"] as const).flatMap((l) =>
+      joins[l].joined.filter((x) => x.shape.stateFp === fp).map((x) => x.shape.geometry),
+    );
+    stateProj.set(st, stateProjection(stateShapeByPostal.get(st)!.geometry, members));
+  }
+  const framed = statesDrawn.filter((st) => stateProj.get(st)!.frame.parts < stateProj.get(st)!.frame.of);
+  console.info(`
+── state frames: ${framed.length} of ${statesDrawn.length} leave small far parts out of the fit (they are clipped at the frame's edge when outside it)`);
+  for (const st of framed) {
+    const f = stateProj.get(st)!.frame;
+    console.info(`  ${st}: fitted on ${f.parts} of ${f.of} parts, ${(100 * f.area_share).toFixed(3)} % of the area; ${f.shapes_added} shape(s) whose largest part lay outside added to the frame`);
+  }
 
   const stateNameOf = (fp: string): string | null => {
     const postal = fipsToPostal.get(fp);
@@ -1121,8 +1205,8 @@ async function main(): Promise<void> {
         name: "geoConicEqualArea",
         fit: STATE_SIZE,
         margin: STATE_MARGIN,
-        rule: "rotate [-mid longitude, 0]; parallels at 1/6 and 5/6 of the latitude span",
-        params: Object.fromEntries(statesDrawn.map((st) => [st, stateProj.get(st)!.params])),
+        rule: "rotate [-mid longitude, 0]; parallels at 1/6 and 5/6 of the latitude span; both from the bounds of the outline's largest parts holding 99.9 % of its area, fitted to them, clipped to the frame",
+        params: Object.fromEntries(statesDrawn.map((st) => [st, { ...stateProj.get(st)!.params, frame: stateProj.get(st)!.frame }])),
       },
     },
     simplify: {

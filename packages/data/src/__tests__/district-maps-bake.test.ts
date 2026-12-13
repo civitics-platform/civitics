@@ -16,6 +16,7 @@ import {
   arcStray,
   conicParams,
   countyLabel,
+  fitFrameParts,
   districtLabel,
   dropSmallParts,
   idDigest,
@@ -80,6 +81,17 @@ test("projection: rotation on the middle longitude, parallels by the one-sixth r
   // A span symmetric about the equator is nudged so the conic stays a conic.
   const eq = conicParams([[10, -3], [12, 3]]);
   assert.notEqual(eq.parallels[0] + eq.parallels[1], 0);
+});
+
+test("frame: the largest parts holding 99.9 % of the area; a far speck stays out, the largest part always in", () => {
+  // Hawaii-like: eight islands and three specks far away (0.03 % together).
+  const hi = [10_000, 1_500, 1_400, 1_100, 700, 600, 400, 100, 1, 1.5, 2];
+  assert.deepEqual(fitFrameParts(hi), [0, 1, 2, 3, 4, 5, 6, 7]);
+  // A speck holding more than 0.1 % stays in the frame.
+  assert.deepEqual(fitFrameParts([1000, 2]), [0, 1]);
+  // One part, or only specks: the largest is always kept.
+  assert.deepEqual(fitFrameParts([5]), [0]);
+  assert.deepEqual(fitFrameParts([0, 0]), [0]);
 });
 
 test("join: joined, a shape with no row, a row with no shape, a key on two rows", () => {
