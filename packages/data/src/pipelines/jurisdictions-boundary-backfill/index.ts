@@ -56,10 +56,10 @@ import * as os from "os";
 import * as path from "path";
 import * as https from "https";
 import * as unzipper from "unzipper";
-import { open as openShapefile } from "shapefile";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
 import { createAdminClient, afterKey } from "@civitics/db";
 import { startSync, completeSync, failSync, type PipelineResult } from "../sync-log";
+import { openCensusShapefile } from "../../lib/census-shapefile";
 import { STATE_DATA } from "../../jurisdictions/us-states";
 
 const TIGER_YEAR = "2024";
@@ -388,7 +388,8 @@ async function streamFeatures(
   onFeature: (f: Feature<Polygon | MultiPolygon, TigerProps>) => Promise<void>,
   counters: Counters,
 ): Promise<void> {
-  const source = await openShapefile(shp, dbf);
+  // FIX-1510: the .dbf is read in the encoding its .cpg names (UTF-8 for TIGER).
+  const source = await openCensusShapefile(shp, dbf);
   for (;;) {
     const { done, value } = await source.read();
     if (done) break;

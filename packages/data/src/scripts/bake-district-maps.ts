@@ -51,7 +51,6 @@ import * as path from "node:path";
 import * as https from "node:https";
 import * as zlib from "node:zlib";
 import * as unzipper from "unzipper";
-import { open as openShapefile } from "shapefile";
 import { Client } from "pg";
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import { geoAlbersUsa, geoArea, geoBounds, geoConicEqualArea, geoPath, geoStream, type GeoProjection } from "d3-geo";
@@ -92,6 +91,7 @@ import {
   type RowRef,
   type ShapeRef,
 } from "./bake-district-maps-lib";
+import { openCensusShapefile } from "../lib/census-shapefile";
 
 // ── constants ────────────────────────────────────────────────────────────────
 
@@ -213,7 +213,6 @@ async function readShapes(zip: string): Promise<{ fields: string[]; features: Fi
   const directory = await unzipper.Open.file(zip);
   let shp = "";
   let dbf = "";
-  let cpg = "";
   for (const entry of directory.files) {
     if (entry.type !== "File") continue;
     const base = path.basename(entry.path);
@@ -222,12 +221,10 @@ async function readShapes(zip: string): Promise<{ fields: string[]; features: Fi
     const lower = base.toLowerCase();
     if (lower.endsWith(".shp")) shp = out;
     else if (lower.endsWith(".dbf")) dbf = out;
-    else if (lower.endsWith(".cpg")) cpg = out;
   }
   if (!shp || !dbf) throw new Error(`${zip}: no .shp/.dbf inside`);
-  const enc = cpg ? fs.readFileSync(cpg, "utf8").trim() : "";
-  const encoding = /utf-?8/i.test(enc) ? "utf-8" : "windows-1252";
-  const source = await openShapefile(shp, dbf, { encoding });
+  // The .cpg written beside the .dbf names its encoding (FIX-1510, cc-413).
+  const source = await openCensusShapefile(shp, dbf);
   const features: FileFeature[] = [];
   let fields: string[] = [];
   for (;;) {

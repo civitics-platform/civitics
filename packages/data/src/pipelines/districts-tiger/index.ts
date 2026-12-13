@@ -29,11 +29,11 @@ import * as os from "os";
 import * as path from "path";
 import * as https from "https";
 import * as unzipper from "unzipper";
-import { open as openShapefile } from "shapefile";
 import type { Feature, MultiPolygon, Polygon } from "geojson";
 import { createAdminClient } from "@civitics/db";
 import { startSync, completeSync, failSync, type PipelineResult } from "../sync-log";
 import { linkOfficialsToDistricts } from "../../lib/district-link";
+import { openCensusShapefile } from "../../lib/census-shapefile";
 import { STATE_DATA, seedJurisdictions } from "../../jurisdictions/us-states";
 
 const TIGER_YEAR = "2024";
@@ -140,7 +140,7 @@ async function processShapefile(
   db: ReturnType<typeof createAdminClient>,
 ): Promise<{ inserted: number; failed: number; skipped: number }> {
   const out = { inserted: 0, failed: 0, skipped: 0 };
-  const source = await openShapefile(shpPath, dbfPath);
+  const source = await openCensusShapefile(shpPath, dbfPath); // FIX-1510: the .cpg names the encoding
   for (;;) {
     const { done, value } = await source.read();
     if (done) break;
@@ -210,7 +210,7 @@ async function processCongressionalShapefile(
   db: ReturnType<typeof createAdminClient>,
 ): Promise<{ inserted: number; failed: number; skipped: number }> {
   const out = { inserted: 0, failed: 0, skipped: 0 };
-  const source = await openShapefile(shpPath, dbfPath);
+  const source = await openCensusShapefile(shpPath, dbfPath); // FIX-1510: the .cpg names the encoding
   for (;;) {
     const { done, value } = await source.read();
     if (done) break;
