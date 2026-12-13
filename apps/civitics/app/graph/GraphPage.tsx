@@ -467,13 +467,16 @@ export function GraphPage({ initialCode, aiEnabled = true }: GraphPageProps = {}
           party: rep.party,
         })));
 
+        // FIX-1508 (cc-409) — a ratio over no compared votes is no data, not
+        // 0%: compute_alignment_score returns 0 over 0 for a user with no
+        // positions, which read "0% misaligned" with an accent edge.
         setAlignmentEdges(reps.map(rep => ({
           fromId: USER_NODE_ID,
           toId: makeNodeId('official', rep.id),
           connectionType: "alignment",
           strength: 1,
           metadata: {
-            alignmentRatio: rep.alignment.ratio,
+            alignmentRatio: rep.alignment.totalVotes > 0 ? rep.alignment.ratio : null,
             matchedVotes: rep.alignment.matchedVotes,
             totalVotes: rep.alignment.totalVotes,
             voteDetails: rep.alignment.voteDetails,

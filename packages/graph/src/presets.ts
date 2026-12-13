@@ -1085,14 +1085,24 @@ export function isPresetApplicableToView(
  * Presets are viz-type specific. A preset with vizType 'force' only shows
  * when the force viz is active. Use vizType 'any' for presets that work
  * across viz types.
+ *
+ * FIX-1508 (cc-409) — the `alignment` entry is kept from the current view.
+ * Alignment edges are the YOU node's own layer (GraphPage draws them from
+ * /api/graph/my-representatives, not from any focus fetch), and the YOU row's
+ * toggle and the Alignment type's toggle own them. A preset picks the data's
+ * connection types. Before this, Follow the Money (the empty state's Force
+ * card) set alignment off, so ForceGraph hid every alignment edge and with
+ * them every representative: the canvas drew YOU alone.
  */
 export function applyPreset(
   preset: GraphViewPreset,
   current: GraphView
 ): GraphView {
   const resolved = resolvePresetForFocus(preset, current.focus)
+  const alignment = current.connections.alignment ?? resolved.connections.alignment
   return {
     ...resolved,
+    connections: alignment ? { ...resolved.connections, alignment } : resolved.connections,
     focus: {
       ...resolved.focus,
       // Preserve current entities so focused officials/agencies survive preset switches
