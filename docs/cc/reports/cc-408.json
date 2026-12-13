@@ -1,0 +1,41 @@
+{
+  "cc": "408",
+  "prompt": "cc-prompt-408-sun-records-saturdays-landing-pass-on-the-box-fix1493-closes-on-a-stamped-request-ring-banked-swap-since-0734z-12-12-the-canarys-standing-conditions-prod-reads.md",
+  "started_at": "2026-12-13T19:33:46Z",
+  "finished_at": "2026-12-13T19:53:00Z",
+  "head_before": "f98359f0",
+  "head_after": "0fcf6f51",
+  "commits": [
+    {
+      "sha": "fd04d269",
+      "subject": "[skip vercel] chore(scripts): both read files' literals set to 2026-12-12T20:00Z → 2026-12-13T19:38Z for Saturday 12-12's landing, its hold and the pass after it, the first on the unit box (cc-408)"
+    },
+    {
+      "sha": "342bd7a6",
+      "subject": "[skip vercel] docs(ops): the first landing pass on the box (cc-408) — Saturday 12-12's landing, reaped 22:55:00Z (wall 6,508 s), landing_until 04:20:24Z 12-13; one pass of 7 rows 04:27:00 → 07:17:22Z, the external arm's unit leaving the arms with stats_hold request (1,224.23 s, 3.5 s over its objects, rest 1,500), the stamp 05:29:24Z (written 1,161,131), autovacuum done 05:32:45Z, window 1's probe 6.1 s; landing_until → the close 2.95 h against 8.50 and 7.03"
+    },
+    {
+      "sha": "2adec4ee",
+      "subject": "[skip vercel] chore(fixes): record FIX-1493 on prod — Saturday 12-12's landing pass, the first on the box (cc-408): landing_until 04:20:24Z 12-13, the pass 04:27:00 → 07:17:22Z in 7 rows; the external arm's unit (05:09:00 → 05:29:24Z) left the arms with stats_hold request, no stats window and no probe, wall 1,224.23 s against its objects' 1,220.7 s, rest 1,500 s on its own wall's formula; the stamp 05:29:24.356Z by that unit and cycle (written 1,161,131); autovacuum live at 05:31:12Z and done 05:32:45.95Z, before window 1's unit at 06:43:00Z (no wait row); window 1's probe 6.1 s over its objects; no failed unit, none with two arms; landing_until → the close 2.95 h against 8.50 and 7.03"
+    },
+    {
+      "sha": "ccde0499",
+      "subject": "[skip vercel] docs(audit): the swap step, two days after (cc-408) — the bank ring-20261213T1934Z (12-12 13:34:22Z → 12-13 19:32:22Z, a 6.00 h hole from 07:34:22Z 12-12); swap peaked 947 MB at 05:14:22Z 12-13 inside the crawl's external arm, 933 at 05:32:22Z, the 1,018 ceiling untouched; 12-13's backup window 871 MB at 11:30:22Z (12-12's in the hole); R1 spans 19:30 → 23:18Z 12-12 and 01:00 → 06:32Z 12-13, neither standing; the postmaster unmoved since 11-23"
+    },
+    {
+      "sha": "0fcf6f51",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-408 — FIX-1493 closed prod-only on 2adec4ee (Saturday 12-12's landing pass, the first on the box: the external arm's unit left the arms with stats_hold request and no probe, rest 1,500 s on its own wall; autovacuum done 05:32:45Z before window 1; landing_until → the close 2.95 h); delta −1, 39 → 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1493"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
