@@ -1,0 +1,43 @@
+{
+  "cc": "410",
+  "prompt": "cc-prompt-410-district-maps-the-bake-census-cartographic-files-to-topojson-under-public-maps-2024-joined-by-geoid-a-places-index-and-each-countys-districts-clone-only-nothing-deploys.md",
+  "started_at": "2026-12-13T00:57:36Z",
+  "finished_at": "2026-12-13T03:05:00Z",
+  "head_before": "c6b7338b",
+  "head_after": "a2e5e00b",
+  "commits": [
+    {
+      "sha": "e7ecf968",
+      "subject": "[skip vercel] feat(data): district maps bake — Census cartographic files to projected TopoJSON joined by GEOID (cc-410)"
+    },
+    {
+      "sha": "3b6304de",
+      "subject": "[skip vercel] fix(data): district maps bake — frame a state on its main parts; prune collapsed rings (cc-410)"
+    },
+    {
+      "sha": "68b4bc21",
+      "subject": "[skip vercel] fix(data): district maps bake — fit a state on its whole outline unless that shrinks it by a fifth (cc-410)"
+    },
+    {
+      "sha": "131e5492",
+      "subject": "[skip vercel] feat(app): district maps for 2024 — 214 baked files and the manifest under public/maps/2024 (cc-410)"
+    },
+    {
+      "sha": "1bc0491d",
+      "subject": "[skip vercel] test(data): district maps — the baked files and the clone case (cc-410)"
+    },
+    {
+      "sha": "a2e5e00b",
+      "subject": "[skip vercel] docs: the district maps bake — how and when to run it, what its report means, the files are a picture with prod's ids; the district-maps plan (cc-410)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": []
+}
