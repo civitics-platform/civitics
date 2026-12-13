@@ -17,6 +17,7 @@ import {
   conicParams,
   countyLabel,
   fitFrameParts,
+  frameOnMainParts,
   districtLabel,
   dropSmallParts,
   idDigest,
@@ -92,6 +93,15 @@ test("frame: the largest parts holding 99.9 % of the area; a far speck stays out
   // One part, or only specks: the largest is always kept.
   assert.deepEqual(fitFrameParts([5]), [0]);
   assert.deepEqual(fitFrameParts([0, 0]), [0]);
+});
+
+test("frame: the whole outline unless it shrinks the state by more than a fifth", () => {
+  // Hawaii: the whole outline (out to Kure Atoll) draws it at 25 % of its main islands' scale.
+  assert.equal(frameOnMainParts(0.251, 1), true);
+  // Kentucky Bend sits just past the margin: the whole outline costs ~2 %, so it is drawn, not clipped.
+  assert.equal(frameOnMainParts(0.98, 1), false);
+  assert.equal(frameOnMainParts(0.8, 1), false);
+  assert.equal(frameOnMainParts(1, 0), false);
 });
 
 test("join: joined, a shape with no row, a row with no shape, a key on two rows", () => {

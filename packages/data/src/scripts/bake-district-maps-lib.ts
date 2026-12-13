@@ -225,6 +225,18 @@ export function fitFrameParts(areas: number[], share = FRAME_AREA_SHARE): number
   return kept.sort((x, y) => x - y);
 }
 
+/**
+ * Frame a state on its main parts only when the whole outline would shrink it
+ * by more than a fifth: `scaleWhole / scaleMain` under FRAME_MIN_SCALE_RATIO.
+ * Hawaii's Northwestern islands do that; Kentucky Bend (a Fulton County
+ * exclave just past the margin) does not, and is drawn, not clipped.
+ */
+export const FRAME_MIN_SCALE_RATIO = 0.8;
+
+export function frameOnMainParts(scaleWhole: number, scaleMain: number): boolean {
+  return scaleMain > 0 && scaleWhole / scaleMain < FRAME_MIN_SCALE_RATIO;
+}
+
 // ── the join (B7) ────────────────────────────────────────────────────────────
 
 export interface ShapeRef {

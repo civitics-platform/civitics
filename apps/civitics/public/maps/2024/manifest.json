@@ -1,0 +1,8023 @@
+{
+ "year": 2024,
+ "sources": {
+  "states": {
+   "file": "cb_2024_us_state_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:25:58 GMT",
+   "bytes": 3242450
+  },
+  "cd": {
+   "file": "cb_2024_us_cd119_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:26:02 GMT",
+   "bytes": 7045981
+  },
+  "sldu": {
+   "file": "cb_2024_us_sldu_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:25:56 GMT",
+   "bytes": 11826282
+  },
+  "sldl": {
+   "file": "cb_2024_us_sldl_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:25:56 GMT",
+   "bytes": 16818002
+  },
+  "counties": {
+   "file": "cb_2024_us_county_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:26:02 GMT",
+   "bytes": 11626066
+  }
+ },
+ "projection": {
+  "nation": {
+   "name": "geoAlbersUsa",
+   "fit": [
+    975,
+    610
+   ],
+   "files": [
+    "us-states.json",
+    "us-cd.json"
+   ]
+  },
+  "state": {
+   "name": "geoConicEqualArea",
+   "fit": [
+    960,
+    600
+   ],
+   "margin": 10,
+   "rule": "rotate [-mid longitude, 0]; parallels at 1/6 and 5/6 of the latitude span; both from the bounds of the outline's largest parts holding 99.9 % of its area, fitted to them, clipped to the frame",
+   "params": {
+    "AK": {
+     "rotate": [
+      158.75625,
+      0
+     ],
+     "parallels": [
+      54.571733,
+      67.996395
+     ],
+     "frame": {
+      "parts": 115,
+      "of": 549,
+      "area_share": 0.999003,
+      "shapes_added": 0
+     }
+    },
+    "AL": {
+     "rotate": [
+      86.681154,
+      0
+     ],
+     "parallels": [
+      31.020783,
+      34.210579
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 5,
+      "area_share": 0.999794,
+      "shapes_added": 0
+     }
+    },
+    "AR": {
+     "rotate": [
+      92.129461,
+      0
+     ],
+     "parallels": [
+      33.586843,
+      35.917049
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "AS": {
+     "rotate": [
+      169.616587,
+      0
+     ],
+     "parallels": [
+      -13.965071,
+      -11.630561
+     ],
+     "frame": {
+      "parts": 7,
+      "of": 9,
+      "area_share": 0.999508,
+      "shapes_added": 1
+     }
+    },
+    "AZ": {
+     "rotate": [
+      111.930867,
+      0
+     ],
+     "parallels": [
+      32.277524,
+      36.058913
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "CA": {
+     "rotate": [
+      119.270401,
+      0
+     ],
+     "parallels": [
+      34.11361,
+      40.43031
+     ],
+     "frame": {
+      "parts": 4,
+      "of": 15,
+      "area_share": 0.999363,
+      "shapes_added": 0
+     }
+    },
+    "CO": {
+     "rotate": [
+      105.550889,
+      0
+     ],
+     "parallels": [
+      37.660929,
+      40.334941
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "CT": {
+     "rotate": [
+      72.757385,
+      0
+     ],
+     "parallels": [
+      41.164765,
+      41.873423
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 11,
+      "area_share": 0.999637,
+      "shapes_added": 0
+     }
+    },
+    "DC": {
+     "rotate": [
+      77.014577,
+      0
+     ],
+     "parallels": [
+      38.825556,
+      38.961199
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "DE": {
+     "rotate": [
+      75.418799,
+      0
+     ],
+     "parallels": [
+      38.682498,
+      39.607705
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 4,
+      "area_share": 0.99934,
+      "shapes_added": 0
+     }
+    },
+    "FL": {
+     "rotate": [
+      83.83315,
+      0
+     ],
+     "parallels": [
+      25.62057,
+      29.924824
+     ],
+     "frame": {
+      "parts": 6,
+      "of": 121,
+      "area_share": 0.999132,
+      "shapes_added": 0
+     }
+    },
+    "GA": {
+     "rotate": [
+      83.222772,
+      0
+     ],
+     "parallels": [
+      31.13175,
+      34.227345
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 2,
+      "area_share": 0.999997,
+      "shapes_added": 0
+     }
+    },
+    "GU": {
+     "rotate": [
+      -144.78739,
+      0
+     ],
+     "parallels": [
+      13.314284,
+      13.586363
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 2,
+      "area_share": 0.999216,
+      "shapes_added": 0
+     }
+    },
+    "HI": {
+     "rotate": [
+      157.526636,
+      0
+     ],
+     "parallels": [
+      19.464068,
+      21.678896
+     ],
+     "frame": {
+      "parts": 8,
+      "of": 27,
+      "area_share": 0.999255,
+      "shapes_added": 0
+     }
+    },
+    "IA": {
+     "rotate": [
+      93.389341,
+      0
+     ],
+     "parallels": [
+      40.896582,
+      42.980273
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "ID": {
+     "rotate": [
+      114.143296,
+      0
+     ],
+     "parallels": [
+      43.156993,
+      47.832128
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "IL": {
+     "rotate": [
+      89.504139,
+      0
+     ],
+     "parallels": [
+      37.893329,
+      41.585451
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "IN": {
+     "rotate": [
+      86.441236,
+      0
+     ],
+     "parallels": [
+      38.43655,
+      41.095784
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "KS": {
+     "rotate": [
+      98.320079,
+      0
+     ],
+     "parallels": [
+      37.494707,
+      39.501471
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "KY": {
+     "rotate": [
+      85.691123,
+      0
+     ],
+     "parallels": [
+      36.938851,
+      38.705737
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 2,
+      "area_share": 0.999338,
+      "shapes_added": 0
+     }
+    },
+    "LA": {
+     "rotate": [
+      91.523508,
+      0
+     ],
+     "parallels": [
+      29.610417,
+      32.337649
+     ],
+     "frame": {
+      "parts": 3,
+      "of": 42,
+      "area_share": 0.999112,
+      "shapes_added": 0
+     }
+    },
+    "MA": {
+     "rotate": [
+      71.718268,
+      0
+     ],
+     "parallels": [
+      41.512735,
+      42.611818
+     ],
+     "frame": {
+      "parts": 6,
+      "of": 34,
+      "area_share": 0.999114,
+      "shapes_added": 0
+     }
+    },
+    "MD": {
+     "rotate": [
+      77.268295,
+      0
+     ],
+     "parallels": [
+      38.213605,
+      39.421155
+     ],
+     "frame": {
+      "parts": 4,
+      "of": 18,
+      "area_share": 0.999443,
+      "shapes_added": 0
+     }
+    },
+    "ME": {
+     "rotate": [
+      69.01691,
+      0
+     ],
+     "parallels": [
+      43.793135,
+      46.726376
+     ],
+     "frame": {
+      "parts": 41,
+      "of": 212,
+      "area_share": 0.999004,
+      "shapes_added": 0
+     }
+    },
+    "MI": {
+     "rotate": [
+      86.415805,
+      0
+     ],
+     "parallels": [
+      42.778594,
+      47.108499
+     ],
+     "frame": {
+      "parts": 9,
+      "of": 111,
+      "area_share": 0.999075,
+      "shapes_added": 0
+     }
+    },
+    "MN": {
+     "rotate": [
+      93.366593,
+      0
+     ],
+     "parallels": [
+      44.480201,
+      48.403527
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 4,
+      "area_share": 0.999982,
+      "shapes_added": 0
+     }
+    },
+    "MO": {
+     "rotate": [
+      92.436774,
+      0
+     ],
+     "parallels": [
+      36.765343,
+      39.843981
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "MP": {
+     "rotate": [
+      -145.475447,
+      0
+     ],
+     "parallels": [
+      15.184268,
+      19.479451
+     ],
+     "frame": {
+      "parts": 16,
+      "of": 19,
+      "area_share": 0.999721,
+      "shapes_added": 0
+     }
+    },
+    "MS": {
+     "rotate": [
+      89.876449,
+      0
+     ],
+     "parallels": [
+      30.978819,
+      34.192605
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 8,
+      "area_share": 0.999761,
+      "shapes_added": 0
+     }
+    },
+    "MT": {
+     "rotate": [
+      110.044359,
+      0
+     ],
+     "parallels": [
+      45.131867,
+      48.227485
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "NC": {
+     "rotate": [
+      79.891245,
+      0
+     ],
+     "parallels": [
+      34.29995,
+      36.130484
+     ],
+     "frame": {
+      "parts": 4,
+      "of": 13,
+      "area_share": 0.999174,
+      "shapes_added": 0
+     }
+    },
+    "ND": {
+     "rotate": [
+      100.301704,
+      0
+     ],
+     "parallels": [
+      46.445974,
+      48.489656
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "NE": {
+     "rotate": [
+      99.680902,
+      0
+     ],
+     "parallels": [
+      40.500283,
+      42.501423
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "NH": {
+     "rotate": [
+      71.630523,
+      0
+     ],
+     "parallels": [
+      43.131738,
+      44.870728
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 4,
+      "area_share": 0.999989,
+      "shapes_added": 0
+     }
+    },
+    "NJ": {
+     "rotate": [
+      74.726583,
+      0
+     ],
+     "parallels": [
+      39.333336,
+      40.952606
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 2,
+      "area_share": 0.999996,
+      "shapes_added": 0
+     }
+    },
+    "NM": {
+     "rotate": [
+      106.026069,
+      0
+     ],
+     "parallels": [
+      32.276956,
+      36.055577
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "NV": {
+     "rotate": [
+      117.023052,
+      0
+     ],
+     "parallels": [
+      36.168582,
+      40.835482
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "NY": {
+     "rotate": [
+      75.809317,
+      0
+     ],
+     "parallels": [
+      41.249394,
+      44.262559
+     ],
+     "frame": {
+      "parts": 2,
+      "of": 23,
+      "area_share": 0.999582,
+      "shapes_added": 0
+     }
+    },
+    "OH": {
+     "rotate": [
+      82.669425,
+      0
+     ],
+     "parallels": [
+      38.998862,
+      41.381504
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 16,
+      "area_share": 0.999749,
+      "shapes_added": 0
+     }
+    },
+    "OK": {
+     "rotate": [
+      98.716614,
+      0
+     ],
+     "parallels": [
+      34.180229,
+      36.437811
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "OR": {
+     "rotate": [
+      120.514874,
+      0
+     ],
+     "parallels": [
+      42.704996,
+      45.557802
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 6,
+      "area_share": 0.999989,
+      "shapes_added": 0
+     }
+    },
+    "PA": {
+     "rotate": [
+      77.604704,
+      0
+     ],
+     "parallels": [
+      40.14481,
+      41.84485
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "PR": {
+     "rotate": [
+      66.595023,
+      0
+     ],
+     "parallels": [
+      17.988737,
+      18.410566
+     ],
+     "frame": {
+      "parts": 5,
+      "of": 16,
+      "area_share": 0.999133,
+      "shapes_added": 0
+     }
+    },
+    "RI": {
+     "rotate": [
+      71.491671,
+      0
+     ],
+     "parallels": [
+      41.291749,
+      41.873388
+     ],
+     "frame": {
+      "parts": 6,
+      "of": 14,
+      "area_share": 0.999138,
+      "shapes_added": 0
+     }
+    },
+    "SC": {
+     "rotate": [
+      80.950617,
+      0
+     ],
+     "parallels": [
+      32.567228,
+      34.685767
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 4,
+      "area_share": 0.999992,
+      "shapes_added": 0
+     }
+    },
+    "SD": {
+     "rotate": [
+      100.247234,
+      0
+     ],
+     "parallels": [
+      43.057271,
+      45.367814
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "TN": {
+     "rotate": [
+      85.978677,
+      0
+     ],
+     "parallels": [
+      35.265496,
+      36.395594
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "TX": {
+     "rotate": [
+      100.076969,
+      0
+     ],
+     "parallels": [
+      27.614598,
+      34.723483
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 32,
+      "area_share": 0.99907,
+      "shapes_added": 0
+     }
+    },
+    "UT": {
+     "rotate": [
+      111.54701,
+      0
+     ],
+     "parallels": [
+      37.831924,
+      41.167746
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "VA": {
+     "rotate": [
+      79.458932,
+      0
+     ],
+     "parallels": [
+      37.028284,
+      38.978466
+     ],
+     "frame": {
+      "parts": 2,
+      "of": 14,
+      "area_share": 0.999814,
+      "shapes_added": 0
+     }
+    },
+    "VI": {
+     "rotate": [
+      64.825478,
+      0
+     ],
+     "parallels": [
+      17.797635,
+      18.289463
+     ],
+     "frame": {
+      "parts": 34,
+      "of": 44,
+      "area_share": 0.999029,
+      "shapes_added": 0
+     }
+    },
+    "VT": {
+     "rotate": [
+      72.451148,
+      0
+     ],
+     "parallels": [
+      43.108487,
+      44.635025
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "WA": {
+     "rotate": [
+      120.824582,
+      0
+     ],
+     "parallels": [
+      46.120033,
+      48.426002
+     ],
+     "frame": {
+      "parts": 10,
+      "of": 60,
+      "area_share": 0.999031,
+      "shapes_added": 0
+     }
+    },
+    "WI": {
+     "rotate": [
+      89.862984,
+      0
+     ],
+     "parallels": [
+      43.238069,
+      46.222411
+     ],
+     "frame": {
+      "parts": 4,
+      "of": 31,
+      "area_share": 0.999067,
+      "shapes_added": 0
+     }
+    },
+    "WV": {
+     "rotate": [
+      80.182129,
+      0
+     ],
+     "parallels": [
+      37.774369,
+      40.065915
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    },
+    "WY": {
+     "rotate": [
+      107.553358,
+      0
+     ],
+     "parallels": [
+      41.663258,
+      44.337304
+     ],
+     "frame": {
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0
+     }
+    }
+   }
+  }
+ },
+ "simplify": {
+  "ladder": [
+   2,
+   1,
+   0.5,
+   0.25,
+   0.125,
+   0.0625,
+   0.03125,
+   0
+  ],
+  "rule": "the largest weight at which the drawn line strays at most stray_max units from the true border and 99 % of dropped points lie within dropped_p99 of the kept line",
+  "stray_max": 1,
+  "dropped_p99": 1,
+  "min_part_area": 0.5
+ },
+ "properties": {
+  "id": "jurisdictions.id",
+  "g": "census_geoid (state-like rows: short_name)",
+  "n": "jurisdictions.name",
+  "l": "short label",
+  "d": "counties only: {cd, sldu, sldl} GEOIDs"
+ },
+ "layers": {
+  "states": {
+   "source": "cb_2024_us_state_500k.zip",
+   "shapes": 56,
+   "joined": 56,
+   "shapes_with_no_row": [],
+   "rows_with_no_shape": [
+    {
+     "id": "0a39b03f-e848-4ed5-86b7-bba1762cc78b",
+     "name": "State of Franklin",
+     "why": "synthetic, no boundary"
+    }
+   ],
+   "stopped": null
+  },
+  "cd": {
+   "source": "cb_2024_us_cd119_500k.zip",
+   "shapes": 441,
+   "joined": 436,
+   "shapes_with_no_row": [
+    {
+     "g": "6098",
+     "name": "Delegate District (at Large)"
+    },
+    {
+     "g": "6698",
+     "name": "Delegate District (at Large)"
+    },
+    {
+     "g": "6998",
+     "name": "Delegate District (at Large)"
+    },
+    {
+     "g": "7298",
+     "name": "Resident Commissioner District (at Large)"
+    },
+    {
+     "g": "7898",
+     "name": "Delegate District (at Large)"
+    }
+   ],
+   "rows_with_no_shape": [],
+   "stopped": null
+  },
+  "sldu": {
+   "source": "cb_2024_us_sldu_500k.zip",
+   "shapes": 1960,
+   "joined": 1942,
+   "shapes_with_no_row": [
+    {
+     "g": "11001",
+     "name": "Ward 1"
+    },
+    {
+     "g": "11002",
+     "name": "Ward 2"
+    },
+    {
+     "g": "11003",
+     "name": "Ward 3"
+    },
+    {
+     "g": "11004",
+     "name": "Ward 4"
+    },
+    {
+     "g": "11005",
+     "name": "Ward 5"
+    },
+    {
+     "g": "11006",
+     "name": "Ward 6"
+    },
+    {
+     "g": "11007",
+     "name": "Ward 7"
+    },
+    {
+     "g": "11008",
+     "name": "Ward 8"
+    },
+    {
+     "g": "22ZZZ",
+     "name": "State Senate Districts not defined"
+    },
+    {
+     "g": "55ZZZ",
+     "name": "State Senate Districts not defined"
+    },
+    {
+     "g": "72001",
+     "name": "State Senate District 1"
+    },
+    {
+     "g": "72002",
+     "name": "State Senate District 2"
+    },
+    {
+     "g": "72003",
+     "name": "State Senate District 3"
+    },
+    {
+     "g": "72004",
+     "name": "State Senate District 4"
+    },
+    {
+     "g": "72005",
+     "name": "State Senate District 5"
+    },
+    {
+     "g": "72006",
+     "name": "State Senate District 6"
+    },
+    {
+     "g": "72007",
+     "name": "State Senate District 7"
+    },
+    {
+     "g": "72008",
+     "name": "State Senate District 8"
+    }
+   ],
+   "rows_with_no_shape": [],
+   "stopped": null
+  },
+  "sldl": {
+   "source": "cb_2024_us_sldl_500k.zip",
+   "shapes": 4874,
+   "joined": 4833,
+   "shapes_with_no_row": [
+    {
+     "g": "55ZZZ",
+     "name": "State House Districts not defined"
+    },
+    {
+     "g": "72001",
+     "name": "State House District 1"
+    },
+    {
+     "g": "72002",
+     "name": "State House District 2"
+    },
+    {
+     "g": "72003",
+     "name": "State House District 3"
+    },
+    {
+     "g": "72004",
+     "name": "State House District 4"
+    },
+    {
+     "g": "72005",
+     "name": "State House District 5"
+    },
+    {
+     "g": "72006",
+     "name": "State House District 6"
+    },
+    {
+     "g": "72007",
+     "name": "State House District 7"
+    },
+    {
+     "g": "72008",
+     "name": "State House District 8"
+    },
+    {
+     "g": "72009",
+     "name": "State House District 9"
+    },
+    {
+     "g": "72010",
+     "name": "State House District 10"
+    },
+    {
+     "g": "72011",
+     "name": "State House District 11"
+    },
+    {
+     "g": "72012",
+     "name": "State House District 12"
+    },
+    {
+     "g": "72013",
+     "name": "State House District 13"
+    },
+    {
+     "g": "72014",
+     "name": "State House District 14"
+    },
+    {
+     "g": "72015",
+     "name": "State House District 15"
+    },
+    {
+     "g": "72016",
+     "name": "State House District 16"
+    },
+    {
+     "g": "72017",
+     "name": "State House District 17"
+    },
+    {
+     "g": "72018",
+     "name": "State House District 18"
+    },
+    {
+     "g": "72019",
+     "name": "State House District 19"
+    },
+    {
+     "g": "72020",
+     "name": "State House District 20"
+    },
+    {
+     "g": "72021",
+     "name": "State House District 21"
+    },
+    {
+     "g": "72022",
+     "name": "State House District 22"
+    },
+    {
+     "g": "72023",
+     "name": "State House District 23"
+    },
+    {
+     "g": "72024",
+     "name": "State House District 24"
+    },
+    {
+     "g": "72025",
+     "name": "State House District 25"
+    },
+    {
+     "g": "72026",
+     "name": "State House District 26"
+    },
+    {
+     "g": "72027",
+     "name": "State House District 27"
+    },
+    {
+     "g": "72028",
+     "name": "State House District 28"
+    },
+    {
+     "g": "72029",
+     "name": "State House District 29"
+    },
+    {
+     "g": "72030",
+     "name": "State House District 30"
+    },
+    {
+     "g": "72031",
+     "name": "State House District 31"
+    },
+    {
+     "g": "72032",
+     "name": "State House District 32"
+    },
+    {
+     "g": "72033",
+     "name": "State House District 33"
+    },
+    {
+     "g": "72034",
+     "name": "State House District 34"
+    },
+    {
+     "g": "72035",
+     "name": "State House District 35"
+    },
+    {
+     "g": "72036",
+     "name": "State House District 36"
+    },
+    {
+     "g": "72037",
+     "name": "State House District 37"
+    },
+    {
+     "g": "72038",
+     "name": "State House District 38"
+    },
+    {
+     "g": "72039",
+     "name": "State House District 39"
+    },
+    {
+     "g": "72040",
+     "name": "State House District 40"
+    }
+   ],
+   "rows_with_no_shape": [
+    {
+     "id": "0535b42f-67a8-468e-af75-d90ab87d234a",
+     "name": "New Hampshire State House District Belknap 08",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "ea924ae9-baa7-4a6e-b12e-592289062831",
+     "name": "New Hampshire State House District Carroll 07",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "1ff9c76c-8858-4980-ad9d-d3f4b662a094",
+     "name": "New Hampshire State House District Carroll 08",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "e969e7ce-b2ae-4477-9b8f-d54b10539ff9",
+     "name": "New Hampshire State House District Cheshire 15",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "aa3009f7-dd9b-4ad5-bd46-0585b622278d",
+     "name": "New Hampshire State House District Cheshire 16",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "826ef266-0813-4461-9e8d-37b6a01ad989",
+     "name": "New Hampshire State House District Cheshire 17",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "08c0f55e-333d-436f-bd50-a24f11c16bed",
+     "name": "New Hampshire State House District Cheshire 18",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "b8c0cfda-f092-4b5b-8c17-194bb4197fab",
+     "name": "New Hampshire State House District Coos 07",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "b8f530d9-7be7-499b-9d2e-cdc0af909ff8",
+     "name": "New Hampshire State House District Grafton 17",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "7ae2a1d6-a054-45c4-95ff-15c4be6882d7",
+     "name": "New Hampshire State House District Grafton 18",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "bca48def-c0b7-4358-8654-c922ec65b5fc",
+     "name": "New Hampshire State House District Hillsborough 37",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "9ccf651a-7d9e-4a0c-8e2a-d05fbbc255f5",
+     "name": "New Hampshire State House District Hillsborough 38",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "5ca4ca7a-8935-4c1b-9a78-8464783e4dd9",
+     "name": "New Hampshire State House District Hillsborough 39",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "4f3e43ff-6d17-4704-bda2-33ca76cb9b6a",
+     "name": "New Hampshire State House District Hillsborough 40",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "ae9d3068-6ad6-4923-a8c4-8ca4a89b4a19",
+     "name": "New Hampshire State House District Hillsborough 41",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "b20840cb-11df-4d6b-a571-7326ebf58fda",
+     "name": "New Hampshire State House District Hillsborough 44",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "006a4e8d-9975-4a1f-a57d-3a660b12ab69",
+     "name": "New Hampshire State House District Hillsborough 45",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "02fdfeac-9c14-4495-b746-935fd5ab7add",
+     "name": "New Hampshire State House District Merrimack 25",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "6219b3c3-0f98-46f8-8c39-32d91ba96920",
+     "name": "New Hampshire State House District Merrimack 26",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "8f440d3b-67bc-4b26-a6d7-c8926df84688",
+     "name": "New Hampshire State House District Merrimack 27",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "7c541361-0d5a-41a6-858e-c6999fc78a72",
+     "name": "New Hampshire State House District Merrimack 28",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "0c464f73-ed43-4cff-9918-eb5c17b20c90",
+     "name": "New Hampshire State House District Merrimack 29",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "465264ec-d8a7-41a1-af35-89cdf1ea9ad8",
+     "name": "New Hampshire State House District Merrimack 30",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "afca8561-1122-46eb-b917-1447eef611dd",
+     "name": "New Hampshire State House District Rockingham 31",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "769ca223-2937-4cf4-9eb2-6c9e628c7e0d",
+     "name": "New Hampshire State House District Rockingham 32",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "f68a5632-3fd3-437e-bad7-fafaf3e0ce48",
+     "name": "New Hampshire State House District Rockingham 33",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "7c317de8-a839-47de-a278-5b3a99cd2fa0",
+     "name": "New Hampshire State House District Rockingham 34",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "668edf4d-01c5-4017-9414-2a760e8a8da9",
+     "name": "New Hampshire State House District Rockingham 35",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "af9a6b87-8aa5-4fd8-aef2-7ac10e620f52",
+     "name": "New Hampshire State House District Rockingham 36",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "dc90ee6e-8bbc-4883-af01-c150544298ce",
+     "name": "New Hampshire State House District Rockingham 37",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "833eaea1-2ad3-45a6-b3e7-ec97f610069b",
+     "name": "New Hampshire State House District Rockingham 38",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "3f1b8409-bf62-4471-9434-fc939421456e",
+     "name": "New Hampshire State House District Rockingham 39",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "689b490e-8a95-40bf-85f1-bc46c750c1f5",
+     "name": "New Hampshire State House District Rockingham 40",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "4104ed95-361c-4444-9f24-15cdb2e63f45",
+     "name": "New Hampshire State House District Strafford 18",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "b68bf62c-e556-4b01-9d24-0ae0a8f1bb7c",
+     "name": "New Hampshire State House District Strafford 19",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "4e325480-7ef2-4712-9e42-43b04b0c7bf6",
+     "name": "New Hampshire State House District Strafford 20",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "2966504e-8005-48c2-b6ad-88615d1b83af",
+     "name": "New Hampshire State House District Strafford 21",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "91046063-ccb9-49ca-a1ad-12214e275094",
+     "name": "New Hampshire State House District Sullivan 07",
+     "why": "derived floterial (listed, not drawn)"
+    },
+    {
+     "id": "36c3197e-b5a5-49c9-b500-54ce46266c5e",
+     "name": "New Hampshire State House District Sullivan 08",
+     "why": "derived floterial (listed, not drawn)"
+    }
+   ],
+   "stopped": null
+  },
+  "counties": {
+   "source": "cb_2024_us_county_500k.zip",
+   "shapes": 3235,
+   "joined": 3235,
+   "shapes_with_no_row": [],
+   "rows_with_no_shape": [],
+   "stopped": null
+  }
+ },
+ "names_differing_from_census": [
+  {
+   "layer": "counties",
+   "g": "35013",
+   "ours": "DoÃ±a Ana County",
+   "census": "Doña Ana County"
+  },
+  {
+   "layer": "counties",
+   "g": "72011",
+   "ours": "AÃ±asco Municipio",
+   "census": "Añasco Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72021",
+   "ours": "BayamÃ³n Municipio",
+   "census": "Bayamón Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72029",
+   "ours": "CanÃ³vanas Municipio",
+   "census": "Canóvanas Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72033",
+   "ours": "CataÃ±o Municipio",
+   "census": "Cataño Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72045",
+   "ours": "ComerÃ­o Municipio",
+   "census": "Comerío Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72055",
+   "ours": "GuÃ¡nica Municipio",
+   "census": "Guánica Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72075",
+   "ours": "Juana DÃ­az Municipio",
+   "census": "Juana Díaz Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72083",
+   "ours": "Las MarÃ­as Municipio",
+   "census": "Las Marías Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72087",
+   "ours": "LoÃ­za Municipio",
+   "census": "Loíza Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72091",
+   "ours": "ManatÃ­ Municipio",
+   "census": "Manatí Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72097",
+   "ours": "MayagÃ¼ez Municipio",
+   "census": "Mayagüez Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72111",
+   "ours": "PeÃ±uelas Municipio",
+   "census": "Peñuelas Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72117",
+   "ours": "RincÃ³n Municipio",
+   "census": "Rincón Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72119",
+   "ours": "RÃ­o Grande Municipio",
+   "census": "Río Grande Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72125",
+   "ours": "San GermÃ¡n Municipio",
+   "census": "San Germán Municipio"
+  },
+  {
+   "layer": "counties",
+   "g": "72131",
+   "ours": "San SebastiÃ¡n Municipio",
+   "census": "San Sebastián Municipio"
+  },
+  {
+   "layer": "states",
+   "g": "MP",
+   "ours": "Northern Mariana Islands",
+   "census": "Commonwealth of the Northern Mariana Islands"
+  },
+  {
+   "layer": "states",
+   "g": "VI",
+   "ours": "U.S. Virgin Islands",
+   "census": "United States Virgin Islands"
+  }
+ ],
+ "digests": {
+  "states": {
+   "count": 56,
+   "md5": "4eb3ff0f53dd770044dd1ae2457ea152"
+  },
+  "cd": {
+   "count": 436,
+   "md5": "e779e1b342a3df13ae4f6eb3fc1d2910"
+  },
+  "sldu": {
+   "count": 1942,
+   "md5": "f4d999729d62ab56044186ef00df48bf"
+  },
+  "sldl": {
+   "count": 4833,
+   "md5": "0eb25b3d0d9a240931693b20daa44bb0"
+  },
+  "counties": {
+   "count": 3235,
+   "md5": "498d82f58e37f989cfc1479022761373"
+  }
+ },
+ "digest_sql": "scripts/district-maps-read-id-digest.sql",
+ "county_districts": {
+  "pairs_kept": 17262,
+  "pairs_dropped": 17670,
+  "pairs_between_0_1_and_5_pct": 370,
+  "floor": "intersection >= 1 % of the smaller of the county and the district",
+  "kitsap_53035": {
+   "cd": [
+    "5306"
+   ],
+   "sldu": [
+    "53023",
+    "53026",
+    "53035"
+   ],
+   "sldl": [
+    "53023",
+    "53026",
+    "53035"
+   ]
+  },
+  "los_angeles_06037": {
+   "cd": 17,
+   "sldu": 13,
+   "sldl": 24
+  },
+  "stopped": null
+ },
+ "places": {
+  "entries": 3291,
+  "bytes": 135100,
+  "excluded": [
+   "State of Franklin (synthetic)"
+  ],
+  "with_districts_bytes": 566370
+ },
+ "files": {
+  "ak-counties.json": {
+   "bytes": 62737,
+   "shapes": 30,
+   "objects": {
+    "counties": 30
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 30,
+     "joined": 30,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 109335,
+    "points_kept": 6268,
+    "stray_p99": 0.314,
+    "stray_max": 0.401,
+    "dropped_point_shift_p99": 0.81,
+    "dropped_point_shift_max": 3.179,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 371
+   }
+  },
+  "ak-sldl.json": {
+   "bytes": 62158,
+   "shapes": 40,
+   "objects": {
+    "sldl": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 111492,
+    "points_kept": 6259,
+    "stray_p99": 0.314,
+    "stray_max": 0.401,
+    "dropped_point_shift_p99": 0.806,
+    "dropped_point_shift_max": 3.179,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 371
+   }
+  },
+  "ak-sldu.json": {
+   "bytes": 55663,
+   "shapes": 20,
+   "objects": {
+    "sldu": 20
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 20,
+     "joined": 20,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 108785,
+    "points_kept": 5956,
+    "stray_p99": 0.313,
+    "stray_max": 0.401,
+    "dropped_point_shift_p99": 0.814,
+    "dropped_point_shift_max": 3.179,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 368
+   }
+  },
+  "ak.json": {
+   "bytes": 48285,
+   "shapes": 2,
+   "objects": {
+    "state": 1,
+    "cd": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": true
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 103383,
+    "points_kept": 5342,
+    "stray_p99": 0.314,
+    "stray_max": 0.401,
+    "dropped_point_shift_p99": 0.826,
+    "dropped_point_shift_max": 3.179,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 364
+   }
+  },
+  "al-counties.json": {
+   "bytes": 33096,
+   "shapes": 67,
+   "objects": {
+    "counties": 67
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 67,
+     "joined": 67,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 11710,
+    "points_kept": 1810,
+    "stray_p99": 0.618,
+    "stray_max": 0.857,
+    "dropped_point_shift_p99": 0.917,
+    "dropped_point_shift_max": 1.921,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "al-sldl.json": {
+   "bytes": 58877,
+   "shapes": 105,
+   "objects": {
+    "sldl": 105
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 105,
+     "joined": 105,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 26167,
+    "points_kept": 4422,
+    "stray_p99": 0.436,
+    "stray_max": 0.569,
+    "dropped_point_shift_p99": 0.864,
+    "dropped_point_shift_max": 3.16,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "al-sldu.json": {
+   "bytes": 27623,
+   "shapes": 35,
+   "objects": {
+    "sldu": 35
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 35,
+     "joined": 35,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 13630,
+    "points_kept": 2398,
+    "stray_p99": 0.433,
+    "stray_max": 0.645,
+    "dropped_point_shift_p99": 0.716,
+    "dropped_point_shift_max": 1.957,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "al.json": {
+   "bytes": 12081,
+   "shapes": 8,
+   "objects": {
+    "state": 1,
+    "cd": 7
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 7,
+     "joined": 7,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 7004,
+    "points_kept": 1191,
+    "stray_p99": 0.428,
+    "stray_max": 0.515,
+    "dropped_point_shift_p99": 0.655,
+    "dropped_point_shift_max": 1.496,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "ar-counties.json": {
+   "bytes": 46921,
+   "shapes": 75,
+   "objects": {
+    "counties": 75
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 75,
+     "joined": 75,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 13222,
+    "points_kept": 3215,
+    "stray_p99": 0.438,
+    "stray_max": 0.578,
+    "dropped_point_shift_p99": 0.705,
+    "dropped_point_shift_max": 2.055,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ar-sldl.json": {
+   "bytes": 56018,
+   "shapes": 100,
+   "objects": {
+    "sldl": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 16534,
+    "points_kept": 4239,
+    "stray_p99": 0.418,
+    "stray_max": 0.578,
+    "dropped_point_shift_p99": 0.715,
+    "dropped_point_shift_max": 2.355,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "ar-sldu.json": {
+   "bytes": 29598,
+   "shapes": 35,
+   "objects": {
+    "sldu": 35
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 35,
+     "joined": 35,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 10912,
+    "points_kept": 2674,
+    "stray_p99": 0.418,
+    "stray_max": 0.578,
+    "dropped_point_shift_p99": 0.69,
+    "dropped_point_shift_max": 2.055,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ar.json": {
+   "bytes": 8761,
+   "shapes": 5,
+   "objects": {
+    "state": 1,
+    "cd": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4222,
+    "points_kept": 878,
+    "stray_p99": 0.576,
+    "stray_max": 0.721,
+    "dropped_point_shift_p99": 0.794,
+    "dropped_point_shift_max": 2.055,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "as-counties.json": {
+   "bytes": 2467,
+   "shapes": 5,
+   "objects": {
+    "counties": 5
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 5,
+     "joined": 5,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 992,
+    "points_kept": 141,
+    "stray_p99": 0.469,
+    "stray_max": 0.523,
+    "dropped_point_shift_p99": 0.677,
+    "dropped_point_shift_max": 0.949,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "as.json": {
+   "bytes": 1600,
+   "shapes": 1,
+   "objects": {
+    "state": 1,
+    "cd": 0
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 0,
+     "shapes_with_no_row": [
+      "6098"
+     ],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 960,
+    "points_kept": 127,
+    "stray_p99": 0.469,
+    "stray_max": 0.523,
+    "dropped_point_shift_p99": 0.695,
+    "dropped_point_shift_max": 0.949,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "az-counties.json": {
+   "bytes": 12407,
+   "shapes": 15,
+   "objects": {
+    "counties": 15
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 15,
+     "joined": 15,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 5901,
+    "points_kept": 901,
+    "stray_p99": 0.428,
+    "stray_max": 0.546,
+    "dropped_point_shift_p99": 0.816,
+    "dropped_point_shift_max": 1.653,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "az-sldl.json": {
+   "bytes": 17152,
+   "shapes": 30,
+   "objects": {
+    "sldl": 30
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 30,
+     "joined": 30,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9042,
+    "points_kept": 1280,
+    "stray_p99": 0.542,
+    "stray_max": 0.653,
+    "dropped_point_shift_p99": 0.845,
+    "dropped_point_shift_max": 2.357,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "az-sldu.json": {
+   "bytes": 17182,
+   "shapes": 30,
+   "objects": {
+    "sldu": 30
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 30,
+     "joined": 30,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9042,
+    "points_kept": 1280,
+    "stray_p99": 0.542,
+    "stray_max": 0.653,
+    "dropped_point_shift_p99": 0.845,
+    "dropped_point_shift_max": 2.357,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "az.json": {
+   "bytes": 8890,
+   "shapes": 10,
+   "objects": {
+    "state": 1,
+    "cd": 9
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 9,
+     "joined": 9,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 5594,
+    "points_kept": 773,
+    "stray_p99": 0.547,
+    "stray_max": 0.663,
+    "dropped_point_shift_p99": 0.751,
+    "dropped_point_shift_max": 1.465,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ca-counties.json": {
+   "bytes": 30479,
+   "shapes": 58,
+   "objects": {
+    "counties": 58
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 58,
+     "joined": 58,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 22495,
+    "points_kept": 1681,
+    "stray_p99": 0.564,
+    "stray_max": 0.778,
+    "dropped_point_shift_p99": 0.746,
+    "dropped_point_shift_max": 2.44,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 6
+   }
+  },
+  "ca-sldl.json": {
+   "bytes": 42460,
+   "shapes": 80,
+   "objects": {
+    "sldl": 80
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 80,
+     "joined": 80,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 30647,
+    "points_kept": 3052,
+    "stray_p99": 0.431,
+    "stray_max": 0.573,
+    "dropped_point_shift_p99": 0.759,
+    "dropped_point_shift_max": 1.847,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 5
+   }
+  },
+  "ca-sldu.json": {
+   "bytes": 28953,
+   "shapes": 40,
+   "objects": {
+    "sldu": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 25233,
+    "points_kept": 2383,
+    "stray_p99": 0.443,
+    "stray_max": 0.573,
+    "dropped_point_shift_p99": 0.695,
+    "dropped_point_shift_max": 1.635,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "ca.json": {
+   "bytes": 35605,
+   "shapes": 53,
+   "objects": {
+    "state": 1,
+    "cd": 52
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 52,
+     "joined": 52,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 29369,
+    "points_kept": 2835,
+    "stray_p99": 0.441,
+    "stray_max": 0.573,
+    "dropped_point_shift_p99": 0.78,
+    "dropped_point_shift_max": 1.733,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 8
+   }
+  },
+  "co-counties.json": {
+   "bytes": 30747,
+   "shapes": 64,
+   "objects": {
+    "counties": 64
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 64,
+     "joined": 64,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 10057,
+    "points_kept": 1671,
+    "stray_p99": 0.577,
+    "stray_max": 0.689,
+    "dropped_point_shift_p99": 0.811,
+    "dropped_point_shift_max": 1.857,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 19
+   }
+  },
+  "co-sldl.json": {
+   "bytes": 34120,
+   "shapes": 65,
+   "objects": {
+    "sldl": 65
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 65,
+     "joined": 65,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 11970,
+    "points_kept": 2547,
+    "stray_p99": 0.41,
+    "stray_max": 0.598,
+    "dropped_point_shift_p99": 0.912,
+    "dropped_point_shift_max": 2.509,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "co-sldu.json": {
+   "bytes": 26323,
+   "shapes": 35,
+   "objects": {
+    "sldu": 35
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 35,
+     "joined": 35,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 8606,
+    "points_kept": 2377,
+    "stray_p99": 0.283,
+    "stray_max": 0.363,
+    "dropped_point_shift_p99": 0.865,
+    "dropped_point_shift_max": 4.067,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "co.json": {
+   "bytes": 12965,
+   "shapes": 9,
+   "objects": {
+    "state": 1,
+    "cd": 8
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 8,
+     "joined": 8,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 4770,
+    "points_kept": 1364,
+    "stray_p99": 0.291,
+    "stray_max": 0.348,
+    "dropped_point_shift_p99": 0.824,
+    "dropped_point_shift_max": 1.336,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ct-counties.json": {
+   "bytes": 13052,
+   "shapes": 9,
+   "objects": {
+    "counties": 9
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 9,
+     "joined": 9,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2086,
+    "points_kept": 924,
+    "stray_p99": 0.501,
+    "stray_max": 0.521,
+    "dropped_point_shift_p99": 0.76,
+    "dropped_point_shift_max": 1.161,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ct-sldl.json": {
+   "bytes": 65093,
+   "shapes": 151,
+   "objects": {
+    "sldl": 151
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 151,
+     "joined": 151,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 8392,
+    "points_kept": 3902,
+    "stray_p99": 0.554,
+    "stray_max": 0.769,
+    "dropped_point_shift_p99": 0.898,
+    "dropped_point_shift_max": 2.215,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ct-sldu.json": {
+   "bytes": 31605,
+   "shapes": 36,
+   "objects": {
+    "sldu": 36
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 36,
+     "joined": 36,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 4976,
+    "points_kept": 2770,
+    "stray_p99": 0.398,
+    "stray_max": 0.494,
+    "dropped_point_shift_p99": 0.697,
+    "dropped_point_shift_max": 4.244,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ct.json": {
+   "bytes": 9339,
+   "shapes": 6,
+   "objects": {
+    "state": 1,
+    "cd": 5
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 5,
+     "joined": 5,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2042,
+    "points_kept": 861,
+    "stray_p99": 0.487,
+    "stray_max": 0.52,
+    "dropped_point_shift_p99": 0.742,
+    "dropped_point_shift_max": 1.367,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "dc-counties.json": {
+   "bytes": 1137,
+   "shapes": 1,
+   "objects": {
+    "counties": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 226,
+    "points_kept": 66,
+    "stray_p99": 0.275,
+    "stray_max": 0.275,
+    "dropped_point_shift_p99": 0.14,
+    "dropped_point_shift_max": 0.277,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "dc.json": {
+   "bytes": 1303,
+   "shapes": 2,
+   "objects": {
+    "state": 1,
+    "cd": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": true
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 226,
+    "points_kept": 66,
+    "stray_p99": 0.275,
+    "stray_max": 0.275,
+    "dropped_point_shift_p99": 0.14,
+    "dropped_point_shift_max": 0.277,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "de-counties.json": {
+   "bytes": 3738,
+   "shapes": 3,
+   "objects": {
+    "counties": 3
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 3,
+     "joined": 3,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 771,
+    "points_kept": 256,
+    "stray_p99": 0.575,
+    "stray_max": 0.583,
+    "dropped_point_shift_p99": 0.657,
+    "dropped_point_shift_max": 1.229,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "de-sldl.json": {
+   "bytes": 20531,
+   "shapes": 41,
+   "objects": {
+    "sldl": 41
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 41,
+     "joined": 41,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 2857,
+    "points_kept": 1334,
+    "stray_p99": 0.399,
+    "stray_max": 0.464,
+    "dropped_point_shift_p99": 0.824,
+    "dropped_point_shift_max": 2.412,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "de-sldu.json": {
+   "bytes": 11231,
+   "shapes": 21,
+   "objects": {
+    "sldu": 21
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 21,
+     "joined": 21,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2067,
+    "points_kept": 757,
+    "stray_p99": 0.53,
+    "stray_max": 0.623,
+    "dropped_point_shift_p99": 0.882,
+    "dropped_point_shift_max": 1.202,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "de.json": {
+   "bytes": 1915,
+   "shapes": 2,
+   "objects": {
+    "state": 1,
+    "cd": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": true
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 529,
+    "points_kept": 136,
+    "stray_p99": 0.739,
+    "stray_max": 0.739,
+    "dropped_point_shift_p99": 0.795,
+    "dropped_point_shift_max": 0.968,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "fl-counties.json": {
+   "bytes": 38189,
+   "shapes": 67,
+   "objects": {
+    "counties": 67
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 67,
+     "joined": 67,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 17155,
+    "points_kept": 2391,
+    "stray_p99": 0.422,
+    "stray_max": 0.563,
+    "dropped_point_shift_p99": 0.805,
+    "dropped_point_shift_max": 2.271,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 90
+   }
+  },
+  "fl-sldl.json": {
+   "bytes": 51498,
+   "shapes": 120,
+   "objects": {
+    "sldl": 120
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 120,
+     "joined": 120,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 20053,
+    "points_kept": 3193,
+    "stray_p99": 0.417,
+    "stray_max": 0.62,
+    "dropped_point_shift_p99": 0.767,
+    "dropped_point_shift_max": 2.271,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 91
+   }
+  },
+  "fl-sldu.json": {
+   "bytes": 26209,
+   "shapes": 40,
+   "objects": {
+    "sldu": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 13297,
+    "points_kept": 2056,
+    "stray_p99": 0.414,
+    "stray_max": 0.535,
+    "dropped_point_shift_p99": 0.851,
+    "dropped_point_shift_max": 2.271,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 87
+   }
+  },
+  "fl.json": {
+   "bytes": 22869,
+   "shapes": 29,
+   "objects": {
+    "state": 1,
+    "cd": 28
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 28,
+     "joined": 28,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 12086,
+    "points_kept": 1888,
+    "stray_p99": 0.427,
+    "stray_max": 0.588,
+    "dropped_point_shift_p99": 0.907,
+    "dropped_point_shift_max": 2.271,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 175
+   }
+  },
+  "ga-counties.json": {
+   "bytes": 70639,
+   "shapes": 159,
+   "objects": {
+    "counties": 159
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 159,
+     "joined": 159,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 24239,
+    "points_kept": 3488,
+    "stray_p99": 0.622,
+    "stray_max": 0.755,
+    "dropped_point_shift_p99": 0.992,
+    "dropped_point_shift_max": 2.056,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "ga-sldl.json": {
+   "bytes": 88378,
+   "shapes": 180,
+   "objects": {
+    "sldl": 180
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 180,
+     "joined": 180,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 33935,
+    "points_kept": 6106,
+    "stray_p99": 0.446,
+    "stray_max": 0.582,
+    "dropped_point_shift_p99": 0.772,
+    "dropped_point_shift_max": 1.956,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "ga-sldu.json": {
+   "bytes": 38790,
+   "shapes": 56,
+   "objects": {
+    "sldu": 56
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 56,
+     "joined": 56,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 18858,
+    "points_kept": 3244,
+    "stray_p99": 0.448,
+    "stray_max": 0.582,
+    "dropped_point_shift_p99": 0.838,
+    "dropped_point_shift_max": 1.56,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "ga.json": {
+   "bytes": 18860,
+   "shapes": 15,
+   "objects": {
+    "state": 1,
+    "cd": 14
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 14,
+     "joined": 14,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 10454,
+    "points_kept": 1862,
+    "stray_p99": 0.438,
+    "stray_max": 0.582,
+    "dropped_point_shift_p99": 0.878,
+    "dropped_point_shift_max": 1.73,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "gu-counties.json": {
+   "bytes": 4219,
+   "shapes": 1,
+   "objects": {
+    "counties": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 576,
+    "points_kept": 420,
+    "stray_p99": 0.542,
+    "stray_max": 0.613,
+    "dropped_point_shift_p99": 0.666,
+    "dropped_point_shift_max": 0.853,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "gu.json": {
+   "bytes": 4228,
+   "shapes": 1,
+   "objects": {
+    "state": 1,
+    "cd": 0
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 0,
+     "shapes_with_no_row": [
+      "6698"
+     ],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 576,
+    "points_kept": 420,
+    "stray_p99": 0.542,
+    "stray_max": 0.613,
+    "dropped_point_shift_p99": 0.666,
+    "dropped_point_shift_max": 0.853,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "hi-counties.json": {
+   "bytes": 7447,
+   "shapes": 5,
+   "objects": {
+    "counties": 5
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 5,
+     "joined": 5,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2698,
+    "points_kept": 645,
+    "stray_p99": 0.588,
+    "stray_max": 0.796,
+    "dropped_point_shift_p99": 0.87,
+    "dropped_point_shift_max": 1.402,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 1
+   }
+  },
+  "hi-sldl.json": {
+   "bytes": 21069,
+   "shapes": 51,
+   "objects": {
+    "sldl": 51
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 51,
+     "joined": 51,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6173,
+    "points_kept": 1302,
+    "stray_p99": 0.588,
+    "stray_max": 0.796,
+    "dropped_point_shift_p99": 0.831,
+    "dropped_point_shift_max": 1.518,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 1
+   }
+  },
+  "hi-sldu.json": {
+   "bytes": 13408,
+   "shapes": 25,
+   "objects": {
+    "sldu": 25
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 25,
+     "joined": 25,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4545,
+    "points_kept": 990,
+    "stray_p99": 0.58,
+    "stray_max": 0.796,
+    "dropped_point_shift_p99": 0.979,
+    "dropped_point_shift_max": 1.868,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "hi.json": {
+   "bytes": 6626,
+   "shapes": 3,
+   "objects": {
+    "state": 1,
+    "cd": 2
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 2,
+     "joined": 2,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2867,
+    "points_kept": 665,
+    "stray_p99": 0.571,
+    "stray_max": 0.796,
+    "dropped_point_shift_p99": 0.854,
+    "dropped_point_shift_max": 1.402,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "ia-counties.json": {
+   "bytes": 35805,
+   "shapes": 99,
+   "objects": {
+    "counties": 99
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 99,
+     "joined": 99,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6382,
+    "points_kept": 1319,
+    "stray_p99": 0.563,
+    "stray_max": 0.749,
+    "dropped_point_shift_p99": 0.735,
+    "dropped_point_shift_max": 1.493,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ia-sldl.json": {
+   "bytes": 43126,
+   "shapes": 100,
+   "objects": {
+    "sldl": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 10637,
+    "points_kept": 2853,
+    "stray_p99": 0.399,
+    "stray_max": 0.51,
+    "dropped_point_shift_p99": 0.941,
+    "dropped_point_shift_max": 2.251,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "ia-sldu.json": {
+   "bytes": 27066,
+   "shapes": 50,
+   "objects": {
+    "sldu": 50
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 50,
+     "joined": 50,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 8070,
+    "points_kept": 2074,
+    "stray_p99": 0.406,
+    "stray_max": 0.508,
+    "dropped_point_shift_p99": 0.972,
+    "dropped_point_shift_max": 2.251,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "ia.json": {
+   "bytes": 6708,
+   "shapes": 5,
+   "objects": {
+    "state": 1,
+    "cd": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 3344,
+    "points_kept": 634,
+    "stray_p99": 0.587,
+    "stray_max": 0.682,
+    "dropped_point_shift_p99": 0.854,
+    "dropped_point_shift_max": 1.493,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "id-counties.json": {
+   "bytes": 19991,
+   "shapes": 44,
+   "objects": {
+    "counties": 44
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 44,
+     "joined": 44,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 12446,
+    "points_kept": 1026,
+    "stray_p99": 0.796,
+    "stray_max": 0.966,
+    "dropped_point_shift_p99": 0.998,
+    "dropped_point_shift_max": 1.91,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "id-sldl.json": {
+   "bytes": 17153,
+   "shapes": 35,
+   "objects": {
+    "sldl": 35
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 35,
+     "joined": 35,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 11277,
+    "points_kept": 1198,
+    "stray_p99": 0.592,
+    "stray_max": 0.701,
+    "dropped_point_shift_p99": 0.735,
+    "dropped_point_shift_max": 1.639,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "id-sldu.json": {
+   "bytes": 17188,
+   "shapes": 35,
+   "objects": {
+    "sldu": 35
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 35,
+     "joined": 35,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 11277,
+    "points_kept": 1198,
+    "stray_p99": 0.592,
+    "stray_max": 0.701,
+    "dropped_point_shift_p99": 0.735,
+    "dropped_point_shift_max": 1.639,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "id.json": {
+   "bytes": 5253,
+   "shapes": 3,
+   "objects": {
+    "state": 1,
+    "cd": 2
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 2,
+     "joined": 2,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 5288,
+    "points_kept": 519,
+    "stray_p99": 0.624,
+    "stray_max": 0.714,
+    "dropped_point_shift_p99": 0.807,
+    "dropped_point_shift_max": 1.639,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "il-counties.json": {
+   "bytes": 38144,
+   "shapes": 102,
+   "objects": {
+    "counties": 102
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 102,
+     "joined": 102,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 10934,
+    "points_kept": 1201,
+    "stray_p99": 0.856,
+    "stray_max": 0.987,
+    "dropped_point_shift_p99": 0.995,
+    "dropped_point_shift_max": 2.255,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "il-sldl.json": {
+   "bytes": 44170,
+   "shapes": 118,
+   "objects": {
+    "sldl": 118
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 118,
+     "joined": 118,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 19068,
+    "points_kept": 2379,
+    "stray_p99": 0.583,
+    "stray_max": 0.739,
+    "dropped_point_shift_p99": 0.867,
+    "dropped_point_shift_max": 1.738,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 1
+   }
+  },
+  "il-sldu.json": {
+   "bytes": 26449,
+   "shapes": 59,
+   "objects": {
+    "sldu": 59
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 59,
+     "joined": 59,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 14299,
+    "points_kept": 1673,
+    "stray_p99": 0.597,
+    "stray_max": 0.739,
+    "dropped_point_shift_p99": 0.929,
+    "dropped_point_shift_max": 1.831,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "il.json": {
+   "bytes": 14293,
+   "shapes": 18,
+   "objects": {
+    "state": 1,
+    "cd": 17
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 17,
+     "joined": 17,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 10502,
+    "points_kept": 1197,
+    "stray_p99": 0.586,
+    "stray_max": 0.729,
+    "dropped_point_shift_p99": 0.858,
+    "dropped_point_shift_max": 1.506,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "in-counties.json": {
+   "bytes": 39256,
+   "shapes": 92,
+   "objects": {
+    "counties": 92
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 92,
+     "joined": 92,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 7711,
+    "points_kept": 1816,
+    "stray_p99": 0.433,
+    "stray_max": 0.524,
+    "dropped_point_shift_p99": 0.96,
+    "dropped_point_shift_max": 1.656,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "in-sldl.json": {
+   "bytes": 40502,
+   "shapes": 100,
+   "objects": {
+    "sldl": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 10139,
+    "points_kept": 2425,
+    "stray_p99": 0.417,
+    "stray_max": 0.524,
+    "dropped_point_shift_p99": 0.953,
+    "dropped_point_shift_max": 1.628,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "in-sldu.json": {
+   "bytes": 24409,
+   "shapes": 50,
+   "objects": {
+    "sldu": 50
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 50,
+     "joined": 50,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 7260,
+    "points_kept": 1672,
+    "stray_p99": 0.444,
+    "stray_max": 0.551,
+    "dropped_point_shift_p99": 0.885,
+    "dropped_point_shift_max": 1.628,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "in.json": {
+   "bytes": 9212,
+   "shapes": 10,
+   "objects": {
+    "state": 1,
+    "cd": 9
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 9,
+     "joined": 9,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 3518,
+    "points_kept": 809,
+    "stray_p99": 0.417,
+    "stray_max": 0.524,
+    "dropped_point_shift_p99": 0.914,
+    "dropped_point_shift_max": 1.628,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ks-counties.json": {
+   "bytes": 36331,
+   "shapes": 105,
+   "objects": {
+    "counties": 105
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 105,
+     "joined": 105,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 5832,
+    "points_kept": 1168,
+    "stray_p99": 0.631,
+    "stray_max": 0.762,
+    "dropped_point_shift_p99": 0.68,
+    "dropped_point_shift_max": 1.72,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ks-sldl.json": {
+   "bytes": 39958,
+   "shapes": 125,
+   "objects": {
+    "sldl": 125
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 125,
+     "joined": 125,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 8680,
+    "points_kept": 1802,
+    "stray_p99": 0.577,
+    "stray_max": 0.762,
+    "dropped_point_shift_p99": 0.927,
+    "dropped_point_shift_max": 2.211,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "ks-sldu.json": {
+   "bytes": 16188,
+   "shapes": 40,
+   "objects": {
+    "sldu": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 5297,
+    "points_kept": 966,
+    "stray_p99": 0.628,
+    "stray_max": 0.762,
+    "dropped_point_shift_p99": 0.902,
+    "dropped_point_shift_max": 1.555,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ks.json": {
+   "bytes": 3598,
+   "shapes": 5,
+   "objects": {
+    "state": 1,
+    "cd": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 2675,
+    "points_kept": 280,
+    "stray_p99": 0.839,
+    "stray_max": 0.946,
+    "dropped_point_shift_p99": 0.981,
+    "dropped_point_shift_max": 2.352,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ky-counties.json": {
+   "bytes": 70790,
+   "shapes": 120,
+   "objects": {
+    "counties": 120
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 120,
+     "joined": 120,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 22991,
+    "points_kept": 4831,
+    "stray_p99": 0.439,
+    "stray_max": 0.589,
+    "dropped_point_shift_p99": 0.835,
+    "dropped_point_shift_max": 1.824,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ky-sldl.json": {
+   "bytes": 64329,
+   "shapes": 100,
+   "objects": {
+    "sldl": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 24965,
+    "points_kept": 5270,
+    "stray_p99": 0.422,
+    "stray_max": 0.589,
+    "dropped_point_shift_p99": 0.873,
+    "dropped_point_shift_max": 1.854,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "ky-sldu.json": {
+   "bytes": 36751,
+   "shapes": 38,
+   "objects": {
+    "sldu": 38
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 38,
+     "joined": 38,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 16547,
+    "points_kept": 3434,
+    "stray_p99": 0.427,
+    "stray_max": 0.514,
+    "dropped_point_shift_p99": 0.834,
+    "dropped_point_shift_max": 1.824,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ky.json": {
+   "bytes": 15789,
+   "shapes": 7,
+   "objects": {
+    "state": 1,
+    "cd": 6
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 6,
+     "joined": 6,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 7312,
+    "points_kept": 1677,
+    "stray_p99": 0.418,
+    "stray_max": 0.479,
+    "dropped_point_shift_p99": 0.661,
+    "dropped_point_shift_max": 1.619,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "la-counties.json": {
+   "bytes": 54321,
+   "shapes": 64,
+   "objects": {
+    "counties": 64
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 64,
+     "joined": 64,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 17896,
+    "points_kept": 4204,
+    "stray_p99": 0.444,
+    "stray_max": 0.597,
+    "dropped_point_shift_p99": 0.772,
+    "dropped_point_shift_max": 2.13,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 11
+   }
+  },
+  "la-sldl.json": {
+   "bytes": 70779,
+   "shapes": 105,
+   "objects": {
+    "sldl": 105
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 105,
+     "joined": 105,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 24791,
+    "points_kept": 5792,
+    "stray_p99": 0.431,
+    "stray_max": 0.597,
+    "dropped_point_shift_p99": 0.733,
+    "dropped_point_shift_max": 2.13,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 11
+   }
+  },
+  "la-sldu.json": {
+   "bytes": 50562,
+   "shapes": 39,
+   "objects": {
+    "sldu": 39
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 40,
+     "joined": 39,
+     "shapes_with_no_row": [
+      "22ZZZ"
+     ],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 21467,
+    "points_kept": 4907,
+    "stray_p99": 0.435,
+    "stray_max": 0.597,
+    "dropped_point_shift_p99": 0.854,
+    "dropped_point_shift_max": 2.363,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 11
+   }
+  },
+  "la.json": {
+   "bytes": 28798,
+   "shapes": 7,
+   "objects": {
+    "state": 1,
+    "cd": 6
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 6,
+     "joined": 6,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 12468,
+    "points_kept": 3090,
+    "stray_p99": 0.437,
+    "stray_max": 0.552,
+    "dropped_point_shift_p99": 0.949,
+    "dropped_point_shift_max": 3.495,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 20
+   }
+  },
+  "ma-counties.json": {
+   "bytes": 19912,
+   "shapes": 14,
+   "objects": {
+    "counties": 14
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 14,
+     "joined": 14,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4157,
+    "points_kept": 1605,
+    "stray_p99": 0.596,
+    "stray_max": 0.79,
+    "dropped_point_shift_p99": 0.861,
+    "dropped_point_shift_max": 2.545,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "ma-sldl.json": {
+   "bytes": 80145,
+   "shapes": 160,
+   "objects": {
+    "sldl": 160
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 160,
+     "joined": 160,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 12313,
+    "points_kept": 5367,
+    "stray_p99": 0.413,
+    "stray_max": 0.525,
+    "dropped_point_shift_p99": 0.829,
+    "dropped_point_shift_max": 1.948,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "ma-sldu.json": {
+   "bytes": 30649,
+   "shapes": 40,
+   "objects": {
+    "sldu": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6727,
+    "points_kept": 2419,
+    "stray_p99": 0.561,
+    "stray_max": 0.79,
+    "dropped_point_shift_p99": 0.875,
+    "dropped_point_shift_max": 2.545,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "ma.json": {
+   "bytes": 17845,
+   "shapes": 10,
+   "objects": {
+    "state": 1,
+    "cd": 9
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 9,
+     "joined": 9,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4727,
+    "points_kept": 1738,
+    "stray_p99": 0.636,
+    "stray_max": 0.801,
+    "dropped_point_shift_p99": 0.877,
+    "dropped_point_shift_max": 2.545,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "md-counties.json": {
+   "bytes": 27901,
+   "shapes": 24,
+   "objects": {
+    "counties": 24
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 24,
+     "joined": 24,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9605,
+    "points_kept": 2386,
+    "stray_p99": 0.625,
+    "stray_max": 0.807,
+    "dropped_point_shift_p99": 0.987,
+    "dropped_point_shift_max": 2.565,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "md-sldl.json": {
+   "bytes": 73634,
+   "shapes": 71,
+   "objects": {
+    "sldl": 71
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 71,
+     "joined": 71,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 16419,
+    "points_kept": 7093,
+    "stray_p99": 0.29,
+    "stray_max": 0.389,
+    "dropped_point_shift_p99": 0.756,
+    "dropped_point_shift_max": 4.723,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "md-sldu.json": {
+   "bytes": 47377,
+   "shapes": 47,
+   "objects": {
+    "sldu": 47
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 47,
+     "joined": 47,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 13734,
+    "points_kept": 4428,
+    "stray_p99": 0.418,
+    "stray_max": 0.56,
+    "dropped_point_shift_p99": 0.788,
+    "dropped_point_shift_max": 2.767,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "md.json": {
+   "bytes": 20232,
+   "shapes": 9,
+   "objects": {
+    "state": 1,
+    "cd": 8
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 8,
+     "joined": 8,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 8311,
+    "points_kept": 2045,
+    "stray_p99": 0.634,
+    "stray_max": 0.789,
+    "dropped_point_shift_p99": 0.987,
+    "dropped_point_shift_max": 2.565,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 6
+   }
+  },
+  "me-counties.json": {
+   "bytes": 27644,
+   "shapes": 16,
+   "objects": {
+    "counties": 16
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 16,
+     "joined": 16,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 8821,
+    "points_kept": 2333,
+    "stray_p99": 0.429,
+    "stray_max": 0.501,
+    "dropped_point_shift_p99": 0.831,
+    "dropped_point_shift_max": 2.109,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 80
+   }
+  },
+  "me-sldl.json": {
+   "bytes": 67885,
+   "shapes": 151,
+   "objects": {
+    "sldl": 151
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 151,
+     "joined": 151,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 15221,
+    "points_kept": 4138,
+    "stray_p99": 0.424,
+    "stray_max": 0.501,
+    "dropped_point_shift_p99": 0.854,
+    "dropped_point_shift_max": 6.591,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 86
+   }
+  },
+  "me-sldu.json": {
+   "bytes": 39244,
+   "shapes": 35,
+   "objects": {
+    "sldu": 35
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 35,
+     "joined": 35,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 10504,
+    "points_kept": 3550,
+    "stray_p99": 0.304,
+    "stray_max": 0.395,
+    "dropped_point_shift_p99": 0.704,
+    "dropped_point_shift_max": 3.62,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 87
+   }
+  },
+  "me.json": {
+   "bytes": 20336,
+   "shapes": 3,
+   "objects": {
+    "state": 1,
+    "cd": 2
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 2,
+     "joined": 2,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 7403,
+    "points_kept": 1962,
+    "stray_p99": 0.431,
+    "stray_max": 0.501,
+    "dropped_point_shift_p99": 0.694,
+    "dropped_point_shift_max": 1.32,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 160
+   }
+  },
+  "mi-counties.json": {
+   "bytes": 40119,
+   "shapes": 83,
+   "objects": {
+    "counties": 83
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 83,
+     "joined": 83,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 15698,
+    "points_kept": 2104,
+    "stray_p99": 0.408,
+    "stray_max": 0.491,
+    "dropped_point_shift_p99": 0.779,
+    "dropped_point_shift_max": 2.131,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 72
+   }
+  },
+  "mi-sldl.json": {
+   "bytes": 46581,
+   "shapes": 110,
+   "objects": {
+    "sldl": 110
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 110,
+     "joined": 110,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 19942,
+    "points_kept": 2838,
+    "stray_p99": 0.408,
+    "stray_max": 0.605,
+    "dropped_point_shift_p99": 0.821,
+    "dropped_point_shift_max": 2.131,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 72
+   }
+  },
+  "mi-sldu.json": {
+   "bytes": 25649,
+   "shapes": 38,
+   "objects": {
+    "sldu": 38
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 38,
+     "joined": 38,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 16114,
+    "points_kept": 2050,
+    "stray_p99": 0.415,
+    "stray_max": 0.515,
+    "dropped_point_shift_p99": 0.833,
+    "dropped_point_shift_max": 2.131,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 72
+   }
+  },
+  "mi.json": {
+   "bytes": 18199,
+   "shapes": 14,
+   "objects": {
+    "state": 1,
+    "cd": 13
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 13,
+     "joined": 13,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 14136,
+    "points_kept": 1690,
+    "stray_p99": 0.411,
+    "stray_max": 0.491,
+    "dropped_point_shift_p99": 0.813,
+    "dropped_point_shift_max": 2.131,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 144
+   }
+  },
+  "mn-counties.json": {
+   "bytes": 38626,
+   "shapes": 87,
+   "objects": {
+    "counties": 87
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 87,
+     "joined": 87,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 12826,
+    "points_kept": 1814,
+    "stray_p99": 0.405,
+    "stray_max": 0.489,
+    "dropped_point_shift_p99": 0.786,
+    "dropped_point_shift_max": 2.247,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "mn-sldl.json": {
+   "bytes": 48267,
+   "shapes": 134,
+   "objects": {
+    "sldl": 134
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 134,
+     "joined": 134,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 16619,
+    "points_kept": 2512,
+    "stray_p99": 0.408,
+    "stray_max": 0.519,
+    "dropped_point_shift_p99": 0.814,
+    "dropped_point_shift_max": 2.247,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "mn-sldu.json": {
+   "bytes": 29378,
+   "shapes": 67,
+   "objects": {
+    "sldu": 67
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 67,
+     "joined": 67,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 13630,
+    "points_kept": 1873,
+    "stray_p99": 0.413,
+    "stray_max": 0.489,
+    "dropped_point_shift_p99": 0.822,
+    "dropped_point_shift_max": 2.247,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "mn.json": {
+   "bytes": 10563,
+   "shapes": 9,
+   "objects": {
+    "state": 1,
+    "cd": 8
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 8,
+     "joined": 8,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 8418,
+    "points_kept": 1008,
+    "stray_p99": 0.408,
+    "stray_max": 0.483,
+    "dropped_point_shift_p99": 0.812,
+    "dropped_point_shift_max": 2.247,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "mo-counties.json": {
+   "bytes": 45527,
+   "shapes": 115,
+   "objects": {
+    "counties": 115
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 115,
+     "joined": 115,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 11972,
+    "points_kept": 1946,
+    "stray_p99": 0.582,
+    "stray_max": 0.91,
+    "dropped_point_shift_p99": 0.919,
+    "dropped_point_shift_max": 2.701,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "mo-sldl.json": {
+   "bytes": 68326,
+   "shapes": 163,
+   "objects": {
+    "sldl": 163
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 163,
+     "joined": 163,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 21631,
+    "points_kept": 4210,
+    "stray_p99": 0.409,
+    "stray_max": 0.582,
+    "dropped_point_shift_p99": 0.93,
+    "dropped_point_shift_max": 4.584,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "mo-sldu.json": {
+   "bytes": 21513,
+   "shapes": 34,
+   "objects": {
+    "sldu": 34
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 34,
+     "joined": 34,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 9485,
+    "points_kept": 1733,
+    "stray_p99": 0.388,
+    "stray_max": 0.531,
+    "dropped_point_shift_p99": 0.761,
+    "dropped_point_shift_max": 1.396,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "mo.json": {
+   "bytes": 9296,
+   "shapes": 9,
+   "objects": {
+    "state": 1,
+    "cd": 8
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 8,
+     "joined": 8,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6042,
+    "points_kept": 854,
+    "stray_p99": 0.603,
+    "stray_max": 0.91,
+    "dropped_point_shift_p99": 0.935,
+    "dropped_point_shift_max": 2.392,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "mp-counties.json": {
+   "bytes": 2238,
+   "shapes": 4,
+   "objects": {
+    "counties": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 1291,
+    "points_kept": 114,
+    "stray_p99": 0.651,
+    "stray_max": 0.651,
+    "dropped_point_shift_p99": 0.611,
+    "dropped_point_shift_max": 0.754,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "mp.json": {
+   "bytes": 1651,
+   "shapes": 1,
+   "objects": {
+    "state": 1,
+    "cd": 0
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 0,
+     "shapes_with_no_row": [
+      "6998"
+     ],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 1291,
+    "points_kept": 114,
+    "stray_p99": 0.651,
+    "stray_max": 0.651,
+    "dropped_point_shift_p99": 0.611,
+    "dropped_point_shift_max": 0.754,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "ms-counties.json": {
+   "bytes": 39037,
+   "shapes": 82,
+   "objects": {
+    "counties": 82
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 82,
+     "joined": 82,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 9999,
+    "points_kept": 2001,
+    "stray_p99": 0.422,
+    "stray_max": 0.535,
+    "dropped_point_shift_p99": 0.795,
+    "dropped_point_shift_max": 1.242,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ms-sldl.json": {
+   "bytes": 63474,
+   "shapes": 122,
+   "objects": {
+    "sldl": 122
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 122,
+     "joined": 122,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 21611,
+    "points_kept": 4499,
+    "stray_p99": 0.428,
+    "stray_max": 0.552,
+    "dropped_point_shift_p99": 0.71,
+    "dropped_point_shift_max": 5.17,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 1
+   }
+  },
+  "ms-sldu.json": {
+   "bytes": 35047,
+   "shapes": 52,
+   "objects": {
+    "sldu": 52
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 52,
+     "joined": 52,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 14357,
+    "points_kept": 2823,
+    "stray_p99": 0.438,
+    "stray_max": 0.67,
+    "dropped_point_shift_p99": 0.877,
+    "dropped_point_shift_max": 1.899,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ms.json": {
+   "bytes": 9804,
+   "shapes": 5,
+   "objects": {
+    "state": 1,
+    "cd": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 4414,
+    "points_kept": 954,
+    "stray_p99": 0.419,
+    "stray_max": 0.535,
+    "dropped_point_shift_p99": 0.972,
+    "dropped_point_shift_max": 2.772,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "mt-counties.json": {
+   "bytes": 35187,
+   "shapes": 56,
+   "objects": {
+    "counties": 56
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 56,
+     "joined": 56,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 14929,
+    "points_kept": 2371,
+    "stray_p99": 0.622,
+    "stray_max": 0.75,
+    "dropped_point_shift_p99": 0.861,
+    "dropped_point_shift_max": 1.978,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "mt-sldl.json": {
+   "bytes": 47230,
+   "shapes": 100,
+   "objects": {
+    "sldl": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 22023,
+    "points_kept": 3189,
+    "stray_p99": 0.622,
+    "stray_max": 0.817,
+    "dropped_point_shift_p99": 0.963,
+    "dropped_point_shift_max": 2.025,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "mt-sldu.json": {
+   "bytes": 30970,
+   "shapes": 50,
+   "objects": {
+    "sldu": 50
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 50,
+     "joined": 50,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 17813,
+    "points_kept": 2432,
+    "stray_p99": 0.623,
+    "stray_max": 0.75,
+    "dropped_point_shift_p99": 0.965,
+    "dropped_point_shift_max": 2.025,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "mt.json": {
+   "bytes": 32702,
+   "shapes": 3,
+   "objects": {
+    "state": 1,
+    "cd": 2
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 2,
+     "joined": 2,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0,
+    "quantization": 10000,
+    "points_in": 4451,
+    "points_kept": 4451,
+    "stray_p99": 0,
+    "stray_max": 0,
+    "dropped_point_shift_p99": 0,
+    "dropped_point_shift_max": 0,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nc-counties.json": {
+   "bytes": 51635,
+   "shapes": 100,
+   "objects": {
+    "counties": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 21235,
+    "points_kept": 3036,
+    "stray_p99": 0.596,
+    "stray_max": 0.813,
+    "dropped_point_shift_p99": 0.796,
+    "dropped_point_shift_max": 1.987,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nc-sldl.json": {
+   "bytes": 58055,
+   "shapes": 120,
+   "objects": {
+    "sldl": 120
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 120,
+     "joined": 120,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 26844,
+    "points_kept": 3753,
+    "stray_p99": 0.612,
+    "stray_max": 0.813,
+    "dropped_point_shift_p99": 0.956,
+    "dropped_point_shift_max": 1.989,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nc-sldu.json": {
+   "bytes": 35243,
+   "shapes": 50,
+   "objects": {
+    "sldu": 50
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 50,
+     "joined": 50,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 20149,
+    "points_kept": 2762,
+    "stray_p99": 0.59,
+    "stray_max": 0.813,
+    "dropped_point_shift_p99": 0.834,
+    "dropped_point_shift_max": 1.987,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nc.json": {
+   "bytes": 19673,
+   "shapes": 15,
+   "objects": {
+    "state": 1,
+    "cd": 14
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 14,
+     "joined": 14,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 13022,
+    "points_kept": 1819,
+    "stray_p99": 0.592,
+    "stray_max": 0.746,
+    "dropped_point_shift_p99": 0.908,
+    "dropped_point_shift_max": 2.419,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nd-counties.json": {
+   "bytes": 32522,
+   "shapes": 53,
+   "objects": {
+    "counties": 53
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 53,
+     "joined": 53,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 7697,
+    "points_kept": 2320,
+    "stray_p99": 0.32,
+    "stray_max": 0.414,
+    "dropped_point_shift_p99": 0.678,
+    "dropped_point_shift_max": 2.108,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nd-sldl.json": {
+   "bytes": 28895,
+   "shapes": 48,
+   "objects": {
+    "sldl": 48
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 48,
+     "joined": 48,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 7436,
+    "points_kept": 2351,
+    "stray_p99": 0.316,
+    "stray_max": 0.414,
+    "dropped_point_shift_p99": 0.677,
+    "dropped_point_shift_max": 2.108,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nd-sldu.json": {
+   "bytes": 28646,
+   "shapes": 47,
+   "objects": {
+    "sldu": 47
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 47,
+     "joined": 47,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 7395,
+    "points_kept": 2332,
+    "stray_p99": 0.316,
+    "stray_max": 0.414,
+    "dropped_point_shift_p99": 0.677,
+    "dropped_point_shift_max": 2.108,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nd.json": {
+   "bytes": 7252,
+   "shapes": 2,
+   "objects": {
+    "state": 1,
+    "cd": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": true
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 3219,
+    "points_kept": 850,
+    "stray_p99": 0.357,
+    "stray_max": 0.414,
+    "dropped_point_shift_p99": 0.781,
+    "dropped_point_shift_max": 2.108,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ne-counties.json": {
+   "bytes": 30392,
+   "shapes": 93,
+   "objects": {
+    "counties": 93
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 93,
+     "joined": 93,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 6527,
+    "points_kept": 1006,
+    "stray_p99": 0.75,
+    "stray_max": 0.92,
+    "dropped_point_shift_p99": 0.663,
+    "dropped_point_shift_max": 1.066,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ne-sldu.json": {
+   "bytes": 17044,
+   "shapes": 49,
+   "objects": {
+    "sldu": 49
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 49,
+     "joined": 49,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 5868,
+    "points_kept": 847,
+    "stray_p99": 0.831,
+    "stray_max": 0.952,
+    "dropped_point_shift_p99": 0.84,
+    "dropped_point_shift_max": 2.07,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ne.json": {
+   "bytes": 3592,
+   "shapes": 4,
+   "objects": {
+    "state": 1,
+    "cd": 3
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 3,
+     "joined": 3,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 2726,
+    "points_kept": 307,
+    "stray_p99": 0.866,
+    "stray_max": 0.92,
+    "dropped_point_shift_p99": 0.711,
+    "dropped_point_shift_max": 0.978,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nh-counties.json": {
+   "bytes": 11502,
+   "shapes": 10,
+   "objects": {
+    "counties": 10
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 10,
+     "joined": 10,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 2369,
+    "points_kept": 818,
+    "stray_p99": 0.445,
+    "stray_max": 0.539,
+    "dropped_point_shift_p99": 0.78,
+    "dropped_point_shift_max": 1.726,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "nh-sldl.json": {
+   "bytes": 60139,
+   "shapes": 164,
+   "objects": {
+    "sldl": 164
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 164,
+     "joined": 164,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [
+      "New Hampshire State House District Belknap 08",
+      "New Hampshire State House District Carroll 07",
+      "New Hampshire State House District Carroll 08",
+      "New Hampshire State House District Cheshire 15",
+      "New Hampshire State House District Cheshire 16",
+      "New Hampshire State House District Cheshire 17",
+      "New Hampshire State House District Cheshire 18",
+      "New Hampshire State House District Coos 07",
+      "New Hampshire State House District Grafton 17",
+      "New Hampshire State House District Grafton 18",
+      "New Hampshire State House District Hillsborough 37",
+      "New Hampshire State House District Hillsborough 38",
+      "New Hampshire State House District Hillsborough 39",
+      "New Hampshire State House District Hillsborough 40",
+      "New Hampshire State House District Hillsborough 41",
+      "New Hampshire State House District Hillsborough 44",
+      "New Hampshire State House District Hillsborough 45",
+      "New Hampshire State House District Merrimack 25",
+      "New Hampshire State House District Merrimack 26",
+      "New Hampshire State House District Merrimack 27",
+      "New Hampshire State House District Merrimack 28",
+      "New Hampshire State House District Merrimack 29",
+      "New Hampshire State House District Merrimack 30",
+      "New Hampshire State House District Rockingham 31",
+      "New Hampshire State House District Rockingham 32",
+      "New Hampshire State House District Rockingham 33",
+      "New Hampshire State House District Rockingham 34",
+      "New Hampshire State House District Rockingham 35",
+      "New Hampshire State House District Rockingham 36",
+      "New Hampshire State House District Rockingham 37",
+      "New Hampshire State House District Rockingham 38",
+      "New Hampshire State House District Rockingham 39",
+      "New Hampshire State House District Rockingham 40",
+      "New Hampshire State House District Strafford 18",
+      "New Hampshire State House District Strafford 19",
+      "New Hampshire State House District Strafford 20",
+      "New Hampshire State House District Strafford 21",
+      "New Hampshire State House District Sullivan 07",
+      "New Hampshire State House District Sullivan 08"
+     ]
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6222,
+    "points_kept": 2170,
+    "stray_p99": 0.597,
+    "stray_max": 0.726,
+    "dropped_point_shift_p99": 0.982,
+    "dropped_point_shift_max": 1.808,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "nh-sldu.json": {
+   "bytes": 15702,
+   "shapes": 24,
+   "objects": {
+    "sldu": 24
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 24,
+     "joined": 24,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 3415,
+    "points_kept": 1200,
+    "stray_p99": 0.445,
+    "stray_max": 0.539,
+    "dropped_point_shift_p99": 0.723,
+    "dropped_point_shift_max": 1.726,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "nh.json": {
+   "bytes": 7088,
+   "shapes": 3,
+   "objects": {
+    "state": 1,
+    "cd": 2
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 2,
+     "joined": 2,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 2178,
+    "points_kept": 701,
+    "stray_p99": 0.462,
+    "stray_max": 0.539,
+    "dropped_point_shift_p99": 0.781,
+    "dropped_point_shift_max": 1.726,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "nj-counties.json": {
+   "bytes": 15238,
+   "shapes": 21,
+   "objects": {
+    "counties": 21
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 21,
+     "joined": 21,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4829,
+    "points_kept": 984,
+    "stray_p99": 0.649,
+    "stray_max": 0.78,
+    "dropped_point_shift_p99": 0.879,
+    "dropped_point_shift_max": 1.67,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 1
+   }
+  },
+  "nj-sldl.json": {
+   "bytes": 21603,
+   "shapes": 40,
+   "objects": {
+    "sldl": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6812,
+    "points_kept": 1531,
+    "stray_p99": 0.598,
+    "stray_max": 0.706,
+    "dropped_point_shift_p99": 0.852,
+    "dropped_point_shift_max": 1.601,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "nj-sldu.json": {
+   "bytes": 21754,
+   "shapes": 40,
+   "objects": {
+    "sldu": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6812,
+    "points_kept": 1531,
+    "stray_p99": 0.598,
+    "stray_max": 0.706,
+    "dropped_point_shift_p99": 0.852,
+    "dropped_point_shift_max": 1.601,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "nj.json": {
+   "bytes": 14553,
+   "shapes": 13,
+   "objects": {
+    "state": 1,
+    "cd": 12
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 12,
+     "joined": 12,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 4524,
+    "points_kept": 1301,
+    "stray_p99": 0.405,
+    "stray_max": 0.514,
+    "dropped_point_shift_p99": 0.764,
+    "dropped_point_shift_max": 2.18,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "nm-counties.json": {
+   "bytes": 13663,
+   "shapes": 33,
+   "objects": {
+    "counties": 33
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 33,
+     "joined": 33,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 3580,
+    "points_kept": 510,
+    "stray_p99": 0.857,
+    "stray_max": 0.957,
+    "dropped_point_shift_p99": 0.947,
+    "dropped_point_shift_max": 2.369,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nm-sldl.json": {
+   "bytes": 30570,
+   "shapes": 70,
+   "objects": {
+    "sldl": 70
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 70,
+     "joined": 70,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 15118,
+    "points_kept": 1933,
+    "stray_p99": 0.582,
+    "stray_max": 0.741,
+    "dropped_point_shift_p99": 0.947,
+    "dropped_point_shift_max": 2.361,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nm-sldu.json": {
+   "bytes": 22658,
+   "shapes": 42,
+   "objects": {
+    "sldu": 42
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 42,
+     "joined": 42,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 12802,
+    "points_kept": 1630,
+    "stray_p99": 0.599,
+    "stray_max": 0.77,
+    "dropped_point_shift_p99": 0.908,
+    "dropped_point_shift_max": 2.059,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "nm.json": {
+   "bytes": 3448,
+   "shapes": 4,
+   "objects": {
+    "state": 1,
+    "cd": 3
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 3,
+     "joined": 3,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2156,
+    "points_kept": 283,
+    "stray_p99": 0.555,
+    "stray_max": 0.564,
+    "dropped_point_shift_p99": 0.88,
+    "dropped_point_shift_max": 1.429,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nv-counties.json": {
+   "bytes": 7472,
+   "shapes": 17,
+   "objects": {
+    "counties": 17
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 17,
+     "joined": 17,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 2339,
+    "points_kept": 313,
+    "stray_p99": 0.748,
+    "stray_max": 0.863,
+    "dropped_point_shift_p99": 0.917,
+    "dropped_point_shift_max": 1.685,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nv-sldl.json": {
+   "bytes": 13949,
+   "shapes": 42,
+   "objects": {
+    "sldl": 42
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 42,
+     "joined": 42,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4822,
+    "points_kept": 673,
+    "stray_p99": 0.597,
+    "stray_max": 0.861,
+    "dropped_point_shift_p99": 0.899,
+    "dropped_point_shift_max": 1.592,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nv-sldu.json": {
+   "bytes": 8533,
+   "shapes": 21,
+   "objects": {
+    "sldu": 21
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 21,
+     "joined": 21,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 3810,
+    "points_kept": 492,
+    "stray_p99": 0.597,
+    "stray_max": 0.694,
+    "dropped_point_shift_p99": 0.793,
+    "dropped_point_shift_max": 1.647,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nv.json": {
+   "bytes": 3212,
+   "shapes": 5,
+   "objects": {
+    "state": 1,
+    "cd": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 1676,
+    "points_kept": 233,
+    "stray_p99": 0.51,
+    "stray_max": 0.638,
+    "dropped_point_shift_p99": 0.75,
+    "dropped_point_shift_max": 1.294,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ny-counties.json": {
+   "bytes": 31640,
+   "shapes": 62,
+   "objects": {
+    "counties": 62
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 62,
+     "joined": 62,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 11273,
+    "points_kept": 1670,
+    "stray_p99": 0.556,
+    "stray_max": 0.769,
+    "dropped_point_shift_p99": 0.856,
+    "dropped_point_shift_max": 2.66,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 11
+   }
+  },
+  "ny-sldl.json": {
+   "bytes": 54066,
+   "shapes": 150,
+   "objects": {
+    "sldl": 150
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 150,
+     "joined": 150,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 18680,
+    "points_kept": 2823,
+    "stray_p99": 0.592,
+    "stray_max": 0.789,
+    "dropped_point_shift_p99": 0.962,
+    "dropped_point_shift_max": 3.371,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 12
+   }
+  },
+  "ny-sldu.json": {
+   "bytes": 27917,
+   "shapes": 63,
+   "objects": {
+    "sldu": 63
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 63,
+     "joined": 63,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 13006,
+    "points_kept": 1734,
+    "stray_p99": 0.57,
+    "stray_max": 0.704,
+    "dropped_point_shift_p99": 0.91,
+    "dropped_point_shift_max": 2.83,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 10
+   }
+  },
+  "ny.json": {
+   "bytes": 17197,
+   "shapes": 27,
+   "objects": {
+    "state": 1,
+    "cd": 26
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 26,
+     "joined": 26,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9623,
+    "points_kept": 1324,
+    "stray_p99": 0.563,
+    "stray_max": 0.716,
+    "dropped_point_shift_p99": 0.916,
+    "dropped_point_shift_max": 2.66,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 20
+   }
+  },
+  "oh-counties.json": {
+   "bytes": 33079,
+   "shapes": 88,
+   "objects": {
+    "counties": 88
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 88,
+     "joined": 88,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 7835,
+    "points_kept": 1248,
+    "stray_p99": 0.75,
+    "stray_max": 0.931,
+    "dropped_point_shift_p99": 0.787,
+    "dropped_point_shift_max": 2.679,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 5
+   }
+  },
+  "oh-sldl.json": {
+   "bytes": 46301,
+   "shapes": 99,
+   "objects": {
+    "sldl": 99
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 99,
+     "joined": 99,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 15587,
+    "points_kept": 3165,
+    "stray_p99": 0.414,
+    "stray_max": 0.482,
+    "dropped_point_shift_p99": 0.935,
+    "dropped_point_shift_max": 2.539,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 7
+   }
+  },
+  "oh-sldu.json": {
+   "bytes": 22047,
+   "shapes": 33,
+   "objects": {
+    "sldu": 33
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 33,
+     "joined": 33,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 9446,
+    "points_kept": 1794,
+    "stray_p99": 0.395,
+    "stray_max": 0.576,
+    "dropped_point_shift_p99": 0.971,
+    "dropped_point_shift_max": 2.539,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 7
+   }
+  },
+  "oh.json": {
+   "bytes": 14667,
+   "shapes": 16,
+   "objects": {
+    "state": 1,
+    "cd": 15
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 15,
+     "joined": 15,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 6990,
+    "points_kept": 1308,
+    "stray_p99": 0.377,
+    "stray_max": 0.576,
+    "dropped_point_shift_p99": 0.762,
+    "dropped_point_shift_max": 1.767,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 12
+   }
+  },
+  "ok-counties.json": {
+   "bytes": 34114,
+   "shapes": 77,
+   "objects": {
+    "counties": 77
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 77,
+     "joined": 77,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9577,
+    "points_kept": 1622,
+    "stray_p99": 0.64,
+    "stray_max": 0.785,
+    "dropped_point_shift_p99": 0.892,
+    "dropped_point_shift_max": 2.463,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ok-sldl.json": {
+   "bytes": 40223,
+   "shapes": 101,
+   "objects": {
+    "sldl": 101
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 101,
+     "joined": 101,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 12251,
+    "points_kept": 2341,
+    "stray_p99": 0.626,
+    "stray_max": 0.785,
+    "dropped_point_shift_p99": 0.943,
+    "dropped_point_shift_max": 2.967,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ok-sldu.json": {
+   "bytes": 23781,
+   "shapes": 48,
+   "objects": {
+    "sldu": 48
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 48,
+     "joined": 48,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9196,
+    "points_kept": 1633,
+    "stray_p99": 0.616,
+    "stray_max": 0.785,
+    "dropped_point_shift_p99": 0.861,
+    "dropped_point_shift_max": 2.463,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ok.json": {
+   "bytes": 7808,
+   "shapes": 6,
+   "objects": {
+    "state": 1,
+    "cd": 5
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 5,
+     "joined": 5,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4734,
+    "points_kept": 728,
+    "stray_p99": 0.66,
+    "stray_max": 0.752,
+    "dropped_point_shift_p99": 0.911,
+    "dropped_point_shift_max": 2.463,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "or-counties.json": {
+   "bytes": 23892,
+   "shapes": 36,
+   "objects": {
+    "counties": 36
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 36,
+     "joined": 36,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 8646,
+    "points_kept": 1675,
+    "stray_p99": 0.592,
+    "stray_max": 0.703,
+    "dropped_point_shift_p99": 0.797,
+    "dropped_point_shift_max": 1.578,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "or-sldl.json": {
+   "bytes": 30085,
+   "shapes": 60,
+   "objects": {
+    "sldl": 60
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 60,
+     "joined": 60,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 12557,
+    "points_kept": 2159,
+    "stray_p99": 0.602,
+    "stray_max": 0.687,
+    "dropped_point_shift_p99": 0.888,
+    "dropped_point_shift_max": 2.101,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "or-sldu.json": {
+   "bytes": 19510,
+   "shapes": 30,
+   "objects": {
+    "sldu": 30
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 30,
+     "joined": 30,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9401,
+    "points_kept": 1598,
+    "stray_p99": 0.581,
+    "stray_max": 0.66,
+    "dropped_point_shift_p99": 0.819,
+    "dropped_point_shift_max": 1.7,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 3
+   }
+  },
+  "or.json": {
+   "bytes": 9590,
+   "shapes": 7,
+   "objects": {
+    "state": 1,
+    "cd": 6
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 6,
+     "joined": 6,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 5774,
+    "points_kept": 926,
+    "stray_p99": 0.557,
+    "stray_max": 0.66,
+    "dropped_point_shift_p99": 0.719,
+    "dropped_point_shift_max": 1.684,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 6
+   }
+  },
+  "pa-counties.json": {
+   "bytes": 37826,
+   "shapes": 67,
+   "objects": {
+    "counties": 67
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 67,
+     "joined": 67,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 10113,
+    "points_kept": 2269,
+    "stray_p99": 0.589,
+    "stray_max": 0.797,
+    "dropped_point_shift_p99": 0.845,
+    "dropped_point_shift_max": 2.37,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "pa-sldl.json": {
+   "bytes": 94653,
+   "shapes": 203,
+   "objects": {
+    "sldl": 203
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 203,
+     "joined": 203,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 20800,
+    "points_kept": 6272,
+    "stray_p99": 0.417,
+    "stray_max": 0.561,
+    "dropped_point_shift_p99": 0.715,
+    "dropped_point_shift_max": 2.136,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 12
+   }
+  },
+  "pa-sldu.json": {
+   "bytes": 29868,
+   "shapes": 50,
+   "objects": {
+    "sldu": 50
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 50,
+     "joined": 50,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 10477,
+    "points_kept": 2234,
+    "stray_p99": 0.587,
+    "stray_max": 0.797,
+    "dropped_point_shift_p99": 0.977,
+    "dropped_point_shift_max": 5.703,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 8
+   }
+  },
+  "pa.json": {
+   "bytes": 15640,
+   "shapes": 18,
+   "objects": {
+    "state": 1,
+    "cd": 17
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 17,
+     "joined": 17,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6656,
+    "points_kept": 1346,
+    "stray_p99": 0.579,
+    "stray_max": 0.744,
+    "dropped_point_shift_p99": 0.939,
+    "dropped_point_shift_max": 1.877,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "pr-counties.json": {
+   "bytes": 43990,
+   "shapes": 78,
+   "objects": {
+    "counties": 78
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 78,
+     "joined": 78,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 8870,
+    "points_kept": 2870,
+    "stray_p99": 0.597,
+    "stray_max": 0.743,
+    "dropped_point_shift_p99": 0.955,
+    "dropped_point_shift_max": 2.017,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "pr.json": {
+   "bytes": 7915,
+   "shapes": 1,
+   "objects": {
+    "state": 1,
+    "cd": 0
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 0,
+     "shapes_with_no_row": [
+      "7298"
+     ],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2325,
+    "points_kept": 811,
+    "stray_p99": 0.617,
+    "stray_max": 0.743,
+    "dropped_point_shift_p99": 0.978,
+    "dropped_point_shift_max": 1.743,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ri-counties.json": {
+   "bytes": 9306,
+   "shapes": 5,
+   "objects": {
+    "counties": 5
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 5,
+     "joined": 5,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 1420,
+    "points_kept": 769,
+    "stray_p99": 0.61,
+    "stray_max": 0.782,
+    "dropped_point_shift_p99": 0.785,
+    "dropped_point_shift_max": 1.367,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ri-sldl.json": {
+   "bytes": 37045,
+   "shapes": 75,
+   "objects": {
+    "sldl": 75
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 75,
+     "joined": 75,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 3816,
+    "points_kept": 2473,
+    "stray_p99": 0.412,
+    "stray_max": 0.45,
+    "dropped_point_shift_p99": 0.899,
+    "dropped_point_shift_max": 2.013,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ri-sldu.json": {
+   "bytes": 22204,
+   "shapes": 38,
+   "objects": {
+    "sldu": 38
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 38,
+     "joined": 38,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 3012,
+    "points_kept": 1596,
+    "stray_p99": 0.596,
+    "stray_max": 0.782,
+    "dropped_point_shift_p99": 0.892,
+    "dropped_point_shift_max": 2.329,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ri.json": {
+   "bytes": 7802,
+   "shapes": 3,
+   "objects": {
+    "state": 1,
+    "cd": 2
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 2,
+     "joined": 2,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 1442,
+    "points_kept": 754,
+    "stray_p99": 0.61,
+    "stray_max": 0.782,
+    "dropped_point_shift_p99": 0.785,
+    "dropped_point_shift_max": 0.995,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "sc-counties.json": {
+   "bytes": 40995,
+   "shapes": 46,
+   "objects": {
+    "counties": 46
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 46,
+     "joined": 46,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 13419,
+    "points_kept": 3254,
+    "stray_p99": 0.425,
+    "stray_max": 0.543,
+    "dropped_point_shift_p99": 0.82,
+    "dropped_point_shift_max": 1.578,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "sc-sldl.json": {
+   "bytes": 78239,
+   "shapes": 124,
+   "objects": {
+    "sldl": 124
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 124,
+     "joined": 124,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 24532,
+    "points_kept": 6135,
+    "stray_p99": 0.414,
+    "stray_max": 0.543,
+    "dropped_point_shift_p99": 0.755,
+    "dropped_point_shift_max": 2.21,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "sc-sldu.json": {
+   "bytes": 56638,
+   "shapes": 46,
+   "objects": {
+    "sldu": 46
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 46,
+     "joined": 46,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 17421,
+    "points_kept": 5579,
+    "stray_p99": 0.295,
+    "stray_max": 0.386,
+    "dropped_point_shift_p99": 0.813,
+    "dropped_point_shift_max": 14.249,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 1
+   }
+  },
+  "sc.json": {
+   "bytes": 19479,
+   "shapes": 8,
+   "objects": {
+    "state": 1,
+    "cd": 7
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 7,
+     "joined": 7,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 8632,
+    "points_kept": 2061,
+    "stray_p99": 0.419,
+    "stray_max": 0.543,
+    "dropped_point_shift_p99": 0.883,
+    "dropped_point_shift_max": 2.121,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "sd-counties.json": {
+   "bytes": 31152,
+   "shapes": 66,
+   "objects": {
+    "counties": 66
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 66,
+     "joined": 66,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 7217,
+    "points_kept": 1727,
+    "stray_p99": 0.399,
+    "stray_max": 0.564,
+    "dropped_point_shift_p99": 0.671,
+    "dropped_point_shift_max": 1.633,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "sd-sldl.json": {
+   "bytes": 17116,
+   "shapes": 37,
+   "objects": {
+    "sldl": 37
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 37,
+     "joined": 37,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6294,
+    "points_kept": 1114,
+    "stray_p99": 0.608,
+    "stray_max": 0.686,
+    "dropped_point_shift_p99": 0.969,
+    "dropped_point_shift_max": 1.819,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "sd-sldu.json": {
+   "bytes": 16428,
+   "shapes": 35,
+   "objects": {
+    "sldu": 35
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 35,
+     "joined": 35,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6163,
+    "points_kept": 1074,
+    "stray_p99": 0.608,
+    "stray_max": 0.686,
+    "dropped_point_shift_p99": 0.973,
+    "dropped_point_shift_max": 1.819,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "sd.json": {
+   "bytes": 3058,
+   "shapes": 2,
+   "objects": {
+    "state": 1,
+    "cd": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": true
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 1776,
+    "points_kept": 278,
+    "stray_p99": 0.565,
+    "stray_max": 0.67,
+    "dropped_point_shift_p99": 0.9,
+    "dropped_point_shift_max": 1.359,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "tn-counties.json": {
+   "bytes": 54404,
+   "shapes": 95,
+   "objects": {
+    "counties": 95
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 95,
+     "joined": 95,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 16911,
+    "points_kept": 3529,
+    "stray_p99": 0.437,
+    "stray_max": 0.525,
+    "dropped_point_shift_p99": 0.778,
+    "dropped_point_shift_max": 1.655,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "tn-sldl.json": {
+   "bytes": 61475,
+   "shapes": 99,
+   "objects": {
+    "sldl": 99
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 99,
+     "joined": 99,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 25126,
+    "points_kept": 4739,
+    "stray_p99": 0.428,
+    "stray_max": 0.521,
+    "dropped_point_shift_p99": 0.956,
+    "dropped_point_shift_max": 1.989,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "tn-sldu.json": {
+   "bytes": 30056,
+   "shapes": 33,
+   "objects": {
+    "sldu": 33
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 33,
+     "joined": 33,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 13537,
+    "points_kept": 2649,
+    "stray_p99": 0.421,
+    "stray_max": 0.629,
+    "dropped_point_shift_p99": 0.871,
+    "dropped_point_shift_max": 2.424,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "tn.json": {
+   "bytes": 16338,
+   "shapes": 10,
+   "objects": {
+    "state": 1,
+    "cd": 9
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 9,
+     "joined": 9,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 8136,
+    "points_kept": 1609,
+    "stray_p99": 0.443,
+    "stray_max": 0.521,
+    "dropped_point_shift_p99": 0.722,
+    "dropped_point_shift_max": 1.77,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "tx-counties.json": {
+   "bytes": 88705,
+   "shapes": 254,
+   "objects": {
+    "counties": 254
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 254,
+     "joined": 254,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 42161,
+    "points_kept": 3033,
+    "stray_p99": 0.599,
+    "stray_max": 0.867,
+    "dropped_point_shift_p99": 0.969,
+    "dropped_point_shift_max": 2.265,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 27
+   }
+  },
+  "tx-sldl.json": {
+   "bytes": 64387,
+   "shapes": 150,
+   "objects": {
+    "sldl": 150
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 150,
+     "joined": 150,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 47549,
+    "points_kept": 4018,
+    "stray_p99": 0.444,
+    "stray_max": 0.541,
+    "dropped_point_shift_p99": 0.769,
+    "dropped_point_shift_max": 2.027,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 26
+   }
+  },
+  "tx-sldu.json": {
+   "bytes": 28658,
+   "shapes": 31,
+   "objects": {
+    "sldu": 31
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 31,
+     "joined": 31,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 32590,
+    "points_kept": 2576,
+    "stray_p99": 0.455,
+    "stray_max": 0.543,
+    "dropped_point_shift_p99": 0.797,
+    "dropped_point_shift_max": 1.818,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 28
+   }
+  },
+  "tx.json": {
+   "bytes": 30753,
+   "shapes": 39,
+   "objects": {
+    "state": 1,
+    "cd": 38
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 38,
+     "joined": 38,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 33059,
+    "points_kept": 2644,
+    "stray_p99": 0.457,
+    "stray_max": 0.543,
+    "dropped_point_shift_p99": 0.783,
+    "dropped_point_shift_max": 1.759,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 44
+   }
+  },
+  "us-cd.json": {
+   "bytes": 225389,
+   "shapes": 436,
+   "objects": {
+    "cd": 436
+   },
+   "viewBox": "0 0 975 610",
+   "join": {
+    "shapes_in_file": 441,
+    "joined": 436,
+    "shapes_with_no_row": [
+     "6098",
+     "6698",
+     "6998",
+     "7298",
+     "7898"
+    ],
+    "not_on_the_national_map": []
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 380433,
+    "points_kept": 16582,
+    "stray_p99": 0.312,
+    "stray_max": 0.414,
+    "dropped_point_shift_p99": 0.769,
+    "dropped_point_shift_max": 4.37,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 1219
+   }
+  },
+  "us-places.json": {
+   "bytes": 135100,
+   "entries": 3291
+  },
+  "us-states.json": {
+   "bytes": 68234,
+   "shapes": 51,
+   "objects": {
+    "states": 51
+   },
+   "viewBox": "0 0 975 610",
+   "join": {
+    "shapes_in_file": 56,
+    "joined": 56,
+    "not_on_the_national_map": [
+     "AS",
+     "GU",
+     "MP",
+     "PR",
+     "VI"
+    ]
+   },
+   "simplify": {
+    "min_weight": 0.25,
+    "quantization": 10000,
+    "points_in": 205591,
+    "points_kept": 7013,
+    "stray_p99": 0.318,
+    "stray_max": 0.414,
+    "dropped_point_shift_p99": 0.922,
+    "dropped_point_shift_max": 4.37,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 1207
+   }
+  },
+  "ut-counties.json": {
+   "bytes": 16961,
+   "shapes": 29,
+   "objects": {
+    "counties": 29
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 29,
+     "joined": 29,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 7659,
+    "points_kept": 1058,
+    "stray_p99": 0.593,
+    "stray_max": 0.797,
+    "dropped_point_shift_p99": 0.749,
+    "dropped_point_shift_max": 1.629,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ut-sldl.json": {
+   "bytes": 26573,
+   "shapes": 75,
+   "objects": {
+    "sldl": 75
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 75,
+     "joined": 75,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9306,
+    "points_kept": 1380,
+    "stray_p99": 0.577,
+    "stray_max": 0.855,
+    "dropped_point_shift_p99": 0.887,
+    "dropped_point_shift_max": 2.658,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ut-sldu.json": {
+   "bytes": 14090,
+   "shapes": 29,
+   "objects": {
+    "sldu": 29
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 29,
+     "joined": 29,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 6921,
+    "points_kept": 953,
+    "stray_p99": 0.576,
+    "stray_max": 0.694,
+    "dropped_point_shift_p99": 0.754,
+    "dropped_point_shift_max": 1.629,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ut.json": {
+   "bytes": 4830,
+   "shapes": 5,
+   "objects": {
+    "state": 1,
+    "cd": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 3149,
+    "points_kept": 424,
+    "stray_p99": 0.609,
+    "stray_max": 0.751,
+    "dropped_point_shift_p99": 0.741,
+    "dropped_point_shift_max": 1.694,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "va-counties.json": {
+   "bytes": 64562,
+   "shapes": 133,
+   "objects": {
+    "counties": 133
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 133,
+     "joined": 133,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 24855,
+    "points_kept": 3607,
+    "stray_p99": 0.646,
+    "stray_max": 0.773,
+    "dropped_point_shift_p99": 0.886,
+    "dropped_point_shift_max": 2.208,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 13
+   }
+  },
+  "va-sldl.json": {
+   "bytes": 60279,
+   "shapes": 100,
+   "objects": {
+    "sldl": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 24000,
+    "points_kept": 4738,
+    "stray_p99": 0.441,
+    "stray_max": 0.614,
+    "dropped_point_shift_p99": 0.729,
+    "dropped_point_shift_max": 6.37,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 6
+   }
+  },
+  "va-sldu.json": {
+   "bytes": 28120,
+   "shapes": 40,
+   "objects": {
+    "sldu": 40
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 40,
+     "joined": 40,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 16319,
+    "points_kept": 2309,
+    "stray_p99": 0.67,
+    "stray_max": 0.762,
+    "dropped_point_shift_p99": 0.922,
+    "dropped_point_shift_max": 2,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 6
+   }
+  },
+  "va.json": {
+   "bytes": 16495,
+   "shapes": 12,
+   "objects": {
+    "state": 1,
+    "cd": 11
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 11,
+     "joined": 11,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 11470,
+    "points_kept": 1580,
+    "stray_p99": 0.64,
+    "stray_max": 0.753,
+    "dropped_point_shift_p99": 0.904,
+    "dropped_point_shift_max": 1.956,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 12
+   }
+  },
+  "vi-counties.json": {
+   "bytes": 8714,
+   "shapes": 3,
+   "objects": {
+    "counties": 3
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 3,
+     "joined": 3,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2216,
+    "points_kept": 837,
+    "stray_p99": 0.647,
+    "stray_max": 0.776,
+    "dropped_point_shift_p99": 0.778,
+    "dropped_point_shift_max": 1.154,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "vi.json": {
+   "bytes": 8346,
+   "shapes": 1,
+   "objects": {
+    "state": 1,
+    "cd": 0
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 0,
+     "shapes_with_no_row": [
+      "7898"
+     ],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 2216,
+    "points_kept": 837,
+    "stray_p99": 0.647,
+    "stray_max": 0.776,
+    "dropped_point_shift_p99": 0.778,
+    "dropped_point_shift_max": 1.154,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "vt-counties.json": {
+   "bytes": 12443,
+   "shapes": 14,
+   "objects": {
+    "counties": 14
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 14,
+     "joined": 14,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 2201,
+    "points_kept": 884,
+    "stray_p99": 0.402,
+    "stray_max": 0.528,
+    "dropped_point_shift_p99": 0.857,
+    "dropped_point_shift_max": 1.567,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "vt-sldl.json": {
+   "bytes": 39343,
+   "shapes": 109,
+   "objects": {
+    "sldl": 109
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 109,
+     "joined": 109,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4980,
+    "points_kept": 1761,
+    "stray_p99": 0.576,
+    "stray_max": 0.718,
+    "dropped_point_shift_p99": 0.939,
+    "dropped_point_shift_max": 2.246,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "vt-sldu.json": {
+   "bytes": 12474,
+   "shapes": 16,
+   "objects": {
+    "sldu": 16
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 16,
+     "joined": 16,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 2617,
+    "points_kept": 1011,
+    "stray_p99": 0.415,
+    "stray_max": 0.528,
+    "dropped_point_shift_p99": 0.795,
+    "dropped_point_shift_max": 1.567,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "vt.json": {
+   "bytes": 5567,
+   "shapes": 2,
+   "objects": {
+    "state": 1,
+    "cd": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": true
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 1634,
+    "points_kept": 570,
+    "stray_p99": 0.409,
+    "stray_max": 0.528,
+    "dropped_point_shift_p99": 0.857,
+    "dropped_point_shift_max": 1.567,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "wa-counties.json": {
+   "bytes": 35693,
+   "shapes": 39,
+   "objects": {
+    "counties": 39
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 39,
+     "joined": 39,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 13696,
+    "points_kept": 2871,
+    "stray_p99": 0.566,
+    "stray_max": 0.886,
+    "dropped_point_shift_p99": 0.903,
+    "dropped_point_shift_max": 2.201,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 14
+   }
+  },
+  "wa-sldl.json": {
+   "bytes": 49816,
+   "shapes": 49,
+   "objects": {
+    "sldl": 49
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 49,
+     "joined": 49,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 17791,
+    "points_kept": 4627,
+    "stray_p99": 0.415,
+    "stray_max": 0.565,
+    "dropped_point_shift_p99": 0.752,
+    "dropped_point_shift_max": 2.652,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 16
+   }
+  },
+  "wa-sldu.json": {
+   "bytes": 49865,
+   "shapes": 49,
+   "objects": {
+    "sldu": 49
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 49,
+     "joined": 49,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 17791,
+    "points_kept": 4627,
+    "stray_p99": 0.415,
+    "stray_max": 0.565,
+    "dropped_point_shift_p99": 0.752,
+    "dropped_point_shift_max": 2.652,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 16
+   }
+  },
+  "wa.json": {
+   "bytes": 28593,
+   "shapes": 11,
+   "objects": {
+    "state": 1,
+    "cd": 10
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 10,
+     "joined": 10,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 11056,
+    "points_kept": 2997,
+    "stray_p99": 0.415,
+    "stray_max": 0.583,
+    "dropped_point_shift_p99": 0.647,
+    "dropped_point_shift_max": 1.907,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 28
+   }
+  },
+  "wi-counties.json": {
+   "bytes": 32171,
+   "shapes": 72,
+   "objects": {
+    "counties": 72
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 72,
+     "joined": 72,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 9874,
+    "points_kept": 1493,
+    "stray_p99": 0.583,
+    "stray_max": 0.668,
+    "dropped_point_shift_p99": 0.797,
+    "dropped_point_shift_max": 3.15,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 5
+   }
+  },
+  "wi-sldl.json": {
+   "bytes": 43402,
+   "shapes": 99,
+   "objects": {
+    "sldl": 99
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 99,
+     "shapes_with_no_row": [
+      "55ZZZ"
+     ],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 14070,
+    "points_kept": 2773,
+    "stray_p99": 0.424,
+    "stray_max": 0.499,
+    "dropped_point_shift_p99": 0.833,
+    "dropped_point_shift_max": 2.51,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 5
+   }
+  },
+  "wi-sldu.json": {
+   "bytes": 23212,
+   "shapes": 33,
+   "objects": {
+    "sldu": 33
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 34,
+     "joined": 33,
+     "shapes_with_no_row": [
+      "55ZZZ"
+     ],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 10421,
+    "points_kept": 1906,
+    "stray_p99": 0.431,
+    "stray_max": 0.499,
+    "dropped_point_shift_p99": 0.849,
+    "dropped_point_shift_max": 2.51,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 5
+   }
+  },
+  "wi.json": {
+   "bytes": 14647,
+   "shapes": 9,
+   "objects": {
+    "state": 1,
+    "cd": 8
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 8,
+     "joined": 8,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 7867,
+    "points_kept": 1445,
+    "stray_p99": 0.42,
+    "stray_max": 0.499,
+    "dropped_point_shift_p99": 0.789,
+    "dropped_point_shift_max": 2.51,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 10
+   }
+  },
+  "wv-counties.json": {
+   "bytes": 32394,
+   "shapes": 55,
+   "objects": {
+    "counties": 55
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 55,
+     "joined": 55,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 12342,
+    "points_kept": 2104,
+    "stray_p99": 0.653,
+    "stray_max": 0.829,
+    "dropped_point_shift_p99": 0.826,
+    "dropped_point_shift_max": 1.748,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "wv-sldl.json": {
+   "bytes": 49668,
+   "shapes": 100,
+   "objects": {
+    "sldl": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 21097,
+    "points_kept": 3426,
+    "stray_p99": 0.653,
+    "stray_max": 0.829,
+    "dropped_point_shift_p99": 0.942,
+    "dropped_point_shift_max": 2.451,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "wv-sldu.json": {
+   "bytes": 17723,
+   "shapes": 17,
+   "objects": {
+    "sldu": 17
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 17,
+     "joined": 17,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 10209,
+    "points_kept": 1628,
+    "stray_p99": 0.646,
+    "stray_max": 0.829,
+    "dropped_point_shift_p99": 0.935,
+    "dropped_point_shift_max": 2.131,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "wv.json": {
+   "bytes": 8137,
+   "shapes": 3,
+   "objects": {
+    "state": 1,
+    "cd": 2
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 2,
+     "joined": 2,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 4845,
+    "points_kept": 838,
+    "stray_p99": 0.7,
+    "stray_max": 0.829,
+    "dropped_point_shift_p99": 0.839,
+    "dropped_point_shift_max": 1.681,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "wy-counties.json": {
+   "bytes": 10824,
+   "shapes": 23,
+   "objects": {
+    "counties": 23
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 23,
+     "joined": 23,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 2775,
+    "points_kept": 529,
+    "stray_p99": 0.777,
+    "stray_max": 0.81,
+    "dropped_point_shift_p99": 0.952,
+    "dropped_point_shift_max": 1.298,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "wy-sldl.json": {
+   "bytes": 29712,
+   "shapes": 62,
+   "objects": {
+    "sldl": 62
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldl": {
+     "shapes_in_file": 62,
+     "joined": 62,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 8343,
+    "points_kept": 2095,
+    "stray_p99": 0.402,
+    "stray_max": 0.571,
+    "dropped_point_shift_p99": 0.848,
+    "dropped_point_shift_max": 14.182,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "wy-sldu.json": {
+   "bytes": 18591,
+   "shapes": 31,
+   "objects": {
+    "sldu": 31
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "sldu": {
+     "shapes_in_file": 31,
+     "joined": 31,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 6033,
+    "points_kept": 1480,
+    "stray_p99": 0.409,
+    "stray_max": 0.503,
+    "dropped_point_shift_p99": 0.922,
+    "dropped_point_shift_max": 14.182,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "wy.json": {
+   "bytes": 1251,
+   "shapes": 2,
+   "objects": {
+    "state": 1,
+    "cd": 1
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 1,
+     "joined": 1,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": true
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 442,
+    "points_kept": 71,
+    "stray_p99": 0.152,
+    "stray_max": 0.152,
+    "dropped_point_shift_p99": 0.112,
+    "dropped_point_shift_max": 0.153,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  }
+ },
+ "not_written": {
+  "as-sldl.json": "no shape in the Census file",
+  "as-sldu.json": "no shape in the Census file",
+  "dc-sldl.json": "no shape in the Census file",
+  "dc-sldu.json": "no shape with a row (8 shapes, none joined)",
+  "gu-sldl.json": "no shape in the Census file",
+  "gu-sldu.json": "no shape in the Census file",
+  "mp-sldl.json": "no shape in the Census file",
+  "mp-sldu.json": "no shape in the Census file",
+  "ne-sldl.json": "no shape in the Census file",
+  "pr-sldl.json": "no shape with a row (40 shapes, none joined)",
+  "pr-sldu.json": "no shape with a row (8 shapes, none joined)",
+  "vi-sldl.json": "no shape in the Census file",
+  "vi-sldu.json": "no shape in the Census file"
+ }
+}
