@@ -4149,6 +4149,40 @@ the Desk's picker saves. Else none. `home_jurisdiction_id` is not read.
     over 0 votes for a user with no positions, which read "0% misaligned"
     with an accent edge. The YOU row now reads "No data" and the edges are
     muted, as a state legislator's null already drew.
+  - **A signed-in visitor waits on one line, not the cards** (cc-412). From
+    mount until the route settles (reps, `configured: false`, a 401, an
+    error) or 8 s pass (`REPS_WAIT_MS`), an empty canvas draws the ghost graph
+    and "Loading your representatives…", and no preset card. A route that
+    settles with no reps brings the empty state back as before. One that
+    answers after 8 s still draws the YOU node.
+    - The server HTML is one CDN-cached copy for every visitor, so it still
+      carries the cards. They show, not yet clickable, from first paint until
+      hydration: 0.65–0.79 s on the clone's `next start`.
+  - **A visitor with no session cookie makes no call to the route.** The read
+    is `hasSessionCookie()` (`apps/civitics/src/lib/session-cookie.ts`) on
+    `document.cookie`: no request, and no supabase-js on `/graph`.
+    `createBrowserClient().auth.getSession()` would have added 57 kB to the
+    page's 264 kB first load.
+    - The YOU card reads signed-out at once, where it waited on the 401.
+    - `session-cookie.test.ts` pins the cookie name against the installed
+      `@supabase/ssr`. The middleware gates its own `getUser()` on an `sb-`
+      cookie the same way.
+  - **`?timing=1` times the route's stages** for that request, in whole
+    milliseconds, in the order they run. Each stage needs the one before it.
+    - `auth_ms`: `cookies()` and `auth.getUser()`, one GoTrue round trip.
+    - `districts_ms`: `readUserDistricts`, the grants and the pair together,
+      then the granted jurisdictions.
+    - `reps_ms`: `readUserRepresentatives`, the Senators, the House members and
+      the state legislators together.
+    - `alignment_ms`: one `compute_alignment_score` call per federal member,
+      all together.
+    - `total_ms`: the handler, end to end. An answer that ends early carries
+      the stages it reached and `total_ms`.
+    - Without the parameter the answer is byte-identical.
+    - Not counted: the middleware before the handler (the Upstash rate-limit
+      check, and a second `getUser()` when the request carries an `sb-`
+      cookie), a cold start, and the network. On the clone the browser's wall
+      was 160–253 ms against a `total_ms` of 74–125.
 - **"I moved".** After its matched upserts, `POST /api/auth/verify-constituent`
   ends the user's other live `constituent` / `jurisdiction` grants whose target
   the new address did not match.
