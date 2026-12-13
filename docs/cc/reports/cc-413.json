@@ -1,0 +1,42 @@
+{
+  "cc": "413",
+  "prompt": "cc-prompt-413-17-county-names-stored-double-encoded-the-tiger-loaders-read-the-dbfs-own-encoding-repair-built-and-held-rehearsed-on-the-clone-map-files-re-baked-files-one-fix-no-prod.md",
+  "started_at": "2026-12-13T04:05:54Z",
+  "finished_at": "2026-12-13T04:38:36Z",
+  "head_before": "15321ce5",
+  "head_after": "52b747eb",
+  "commits": [
+    {
+      "sha": "165a41ff",
+      "subject": "[skip vercel] chore(fixes): file FIX-1510 — seventeen county names are stored double-encoded; the two TIGER loaders read a UTF-8 dbf as Windows-1252 (cc-413)"
+    },
+    {
+      "sha": "f980ed88",
+      "subject": "[skip vercel] fix(data): one way to open a Census shapefile — packages/data/src/lib/census-shapefile.ts reads the .cpg beside the .dbf (UTF-8 when it says so, else Windows-1252, the bake's rule); jurisdictions-boundary-backfill, districts-tiger (both sites) and the district-maps bake open their files through openCensusShapefile; unit tests on the choice (UTF-8, UTF8, absent, 1252) and on a one-record shapefile written byte by byte, read with and without its .cpg; scripts/jurisdictions-read-double-encoded-names.sql, the census of names holding U+00C3 (cc-413)"
+    },
+    {
+      "sha": "d8b36fe8",
+      "subject": "[skip vercel] feat(db): FIX-1510 held — supabase/held/fix1510_county_names_utf8.sql, not a migration: one UPDATE of public.jurisdictions keyed on type county, census_geoid and the exact old name, the 17 rows written out (Doña Ana County 35013 and 16 Puerto Rico municipios, each new name the Census file's NAMELSAD), then a NOTICE of the rows updated; scripts/fix1510-revert-county-names-utf8.sql is the same statement with the names swapped; both UTF-8 with no BOM; fix1510-county-names-held.test.ts checks every pair is the double-encoding of its new name and, on the clone in a rolled-back transaction, revert / 17 / 0 / 17 with ctid moved on the 17 only; the census file's header names the held file. Rehearsed on the clone: census 17, applied 17, census 0, again 0, updated_at on the 17 and no other row; the clone is left repaired (cc-413)"
+    },
+    {
+      "sha": "fbd60760",
+      "subject": "[skip vercel] feat(app): district maps re-baked on the repaired clone — the 17 county names as the Census file spells them in us-places.json (and in their places in the sort), nm-counties.json and pr-counties.json; manifest.json's names_differing_from_census loses the 17 (MP and VI remain) and the three files' bytes move; the five id digests do not move; a second run writes byte-identical files (cc-413)"
+    },
+    {
+      "sha": "52b747eb",
+      "subject": "[skip vercel] docs: the names in the district map files are ours, and a name repair is followed by data:maps:bake -- --no-download (OPERATIONS §District maps); Census shapefiles open through openCensusShapefile, which reads the .cpg (packages/maps/CLAUDE.md); the district-maps plan gains cc-413's step and the push's (cc-413)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1510"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "district-maps",
+  "owed": []
+}
