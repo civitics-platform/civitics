@@ -6211,6 +6211,53 @@ every stats window (cc-334, cc-356).
     - **Pass 3** found every arm unchanged, the stats arm too (`(gated)`,
       2.9 s), and closed in one unit.
     - FIX-1493 stays open until its landing pass (after 12-13T16:00Z).
+  - **The first landing pass on the box (cc-408).** Saturday 12-12's landing,
+    read at 19:37Z 12-13 with `scripts/fix1484-read-pass.sql` and
+    `scripts/fix1444-read-landing-hold.sql` over 20:00Z 12-12 → 19:38Z 12-13.
+    The nightly reaped at 22:55:00Z (wall 6,508 s, fec 486.2 s), so
+    `landing_until` was 04:20:24Z 12-13 and the ramp ran to 05:20:24Z. No
+    ec-crawl unit was live when the hold began: the crawl was resting. One pass
+    followed, 7 rows. Every row carries `unit_box_seconds` 60. None failed,
+    none was canceled, and no backoff tripped.
+
+    | unit (12-13) | arm | wall s | objects s | rest s | rows | written ins / upd / del |
+    |---|---|---:|---:|---|---:|---|
+    | 04:27:00 | donations windows 1–16 | 3.94 | 2.5 | 240 | 1,646 | 14 / 20 / 0 |
+    | 04:39:00 | votes; cosponsors, appointments `(gated)` | 1.69 | 1.1 | 240 | 191 | 191 / 0 / 99 |
+    | 05:01:03 | oversight; holds, gifts, contracts, lobbying `(gated)` | 22.37 | 15.5 | 240 | 0 | 0 / 0 / 0 |
+    | 05:09:00 | external; investigation `(gated)`; **`stats_hold` `request`** | 1,224.23 | 1,220.7 | 1,500 (the ceiling) | 580,639 | 580,639 / 0 / 580,168 |
+    | 06:43:00 | stats windows 1–8, after the probe | 69.28 | 63.2 | 692.8 | 279 | 0 / 0 / 0 |
+    | 06:59:00 | stats windows 9–13 | 69.58 | 68.9 | 695.8 | 187 | 0 / 0 / 0 |
+    | 07:17:00 | stats windows 14–16, the close | 22.55 | 22.3 | 21,600.1 (the cooldown) | 121 | 0 / 0 / 0 |
+
+    - **The request (M3).** The unit that ran the external arm left the arms
+      with `stats_hold` `request`, no stats window object and no probe. Its wall
+      is 3.5 s over its objects (12-07's unit: 163.3 s over). The arm's own
+      1,220.7 s set the 1,500 s ceiling rest, so the deferred probe saved the
+      probe's seconds and not the rest. E2 stamped
+      `vacuum_request:ec-vacuum-analyze` at 05:29:24.356Z, `by` that unit
+      (`3bf09436…`), this cycle (04:27:00.128Z), `written` 1,161,131.
+    - **The vacuum was autovacuum's, as on 12-05.** 1,161,131 writes is over
+      autovacuum's own trigger (560,865). The 05:31:12Z tick excluded
+      `live (ec-vacuum-analyze)`, which is `pg_stat_progress_vacuum` on
+      `entity_connections`. `last_autovacuum` reads 05:32:45.95Z, 201.6 s
+      after the stamp. No tick armed `ec-vacuum-analyze` on request.
+    - **There was no wait row (M4).** The next unit started at 06:43:00Z, 70
+      minutes after the vacuum: the 1,500 s rest ran to 05:54:24Z, then 22
+      `yield` ticks (05:55–06:37Z) held the crawl for the 06:00Z daily jobs.
+      Window 1's unit carried the probe, 6.1 s over its objects (12-07: 5.4 s).
+    - **The hours.** `landing_until` → the close took **2.95 h** (12-06:
+      8.50 h; 12-05: 7.03 h). The donations target (21:12:15.87Z 12-12) → the
+      close took 10.09 h (12-06: 15.63 h). The first unit → the close took
+      2.84 h, Σ wall 1,413.6 s.
+    - **Rests:** 6 of 6 non-closing rows sit on the formula, off by 0.000 s.
+      The longest window unit ran 69.6 s (five windows), 9.6 s over the box
+      because of the window in progress. The close rested 21,600.078 s and
+      wrote no `cooldown_waived_close`.
+    - A quiet cycle followed, 13:21:00 → 14:11:10Z: 5 rows, 0 / 16 windows,
+      192.4 s, 1,161 written. That is under the 10,000 dial, so the probe
+      stayed.
+    - FIX-1493 closes on this pass (cc-408).
 
 ### Upgrade Path
 
