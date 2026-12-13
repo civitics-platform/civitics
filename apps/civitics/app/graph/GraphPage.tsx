@@ -38,6 +38,11 @@ import { SharePanel }      from "./SharePanel";
 import { ScreenshotPanel } from "./ScreenshotPanel";
 import { GhostGraph }      from "./GhostGraph";
 import { EmptyStatePresets } from "./EmptyStatePresets";
+import { hasSessionCookie } from "@/lib/session-cookie";
+
+// cc-412 — the longest a signed-in visitor waits on their representatives
+// before the empty state (and its preset cards) is drawn anyway.
+const REPS_WAIT_MS = 8000;
 
 // FIX-205 — defer the 9 viz components off the initial /graph chunk. Each
 // import() goes through next/dynamic with ssr:false, so the D3 + Sankey
@@ -417,12 +422,40 @@ export function GraphPage({ initialCode, aiEnabled = true }: GraphPageProps = {}
     try { localStorage.setItem(YOU_CARD_DISMISS_KEY, "1"); } catch { /* ignore */ }
   }
 
+  // cc-412 (FIX-1511) — while a signed-in visitor's representatives load, an empty canvas
+  // is a wait, not an empty graph: the ghost graph and one line, and no preset
+  // cards (they rewrite the view, and sat under the cursor for the route's
+  // ~3 s on prod, then vanished). Entered only after mount, on the local
+  // session read, so /graph's server HTML — one CDN-cached copy for every
+  // visitor — and the signed-out render are unchanged. It ends when the route
+  // settles (reps, configured:false, a 401, an error) or after REPS_WAIT_MS,
+  // whichever comes first; a route that answers later still draws the YOU node.
+  const [repsLoading, setRepsLoading] = useState(false);
+
   useEffect(() => {
     if (userRepFetchedRef.current) return;
     if (initialCode) return;
     userRepFetchedRef.current = true;
 
     (async () => {
+      // cc-412 — the local session read: the auth cookie, no request and no
+      // supabase-js on this page (src/lib/session-cookie.ts). No session
+      // cookie → no call to the route: the YOU card reads signed-out, as the
+      // route's 401 did. A read that throws lets the route decide, as before.
+      let signedIn = true;
+      try {
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+        if (url) signedIn = hasSessionCookie(document.cookie, url);
+      } catch {
+        signedIn = true;
+      }
+      if (!signedIn) {
+        setYouCardReason("signed-out");
+        return;
+      }
+
+      setRepsLoading(true);
+      const waitCap = setTimeout(() => setRepsLoading(false), REPS_WAIT_MS);
       try {
         const res = await fetch("/api/graph/my-representatives", { credentials: "include" });
         if (res.status === 401) {
@@ -485,6 +518,11 @@ export function GraphPage({ initialCode, aiEnabled = true }: GraphPageProps = {}
         })));
       } catch {
         // Unauthenticated or no preferences set — silently skip.
+      } finally {
+        // Every settle ends the wait. Batched with the node state set above,
+        // so the empty state never draws between the wait and the YOU node.
+        clearTimeout(waitCap);
+        setRepsLoading(false);
       }
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1175,23 +1213,33 @@ export function GraphPage({ initialCode, aiEnabled = true }: GraphPageProps = {}
               {displayNodes.length === 0 ? (
                 <div className="relative w-full h-full">
                   <GhostGraph className="w-full h-full absolute inset-0 opacity-30" />
-                  <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
-                    <div className="max-w-md w-full mx-4 px-8 py-8 rounded-2xl bg-paper/80 backdrop-blur-sm border border-rule">
-                      <div className="text-center">
-                        <div className="w-10 h-10 mx-auto mb-4 rounded-full border border-rule flex items-center justify-center">
-                          <svg className="w-5 h-5 text-ink-soft/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                          </svg>
-                        </div>
-                        <p className="text-ink text-sm font-medium">Search to start exploring</p>
-                        <p className="text-ink-soft text-xs mt-2 leading-relaxed">
-                          Use the left panel to add officials, agencies, or proposals to the graph.
-                        </p>
-                      </div>
-                      {/* FIX-131: one-click preset cards for newcomers. */}
-                      <EmptyStatePresets hooks={graphHooks} />
+                  {/* cc-412 — a signed-in visitor's representatives are on
+                      their way: the wait gets one line, never the cards. */}
+                  {repsLoading ? (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
+                      <p role="status" aria-live="polite" className="px-4 py-2 rounded-full bg-paper/80 backdrop-blur-sm border border-rule text-ink-soft text-xs">
+                        Loading your representatives…
+                      </p>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center z-10">
+                      <div className="max-w-md w-full mx-4 px-8 py-8 rounded-2xl bg-paper/80 backdrop-blur-sm border border-rule">
+                        <div className="text-center">
+                          <div className="w-10 h-10 mx-auto mb-4 rounded-full border border-rule flex items-center justify-center">
+                            <svg className="w-5 h-5 text-ink-soft/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                          </div>
+                          <p className="text-ink text-sm font-medium">Search to start exploring</p>
+                          <p className="text-ink-soft text-xs mt-2 leading-relaxed">
+                            Use the left panel to add officials, agencies, or proposals to the graph.
+                          </p>
+                        </div>
+                        {/* FIX-131: one-click preset cards for newcomers. */}
+                        <EmptyStatePresets hooks={graphHooks} />
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <ForceGraph

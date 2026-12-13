@@ -46,37 +46,62 @@ type Party = "democrat" | "republican" | "independent" | undefined;
 // Response: { configured: boolean, source: "grants" | "preferences" | "none", reps: RepNode[] }
 // configured = false when the districts give no state. Each rep has
 // level: "federal" | "state".
-export async function GET() {
+//
+// cc-412 (FIX-1511) — ?timing=1 adds `timing: { auth_ms, districts_ms, reps_ms,
+// alignment_ms, total_ms }`: this request's own wall for each stage, whole
+// milliseconds, in the order they run. Each stage needs the one before it
+// (the user's id, then their districts, then their federal members), so they
+// stay one after another. An answer that ends early carries the stages it
+// reached and total_ms. Without the parameter the answer is unchanged.
+export async function GET(request: Request) {
+  const started = performance.now();
+  const timed = new URL(request.url).searchParams.get("timing") === "1";
+  const timing: Partial<Record<"auth_ms" | "districts_ms" | "reps_ms" | "alignment_ms" | "total_ms", number>> = {};
+  let lastMark = started;
+  const stage = (key: "auth_ms" | "districts_ms" | "reps_ms" | "alignment_ms") => {
+    const now = performance.now();
+    timing[key] = Math.round(now - lastMark);
+    lastMark = now;
+  };
+  const reply = (body: Record<string, unknown>, init?: ResponseInit) => {
+    if (!timed) return NextResponse.json(body, init);
+    timing.total_ms = Math.round(performance.now() - started);
+    return NextResponse.json({ ...body, timing }, init);
+  };
+
   const cookieStore = await cookies();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const supabase = createServerClient(cookieStore) as any;
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  stage("auth_ms");
+  if (!user) return reply({ error: "Unauthorized" }, { status: 401 });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const admin = createAdminClient() as any;
 
   const { districts, error: districtsError } = await readUserDistricts(admin, user.id);
+  stage("districts_ms");
   if (districtsError) {
     console.error("[graph/my-representatives] districts", districtsError);
-    return NextResponse.json({ error: "districts read failed" }, { status: 500 });
+    return reply({ error: "districts read failed" }, { status: 500 });
   }
 
   if (!districts.state) {
-    return NextResponse.json({ configured: false, source: districts.source, reps: [] });
+    return reply({ configured: false, source: districts.source, reps: [] });
   }
 
   // cc-396 — the state is the member's jurisdiction, not metadata.state_abbr
   // (on 0 of 539 sitting members on prod), and a member is a sitting one
   // (sittingMembers), not any title containing "Senator" or "Representative".
   const { federal, state, error } = await readUserRepresentatives(admin, districts);
+  stage("reps_ms");
   if (error) {
     console.error("[graph/my-representatives]", error);
-    return NextResponse.json({ error: "officials read failed" }, { status: 500 });
+    return reply({ error: "officials read failed" }, { status: 500 });
   }
 
   if (!federal.length && !state.length) {
-    return NextResponse.json({ configured: true, source: districts.source, reps: [] });
+    return reply({ configured: true, source: districts.source, reps: [] });
   }
 
   const federalReps = await Promise.all(
@@ -89,9 +114,10 @@ export async function GET() {
       return toRep(official, "federal", score);
     })
   );
+  stage("alignment_ms");
   const stateReps = state.map((official) => toRep(official, "state", NO_ALIGNMENT));
 
-  return NextResponse.json({
+  return reply({
     configured: true,
     source: districts.source,
     reps: [...federalReps, ...stateReps],
