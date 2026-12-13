@@ -1,0 +1,53 @@
+{
+  "cc": "409",
+  "prompt": "cc-prompt-409-graphs-you-node-draws-no-representative-fix1508-reopened-ai-inputs-read-officialstate-checked-on-the-state-line-treemap-chamber-three-branches-go-files-one-fix-code-only.md",
+  "started_at": "2026-12-13T00:57:37Z",
+  "finished_at": "2026-12-13T02:00:00Z",
+  "head_before": "c6b7338b",
+  "head_after": "60acff65",
+  "commits": [
+    {
+      "sha": "dcbaaad1",
+      "subject": "[skip vercel] chore(fixes): reopen FIX-1508 — Craig's look of 2026-12-12 on prod: /desk right, /graph draws the YOU node alone with six reps in the route's answer (cc-409)"
+    },
+    {
+      "sha": "c98ddb60",
+      "subject": "fix(graph): FIX-1508 a preset keeps the YOU node's alignment edges, so Follow the Money (the empty state's Force card) no longer hides every representative; a rep with no compared votes reads No data, not 0% misaligned (cc-409)"
+    },
+    {
+      "sha": "ece7abfe",
+      "subject": "fix(app): the two AI summary inputs read officialState() from @civitics/db, official:profile unchanged; the treemap's chamber field reads officialChamber() (cc-409)"
+    },
+    {
+      "sha": "17636c31",
+      "subject": "[skip vercel] chore(fixes): file FIX-1509 — the two producers of an official's profile summary read their vote and donor lines from different sources (cc-409 A3, open)"
+    },
+    {
+      "sha": "2e764ec5",
+      "subject": "[skip vercel] docs: an official's state is read from @civitics/db by both AI inputs, no prompt version bump and why; the treemap's chamber reads officialChamber(); the graph's YOU node keeps its alignment edges under a preset, and a rep with no compared votes reads No data (cc-409)"
+    },
+    {
+      "sha": "60acff65",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-409 — FIX-1508 reopened and closed again local-only on c98ddb60 (a preset keeps the YOU node's alignment edges); FIX-1509 filed open; delta +1, 38 → 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1508"
+  ],
+  "fixes_filed": [
+    "FIX-1509"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1508",
+      "what": "Craig's look on prod after the deploy, signed in: /graph with no focus, and again with a click on the empty state's Force card while it shows, draws the YOU node joined to his six representatives (Cantwell, Murray, Randall, Krishnadasan, Richards, Valdez), each visible; the YOU row reads No data or a percentage over votes actually compared, never 0% misaligned over none",
+      "after": "2026-12-13"
+    }
+  ]
+}
