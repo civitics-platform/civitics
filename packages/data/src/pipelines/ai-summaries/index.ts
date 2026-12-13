@@ -25,7 +25,7 @@
  *   pnpm --filter @civitics/data data:ai-summaries-new
  */
 
-import { calculateCostUsd, createAdminClient, agencyFullName, rowsOrThrow, selectAllKeyset, afterKey, summaryPromptVersion } from "@civitics/db";
+import { calculateCostUsd, createAdminClient, agencyFullName, rowsOrThrow, selectAllKeyset, afterKey, summaryPromptVersion, OFFICIAL_STATE_EMBED, officialState } from "@civitics/db";
 import { createAiClient, MODELS } from "@civitics/ai";
 import { costGate } from "@civitics/ai/cost-gate";
 import { sleep } from "../utils";
@@ -342,7 +342,8 @@ export async function fetchOfficials(db: ReturnType<typeof createAdminClient>): 
   const officialRows = rowsOrThrow(
     await db
       .from("officials")
-      .select("id, full_name, role_title, party, metadata, jurisdiction_id, updated_at")
+      // cc-404 — the jurisdiction embed, for the State line (officialState).
+      .select(`id, full_name, role_title, party, metadata, jurisdiction_id, updated_at, ${OFFICIAL_STATE_EMBED}`)
       .in("role_title", ["Senator", "Representative"])
       .eq("is_active", true)
       .limit(200),
@@ -388,7 +389,10 @@ export async function fetchOfficials(db: ReturnType<typeof createAdminClient>): 
         id: o.id,
         full_name: o.full_name,
         role_title: o.role_title,
-        state: o.metadata?.state ?? null,
+        // cc-404 — the rule (@civitics/db), as the on-demand route reads it;
+        // the prompt's wording is unchanged, so official:profile keeps its
+        // version.
+        state: officialState(o),
         party: o.party ?? null,
         vote_count: agg?.vote_count ?? 0,
         donor_count: agg?.donor_count ?? 0,

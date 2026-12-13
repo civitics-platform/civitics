@@ -2,7 +2,7 @@ import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId, fetchEnti
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 import { fetchAllRows, ID_CHUNK_SIZE } from "@/lib/paginate";
-import { OFFICIAL_STATE_EMBED, legacyStateOrFilter, officialState, readStateJurisdictionIds, type OfficialStateRow } from "@/lib/official-state";
+import { OFFICIAL_STATE_EMBED, legacyStateOrFilter, officialChamber, officialState, readStateJurisdictionIds, type OfficialStateRow } from "@/lib/official-state";
 
 export const dynamic = "force-dynamic";
 
@@ -426,6 +426,8 @@ export async function GET(request: Request) {
   // FIX-124: select source_ids + the jurisdiction so we can derive state.
   // Pure metadata lookups missed every federal Senator/Rep before the
   // state_abbr backfill. cc-404: the embed carries the type, for officialState().
+  // cc-409: is_active, for officialChamber() (a sitting member is is_active with
+  // a congress_gov id).
   // FIX-219: skip the 1000-row-capped per-batch financial_relationships scan
   // unless an industry_filter is active, by reading a precomputed per-official
   // total. FIX-942 moved that total from officials.total_received_cents to
@@ -433,7 +435,7 @@ export async function GET(request: Request) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let officialsQuery = (supabase as any)
     .from("officials")
-    .select(`id, full_name, party, role_title, metadata, source_ids, ${OFFICIAL_STATE_EMBED}`);
+    .select(`id, full_name, party, role_title, metadata, source_ids, is_active, ${OFFICIAL_STATE_EMBED}`);
 
   if (gbId) {
     // FIX-853 — governing_body_id cohort + current-member predicate (is_active +
@@ -497,15 +499,19 @@ export async function GET(request: Request) {
   const officialById = new Map<string, {
     full_name: string;
     party: string | null;
-    role_title: string | null;
     state: string;
+    chamber: string;
   }>();
   for (const o of officials ?? []) {
     officialById.set(o.id, {
       full_name: o.full_name,
       party: o.party,
-      role_title: o.role_title,
       state: deriveState(o as OfficialStateRow, o.source_ids as Record<string, unknown> | null),
+      // cc-409 — the helper (src/lib/official-state.ts): a sitting member
+      // titled exactly Senator or Representative reads senate or house. The
+      // exact titles alone also named 8 active openstates legislators, who now
+      // read their title, as every other non-member row does.
+      chamber: officialChamber(o) ?? (o.role_title ?? ""),
     });
   }
 
@@ -650,7 +656,7 @@ export async function GET(request: Request) {
       official_name: o.full_name,
       party: o.party ?? "Unknown",
       state: o.state,
-      chamber: o.role_title === "Senator" ? "senate" : o.role_title === "Representative" ? "house" : (o.role_title ?? ""),
+      chamber: o.chamber,
       total_donated_cents: total,
       connection_count:    connByOfficial.get(officialId)  ?? 0,
       vote_count:          votesByOfficial.get(officialId) ?? 0,

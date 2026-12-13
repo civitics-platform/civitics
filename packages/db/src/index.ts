@@ -560,6 +560,22 @@ export {
   summaryPromptVersion,
 } from "./ai-prompt-versions";
 
+// cc-404 — an official's state, one rule (cc-396), read by the app's routes and
+// by the AI summary producers in two workspaces, so it lives at the bottom of
+// the graph. apps/civitics/src/lib/official-state.ts re-exports it.
+export {
+  STATE_JURISDICTION_TYPES,
+  OFFICIAL_STATE_EMBED,
+  OFFICIAL_STATE_EMBED_INNER,
+  isStateJurisdictionType,
+  officialState,
+} from "./official-state";
+export type {
+  StateJurisdictionType,
+  OfficialStateJurisdiction,
+  OfficialStateRow,
+} from "./official-state";
+
 // FIX-1130 — the front-door wedge detector's pure decision logic. The route
 // (apps/civitics/app/api/cron/front-door-watch) does the I/O; everything that
 // decides lives here so the 2026-08-31 incident is replayable as a test.

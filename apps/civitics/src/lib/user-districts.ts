@@ -30,8 +30,9 @@
  * member is NOT read by this key (360 of 443 carry it); cc-396's read by
  * state and district number stays.
  *
- * This module stays free of runtime imports, like `official-state.ts`: the
- * unit suite imports it under plain tsx, and callers hand it their client.
+ * This module creates no client: callers hand it theirs, and the unit suite
+ * imports it under plain tsx. `official-state.ts` re-exports the state rule
+ * from `@civitics/db` since cc-409, which loads under plain tsx too.
  */
 
 import { isGrantActive } from "./active-grants";

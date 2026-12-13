@@ -3,75 +3,39 @@
  *
  * An official's state, read one way (cc-396).
  *
- * THE RULE (Craig, 2026-12-10): the row's jurisdiction's `short_name` when the
- * jurisdiction's type is `state`, `federal_district` or
- * `unincorporated_territory`; else `metadata.state`; else `metadata.state_abbr`;
- * else null. The jurisdiction wins when the two differ.
- *
- * WHY NOT THE METADATA KEY. Federal officials' metadata is `{}` by design (the
- * FIX-318 trap, which FIX-550 fixed once in the graph's gb branch).
- * `metadata.state` is an FEC bulk key: 289 of the clone's 537 sitting members
- * carry it, and `metadata.state_abbr` is on 3 rows in all of `officials`
- * (0 sitting members, on prod too — cc-392). A route that filters on either
- * key misses the members who lack it; a route that prints it prints nothing.
- * Every sitting member sits on a jurisdiction of the three types with a
- * two-letter `short_name` (clone, 2026-12-11: 537 of 537). An FEC candidate on
- * the `country` row falls through to the key, so it never reads `US`.
+ * THE RULE and `officialState()` live in `@civitics/db`
+ * (packages/db/src/official-state.ts) since cc-404, so the AI summary pipeline
+ * in packages/data reads the same rule as these routes; they are re-exported
+ * here unchanged, and this file keeps what only the app reads: the district
+ * parse, the sitting-member read and pick, the chamber, and the legacy filters.
  *
  * WHY NOT A TITLE. `role_title ILIKE '%Senator%'` also takes in "Candidate for
  * Senator" (2,817 active rows on a state jurisdiction) and "State Senator"
  * (1,972), and the exact title "Representative" is carried by 6 openstates
  * state legislators. A sitting member is named one way: `sittingMembers()`.
  *
- * This module stays free of runtime imports: the unit suite imports it under
- * plain tsx, and the routes hand it their own client.
+ * The routes hand every function here their own client.
  */
 
-/** The jurisdiction types whose `short_name` is a state's postal code. */
-export const STATE_JURISDICTION_TYPES = [
-  "state",
-  "federal_district",
-  "unincorporated_territory",
-] as const;
+import {
+  STATE_JURISDICTION_TYPES,
+  OFFICIAL_STATE_EMBED_INNER,
+  type OfficialStateJurisdiction,
+} from "@civitics/db";
 
-export type StateJurisdictionType = (typeof STATE_JURISDICTION_TYPES)[number];
+export {
+  STATE_JURISDICTION_TYPES,
+  OFFICIAL_STATE_EMBED,
+  OFFICIAL_STATE_EMBED_INNER,
+  isStateJurisdictionType,
+  officialState,
+} from "@civitics/db";
+export type { StateJurisdictionType, OfficialStateRow } from "@civitics/db";
 
-/**
- * The PostgREST embed `officialState()` reads. The FK hint is the one
- * `get-official-person.ts` already uses.
- */
-export const OFFICIAL_STATE_EMBED = "jurisdictions!jurisdiction_id(short_name, type)";
-
-/** The same embed as an inner join, for a read filtered on the jurisdiction. */
-export const OFFICIAL_STATE_EMBED_INNER =
-  "jurisdictions!jurisdiction_id!inner(short_name, type)";
-
-type JurisdictionEmbed = { short_name: string | null; type: string | null };
-
-export type OfficialStateRow = {
-  metadata?: Record<string, unknown> | null;
-  // A singular FK embed is an object; typed loosely so a select string the
-  // postgrest-js parser reads as an array still fits.
-  jurisdictions?: JurisdictionEmbed | JurisdictionEmbed[] | null;
-};
-
-export function isStateJurisdictionType(type: string | null | undefined): type is StateJurisdictionType {
-  return (STATE_JURISDICTION_TYPES as readonly string[]).includes(type ?? "");
-}
+type JurisdictionEmbed = OfficialStateJurisdiction;
 
 function nonEmpty(v: unknown): string | null {
   return typeof v === "string" && v.trim() !== "" ? v.trim() : null;
-}
-
-/** An official's state by the rule above, or null. */
-export function officialState(row: OfficialStateRow): string | null {
-  const j = Array.isArray(row.jurisdictions) ? row.jurisdictions[0] : row.jurisdictions;
-  if (j && isStateJurisdictionType(j.type)) {
-    const short = nonEmpty(j.short_name);
-    if (short) return short;
-  }
-  const meta = row.metadata ?? {};
-  return nonEmpty(meta["state"]) ?? nonEmpty(meta["state_abbr"]);
 }
 
 /**

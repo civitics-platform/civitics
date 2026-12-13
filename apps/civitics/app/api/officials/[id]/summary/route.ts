@@ -38,7 +38,7 @@
 export const dynamic = "force-dynamic";
 
 import { NextRequest } from "next/server";
-import { calculateCostUsd, createAdminClient, noStoreFetch, summaryPromptVersion } from "@civitics/db";
+import { calculateCostUsd, createAdminClient, noStoreFetch, summaryPromptVersion, OFFICIAL_STATE_EMBED, officialState } from "@civitics/db";
 import { createAiClient, MODELS } from "@civitics/ai";
 // FIX-796 — header handler-owned: only the two summary-bearing 200s are
 // CDN-cached, so a transient null is never pinned at the edge. FIX-1029 makes
@@ -128,7 +128,8 @@ export async function GET(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const officialRes = await (db as any)
     .from("officials")
-    .select("id, full_name, role_title, party, metadata, is_active")
+    // cc-404 — the jurisdiction embed, for the State line (officialState).
+    .select(`id, full_name, role_title, party, metadata, is_active, ${OFFICIAL_STATE_EMBED}`)
     .eq("id", id)
     .maybeSingle();
 
@@ -201,6 +202,12 @@ export async function GET(
     // receipts — and the count is of donor-and-cycle rows, not distinct
     // donors. Both are spelled out inline rather than named, because the model
     // has no other context to correct them from.
+    //
+    // cc-404 — the State line reads the rule (officialState, @civitics/db), as
+    // the pipeline's twin does: metadata.state alone read "Unknown" for 248 of
+    // the clone's 537 sitting members. An input value, not wording, so
+    // official:profile keeps its version (ai-prompt-versions.ts: a bump is for
+    // a change of wording).
     const userPrompt =
       `Write a 2-sentence factual profile of this official based on their record.\n` +
       `Focus on their role and legislative activity. Be completely neutral.\n` +
@@ -208,7 +215,7 @@ export async function GET(
       `itemized-only subset. Do not describe the donor figure as a number of donors.\n\n` +
       `Name: ${official.full_name}\n` +
       `Title: ${official.role_title}\n` +
-      `State: ${official.metadata?.state ?? "Unknown"}\n` +
+      `State: ${officialState(official) ?? "Unknown"}\n` +
       `Party: ${official.party ?? "Unknown"}\n` +
       `Votes on record: ${voteCount.toLocaleString()}\n` +
       `Donor records (donor-and-cycle pairs, not distinct donors): ${donorCount.toLocaleString()}\n` +
