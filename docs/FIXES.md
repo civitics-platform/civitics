@@ -57,6 +57,7 @@ Ask the question with **`pnpm fixes:status FIX-NNN`** (or `pnpm fixes:status` fo
 ---
 
 ## HOMEPAGE
+- 🟡 L — **Find your representatives opens the officials directory and no page finds a district** — Find your representatives opens the officials directory and no page finds a district: the homepage link goes to /officials, a list of 33,000 people, and /districts has no index page (out of the sitemap since cc-404), so a visitor who does not know their district's name cannot get to it or to who holds it without signing in and verifying an address. cc-410 baked the Census cartographic shapes as static files joined to our rows; nothing reads them. Design: Craig, 2026-12-11. <!--id:FIX-1514--> <!--lane:app-->
 
 
 ---
