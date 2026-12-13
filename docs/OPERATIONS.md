@@ -1042,6 +1042,8 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:bill-details` | Congress.gov → sponsor, cosponsors, actions, titles, introduced dates of federal measures (FIX-1452; see "The bill-details walker" below) | Free |
 | `data:vote-rolls` | clerk.house.gov / senate.gov → each federal roll's own totals, result, title and majority requirement into `vote_rolls` (FIX-1448; see "The vote-rolls walker" below) | Free |
 | `data:regulations` | Regulations.gov → proposals | Free |
+| `data:districts` | Census TIGER → congressional and state legislative district rows with their boundaries (annual; see `packages/maps/CLAUDE.md` §Spatial queries) | Free |
+| `data:maps:bake` | Census cartographic boundary files → the static district maps under `apps/civitics/public/maps/<year>/` (annual, after `data:districts`; local clone only; see "District maps — the bake" below) | Free |
 | `data:openstates` | OpenStates → state legislators | Free |
 | `data:courtlistener` | CourtListener → judges | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
@@ -1078,6 +1080,67 @@ Source pipelines run first, then the `ec-crawl` registry unit derives edges (`do
 7. data:ai-summaries       (costs money — run after other pipelines complete)
 8. data:tag-ai             (costs money — run last)
 ```
+
+### District maps — the bake (cc-410)
+
+The district pictures are static files committed under
+`apps/civitics/public/maps/<year>/`, baked from the Census cartographic
+boundary files (GENZ<year>, the national 500k shapefiles: state, county,
+cd119, sldu, sldl) and joined to `jurisdictions` by `census_geoid` + chamber,
+or by postal code for the state-like rows. Plan: `docs/cc/projects/district-maps.md`.
+
+**When:** once a year, after `data:districts` has loaded that year's TIGER
+districts, and again whenever the clone is refreshed from prod before a page
+starts reading new files. Never in `pnpm build`, the nightly or a workflow.
+
+```bash
+# .env.local must point at local Docker; the script refuses any other host
+pnpm --filter @civitics/data data:maps:bake -- --dry-run       # the join report only, nothing written
+pnpm --filter @civitics/data data:maps:bake                    # download the five files, bake everything
+pnpm --filter @civitics/data data:maps:bake -- --no-download   # reuse the copies in %TEMP%\civitics-district-maps\<year>
+pnpm --filter @civitics/data data:maps:bake -- --only counties --state wa   # one layer, one state
+```
+
+Other flags: `--year`, `--out <dir>`, `--ladder` (print every simplify weight
+per file), `--allow-remote` (never needed). A full run takes about six
+minutes; most of it is each county's districts, one PostGIS statement per
+state (`scripts/district-maps-read-county-districts.sql`; Texas is the
+slowest, ~27 s on the clone).
+
+**What the report means.** Per layer it prints shapes in the file, shapes
+joined, **shapes with no row** (each named) and **rows with no shape** (each
+named). Expected and harmless: the territories' delegate districts, DC's
+wards, Puerto Rico's legislature, the `ZZZ` "not defined" areas, New
+Hampshire's 39 derived floterials (listed in `nh-sldl.json`, not drawn) and
+the synthetic State of Franklin. A layer where under 99 % of our keyed rows
+find a shape, or where a key matches two rows, is stopped and none of its
+files are written. It also prints the names that differ from the Census
+file's (the files carry ours), the labels that differ from the file's own
+district `NAME`, the id digests, and the files' sizes. Two runs on the same
+inputs write byte-identical files; `git diff --stat` on the directory after a
+re-run should be empty unless the clone or the source changed.
+
+**What the files hold.** Screen coordinates, never a longitude or latitude:
+`us-states.json` and `us-cd.json` in geoAlbersUsa at 975 × 610 (no
+territories: geoAlbersUsa has no place for them), every per-state file in one
+conic equal-area per state at 960 × 600, simplified so a border moves by
+about a unit at that size. A state is fitted on its whole outline unless
+that would draw it at under 0.8 of the scale its main parts get (the parts
+holding 99.9 % of its area); only Hawaii qualifies, framed on its eight main
+islands with the Northwestern Hawaiian Islands clipped at the canvas edge.
+`manifest.json` records each state's frame and each file's simplify weight
+and measured shift. They are a picture: a spatial question
+(which district holds a point, which districts a county touches) is
+PostGIS's. Each shape's `id` is a `jurisdictions.id` **from the clone, which
+is prod's as of its restore**. Before a page reads the files on prod, run the
+digest on prod and compare it with `manifest.json`'s `digests`:
+
+```bash
+node scripts/db-query.mjs --prod --file scripts/district-maps-read-id-digest.sql
+```
+
+A digest that differs means prod's ids or GEOIDs moved since the clone: clone
+again and re-bake before shipping.
 
 ### The bill-details walker (FIX-1452)
 

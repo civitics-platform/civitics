@@ -29,6 +29,13 @@ Principle: `docs/ONBOARDING.md` §Core Principles.
   (`docs/audits/2026-09-10-fix914-floterials-dry-run.md`). Officials are linked by
   `link_officials_to_districts()` at the end of the districts and bulk-people
   pipelines.
+- The baked district maps under `apps/civitics/public/maps/<year>/`
+  (`data:maps:bake`, cc-410) are a **picture, never a spatial answer**: screen
+  coordinates simplified to about a pixel, ids from the clone. Which district
+  holds a point, or which districts a county touches, is a PostGIS read; the
+  counties' `d` lists are one baked copy of
+  `scripts/district-maps-read-county-districts.sql`. Runbook:
+  `docs/OPERATIONS.md` §District maps — the bake.
 - `GET /api/districts` and `GET /api/representatives` still work but nothing
   in the app calls them since the homepage `DistrictMap` was removed (FIX-554,
   FIX-1119). The detail page `/districts/[id]` uses `SingleDistrictMap`.

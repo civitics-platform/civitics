@@ -1,0 +1,46 @@
+---
+slug: district-maps
+title: District maps — static pictures of the Census cartographic shapes, baked once a year, joined to our rows by GEOID
+lanes: [app]
+status: active
+plan: "design-district-maps-as-static-svg-…-2026-12-11 (Cowork project doc; M1–M12, §6 prompts, §8 facts)"
+goal: "P1 · Maps"
+steps:
+  - {id: s1, kind: cc, ref: "cc-407", title: "a user's districts are read from the live constituent grants first; the delegation gains state legislators (FIX-1508)", done: 2026-12-12}
+  - {id: s2, kind: cc, ref: "cc-410", title: "the bake: the GENZ2024 national 500k files become projected TopoJSON under apps/civitics/public/maps/2024/, joined by GEOID; us-places.json and each county's districts"}
+  - {id: s3, kind: cc, ref: "", title: "/districts and the homepage link (design §6, 2) — its first read is the B8 id digest on prod (scripts/district-maps-read-id-digest.sql) against manifest.json"}
+  - {id: s4, kind: cc, ref: "", title: "the Desk and the district page draw from the baked files"}
+  - {id: s5, kind: decision, ref: "", title: "the first painted layer (M8: nothing is painted until this is decided)"}
+---
+
+# District maps
+
+The district pages and the Desk draw a district, its state and its counties
+from small static files, not from a map service and not from PostGIS at
+request time. The files are a **picture**: screen coordinates, simplified to
+about a pixel, no longitude or latitude. Every spatial question (which
+district holds this address, which districts touch this county) stays
+PostGIS's (`packages/maps/CLAUDE.md` §Spatial queries).
+
+- **The source** is the Census cartographic boundary files (GENZ, the
+  national 500k shapefiles: state, county, cd119, sldu, sldl), joined to
+  `jurisdictions` by `census_geoid` + chamber (districts, counties) and by
+  postal code (the state-like rows). Our rows are TIGER 2024, so the bake
+  reads GENZ2024.
+- **The bake** is `pnpm --filter @civitics/data data:maps:bake`
+  (`packages/data/src/scripts/bake-district-maps.ts`), run once a year after
+  `data:districts`, against the local clone. It is not in `pnpm build`, the
+  nightly, or any workflow. Runbook: `docs/OPERATIONS.md` §District maps.
+- **The files** are committed under `apps/civitics/public/maps/<year>/`:
+  `us-states.json`, `us-cd.json` (geoAlbersUsa, 975 × 610); per state,
+  DC and territory `<st>.json` (objects `state`, `cd`), `<st>-sldu.json`,
+  `<st>-sldl.json`, `<st>-counties.json` (one conic equal-area per state,
+  960 × 600); `us-places.json`; `manifest.json`.
+- **The ids are prod's as of the clone's restore.** A file keyed by an id is
+  only right on the database the id came from. The page prompt reads the
+  digest on prod before anything uses the files.
+- **Not drawn:** the territories on the national map (geoAlbersUsa has no
+  place for them), New Hampshire's 39 derived floterials (listed in
+  `nh-sldl.json`, M12), and every Census shape we hold no row for (the
+  territories' delegate districts, DC's wards, Puerto Rico's legislature, the
+  `ZZZ` areas). `manifest.json` names each one.
