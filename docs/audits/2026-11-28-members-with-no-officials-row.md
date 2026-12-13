@@ -506,3 +506,80 @@ on `elected` / `candidate`.
 > (unchanged) and `former` / inactive 183 (4 + 179). 179 rows carry
 > `former_member_promotion`, each `former`, inactive and with
 > `primary_source = 'congress_gov'`.
+
+> **2026-12-13, cc-415 — the 13 held members, the code half, rehearsed on the
+> local clone (FIX-1464, FIX-1480).** Craig's rulings of 12-12 (H1–H3) are
+> in the former-members planner, manifest format 3
+> (OPERATIONS §Former members' rows):
+>
+> - H1, R2′: two or more stubs adopt the one holding the last chamber's id.
+>   The others are siblings, never written; the linker's K1 joins them.
+> - H2: a `plum_id` stub is adopted only on a `same_person` line of
+>   `former-members-reviewed.tsv`. The list lands empty.
+> - H3: `adopt_after_release` takes the father's id off the son's row, then
+>   adopts the father's stub, in one transaction.
+>
+> Feeds `Last-Modified: Wed, 02 Dec 2026 19:24:00 GMT`; PLUM `us_plum_book`
+> version `20261213001206-lbt` (`last_change` 2026-10-12T11:00:35).
+>
+> | member | cc-345's clone class | cc-345's prod class | cc-415 on the clone | expected on prod (dry run unread) |
+> |---|---|---|---|---|
+> | Inhofe `I000024` | `hold_multi` | `hold_multi` | `adopt` `864b9770…` (`S4OK00083`); sibling `658195bc…` (`H6OK01102`) | `adopt`, the same pair |
+> | Mullin `M001190` | `hold_multi` | `hold_multi` | `adopt` `2d4b9674…` (`S2OK00186`); sibling `6cf209a4…` (`H2OK02083`, carries a `plum_id`) | `adopt`, the same pair |
+> | Romney `R000615` | `hold_multi` | `hold_multi` | `adopt` `d80048d6…` (`S8UT00176`); sibling `c38782bf…` (`S4MA00143`) | `adopt`, the same pair |
+> | Sinema `S001191` | `hold_multi` | `hold_multi` | `adopt` `9d0d8222…` (`S8AZ00197`); sibling `b22ae238…` (`H2AZ09019`) | `adopt`, the same pair |
+> | Menendez `M000639` | `hold_multi` | `hold_cross_bioguide` | `adopt` `92809489…` (`S6NJ00289`); sibling `747c96d0…` (`H2NJ13075`): the clone has no cross claim | `adopt_after_release`: `H2NJ13075` off `747c96d0…` (the son, `M001226`), then `92809489…`, with `H2NJ13075` as its prior id |
+> | Bishop `B001311` | `hold_not_stub` | `hold_not_stub` | `hold_not_stub`, not reviewed | the same until a line; `adopt` on `same_person` |
+> | Long `L000576` | `hold_not_stub` | `hold_not_stub` | `hold_not_stub`, not reviewed; on a `same_person` line still held: role `Candidate for Senator` may not hold `H0MO07113` | the same, if prod's stub has the same role |
+> | Molinaro `M001221` | `hold_not_stub` | `hold_not_stub` | `hold_not_stub`, not reviewed; `adopt` on `same_person` | the same |
+> | Waltz `W000823` | `hold_not_stub` | `hold_not_stub` | `hold_not_stub`, not reviewed; `adopt` on `same_person` | the same |
+> | Chavez-DeRemer `C001135`, Haaland `H001080`, Loeffler `L000594`, Maloney `M001185` | `adopt` (applied by cc-344's rehearsal) | `hold_not_stub` | not in the set: their rows carry the bioguide here | `hold_not_stub` until a line each |
+>
+> **The apply (F7.3).** The five adopts were applied on the clone and left
+> applied. `--verify`: 5 of 5 read back, 5 siblings read with `updated_at`
+> unchanged, bioguide map 728, 0 collisions. A second dry run's set is the
+> four `plum_id` members. Each adopted row is `former`, inactive, `Senator`,
+> `primary_source = 'congress_gov'`; each sibling is still `candidate`,
+> active, with no bioguide.
+>
+> **The PLUM facts the clone could print (F3):**
+>
+> - Bishop's stub `c1768483…` (`H0NC09187`), named "James Bishop": PLUM
+>   person JAMES BISHOP — UNITED STATES ATTORNEY, NORTH CAROLINA, MIDDLE
+>   DISTRICT / DEPARTMENT OF JUSTICE (current, from 2026-06-04).
+> - Mullin's sibling `6cf209a4…` (`H2OK02083`): Markwayne Mullin — SECRETARY
+>   OF THE DEPARTMENT OF HOMELAND SECURITY / DEPARTMENT OF HOMELAND SECURITY
+>   (current, from 2026-03-24). The sibling is not written.
+> - Long's `usplum-5ac4…`, Molinaro's `usplum-92e7…` and Waltz's
+>   `usplum-10e2…`: not in today's dataset.
+>
+> **F2's path (F7.4).** A scratch list held `same_person` lines for the four.
+> Bishop, Molinaro and Waltz then read `adopt`. Long stays `hold_not_stub` on
+> his stub's role. `--apply` refused that manifest before the claim: its
+> `# reviewed:` sha256 is not the committed list's. Nothing was applied.
+>
+> **F4's path (F7.5).** These are the statements, not the script's path. In
+> ONE transaction, rolled back, the run:
+>
+> - planted prod's shape: `H2NJ13075` as a prior id on the son's elected row
+>   `ac7de9f0…`, and the clone's stub `747c96d0…` set aside (its live id
+>   dropped);
+> - ran `RELEASE_SQL` and then `APPEND_PRIOR_SQL`, the script's own text with
+>   the values bound;
+> - read `H2NJ13075`'s claimants: before, `ac7de9f0…` alone; after,
+>   `92809489…` alone.
+>
+> The son's row kept `M001226` and `H2NJ08232` and lost the array; the
+> father's row gained `["H2NJ13075"]`. A read after the rollback shows all
+> three rows as before.
+>
+> **The votes (F7.6).**
+>
+> - The re-read walker read `2021-house-003` … `036`, the first 30 House
+>   rolls of 2021 on the clone, under pass `cc-415-former-members`. It
+>   inserted 30 rows, one a roll, all to Mullin's adopted row `2d4b9674…`
+>   (0 before). Bishop, Long and Waltz stay unmatched on all 30.
+> - The vote-rolls walker's dry run, on the two Senate rolls whose stamps
+>   name the adopted senators, planned from the stamps with no request:
+>   `senate-117-1-00477` 4 (Inhofe, Menendez, Romney, Sinema) and
+>   `senate-119-1-00372` 1 (Mullin).

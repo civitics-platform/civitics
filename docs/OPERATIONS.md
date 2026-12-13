@@ -2736,16 +2736,79 @@ ends after 2021-01-03 (the 117th Congress on) and no `officials` row carries
 its bioguide. A listing the current file also has belongs to `officials.ts`,
 not this script.
 
-**The six classes**, first match wins. Claims are read through `authoritativeClaims`:
+**The seven classes** (format 3, cc-415), first match wins. Claims are read through `authoritativeClaims`:
 
 | class | when | written |
 |---|---|---|
-| `hold_cross_bioguide` | an id is listed for another bioguide too, or a claimant carries a bioguide | never |
-| `hold_multi` | two or more rows claim the member's ids (R2); the manifest names each, with its tier, live id, election year, cycle, and which holds the last chamber's id | never |
-| `hold_not_stub` | the one claimant is not `candidate`, or it carries a `plum_id`, a retired claim or `is_synthetic`, or its live id is not listed for the member, or its role may not hold that id | never |
+| `hold_cross_bioguide` | an id is listed for another bioguide too, or a claimant carries a bioguide, and the shape is not the release's (below) | never |
+| `hold_multi` | two or more rows claim the member's ids and R2′'s shape (below) does not hold; the reason names the failing condition, and the manifest names each claimant with its tier, live id, election year, cycle, which holds the last chamber's id, and which carries a `plum_id` | never |
+| `hold_not_stub` | the one claimant is not `candidate`; or it carries a `plum_id` no `same_person` line passes, a retired claim or `is_synthetic`; or its live id is not listed for the member; or its role may not hold that id | never |
 | `hold_office` | the stub's live id is for the other chamber than the last term; it needs FIX-1187's prior-office write | never |
-| `adopt` | exactly one plain stub claims, and its office agrees | the stub |
+| `adopt_after_release` | FIX-1480's shape: the only cross claim is one listed id sitting as a prior id on another member's row, and the other claimants class as `adopt` | the release, then the stub |
+| `adopt` | exactly one plain stub claims and its office agrees; or R2′'s shape holds | the stub (never a sibling) |
 | `insert` | nothing claims any of the member's ids, or the dataset lists none | a new row |
+
+**Two or more stubs (R2′, Craig's ruling H1 of 2026-12-12, replacing R2).**
+The member is `adopt` when exactly one claimant holds the last chamber's id
+live, that claimant passes the lone-stub test (the reviewed list included)
+and its office agrees, and every other claimant is a `candidate` row whose
+live id the feed lists for this member. Those others are **siblings**: the
+manifest's `siblings` cell names each (`id|live|updated_at`), the apply never
+writes one, and `--verify` reads each sibling's `updated_at` unchanged. A
+sibling stays a campaign record. The person linker's K1 joins it to the member
+at its next run (a `candidate` row whose every claim is listed for this one
+bioguide is linked `feed_fec_id`, `person-links.ts`). No merge. A sibling's
+`plum_id` does not stop the adopt. Any other shape stays `hold_multi`.
+
+**A stub that carries a `plum_id`: the reviewed list (H2).** plum-book links
+an appointee by name to the one non-sitting row of that name, a candidate stub
+included (`plum-book/resolve.ts`). So the stub to adopt passes only on a
+`same_person` line of
+`packages/data/src/pipelines/congress/former-members-reviewed.tsv`
+(`# format: former-members-reviewed/1`). A line is tab-separated: `verdict`
+(`same_person`, `not_same`, `hold`), `bioguide`, `fec_candidate_id` (the
+stub's live id), `plum_id`, `evidence_url`, `reviewed_on`, `note`. A line
+decides a pair only when all three keys match the stub exactly. No line reads
+`carries a plum_id, not reviewed`; `not_same` reads `…, reviewed: another
+person`; `hold` reads `…, reviewed: hold`. A malformed line refuses the run.
+**Craig writes every line**, after reading the dry run's PLUM facts; the line
+is a commit. The dry run prints, for every claimant that carries a `plum_id`,
+PLUM's own name and each position's title and agency from OpenSanctions'
+`us_plum_book` file (the one plum-book reads), with the dataset's version.
+A `plum_id` the file no longer holds prints `not in the dataset`. Under it is
+the line to complete, with `<verdict>`, `<YYYY-MM-DD>` and `<note>` left as
+placeholders so that it cannot parse unread. `--no-plum-facts` skips the
+download. A `same_person` line passes only the `plum_id` test. The rest of the
+lone-stub test still applies (Billy Long's stub, `Candidate for Senator` on an
+H id, stays held on its role, cc-415). `--reviewed <tsv>` lets the dry run
+read a scratch list. Its manifest is never appliable: `--apply` reads the
+committed list and refuses a manifest whose `# reviewed:` sha256 differs.
+
+**The release (H3, FIX-1480's shape).** The member's only cross claim is one
+listed id X sitting in `prior_fec_candidate_ids` (never the live id) of one
+row R that carries another bioguide. The feed lists X for this member alone,
+and R claims no other id of the member. The other claimants class as `adopt`
+under the lone-stub rule or R2′. The manifest names the release:
+`release` (`<R>:<X>`), `release_bioguide`, `release_live` and `release_to`.
+`release_to` is `adopted` when X becomes a prior id of the adopted row, which
+is a legal claim (FIX-1187's prior-office slot, never role-gated), so X keeps
+exactly one claimant. It is `kept:<row>` when a remaining claimant already
+holds X. In ONE transaction the apply does four things, or rolls back and is
+refused by name:
+
+1. It takes X off R's prior ids. The guard: R still carries the manifest's
+   bioguide and live id, the live id is another, and X is among its prior
+   ids. Nothing else on R moves.
+2. It adopts the stub.
+3. It appends X to the adopted row's prior ids, when `release_to` is
+   `adopted`.
+4. It reads X's claimants, which must be exactly the one named row.
+
+The dry run prints what hangs on R under X. The store keys no row by a CAND_ID
+except `external_source_refs`, which it counts. A money row keeps no CAND_ID,
+so R's money is printed in all and the part that came in under X is said to be
+untold (FIX-1474's question). Every other cross claim stays
+`hold_cross_bioguide`, and a releasable one that still holds says why.
 
 **What an adopt writes.** There is one adopt, and every adopted stub becomes
 the member's `former` row (ruling R3′, cc-349). It writes
@@ -2758,7 +2821,10 @@ Representative, the chamber's body, the state's jurisdiction,
 feed's `Last-Modified`, the manifest, the mode and the stub's old
 `role_title`). Then come the `external_source_refs` row `officials.ts` writes
 for a member and the primary-source refresh. The FEC id slots are never
-touched.
+touched, with one exception: an `adopt_after_release` with `release_to`
+`adopted` appends the released id to the adopted row's
+`prior_fec_candidate_ids`, and its provenance records the release
+(`mode: adopt_after_release`, `released: {from, fec_id, to}`).
 
 cc-344 kept a current-cycle candidate's stub `candidate` / active (R3, its
 F5). That could not be applied: no stored field says a stub is a 2026
@@ -2775,25 +2841,47 @@ reads no promotion input.
 unverified row.
 
 **The guards.** The adopt UPDATE asserts `tier = 'candidate'`, no
-`congress_gov`, the manifest's live id, and that no other row has the
-bioguide. The INSERT asserts that no row has the bioguide and none claims the
-member's ids. Zero rows written is a refusal, counted and named on the sync
-row, never retried. A target that already carries this bioguide counts as
-`already_applied`. Each member is one transaction.
+`congress_gov`, the manifest's live id, the manifest's `expected_plum` (the
+`plum_id` the dry run read, or none: a stub plum-book linked after the dry run
+is refused `plum_id_moved`, never adopted unreviewed), and that no other row
+has the bioguide. The INSERT asserts that no row has the bioguide and none
+claims the member's ids. The release's guards are above. Zero rows written is
+a refusal, counted and named on the sync row, never retried. A target that
+already carries this bioguide counts as `already_applied`. Each member is one
+transaction.
 
 **Running it.**
 
 ```bash
-pnpm --filter @civitics/data data:former-members -- --out <tsv> --cross-check   # dry run: two GETs, reads, a manifest, no write, no claim
-pnpm --filter @civitics/data data:former-members -- --apply --manifest <tsv>     # adopt + insert rows only, under the FIX-950 claim
+pnpm --filter @civitics/data data:former-members -- --out <tsv> --cross-check   # dry run: GETs (feeds, PLUM when a plum_id claimant exists), reads, a manifest, no write, no claim
+pnpm --filter @civitics/data data:former-members -- --out <tsv> --reviewed <scratch.tsv>   # what a set of verdicts would do; never appliable
+pnpm --filter @civitics/data data:former-members -- --apply --manifest <tsv>     # adopt_after_release + adopt + insert rows only, under the FIX-950 claim
 pnpm --filter @civitics/data data:former-members -- --verify --manifest <tsv>    # read-backs
 ```
 
 The `:prod` script adds `--allow-prod`, which any non-local database
 requires. `--only <bioguide,…>` and `--limit <n>` bound either mode. A refused
-`--apply` (a missing file, another `# format:`, another `# db:`) exits 1
-before the FIX-950 claim, so it neither claims nor releases the session
-(cc-350).
+`--apply` (a missing file, another `# format:`, another `# db:`, a `# reviewed:`
+that is not the committed list) exits 1 before the FIX-950 claim, so it
+neither claims nor releases the session (cc-350, cc-415).
+
+**The held members' supervised apply, in order** (cc-415 built it; the next
+prompt runs it on prod, supervised):
+
+1. Prod's dry run, format 3, run with the primary's `.env.local.prod` as for
+   cc-345. It gives the classes, the eight `plum_id` stubs' PLUM lines, and
+   Menendez's release with what hangs on the son's row.
+2. Craig reads each PLUM pair and writes his verdicts into
+   `former-members-reviewed.tsv`. That is a commit, landed on `main`.
+3. The manifest is built on prod again, from the committed list, and
+   reviewed and committed as `docs/audits/…-former-members-manifest.tsv`.
+4. Craig's go.
+5. `--apply`.
+6. `--verify`, which reads the siblings' `updated_at` and Menendez's release.
+7. The House re-read pass (§The votes re-read walker), on Craig's go.
+   The Senate casts fill from the rolls' stamps at the vote-rolls walker's
+   next run, and the bill-details re-reads at that walker's next run, with
+   no new code.
 
 **Prod (cc-345).** A worktree's `.env.local.prod` is a stub, so give tsx the
 primary's file. Run from the cc-345 worktree's `packages\data`, in
@@ -2829,11 +2917,19 @@ The person links resolve them (FIX-1475).
 
 **The manifest's header.**
 
-- `# format:` names the build's manifest format (`former-members/2`).
-  `--apply` and `--verify` refuse any other format, and a manifest with no
-  format line, before any statement. The refusal says to run the dry run
-  again. cc-344's manifests have no format line, so none of them can be
-  applied.
+- `# format:` names the build's manifest format (`former-members/3` since
+  cc-415; `former-members/2` was cc-349's). `--apply` and `--verify` refuse
+  any other format, and a manifest with no format line, before any
+  statement. The refusal says to run the dry run again. cc-344's manifests
+  have no format line, so none of them can be applied. Format 3 adds the
+  columns `expected_plum`, `siblings`, `release`, `release_bioguide`,
+  `release_live`, `release_to` and `plum_facts`, and a `|plum` mark on a
+  claimant.
+- `# reviewed:` names the reviewed list the plan read, its line count and its
+  sha256 (LF-normalised). `--apply` refuses a manifest whose sha256 is not
+  the committed list's.
+- `# plum_dataset:` names the PLUM file's version, `last_change` and
+  `updated_at`, or why it was not read.
 - `# db:` names the database it was built on, as `user@host:port/db`. Both
   modes refuse a manifest from another database, so prod's manifest is built
   on prod. A clone manifest is a rehearsal only: the clone's ids predate the
@@ -2843,13 +2939,18 @@ The person links resolve them (FIX-1475).
   only under `--with-cycle-donations` (default off). It is the dry run's
   heaviest read: an index scan over every donation row the adopt stubs hold,
   about 387,000 on the clone. It decides nothing, so it is there for a
-  reviewer who wants to see who has recent money. Without the flag the dry
-  run issues no statement against `financial_relationships`.
+  reviewer who wants to see who has recent money. Without the flag, and with
+  no release in the plan, the dry run issues no statement against
+  `financial_relationships`. A release adds one small read: the releasing
+  row's money by type.
 
 **The read-backs** (`--verify`). The House bioguide map has no collision. Every
-applied adopt and insert is `former` and inactive, and its bioguide is on one
-row (an adopt's on its stub). Its `fec_candidate_id` equals the manifest's
-`expected_live`, which is empty for an insert.
+applied adopt (either class) and insert is `former` and inactive, and its
+bioguide is on one row (an adopt's on its stub). Its `fec_candidate_id`
+equals the manifest's `expected_live`, which is empty for an insert. Every
+sibling reads the `updated_at` the dry run recorded. A release reads the
+releasing row with its bioguide and live id unchanged and without the id, and
+the id claimed by exactly the row `release_to` names.
 
 **Resuming.** Re-run the same apply. Applied rows count as
 `already_applied`, and the rest are written.

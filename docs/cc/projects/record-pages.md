@@ -40,6 +40,8 @@ steps:
   - {id: s5z, kind: cc, ref: "cc-393", title: "the readers (FIX-1488): the typeahead matches alt_names and prints the also line, the explorer rows print it, the directory lists a person once, the graph picker names the record and drops shells", done: 2026-12-11}
   - {id: s5za, kind: cc, ref: "cc-400", title: "the index's state (FIX-1496), a class-P push", done: 2026-12-12}
   - {id: s5zb, kind: cc, ref: "", title: "the switch at Craig's go (FIX-1488): the switch row on prod, after search-index-former-members' clone case reads a person's row by its header record; the next daily rebuild collapses the index"}
+  - {id: s5zc, kind: cc, ref: "cc-415", title: "FIX-1464's 13 held members, the code half: R2′ (two or more stubs adopt the one holding the last chamber's id; the siblings are not written, the linker joins them), the reviewed plum_id list with PLUM's facts in the dry run (H2), FIX-1480's release then adopt in one transaction (H3), manifest format 3; the clone rehearsal; no prod contact", done: 2026-12-13}
+  - {id: s5zd, kind: cc, ref: "", title: "the held members' supervised prod apply (FIX-1464, FIX-1480): prod's format-3 dry run (the eight PLUM lines, Menendez's release), Craig's verdicts committed to former-members-reviewed.tsv, the manifest built on prod and committed, his go, --apply, --verify, then the House re-read pass on his go"}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -382,3 +384,23 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   state from the jurisdiction (236 rows gain one at the 12-13 daily, none
   loses or changes one). The former-members case reads a person's row by its
   header record, and the clone stays switched on for the look.
+- **cc-415** (s5zc) wrote the code half for FIX-1464's 13 held members, under
+  Craig's rulings H1–H3 of 12-12. Manifest format 3.
+  - Two or more stubs: the stub holding the last chamber's id is adopted.
+    The others are siblings, never written, and the linker's K1 joins them.
+  - A `plum_id` stub is adopted only on a `same_person` line of the new
+    `former-members-reviewed.tsv`. It lands empty, and the dry run prints
+    PLUM's name, title and agency for each such stub.
+  - Menendez: `adopt_after_release` takes the father's id off the son's row
+    and adopts the father's stub, in one transaction. The id goes onto the
+    adopted row's prior ids.
+  - The clone rehearsal adopted Inhofe, Mullin, Romney, Sinema and Menendez,
+    and left them adopted. `--verify` held, and the siblings were unmoved.
+    Mullin's adopted row took 30 House votes of 2021 under pass
+    `cc-415-former-members`.
+  - A scratch list showed Bishop, Molinaro and Waltz adopting. Long stays
+    held on his stub's role (`Candidate for Senator` on an H id).
+  - Long's, Molinaro's and Waltz's `plum_id`s are no longer in today's PLUM
+    file.
+  - The release ran as plain SQL inside one rolled-back transaction.
+  - The apply on prod is s5zd.
