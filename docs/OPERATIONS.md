@@ -1153,6 +1153,55 @@ node scripts/db-query.mjs --prod --file scripts/district-maps-read-id-digest.sql
 A digest that differs means prod's ids or GEOIDs moved since the clone: clone
 again and re-bake before shipping.
 
+### District maps — the /districts page (cc-411)
+
+`/districts` (`apps/civitics/app/districts/page.tsx`) draws the baked files
+and names who holds each seat. The homepage's "Find your representatives"
+opens it (FIX-1514). cc-405's B7 read prod's five digests equal to the
+manifest's before the page shipped.
+
+- **The page is static** (the build marks it `○`): no cookie, no database
+  read, no `searchParams`. `districts` is in `next.config`'s `publicPages`, so
+  the document is held at Vercel's edge for everyone. Its server render is a
+  title, a paragraph, the client explorer (`app/districts/components/`) and
+  the 56 places as links (`/districts?state=wa`), which is the page with
+  script off. The view lives in the URL (`?state=wa&layer=sldu&d=53026&county=53035`),
+  written with `history.replaceState` and read once after mount; the server
+  never reads it.
+- **What it fetches, and when.** Before any click: `us-states.json` and the
+  six small place files (`dc`, `as`, `gu`, `mp`, `pr`, `vi.json`), about
+  37 KB gzipped. Opening a state: `<st>.json` (outline + congressional).
+  A tab's file (`<st>-sldu`, `-sldl`, `-counties.json`) loads on the tab's
+  first use. `us-places.json` (22 KB gzipped) loads on the search box's first
+  focus. A county search loads `<st>-counties.json`, plus the state's senate
+  and house files for the county panel's district labels. A deep link loads
+  only the files its view needs. `manifest.json` is never fetched: which tabs
+  a place has is the committed `src/lib/district-maps/layers-2024.ts`, whose
+  test fails when it differs from the manifest. A re-bake that adds or drops
+  a layer moves that file in the same commit; the year is `MAP_YEAR` there.
+- **Who holds it:** `GET /api/districts/holders?id=<jurisdiction uuid>`,
+  `createPublicClient`, no cookie. A congressional district is the state's
+  sitting Representative for its number (`readSittingMembersOfState` +
+  `pickRepresentatives`). An at-large seat or a delegate's district has no
+  number, so it is the state's only Representative. A legislative district is
+  the active officials whose `metadata->>district_jurisdiction_id` is the id.
+  A state is its sitting Senators; DC or a territory is its delegate; a county
+  holds nobody. The plan per row is `src/lib/district-maps/holders.ts`. The
+  GET 200 carries `CDN-Cache-Control: public, s-maxage=300,
+  stale-while-revalidate=600`; a 400 (malformed id), 404 (no row) or 500
+  carries none. `noStore()` keeps Next's Data Cache out (FIX-1214's mechanism).
+- **The files' cache:** `next.config` stamps `/maps/:path*` with
+  `cdnHot(86400, 604800)` and `Cache-Control: public, max-age=3600`. The
+  security catch-all still applies. A re-bake is seen within a day. Middleware
+  does not run on `/maps/` (its matcher skips it), so a signed-in visitor's
+  map file costs no Supabase `getUser`.
+- **A search narrows; it never decides.** Picking a county opens its state,
+  outlines the county, lights the districts in its baked `d` list for the
+  current layer and dims the rest. Nothing is selected. Only a click, the
+  list, or a district picked by its own name from the box selects one. The
+  page never says which district is the viewer's. Saving a pick is the Desk's
+  (the next step in `docs/cc/projects/district-maps.md`).
+
 ### The bill-details walker (FIX-1452)
 
 `data:bill-details` (`packages/data/src/pipelines/congress/bill-details.ts`,

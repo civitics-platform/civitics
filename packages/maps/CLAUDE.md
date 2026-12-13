@@ -40,9 +40,14 @@ Principle: `docs/ONBOARDING.md` §Core Principles.
   counties' `d` lists are one baked copy of
   `scripts/district-maps-read-county-districts.sql`. Runbook:
   `docs/OPERATIONS.md` §District maps — the bake.
-- `GET /api/districts` and `GET /api/representatives` still work but nothing
-  in the app calls them since the homepage `DistrictMap` was removed (FIX-554,
-  FIX-1119). The detail page `/districts/[id]` uses `SingleDistrictMap`.
+- `/districts` (cc-411, FIX-1514; the homepage's "Find your representatives")
+  draws the baked files in the browser and asks who holds a seat through
+  `GET /api/districts/holders`; it reads no geometry from PostGIS and calls no
+  map service. `GET /api/districts` and `GET /api/representatives` still work,
+  but nothing in the app calls them since the homepage `DistrictMap` was
+  removed (FIX-554, FIX-1119). The detail page `/districts/[id]` uses
+  `SingleDistrictMap`. Runbook: `docs/OPERATIONS.md` §District maps — the
+  /districts page.
 
 ## Visual principles
 
