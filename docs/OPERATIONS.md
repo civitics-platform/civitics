@@ -2626,6 +2626,63 @@ That command takes at most 24 h a window.
   02:57:20Z 12-03 → 05:02:30Z 12-05. A control read of the middle day, with
   no filter, counted 72 cancellations, none of them this read.
 
+### The Bills tab's read (FIX-1512)
+
+A member's page (a row with a bioguide in `source_ids.congress_gov`, sitting
+or former; never a candidate) has a Bills tab beside Votes (cc-414). It lists
+the measures the member sponsored, then the ones they cosponsored, as they are
+on record here. It reads `GET /api/officials/[id]/bills`, which makes PostgREST
+reads on the public client. There is no function, index or migration. The
+route is in the `graph` rate bucket (60 a minute), and a 200 is edge-cached
+for 300 s, as the votes route's is.
+
+| view | answers | bound |
+|---|---|---|
+| `?view=summary` | per Congress from the 117th to the sitting one: sponsored, cosponsored (withdrawn excluded) and withdrawn counts | one sponsored read of ≤ 1,000 rows; the cosponsored rows 1,000 a request, at most 10 requests; `capped` says when either stopped |
+| `?view=sponsored[&congress=n]` | every sponsored measure, newest introduced first | ≤ 1,000 rows; `capped` when reached |
+| `?view=cosponsored[&congress=n][&after=…]` | 50 rows a call, newest `date_added` first (no date last), withdrawn rows marked | 50; `next` is the cursor `<date_added>_<row id>` (or `none_<id>`) |
+
+Every other parameter, a repeated one, a Congress outside 117 to the sitting
+one, `congress` on the summary, `after` off the cosponsored view, or an id
+that is not a uuid is a 400 before any read (`parseBillsQuery`,
+`apps/civitics/src/lib/official-bills.ts`). The sitting Congress comes from
+the date: January 3 of an odd year opens one. No literal names the newest.
+
+- **The reads.** Sponsored rows come from `bill_details` by
+  `shadow_bill_details_primary_sponsor`, with the proposal embedded.
+  Cosponsored rows come from `proposal_cosponsors` by
+  `proposal_cosponsors_official_id`, with the proposal and its
+  `bill_details` embedded. A Congress filters the embedded
+  `bill_details.congress_number`. The summary makes the same reads with only
+  the Congress column, so its counts equal the lists' lengths. cc-414's
+  clone plans used each official index, then pkey probes into `proposals` and
+  `bill_details`, and showed no sequential scan.
+- **Calls on open.** The tab asks for the summary, the sponsored list and the
+  first 50 cosponsored rows together, when it is first opened. A Congress
+  picked asks for the two lists again. "Load more" asks for the next 50.
+- **What "on record here" is.** The tab prints: "Bills and resolutions that
+  came to a recorded vote in the House or Senate from the 117th Congress
+  (2021) on, and the bills and joint resolutions read from Congress.gov's
+  lists of recently updated measures." That comes from the votes path: it
+  mints a proposal for every measure a roll names
+  (`votes.ts`, `votes-backfill.ts` 117 → 119). Its Step 1 reads the 50 most
+  recently updated hr, s, hjres and sjres of the run's Congress, nightly for
+  the sitting one and once in each backfilled one. On the clone at cc-414,
+  the 117th held 1,037 measures, 176 with no recorded vote; the 118th held
+  869, 179 with none; and the 119th held 5,088, 4,398 with none.
+- **Why there is no "N of M"** (Craig's ruling B1, 2026-12-12). Congress.gov's
+  counts cover a member's whole career; ours begin at the 117th. So the tab
+  gives counts by Congress and links the member's own page,
+  `https://www.congress.gov/member/<bioguide>`, for the full record.
+- **A held member** (FIX-1464's 13) has no officials row, so no tab. Their
+  sponsor line and cosponsor rows wait in the bill-details stamp, and fill
+  when their row lands (cc-363: 25 measures with no sponsor, 333 short of
+  cosponsors).
+
+**Read its day:** filter `pg_stat_statements` to `pgrst_source` entries whose
+text names `primary_sponsor_id` or `proposal_cosponsors`. The route's labels
+in the app log are `officials:bills-*`.
+
 ### Recency Guards
 
 Pipelines check when they last ran and refuse to re-run too soon:

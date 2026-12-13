@@ -13,7 +13,7 @@ steps:
   - {id: s3d, kind: cc, ref: "cc-330", title: "fix the walker's first-vote read (cc-329, FIX-1459), prove it with a 25-measure prod chunk (cc-330: 393 ms of database time a measure), then push the held row (20261126008000) and read the first dispatched run (FIX-1453: 132 measures, reaped succeeded: GHA)", done: 2026-11-27}
   - {id: s4, kind: cc, ref: "cc-331", title: "per-roll official totals and results (FIX-1448): vote_rolls, the nightly's write, the walker and its dispatcher unit", done: 2026-12-01}
   - {id: s5, kind: cc, ref: "cc-332", title: "the bill page shows official roll counts and results, sponsor, cosponsors, actions"}
-  - {id: s5b, kind: cc, ref: "", title: "the officials page shows bills sponsored and cosponsored, after the fill is whole"}
+  - {id: s5b, kind: cc, ref: "cc-414", title: "the officials page shows bills sponsored and cosponsored, after the fill is whole"}
   - {id: s5c, kind: cc, ref: "cc-340", title: "the vote-rolls walker reads first the Senate rolls whose list result reads against its count (FIX-1463); a prod census of the members with no officials row (FIX-1464) and the 54 short House rolls of 2026-05 (FIX-1465)", done: 2026-12-01}
   - {id: s5f, kind: cc, ref: "cc-342", title: "guards first: irs990, plum-book and LittleSis resolve an official by name under a stated rule and a refusal, never by row order (FIX-1468); a prod census of today's collisions, of the existing bindings the rules would not choose (FIX-1469), and of the 192 members with no bioguide row"}
   - {id: s5d, kind: design, ref: "", title: "former members get officials rows (FIX-1464): the design waits on the census — docs/audits/2026-11-28-members-with-no-officials-row.md lists what its first prompt decides", done: 2026-11-28}
@@ -404,3 +404,7 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     file.
   - The release ran as plain SQL inside one rolled-back transaction.
   - The apply on prod is s5zd.
+- **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
+  they sponsored, then cosponsored, counted by Congress and labelled as what is
+  on record here, with a link to their Congress.gov page; one route, two indexed
+  reads, no migration (OPERATIONS §The Bills tab's read).
