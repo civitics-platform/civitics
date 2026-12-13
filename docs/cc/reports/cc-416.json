@@ -1,0 +1,62 @@
+{
+  "cc": "416",
+  "prompt": "cc-prompt-416-my-representatives-takes-2-4-s-on-prod-its-three-officials-reads-planned-and-timed-there-two-indexes-rehearsed-on-the-clone-three-looks-recorded-files-one-fix-prod-reads.md",
+  "started_at": "2026-12-13T20:06:37Z",
+  "finished_at": "2026-12-13T20:23:30Z",
+  "head_before": "7670b72f",
+  "head_after": "78ee260f",
+  "commits": [
+    {
+      "sha": "9a2410b6",
+      "subject": "[skip vercel] chore(scripts): four read-only reads for cc-416 — my-reps-plan-senators.sql, my-reps-plan-representatives.sql and my-reps-plan-district-link.sql (…) and officials-read-scan-facts.sql (…) (cc-416)"
+    },
+    {
+      "sha": "20ea3424",
+      "subject": "[skip vercel] chore(fixes): file FIX-1513 — the reads that find a state's or a district's officials scan the whole officials table (…) (cc-416)"
+    },
+    {
+      "sha": "b03da250",
+      "subject": "[skip vercel] docs(ops): the YOU node's route on prod (cc-416) — Craig's ?timing=1 beside the clone's (…)"
+    },
+    {
+      "sha": "2247c666",
+      "subject": "[skip vercel] chore(fixes): record FIX-1508 on prod — Craig's look of 2026-12-13 00:03 PST, signed in: /graph with no focus draws YOU joined to his six representatives (…) (cc-416)"
+    },
+    {
+      "sha": "730712e2",
+      "subject": "[skip vercel] chore(fixes): record FIX-1511 on prod — Craig's look of 2026-12-13 00:03 PST, signed in: a loading line and no cards (…) (cc-416)"
+    },
+    {
+      "sha": "16dcf06e",
+      "subject": "[skip vercel] chore(fixes): record FIX-1512 on prod — Craig's look of 2026-12-13 00:03 PST, signed in: the Bills tab on a member's page (…) (cc-416)"
+    },
+    {
+      "sha": "78ee260f",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-416 — FIX-1513 filed (…); FIX-1508, FIX-1511 and FIX-1512 recorded prod-only (…); delta +1, 38 → 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1508",
+    "FIX-1511",
+    "FIX-1512"
+  ],
+  "fixes_filed": [
+    "FIX-1513"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Tier B not run (B1 scripts/officials-read-scan-facts.sql, B2 the three plan files twice each: 7 statements), on the gate's STOP row. Try 1 at 20:16:26Z found the clock inside the 19:30–23:30Z blackout. That blackout ends at 23:30Z, after the sixth 10-minute try could fall (about 21:06Z), so tries 2–6 were not made and gate.sql was not run on prod. Restated as owed under FIX-1513.",
+    "Lead lines 1, 2 and 4 need Tier B and are not answered for prod. The clone's figures stand in, labelled as the clone's."
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1513",
+      "what": "cc-416's Tier B, refused by the 19:30–23:30Z blackout: behind cc-405's gate, scripts/officials-read-scan-facts.sql once, then scripts/my-reps-plan-senators.sql, my-reps-plan-representatives.sql and my-reps-plan-district-link.sql twice each, read-only, --prod --timeout 20s, from the primary checkout",
+      "after": "2026-12-13T23:30Z"
+    }
+  ]
+}
