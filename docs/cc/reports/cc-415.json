@@ -1,0 +1,32 @@
+{
+  "cc": "415",
+  "prompt": "cc-prompt-415-fix1464-the-13-held-members-two-stubs-adopt-the-last-chambers-a-plum-stub-adopts-on-a-reviewed-pair-menendez-after-a-release-manifest-format-3-clone-rehearsal-code-only.md",
+  "started_at": "2026-12-13T06:03:45Z",
+  "finished_at": "2026-12-13T06:52:00Z",
+  "head_before": "68f18437",
+  "head_after": "89b44139",
+  "commits": [
+    {
+      "sha": "58e34f00",
+      "subject": "[skip vercel] feat(data): FIX-1464's held members, R2' and the reviewed plum pairs — former-members planner: two or more stubs adopt the one holding the last chamber's id when it passes the lone-stub test and every other claimant is a candidate stub whose live id the feed lists (siblings named, never written; the person linker's K1 joins them); a stub carrying a plum_id passes only on a same_person line of former-members-reviewed.tsv (new, header only) naming its bioguide, live FEC id and plum_id; the dry run prints PLUM's name, title and agency for every plum_id claimant (former-members-plum.ts, the OpenSanctions file plum-book reads); manifest format 3 (expected_plum asserted by the adopt's UPDATE, siblings with updated_at read back by --verify, plum_facts, # reviewed: with the list's sha256; --apply refuses a manifest built from any other list) (cc-415)"
+    },
+    {
+      "sha": "13c97159",
+      "subject": "[skip vercel] feat(data): FIX-1480's shape in the former-members planner — adopt_after_release: a member whose only cross claim is one listed id sitting as a prior id (never the live id) on one row that carries another bioguide, the feed listing it for this member alone, and whose other claimants class as adopt, is adopted after a release in the same transaction; the release takes the id off that row's prior ids (guarded on its bioguide and live id, nothing else moved), the adopt follows, the id goes onto the adopted row's prior ids (FIX-1187's prior-office claim) unless a remaining claimant already holds it, and the id's claimants must read exactly the one the manifest names or the whole transaction rolls back; manifest release, release_bioguide, release_live, release_to; --verify reads the releasing row without the id; the dry run prints what hangs on that row under the id (cc-415)"
+    },
+    {
+      "sha": "89b44139",
+      "subject": "[skip vercel] docs: FIX-1464's held members under H1-H3 — OPERATIONS §Former members' rows gains the seven classes, R2' and its siblings, the reviewed plum_id list (Craig writes every line; PLUM's facts in the dry run), the release, format 3's columns and header lines, and the held members' supervised apply in order; the members audit gains cc-415's clone rehearsal (the 13 under the new rules on the clone and as expected on prod, the five adopts applied and verified, the PLUM facts, the scratch-list path, the release rolled back, Mullin's 30 House votes of 2021, the Senate stamps' 5 planned casts); record-pages gains s5zc (cc-415) and s5zd, the supervised apply (cc-415)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
