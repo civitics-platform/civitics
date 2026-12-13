@@ -28,7 +28,11 @@ Principle: `docs/ONBOARDING.md` §Core Principles.
   coastal water: clip to land before comparing areas
   (`docs/audits/2026-09-10-fix914-floterials-dry-run.md`). Officials are linked by
   `link_officials_to_districts()` at the end of the districts and bulk-people
-  pipelines.
+  pipelines. Census shapefiles are opened through `openCensusShapefile`
+  (`packages/data/src/lib/census-shapefile.ts`), which reads the `.cpg`
+  beside the `.dbf`. TIGER's `.dbf` is UTF-8, and opened with no encoding the
+  `shapefile` package reads it as Windows-1252: that stored 17 county names
+  double-encoded (FIX-1510).
 - The baked district maps under `apps/civitics/public/maps/<year>/`
   (`data:maps:bake`, cc-410) are a **picture, never a spatial answer**: screen
   coordinates simplified to about a pixel, ids from the clone. Which district

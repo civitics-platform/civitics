@@ -1120,6 +1120,17 @@ district `NAME`, the id digests, and the files' sizes. Two runs on the same
 inputs write byte-identical files; `git diff --stat` on the directory after a
 re-run should be empty unless the clone or the source changed.
 
+**The names in the files are ours.** Each shape's `n` and each
+`us-places.json` row is `jurisdictions.name`, not the Census file's, so a
+repair of a stored name shows in the files only after a re-bake on the
+repaired clone: `data:maps:bake -- --no-download`. The diff is the files that
+hold those names (`us-places.json` and the state's `<st>-counties.json` or
+district file) and `manifest.json` (`names_differing_from_census` and those
+files' bytes). The five digests do not move: they are ids and GEOIDs. cc-413
+did this for FIX-1510's 17 counties (`supabase/held/fix1510_county_names_utf8.sql`
+on the clone); the report now lists two name differences, MP and VI, whose
+rows carry the short form.
+
 **What the files hold.** Screen coordinates, never a longitude or latitude:
 `us-states.json` and `us-cd.json` in geoAlbersUsa at 975 × 610 (no
 territories: geoAlbersUsa has no place for them), every per-state file in one

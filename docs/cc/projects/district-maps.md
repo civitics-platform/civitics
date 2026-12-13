@@ -8,6 +8,8 @@ goal: "P1 · Maps"
 steps:
   - {id: s1, kind: cc, ref: "cc-407", title: "a user's districts are read from the live constituent grants first; the delegation gains state legislators (FIX-1508)", done: 2026-12-12}
   - {id: s2, kind: cc, ref: "cc-410", title: "the bake: the GENZ2024 national 500k files become projected TopoJSON under apps/civitics/public/maps/2024/, joined by GEOID; us-places.json and each county's districts"}
+  - {id: s2a, kind: cc, ref: "cc-413", title: "FIX-1510, the 17 double-encoded county names: the loaders and the bake open Census shapefiles through one helper that reads the .cpg; the repair HELD (supabase/held/fix1510_county_names_utf8.sql, keyed on GEOID and the exact old name) and rehearsed on the clone, which stays repaired; nm-counties, pr-counties, us-places and the manifest re-baked, the five digests unmoved", done: 2026-12-13}
+  - {id: s2b, kind: cc, ref: "", title: "FIX-1510 on prod (class P, after cc-405's B8 reads prod's rows): the held file into supabase/migrations/ above prod's head, prod's census first, Craig's go, the push, the census again; the FIX closes on that read"}
   - {id: s3, kind: cc, ref: "", title: "/districts and the homepage link (design §6, 2) — its first read is the B8 id digest on prod (scripts/district-maps-read-id-digest.sql) against manifest.json"}
   - {id: s4, kind: cc, ref: "", title: "the Desk and the district page draw from the baked files"}
   - {id: s5, kind: decision, ref: "", title: "the first painted layer (M8: nothing is painted until this is decided)"}
