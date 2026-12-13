@@ -1643,108 +1643,6 @@
  },
  "names_differing_from_census": [
   {
-   "layer": "counties",
-   "g": "35013",
-   "ours": "DoÃ±a Ana County",
-   "census": "Doña Ana County"
-  },
-  {
-   "layer": "counties",
-   "g": "72011",
-   "ours": "AÃ±asco Municipio",
-   "census": "Añasco Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72021",
-   "ours": "BayamÃ³n Municipio",
-   "census": "Bayamón Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72029",
-   "ours": "CanÃ³vanas Municipio",
-   "census": "Canóvanas Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72033",
-   "ours": "CataÃ±o Municipio",
-   "census": "Cataño Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72045",
-   "ours": "ComerÃ­o Municipio",
-   "census": "Comerío Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72055",
-   "ours": "GuÃ¡nica Municipio",
-   "census": "Guánica Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72075",
-   "ours": "Juana DÃ­az Municipio",
-   "census": "Juana Díaz Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72083",
-   "ours": "Las MarÃ­as Municipio",
-   "census": "Las Marías Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72087",
-   "ours": "LoÃ­za Municipio",
-   "census": "Loíza Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72091",
-   "ours": "ManatÃ­ Municipio",
-   "census": "Manatí Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72097",
-   "ours": "MayagÃ¼ez Municipio",
-   "census": "Mayagüez Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72111",
-   "ours": "PeÃ±uelas Municipio",
-   "census": "Peñuelas Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72117",
-   "ours": "RincÃ³n Municipio",
-   "census": "Rincón Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72119",
-   "ours": "RÃ­o Grande Municipio",
-   "census": "Río Grande Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72125",
-   "ours": "San GermÃ¡n Municipio",
-   "census": "San Germán Municipio"
-  },
-  {
-   "layer": "counties",
-   "g": "72131",
-   "ours": "San SebastiÃ¡n Municipio",
-   "census": "San Sebastián Municipio"
-  },
-  {
    "layer": "states",
    "g": "MP",
    "ours": "Northern Mariana Islands",
@@ -1809,11 +1707,11 @@
  },
  "places": {
   "entries": 3291,
-  "bytes": 135100,
+  "bytes": 135066,
   "excluded": [
    "State of Franklin (synthetic)"
   ],
-  "with_districts_bytes": 566370
+  "with_districts_bytes": 566336
  },
  "files": {
   "ak-counties.json": {
@@ -5734,7 +5632,7 @@
    }
   },
   "nm-counties.json": {
-   "bytes": 13663,
+   "bytes": 13659,
    "shapes": 33,
    "objects": {
     "counties": 33
@@ -6560,7 +6458,7 @@
    }
   },
   "pr-counties.json": {
-   "bytes": 43859,
+   "bytes": 43795,
    "shapes": 78,
    "objects": {
     "counties": 78
@@ -7245,7 +7143,7 @@
    }
   },
   "us-places.json": {
-   "bytes": 135100,
+   "bytes": 135066,
    "entries": 3291
   },
   "us-states.json": {
