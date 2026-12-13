@@ -31,6 +31,9 @@ export type CachedOfficial = {
   tier: string | null;
   // SF-P2 (FIX-599): the official's own synthetic flag (entity marker).
   is_synthetic: boolean;
+  // cc-414: the member's bioguide (source_ids->>congress_gov) — who gets the
+  // Bills tab, and the Congress.gov link in it. A column of this read, not a read.
+  congress_gov: string | null;
   jurisdiction_id: string | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   jurisdictions: any;
@@ -46,7 +49,7 @@ export const getCachedOfficial = cache(
       supabase
         .from("officials")
         .select(
-          "id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name)"
+          "id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, congress_gov:source_ids->>congress_gov, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name)"
         )
         .eq("id", id)
         .single(),

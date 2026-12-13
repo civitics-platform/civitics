@@ -73,7 +73,8 @@ const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // FIX-1482: the officials page's paged votes read. A public, edge-cached JSON
 // GET the Votes tab fetches on "Load more" and on each filter — the class of
 // read the graph bucket already limits (60/min per client), not a page render.
-const OFFICIAL_VOTES_RE = /^\/api\/officials\/[^/]+\/votes\/?$/;
+// cc-414: the Bills tab's /api/officials/[id]/bills is the same class of read.
+const OFFICIAL_VOTES_RE = /^\/api\/officials\/[^/]+\/(votes|bills)\/?$/;
 
 // SSR entity DETAIL pages (FIX-637). Each of these renders the full per-entity
 // fan-out, and the 2026-06-21 crawl walked hundreds of distinct IDs across them.

@@ -464,6 +464,8 @@ export default async function OfficialProfilePage({
     term_end: (o.term_end ?? null) as string | null,
     is_active: (o.is_active ?? null) as boolean | null,
     tier: (o.tier ?? "elected") as string,
+    // cc-414: the bioguide decides the Bills tab (ProfileTabs).
+    congress_gov: (typeof o.congress_gov === "string" && o.congress_gov.trim() ? o.congress_gov.trim() : null) as string | null,
     // SF-P2 (FIX-599): the official's own synthetic flag + the parent
     // jurisdiction's, for the entity marker and the inherited scope banner.
     is_synthetic: (o.is_synthetic ?? false) as boolean,
@@ -1309,6 +1311,7 @@ export default async function OfficialProfilePage({
         <ProfileTabs
           officialId={official.id}
           isCandidate={isCandidate}
+          bioguide={official.congress_gov}
           voteCount={voteCount}
           donorCount={donorCount}
           issueStats={issueStats}
@@ -1317,7 +1320,7 @@ export default async function OfficialProfilePage({
           allVotes={allVotesForTab}
           recordNote={
             pageRecordName
-              ? `The votes and donations in these tabs are the ${pageRecordName} record's own. Each other record's figures are under Records above.`
+              ? `The votes${official.congress_gov && !isCandidate ? ", bills" : ""} and donations in these tabs are the ${pageRecordName} record's own. Each other record's figures are under Records above.`
               : undefined
           }
           overview={
