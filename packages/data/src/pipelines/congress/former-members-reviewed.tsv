@@ -1,0 +1,6 @@
+# format: former-members-reviewed/1
+# FIX-1464 F2 — former members whose one stub carries a plum_id (cc-415). Read by scripts/promote-former-members.ts.
+# A line is verdict, bioguide, fec_candidate_id, plum_id, evidence_url, reviewed_on, note, tab-separated. It decides a pair only when it names exactly the member's bioguide, the stub's live FEC id and the stub's plum_id.
+# same_person: the stub is adopted as the member's row. not_same: it is held ("reviewed: another person"). hold: not decided; it is held.
+# The dry run prints PLUM's name, title and agency for every such stub; Craig reads them and writes the line. Adding, changing or removing a line is a commit. A malformed line refuses the whole run.
+verdict	bioguide	fec_candidate_id	plum_id	evidence_url	reviewed_on	note

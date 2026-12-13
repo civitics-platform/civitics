@@ -48,14 +48,27 @@
  * same format and database refusal: the House bioguide map has no collision,
  * and every applied adopt and insert is `former` and inactive, carries its
  * bioguide on one row (an adopt's on its stub), and keeps `fec_candidate_id`
- * equal to `expected_live` (cc-349 E5).
+ * equal to `expected_live` (cc-349 E5); every sibling an adopt names reads
+ * the `updated_at` the dry run recorded (cc-415 F1).
+ *
+ * FORMAT 3 (cc-415 F5). R2′: an adopt of one of two or more stubs names the
+ * others in `siblings` (id, live id, `updated_at`), and writes the adopted row
+ * only. F2: a stub that carries a `plum_id` is adopted only on a `same_person`
+ * line of `../pipelines/congress/former-members-reviewed.tsv`; the adopt's
+ * UPDATE asserts the `plum_id` it read (`expected_plum`), the header records
+ * the list's line count and sha256 (`# reviewed:`), and `--apply` refuses a
+ * manifest whose list is not the one on disk (so a dry run's `--reviewed
+ * <scratch>` is never appliable). F3: the dry run prints PLUM's own name,
+ * title and agency for every claimant that carries a `plum_id`, read from
+ * OpenSanctions' file by the id (`--no-plum-facts` skips the read), and the
+ * manifest carries them (`plum_facts`, `# plum_dataset:`).
  *
  * Nothing here vacuums, rebuilds or refreshes a derived layer (F8); each has a
  * scheduled owner (cc-344 read 4). A second dry run lists none of the members
  * an apply wrote.
  *
  * Run (docs/OPERATIONS.md §Former members' rows):
- *   pnpm --filter @civitics/data data:former-members -- --out <tsv> [--cross-check] [--with-cycle-donations]
+ *   pnpm --filter @civitics/data data:former-members -- --out <tsv> [--cross-check] [--with-cycle-donations] [--reviewed <tsv>] [--no-plum-facts]
  *   pnpm --filter @civitics/data data:former-members -- --apply --manifest <tsv>
  *   pnpm --filter @civitics/data data:former-members -- --verify --manifest <tsv>
  *   pnpm --filter @civitics/data data:former-members:prod -- …   (adds --allow-prod)
@@ -99,6 +112,24 @@ import {
   type NameRow,
   type PlanEntry,
 } from "../pipelines/congress/former-members";
+import {
+  FORMER_REVIEWED_FILE_NAME,
+  parseFormerReviewedList,
+  renderReviewedIdentity,
+  reviewedIdentity,
+  reviewedShaOf,
+  type FormerReviewedLine,
+  type ReviewedIdentity,
+} from "../pipelines/congress/former-members-reviewed";
+import {
+  parsePlumDataset,
+  plumFactFor,
+  PLUM_FTM_URL,
+  PLUM_INDEX_URL,
+  renderPlumFact,
+  type PlumDataset,
+  type PlumIndex,
+} from "../pipelines/congress/former-members-plum";
 
 export const PIPELINE = "officials_former_members";
 /** The one `metadata` key a written row gains. */
@@ -107,9 +138,13 @@ export const PROVENANCE_KEY = "former_member_promotion";
  * The manifest's `# format:` value. `--apply` and `--verify` refuse any other,
  * and a manifest with none: cc-344's build wrote no format line, and its adopt
  * rows could carry F5's `current_cycle`, which this build no longer reads
- * (cc-349 E4).
+ * (cc-349 E4). Format 2's rows carry no `siblings` or `expected_plum`, and its
+ * `adopt` meant one stub (cc-415 F5).
  */
-export const MANIFEST_FORMAT = "former-members/2";
+export const MANIFEST_FORMAT = "former-members/3";
+/** cc-415 F2 — the committed reviewed list. `--apply` reads this file, never another. */
+export const REVIEWED_FILE = path.join(__dirname, "..", "pipelines", "congress", FORMER_REVIEWED_FILE_NAME);
+const PLUM_USER_AGENT = "Civitics/1.0 (civic data platform; contact@civitics.com)";
 /** `--with-cycle-donations` counts an adopt stub's donation rows of this cycle or later. */
 export const CYCLE_DONATIONS_FLOOR = 2026;
 const TX_STATEMENT_TIMEOUT = "30s";
@@ -128,6 +163,10 @@ export interface CliArgs {
   crossCheck: boolean;
   /** Dry run only: fill `current_cycle_donations` (E3). */
   withCycleDonations: boolean;
+  /** Dry run only (cc-415 F2): the reviewed list to read; REVIEWED_FILE by default. */
+  reviewed: string;
+  /** Dry run only (cc-415 F3): read PLUM's facts when a claimant carries a `plum_id`. On by default. */
+  plumFacts: boolean;
   limit: number | null;
   only: string[] | null;
 }
@@ -157,6 +196,12 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
   const onlyRaw = value("--only");
   if (onlyRaw === null) return { error: "--only needs a comma-separated list of bioguides" };
   const only = onlyRaw === undefined ? null : onlyRaw.split(",").map((s) => s.trim()).filter(Boolean);
+  const reviewed = value("--reviewed");
+  if (reviewed === null) return { error: "--reviewed needs a path" };
+  if (reviewed !== undefined && (apply || verify)) {
+    return { error: `--reviewed is the dry run's: ${apply ? "--apply" : "--verify"} reads the committed list (${FORMER_REVIEWED_FILE_NAME}) only` };
+  }
+  if (argv.includes("--plum-facts") && argv.includes("--no-plum-facts")) return { error: "--plum-facts and --no-plum-facts; pick one" };
   return {
     mode: apply ? "apply" : verify ? "verify" : "dry-run",
     manifest: manifest ?? null,
@@ -164,9 +209,18 @@ export function parseCliArgs(argv: readonly string[]): CliArgs | { error: string
     allowProd: argv.includes("--allow-prod"),
     crossCheck: argv.includes("--cross-check"),
     withCycleDonations: argv.includes("--with-cycle-donations"),
+    reviewed: reviewed ?? REVIEWED_FILE,
+    plumFacts: !argv.includes("--no-plum-facts"),
     limit,
     only,
   };
+}
+
+/** cc-415 F2 — a reviewed list read from disk: its lines and what a manifest records of it. A malformed list throws. */
+export function readReviewedFile(file: string): { lines: FormerReviewedLine[]; identity: ReviewedIdentity } {
+  const text = fs.readFileSync(file, "utf8");
+  const lines = parseFormerReviewedList(text, path.basename(file));
+  return { lines, identity: reviewedIdentity(text, path.basename(file), lines) };
 }
 
 /** `user@host:port/database` of a DSN — the password never. What a manifest's `# db:` names. */
@@ -185,8 +239,8 @@ export function isLocalIdentity(identity: string): boolean {
 
 export const MANIFEST_COLUMNS = [
   "bioguide", "class", "name", "first_name", "last_name", "chamber", "role_title", "state",
-  "district_name", "party", "term_start", "term_end", "official_id", "expected_live",
-  "fec_election_yr", "fec_cycle", "current_cycle_donations", "fec_ids", "claimants", "name_collision", "reason",
+  "district_name", "party", "term_start", "term_end", "official_id", "expected_live", "expected_plum", "siblings",
+  "fec_election_yr", "fec_cycle", "current_cycle_donations", "fec_ids", "claimants", "plum_facts", "name_collision", "reason",
 ] as const;
 
 export interface ManifestHeader {
@@ -196,9 +250,25 @@ export interface ManifestHeader {
   historical_etag: string | null;
   current_last_modified: string | null;
   current_etag: string | null;
+  /** cc-415 F2: `renderReviewedIdentity` of the list the plan read. */
+  reviewed: string;
+  /** cc-415 F3: the PLUM dataset's version and dates, or why it was not read. */
+  plum_dataset: string;
 }
 
 const clean = (s: string | null | undefined): string => (s ?? "").replace(/[\t\r\n]+/g, " ");
+
+/** A sibling as the `siblings` cell carries it: `id|live|updated_at`, comma-joined. */
+export function renderSiblings(e: Pick<PlanEntry, "siblings">): string {
+  return e.siblings.map((s) => `${s.id}|${s.live ?? ""}|${s.updated_at ?? ""}`).join(",");
+}
+
+export function parseSiblings(cell: string | undefined): Array<{ id: string; live: string | null; updated_at: string | null }> {
+  return (cell ?? "").split(",").filter(Boolean).map((part) => {
+    const [id, live, updated_at] = part.split("|");
+    return { id: id ?? "", live: live || null, updated_at: updated_at || null };
+  });
+}
 
 /** The manifest's text: `# key: value` header lines, then the TSV. */
 export function renderManifest(
@@ -211,17 +281,19 @@ export function renderManifest(
    * or null when `--with-cycle-donations` was not passed (the column is empty).
    */
   cycleDonations: ReadonlyMap<string, number> | null = null,
+  /** cc-415 F3 — bioguide → the `plum_facts` cell (each `plum_id` claimant's PLUM line). */
+  plumFacts: ReadonlyMap<string, string> = new Map(),
 ): string {
   const counts = classCounts(plan);
   const lines = [
-    "# FIX-1464 former members' officials rows — scripts/promote-former-members.ts (cc-344, cc-349)",
+    "# FIX-1464 former members' officials rows — scripts/promote-former-members.ts (cc-344, cc-349, cc-415)",
     `# format: ${MANIFEST_FORMAT}`,
     ...Object.entries(header).map(([k, v]) => `# ${k}: ${v ?? ""}`),
     `# counts: ${FORMER_CLASSES.map((c) => `${c}=${counts[c]}`).join(" ")}`,
     cycleDonations === null
       ? "# current_cycle_donations: not read — the column is empty; --with-cycle-donations fills it"
       : `# current_cycle_donations: each adopt stub's donation rows of cycle ${CYCLE_DONATIONS_FLOOR} or later (--with-cycle-donations)`,
-    "# --apply writes adopt and insert rows only; every hold is listed, never written. Every adopt becomes the member's former row.",
+    "# --apply writes adopt and insert rows only; every hold is listed, never written. Every adopt becomes the member's former row; an adopt's siblings are never written.",
     MANIFEST_COLUMNS.join("\t"),
   ];
   for (const e of plan) {
@@ -242,13 +314,16 @@ export function renderManifest(
       term_end: e.term_end,
       official_id: e.official_id ?? "",
       expected_live: e.expected_live ?? "",
+      expected_plum: e.expected_plum ?? "",
+      siblings: renderSiblings(e),
       fec_election_yr: e.fec_election_yr === null ? "" : String(e.fec_election_yr),
       fec_cycle: e.fec_cycle === null ? "" : String(e.fec_cycle),
       current_cycle_donations: cycleDonations !== null && e.official_id ? String(cycleDonations.get(e.official_id) ?? 0) : "",
       fec_ids: e.fec.join(","),
       claimants: e.claimants
-        .map((c) => `${c.id}|${c.tier ?? ""}|${c.live ?? ""}|${c.fec_election_yr ?? ""}|${c.fec_cycle ?? ""}${c.holds_last_chamber_id ? "|last_chamber" : ""}`)
+        .map((c) => `${c.id}|${c.tier ?? ""}|${c.live ?? ""}|${c.fec_election_yr ?? ""}|${c.fec_cycle ?? ""}${c.holds_last_chamber_id ? "|last_chamber" : ""}${c.plum_id ? "|plum" : ""}`)
         .join(","),
+      plum_facts: plumFacts.get(e.bioguide) ?? "",
       name_collision: collisions.get(e.bioguide) ?? "",
       reason: e.reason,
     };
@@ -285,6 +360,23 @@ export function manifestRefusal(m: Manifest, connected: string): string | null {
   return null;
 }
 
+/**
+ * cc-415 F2 — `--apply`'s refusal of a manifest built from a reviewed list
+ * other than the committed one (`committedSha`, the sha256 of REVIEWED_FILE
+ * now): a dry run's `--reviewed <scratch>`, or a list changed since. Returns
+ * the refusal, or null.
+ */
+export function reviewedRefusal(m: Pick<Manifest, "path" | "comments">, committedSha: string): string | null {
+  const recorded = manifestComment(m, "reviewed");
+  const sha = reviewedShaOf(recorded);
+  if (!sha) return `manifest ${m.path} records no reviewed list ('# reviewed:' with a sha256); run the dry run again`;
+  if (sha !== committedSha) {
+    return `manifest ${m.path} was built from the reviewed list '${recorded}'; the committed ${FORMER_REVIEWED_FILE_NAME} reads sha256=${committedSha} — ` +
+      "an adopt of a plum_id stub is applied only from the committed list: run the dry run again";
+  }
+  return null;
+}
+
 /** The rows a run touches: `--only`, then `--limit`, in manifest order. */
 export function boundRows<T extends { bioguide: string }>(rows: readonly T[], only: string[] | null, limit: number | null): T[] {
   const picked = only ? rows.filter((r) => only.includes(r.bioguide)) : [...rows];
@@ -295,7 +387,12 @@ export function boundRows<T extends { bioguide: string }>(rows: readonly T[], on
 // The writes (F4, F6)
 // ---------------------------------------------------------------------------
 
-/** F4, every adopt (R3′): the stub becomes the member's row, `former` and inactive. */
+/**
+ * F4, every adopt (R3′): the stub becomes the member's row, `former` and
+ * inactive. cc-415 F2: the WHERE asserts the `plum_id` the dry run read ($16,
+ * null for none), so a stub plum-book linked after the dry run is refused,
+ * never adopted unreviewed.
+ */
 export const ADOPT_FORMER_SQL = `
 UPDATE public.officials o
    SET source_ids        = o.source_ids || jsonb_build_object('congress_gov', $2::text),
@@ -319,6 +416,7 @@ UPDATE public.officials o
    AND o.tier = 'candidate'
    AND NOT (o.source_ids ? 'congress_gov')
    AND o.source_ids->>'fec_candidate_id' = $15
+   AND (o.source_ids->>'plum_id') IS NOT DISTINCT FROM $16::text
    AND NOT EXISTS (SELECT 1 FROM public.officials x WHERE x.source_ids->>'congress_gov' = $2::text)
 RETURNING o.id::text AS id`;
 
@@ -417,8 +515,8 @@ async function diagnose(c: Client, row: ManifestRow): Promise<Outcome> {
     return { kind: "refused", reason: "claimant_appeared: a row now claims one of the member's ids" };
   }
   const id = row["official_id"]!;
-  const cur = (await c.query<{ tier: string; bioguide: string | null; live: string | null }>(
-    `SELECT tier, source_ids->>'congress_gov' AS bioguide, source_ids->>'fec_candidate_id' AS live
+  const cur = (await c.query<{ tier: string; bioguide: string | null; live: string | null; plum: string | null }>(
+    `SELECT tier, source_ids->>'congress_gov' AS bioguide, source_ids->>'fec_candidate_id' AS live, source_ids->>'plum_id' AS plum
        FROM public.officials WHERE id = $1::uuid`, [id],
   )).rows[0];
   if (!cur) return { kind: "refused", reason: "row_gone" };
@@ -426,6 +524,7 @@ async function diagnose(c: Client, row: ManifestRow): Promise<Outcome> {
   if (cur.bioguide) return { kind: "refused", reason: `carries_bioguide ${cur.bioguide}` };
   if (cur.tier !== "candidate") return { kind: "refused", reason: `tier_changed ${cur.tier}` };
   if (cur.live !== row["expected_live"]) return { kind: "refused", reason: `live_id_moved ${cur.live ?? "(none)"}` };
+  if ((cur.plum ?? "") !== (row["expected_plum"] ?? "")) return { kind: "refused", reason: `plum_id_moved ${cur.plum ?? "(none)"}` };
   if (holders.length > 0) return { kind: "refused", reason: `bioguide_elsewhere ${holders[0]!.id}` };
   return { kind: "refused", reason: "guard_miss" };
 }
@@ -447,7 +546,7 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
       const r = await c.query<{ id: string }>(ADOPT_FORMER_SQL, [
         row["official_id"], bioguide, url, row["term_start"], row["term_end"], row["role_title"], body, jurisdiction,
         orNull(row["district_name"]), orNull(row["party"]), row["name"], orNull(row["first_name"]), orNull(row["last_name"]),
-        provenance, row["expected_live"],
+        provenance, row["expected_live"], orNull(row["expected_plum"]),
       ]);
       written = r.rows[0]?.id ?? null;
     } else if (cls === "insert") {
@@ -525,6 +624,9 @@ export async function applyManifest(opts: {
 // The reads
 // ---------------------------------------------------------------------------
 
+/** `updated_at` as text in UTC to the microsecond: what a sibling's read records and `--verify` compares (cc-415 F1). */
+export const UPDATED_AT_TEXT = `to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
 async function readBioguideRows(c: Client): Promise<Array<{ id: string; bioguide: string; tier: string }>> {
   return (await c.query<{ id: string; bioguide: string; tier: string }>(
     `SELECT id::text, source_ids->>'congress_gov' AS bioguide, tier FROM public.officials WHERE source_ids ? 'congress_gov'`,
@@ -533,9 +635,9 @@ async function readBioguideRows(c: Client): Promise<Array<{ id: string; bioguide
 
 /** Every row that may claim one of `ids` (live, or a prior array at all); `authoritativeClaims` decides in the planner. */
 async function readClaimRows(c: Client, ids: string[]): Promise<ClaimRow[]> {
-  const rows = (await c.query<{ id: string; tier: string | null; role_title: string | null; is_synthetic: boolean | null; source_ids: Record<string, unknown> | null; yr: string | null; cyc: string | null }>(
+  const rows = (await c.query<{ id: string; tier: string | null; role_title: string | null; is_synthetic: boolean | null; source_ids: Record<string, unknown> | null; yr: string | null; cyc: string | null; updated_at: string | null }>(
     `SELECT id::text, tier, role_title, is_synthetic, source_ids,
-            metadata->>'fec_election_yr' AS yr, metadata->>'cycle' AS cyc
+            metadata->>'fec_election_yr' AS yr, metadata->>'cycle' AS cyc, ${UPDATED_AT_TEXT} AS updated_at
        FROM public.officials
       WHERE source_ids->>'fec_candidate_id' = ANY ($1::text[])
          OR (jsonb_typeof(source_ids->'prior_fec_candidate_ids') = 'array'
@@ -545,7 +647,7 @@ async function readClaimRows(c: Client, ids: string[]): Promise<ClaimRow[]> {
   const year = (v: string | null): number | null => (v !== null && /^\d{4}$/.test(v.trim()) ? Number(v.trim()) : null);
   return rows.map((r) => ({
     id: r.id, tier: r.tier, role_title: r.role_title, is_synthetic: r.is_synthetic, source_ids: r.source_ids,
-    fec_election_yr: year(r.yr), fec_cycle: year(r.cyc),
+    fec_election_yr: year(r.yr), fec_cycle: year(r.cyc), updated_at: r.updated_at,
   }));
 }
 
@@ -592,7 +694,53 @@ function connect(): { client: Client; identity: string } {
 export interface DryRunDeps {
   /** The two feeds, historical then current. The default is the two GETs. */
   feeds?: () => Promise<[FeedOf<FeedMember>, FeedOf<FeedMember>]>;
+  /** cc-415 F3 — the PLUM dataset. The default is the two OpenSanctions GETs. */
+  plum?: () => Promise<PlumDataset>;
   log?: (line: string) => void;
+}
+
+/** cc-415 F3 — OpenSanctions' `us_plum_book` index and entities, the files plum-book reads. */
+export async function fetchPlumDataset(): Promise<PlumDataset> {
+  const headers = { "User-Agent": PLUM_USER_AGENT };
+  const [idx, ftm] = await Promise.all([fetch(PLUM_INDEX_URL, { headers }), fetch(PLUM_FTM_URL, { headers })]);
+  if (!ftm.ok) throw new Error(`${PLUM_FTM_URL}: HTTP ${ftm.status}`);
+  const index = idx.ok ? ((await idx.json()) as PlumIndex) : null;
+  return parsePlumDataset(await ftm.text(), index);
+}
+
+/**
+ * cc-415 F3 — PLUM's facts for every claimant of the plan that carries a
+ * `plum_id`: the lines to print and, per member, the `plum_facts` cell.
+ * Also the reviewed line each pair would need, with its verdict and note left
+ * for the reviewer (as printed it does not parse, so it cannot be pasted
+ * unread).
+ */
+export function plumFactLines(
+  plan: readonly PlanEntry[],
+  ds: PlumDataset,
+): { lines: string[]; cells: Map<string, string> } {
+  const lines: string[] = [];
+  const cells = new Map<string, string>();
+  for (const e of plan) {
+    const withPlum = e.claimants.filter((c) => c.plum_id);
+    if (withPlum.length === 0) continue;
+    lines.push(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.cls}`);
+    const parts: string[] = [];
+    for (const c of withPlum) {
+      const role = e.official_id === c.id ? "the stub to adopt" : e.siblings.some((s) => s.id === c.id) ? "a sibling, not written" : "a claimant";
+      const fact = renderPlumFact(plumFactFor(c.plum_id!, ds), ds);
+      lines.push(`      ${c.id} live ${c.live ?? "-"} (${role}): ${fact}`);
+      // The pair a verdict decides: the stub the member would be adopted on.
+      const decides = e.official_id === c.id || (e.cls === "hold_not_stub" && e.claimants.length === 1) ||
+        (e.cls === "hold_multi" && c.holds_last_chamber_id);
+      if (decides) {
+        lines.push(`        line: <verdict>\t${e.bioguide}\t${c.live ?? "<fec>"}\t${c.plum_id}\thttps://www.opensanctions.org/entities/${c.plum_id}/\t<YYYY-MM-DD>\t<note>`);
+      }
+      parts.push(`${c.id} ${c.live ?? "-"}: ${fact}`);
+    }
+    cells.set(e.bioguide, parts.join(" | "));
+  }
+  return { lines, cells };
 }
 
 /** The two congress-legislators GETs, through the tree's fetch and floors. */
@@ -611,6 +759,14 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
     `${f.listings.length} listings, Last-Modified ${f.ref.last_modified ?? "?"}, etag ${f.ref.etag ?? "?"}`;
   log(`  historical: ${describe(historical)}`);
   log(`  current:    ${describe(current)}`);
+  let reviewed: ReturnType<typeof readReviewedFile>;
+  try {
+    reviewed = readReviewedFile(args.reviewed);
+  } catch (err) {
+    log(`✗ REFUSED — the reviewed list: ${err instanceof Error ? err.message : String(err)}. Nothing was written.`);
+    return 1;
+  }
+  log(`  reviewed list: ${renderReviewedIdentity(reviewed.identity)}${path.resolve(args.reviewed) === path.resolve(REVIEWED_FILE) ? "" : " (--reviewed; a manifest built from it is never appliable)"}`);
 
   await c.query(`SET statement_timeout = '${READ_STATEMENT_TIMEOUT}'`);
   const bioguideRows = await readBioguideRows(c);
@@ -648,7 +804,7 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
 
   const ids = [...new Set(set.flatMap((m) => m.fec))].sort();
   const claimRows = await readClaimRows(c, ids);
-  const plan = planFormerMembers(set, [...historical.listings, ...current.listings], claimRows);
+  const plan = planFormerMembers(set, [...historical.listings, ...current.listings], claimRows, reviewed.lines);
 
   const nameIdx = buildNameIndex(await readNameRows(c));
   const members = new Map(set.map((m) => [m.bioguide, m]));
@@ -696,8 +852,37 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
   const inserts = plan.filter((e) => e.cls === "insert");
   log(`  insert: ${inserts.length}`);
   for (const e of inserts) log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
+  const withSiblings = plan.filter((e) => e.siblings.length > 0);
+  log(`  adopt of one of two or more stubs (R2′; the siblings are not written, the person linker joins them): ${withSiblings.length}`);
+  for (const e of withSiblings) log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.reason}`);
+  const plumAdopts = plan.filter((e) => e.expected_plum);
+  if (plumAdopts.length > 0) {
+    log(`  adopt of a plum_id stub on a same_person line (F2): ${plumAdopts.length}`);
+    for (const e of plumAdopts) log(`    ${e.bioguide} ${e.name} — ${e.official_id} ${e.expected_live} ${e.expected_plum}`);
+  }
   const lis = set.filter((m) => lastTerm(m).type === "sen");
   log(`  id.lis on the set's senators: ${lis.filter((m) => m.lis).length} of ${lis.length}`);
+
+  // cc-415 F3 — PLUM's own facts for every claimant that carries a plum_id.
+  const plumCount = plan.reduce((n, e) => n + e.claimants.filter((c) => c.plum_id).length, 0);
+  let plumCells = new Map<string, string>();
+  let plumHeader = "not read — no claimant carries a plum_id";
+  if (plumCount > 0 && !args.plumFacts) {
+    plumHeader = "not read (--no-plum-facts)";
+    log(`  PLUM facts: ${plumCount} claimant(s) carry a plum_id; not read (--no-plum-facts)`);
+  } else if (plumCount > 0) {
+    try {
+      const ds = await (deps.plum ?? fetchPlumDataset)();
+      plumHeader = `us_plum_book version ${ds.version ?? "?"}, last_change ${ds.last_change ?? "?"}, updated_at ${ds.updated_at ?? "?"}`;
+      const f = plumFactLines(plan, ds);
+      plumCells = f.cells;
+      log(`\n  PLUM facts — ${plumHeader}; ${plumCount} claimant(s) carry a plum_id:`);
+      for (const l of f.lines) log(l);
+    } catch (err) {
+      plumHeader = `read failed: ${err instanceof Error ? err.message : String(err)}`;
+      log(`  ✗ PLUM facts: the dataset could not be read (${plumHeader}); ${plumCount} claimant(s) carry a plum_id and NO fact is printed`);
+    }
+  }
 
   if (args.crossCheck) {
     const key = process.env["CONGRESS_API_KEY"];
@@ -719,8 +904,10 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
     historical_etag: historical.ref.etag,
     current_last_modified: current.ref.last_modified,
     current_etag: current.ref.etag,
+    reviewed: renderReviewedIdentity(reviewed.identity),
+    plum_dataset: plumHeader,
   };
-  fs.writeFileSync(args.out, renderManifest(header, plan, members, collisions, cycleDonations), "utf8");
+  fs.writeFileSync(args.out, renderManifest(header, plan, members, collisions, cycleDonations, plumCells), "utf8");
   log(`\n  manifest: ${path.resolve(args.out)} (${plan.length} rows; nothing was written to the database)`);
   return 0;
 }
@@ -728,7 +915,7 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
 /** The apply. A refusal of the manifest reads and writes nothing; returns the exit code. */
 export async function runApply(args: CliArgs, c: Client, identity: string): Promise<number> {
   const m = readManifest(args.manifest!);
-  const refusal = manifestRefusal(m, identity);
+  const refusal = manifestRefusal(m, identity) ?? committedReviewedRefusal(m);
   if (refusal) {
     console.error(`✗ REFUSED — ${refusal}. Nothing was written.`);
     return 1;
@@ -802,6 +989,21 @@ export function readBackFailures(r: ManifestRow, got: readonly ReadBackRow[]): s
   return out;
 }
 
+/**
+ * cc-415 F1 — every sibling an applied adopt names reads the `updated_at` the
+ * dry run recorded: the apply wrote the adopted row only. `now` maps a sibling
+ * id to its `updated_at` as `UPDATED_AT_TEXT` prints it (absent: the row is
+ * gone). Returns the failures, empty when every sibling holds.
+ */
+export function siblingFailures(r: ManifestRow, now: ReadonlyMap<string, string | null>): string[] {
+  const out: string[] = [];
+  for (const s of parseSiblings(r["siblings"])) {
+    if (!now.has(s.id)) out.push(`${r["bioguide"]}: sibling ${s.id} is gone`);
+    else if (now.get(s.id) !== s.updated_at) out.push(`${r["bioguide"]}: sibling ${s.id} updated_at moved ${s.updated_at ?? "(none)"} → ${now.get(s.id) ?? "(none)"}`);
+  }
+  return out;
+}
+
 /** The read-backs, read-only; returns the exit code. */
 export async function runVerify(args: CliArgs, c: Client, identity: string): Promise<number> {
   const m = readManifest(args.manifest!);
@@ -819,6 +1021,7 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
   const map = buildBioguideMap(all);
   if (map.collisions.length > 0) failures.push(`bioguide map: ${map.collisions.length} collision(s) — ${map.collisions.map((x) => x.key).join(", ")}`);
   let checked = 0;
+  let siblings = 0;
   for (const r of rows) {
     const got = (await c.query<ReadBackRow>(
       `SELECT id::text, tier, is_active, source_ids->>'fec_candidate_id' AS live
@@ -826,8 +1029,19 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
     )).rows;
     if (got.length === 1) checked++;
     failures.push(...readBackFailures(r, got));
+    const sibIds = parseSiblings(r["siblings"]).map((s) => s.id);
+    if (sibIds.length > 0) {
+      const now = new Map((await c.query<{ id: string; updated_at: string | null }>(
+        `SELECT id::text, ${UPDATED_AT_TEXT} AS updated_at FROM public.officials WHERE id = ANY ($1::uuid[])`, [sibIds],
+      )).rows.map((x) => [x.id, x.updated_at] as [string, string | null]));
+      siblings += sibIds.length;
+      failures.push(...siblingFailures(r, now));
+    }
   }
-  console.info(`  verify: ${checked} of ${rows.length} applied rows read back; bioguide map ${map.map.size} entries, ${map.collisions.length} collisions`);
+  console.info(
+    `  verify: ${checked} of ${rows.length} applied rows read back; ${siblings} sibling(s) read; ` +
+      `bioguide map ${map.map.size} entries, ${map.collisions.length} collisions`,
+  );
   if (failures.length > 0) {
     console.error(`✗ ${failures.length} read-back failure(s):`);
     for (const f of failures) console.error(`    ${f}`);
@@ -865,7 +1079,18 @@ export function applyPreflight(args: CliArgs, identity: string): string | null {
   } catch (err) {
     return err instanceof Error ? err.message : String(err);
   }
-  return manifestRefusal(m, identity);
+  return manifestRefusal(m, identity) ?? committedReviewedRefusal(m);
+}
+
+/** cc-415 F2 — `reviewedRefusal` against the committed list as it reads now; a malformed list is a refusal too. */
+export function committedReviewedRefusal(m: Pick<Manifest, "path" | "comments">, file = REVIEWED_FILE): string | null {
+  let sha: string;
+  try {
+    sha = readReviewedFile(file).identity.sha256;
+  } catch (err) {
+    return `the reviewed list: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  return reviewedRefusal(m, sha);
 }
 
 export interface CliDeps {

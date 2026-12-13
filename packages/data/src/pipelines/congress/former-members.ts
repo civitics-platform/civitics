@@ -25,18 +25,40 @@
  *                        another bioguide too, or a row carrying a bioguide
  *                        claims one (the member has none of its own, so any
  *                        bioguide on a claimant is someone else's)
- *   hold_multi           two or more rows claim the member's ids (R2)
+ *   hold_multi           two or more rows claim the member's ids and R2′'s
+ *                        shape (below) does not hold; the reason names the
+ *                        condition that failed
  *   hold_not_stub        the one claimant is not a plain stub: tier is not
- *                        `candidate`; it carries a `plum_id`, a retired claim
- *                        or `is_synthetic`; its live id is not one the dataset
- *                        lists for the member (it claims through a prior id
- *                        only); or its role may not hold its own live id
+ *                        `candidate`; it carries a `plum_id` no reviewed line
+ *                        passes (F2, below), a retired claim or `is_synthetic`;
+ *                        its live id is not one the dataset lists for the
+ *                        member (it claims through a prior id only); or its
+ *                        role may not hold its own live id
  *   hold_office          the stub's live id is for the other chamber than the
  *                        member's last term (an H id on a former senator) —
  *                        its FEC slots need FIX-1187's prior-office write
- *   adopt                exactly one plain stub claims, and its office agrees
+ *   adopt                exactly one plain stub claims, and its office agrees;
+ *                        or R2′'s shape holds
  *   insert               no row claims any of the member's ids, or the
  *                        dataset lists none
+ *
+ * R2′ (cc-415 F1, Craig's ruling H1 of 2026-12-12, replacing R2 of 11-27). Two
+ * or more claimants, none carrying a bioguide, are `adopt` when exactly one of
+ * them holds the last chamber's id live, that one passes the lone-stub test
+ * (F2 included) and its office agrees, and every other claimant (a SIBLING) is
+ * a `candidate`-tier row whose live id the dataset lists for this member. The
+ * plan names the siblings; the apply writes the adopted row only, and the
+ * person linker's K1 joins each sibling to the member at its next run (a
+ * `candidate` row whose every claim is listed for this one bioguide is linked
+ * `feed_fec_id`, person-links.ts). No merge. A sibling's `plum_id` does not
+ * stop the adopt: the sibling is not written.
+ *
+ * F2 (cc-415, ruling H2) — a `plum_id` on the stub to be adopted passes the
+ * lone-stub test only when a `same_person` line of
+ * `former-members-reviewed.tsv` names exactly the member's bioguide, the
+ * stub's live FEC id and that `plum_id` (former-members-reviewed.ts). No line:
+ * "carries a plum_id, not reviewed"; `not_same`: "…, reviewed: another
+ * person"; `hold`: "…, reviewed: hold".
  *
  * WHO CLAIMS AN ID IS `authoritativeClaims()` (../fec-bulk/claims), never the
  * arrays, exactly as in `legislator-ids.ts`.
@@ -60,6 +82,7 @@
 import { authoritativeClaims, hasAnyRetiredClaim } from "../fec-bulk/claims";
 import { roleMayHoldFecOffice } from "../fec-bulk/electable-role";
 import { canonicalizePersonName } from "../irs990/writer";
+import { reviewedVerdictFor, type FormerReviewedLine } from "./former-members-reviewed";
 import { currentFecId } from "./legislator-ids";
 
 /** F1: a term must END strictly after this day (the 117th Congress opened then). */
@@ -199,6 +222,8 @@ export interface ClaimRow {
   fec_election_yr: number | null;
   /** `metadata.cycle`: the cn{yy} file the stub was minted from, or null. */
   fec_cycle: number | null;
+  /** `updated_at` as the read printed it (cc-415 F1: a sibling's is recorded, and `--verify` reads it unchanged). */
+  updated_at?: string | null;
 }
 
 /** A claimant as the plan reports it. */
@@ -211,6 +236,16 @@ export interface Claimant {
   fec_cycle: number | null;
   /** The claimant holds the member's last chamber's id live. */
   holds_last_chamber_id: boolean;
+  /** `source_ids.plum_id`, or null (cc-415 F3: the dry run prints PLUM's facts for it). */
+  plum_id: string | null;
+}
+
+/** cc-415 F1 — a claimant the adopt leaves as it is: a campaign record the person linker joins. */
+export interface Sibling {
+  id: string;
+  live: string | null;
+  /** Its `updated_at` at the read; `--verify` reads it unchanged. */
+  updated_at: string | null;
 }
 
 export interface PlanEntry {
@@ -231,6 +266,10 @@ export interface PlanEntry {
   fec_election_yr: number | null;
   /** adopt: the stub's `metadata.cycle`. */
   fec_cycle: number | null;
+  /** adopt: the stub's `source_ids.plum_id` (a reviewed pair, F2), asserted in the UPDATE's WHERE; else null. */
+  expected_plum: string | null;
+  /** adopt under R2′: the other claimants, never written. Empty otherwise. */
+  siblings: Sibling[];
   claimants: Claimant[];
   reason: string;
 }
@@ -243,12 +282,18 @@ function carrier(r: ClaimRow): { source_ids: Record<string, string> } {
   return { source_ids: (r.source_ids ?? {}) as Record<string, string> };
 }
 
-/** Why a lone claimant is not a plain stub, or null when it is. */
-function notPlainStub(r: ClaimRow, m: FeedMember): string | null {
+/** Why a claimant is not a plain stub to adopt, or null when it is (F2: a `plum_id` passes on a `same_person` line). */
+function notPlainStub(r: ClaimRow, m: FeedMember, reviewed: readonly FormerReviewedLine[]): string | null {
   const s = r.source_ids ?? {};
   const live = strOf(s["fec_candidate_id"]);
   if (r.tier !== "candidate") return `tier ${r.tier ?? "(none)"}`;
-  if (strOf(s["plum_id"])) return "carries a plum_id";
+  const plum = strOf(s["plum_id"]);
+  if (plum) {
+    const verdict = reviewedVerdictFor(reviewed, m.bioguide, live, plum);
+    if (verdict === null) return "carries a plum_id, not reviewed";
+    if (verdict === "not_same") return "carries a plum_id, reviewed: another person";
+    if (verdict === "hold") return "carries a plum_id, reviewed: hold";
+  }
   if (hasAnyRetiredClaim(carrier(r))) return "carries a retired claim";
   if (r.is_synthetic === true) return "is_synthetic";
   if (!live || !m.fec.includes(live)) return `live id ${live ?? "(none)"} is not listed for ${m.bioguide}`;
@@ -262,11 +307,13 @@ function notPlainStub(r: ClaimRow, m: FeedMember): string | null {
  * `listings` is every listing of both files (for the cross-bioguide test);
  * `rows` is at least every row that claims an id some member of `set` lists.
  * Extra rows are harmless: only claims of a member's own ids are read.
+ * `reviewed` is `former-members-reviewed.tsv`'s lines (F2); none by default.
  */
 export function planFormerMembers(
   set: readonly FeedMember[],
   listings: readonly FeedMember[],
   rows: readonly ClaimRow[],
+  reviewed: readonly FormerReviewedLine[] = [],
 ): PlanEntry[] {
   const listedFor = new Map<string, Set<string>>();
   for (const l of listings) {
@@ -290,7 +337,6 @@ export function planFormerMembers(
   const out: PlanEntry[] = [];
   for (const m of [...set].sort((a, b) => (a.bioguide < b.bioguide ? -1 : a.bioguide > b.bioguide ? 1 : 0))) {
     const t = lastTerm(m);
-    const office = lastOffice(m);
     // The last chamber's id is the dataset's current-office id for the last
     // term (legislator-ids.ts' rule: the prefix, then state and district).
     const cur = currentFecId({ bioguide: m.bioguide, name: m.full, fec: m.fec, currentType: t.type, state: t.state, district: t.district });
@@ -310,6 +356,7 @@ export function planFormerMembers(
           fec_election_yr: r.fec_election_yr,
           fec_cycle: r.fec_cycle,
           holds_last_chamber_id: isLastChamberId(live),
+          plum_id: strOf(r.source_ids?.["plum_id"]),
         };
       });
     const base = {
@@ -325,6 +372,8 @@ export function planFormerMembers(
       expected_live: null as string | null,
       fec_election_yr: null as number | null,
       fec_cycle: null as number | null,
+      expected_plum: null as string | null,
+      siblings: [] as Sibling[],
       claimants,
     };
 
@@ -338,46 +387,75 @@ export function planFormerMembers(
       out.push({ ...base, cls: "hold_cross_bioguide", reason: cross.join("; ") });
       continue;
     }
-    if (claimants.length >= 2) {
-      out.push({
-        ...base,
-        cls: "hold_multi",
-        reason: claimants
-          .map((c) => `${c.id} ${c.tier ?? "?"} live ${c.live ?? "-"} yr ${c.fec_election_yr ?? "-"}${c.holds_last_chamber_id ? " (last chamber's id)" : ""}`)
-          .join("; "),
-      });
-      continue;
-    }
-    if (claimants.length === 0) {
-      out.push({ ...base, cls: "insert", reason: m.fec.length === 0 ? "the dataset lists no FEC id" : "no row claims a listed id" });
-      continue;
-    }
-    const row = claimantRows.get(claimants[0]!.id)!;
-    const live = claimants[0]!.live;
-    const why = notPlainStub(row, m);
-    if (why !== null) {
-      out.push({ ...base, cls: "hold_not_stub", reason: `${row.id}: ${why}` });
-      continue;
-    }
-    if (!live!.startsWith(office)) {
-      out.push({
-        ...base,
-        cls: "hold_office",
-        reason: `${row.id} holds ${live} live; the last term is ${base.chamber}`,
-      });
-      continue;
-    }
-    out.push({
-      ...base,
-      cls: "adopt",
-      official_id: row.id,
-      expected_live: live,
-      fec_election_yr: row.fec_election_yr,
-      fec_cycle: row.fec_cycle,
-      reason: `${row.id} holds ${live}`,
-    });
+    out.push({ ...base, ...classifyStubs(m, claimants, claimantRows, reviewed) });
   }
   return out;
+}
+
+/** What `classifyStubs` decides; merged over the entry's base. */
+type StubOutcome = Pick<PlanEntry, "cls" | "reason"> &
+  Partial<Pick<PlanEntry, "official_id" | "expected_live" | "fec_election_yr" | "fec_cycle" | "expected_plum" | "siblings">>;
+
+function claimantLine(c: Claimant): string {
+  return `${c.id} ${c.tier ?? "?"} live ${c.live ?? "-"} yr ${c.fec_election_yr ?? "-"}${c.holds_last_chamber_id ? " (last chamber's id)" : ""}`;
+}
+
+/**
+ * The classes after the cross-bioguide test: no claimant (insert), one (the
+ * lone-stub rule), two or more (R2′). `claimants` carry no bioguide here.
+ */
+function classifyStubs(
+  m: FeedMember,
+  claimants: readonly Claimant[],
+  rowsById: ReadonlyMap<string, ClaimRow>,
+  reviewed: readonly FormerReviewedLine[],
+): StubOutcome {
+  const office = lastOffice(m);
+  const chamber = office === "S" ? "Senate" : "House";
+  if (claimants.length === 0) {
+    return { cls: "insert", reason: m.fec.length === 0 ? "the dataset lists no FEC id" : "no row claims a listed id" };
+  }
+  const adoptOf = (row: ClaimRow, live: string): StubOutcome => ({
+    cls: "adopt",
+    official_id: row.id,
+    expected_live: live,
+    fec_election_yr: row.fec_election_yr,
+    fec_cycle: row.fec_cycle,
+    expected_plum: strOf(row.source_ids?.["plum_id"]),
+    reason: `${row.id} holds ${live}`,
+  });
+  if (claimants.length === 1) {
+    const row = rowsById.get(claimants[0]!.id)!;
+    const live = claimants[0]!.live;
+    const why = notPlainStub(row, m, reviewed);
+    if (why !== null) return { cls: "hold_not_stub", reason: `${row.id}: ${why}` };
+    if (!live!.startsWith(office)) return { cls: "hold_office", reason: `${row.id} holds ${live} live; the last term is ${chamber}` };
+    return adoptOf(row, live!);
+  }
+
+  // R2′ — two or more.
+  const all = claimants.map(claimantLine).join("; ");
+  const multi = (why: string): StubOutcome => ({ cls: "hold_multi", reason: `${why} — ${all}` });
+  const flagged = claimants.filter((c) => c.holds_last_chamber_id);
+  if (flagged.length === 0) return multi("no claimant holds the last chamber's id");
+  if (flagged.length > 1) return multi(`${flagged.length} claimants hold a last chamber's id`);
+  const primary = flagged[0]!;
+  const row = rowsById.get(primary.id)!;
+  const why = notPlainStub(row, m, reviewed);
+  if (why !== null) return multi(`${row.id} holds the last chamber's id, but ${why}`);
+  if (!primary.live!.startsWith(office)) return multi(`${row.id} holds ${primary.live} live; the last term is ${chamber}`);
+  const siblings: Sibling[] = [];
+  for (const c of claimants) {
+    if (c.id === primary.id) continue;
+    if (c.tier !== "candidate") return multi(`sibling ${c.id} is tier ${c.tier ?? "(none)"}, not candidate`);
+    if (!c.live || !m.fec.includes(c.live)) return multi(`sibling ${c.id}'s live id ${c.live ?? "(none)"} is not listed for ${m.bioguide}`);
+    siblings.push({ id: c.id, live: c.live, updated_at: rowsById.get(c.id)!.updated_at ?? null });
+  }
+  return {
+    ...adoptOf(row, primary.live!),
+    siblings,
+    reason: `${row.id} holds ${primary.live} (the last chamber's id); not written: ${siblings.map((s) => `${s.id} ${s.live}`).join(", ")}`,
+  };
 }
 
 export function classCounts(plan: readonly PlanEntry[]): Record<FormerClass, number> {

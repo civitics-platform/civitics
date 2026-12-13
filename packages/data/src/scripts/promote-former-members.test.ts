@@ -33,6 +33,7 @@ import { Client } from "pg";
 import {
   applyEntry,
   applyManifest,
+  applyPreflight,
   CYCLE_DONATIONS_FLOOR,
   CYCLE_DONATIONS_SQL,
   dbIdentity,
@@ -42,19 +43,27 @@ import {
   MANIFEST_COLUMNS,
   MANIFEST_FORMAT,
   parseCliArgs,
+  parseSiblings,
   PROVENANCE_KEY,
   readBackFailures,
+  readReviewedFile,
   renderManifest,
+  REVIEWED_FILE,
+  reviewedRefusal,
   runApply,
   runCli,
   runDryRun,
   runVerify,
+  siblingFailures,
+  UPDATED_AT_TEXT,
   type CliArgs,
   type TxControl,
   type WriteContext,
 } from "./promote-former-members";
 import { readManifest, type ManifestRow } from "./remediation-manifest";
 import { parseLegislatorTerms, planFormerMembers, formerMemberSet, type FeedMember } from "../pipelines/congress/former-members";
+import { FORMER_REVIEWED_COLUMNS, FORMER_REVIEWED_FORMAT, renderReviewedIdentity } from "../pipelines/congress/former-members-reviewed";
+import { parsePlumDataset } from "../pipelines/congress/former-members-plum";
 import type { FeedOf } from "../pipelines/congress/legislator-ids-report";
 
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -98,11 +107,17 @@ function tmpFile(name: string, text?: string): string {
   return file;
 }
 
-function fixtureManifestText(db: string): string {
+/** The committed reviewed list's `# reviewed:` value, as a dry run on this tree records it. */
+const COMMITTED_REVIEWED = renderReviewedIdentity(readReviewedFile(REVIEWED_FILE).identity);
+
+function fixtureManifestText(db: string, reviewed = COMMITTED_REVIEWED): string {
   const set = formerMemberSet(FIXTURE_LISTINGS, new Set());
   const plan = planFormerMembers(set, FIXTURE_LISTINGS, []);
   return renderManifest(
-    { db, built_at: "2026-11-28T00:00:00.000Z", historical_last_modified: "Thu, 24 Sep 2026 10:21:30 GMT", historical_etag: null, current_last_modified: null, current_etag: null },
+    {
+      db, built_at: "2026-11-28T00:00:00.000Z", historical_last_modified: "Thu, 24 Sep 2026 10:21:30 GMT", historical_etag: null,
+      current_last_modified: null, current_etag: null, reviewed, plum_dataset: "not read — no claimant carries a plum_id",
+    },
     plan, new Map(set.map((m) => [m.bioguide, m])), new Map(),
   );
 }
@@ -155,9 +170,12 @@ test("E4: --apply and --verify refuse a manifest of another format, and cc-344's
   assert.ok(own.split("\n").includes(`# format: ${MANIFEST_FORMAT}`), "this build writes its format line");
   const other = tmpFile("other.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/1"));
   const none = tmpFile("cc344.tsv", CC344_MANIFEST);
-  assert.match(manifestRefusal(readManifest(other), LOCAL_ID)!, /is format 'former-members\/1'; this build reads format 'former-members\/2' only — run the dry run again/);
+  assert.match(manifestRefusal(readManifest(other), LOCAL_ID)!, /is format 'former-members\/1'; this build reads format 'former-members\/3' only — run the dry run again/);
+  // cc-415 F5: format 2 (cc-349's) is refused too.
+  const two = tmpFile("two.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/2"));
+  assert.match(manifestRefusal(readManifest(two), LOCAL_ID)!, /is format 'former-members\/2'; this build reads format 'former-members\/3' only/);
   assert.match(manifestRefusal(readManifest(none), LOCAL_ID)!, /of no format \(no '# format:' line\).*run the dry run again/);
-  for (const file of [other, none]) {
+  for (const file of [other, none, two]) {
     for (const [mode, run] of [["--apply", runApply], ["--verify", runVerify]] as const) {
       const rec = recordingClient();
       const code = await run(parseCliArgs([mode, "--manifest", file]) as CliArgs, rec.client, LOCAL_ID);
@@ -194,6 +212,107 @@ test("cc-350 L8: a refused --apply returns 1 before the claim — an old format,
   assert.equal(await runCli(parseCliArgs(["--verify", "--manifest", good]) as CliArgs, LOCAL_ID, count), 0);
   assert.equal(await runCli(parseCliArgs(["--out", tmpFile("d.tsv")]) as CliArgs, LOCAL_ID, count), 0);
   assert.equal(claims, 1, "the verify and the dry run take no claim");
+});
+
+test("cc-415 F2: --apply refuses a manifest built from another reviewed list, before the claim; --reviewed is the dry run's", async () => {
+  assert.match((parseCliArgs(["--apply", "--manifest", "m.tsv", "--reviewed", "x.tsv"]) as { error: string }).error, /--reviewed is the dry run's/);
+  assert.match((parseCliArgs(["--verify", "--manifest", "m.tsv", "--reviewed", "x.tsv"]) as { error: string }).error, /--reviewed is the dry run's/);
+  assert.match((parseCliArgs(["--plum-facts", "--no-plum-facts"]) as { error: string }).error, /pick one/);
+  const d = parseCliArgs(["--reviewed", "scratch.tsv"]) as CliArgs;
+  assert.deepEqual([d.reviewed, d.plumFacts], ["scratch.tsv", true]);
+  assert.equal((parseCliArgs([]) as CliArgs).reviewed, REVIEWED_FILE, "the committed list by default");
+  assert.equal((parseCliArgs(["--no-plum-facts"]) as CliArgs).plumFacts, false);
+
+  const scratch = `scratch.tsv lines=3 sha256=${"a".repeat(64)}`;
+  const committedSha = readReviewedFile(REVIEWED_FILE).identity.sha256;
+  const fromScratch = readManifest(tmpFile("scratch-built.tsv", fixtureManifestText(LOCAL_ID, scratch)));
+  assert.match(reviewedRefusal(fromScratch, committedSha)!, /built from the reviewed list 'scratch\.tsv lines=3 sha256=a{64}'.*run the dry run again/);
+  assert.equal(reviewedRefusal(readManifest(fixtureManifest(LOCAL_ID)), committedSha), null, "the committed list's own manifest passes");
+  const noLine = { path: "x.tsv", comments: fromScratch.comments.filter((l) => !l.startsWith("# reviewed:")) };
+  assert.match(reviewedRefusal(noLine, committedSha)!, /records no reviewed list/);
+
+  const rec = recordingClient();
+  let claimed = false;
+  const code = await runCli(parseCliArgs(["--apply", "--manifest", fromScratch.path]) as CliArgs, LOCAL_ID, {
+    claim: async (run) => { claimed = true; await run(); },
+    main: async (a) => { await runApply(a, rec.client, LOCAL_ID); },
+  });
+  assert.equal(code, 1, "refused");
+  assert.equal(claimed, false, "before the claim");
+  assert.deepEqual(rec.statements, []);
+  assert.equal(await runApply(parseCliArgs(["--apply", "--manifest", fromScratch.path]) as CliArgs, rec.client, LOCAL_ID), 1, "runApply keeps its own refusal");
+  assert.deepEqual(rec.statements, []);
+});
+
+test("cc-415 F1: --verify reads each sibling's updated_at unchanged", () => {
+  const row: ManifestRow = { bioguide: "M001190", class: "adopt", siblings: "aaa|H2OK02083|2026-12-01T00:00:00.000001Z,bbb|H2OK03093|" };
+  assert.deepEqual(parseSiblings(row["siblings"]), [
+    { id: "aaa", live: "H2OK02083", updated_at: "2026-12-01T00:00:00.000001Z" },
+    { id: "bbb", live: "H2OK03093", updated_at: null },
+  ]);
+  assert.deepEqual(siblingFailures(row, new Map([["aaa", "2026-12-01T00:00:00.000001Z"], ["bbb", null]])), []);
+  assert.deepEqual(siblingFailures(row, new Map([["aaa", "2026-12-13T07:00:00.000000Z"], ["bbb", null]])), [
+    "M001190: sibling aaa updated_at moved 2026-12-01T00:00:00.000001Z → 2026-12-13T07:00:00.000000Z",
+  ]);
+  assert.deepEqual(siblingFailures(row, new Map([["aaa", "2026-12-01T00:00:00.000001Z"]])), ["M001190: sibling bbb is gone"]);
+  assert.deepEqual(siblingFailures({ bioguide: "X000001", class: "adopt", siblings: "" }, new Map()), [], "no sibling, nothing read");
+});
+
+test("cc-415 F3: the dry run prints PLUM's facts for a plum_id claimant and the line to complete; --no-plum-facts reads nothing", async () => {
+  const paul = "00000000-0000-0000-0000-000000000006";
+  const feed = (listings: FeedMember[]): FeedOf<FeedMember> => ({ listings, ref: { url: "fixture", etag: null, last_modified: "x" } });
+  const feeds = async (): Promise<[FeedOf<FeedMember>, FeedOf<FeedMember>]> => [feed(FIXTURE_LISTINGS), feed([])];
+  const answer = (sql: string): unknown[] =>
+    sql.includes("AS cyc")
+      ? [{ id: paul, tier: "candidate", role_title: "Candidate for Representative", is_synthetic: false, source_ids: { fec_candidate_id: "H0FL06006", plum_id: "usplum-1" }, yr: "2024", cyc: "2024", updated_at: "2026-12-01T00:00:00.000000Z" }]
+      : [];
+  const ds = parsePlumDataset([
+    { id: "usplum-1", schema: "Person", properties: { name: ["PAUL PLUM"] } },
+    { id: "usplum-pos", schema: "Position", properties: { name: ["DEPUTY ADMINISTRATOR, SMALL BUSINESS ADMINISTRATION"] } },
+    { id: "usplum-o", schema: "Occupancy", properties: { holder: ["usplum-1"], post: ["usplum-pos"], status: ["current"], startDate: ["2025-02-01"] } },
+  ].map((e) => JSON.stringify(e)).join("\n"), { version: "v-test", last_change: "2026-10-12T11:00:35", updated_at: "2026-12-13T00:12:06" });
+  const run = async (extra: string[]): Promise<{ log: string[]; reads: number; m: ReturnType<typeof readManifest>; code: number }> => {
+    const out = tmpFile("plum.tsv");
+    const log: string[] = [];
+    let reads = 0;
+    const code = await runDryRun(parseCliArgs(["--out", out, ...extra]) as CliArgs, recordingClient(answer).client, LOCAL_ID, {
+      feeds, log: (l) => log.push(l), plum: async () => { reads++; return ds; },
+    });
+    return { log, reads, m: code === 0 ? readManifest(out) : (null as never), code };
+  };
+  const on = await run([]);
+  assert.equal(on.reads, 1);
+  const text = on.log.join("\n");
+  assert.match(text, /PLUM facts — us_plum_book version v-test, last_change 2026-10-12T11:00:35/);
+  assert.match(text, /F000006 Paul Plum \(House, FL\) — hold_not_stub/);
+  assert.match(text, /000006 live H0FL06006 \(a claimant\): usplum-1: PAUL PLUM — DEPUTY ADMINISTRATOR \/ SMALL BUSINESS ADMINISTRATION \(current, from 2025-02-01\)/);
+  assert.match(text, /line: <verdict>\tF000006\tH0FL06006\tusplum-1\thttps:\/\/www\.opensanctions\.org\/entities\/usplum-1\/\t<YYYY-MM-DD>\t<note>/);
+  const row = on.m.rows.find((r) => r["bioguide"] === "F000006")!;
+  assert.deepEqual([row["class"], row["reason"]], ["hold_not_stub", `${paul}: carries a plum_id, not reviewed`]);
+  assert.equal(row["plum_facts"], `${paul} H0FL06006: usplum-1: PAUL PLUM — DEPUTY ADMINISTRATOR / SMALL BUSINESS ADMINISTRATION (current, from 2025-02-01)`);
+  assert.ok(on.m.comments.includes("# plum_dataset: us_plum_book version v-test, last_change 2026-10-12T11:00:35, updated_at 2026-12-13T00:12:06"));
+  assert.ok(on.m.comments.includes(`# reviewed: ${COMMITTED_REVIEWED}`));
+
+  const off = await run(["--no-plum-facts"]);
+  assert.equal(off.reads, 0, "--no-plum-facts reads nothing");
+  assert.ok(off.m.comments.includes("# plum_dataset: not read (--no-plum-facts)"));
+
+  // F7.4's path: --reviewed <scratch> with a same_person line adopts the pair; that manifest is never appliable.
+  const scratch = tmpFile("reviewed.tsv", [
+    `# format: ${FORMER_REVIEWED_FORMAT}`, FORMER_REVIEWED_COLUMNS.join("\t"),
+    ["same_person", "F000006", "H0FL06006", "usplum-1", "https://www.opensanctions.org/entities/usplum-1/", "2026-12-13", "rehearsal"].join("\t"),
+  ].join("\n") + "\n");
+  const reviewed = await run(["--reviewed", scratch]);
+  const adopted = reviewed.m.rows.find((r) => r["bioguide"] === "F000006")!;
+  assert.deepEqual([adopted["class"], adopted["official_id"], adopted["expected_plum"]], ["adopt", paul, "usplum-1"]);
+  assert.match(reviewed.log.join("\n"), /\(--reviewed; a manifest built from it is never appliable\)/);
+  assert.match(applyPreflight(parseCliArgs(["--apply", "--manifest", reviewed.m.path]) as CliArgs, LOCAL_ID)!, /built from the reviewed list 'reviewed\.tsv lines=1 sha256=/);
+
+  // A malformed list refuses the dry run.
+  const broken = tmpFile("broken.tsv", `# format: ${FORMER_REVIEWED_FORMAT}\n${FORMER_REVIEWED_COLUMNS.join("\t")}\nsame_person\tF000006\n`);
+  const refused = await run(["--reviewed", broken]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.log.join("\n"), /REFUSED — the reviewed list: broken\.tsv line 3: 2 cells, not 7/);
 });
 
 test("E5: --verify fails on an applied row still candidate; one rule for adopt and insert", async () => {
@@ -417,6 +536,62 @@ test("clone: a guard miss writes nothing and is counted — the stub carries a b
         { bioguide: "Z990004", reason: "live_id_moved H9ZZ99004" },
       ]);
       assert.deepEqual(await snap(), before, "neither row was written");
+    });
+  } finally {
+    await c.end();
+  }
+});
+
+test("clone: cc-415 F2 — an adopt asserts the plum_id it read: a stub plum-book linked after the dry run is refused; a reviewed one is adopted", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await inRollback(c, async () => {
+      const ctx = await ctxOf(c);
+      const late = await insertStub(c, ctx, "H9ZZ99007", 2022);
+      await c.query(`UPDATE public.officials SET source_ids = source_ids || '{"plum_id":"usplum-late"}' WHERE id = $1`, [late]);
+      const reviewed = await insertStub(c, ctx, "H9ZZ99008", 2022);
+      await c.query(`UPDATE public.officials SET source_ids = source_ids || '{"plum_id":"usplum-seen"}' WHERE id = $1`, [reviewed]);
+      const before = (await c.query(`SELECT xmin::text FROM public.officials WHERE id = $1`, [late])).rows[0];
+      const r = await applyManifest({
+        client: c, ctx, tx: SAVEPOINT_TX, log: () => undefined,
+        rows: [adoptRow("Z990007", late, "H9ZZ99007"), { ...adoptRow("Z990008", reviewed, "H9ZZ99008"), expected_plum: "usplum-seen" }],
+      });
+      assert.deepEqual([r.adopted, r.refused], [1, 1]);
+      assert.deepEqual(r.refused_named, [{ bioguide: "Z990007", reason: "plum_id_moved usplum-late" }]);
+      assert.deepEqual((await c.query(`SELECT xmin::text FROM public.officials WHERE id = $1`, [late])).rows[0], before, "the refused stub was not written");
+      const got = (await c.query(`SELECT tier, source_ids FROM public.officials WHERE id = $1`, [reviewed])).rows[0];
+      assert.equal(got.tier, "former");
+      assert.deepEqual([got.source_ids.congress_gov, got.source_ids.plum_id], ["Z990008", "usplum-seen"], "the plum_id is kept");
+    });
+  } finally {
+    await c.end();
+  }
+});
+
+test("clone: cc-415 F1 — an R2′ adopt writes the adopted row only; the sibling's updated_at does not move and --verify's sibling rule holds", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await inRollback(c, async () => {
+      const ctx = await ctxOf(c);
+      // The sibling's updated_at is set in the past so a write inside this transaction would show (now() is the tx start).
+      const sibling = await insertStub(c, ctx, "H9ZZ99009", 2022);
+      await c.query(`UPDATE public.officials SET updated_at = '2026-01-01T00:00:00Z' WHERE id = $1`, [sibling]);
+      const primary = await insertStub(c, ctx, "S9ZZ99009", 2026, 2026, "Candidate for Senator");
+      const read = async (): Promise<{ updated_at: string; xmin: string }> =>
+        (await c.query(`SELECT ${UPDATED_AT_TEXT} AS updated_at, xmin::text FROM public.officials WHERE id = $1`, [sibling])).rows[0];
+      const before = await read();
+      const row: ManifestRow = {
+        ...adoptRow("Z990009", primary, "S9ZZ99009"), chamber: "Senate", role_title: "Senator", district_name: "",
+        siblings: `${sibling}|H9ZZ99009|${before.updated_at}`,
+      };
+      assert.deepEqual(await applyEntry(c, row, ctx, SAVEPOINT_TX), { kind: "adopted", id: primary });
+      const after = await read();
+      assert.deepEqual(after, before, "the sibling was not written");
+      assert.deepEqual(siblingFailures(row, new Map([[sibling, after.updated_at]])), []);
+      const sib = (await c.query(`SELECT tier, is_active, source_ids FROM public.officials WHERE id = $1`, [sibling])).rows[0];
+      assert.deepEqual([sib.tier, sib.is_active, sib.source_ids.congress_gov], ["candidate", true, undefined], "it stays a campaign record");
     });
   } finally {
     await c.end();

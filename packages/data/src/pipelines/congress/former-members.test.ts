@@ -1,6 +1,8 @@
 /**
- * FIX-1464 (cc-344 Item 1, cc-349 R3′) — the former-members planner: the set
- * and the six classes; a stub's year and cycle decide nothing. Pure, one
+ * FIX-1464 (cc-344 Item 1, cc-349 R3′, cc-415 F1–F3) — the former-members
+ * planner: the set and the six classes; a stub's year and cycle decide
+ * nothing; R2′ (two or more stubs); a plum_id stub and the reviewed list; PLUM's
+ * facts. Pure, one
  * fixture (`__fixtures__/legislators-former-members.json`) and hand-built
  * `officials` rows; no database, no network.
  *
@@ -25,6 +27,16 @@ import {
   type FeedMember,
   type PlanEntry,
 } from "./former-members";
+import {
+  FORMER_REVIEWED_COLUMNS,
+  FORMER_REVIEWED_FILE_NAME,
+  FORMER_REVIEWED_FORMAT,
+  FormerReviewedListError,
+  parseFormerReviewedList,
+  reviewedVerdictFor,
+  type FormerReviewedLine,
+} from "./former-members-reviewed";
+import { parsePlumDataset, plumFactFor, renderPlumFact, splitPositionAgency } from "./former-members-plum";
 
 const listings = parseLegislatorTerms(
   JSON.parse(readFileSync(join(__dirname, "__fixtures__", "legislators-former-members.json"), "utf8")),
@@ -99,23 +111,27 @@ test("insert: no claimant; and a member the dataset lists no FEC id for", () => 
   assert.equal(p.get("F000003")!.official_id, null);
 });
 
-test("hold_multi: two stubs claim, both named, and the one holding the last chamber's id is marked", () => {
+test("R2′ (cc-415 F1): two stubs, one holding the last chamber's id — adopt it; the other is a sibling, named, never written", () => {
   const e = plan().get("F000004")!;
-  assert.equal(e.cls, "hold_multi");
+  assert.equal(e.cls, "adopt");
   assert.deepEqual(e.claimants.map((c) => [c.id, c.live, c.fec_election_yr, c.holds_last_chamber_id]), [
     ["00000000-0000-0000-0000-000000000041", "H0NY04004", 2022, false],
     ["00000000-0000-0000-0000-000000000042", "S0NY04004", 2024, true],
   ]);
-  assert.match(e.reason, /000041.*000042/);
-  assert.equal(e.official_id, null, "a hold names no row to write");
+  assert.equal(e.official_id, "00000000-0000-0000-0000-000000000042");
+  assert.equal(e.expected_live, "S0NY04004");
+  assert.equal(e.expected_plum, null);
+  assert.deepEqual(e.siblings, [{ id: "00000000-0000-0000-0000-000000000041", live: "H0NY04004", updated_at: null }]);
+  assert.match(e.reason, /000042 holds S0NY04004 \(the last chamber's id\); not written: .*000041 H0NY04004/);
 });
 
-test("hold_not_stub: an elected claimant; a stub with a plum_id", () => {
+test("hold_not_stub: an elected claimant; a stub with a plum_id and no reviewed line", () => {
   const p = plan();
   assert.equal(p.get("F000005")!.cls, "hold_not_stub");
   assert.match(p.get("F000005")!.reason, /tier elected/);
   assert.equal(p.get("F000006")!.cls, "hold_not_stub");
-  assert.match(p.get("F000006")!.reason, /plum_id/);
+  assert.equal(p.get("F000006")!.reason, "00000000-0000-0000-0000-000000000006: carries a plum_id, not reviewed");
+  assert.deepEqual(p.get("F000006")!.claimants.map((c) => c.plum_id), ["usplum-1"]);
 });
 
 test("hold_not_stub: a retired claim, is_synthetic, a live id not listed for the member", () => {
@@ -178,8 +194,198 @@ test("every member of the set lands in exactly one class", () => {
   const out = planFormerMembers(set, listings, ROWS);
   assert.equal(out.length, set.length);
   assert.deepEqual(classCounts(out), {
-    hold_cross_bioguide: 1, hold_multi: 1, hold_not_stub: 2, hold_office: 1, adopt: 2, insert: 2,
+    hold_cross_bioguide: 1, hold_multi: 0, hold_not_stub: 2, hold_office: 1, adopt: 3, insert: 2,
   });
+});
+
+// ---------------------------------------------------------------------------
+// cc-415 F1 (R2′) — two or more stubs, built inline
+// ---------------------------------------------------------------------------
+
+/** A former senator from OK, House then Senate, with the ids given (the last chamber's id is the S id for OK). */
+function member(bioguide: string, fec: string[], last: Partial<FeedMember["terms"][number]> = {}): FeedMember {
+  return {
+    bioguide, first: "Test", last: "Member", full: `Test Member ${bioguide}`, fec, lis: null,
+    terms: [
+      { type: "rep", start: "2013-01-03", end: "2023-01-03", state: "OK", district: 2, party: "Republican" },
+      { type: "sen", start: "2023-01-03", end: "2026-03-23", state: "OK", district: null, party: "Republican", ...last },
+    ],
+  };
+}
+
+const H = "00000000-0000-0000-0000-00000000a001";
+const S = "00000000-0000-0000-0000-00000000a002";
+const T = "00000000-0000-0000-0000-00000000a003";
+
+function planOne(m: FeedMember, rows: ClaimRow[], reviewed: FormerReviewedLine[] = [], listings: FeedMember[] = [m]): PlanEntry {
+  return planFormerMembers([m], listings, rows, reviewed)[0]!;
+}
+
+test("R2′: the adopt names every sibling with its live id and the updated_at it was read with", () => {
+  const m = member("Z000001", ["H2OK02083", "S2OK00186"]);
+  const e = planOne(m, [
+    { ...stub(H, "H2OK02083", "Candidate for Representative", 2022), updated_at: "2026-12-01T00:00:00.000001Z" },
+    stub(S, "S2OK00186", "Candidate for Senator", 2026),
+  ]);
+  assert.equal(e.cls, "adopt");
+  assert.equal(e.official_id, S);
+  assert.deepEqual(e.siblings, [{ id: H, live: "H2OK02083", updated_at: "2026-12-01T00:00:00.000001Z" }]);
+});
+
+test("R2′: two stubs with no last-chamber id, or two holding one, stay hold_multi with the condition named", () => {
+  const none = planOne(member("Z000002", ["H2OK02083", "S2OK00186"]), [
+    stub(H, "H2OK02083", "Candidate for Representative", 2022),
+    stub(T, "H2OK03093", "Candidate for Representative", 2020, { prior_fec_candidate_ids: ["S2OK00186"] }),
+  ]);
+  assert.equal(none.cls, "hold_multi");
+  assert.match(none.reason, /^no claimant holds the last chamber's id — /);
+  assert.equal(none.official_id, null);
+  assert.deepEqual(none.siblings, []);
+  // Two S ids for OK: the dataset cannot say which is current (ambiguous), and both stubs hold one.
+  const two = planOne(member("Z000003", ["S2OK00186", "S4OK00083"], { state: "TX" }), [
+    stub(S, "S2OK00186", "Candidate for Senator", 2026),
+    stub(T, "S4OK00083", "Candidate for Senator", 2020),
+  ]);
+  assert.equal(two.cls, "hold_multi");
+  assert.match(two.reason, /^2 claimants hold a last chamber's id — /);
+});
+
+test("R2′: a sibling that carries a bioguide is the cross class, first", () => {
+  const e = planOne(member("Z000004", ["H2OK02083", "S2OK00186"]), [
+    stub(H, "H2OK02083", "Candidate for Representative", 2022, { congress_gov: "Q000009" }),
+    stub(S, "S2OK00186", "Candidate for Senator", 2026),
+  ]);
+  assert.equal(e.cls, "hold_cross_bioguide");
+  assert.match(e.reason, /bioguide Q000009/);
+});
+
+test("R2′: a sibling with a plum_id does not stop the adopt — the sibling is not written", () => {
+  const e = planOne(member("Z000005", ["H2OK02083", "S2OK00186"]), [
+    stub(H, "H2OK02083", "Candidate for Representative", 2022, { plum_id: "usplum-9361860f" }),
+    stub(S, "S2OK00186", "Candidate for Senator", 2026),
+  ]);
+  assert.equal(e.cls, "adopt");
+  assert.equal(e.official_id, S);
+  assert.equal(e.expected_plum, null, "the adopted stub carries none");
+  assert.deepEqual(e.siblings.map((s) => s.id), [H]);
+  assert.deepEqual(e.claimants.map((c) => [c.id, c.plum_id]), [[H, "usplum-9361860f"], [S, null]]);
+});
+
+test("R2′: a sibling that is not candidate tier, or whose live id is not listed, holds; so does a last-chamber stub that fails the lone-stub test", () => {
+  const m = member("Z000006", ["H2OK02083", "S2OK00186"]);
+  const nomination = planOne(m, [
+    { ...stub(H, "H2OK02083", "Representative", null), tier: "elected" },
+    stub(S, "S2OK00186", "Candidate for Senator", 2026),
+  ]);
+  assert.equal(nomination.cls, "hold_multi");
+  assert.match(nomination.reason, /^sibling .*a001 is tier elected, not candidate — /);
+  const viaPrior = planOne(m, [
+    stub(H, "H9ZZ99999", "Candidate for Representative", 2022, { prior_fec_candidate_ids: ["H2OK02083"] }),
+    stub(S, "S2OK00186", "Candidate for Senator", 2026),
+  ]);
+  assert.equal(viaPrior.cls, "hold_multi");
+  assert.match(viaPrior.reason, /^sibling .*a001's live id H9ZZ99999 is not listed for Z000006 — /);
+  const plumPrimary = planOne(m, [
+    stub(H, "H2OK02083", "Candidate for Representative", 2022),
+    stub(S, "S2OK00186", "Candidate for Senator", 2026, { plum_id: "usplum-x" }),
+  ]);
+  assert.equal(plumPrimary.cls, "hold_multi");
+  assert.match(plumPrimary.reason, /a002 holds the last chamber's id, but carries a plum_id, not reviewed — /);
+});
+
+// ---------------------------------------------------------------------------
+// cc-415 F2 — a plum_id on the stub, and the reviewed list
+// ---------------------------------------------------------------------------
+
+function line(verdict: FormerReviewedLine["verdict"], bioguide: string, fec: string, plum: string): FormerReviewedLine {
+  return { line: 7, verdict, bioguide, fec_candidate_id: fec, plum_id: plum, evidence_url: "https://example.org/x", reviewed_on: "2026-12-13", note: "test" };
+}
+
+test("F2: a plum_id stub — no line holds; same_person adopts; not_same holds; a line naming another FEC id or plum_id holds", () => {
+  const paul = "00000000-0000-0000-0000-000000000006";
+  const p = (reviewed: FormerReviewedLine[]): PlanEntry => {
+    const set = formerMemberSet(listings, WITH_ROWS);
+    return planFormerMembers(set, listings, ROWS, reviewed).find((e) => e.bioguide === "F000006")!;
+  };
+  assert.equal(p([]).reason, `${paul}: carries a plum_id, not reviewed`);
+  const same = p([line("same_person", "F000006", "H0FL06006", "usplum-1")]);
+  assert.equal(same.cls, "adopt");
+  assert.equal(same.official_id, paul);
+  assert.equal(same.expected_plum, "usplum-1", "the apply asserts the plum_id it was reviewed with");
+  const notSame = p([line("not_same", "F000006", "H0FL06006", "usplum-1")]);
+  assert.equal(notSame.cls, "hold_not_stub");
+  assert.equal(notSame.reason, `${paul}: carries a plum_id, reviewed: another person`);
+  assert.equal(p([line("hold", "F000006", "H0FL06006", "usplum-1")]).reason, `${paul}: carries a plum_id, reviewed: hold`);
+  for (const other of [
+    line("same_person", "F000006", "H0FL06999", "usplum-1"),
+    line("same_person", "F000006", "H0FL06006", "usplum-2"),
+    line("same_person", "F000001", "H0FL06006", "usplum-1"),
+  ]) {
+    const e = p([other]);
+    assert.equal(e.cls, "hold_not_stub", `${other.bioguide} ${other.fec_candidate_id} ${other.plum_id}`);
+    assert.equal(e.reason, `${paul}: carries a plum_id, not reviewed`);
+  }
+  // A same_person line passes only the plum_id test: the rest of the lone-stub test still holds.
+  const longShape = planFormerMembers(formerMemberSet(listings, WITH_ROWS), listings,
+    [...ROWS.filter((r) => r.id !== paul), stub(paul, "H0FL06006", "Candidate for Senator", 2024, { plum_id: "usplum-1" })],
+    [line("same_person", "F000006", "H0FL06006", "usplum-1")]).find((e) => e.bioguide === "F000006")!;
+  assert.equal(longShape.cls, "hold_not_stub");
+  assert.match(longShape.reason, /role 'Candidate for Senator' may not hold its live id H0FL06006/);
+});
+
+test("F2: the list's parser — a good file, a malformed line, an unknown verdict, a header-only file", () => {
+  const head = [`# format: ${FORMER_REVIEWED_FORMAT}`, "# a comment", FORMER_REVIEWED_COLUMNS.join("\t")];
+  const good = [...head,
+    ["same_person", "B001311", "H0NC09187", "usplum-f61b2cc594e321a31fa714f0403140952a38a817", "https://www.opensanctions.org/entities/usplum-f61b/", "2026-12-14", "Craig 2026-12-14"].join("\t"),
+    "",
+    ["not_same", "L000576", "H0MO07113", "usplum-5ac4", "", "2026-12-14", "another Billy Long"].join("\t"),
+  ].join("\n") + "\n";
+  const lines = parseFormerReviewedList(good);
+  assert.deepEqual(lines.map((l) => [l.line, l.verdict, l.bioguide, l.fec_candidate_id]), [
+    [4, "same_person", "B001311", "H0NC09187"],
+    [6, "not_same", "L000576", "H0MO07113"],
+  ]);
+  assert.equal(reviewedVerdictFor(lines, "B001311", "H0NC09187", "usplum-f61b2cc594e321a31fa714f0403140952a38a817"), "same_person");
+  assert.equal(reviewedVerdictFor(lines, "B001311", null, "usplum-f61b2cc594e321a31fa714f0403140952a38a817"), null);
+  assert.deepEqual(parseFormerReviewedList(head.join("\n") + "\n"), [], "the list lands with its header and no line");
+  const bad = (text: string, re: RegExp) => assert.throws(() => parseFormerReviewedList(text, "x.tsv"), (e: unknown) => e instanceof FormerReviewedListError && re.test(e.message));
+  bad([...head, "same_person\tB001311\tH0NC09187\tusplum-1\thttps://x\t2026-12-14"].join("\n"), /x\.tsv line 4: 6 cells, not 7/);
+  bad([...head, "maybe\tB001311\tH0NC09187\tusplum-1\thttps://x\t2026-12-14\tn"].join("\n"), /line 4: verdict 'maybe' is not same_person, not_same, hold/);
+  bad([...head, "same_person\tB001311\tH0NC09187\tusplum-1\t\t2026-12-14\tn"].join("\n"), /a same_person line needs an evidence_url/);
+  bad([...head, "hold\tB001311\tH0NC09187\tusplum-1\t\t2026-02-30\tn"].join("\n"), /reviewed_on '2026-02-30'/);
+  bad([...head, "hold\tbishop\tH0NC09187\tusplum-1\t\t2026-12-14\tn"].join("\n"), /bioguide 'bishop'/);
+  bad(["# format: former-members-reviewed/0", ...head.slice(1)].join("\n"), /line 1: the first line must be/);
+  bad([...head, "hold\tB001311\tH0NC09187\tusplum-1\t\t2026-12-14\tn", "not_same\tB001311\tH0NC09187\tusplum-1\t\t2026-12-14\tn"].join("\n"), /line 5: .* named on line 4 already/);
+});
+
+test("F2: the committed list parses and holds no line (Craig's verdicts are the supervised prompt's)", () => {
+  const text = readFileSync(join(__dirname, FORMER_REVIEWED_FILE_NAME), "utf8");
+  assert.deepEqual(parseFormerReviewedList(text), []);
+});
+
+// ---------------------------------------------------------------------------
+// cc-415 F3 — PLUM's facts, from the file's shape
+// ---------------------------------------------------------------------------
+
+test("F3: PLUM's facts — the person, each occupancy's title and agency, and an id the file does not hold", () => {
+  const ftm = [
+    { id: "usplum-p1", schema: "Person", properties: { name: ["JAMES BISHOP"], position: ["X, Y"] } },
+    { id: "usplum-pos1", schema: "Position", properties: { name: ["UNITED STATES ATTORNEY, NORTH CAROLINA, MIDDLE DISTRICT, DEPARTMENT OF JUSTICE"] } },
+    { id: "usplum-o1", schema: "Occupancy", properties: { holder: ["usplum-p1"], post: ["usplum-pos1"], status: ["current"], startDate: ["2026-06-04"] } },
+    { id: "usplum-p2", schema: "Person", properties: { name: ["Nobody Occupied"], position: ["DEPUTY, OFFICE OF THINGS"] } },
+  ].map((e) => JSON.stringify(e)).join("\n") + "\nnot json\n";
+  const ds = parsePlumDataset(ftm, { version: "20261213001206-lbt", last_change: "2026-10-12T11:00:35" });
+  assert.deepEqual(splitPositionAgency("SECRETARY OF THE DEPARTMENT OF HOMELAND SECURITY, DEPARTMENT OF HOMELAND SECURITY"),
+    { title: "SECRETARY OF THE DEPARTMENT OF HOMELAND SECURITY", agency: "DEPARTMENT OF HOMELAND SECURITY" });
+  assert.deepEqual(splitPositionAgency("NO AGENCY"), { title: "NO AGENCY", agency: null });
+  const f = plumFactFor("usplum-p1", ds);
+  assert.deepEqual(f, {
+    plum_id: "usplum-p1", found: true, name: "JAMES BISHOP",
+    positions: [{ title: "UNITED STATES ATTORNEY, NORTH CAROLINA, MIDDLE DISTRICT", agency: "DEPARTMENT OF JUSTICE", status: "current", start: "2026-06-04", end: null }],
+  });
+  assert.equal(renderPlumFact(f, ds), "usplum-p1: JAMES BISHOP — UNITED STATES ATTORNEY, NORTH CAROLINA, MIDDLE DISTRICT / DEPARTMENT OF JUSTICE (current, from 2026-06-04)");
+  assert.equal(renderPlumFact(plumFactFor("usplum-p2", ds), ds), "usplum-p2: Nobody Occupied — DEPUTY / OFFICE OF THINGS", "no occupancy: the person's own position");
+  assert.equal(renderPlumFact(plumFactFor("usplum-gone", ds), ds), "usplum-gone: not in the dataset (20261213001206-lbt)");
 });
 
 test("the result does not change when the rows are read in reverse id order", () => {
