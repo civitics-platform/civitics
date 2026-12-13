@@ -3928,7 +3928,9 @@ then FIX-1478's. Nothing on prod is reverted without Craig.
 #### An official's state (cc-396, FIX-1498)
 
 **An official's state is `officialState()`**
-(`apps/civitics/src/lib/official-state.ts`). It returns the jurisdiction's
+(`packages/db/src/official-state.ts` since cc-409, exported from
+`@civitics/db` and re-exported by `apps/civitics/src/lib/official-state.ts`,
+where the app's other helpers stay). It returns the jurisdiction's
 `short_name` when the jurisdiction's type is `state`, `federal_district` or
 `unincorporated_territory`, else `metadata.state`, else
 `metadata.state_abbr`, else null. The jurisdiction wins when the two differ
@@ -3974,41 +3976,51 @@ prints.
     null for every member; they print this now. The `congress_gov` key keeps
     the 8 openstates legislators with the exact titles out of the federal
     vocabulary. The treemap's own `chamber` field (its row builder) still
-    reads the title alone and labels those 8 `senate` / `house`.
+    read the title alone and labelled those 8 `senate` / `house` until
+    cc-409 (below).
   - **The treemap's `deriveState`** calls `officialState()` first, then the
     FEC candidate id, which `VALID_STATES` still checks. For TX, CA and WA,
     the same rows and the same md5 of `id:state` before and after. Across all
     33,238 active officials 11 differ: Franklin's officials, `""` → `FR`. The
     rule's answer is not checked against `VALID_STATES`, because that would
     turn the 3,335 presidential candidates' `US` into `""`.
+- **Moved by cc-409:**
+  - **The two AI inputs read the rule.** `officials/[id]/summary/route.ts`
+    prints `State: ${officialState(row) ?? "Unknown"}`, and
+    `ai-summaries/index.ts` (`fetchOfficials`) sets `state: officialState(row)`.
+    Each officials select carries `OFFICIAL_STATE_EMBED`. The rule moved to
+    `@civitics/db` so the pipeline in `packages/data` reads the same one; the
+    app file re-exports it, and the app's state tests pass unchanged. This is
+    cc-404's change as it built it, landed on Craig's ruling of 12-12.
+    - On the clone, the route's `State:` line for Adam B. Schiff, Austin Scott
+      and Nanette Diaz Barragán read `Unknown` before and `CA`, `GA`, `CA`
+      after. The pipeline's work list (49 rows) read `Unknown` on 20 before
+      and on 0 after; Barragán's line there reads `CA` too.
+    - **No version bump: `official:profile` stays `2026-09-20`.** What makes
+      a stored summary stale is `ai_summary_cache.prompt_version` for the
+      pair (`ai-prompt-versions.ts`), and that file asks for a bump on a
+      change of a prompt's wording. This changes an input's value, not the
+      wording, so it regenerates nothing by itself: a stored summary written
+      from `State: Unknown` stays until it is regenerated for another reason.
+      A bump would re-buy every stored `(official, profile)` row. By the
+      route's own accounting (`calculateCostUsd`, Haiku 4.5 at $1 / $5 a
+      million tokens, `max_tokens` 200) a row costs at most about 0.13 cents;
+      the route's monthly cap is 400 cents, and the pipeline takes at most 50
+      officials a run. The clone holds 0 such rows; cc-405 counts prod's.
+    - **The producers still differ on lines this does not touch.** `Votes on
+      record` is a count of the member's `votes` rows in the route and
+      `aggregateOfficialStats`' rollup in the pipeline (2,560 against 2,506
+      for Barragán), and the donor lines read `official_homepage_stats_mv`
+      and `get_official_donor_rollup`. Filed, not fixed: FIX-1509.
+  - **The treemap's `chamber` field reads `officialChamber()`,** else the
+    title as before (`graph/treemap`'s row builder; its select gains
+    `is_active`). On the clone (12-13, no governing body), one row changed:
+    Mike Murphy, an openstates legislator in NH titled `Representative`,
+    `house` → `Representative`, in the unfiltered top 500. TX, CA and WA
+    (500, 500 and 497 rows) changed none, because none of the 8 sits there.
+    No member of Congress's chamber changed. A governing body's cohort reads
+    the same helper, so a state chamber's 8 read their title there too.
 - **Left as they are:**
-  - **The two AI inputs**, `officials/[id]/summary/route.ts` (`State:
-    Unknown`) and `ai-summaries/index.ts` (`fetchOfficials`).
-    - cc-404 built the change and did not land it. In the change, the rule
-      moved to `@civitics/db`, both producers read `officialState()`, and
-      the version was not bumped. Its STOP asked for the two producers'
-      prompt texts for one member to be identical, and they are not. The
-      cause is a line the change does not touch: for Nanette Diaz Barragán
-      the route's `Votes on record` is 2,560 (a count of her `votes` rows)
-      and the pipeline's is 2,506 (its rollup, `aggregateOfficialStats`).
-      Her `State:` line reads `Unknown` in both before and `CA` in both
-      with the change. The two producers' donor lines also come from
-      different reads (`official_homepage_stats_mv` and
-      `get_official_donor_rollup`).
-    - What makes a stored summary stale is `ai_summary_cache.prompt_version`
-      for the `(official, profile)` pair (`ai-prompt-versions.ts`,
-      `2026-09-20`). The input's value is not part of the key, so reading the
-      state from the jurisdiction regenerates nothing by itself. Only a bump
-      of the pair would, and that file's rule asks for a bump on any prompt
-      wording change.
-    - The clone holds 0 `(official, profile)` rows, only the 6,888 proposal
-      rows, so a bump there regenerates 0. Prod was not read.
-    - By the route's own accounting (`calculateCostUsd`, Haiku 4.5 at $1 / $5
-      a million tokens, `max_tokens` 200), a row costs at most about 0.13
-      cents. That is about 250 input tokens plus at most 200 output tokens.
-      The route's monthly cap is 400 cents. The pipeline takes at most 50
-      officials a run, from a work list of 200.
-    - The change is Craig's call.
   - **Two readers that cc-392's A6 did not list:**
     `initiatives/_lib/milestones.ts:122` filters on `metadata->>state` (with
     `metadata->>level`, which no active official carries: FIX-1507), and
@@ -4056,6 +4068,24 @@ the Desk's picker saves. Else none. `home_jurisdiction_id` is not read.
   - A state legislator carries the null alignment shape. No state roll is
     stored, so `compute_alignment_score` is not called for one.
   - The Desk server-renders the same two reads for a user with live grants.
+- **The graph's YOU node** (`/graph` with no focus, `GraphPage`) draws one
+  alignment edge to each rep the route returns. For the clone's verified
+  Washington user that is YOU joined to six: Maria Cantwell, Patty Murray,
+  Emily Randall, Deb Krishnadasan, Adison Richards and Michelle Valdez.
+  - The alignment edges are the YOU node's own layer. `ForceGraph` hides an
+    edge whose type is off in `view.connections`, and a node whose every edge
+    is hidden. **A preset keeps the current `alignment` entry**
+    (`applyPreset`, FIX-1508, cc-409); the YOU row's toggle and the Alignment
+    type's toggle own it. Before, 13 of the built-in presets switched it off,
+    Follow the Money among them. That preset is the empty state's Force card,
+    which shows while the route answers (about 3 s on prod), so one click
+    there left YOU alone beside the Senate group, for a pair user's three as
+    for the grants user's six.
+  - **A rep with no compared votes reads as no data.** The edge's ratio is
+    the RPC's only when `totalVotes > 0`. `compute_alignment_score` returns 0
+    over 0 votes for a user with no positions, which read "0% misaligned"
+    with an accent edge. The YOU row now reads "No data" and the edges are
+    muted, as a state legislator's null already drew.
 - **"I moved".** After its matched upserts, `POST /api/auth/verify-constituent`
   ends the user's other live `constituent` / `jurisdiction` grants whose target
   the new address did not match.
