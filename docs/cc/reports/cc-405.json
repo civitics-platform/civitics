@@ -1,0 +1,46 @@
+{
+  "cc": "405",
+  "prompt": "cc-prompt-405-app-lane-sunday-records-fix1475-weekly-section-12-fix1496-first-daily-if-pushed-bill-details-over-the-27-initiative-windows-and-profile-summaries-counted-on-prod-prod-reads.md",
+  "started_at": "2026-12-13T08:05:54Z",
+  "finished_at": "2026-12-13T08:16:00Z",
+  "head_before": "baa0b060",
+  "head_after": "36c729b3",
+  "commits": [
+    {
+      "sha": "71844b53",
+      "subject": "[skip vercel] chore(scripts): three read-only reads for cc-405 — initiatives-read-response-windows.sql (FIX-1507's inputs …), ai-summaries-read-official-profiles.sql (…), official-bills-read-sizes.sql (…) (cc-405)"
+    },
+    {
+      "sha": "23caacfb",
+      "subject": "[skip vercel] docs: the app lane's Sunday records (cc-405) — OPERATIONS §Person links gains a receipts paragraph …"
+    },
+    {
+      "sha": "33f024c4",
+      "subject": "[skip vercel] chore(fixes): record FIX-1475 on prod — Sunday's receipts §12 (docs/receipts/2026-12-13.md, 22:54:42Z 12-12) …"
+    },
+    {
+      "sha": "ce566f01",
+      "subject": "[skip vercel] chore(fixes): FIX-1496 on prod — the first daily on fd45f82f (06:03:00 → 06:06:16Z 12-13, complete, search unit 153.9 s …) (cc-405)"
+    },
+    {
+      "sha": "36c729b3",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-405 — FIX-1475's prod-only record row on 33f024c4 … delta −1, 40 → 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1475",
+    "FIX-1496"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "B5 (scripts/initiatives-read-response-windows.sql) not run on prod, on its STOP row: prod's EXPLAIN at 08:11:24Z put the total cost at 1,025,934 (over 100,000). No sequential scan of a table over 100 MB; the cost is the per_initiative subplans over the 33,312-row active-officials CTE, multiplied by the planner's 350-row guess for initiative_details (reltuples -1, never analyzed; its heap is one 8 kB page). The clone's answer stands in, labelled as the clone's (Lead 5). The file was not edited.",
+    "Statement count, stated rather than stopped: Tier B ran the gate plus 10 read statements (B1, B2, B3, B4 ×2, B6, B7, B8's two, B9). The EXPLAINs for B5–B9 ran as one extra connection at 08:11:24Z: one catalog read of ten heaps' pg_relation_size and six plan-only EXPLAINs (no ANALYZE, nothing executed). Counted as statements, that is 17 against the prompt's 12; the prompt asks for an EXPLAIN before each of five reads and a 12-statement bound, which cannot both hold if an EXPLAIN counts."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
