@@ -51,6 +51,7 @@ Ask the question with **`pnpm fixes:status FIX-NNN`** (or `pnpm fixes:status` fo
 ---
 
 ## GENERAL / CROSS-CUTTING
+- 🟡 S — **Seventeen county names are stored double-encoded** — Seventeen county names are stored double-encoded: jurisdictions-boundary-backfill and districts-tiger open Census shapefiles with no encoding, so the shapefile package reads a UTF-8 dbf as Windows-1252, and Doña Ana County in New Mexico and 16 Puerto Rico municipios were stored with their accented letters as two wrong characters each (17 rows on the clone, all counties; prod read by cc-405). They show on the jurisdiction pages, in search, and in the district map files baked from our rows. Found by cc-410's bake, which reads the file's own encoding. <!--id:FIX-1510--> <!--lane:app-->
 
 
 ---
