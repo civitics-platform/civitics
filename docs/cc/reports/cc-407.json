@@ -1,0 +1,49 @@
+{
+  "cc": "407",
+  "prompt": "cc-prompt-407-a-verified-constituents-district-is-read-from-the-grants-no-dropdowns-delegation-gains-state-legislators-verifying-again-ends-the-old-grants-files-and-closes-one-fix-code-only.md",
+  "started_at": "2026-12-12T23:39:21Z",
+  "finished_at": "2026-12-13T00:10:00Z",
+  "head_before": "faea3994",
+  "head_after": "762aeb56",
+  "commits": [
+    {
+      "sha": "7ff40326",
+      "subject": "[skip vercel] chore(fixes): file FIX-1508, lane app — a verified constituent is asked for the district their grants already hold (cc-407)"
+    },
+    {
+      "sha": "d30dde1e",
+      "subject": "fix(app): FIX-1508 a user's districts are read from live constituent grants first; my-representatives adds state legislators; a new address ends the grants it does not match (cc-407)"
+    },
+    {
+      "sha": "ab9f00de",
+      "subject": "feat(desk): a user with live constituent grants gets their districts and representatives and no dropdowns; the picker saves on a pick, keeps a saved district and lists the territories (cc-407)"
+    },
+    {
+      "sha": "aff9270b",
+      "subject": "[skip vercel] docs: a user's districts are readUserDistricts(), grants before the saved pair; what I moved ends and the event it writes; an unverified pick is the state and the congressional district (cc-407)"
+    },
+    {
+      "sha": "762aeb56",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-407 — FIX-1508 filed and closed local-only on d30dde1e (a user's districts are read from live constituent grants first); delta 0, 38 → 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1508"
+  ],
+  "fixes_filed": [
+    "FIX-1508"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1508",
+      "what": "Craig's look on prod after the deploy, signed in: /desk shows his five districts and his representatives (two senators, the WA-6 member, LD 26's senator and two representatives) with no dropdown and no Save; /graph's YOU node links to them",
+      "after": "2026-12-12"
+    }
+  ]
+}
