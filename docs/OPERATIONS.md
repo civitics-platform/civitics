@@ -4501,10 +4501,28 @@ the Desk's picker saves. Else none. `home_jurisdiction_id` is not read.
       cold start may be in it): auth 226, districts 482, reps 1,399,
       alignment 325, total 2,431 ms. The clone's were 51–91, 4–25, 14–25,
       4–8 and 74–125.
-      - The functions run in Vercel's `iad1` (Washington, D.C.). The
-        database is in `us-west-2` (Oregon). Every stage crosses the
-        country (cc-416: `vercel inspect` on the production deployment;
-        `apps/civitics/vercel.json` names no `regions`).
+      - That paste ran in Vercel's `iad1` (Washington, D.C.), with the
+        database in `us-west-2` (Oregon), so every stage crossed the country
+        (cc-416: `vercel inspect` on the production deployment;
+        `apps/civitics/vercel.json` named no `regions`).
+      - **The functions run in `pdx1` (Portland, AWS `us-west-2`) since
+        `dpl_fSAUJdyvdCeDdF5hhjKQd6FpCmvY`**, 2026-12-14 01:13Z, built from
+        `c87137aa`: `"regions": ["pdx1"]` in `vercel.json` (FIX-1515,
+        cc-417). `vercel inspect <url> --format=json` lists 424 of its 429
+        functions `deployedTo: ["pdx1"]`. The other five are the middleware
+        and the two `opengraph-image` routes with their `.rsc`, in all 19
+        regions, as before.
+      - Vercel's regional pricing pages for `iad1` and `pdx1` match on every
+        row: Fluid Active CPU $0.128 an hour, Provisioned Memory $0.0106 a
+        GB-hour (read 2026-12-13).
+      - The limiter's Upstash host names no region, and no file does. Its
+        middleware check does not move. The send-link server action's two
+        checks (`app/auth/actions.ts`, one `Promise.all`) now call it from
+        `pdx1`. The three `/api/claude/status` routes count in memory, not in
+        Upstash.
+      - The revert is deleting the line in a new commit; the next untagged
+        push deploys the functions back to `iad1`. The timing after the move
+        is owed under FIX-1515.
       - The one-wave stages took 226 ms (auth) and 325 ms (alignment).
         Districts' two waves took 482. The reps stage is also one wave, and
         it took 1,399.
