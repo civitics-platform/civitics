@@ -1,0 +1,47 @@
+{
+  "cc": "417",
+  "prompt": "cc-prompt-417-functions-move-to-pdx1-beside-the-database-one-line-in-vercel-json-one-deploy-read-back-with-vercel-inspect-files-and-closes-one-fix-code-only.md",
+  "started_at": "2026-12-13T22:19:49Z",
+  "finished_at": "2026-12-14T01:26:00Z",
+  "head_before": "c7d2a23f",
+  "head_after": "4064081d",
+  "commits": [
+    {
+      "sha": "00b0a295",
+      "subject": "[skip vercel] chore(fixes): file FIX-1515 — the site's functions run in Washington, D.C. (iad1) and its database in Oregon (us-west-2); the four ordinary waves of my-representatives took 226, 241, 241 and 325 ms on prod against 4 to 91 ms on the clone (cc-417)"
+    },
+    {
+      "sha": "c87137aa",
+      "subject": "perf(app): FIX-1515 — the functions run in pdx1, Vercel's region in us-west-2, beside the database (cc-417)"
+    },
+    {
+      "sha": "dd9bb482",
+      "subject": "[skip vercel] docs(ops): the functions run in pdx1 since dpl_fSAUJdyvdCeDdF5hhjKQd6FpCmvY (2026-12-14 01:13Z), the rates match, the limiter's callers, the revert (cc-417 item 3)"
+    },
+    {
+      "sha": "4064081d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-417 — FIX-1515 filed and closed local-only on c87137aa (the functions run in pdx1, beside the database; dpl_fSAUJdyvdCeDdF5hhjKQd6FpCmvY lists 424 of 429 functions in pdx1); delta 0, 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1515"
+  ],
+  "fixes_filed": [
+    "FIX-1515"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "the :main fast-forward, first pass — session:held read held=true six times, 22:24:35Z to 23:15:06Z (nightly_fec_bulk_drop_run_49163736454, claimed 21:08:53Z, expected_minutes=150), so the STOP row stopped the push with both commits unpushed in the worktree. Resumed on Craig's word at 01:10:52Z (held=false), rebased onto cc-411's landing, gates re-run, landed 01:13:04Z"
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1515",
+      "what": "Craig's look on prod after the deploy, signed in: /api/graph/my-representatives?timing=1 opened three times and the three timing objects pasted, beside 12-13's auth 226, districts 482, reps 1,399, alignment 325, total 2,431 ms",
+      "after": "2026-12-14T01:13Z"
+    }
+  ]
+}
