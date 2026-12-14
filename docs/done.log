@@ -2069,3 +2069,4 @@
 2026-12-13 | FIX-1511 | 730712e2 | prod-only | [skip vercel] chore(fixes): record FIX-1511 on prod — Craig's look of 2026-12-13 00:03 PST, signed in: a loading line and no cards while the route answers, the cards in a private window, and one ?timing=1 object pasted (auth 226, districts 482, reps 1,399, alignment 325, total 2,431 ms; three were asked for) (cc-416)
 2026-12-13 | FIX-1512 | 16dcf06e | prod-only | [skip vercel] chore(fixes): record FIX-1512 on prod — Craig's look of 2026-12-13 00:03 PST, signed in: the Bills tab on a member's page, as cc-414's look names it (cc-416)
 2026-12-13 | FIX-1514 | 39fcbf0d | local-only | feat(districts): /districts finds a district on a map; the homepage's Find your representatives opens it (FIX-1514, cc-411 item 2)
+2026-12-14 | FIX-1515 | c87137aa | local-only | perf(app): FIX-1515 — the functions run in pdx1, Vercel's region in us-west-2, beside the database (cc-417)
