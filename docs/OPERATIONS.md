@@ -6858,6 +6858,29 @@ had, and a slow 30-minute tick can still cross `:01:00` or `:31:00`. A second
 attempt at FIX-1411 starts from
 [the evidence file](audits/2026-12-09-fix1411-hourly-status-evidence.md).
 
+**The status half's start second (cc-424, FIX-1518).** On the `both` and
+`status` paths the runner now waits for second 2 of a minute before
+`writeStatusSnapshot`, and starts at once when it gets there at or after
+second 2 and before second 10: `STATUS_START_SECOND = 2` and
+`STATUS_START_WINDOW_END_SECOND = 10` in
+`apps/civitics/src/lib/status-start-second.ts`. Second 2 is just after
+pg_cron's second-0 launches (`box-health-probe` every minute,
+`dispatcher-tick` on odd minutes). The old accident's earliest start, 0.6 s
+after one, never met a timeout. From second 2 a run has 58 s before the next
+launch of any minute, so nothing aims for `:01` or `:31`; one that starts late
+inside the window has at least 50 s. The window's end keeps an invocation that
+lands just past second 2 from waiting a whole minute. The longest wait is
+52 s, from second 10.000. The wait sits before `writeStatusSnapshot`, so
+`query_time_ms` does not include it; the route's ack carries it as
+`status_start_wait_ms`, and one `console.info` line carries the same number.
+The usage half and its place first in the run did not move, nor did the alert
+passes after the status write, the `*/30` line in `vercel.json` or
+`maxDuration` (the project's `functionDefaultTimeout` reads 300 under fluid
+compute). To revert, make a new commit reverting `59e35a9a`. The hourly line
+waits on the owed read: 24 h of ticks after the deploy, through
+`scripts/fix1411-read-status-ticks.sql` T1, with every start at second 2 to 12
+and no `job startup timeout` at a boundary inside a status run.
+
 **Four layers, fastest first:**
 
 | Layer | Signal | Detects in | Where |
