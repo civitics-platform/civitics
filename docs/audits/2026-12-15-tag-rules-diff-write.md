@@ -179,8 +179,8 @@ written column staged. It is not done here: D3 named `skipUnchangedRows`.
 - **Everything else is written only when its inputs moved.** That covers donor
   rollups, NAICS, overrides and vote stats.
 
-The first nightly on this code is the measurement
-(`owed` in `docs/cc/reports/cc-423.md`).
+The first nightly on this code is the measurement (FIX-1517's `owed` line in
+cc-423's report).
 
 ## The clone as left
 

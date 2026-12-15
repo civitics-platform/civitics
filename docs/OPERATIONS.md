@@ -1083,6 +1083,35 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:tag-ai` | AI-based topic/issue classification | ~$0.60/run |
 | `data:nightly` | Full nightly sync (runs all, in order) | ~$0.60/run |
 
+**`data:tag-rules` writes only the rows that changed (FIX-1517, cc-423).**
+Each of its three taggers (proposals, financial-entity industry, officials)
+computes its whole fresh set, then writes it in one transaction:
+
+1. It stages the set's keys in `pg_temp.tag_rules_fresh`.
+2. It deletes the rows in its scope that the set no longer holds, matched on
+   `(entity_type, entity_id, tag, tag_category)` and `generated_by`. The scopes
+   are the old clears' predicates (`PROPOSAL_RULE_SCOPE`, `OFFICIAL_RULE_SCOPE`,
+   `FE_INDUSTRY_SCOPE` in `packages/data/src/pipelines/tags/rules.ts`;
+   `clear_financial_entity_rule_tags` stays in the database with no caller).
+3. It upserts with unchanged rows skipped. An unchanged row keeps its `id` and
+   `created_at`, so `created_at` is a rule row's first write, not last night.
+4. It counts what it did.
+
+The `tag_rules` row keeps `rows_inserted` as rows processed, and the
+`kept_<tagger>` / `kept_total` keys. `metadata` gains the same four per tagger
+and in total: `deleted_stale_*`, `written_inserted_*`, `written_updated_*` and
+`unchanged_*`. For each tagger, `written_inserted + written_updated +
+unchanged + kept` equals rows processed.
+
+On the clone an unchanged set writes 0 rows where the clear deleted and
+re-inserted 101,740. The proof is `docs/audits/2026-12-15-tag-rules-diff-write.md`.
+A sitting member's tenure tag still updates every night, because its
+`metadata.through` is the run's day.
+
+To go back, revert `421eb6d9`, `a41c2e3c` and `b4d744a4` (newest first). The
+old path is authoritative: the next nightly clears each scope and inserts
+everything again.
+
 The pipelines' own cost-gated runs are the only AI drain path. The hand-run `enrichment_queue` drain (the `drain-worker` subagent and `data:drain:claim`) was retired by cc-249 (context-haircut s4c); its runbook is history in `docs/archive/claude-md-root-2026-10-23.md`.
 
 ### Running Pipelines
@@ -3224,8 +3253,11 @@ ended record with no end on record gets no tag. `metadata.years_in_office` is
 the whole years of 365.25 days and `metadata.through` the day counted to.
 `tenure.test.ts` carries `term-line.test.ts`'s table of cases, and the two
 tables are kept equal by hand: change one clock, change both. The tagger
-rewrites every official rule tag each run, so the first nightly after a landing
-is the receipt; `scripts/fix1490-read-tenure-tags.sql` reads it.
+writes every official rule tag whose content moved, so the first nightly after a
+landing is the receipt; `scripts/fix1490-read-tenure-tags.sql` reads it. Since
+FIX-1517 that file's `written` and `newest_tenure_write` read the row's first
+write, not the last nightly: an unchanged row keeps its `created_at`, and a
+sitting member's tenure row is updated in place (its `through` moves).
 
 **Receipts (cc-376, prod at 01:27–01:30Z 12-09; FIX-1487 recorded).** Read it:
 `scripts/fix1487-read-first-nightly.sql`, which prints the sync row's

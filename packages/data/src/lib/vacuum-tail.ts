@@ -46,9 +46,12 @@ import type { Client } from "pg";
  * Keyed by the exact function/procedure name passed to `runHeavyRebuild()` /
  * `callHeavyProcedure()`, so the tail is impossible to forget at a call site:
  * every caller of the hub inherits ownership for free. A writer absent from
- * this map runs with no tail, which is the correct default — most of the
- * allow-list rewrites `entity_tags`, which is DELETE-dominated and clears its
- * autovacuum trigger constantly (the one clean exception the audit found).
+ * this map runs with no tail, which is the correct default. The allow-list's
+ * `entity_tags` writers merge rather than rewrite (pre-vote timing, FIX-1178;
+ * size, FIX-1248), the nightly rule tagger writes only the rows that changed
+ * (FIX-1517: 0 deleted over an unchanged set on the clone, where its old clear
+ * deleted 101,740), and the table's vacuum is the
+ * `entity-tags-vacuum-analyze` dispatcher row (FIX-1381).
  *
  * Derived from prod `pg_proc`: the functions whose bodies contain a mass
  * `UPDATE public.financial_entities`.
