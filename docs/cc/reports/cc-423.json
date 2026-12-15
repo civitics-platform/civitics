@@ -1,0 +1,57 @@
+{
+  "cc": "423",
+  "prompt": "cc-prompt-423-the-nightly-rule-tagger-writes-only-the-rows-that-changed-stale-rows-deleted-by-key-and-provenance-clone-proof-equal-to-the-rebuild-files-and-closes-one-fix-code-only.md",
+  "started_at": "2026-12-15T04:33:09Z",
+  "finished_at": "2026-12-15T05:43:00Z",
+  "head_before": "1a9c8000",
+  "head_after": "f907fa87",
+  "commits": [
+    {
+      "sha": "541e4eb5",
+      "subject": "[skip vercel] chore(fixes): file FIX-1517, lane ops — the nightly rule tagger rewrites about 122,500 entity_tags rows every night whether or not they changed (cc-423 Item 1)"
+    },
+    {
+      "sha": "421eb6d9",
+      "subject": "feat(data): FIX-1517 — the nightly rule tagger writes only the rows that changed: each tagger deletes the scope's rows the fresh set no longer holds, by key and provenance, then upserts with unchanged rows skipped and counts what it did, one transaction a tagger as before (cc-423 Item 2)"
+    },
+    {
+      "sha": "a41c2e3c",
+      "subject": "fix(data): FIX-1517 — the tagger stages its fresh keys in an ANALYZEd temp table for the stale delete and the counts, and counts by one key probe a row: unnest in place planned the officials' delete as a 4.3 s merge on tag_category and the financial count as a hash of the whole table (cc-423 Item 2, D2's temp-table arm)"
+    },
+    {
+      "sha": "b4d744a4",
+      "subject": "test(data): FIX-1517 — rule-tag-diff.test.ts stops naming the clone variable in its header, so run-tests.mjs runs its 11 pure cases in the concurrent pass, not the serial clone-class one (cc-423 Item 2)"
+    },
+    {
+      "sha": "e52c269c",
+      "subject": "[skip vercel] docs(audits): FIX-1517 on the clone — today's tagger and the new one write equal sets (101,740 rows, 0 + 0 by EXCEPT ALL after 3,007 perturbations), a second run writes 0 / 0 / 0, the map stays 100.0 % against 89.9 %; the perturb, snapshot, compare and counter files (cc-423 Item 3)"
+    },
+    {
+      "sha": "019452d0",
+      "subject": "[skip vercel] docs(ops): FIX-1517 — what data:tag-rules now writes, its tag_rules metadata keys and the revert (the old path is authoritative; the next nightly rewrites everything); the tenure paragraph's created_at caveat; vacuum-tail.ts no longer calls entity_tags DELETE-dominated (cc-423 Item 4)"
+    },
+    {
+      "sha": "f907fa87",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-423 — FIX-1517 closed local-only on 421eb6d9 (the rule tagger's diff write; the first nightly on it is owed); delta 0, 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1517"
+  ],
+  "fixes_filed": [
+    "FIX-1517"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1517",
+      "what": "the first nightly on this code: tag_rules' row complete with rows processed beside 122,574 and kept 22, its metadata's deleted_stale / written_inserted / written_updated / unchanged, its seconds beside 365–476; entity_tags' n_dead_tup after it (scripts/entity-tags-read-day.sql E2) beside 122,457; the next 05:00Z canary row with no vm_degraded:entity_tags condition",
+      "after": "2026-12-16T06:00Z"
+    }
+  ]
+}
