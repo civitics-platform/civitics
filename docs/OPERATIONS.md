@@ -739,6 +739,38 @@ What landed with it:
 - **Revert order:** above. Every note keeps its `FIX-NNNN (cc-NNN) — `
   prefix, so the older reverts still find their row.
 
+**A walker's rest (FIX-1516).** `crs-summaries` is a request-gated walker.
+Its `job_registry` row is `github_actions`, `stale_after 2 hours`. A run with
+nothing to take closes `complete` with `metadata.next_due_at`: the oldest ask
+still without a summary, plus `REASK_AFTER_DAYS` (7 d,
+`packages/data/src/scripts/backfill-crs-summaries.ts`). The dispatcher rests
+the row on that instant, so a rest can last up to 168 h. Step 2 above gives a
+`github_actions` row no cadence, and step 3 finds no cron job, so the walker
+fell to step 4: the median of its own 15-minute bursts. That was 2.25 h,
+support 14, so it reported past 3.4 h and escalated past 5.6 h. It escalated
+the whole of the 12-11 14:51Z → 12-17 08:26Z rest. 14 of the 21 canary rows
+since 12-01 that carried the key were at `escalate`, and every
+`sync-canary-check` run since 12-10 failed (cc-408).
+
+- **The row:** `rollup_watch_overrides` `congress_crs_summaries`,
+  `cadence_hours` 72, source `override`. It reports past 108 h and escalates
+  past 180 h, the longest rest (168 h) plus 12. An override escalates at
+  2.5 × with no support test.
+- **Live on prod since 2026-12-15 02:17:23–28Z (cc-420),** one class-P push of
+  `20261215001000_fix1516_crs_summaries_watch_cadence_72.sql`. Head
+  `20261215001000` / 600. Prod held no row before it
+  (`docs/audits/2026-12-15-fix1516-prod-before.json`). No other pipeline's
+  threshold moved: the file's read-back compares the whole answer before and
+  after in its own transaction, and RAISEs.
+- **What it gives up:** a walker that has died is reported after 4.5 days and
+  escalates after 7.5.
+- **Revert:** `scripts/fix1516-revert-crs-watch-cadence.sql`, under the gate
+  (its header has the run line). It DELETEs the row.
+- **It is a stop-gap.** The repair is FIX-1516: judge a pipeline whose newest
+  row carries a `next_due_at` on that instant plus a margin, in
+  `list_scheduled_rollup_pipelines()` or `canary-check.ts`. The migration that
+  does it deletes this row.
+
 ### The canary's rate line (FIX-978, FIX-1315, FIX-1338) and converting a cutover hold
 
 `check_pipeline_rate_regression()` rates each pipeline's `complete` runs in
