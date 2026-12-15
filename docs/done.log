@@ -2070,3 +2070,6 @@
 2026-12-13 | FIX-1512 | 16dcf06e | prod-only | [skip vercel] chore(fixes): record FIX-1512 on prod — Craig's look of 2026-12-13 00:03 PST, signed in: the Bills tab on a member's page, as cc-414's look names it (cc-416)
 2026-12-13 | FIX-1514 | 39fcbf0d | local-only | feat(districts): /districts finds a district on a map; the homepage's Find your representatives opens it (FIX-1514, cc-411 item 2)
 2026-12-14 | FIX-1515 | c87137aa | local-only | perf(app): FIX-1515 — the functions run in pdx1, Vercel's region in us-west-2, beside the database (cc-417)
+2026-12-15 | FIX-1513 | 9cfebde4 | local+prod | [skip vercel] chore(fixes): FIX-1513 — closed on prod: the push's read-back named both partial indexes on officials, and each of the three after-plans' second runs names its index (cc-418)
+2026-12-15 | FIX-1514 | ccd53def | prod-only | [skip vercel] chore(fixes): FIX-1514 — Craig's look at cc-411 on prod: /districts, a state, a district and the homepage's Find your representatives link (cc-418)
+2026-12-15 | FIX-1515 | 3f0a019e | prod-only | [skip vercel] chore(fixes): FIX-1515 — Craig's three timing pastes on pdx1, signed in after cc-417's deploy: the reps wave 120, 123 and 85 ms against 1,399 on iad1 (cc-418)
