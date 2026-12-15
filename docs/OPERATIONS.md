@@ -1162,7 +1162,12 @@ files' bytes). The five digests do not move: they are ids and GEOIDs. cc-413
 did this for FIX-1510's 17 counties
 (`supabase/migrations/20261215003000_fix1510_county_names_utf8.sql`, held until
 cc-421, on the clone); the report now lists two name differences, MP and VI, whose
-rows carry the short form.
+rows carry the short form. On prod the 17 names and their 17 short names are
+right since cc-421's push, 2026-12-15 05:17:38Z (the same migration, which
+carries both columns); the search index (`entity_search_index`) takes them at
+its first daily rebuild after that instant. The before and the after are
+`scripts/fix1510-read-county-names.sql`; the revert is
+`scripts/fix1510-revert-county-names-utf8.sql`, on Craig's word only.
 
 **What the files hold.** Screen coordinates, never a longitude or latitude:
 `us-states.json` and `us-cd.json` in geoAlbersUsa at 975 × 610 (no
