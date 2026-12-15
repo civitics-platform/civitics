@@ -5289,6 +5289,18 @@ with `; ramp until 2026-11-26 05:00:50+00`.
 `pg_postmaster_start_time()` when it started before it, else now. It closes
 the unit's `running` rows started inside it at that instant, so its row reads
 `; closed N running row(s)`. It is not a strike.
+- **12-14 (cc-419).** Craig restarted prod from the dashboard inside Sunday's
+  landing hold. The postmaster started at 2026-12-14T01:31:48.11981Z; it had
+  run since 11-23, 20.98 days. The VM rebooted (the ring's disk counters reset
+  at 01:32:22Z).
+- **Clean** by D13 (`scripts/restart-read-clean.sql`): pgss's `stats_reset` is
+  still 2026-10-25T13:25:52Z, as are every `pg_stat_*` reset. `fec_emit_keys`
+  holds 22,976,969 rows and `_drb_fe` 5,415,072.
+- **The reap wrote nothing.** No run was killed. pg_cron launched nothing at
+  01:31:00Z: runid 346860 (01:30:00Z) is followed by 346861 (01:32:00Z), so
+  that minute's probe and dispatcher tick never started. There is no `server
+  restarted` row, no `closed N running row(s)` reap and no strike. The hold's
+  instant was unchanged on every tick either side (06:40:42Z, 214 rows).
 
 **The revert.** Run `scripts/fix1444-revert-dispatcher-hold.sql` through the
 gate. It restores FIX-1421's `142869d4…`, which never reads the key, and it
@@ -6361,6 +6373,72 @@ every stats window (cc-334, cc-356).
       192.4 s, 1,161 written. That is under the 10,000 dial, so the probe
       stayed.
     - FIX-1493 closes on this pass (cc-408).
+  - **The second landing pass on the box (cc-419).** Sunday 12-13's landing,
+    read at 01:15Z 12-15 with `scripts/fix1484-read-pass.sql` (20:00Z 12-13 →
+    01:15Z 12-15) and `scripts/fix1444-read-landing-hold.sql` (20:00Z 12-13 →
+    21:00Z 12-14, so Monday's nightly is outside it). The nightly reaped at
+    23:31:01Z (wall 8,594 s, fec 8,095.4 s), so `landing_until` was 06:40:42Z
+    12-14 and the ramp ran to 07:40:42Z. Craig restarted prod inside the hold
+    (postmaster 01:31:48Z 12-14, clean). The crawl was resting when the hold
+    began: a quiet cycle had closed at 20:40:00Z. One pass followed, 14 rows.
+    Every row carries `unit_box_seconds` 60. None failed, none was canceled,
+    and no backoff tripped.
+
+    | unit (12-14) | arm | wall s | objects s | rest s | rows | written ins / upd / del |
+    |---|---|---:|---:|---|---:|---|
+    | 07:13:00 | donations window 1 | 80.81 | 64.8 | 808.1 | 33,139 | 2,463 / 5,511 / 0 |
+    | 07:51 → 09:57:00 (7 units) | donations windows 2–15, two a unit | 89.02–105.12 | 88.8–104.6 | 890.2–1,051.2 | 469,980 | 35,033 / 76,958 / 0 |
+    | 10:19:00 | donations window 16 | 52.53 | 51.7 | 525.3 | 34,019 | 2,634 / 5,713 / 0 |
+    | 10:31:00 | votes | 1.56 | 0.1 | 240 | 0 | 0 / 0 / 0 |
+    | 10:39:00 | cosponsors; appointments … investigation `(gated)`; **`stats_hold` `request`** | 47.60 | 47.3 | 476.0 | 103,810 | 1 / 0 / 0 |
+    | 10:51:00 | stats windows 1–5, after the probe | 63.50 | 57.5 | 635.0 | 12,159 | 0 / 0 / 0 |
+    | 11:05:00 | stats windows 6–14 | 64.16 | 64.0 | 641.6 | 21,939 | 0 / 0 / 0 |
+    | 12:05:00 | stats windows 15–16, the close | 17.19 | 16.9 | 21,600.1 (the cooldown) | 4,993 | 0 / 0 / 0 |
+
+    - **The request (M3), below autovacuum's trigger for the first time on
+      the box.** The cosponsors unit (`b4137806…`) left the arms with
+      `stats_hold` `request` and no probe. Its rest of 476.0 s is 10 × its own
+      wall, not the floor. E2 stamped `vacuum_request:ec-vacuum-analyze` at
+      10:39:47.668Z, this cycle (10:19:00.111Z), `written` 128,313: the 16
+      donations windows' 128,312 and the cosponsors arm's 1. That is between
+      the 10,000 dial and autovacuum's trigger (562,015).
+    - **The vacuum on request.** The 10:41:00.545Z tick armed
+      `ec-vacuum-analyze`: `dead_tuples > 60% of trigger + floor 24 hours →
+      -00:00:01; on request 2026-12-14 10:39:47.668188+00`. The 10:43:02Z tick
+      excluded `live (ec-vacuum-analyze)`. The 10:45:00.926Z reap read
+      `succeeded: VACUUM`, 118,265 ms (12-07: 100.7 s). `last_vacuum` reads
+      10:44:49.25Z and `last_analyze` 10:44:58.47Z.
+    - **There was no wait row (M4).** The request unit's 476 s rest ran to
+      10:47:43Z, after the vacuum had finished. The 10:49:00Z tick armed window
+      1's unit. Its probe took 6.0 s over its objects by difference (12-07:
+      5.4 s; 12-13: 6.1 s).
+    - **The donations windows packed two a unit.** Window 1 ran 64.8 s alone
+      and capped the unit. After that, each unit's first window ended under
+      60 s, so a second window ran. The longest unit is 09:57:00Z's, 105.12 s
+      (53.5 + 51.1): 45.1 s over the box because of the window in progress.
+      The 16 windows took Σ 798.0 s over 537,138 rows (12-06: 16 units,
+      662.6 s, 443,157 rows; 12-12: one unit, 3.94 s).
+    - **The ramp held the first units.** Four daily jobs ran one at a time
+      from 06:41Z (fe-inbound-rollup-refresh, vote-stats-refresh,
+      refresh-derived-mvs-daily, rule-taggers-daily). Then came fe-crawl's
+      unit (armed 07:01Z, 436.8 s), then ec-crawl's first. Then
+      donor-rollup-refresh (07:15 → 07:47Z,
+      1,793.3 s) held ec-crawl's second unit: held-off `units … (ramp)` to
+      07:39Z and `units` 07:43–07:45Z. It armed at 07:49:01Z (reap-to-arm
+      2,041 s).
+    - **The blackout.** The 11:05:00Z unit's rest ran to 11:16:46Z, inside
+      11:10–12:00Z. ec-crawl read `gated` 22 times, 11:17–11:59Z, and the
+      close came at 12:05:00Z. No unit started inside the window.
+    - **The hours.** `landing_until` → the close took **5.41 h** (12-12:
+      2.95 h; 12-06: 8.50 h; 12-05: 7.03 h). The donations target (23:08:22.50Z
+      12-13) → the close took 12.95 h (12-12: 10.09 h; 12-06: 15.63 h). The
+      first unit → the close took 4.87 h, Σ wall 1,012.5 s.
+    - **Rests:** 13 of 13 non-closing rows sit on the formula, off by 0.000 s.
+      The close rested 21,600.052 s and wrote no `cooldown_waived_close`.
+    - **No close found a landing waiting.** The closes in the window wrote
+      `next_due_at` 02:40:00Z 12-14 (20:40:00Z close), 18:05:17Z (12:05:17Z)
+      and 00:47:09Z 12-15 (18:47:09Z). The crawl was resting when each
+      nightly armed, so FIX-1484's waiver line was not exercised.
 
 ### Upgrade Path
 
