@@ -4564,25 +4564,66 @@ the Desk's picker saves. Else none. `home_jurisdiction_id` is not read.
     `role_title`, `source_ids->>'congress_gov'` or
     `metadata->>'district_jurisdiction_id'`. The district read is the one
     `/districts/[id]` runs.
-    - **Prod's plans are not read yet.** The 19:30–23:30Z blackout refused
-      cc-416's Tier B, which is owed under FIX-1513. The plans are
-      `scripts/my-reps-plan-senators.sql`, `-representatives.sql` and
-      `-district-link.sql`, with `scripts/officials-read-scan-facts.sql`.
+    - **Prod, before the indexes** (cc-418, 2026-12-15 02:42:21–24Z; each
+      plan file run twice, one after the other). Prod's planner walks
+      `officials_is_active`, not a seq scan: every one of the 33,313 active
+      rows, 2,639–2,721 buffers, which is every page of the 2,590-page
+      (21.2 MB, 39,468-row) heap.
+
+      | read | first run | second run |
+      |---|---|---|
+      | Senators | 802.0 ms, hit 2,796, read 0 | 14.4 ms, hit 2,789 |
+      | Representatives | 16.4 ms, hit 2,809, read 0 | 14.1 ms, hit 2,807 |
+      | district link | 88.8 ms, hit 2,639, read 82 | 15.2 ms, hit 2,721 |
+
+      - The district read's 82 blocks from disk were all the InitPlan's
+        `jurisdictions` lookup (73 ms). No `officials` block came from disk.
+      - The Senators' first run spent 788 ms in the `officials` walk with
+        every buffer a hit. That was not Postgres reading from disk. The box
+        carried 494 MB of swap at 02:40Z, and a swapped-out shared buffer
+        still counts as a hit. That is a reading, not a measurement.
+      - **What it says about the reps wave.** Warm, each read was 14–15 ms on
+        prod, and the three run together. So of the wave's 85–123 ms on `pdx1`
+        (Craig's pastes, 12-13 18:14 PST), about 15 ms was the scans. The
+        1,399 ms of 12-13 00:03 PST (`iad1`) was not the scans either.
+    - **Two partial indexes since 2026-12-15 02:47:17–18Z** (FIX-1513,
+      cc-418; `20261215002000_fix1513_officials_read_indexes.sql`, class P,
+      plain builds under `lock_timeout 5s`):
+      - `officials_district_link_idx ((metadata->>'district_jurisdiction_id'))
+        WHERE is_active AND (metadata->>'district_jurisdiction_id') IS NOT
+        NULL`: 450,560 bytes on prod. It serves the legislative read here,
+        every `/districts/[id]` view and `/api/districts/holders`' district
+        read.
+      - `officials_sitting_role_idx (role_title) WHERE is_active AND
+        (source_ids->>'congress_gov') IS NOT NULL`: 16,384 bytes. It serves
+        `readSittingMembersOfState`. A `jurisdiction_id` column took no part
+        in cc-416's plans, because the embed's `LATERAL … LIMIT` keeps the
+        planner driving from `officials`.
+      - The push's claim lasted 1.3 s, CLI connect included. The CLI prints
+        no per-statement time. On the clone the builds took 22.5 and 14.2 ms.
+      - After, on prod (02:47:26–29Z), second runs: Senators 0.50 ms (Index
+        Scan on the role index, hit 250), Representatives 1.27 ms (Bitmap
+        Index Scan, hit 581), district link 0.61 ms (Bitmap Index Scan on the
+        district index, hit 89). First runs: 0.93, 1.71 and 1.67 ms.
+      - **Revert:** `scripts/fix1513-revert-officials-read-indexes.sql`, two
+        `DROP INDEX IF EXISTS` under the same `lock_timeout`, through the
+        gated path. Run it on Craig's word only.
     - **PostgREST (14.4) sends each read as a named prepared statement.**
       Every value is a bind parameter, the JSON keys included
-      (`metadata->>$2`). An expression index matches only once the values
-      are folded into a custom plan; a generic plan cannot use it.
-    - **Two candidates, rehearsed on the clone** in one rolled-back
-      transaction:
-      - `officials ((metadata->>'district_jurisdiction_id')) WHERE is_active
-        AND (metadata->>'district_jurisdiction_id') IS NOT NULL`: built in
-        63 ms, 440 kB, 7,725 entries. The district read took 0.40 ms warm,
-        and 0.065 ms with the two ids as a constant, as PostgREST sends them.
-      - `officials (role_title, jurisdiction_id) WHERE is_active AND
-        (source_ids->>'congress_gov') IS NOT NULL`: built in 19 ms, 32 kB,
-        537 entries. Senators took 0.53 ms and Representatives 0.79 ms warm.
-      - The planner proved both partial predicates, so neither needed the
-        plainer `WHERE is_active`.
+      (`metadata->>$2`), so these indexes match only in a custom plan.
+      - **Counted through PostgREST on the clone** (cc-418 D5): 40 calls of
+        the real `readUserRepresentatives` (WA, LD 26, CD 6), one after
+        another. `idx_scan` rose 80 on each index and `seq_scan` on
+        `officials` rose 0, so the plan cache stayed custom.
+      - The district index counts 2 a call because Postgres 17 counts one
+        btree search per id in the `= ANY` array. A one-id read counts 1.
+      - The counters showed only 56 and 55 two seconds after the calls. A
+        backend that flushed under 1 s earlier holds its counts for up to
+        10 s (`PGSTAT_IDLE_INTERVAL`), so read them 15 s or more after.
+      - `packages/data/src/__tests__/fix1513-officials-read-indexes.test.ts`
+        pins the dependence. Under `force_generic_plan` the prepared district
+        read falls back to `officials_is_active` with `metadata->>$2` as a
+        filter.
 - **"I moved".** After its matched upserts, `POST /api/auth/verify-constituent`
   ends the user's other live `constituent` / `jurisdiction` grants whose target
   the new address did not match.
