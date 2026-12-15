@@ -36,10 +36,10 @@ export interface TagInsert {
   display_icon: string | null;
   visibility: "primary" | "secondary" | "internal";
   // FIX-916: `curated` joins `rule` here — hand-audited industry overrides for
-  // financial entities. The distinction is load-bearing, not cosmetic:
-  // clear_financial_entity_rule_tags() is scoped to generated_by='rule', so
-  // curated rows deliberately SURVIVE the nightly clear and are owned by their
-  // own authoritative delete (clearCuratedIndustryTags below).
+  // financial entities. The distinction is load-bearing, not cosmetic: the
+  // rule scope (clear_financial_entity_rule_tags' predicate) is generated_by =
+  // 'rule', so curated rows are owned by their own scope
+  // (FE_CURATED_INDUSTRY_SCOPE below), which the same tagger writes.
   generated_by: "rule" | "curated";
   confidence: number;
   pipeline_version: string;
@@ -473,23 +473,24 @@ export function buildOfficialIndustryTags(
 //
 // WHY THIS LIVES INSIDE tagFinancialEntities() AND NOWHERE ELSE
 // ------------------------------------------------------------
-// tagFinancialEntities() does an AUTHORITATIVE rebuild of the whole `industry`
-// category: it calls clear_financial_entity_rule_tags(['industry']), which
-// DELETEs every entity_type='financial_entity' AND generated_by='rule' AND
-// tag_category='industry' row, and then re-inserts the full keyword+NAICS set.
-// An override applied ANYWHERE ELSE — a post-hoc row edit, a separate job, a
-// migration — is therefore shadowed by a freshly re-inserted keyword tag on the
-// very next nightly. That is the exact trap FIX-897 hit with the official
-// industry pills (which is why THAT block also had to move inside tagOfficials)
-// and the co-owned-rows failure class of FIX-808. The override has to be the
-// last word inside the same function that owns the rebuild.
+// tagFinancialEntities() OWNS the whole `industry` category: every
+// entity_type='financial_entity' AND generated_by='rule' AND
+// tag_category='industry' row the fresh keyword+NAICS set does not hold is
+// deleted, and the set is written over what is left (FIX-1517; before it, the
+// whole category was cleared and re-inserted). An override applied ANYWHERE
+// ELSE — a post-hoc row edit, a separate job, a migration — is therefore
+// shadowed by the keyword tag on the very next nightly. That is the exact trap
+// FIX-897 hit with the official industry pills (which is why THAT block also
+// had to move inside tagOfficials) and the co-owned-rows failure class of
+// FIX-808. The override has to be the last word inside the same function that
+// owns the category.
 //
-// The rows are written generated_by='curated', which the nightly clear does NOT
-// touch (it is scoped to 'rule'). So this function owns them with its own
-// authoritative delete-then-insert — see clearCuratedIndustryTags(). That makes
-// a re-run a no-op instead of an accumulation, and it means an override whose
-// industry CHANGES (or is removed from the table entirely) cannot leave a stale
-// curated row behind.
+// The rows are written generated_by='curated', outside the rule scope. So this
+// function owns them through a second scope of its own
+// (FE_CURATED_INDUSTRY_SCOPE), in the same statement. That makes a re-run a
+// no-op instead of an accumulation, and it means an override whose industry
+// CHANGES (or is removed from the table entirely) cannot leave a stale curated
+// row behind.
 //
 // The source list is the 2026-07-27 dollar-weighted audit, committed at
 // docs/audits/2026-07-27-industry-tag-overrides.tsv and seeded into
@@ -643,9 +644,9 @@ const TAG_COLUMNS = [
 // than a swallowed timeout drop.
 //
 // FIX-949: takes the CALLER's client rather than opening its own, so the upsert
-// lands inside the caller's clear+upsert transaction (see withTagRebuild below).
-// It stays a plain bulkUpsert — the transaction is opened one level up, never
-// around bulkUpsert itself, whose autocommit-per-chunk behaviour FIX-754's
+// lands inside the caller's delete+upsert transaction (see withTagRebuild
+// below). It stays a plain bulkUpsert — the transaction is opened one level up,
+// never around bulkUpsert itself, whose autocommit-per-chunk behaviour FIX-754's
 // resume support depends on.
 //
 // FIX-1259: a writer overwrites only rows of its OWN provenance. The conflict
@@ -656,22 +657,123 @@ const TAG_COLUMNS = [
 // already holds an industry tag, so they never came back. Now a conflict with
 // an ai (or curated, or manual) row leaves that row exactly as it was and the
 // incoming row is not written; the entity keeps the other writer's judgment.
-// Every caller clears its own rows first (proposals and officials their rule
-// rows, financial entities rule + curated), so same-provenance conflicts only
-// arise inside one run's own set.
+//
+// FIX-1517: unchanged rows are skipped too (skipUnchangedRows). Every caller
+// deletes only its scope's STALE rows first (deleteStaleTags), so most of the
+// fresh set lands on a row of its own provenance that is already there. A row
+// whose seven written columns all match is left alone: no new tuple, no dead
+// one, no index entries, and it keeps its id and created_at. A row that differs
+// is updated in place. The provenance guard and the skip compose by AND.
 //
 // FIX-1273: returns the kept count beside rows processed, so runRuleBasedTagger
 // can stamp it into the tag_rules data_sync_log row. Until then it existed only
 // as the GHA log line below, and a regression in it was invisible to receipts.
-export interface TagWriteCount {
+// FIX-1517: kept is COUNTED, not derived. `upserted − changed` held only while
+// every same-provenance row was rewritten; with unchanged rows skipped, the
+// shortfall is kept + unchanged. countTagWrites below reads it from the table.
+export interface TagUpsertCount {
   /** Rows processed — every row handed to bulkUpsert, kept ones included. */
   upserted: number;
-  /** Rows left alone because the existing row has another provenance. */
+  /** Fresh rows whose key holds a row of another provenance (left alone). */
   kept: number;
+  /** Fresh rows written as new rows (created by this transaction). */
+  written_inserted: number;
+  /** Fresh rows that rewrote a row of their own provenance in place. */
+  written_updated: number;
+  /** Fresh rows equal to the row of their own provenance already there. */
+  unchanged: number;
 }
 
-export async function upsertTags(client: Client, tags: TagInsert[]): Promise<TagWriteCount> {
-  if (tags.length === 0) return { upserted: 0, kept: 0 };
+/** One tagger's write: the stale delete beside the upsert's counts. */
+export interface TagWriteCount extends TagUpsertCount {
+  /** Rows of the tagger's scope that the fresh set no longer holds, deleted. */
+  deleted_stale: number;
+}
+
+export const ZERO_TAG_WRITE: TagWriteCount = Object.freeze({
+  upserted: 0, kept: 0, written_inserted: 0, written_updated: 0, unchanged: 0, deleted_stale: 0,
+});
+
+/**
+ * The fresh set's keys and provenance as five parallel arrays, $1–$5 of the
+ * stale delete and the counts. One statement each, whatever the set's size: the
+ * arrays reach the server as five parameters and are read back through unnest.
+ */
+function freshKeyParams(tags: readonly TagInsert[]): [string[], string[], string[], string[], string[]] {
+  return [
+    tags.map((t) => t.entity_type),
+    tags.map((t) => t.entity_id),
+    tags.map((t) => t.tag),
+    tags.map((t) => t.tag_category),
+    tags.map((t) => t.generated_by),
+  ];
+}
+
+const FRESH_KEYS =
+  "unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::text[]) " +
+  "AS f(entity_type, entity_id, tag, tag_category, generated_by)";
+
+/**
+ * FIX-1517 D4/D5 — what the upsert did, read from the table inside the
+ * transaction, after it. One statement over the fresh keys:
+ *   kept      — the key holds a row of another provenance;
+ *   own       — the key holds a row of the fresh row's provenance;
+ *   inserted  — that row was created by this transaction. `created_at` takes
+ *               its default, now(), on insert and is never in the SET list, so
+ *               an updated or unchanged row keeps the instant it was first
+ *               written, and now() is the transaction's start in every
+ *               statement of it (a savepoint included, unlike xmin).
+ * The server's own rowCount (`changed`) is inserted + updated, so updated is
+ * changed − inserted and unchanged is own − changed. kept + own is counted, not
+ * assumed: it equals rows processed only when every fresh key holds a row after
+ * the upsert, which is the identity the tag_rules row lets a reader check.
+ */
+async function countTagWrites(
+  client: Client,
+  tags: readonly TagInsert[],
+  processed: number,
+  changed: number,
+): Promise<TagUpsertCount> {
+  const res = await client.query(
+    `SELECT count(*) FILTER (WHERE e.generated_by <> f.generated_by)::int AS kept,
+            count(*) FILTER (WHERE e.generated_by = f.generated_by)::int AS own,
+            count(*) FILTER (WHERE e.generated_by = f.generated_by
+                               AND e.created_at = now())::int AS inserted
+       FROM ${FRESH_KEYS}
+       JOIN public.entity_tags e
+         ON e.entity_type  = f.entity_type
+        AND e.entity_id    = f.entity_id
+        AND e.tag          = f.tag
+        AND e.tag_category = f.tag_category`,
+    freshKeyParams(tags),
+  );
+  const row = (res.rows[0] ?? {}) as { kept?: unknown; own?: unknown; inserted?: unknown };
+  const kept = Number(row.kept ?? 0);
+  const own = Number(row.own ?? 0);
+  const inserted = Number(row.inserted ?? 0);
+  const out: TagUpsertCount = {
+    upserted: processed,
+    kept,
+    written_inserted: inserted,
+    written_updated: changed - inserted,
+    unchanged: own - changed,
+  };
+  if (kept + own !== processed || out.written_updated < 0 || out.unchanged < 0) {
+    // Not thrown: the write itself succeeded (bulkUpsert throws on a failed
+    // chunk). A miss here means a fresh key lost its row between the upsert and
+    // this read, or the arithmetic's premise moved; the row records it as is.
+    console.warn(
+      `    entity_tags counts do not reconcile (FIX-1517): processed ${processed}, ` +
+        `kept ${kept} + own ${own}, changed ${changed}, inserted ${inserted}`,
+    );
+  }
+  return out;
+}
+
+export async function upsertTags(client: Client, tags: TagInsert[]): Promise<TagUpsertCount> {
+  if (tags.length === 0) {
+    return { upserted: 0, kept: 0, written_inserted: 0, written_updated: 0, unchanged: 0 };
+  }
   const rows = tags.map((t) => [
     t.entity_type, t.entity_id, t.tag, t.tag_category,
     t.display_label, t.display_icon, t.visibility,
@@ -682,6 +784,7 @@ export async function upsertTags(client: Client, tags: TagInsert[]): Promise<Tag
     columns: [...TAG_COLUMNS],
     conflictColumns: ["entity_type", "entity_id", "tag", "tag_category"],
     updateOnlyIfSame: ["generated_by"],
+    skipUnchangedRows: true,
     jsonbColumns: ["metadata"],
     rows,
     label: "entity_tags",
@@ -690,19 +793,117 @@ export async function upsertTags(client: Client, tags: TagInsert[]): Promise<Tag
     // Inside a transaction a failed chunk has already aborted it — every later
     // statement errors and the COMMIT in withTagRebuild degrades to a ROLLBACK.
     // Throw rather than return a short count so the caller rolls back loudly
-    // instead of reporting a partial rebuild as a success.
+    // instead of reporting a partial write as a success.
     throw new Error(`entity_tags bulk upsert: ${failed} row(s) failed`);
   }
-  // Without skipUnchangedRows every insert and every same-provenance update is
-  // counted, so the shortfall is exactly the rows the guard left alone.
-  const kept = upserted - changed;
-  console.info(`    entity_tags: ${kept} row(s) kept as another writer's provenance (FIX-1259)`);
-  return { upserted, kept };
+  const counts = await countTagWrites(client, tags, upserted, changed);
+  console.info(`    entity_tags: ${counts.kept} row(s) kept as another writer's provenance (FIX-1259)`);
+  return counts;
+}
+
+// ---------------------------------------------------------------------------
+// FIX-1517 — the three taggers' scopes. Each is EXACTLY the predicate of the
+// clear it replaced; the stale delete deletes inside it and nowhere else.
+// Unqualified on purpose: they are spliced into the stale delete's outer WHERE,
+// where the only table in scope is entity_tags, and FE_RULE_INDUSTRY_SCOPE is
+// compared as text with clear_financial_entity_rule_tags' body by a test.
+// ---------------------------------------------------------------------------
+
+/** tagProposals' scope: every proposal rule row. */
+export const PROPOSAL_RULE_SCOPE = "entity_type = 'proposal' AND generated_by = 'rule'";
+
+/**
+ * tagOfficials' scope: every official rule row, unscoped by category on
+ * purpose (FIX-897) — see the NOTE above the write in tagOfficials.
+ */
+export const OFFICIAL_RULE_SCOPE = "entity_type = 'official' AND generated_by = 'rule'";
+
+/**
+ * clear_financial_entity_rule_tags(['industry'])'s predicate, restated inline
+ * (FIX-1517 D2). The function stays in the database, untouched, and no longer
+ * has a caller in the tagger: a function call cannot take the fresh set's
+ * anti-join, and its old `SET statement_timeout = '120s'` was stripped by
+ * FIX-1128 as inert anyway. rule-tag-diff.test.ts pins this string against the
+ * function's body in the newest migration that defines it.
+ */
+export const FE_RULE_INDUSTRY_SCOPE =
+  "entity_type = 'financial_entity' AND generated_by = 'rule' AND tag_category = ANY(ARRAY['industry'])";
+
+/**
+ * FIX-916 — the CURATED financial-entity industry rows, owned by the same
+ * tagger. The rule scope is generated_by='rule', so curated rows sit outside it
+ * by design (that is what stops the keyword pass from shadowing a hand audit).
+ * The consequence is that nothing else would ever remove one: an override whose
+ * industry changed, or a row deleted from financial_entity_industry_overrides
+ * entirely, would leave a stale curated tag behind forever, and the entity would
+ * carry TWO industries — breaking the exactly-one invariant that decision 7
+ * buys. This was clearCuratedIndustryTags' predicate until FIX-1517.
+ */
+export const FE_CURATED_INDUSTRY_SCOPE =
+  "entity_type = 'financial_entity' AND tag_category = 'industry' AND generated_by = 'curated'";
+
+/** tagFinancialEntities' scope: both of the above, in one statement. */
+export const FE_INDUSTRY_SCOPE = `(${FE_RULE_INDUSTRY_SCOPE}) OR (${FE_CURATED_INDUSTRY_SCOPE})`;
+
+/**
+ * FIX-1517 D2 — the stale delete, which replaces the clear. Deletes the rows
+ * inside `scope` that have no row in the fresh set with the same four key
+ * columns AND the same generated_by. Provenance is in the match on purpose: a
+ * key that moves from rule to curated (an override added) or back must lose its
+ * old row here, or the upsert's FIX-1259 guard would keep the old provenance.
+ *
+ * An EMPTY fresh set deletes the whole scope, exactly as the clear did (D6):
+ * the callers decide when a set is empty, and this does not second-guess them.
+ */
+export async function deleteStaleTags(
+  client: Client,
+  scope: string,
+  tags: readonly TagInsert[],
+): Promise<number> {
+  const res = await client.query(
+    `DELETE FROM public.entity_tags e
+      WHERE (${scope})
+        AND NOT EXISTS (
+              SELECT 1
+                FROM ${FRESH_KEYS}
+               WHERE f.entity_type  = e.entity_type
+                 AND f.entity_id    = e.entity_id
+                 AND f.tag          = e.tag
+                 AND f.tag_category = e.tag_category
+                 AND f.generated_by = e.generated_by)`,
+    freshKeyParams(tags),
+  );
+  return res.rowCount ?? 0;
 }
 
 /**
- * FIX-949 / FIX-945 — run one rule tagger's authoritative rebuild as a single
- * transaction: clear(s) + upsert, all-or-nothing, on one connection.
+ * FIX-1517 D1 — one tagger's write, on the caller's transaction client, in
+ * this order: the stale delete, the upsert (unchanged rows skipped), the
+ * counts. withTagRebuild wraps it, so a kill anywhere leaves the table as it
+ * was (FIX-945 / FIX-949), and the reads stay outside and before it (FIX-443).
+ */
+export async function writeTagDiff(
+  client: Client,
+  scope: string,
+  tags: TagInsert[],
+): Promise<TagWriteCount> {
+  const deleted_stale = await deleteStaleTags(client, scope, tags);
+  const written = await upsertTags(client, tags);
+  return { ...written, deleted_stale };
+}
+
+function describeWrite(w: TagWriteCount): string {
+  return (
+    `${w.deleted_stale} stale deleted · ${w.written_inserted} inserted · ` +
+    `${w.written_updated} updated · ${w.unchanged} unchanged · ${w.kept} kept ` +
+    `(of ${w.upserted} processed)`
+  );
+}
+
+/**
+ * FIX-949 / FIX-945 — run one rule tagger's write as a single transaction:
+ * stale delete + upsert + counts (writeTagDiff, FIX-1517; a clear + upsert
+ * until then), all-or-nothing, on one connection.
  *
  * The bug this exists to close: every tagger cleared its category in one
  * transaction and then upserted the recomputed set in a series of separate
@@ -721,8 +922,9 @@ export async function upsertTags(client: Client, tags: TagInsert[]): Promise<Tag
  *
  * The reads stay OUTSIDE, before this opens. FIX-443's ordering is still correct
  * and still load-bearing — the two mechanisms cover different halves: ordering
- * guards against a partial READ reaching the clear, this guards against a
- * partial WRITE surviving the clear.
+ * guards against a partial READ reaching the stale delete (a short fresh set
+ * reads as stale rows, and the delete would take them), this guards against a
+ * partial WRITE surviving the delete.
  */
 async function withTagRebuild<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   return withDirectClient((client) => runTagRebuildTransaction(client, fn));
@@ -749,40 +951,6 @@ export async function runTagRebuildTransaction<T>(
     await client.query("ROLLBACK").catch(() => {});
     throw err;
   }
-}
-
-/**
- * FIX-916 — authoritative clear of the CURATED financial-entity industry rows.
- *
- * clear_financial_entity_rule_tags(['industry']) is scoped to
- * generated_by='rule', so curated rows survive it by design (that survival is
- * the whole point — it is what stops the keyword pass from shadowing a hand
- * audit). The consequence is that nothing else would ever remove one: an
- * override whose industry changed, or a row deleted from
- * financial_entity_industry_overrides entirely, would leave a stale curated tag
- * behind forever, and the entity would carry TWO industries — breaking the
- * exactly-one invariant that decision 7 buys.
- *
- * So this function's producer owns them the same way it owns the rule rows:
- * clear the whole curated set, then re-insert from the override table. ~380
- * rows, once a night. Runs in the same position as the rule clear — AFTER every
- * read has succeeded — so a partial load can never wipe good tags (FIX-443).
- *
- * Direct pg rather than PostgREST: a bare .delete() is subject to the 8s role
- * statement_timeout pinned on the prod PostgREST roles, the same reason the rule
- * clear goes through a timeout-raised RPC.
- *
- * FIX-949: takes the caller's client so the DELETE joins the caller's
- * clear+upsert transaction instead of committing on its own connection.
- */
-async function clearCuratedIndustryTags(client: Client): Promise<number> {
-  const res = await client.query(
-    `DELETE FROM public.entity_tags
-      WHERE entity_type  = 'financial_entity'
-        AND tag_category = 'industry'
-        AND generated_by = 'curated'`,
-  );
-  return res.rowCount ?? 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -888,7 +1056,7 @@ async function tagProposals(db: any): Promise<TagWriteCount> {
 
   if (proposals.length === 0) {
     console.info("    No proposals found. Skipping.");
-    return { upserted: 0, kept: 0 };
+    return { ...ZERO_TAG_WRITE };
   }
 
   console.info(`    Processing ${proposals.length} proposals`);
@@ -977,30 +1145,28 @@ async function tagProposals(db: any): Promise<TagWriteCount> {
     allTags.push(...tags);
   }
 
-  // Authoritative rebuild: clear this function's prior rule tags, then insert
-  // the freshly-computed set. Upsert-only writes would leave stale,
-  // time-sensitive tags — 'urgent'/'closing_soon' from elapsed comment windows
-  // and 'new' tags older than 7 days — accumulating indefinitely.
+  // This function OWNS every proposal rule row: the fresh set is the whole
+  // truth for its scope. Upsert-only writes would leave stale, time-sensitive
+  // tags — 'urgent'/'closing_soon' from elapsed comment windows and 'new' tags
+  // older than 7 days — accumulating indefinitely, so the scope's rows the set
+  // no longer holds are deleted first (FIX-1517: only those; until then the
+  // whole scope was cleared and every row inserted again each night).
   //
-  // FIX-949: clear + upsert run in ONE transaction (withTagRebuild), and the
-  // clear moved off PostgREST onto the same direct-pg client. Two bugs closed at
-  // once. (1) Atomicity: this was clear-in-its-own-txn then autocommitted upsert
-  // chunks, so a kill mid-upsert stranded the DELETE without its INSERTs — the
-  // FIX-945 shape, which hit the financial-entity path only because that is
-  // where the cancelled nightly landed. (2) The old `.delete()` error was
-  // console.error'd and then execution FELL THROUGH into the upsert, writing the
-  // fresh set onto a table that was never cleared — the exact stale-table
-  // outcome FIX-443's ordering was written to prevent, never applied here. A pg
-  // error throws, so a failed clear now aborts the rebuild.
-  const written = await withTagRebuild(async (client) => {
-    const cleared = await client.query(
-      `DELETE FROM public.entity_tags
-        WHERE entity_type = 'proposal' AND generated_by = 'rule'`,
-    );
-    console.info(`    Cleared ${cleared.rowCount ?? 0} prior proposal rule tags`);
-    return timed(`proposal tags upsert (n=${allTags.length})`, () => upsertTags(client, allTags));
-  });
-  console.info(`    Upserted ${written.upserted} proposal tags`);
+  // FIX-949: the write runs in ONE transaction (withTagRebuild) on one direct-pg
+  // client. Two bugs closed at once. (1) Atomicity: this was clear-in-its-own-txn
+  // then autocommitted upsert chunks, so a kill mid-upsert stranded the DELETE
+  // without its INSERTs — the FIX-945 shape, which hit the financial-entity path
+  // only because that is where the cancelled nightly landed. (2) The old
+  // `.delete()` error was console.error'd and then execution FELL THROUGH into
+  // the upsert, writing the fresh set onto a table that was never cleared — the
+  // exact stale-table outcome FIX-443's ordering was written to prevent, never
+  // applied here. A pg error throws, so a failed delete aborts the write.
+  const written = await withTagRebuild((client) =>
+    timed(`proposal tags write (n=${allTags.length})`, () =>
+      writeTagDiff(client, PROPOSAL_RULE_SCOPE, allTags),
+    ),
+  );
+  console.info(`    proposal tags: ${describeWrite(written)}`);
   return written;
 }
 
@@ -1044,7 +1210,7 @@ export async function tagOfficials(db: any): Promise<TagWriteCount> {
 
   if (officials.length === 0) {
     console.info("    No officials found. Skipping.");
-    return { upserted: 0, kept: 0 };
+    return { ...ZERO_TAG_WRITE };
   }
 
   console.info(`    Processing ${officials.length} officials`);
@@ -1302,36 +1468,38 @@ export async function tagOfficials(db: any): Promise<TagWriteCount> {
     );
   }
 
-  // Authoritative rebuild: clear this function's prior rule tags, then insert
-  // the freshly-computed set. Upsert-only writes would leave stale false
-  // positives — e.g. large_donor_funded tags computed from the truncated
-  // pre-FIX-427 prefix, or both freshman AND sophomore once an official crosses
-  // a tenure boundary.
+  // This function OWNS every official rule row: the scope's rows the fresh set
+  // no longer holds are deleted, and the set is written over the rest (FIX-1517;
+  // until then the whole scope was cleared and inserted again each night).
+  // Upsert-only writes would leave stale false positives — e.g.
+  // large_donor_funded tags computed from the truncated pre-FIX-427 prefix, or
+  // both freshman AND sophomore once an official crosses a tenure boundary.
   //
-  // NOTE (FIX-897): this DELETE is scoped by (entity_type, generated_by) with NO
-  // tag_category filter, so it owns EVERY official rule tag — pattern AND
-  // industry. That is exactly why the industry block above lives inside this
-  // function: industry rows written by any other job or pipeline would be
-  // silently wiped on the next nightly run (the co-owned-rows failure class,
-  // cf. FIX-808). If you ever need to write official rule tags from elsewhere,
-  // this DELETE must gain a tag_category scope FIRST. FIX-949 moved it to
-  // direct pg but deliberately did NOT narrow it — the unscoped ownership is
-  // the protection.
+  // NOTE (FIX-897): this scope (OFFICIAL_RULE_SCOPE) is (entity_type,
+  // generated_by) with NO tag_category filter, so it owns EVERY official rule
+  // tag — pattern AND industry. That is exactly why the industry block above
+  // lives inside this function: industry rows written by any other job or
+  // pipeline would be silently deleted on the next nightly run (the co-owned-rows
+  // failure class, cf. FIX-808). If you ever need to write official rule tags
+  // from elsewhere, this scope must gain a tag_category filter FIRST. FIX-949
+  // moved it to direct pg and FIX-1517 to the stale delete, and neither
+  // narrowed it — the unscoped ownership is the protection.
   //
-  // FIX-949: clear + upsert are one transaction (withTagRebuild), and the clear
-  // is direct-pg on that same client. Same two bugs as tagProposals — a kill
-  // mid-upsert used to strand a committed DELETE (FIX-945's shape, ~7.1k rows
-  // here), and a failed `.delete()` used to log and then upsert onto an uncleared
-  // table. A pg error throws, so the rebuild aborts instead.
-  const written = await withTagRebuild(async (client) => {
-    const cleared = await client.query(
-      `DELETE FROM public.entity_tags
-        WHERE entity_type = 'official' AND generated_by = 'rule'`,
-    );
-    console.info(`    Cleared ${cleared.rowCount ?? 0} prior official rule tags`);
-    return timed(`official tags upsert (n=${allTags.length})`, () => upsertTags(client, allTags));
-  });
-  console.info(`    Upserted ${written.upserted} official tags`);
+  // FIX-949: the write is one transaction (withTagRebuild) on one direct-pg
+  // client. Same two bugs as tagProposals — a kill mid-upsert used to strand a
+  // committed DELETE (FIX-945's shape, ~7.1k rows here), and a failed
+  // `.delete()` used to log and then upsert onto an uncleared table. A pg error
+  // throws, so the write aborts instead.
+  //
+  // FIX-1517: the tenure tag's metadata.through is the run's UTC day for every
+  // sitting member, so those rows are updated in place each night; the rest of
+  // the set is written only when it moved.
+  const written = await withTagRebuild((client) =>
+    timed(`official tags write (n=${allTags.length})`, () =>
+      writeTagDiff(client, OFFICIAL_RULE_SCOPE, allTags),
+    ),
+  );
+  console.info(`    official tags: ${describeWrite(written)}`);
   return written;
 }
 
@@ -1502,9 +1670,9 @@ export function dedupeIndustryTags<T extends { entity_id: string; tag: string; t
 
 // Exported (FIX-916) for the same reason tagOfficials is: the property that
 // matters cannot be unit-tested. A SECOND run must reproduce the same industry
-// row count rather than zeroing it or doubling it — this function's two
-// authoritative clears (rule via RPC, curated via clearCuratedIndustryTags) own
-// every industry row on the table, so anything written from outside is wiped on
+// row count rather than zeroing it or doubling it — this function's scope
+// (FE_INDUSTRY_SCOPE: the rule industry rows and the curated ones) owns every
+// such industry row on the table, so anything written from outside is deleted on
 // the next nightly and anything written twice from inside accumulates.
 export async function tagFinancialEntities(_db: unknown): Promise<TagWriteCount> {
   // [2/3] since FIX-959 — the donor-side tag writes must land before the
@@ -1753,13 +1921,14 @@ export async function tagFinancialEntities(_db: unknown): Promise<TagWriteCount>
       `(${curatedCount} re-assigned, ${suppressed} de-tagged)`,
   );
 
-  // Authoritative rebuild of the INDUSTRY category only (FIX-443 — 'size' is now
-  // cleared+rebuilt server-side by rebuild_financial_entity_size_tags above).
-  // Runs only AFTER both the keyword fetch and the NAICS rollup succeeded (each
-  // throws on failure), so a partial load can never wipe good tags.
+  // The write of the INDUSTRY category only (FIX-443 — 'size' is owned
+  // server-side by rebuild_financial_entity_size_tags). Runs only AFTER both the
+  // keyword fetch and the NAICS rollup succeeded (each throws on failure), so a
+  // partial load can never reach the stale delete, which would read every row
+  // the short set misses as stale.
   //
-  // FIX-949 / FIX-945: both clears and the upsert now run in ONE transaction on
-  // ONE direct-pg connection. This is the site the 2026-07-30 05:30 UTC nightly
+  // FIX-949 / FIX-945: the delete and the upsert run in ONE transaction on ONE
+  // direct-pg connection. This is the site the 2026-07-30 05:30 UTC nightly
   // cancellation actually hit: both DELETEs had committed, the single batched
   // upsert of ~40.5k rows was mid-flight, and the kill left prod with 24,000 of
   // 40,148 `rule` rows and ZERO of 425 `curated` ones — applyIndustryOverrides
@@ -1767,32 +1936,21 @@ export async function tagFinancialEntities(_db: unknown): Promise<TagWriteCount>
   // what a truncated upsert drops. FIX-443's ordering was working as designed
   // and could not help: it guards against a partial READ, not a killed process.
   //
-  // The rule clear still goes through clear_financial_entity_rule_tags rather
-  // than an inline DELETE — the function carries `SET statement_timeout = '120s'`
-  // and is the tested owner of the category scoping — but it is now invoked as
-  // SELECT over this transaction's client instead of over PostgREST, so it
-  // shares the transaction (and stops depending on the 8s role cap that made
-  // callWithRetry necessary here in the first place).
-  const industryUpserted = await withTagRebuild(async (client) => {
-    await client.query(`SELECT public.clear_financial_entity_rule_tags($1::text[])`, [
-      ["industry"],
-    ]);
-
-    // FIX-916: the function above is scoped to generated_by='rule', so the
-    // curated rows need their own clear or a changed/removed override would
-    // strand a stale tag and break the exactly-one-industry invariant. Same
-    // position as the rule clear — after every read, before the upsert.
-    const curatedCleared = await clearCuratedIndustryTags(client);
-    console.info(`    Cleared ${curatedCleared} prior curated industry tags`);
-
-    return timed(`financial industry tags upsert (n=${withOverrides.length})`, () =>
-      upsertTags(client, withOverrides),
-    );
-  });
+  // FIX-1517: ONE stale delete over both scopes — the rule rows
+  // (clear_financial_entity_rule_tags' predicate, restated inline; the function
+  // is no longer called) and the curated rows (FIX-916: a changed or removed
+  // override must not strand a stale tag and break the exactly-one-industry
+  // invariant). A key whose provenance flips between rule and curated loses its
+  // old row here and is inserted fresh by the upsert.
+  const industryWritten = await withTagRebuild((client) =>
+    timed(`financial industry tags write (n=${withOverrides.length})`, () =>
+      writeTagDiff(client, FE_INDUSTRY_SCOPE, withOverrides),
+    ),
+  );
   // [FIX-716] size tags moved to pg_cron run_rule_taggers('weekly'); this
   // function now returns only the industry tag count.
-  console.info(`    Wrote ${industryUpserted.upserted} industry tags (size tags now on pg_cron)`);
-  return industryUpserted;
+  console.info(`    financial industry tags: ${describeWrite(industryWritten)} (size tags on pg_cron)`);
+  return industryWritten;
 }
 
 // ---------------------------------------------------------------------------
@@ -1838,6 +1996,31 @@ async function refreshSectorAffinityFromTagChanges(): Promise<void> {
 // Main pipeline
 // ---------------------------------------------------------------------------
 
+const TAG_RULES_COUNT_KEYS = [
+  "kept", "deleted_stale", "written_inserted", "written_updated", "unchanged",
+] as const;
+
+/**
+ * The tag_rules row's metadata: `<count>_<tagger>` and `<count>_total` for each
+ * of kept (FIX-1273's keys, unchanged) and FIX-1517's deleted_stale,
+ * written_inserted, written_updated and unchanged. Flat, like the kept keys the
+ * receipts already read (receipts-daily.ts Q_TAG_RULES_KEPT).
+ */
+export function tagRulesMetadata(
+  byTagger: Record<"proposals" | "financial_entities" | "officials", TagWriteCount>,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const key of TAG_RULES_COUNT_KEYS) {
+    let total = 0;
+    for (const [tagger, w] of Object.entries(byTagger)) {
+      out[`${key}_${tagger}`] = w[key];
+      total += w[key];
+    }
+    out[`${key}_total`] = total;
+  }
+  return out;
+}
+
 export async function runRuleBasedTagger(): Promise<{ tagsCreated: number }> {
   console.info("\n=== Rule-based tagger ===");
   const logId = await startSync("tag_rules");
@@ -1869,17 +2052,21 @@ export async function runRuleBasedTagger(): Promise<{ tagsCreated: number }> {
 
     // FIX-1273: the FIX-1259 kept counts ride the FIX-911 metadata channel, so
     // the receipts read them from data_sync_log rather than the GHA log.
+    // FIX-1517 D5: the three top-level counts keep their meaning
+    // (rows_inserted is rows processed; the receipts and bands read them), and
+    // metadata gains what the diff write did, per tagger and in total. For each
+    // tagger written_inserted + written_updated + unchanged + kept equals its
+    // rows processed; deleted_stale stands beside them.
     await completeSync(logId, {
       inserted: tagsCreated,
       updated: 0,
       failed: 0,
       estimatedMb: 0,
-      metadata: {
-        kept_proposals: proposalTags.kept,
-        kept_financial_entities: financialTags.kept,
-        kept_officials: officialTags.kept,
-        kept_total: proposalTags.kept + financialTags.kept + officialTags.kept,
-      },
+      metadata: tagRulesMetadata({
+        proposals: proposalTags,
+        financial_entities: financialTags,
+        officials: officialTags,
+      }),
     });
     return { tagsCreated };
   } catch (err) {

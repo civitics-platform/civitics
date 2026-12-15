@@ -101,11 +101,12 @@ test("the drain guard still rejects junk and the retired keys", () => {
 });
 
 /**
- * THE ZEROING GUARD. tagFinancialEntities does an AUTHORITATIVE rebuild: it
- * calls clear_financial_entity_rule_tags(['industry']) and then re-inserts from
- * these two maps, dropping any match whose key fails to resolve to a label
- * (`if (!info) continue`). So a key that stops resolving does not degrade
- * gracefully — it silently deletes that entire industry on the next nightly.
+ * THE ZEROING GUARD. tagFinancialEntities OWNS the rule industry rows: it
+ * deletes every one the fresh set built from these two maps does not hold
+ * (FIX-1517; a clear and a re-insert until then), and the set drops any match
+ * whose key fails to resolve to a label (`if (!info) continue`). So a key that
+ * stops resolving does not degrade gracefully — it silently deletes that
+ * entire industry on the next nightly.
  *
  * This is exactly what the FIX-908 `pharma` → `health` rename would have caused
  * had INDUSTRY_KEYWORDS kept its old key: 4,919 rows, the single largest
