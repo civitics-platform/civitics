@@ -12,8 +12,10 @@
 -- Two result sets: every row whose name contains U+00C3, in census_geoid
 -- order; then the count by type. The character is written chr(195) so the
 -- statement reads the same whatever encoding a client sends this file in.
--- Expected after the repair (supabase/held/fix1510_county_names_utf8.sql, or
--- the migration it becomes): no rows, and no counts. The local clone reads
+-- Expected after the repair
+-- (supabase/migrations/20261215003000_fix1510_county_names_utf8.sql): no rows,
+-- and no counts. scripts/fix1510-read-county-names.sql reads short_name and
+-- the search index too. The local clone reads
 -- that since cc-413's rehearsal.
 --
 -- Read-only, jurisdictions only, no geometry column read.

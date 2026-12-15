@@ -1159,8 +1159,9 @@ repaired clone: `data:maps:bake -- --no-download`. The diff is the files that
 hold those names (`us-places.json` and the state's `<st>-counties.json` or
 district file) and `manifest.json` (`names_differing_from_census` and those
 files' bytes). The five digests do not move: they are ids and GEOIDs. cc-413
-did this for FIX-1510's 17 counties (`supabase/held/fix1510_county_names_utf8.sql`
-on the clone); the report now lists two name differences, MP and VI, whose
+did this for FIX-1510's 17 counties
+(`supabase/migrations/20261215003000_fix1510_county_names_utf8.sql`, held until
+cc-421, on the clone); the report now lists two name differences, MP and VI, whose
 rows carry the short form.
 
 **What the files hold.** Screen coordinates, never a longitude or latitude:
