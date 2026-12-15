@@ -54,7 +54,11 @@ const TWO = [tag("00000000-0000-4000-8000-000000000001", "tech"),
 test("upsertTags only overwrites rows whose generated_by matches, and only when a written column differs", async () => {
   const { client, sql } = captureClient(2);
   await upsertTags(client, TWO);
-  assert.equal(sql.length, 2, "the upsert, then the FIX-1517 counts");
+  assert.deepEqual(
+    sql.map((s) => s.trim().split(/\s+/)[0]),
+    ["INSERT", "DROP", "INSERT", "ANALYZE", "SELECT"],
+    "the upsert, then (called alone) the FIX-1517 staging of its keys and the counts",
+  );
   const differs = ["display_label", "display_icon", "visibility", "generated_by", "confidence", "pipeline_version", "metadata"]
     .map((c) => `"entity_tags"\\."${c}" IS DISTINCT FROM EXCLUDED\\."${c}"`)
     .join(" OR ");
@@ -66,7 +70,7 @@ test("upsertTags only overwrites rows whose generated_by matches, and only when 
         `AND \\(${differs}\\)$`,
     ),
   );
-  assert.match(sql[1]!, /^\s*SELECT /);
+  assert.match(sql[4]!, /^\s*SELECT /);
 });
 
 // FIX-1273 — the kept count leaves the function, so the rule tagger can stamp it

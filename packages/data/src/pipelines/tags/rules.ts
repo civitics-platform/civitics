@@ -695,27 +695,56 @@ export const ZERO_TAG_WRITE: TagWriteCount = Object.freeze({
 });
 
 /**
- * The fresh set's keys and provenance as five parallel arrays, $1–$5 of the
- * stale delete and the counts. One statement each, whatever the set's size: the
- * arrays reach the server as five parameters and are read back through unnest.
+ * FIX-1517 — the fresh set's keys and provenance, staged in a temp table the
+ * stale delete and the counts both read. One statement stages any size of set:
+ * five parallel arrays reach the server as five parameters through unnest.
+ *
+ * WHY A TEMP TABLE AND NOT unnest IN PLACE (measured on the clone, cc-423; the
+ * prompt's D2 allowed either): the planner has no statistics for unnest, and
+ * the scope's constants (entity_type = 'official' AND generated_by = 'rule')
+ * pass through the anti-join's equalities onto the unnest side, where each
+ * estimates 0.5 %. The officials' stale delete then planned as a Merge Anti
+ * Join on tag_category alone — 26.4M row pairs filtered, 4.3 s for 9,738 rows —
+ * and the 74,937-row financial count hashed all 3.65M rows of entity_tags
+ * (5.1 s, the whole heap read). From an ANALYZEd temp table: a Hash Anti Join,
+ * 29 ms (officials) and 111 ms (financial entities).
+ *
+ * Not ON COMMIT DROP, so it works the same inside a transaction or out: it is
+ * dropped first if a previous call on this session left it, a rollback takes
+ * its creation back, and the session's end drops it (withTagRebuild closes its
+ * connection after each tagger). pg_temp-qualified everywhere (the FIX-1248
+ * convention).
  */
-function freshKeyParams(tags: readonly TagInsert[]): [string[], string[], string[], string[], string[]] {
-  return [
-    tags.map((t) => t.entity_type),
-    tags.map((t) => t.entity_id),
-    tags.map((t) => t.tag),
-    tags.map((t) => t.tag_category),
-    tags.map((t) => t.generated_by),
-  ];
-}
+const FRESH = "pg_temp.tag_rules_fresh";
 
-const FRESH_KEYS =
-  "unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::text[]) " +
-  "AS f(entity_type, entity_id, tag, tag_category, generated_by)";
+async function stageFreshKeys(client: Client, tags: readonly TagInsert[]): Promise<void> {
+  await client.query(
+    `DROP TABLE IF EXISTS ${FRESH};
+     CREATE TEMP TABLE tag_rules_fresh (
+       entity_type  text NOT NULL,
+       entity_id    uuid NOT NULL,
+       tag          text NOT NULL,
+       tag_category text NOT NULL,
+       generated_by text NOT NULL
+     );`,
+  );
+  await client.query(
+    `INSERT INTO ${FRESH} (entity_type, entity_id, tag, tag_category, generated_by)
+     SELECT * FROM unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::text[])`,
+    [
+      tags.map((t) => t.entity_type),
+      tags.map((t) => t.entity_id),
+      tags.map((t) => t.tag),
+      tags.map((t) => t.tag_category),
+      tags.map((t) => t.generated_by),
+    ],
+  );
+  await client.query(`ANALYZE ${FRESH}`);
+}
 
 /**
  * FIX-1517 D4/D5 — what the upsert did, read from the table inside the
- * transaction, after it. One statement over the fresh keys:
+ * transaction, after it. One statement over the staged fresh keys:
  *   kept      — the key holds a row of another provenance;
  *   own       — the key holds a row of the fresh row's provenance;
  *   inserted  — that row was created by this transaction. `created_at` takes
@@ -727,10 +756,15 @@ const FRESH_KEYS =
  * changed − inserted and unchanged is own − changed. kept + own is counted, not
  * assumed: it equals rows processed only when every fresh key holds a row after
  * the upsert, which is the identity the tag_rules row lets a reader check.
+ *
+ * One probe of the key a fresh row: LATERAL … LIMIT 1 is not flattened into a
+ * join, so it cannot plan as a hash over the whole table (1.9 s and every heap
+ * page on the clone, even from the ANALYZEd temp table); it reads only the rows
+ * the upsert has just visited (569 ms for 74,937 on the clone). The key is
+ * unique, so LIMIT 1 changes no count.
  */
 async function countTagWrites(
   client: Client,
-  tags: readonly TagInsert[],
   processed: number,
   changed: number,
 ): Promise<TagUpsertCount> {
@@ -739,13 +773,15 @@ async function countTagWrites(
             count(*) FILTER (WHERE e.generated_by = f.generated_by)::int AS own,
             count(*) FILTER (WHERE e.generated_by = f.generated_by
                                AND e.created_at = now())::int AS inserted
-       FROM ${FRESH_KEYS}
-       JOIN public.entity_tags e
-         ON e.entity_type  = f.entity_type
-        AND e.entity_id    = f.entity_id
-        AND e.tag          = f.tag
-        AND e.tag_category = f.tag_category`,
-    freshKeyParams(tags),
+       FROM ${FRESH} f
+       CROSS JOIN LATERAL (
+             SELECT x.generated_by, x.created_at
+               FROM public.entity_tags x
+              WHERE x.entity_type  = f.entity_type
+                AND x.entity_id    = f.entity_id
+                AND x.tag          = f.tag
+                AND x.tag_category = f.tag_category
+              LIMIT 1) e`,
   );
   const row = (res.rows[0] ?? {}) as { kept?: unknown; own?: unknown; inserted?: unknown };
   const kept = Number(row.kept ?? 0);
@@ -770,7 +806,16 @@ async function countTagWrites(
   return out;
 }
 
-export async function upsertTags(client: Client, tags: TagInsert[]): Promise<TagUpsertCount> {
+/**
+ * The upsert and its counts. `staged`: the caller has already staged this same
+ * set (writeTagDiff does, before its stale delete); otherwise it is staged here,
+ * after the upsert, for the counts.
+ */
+export async function upsertTags(
+  client: Client,
+  tags: TagInsert[],
+  opts: { staged?: boolean } = {},
+): Promise<TagUpsertCount> {
   if (tags.length === 0) {
     return { upserted: 0, kept: 0, written_inserted: 0, written_updated: 0, unchanged: 0 };
   }
@@ -796,7 +841,8 @@ export async function upsertTags(client: Client, tags: TagInsert[]): Promise<Tag
     // instead of reporting a partial write as a success.
     throw new Error(`entity_tags bulk upsert: ${failed} row(s) failed`);
   }
-  const counts = await countTagWrites(client, tags, upserted, changed);
+  if (!opts.staged) await stageFreshKeys(client, tags);
+  const counts = await countTagWrites(client, upserted, changed);
   console.info(`    entity_tags: ${counts.kept} row(s) kept as another writer's provenance (FIX-1259)`);
   return counts;
 }
@@ -854,41 +900,40 @@ export const FE_INDUSTRY_SCOPE = `(${FE_RULE_INDUSTRY_SCOPE}) OR (${FE_CURATED_I
  *
  * An EMPTY fresh set deletes the whole scope, exactly as the clear did (D6):
  * the callers decide when a set is empty, and this does not second-guess them.
+ *
+ * Reads the staged set (stageFreshKeys), so it runs after the staging.
  */
-export async function deleteStaleTags(
-  client: Client,
-  scope: string,
-  tags: readonly TagInsert[],
-): Promise<number> {
+async function deleteStaleTags(client: Client, scope: string): Promise<number> {
   const res = await client.query(
     `DELETE FROM public.entity_tags e
       WHERE (${scope})
         AND NOT EXISTS (
               SELECT 1
-                FROM ${FRESH_KEYS}
+                FROM ${FRESH} f
                WHERE f.entity_type  = e.entity_type
                  AND f.entity_id    = e.entity_id
                  AND f.tag          = e.tag
                  AND f.tag_category = e.tag_category
                  AND f.generated_by = e.generated_by)`,
-    freshKeyParams(tags),
   );
   return res.rowCount ?? 0;
 }
 
 /**
  * FIX-1517 D1 — one tagger's write, on the caller's transaction client, in
- * this order: the stale delete, the upsert (unchanged rows skipped), the
- * counts. withTagRebuild wraps it, so a kill anywhere leaves the table as it
- * was (FIX-945 / FIX-949), and the reads stay outside and before it (FIX-443).
+ * this order: stage the fresh keys, the stale delete, the upsert (unchanged
+ * rows skipped), the counts. withTagRebuild wraps it, so a kill anywhere leaves
+ * the table as it was (FIX-945 / FIX-949), and the reads stay outside and
+ * before it (FIX-443).
  */
 export async function writeTagDiff(
   client: Client,
   scope: string,
   tags: TagInsert[],
 ): Promise<TagWriteCount> {
-  const deleted_stale = await deleteStaleTags(client, scope, tags);
-  const written = await upsertTags(client, tags);
+  await stageFreshKeys(client, tags);
+  const deleted_stale = await deleteStaleTags(client, scope);
+  const written = await upsertTags(client, tags, { staged: true });
   return { ...written, deleted_stale };
 }
 

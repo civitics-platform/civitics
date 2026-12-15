@@ -123,14 +123,16 @@ test("wiring: each tagger writes through writeTagDiff with its own scope, and no
 
 type Call = { text: string; params: unknown[] | undefined };
 
-/** Records every statement; answers the counts SELECT; can reject one verb. */
-function fakeClient(opts: { failOn?: string; rowCount?: number; counts?: Record<string, number> } = {}) {
+/** Records every statement; answers the counts SELECT; can reject one statement. */
+function fakeClient(
+  opts: { failOn?: (sql: string) => boolean; rowCount?: number; counts?: Record<string, number> } = {},
+) {
   const calls: Call[] = [];
   const client = {
     query: async (text: string, params?: unknown[]) => {
       calls.push({ text, params });
       const verb = text.trim().split(/\s+/)[0]!.toUpperCase();
-      if (opts.failOn === verb) throw new Error(`simulated failure: ${verb}`);
+      if (opts.failOn?.(text)) throw new Error(`simulated failure: ${verb}`);
       if (verb === "SELECT") return { rows: [opts.counts ?? { kept: 0, own: 0, inserted: 0 }], rowCount: 1 };
       return { rows: [], rowCount: opts.rowCount ?? 0 };
     },
@@ -139,6 +141,10 @@ function fakeClient(opts: { failOn?: string; rowCount?: number; counts?: Record<
 }
 
 const verbs = (calls: Call[]) => calls.map((c) => c.text.trim().split(/\s+/)[0]!.toUpperCase());
+
+const STAGE = ["DROP", "INSERT", "ANALYZE"]; // DROP … ; CREATE TEMP TABLE …, then the keys, then stats
+const isStage = (sql: string) => sql.includes("pg_temp.tag_rules_fresh") && /^\s*INSERT/.test(sql);
+const isUpsert = (sql: string) => /^\s*INSERT/.test(sql) && sql.includes("ON CONFLICT");
 
 const fresh = (entity_id: string, tag: string, generated_by: "rule" | "curated" = "rule"): TagInsert => ({
   entity_type: "financial_entity",
@@ -158,67 +164,85 @@ const A = "00000000-0000-4000-8000-0000000000a1";
 const B = "00000000-0000-4000-8000-0000000000b2";
 const SET = [fresh(A, "finance"), fresh(B, "energy", "curated")];
 
-test("D1: BEGIN, the stale delete, the upsert, the counts, COMMIT — on one client", async () => {
+test("D1: BEGIN, stage the keys, the stale delete, the upsert, the counts, COMMIT — on one client", async () => {
   const { client, calls } = fakeClient({ rowCount: 1, counts: { kept: 0, own: 2, inserted: 1 } });
   const out = await runTagRebuildTransaction(client, (c) => writeTagDiff(c, FE_INDUSTRY_SCOPE, SET));
-  assert.deepEqual(verbs(calls), ["BEGIN", "DELETE", "INSERT", "SELECT", "COMMIT"]);
+  assert.deepEqual(verbs(calls), ["BEGIN", ...STAGE, "DELETE", "INSERT", "SELECT", "COMMIT"]);
+  assert.ok(isUpsert(calls[5]!.text), "the second INSERT is the upsert");
   assert.deepEqual(out, {
     upserted: 2, kept: 0, written_inserted: 1, written_updated: 0, unchanged: 1, deleted_stale: 1,
   });
 });
 
-test("D2: the stale delete is the scope minus the fresh set, matched on the key AND generated_by", async () => {
+test("D2: the stale delete is the scope minus the staged fresh set, matched on the key AND generated_by", async () => {
   const { client, calls } = fakeClient();
   await runTagRebuildTransaction(client, (c) => writeTagDiff(c, FE_INDUSTRY_SCOPE, SET));
-  const del = calls[1]!;
-  const text = squash(del.text);
-  assert.ok(text.startsWith(`DELETE FROM public.entity_tags e WHERE (${FE_INDUSTRY_SCOPE}) AND NOT EXISTS (`), text);
-  for (const col of ["entity_type", "entity_id", "tag", "tag_category", "generated_by"]) {
-    assert.ok(text.includes(`f.${col} = e.${col}`), `the anti-join must match ${col}`);
-  }
-  assert.ok(text.includes("unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::text[])"));
-  assert.deepEqual(del.params, [
+  const stage = calls.find((c) => isStage(c.text))!;
+  assert.ok(squash(stage.text).includes("unnest($1::text[], $2::uuid[], $3::text[], $4::text[], $5::text[])"));
+  assert.deepEqual(stage.params, [
     ["financial_entity", "financial_entity"],
     [A, B],
     ["finance", "energy"],
     ["industry", "industry"],
     ["rule", "curated"],
   ]);
+  const del = calls.find((c) => /^\s*DELETE/.test(c.text))!;
+  const text = squash(del.text);
+  assert.ok(
+    text.startsWith(
+      `DELETE FROM public.entity_tags e WHERE (${FE_INDUSTRY_SCOPE}) AND NOT EXISTS ( SELECT 1 FROM pg_temp.tag_rules_fresh f WHERE`,
+    ),
+    text,
+  );
+  for (const col of ["entity_type", "entity_id", "tag", "tag_category", "generated_by"]) {
+    assert.ok(text.includes(`f.${col} = e.${col}`), `the anti-join must match ${col}`);
+  }
+  const count = calls.find((c) => /^\s*SELECT/.test(c.text))!;
+  assert.match(squash(count.text), /FROM pg_temp\.tag_rules_fresh f CROSS JOIN LATERAL \( SELECT .* LIMIT 1\) e$/);
+});
+
+test("D1: a failed staging rolls back before the delete", async () => {
+  const { client, calls } = fakeClient({ failOn: isStage });
+  await assert.rejects(
+    runTagRebuildTransaction(client, (c) => writeTagDiff(c, PROPOSAL_RULE_SCOPE, SET)),
+    /simulated failure: INSERT/,
+  );
+  assert.deepEqual(verbs(calls), ["BEGIN", "DROP", "INSERT", "ROLLBACK"]);
 });
 
 test("D1: a failed stale delete rolls back before any upsert", async () => {
-  const { client, calls } = fakeClient({ failOn: "DELETE" });
+  const { client, calls } = fakeClient({ failOn: (s) => /^\s*DELETE/.test(s) });
   await assert.rejects(
     runTagRebuildTransaction(client, (c) => writeTagDiff(c, PROPOSAL_RULE_SCOPE, SET)),
     /simulated failure: DELETE/,
   );
-  assert.deepEqual(verbs(calls), ["BEGIN", "DELETE", "ROLLBACK"]);
+  assert.deepEqual(verbs(calls), ["BEGIN", ...STAGE, "DELETE", "ROLLBACK"]);
 });
 
 test("D1: a failed upsert rolls back — the delete is not committed without its writes", async () => {
   // bulkUpsert logs a failed chunk and counts it; upsertTags throws on it.
-  const { client, calls } = fakeClient({ failOn: "INSERT" });
+  const { client, calls } = fakeClient({ failOn: isUpsert });
   await assert.rejects(
     runTagRebuildTransaction(client, (c) => writeTagDiff(c, OFFICIAL_RULE_SCOPE, SET)),
     /entity_tags bulk upsert: 2 row\(s\) failed/,
   );
-  assert.deepEqual(verbs(calls), ["BEGIN", "DELETE", "INSERT", "ROLLBACK"]);
+  assert.deepEqual(verbs(calls), ["BEGIN", ...STAGE, "DELETE", "INSERT", "ROLLBACK"]);
 });
 
 test("D1: a failed count rolls back too — nothing commits without its counts", async () => {
-  const { client, calls } = fakeClient({ failOn: "SELECT" });
+  const { client, calls } = fakeClient({ failOn: (s) => /^\s*SELECT/.test(s) });
   await assert.rejects(
     runTagRebuildTransaction(client, (c) => writeTagDiff(c, FE_INDUSTRY_SCOPE, SET)),
     /simulated failure: SELECT/,
   );
-  assert.deepEqual(verbs(calls), ["BEGIN", "DELETE", "INSERT", "SELECT", "ROLLBACK"]);
+  assert.deepEqual(verbs(calls), ["BEGIN", ...STAGE, "DELETE", "INSERT", "SELECT", "ROLLBACK"]);
 });
 
 test("D6: an empty fresh set still runs the delete over the whole scope, as the clear did", async () => {
   const { client, calls } = fakeClient({ rowCount: 7 });
   const out = await runTagRebuildTransaction(client, (c) => writeTagDiff(c, PROPOSAL_RULE_SCOPE, []));
-  assert.deepEqual(verbs(calls), ["BEGIN", "DELETE", "COMMIT"]);
-  assert.deepEqual(calls[1]!.params, [[], [], [], [], []]);
+  assert.deepEqual(verbs(calls), ["BEGIN", ...STAGE, "DELETE", "COMMIT"]);
+  assert.deepEqual(calls.find((c) => isStage(c.text))!.params, [[], [], [], [], []]);
   assert.deepEqual(out, { ...ZERO_TAG_WRITE, deleted_stale: 7 });
 });
 
