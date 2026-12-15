@@ -1,0 +1,47 @@
+{
+  "cc": "424",
+  "prompt": "cc-prompt-424-the-status-half-waits-for-a-stated-second-before-it-starts-just-after-pg-crons-launches-no-cron-line-moves-files-and-closes-one-fix-code-only.md",
+  "started_at": "2026-12-15T04:42:58Z",
+  "finished_at": "2026-12-15T05:02:00Z",
+  "head_before": "541e4eb5",
+  "head_after": "208ce120",
+  "commits": [
+    {
+      "sha": "7bd55ea3",
+      "subject": "[skip vercel] chore(fixes): file FIX-1518, lane ops — the platform snapshot's status half starts at no stated second, so it runs across pg_cron's :01 and :31 launches (cc-424 Item 1)"
+    },
+    {
+      "sha": "59e35a9a",
+      "subject": "fix(cron): FIX-1518 — the platform snapshot's status half waits for second 2 of a minute before it starts, so a run under 58 s crosses no pg_cron launch (cc-424 Item 2)"
+    },
+    {
+      "sha": "2bf88348",
+      "subject": "[skip vercel] docs(ops): the status half's start second — second 2 of a minute, window to 10, longest wait 52 s; cron line and usage half unmoved; the hourly line waits on the owed read (cc-424 Item 3)"
+    },
+    {
+      "sha": "208ce120",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-424 — FIX-1518 closed local-only on 59e35a9a (the status half waits for second 2 of a minute; deploy dpl_7gciqEVyzN2VaR5QnKi7bqanW8S7 Ready 2026-12-15 04:56:08Z); delta 0, 40 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1518"
+  ],
+  "fixes_filed": [
+    "FIX-1518"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Permission prompt, denied (Item 4): a chained command that read 8bc6cfc0's trailers, then ran git checkout -- docs/done.log, git rebase origin/main and pnpm -s fixes:sync. It ran because fixes:sync had run on a tree one commit behind origin/main (cc-421's 8bc6cfc0 landed between the push and the sync). Not retried. The item finished without it: 8bc6cfc0 has no trailer and does not touch done.log, so the one new row (FIX-1518, 59e35a9a) was committed as it stood and then rebased. fixes:check after: newLoggedEntries 0, 40 open."
+  ],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1518",
+      "what": "24 h of status ticks after the deploy (dpl_7gciqEVyzN2VaR5QnKi7bqanW8S7, Ready 2026-12-15T04:56:08Z; first tick 05:00Z), read with scripts/fix1411-read-status-ticks.sql T1: every status start's second-in-minute at 2 to 12, no run crossing a minute boundary unless it ran over 58 s, and no job startup timeout on box-health-probe or dispatcher-tick at a boundary inside a status run; the ticks before the deploy printed apart",
+      "after": "2026-12-16T05:00Z"
+    }
+  ]
+}
