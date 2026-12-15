@@ -6,7 +6,8 @@
  * No database: the text of the scopes and of the tagger's wiring, and the
  * ORDER of statements inside one tagger's transaction, driven through a fake
  * client. What the statements do to real rows is rule-tag-diff-clone.test.ts
- * (CIVITICS_CLONE_TESTS=1), and the whole tagger against the clone is
+ * (clone-gated; this file is not, so run-tests.mjs keeps it in the concurrent
+ * pass), and the whole tagger against the clone is
  * docs/audits/2026-12-15-tag-rules-diff-write.md.
  *
  * The invariants this keeps from the tree's own comments:
