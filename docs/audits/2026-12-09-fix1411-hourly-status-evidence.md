@@ -1931,3 +1931,82 @@ SELECT jsonb_pretty(jsonb_build_object(
           jsonb_object_keys(u.payload) k)
 ));
 ```
+
+## The ticks since cc-387 (cc-419)
+
+Read 01:16:58Z 12-15 on prod, read-only. Two statements went through
+`node scripts/db-query.mjs --prod --timeout 15s`, from the committed
+`scripts/fix1411-read-status-ticks.sql`. T1 is cc-387's S2 and T2 its S6,
+with the window as two literals: **01:00Z 12-10 → 01:15Z 12-15**. This is
+their third run. Re-reads only: FIX-1411 stays open, and nothing is recorded.
+
+**What the window holds.**
+- **The cron side is whole.** It runs from runid 332059, the window's
+  `runid_floor`.
+- **The status side is not.** `status_snapshot`'s oldest row is **07:01:26Z
+  12-13**, about 42 h before the read, so 85 ticks are read: 12-13 07:00Z →
+  12-15 01:00Z. The ticks 01:00Z 12-10 → 07:00Z 12-13 are gone, and cc-389
+  read 12-10's.
+- **`platform_usage_snapshot` keeps the whole window:** 241 rows, 01:00:39Z
+  12-10 → 01:00:32Z 12-15.
+- **Two changes fall inside it.** cc-417 moved the site's functions to `pdx1`
+  at 01:13Z 12-14, and Craig restarted prod at 01:31:48Z. They are 18 minutes
+  apart, so this read cannot tell their effects apart.
+
+### The table
+
+| ticks | n | start, s past the minute: median / p95 / max | length ms: median / p95 / max | crossed `:01:00` / `:31:00` |
+|---|---:|---|---|---|
+| all | 85 | 36.8 / 47.2 / 54.6 | 16,034 / 33,910 / 60,119 | 16 (13 at `:01`, 3 at `:31`) |
+| before the restart (12-13 07:00Z → 12-14 01:30Z) | 38 | 40.1 / 52.8 / 54.6 | 15,690 / 41,137 / 60,119 | 11 |
+| after it (12-14 02:00Z → 12-15 01:00Z) | 47 | 33.4 / 42.5 / 47.3 | 16,153 / 23,671 / 39,079 | 5 |
+
+- **Gaps:** every gap is 29.3–30.8 minutes. No tick was missed: the restart
+  fell between the 01:30 and 02:00Z runs.
+- **The 16 crossings** ran 16,845–60,119 ms (median 26,600). The 69 that did
+  not cross ran 8,723–24,653 ms (median 14,494).
+  - **At a crossing,** the boundary's probe ran 106–11,855 ms (median 4,088)
+    and its tick 225–16,422 ms (median 6,460).
+  - **Without one,** the probe ran 77–4,827 ms (median 125) and the tick
+    198–4,338 ms (median 744).
+- **Three rows carry an error,** all crossings: 10:00:52Z (44,047 ms),
+  13:00:45Z (40,623 ms) and 22:30:35Z 12-13 (60,119 ms). The error text is not
+  read here.
+- **The longest runs:** 60,119 (22:30:35Z 12-13, inside Sunday's fec phase),
+  44,047 (10:00:52Z 12-13), 40,623 (13:00:45Z), 39,079 (04:00:34Z 12-14) and
+  34,000 ms (00:30:40Z 12-14).
+
+### Every `job startup timeout`, 01:00Z 12-10 → 01:15Z 12-15
+
+There are **33 rows at 16 launch instants.** Every instant is a `:01:00` or
+`:31:00` boundary, the status pair's shape.
+- **Pairs:** 15 instants each hold one `box-health-probe` and one
+  `dispatcher-tick`.
+- **The one that is not a pair:** 12-11 09:01:00Z also holds a dispatcher
+  one-shot, jobid 4654, whose `cron.job` row is gone.
+- **Since 22:31Z 12-13: none.** That is 26.7 h to the read, across the restart
+  and both nightlies.
+- **The holding status row** is read only where `status_snapshot` still keeps
+  it: the last three pairs. Each is held by a crossing status run.
+
+| launch (Z) | the runs (runid → end) | the status row whose run holds it |
+|---|---|---|
+| 12-10 02:01:00.01623 | `box-health-probe` 332240 → 02:01:10.017709<br>`dispatcher-tick` 332241 → 02:01:18.511246 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-10 18:01:00.006588 | `box-health-probe` 334699 → 18:01:10.008249<br>`dispatcher-tick` 334700 → 18:01:10.018396 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-11 01:01:00.003626 | `box-health-probe` 335767 → 01:01:13.646404<br>`dispatcher-tick` 335768 → 01:01:13.704672 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-11 02:01:00.00569 | `box-health-probe` 335920 → 02:01:10.318612<br>`dispatcher-tick` 335921 → 02:01:10.321936 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-11 09:01:00.000168 | `box-health-probe` 337004 → 09:01:10.002973<br>`jobid 4654, no cron.job row` 337005 → 09:01:10.005206<br>`dispatcher-tick` 337006 → 09:01:10.012347 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-11 13:31:00.000265 | `box-health-probe` 337684 → 13:31:19.423918<br>`dispatcher-tick` 337685 → 13:31:19.46019 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-11 21:31:00.008864 | `box-health-probe` 338909 → 21:31:24.380585<br>`dispatcher-tick` 338910 → 21:31:24.396657 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-12 06:01:00.005886 | `box-health-probe` 340213 → 06:01:11.310911<br>`dispatcher-tick` 340214 → 06:01:11.334566 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-12 10:31:00.003157 | `box-health-probe` 340911 → 10:31:10.008878<br>`dispatcher-tick` 340912 → 10:31:10.030251 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-12 13:01:00.000308 | `box-health-probe` 341292 → 13:01:10.006275<br>`dispatcher-tick` 341293 → 13:01:10.008121 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-12 14:01:00.008434 | `box-health-probe` 341445 → 14:01:12.122176<br>`dispatcher-tick` 341446 → 14:01:12.133128 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-12 18:01:00.004677 | `box-health-probe` 342057 → 18:01:11.401935<br>`dispatcher-tick` 342058 → 18:01:11.405152 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-13 04:01:00.000209 | `box-health-probe` 343570 → 04:01:10.642335<br>`dispatcher-tick` 343571 → 04:01:10.668805 | not kept (status_snapshot's oldest row is 12-13 07:01:26Z) |
+| 12-13 10:01:00.001127 | `box-health-probe` 344503 → 10:01:11.856146<br>`dispatcher-tick` 344504 → 10:01:11.883761 | id 7246: 10:00:52.785742 → 10:01:36.832742 (44,047 ms) |
+| 12-13 20:01:00.00236 | `box-health-probe` 346030 → 20:01:10.004245<br>`dispatcher-tick` 346031 → 20:01:10.049804 | id 7266: 20:00:42.486395 → 20:01:14.046395 (31,560 ms) |
+| 12-13 22:31:00.000042 | `box-health-probe` 346411 → 22:31:10.0015<br>`dispatcher-tick` 346412 → 22:31:10.006853 | id 7271: 22:30:35.941706 → 22:31:36.060706 (60,119 ms) |
+
+The statements are `scripts/fix1411-read-status-ticks.sql` whole; its header
+says what moved from cc-387's text.
