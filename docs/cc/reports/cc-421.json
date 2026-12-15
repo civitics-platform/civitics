@@ -1,0 +1,46 @@
+{
+  "cc": "421",
+  "prompt": "cc-prompt-421-fix1510-pushed-class-p-17-county-names-and-17-short-names-put-right-on-prod-the-held-file-gains-the-short-names-and-becomes-a-migration-craigs-go-closes-one-fix.md",
+  "started_at": "2026-12-15T04:33:09Z",
+  "finished_at": "2026-12-15T05:26:00Z",
+  "head_before": "1a9c8000",
+  "head_after": "5352da69",
+  "commits": [
+    {
+      "sha": "8bc6cfc0",
+      "subject": "[skip vercel] feat(db): FIX-1510 — the county-names repair becomes a migration and gains the 17 short names (cc-421)"
+    },
+    {
+      "sha": "6a865b1d",
+      "subject": "[skip vercel] chore(fixes): FIX-1510 — closed on prod: the push's NOTICE read 17 names and 17 short names, the after reads no U+00C3 in either column, and updated_at moved on exactly the 17 (cc-421)"
+    },
+    {
+      "sha": "e803e957",
+      "subject": "[skip vercel] docs(maps): FIX-1510 on prod — step s2b done (cc-421); OPERATIONS names the push's instant, the short names with the names, the search index a rebuild later, the read and revert files"
+    },
+    {
+      "sha": "5352da69",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-421 — FIX-1510 closed local+prod on 6a865b1d (the county-names migration 20261215003000 pushed 2026-12-15 05:17Z: 17 names and 17 short names); delta -1, 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1510"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261215003000_fix1510_county_names_utf8.sql"
+  ],
+  "prod_writes": "One class-P push of one file (20261215003000) via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data, started 05:17:29Z on Craig's Go. Receipt: (1) gate wait 05:17:32.208Z → ok=true 05:17:32.558Z (0.3 s, 1 poll; census pass, 1 render / 1 event in 60 min, ratio 0.51, floor 6; edge 1 of 2,162 = 0.05 %); (2) blocked_tokens [], so no b: and no a:nightly_next_start token; (3) claim 05:17:37.729Z → 05:17:44.198Z (6.5 s; 17 guarded pipelines held and cleared); (4) 0 data_sync_log skipped rows inside the claim; (5) 0 dispatch_log ticks inside it (48974 at 05:17:00.296Z nothing_due falls before it). NOTICE: names 17 of 17, short names 17 of 17, rows still holding U+00C3 name 0 / short_name 0; updated_at 05:17:38.531252Z on exactly those 17 rows. Head 20261215003000 / 602. No revert, no ANALYZE, no VACUUM, no index rebuild ran on prod.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "district-maps",
+  "owed": [
+    {
+      "fix": "FIX-1510",
+      "what": "after the first refresh-derived-mvs-daily that follows the push (prod's last index refresh was 12-14 06:52:05Z): scripts/fix1510-read-county-names.sql on prod reads all 17 index rows refreshed after 05:17:38Z, with no U+00C3 in display_name and no broken word in search_tsv; and Craig's look on www.civitics.com at /jurisdictions?q=Mayag, Doña Ana County's page /jurisdictions/7d24faa0-3738-4610-bee3-c099ae13b482, and New Mexico's page /jurisdictions/31c16780-3c6b-40d7-b1fe-6dcc488ff3b4 (EXPECTED STILL BROKEN: its county list is jurisdiction_page_cache, last refreshed 2026-06-27, which nothing on prod refreshes), and the search box finding Mayagüez",
+      "after": "2026-12-15T08:00Z"
+    }
+  ]
+}
