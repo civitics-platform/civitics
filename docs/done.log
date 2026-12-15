@@ -2074,3 +2074,4 @@
 2026-12-15 | FIX-1514 | ccd53def | prod-only | [skip vercel] chore(fixes): FIX-1514 — Craig's look at cc-411 on prod: /districts, a state, a district and the homepage's Find your representatives link (cc-418)
 2026-12-15 | FIX-1515 | 3f0a019e | prod-only | [skip vercel] chore(fixes): FIX-1515 — Craig's three timing pastes on pdx1, signed in after cc-417's deploy: the reps wave 120, 123 and 85 ms against 1,399 on iad1 (cc-418)
 2026-12-15 | FIX-1518 | 59e35a9a | local-only | fix(cron): FIX-1518 — the platform snapshot's status half waits for second 2 of a minute before it starts, so a run under 58 s crosses no pg_cron launch (cc-424 Item 2)
+2026-12-15 | FIX-1510 | 6a865b1d | local+prod | [skip vercel] chore(fixes): FIX-1510 — closed on prod: the push's NOTICE read 17 names and 17 short names, the after reads no U+00C3 in either column, and updated_at moved on exactly the 17 (cc-421)
