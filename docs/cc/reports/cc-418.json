@@ -1,0 +1,55 @@
+{
+  "cc": "418",
+  "prompt": "cc-prompt-418-fix1513-pushed-class-p-two-partial-indexes-on-officials-prods-three-plans-read-before-and-after-postgrests-own-statements-proved-on-the-clone-closes-one-fix.md",
+  "started_at": "2026-12-15T02:28:34Z",
+  "finished_at": "2026-12-15T02:53:00Z",
+  "head_before": "6682238d",
+  "head_after": "c297fb12",
+  "commits": [
+    {
+      "sha": "3e5ddfe9",
+      "subject": "[skip vercel] feat(db): FIX-1513 — two partial indexes on officials for the district-link and sitting-member reads, class P under lock_timeout 5s; the revert file; the test (cc-418 Item 1)"
+    },
+    {
+      "sha": "d1d37bf5",
+      "subject": "[skip vercel] docs(ops): the YOU node's reps wave — prod's three officials plans before and after FIX-1513's two partial indexes, their sizes, the push's wall, D5's count through PostgREST on the clone, the revert (cc-418 Item 5)"
+    },
+    {
+      "sha": "9cfebde4",
+      "subject": "[skip vercel] chore(fixes): FIX-1513 — closed on prod: the push's read-back named both partial indexes on officials, and each of the three after-plans' second runs names its index (cc-418)"
+    },
+    {
+      "sha": "3f0a019e",
+      "subject": "[skip vercel] chore(fixes): FIX-1515 — Craig's three timing pastes on pdx1, signed in after cc-417's deploy: the reps wave 120, 123 and 85 ms against 1,399 on iad1 (cc-418)"
+    },
+    {
+      "sha": "ccd53def",
+      "subject": "[skip vercel] chore(fixes): FIX-1514 — Craig's look at cc-411 on prod: /districts, a state, a district and the homepage's Find your representatives link (cc-418)"
+    },
+    {
+      "sha": "c297fb12",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-418 — FIX-1513 closed local+prod on 9cfebde4 (two partial indexes on officials, pushed 2026-12-15 02:47Z); FIX-1514 and FIX-1515 recorded prod-only on Craig's looks; delta -1, 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1513",
+    "FIX-1514",
+    "FIX-1515"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261215002000_fix1513_officials_read_indexes.sql"
+  ],
+  "prod_writes": "One class-P push of one file (20261215002000) via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data, started 02:47:10Z. Receipt: (1) gate wait 02:47:12.220Z → ok=true 02:47:12.460Z (0.2 s, 1 poll; census pass, 2 renders / 2 events in 60 min, ratio 1.01, floor 6; edge 1 of 1,916 = 0.05 %); (2) blocked_tokens [], so no b: and no a:nightly_next_start token; (3) claim 02:47:17.247Z → 02:47:18.528Z (1.3 s; 17 guarded pipelines held and cleared); (4) 0 data_sync_log skipped rows inside the claim; (5) 0 dispatch_log ticks inside it (02:47:00.315Z nothing_due falls before it). Read-back: officials_district_link_idx 450560 bytes, officials_sitting_role_idx 16384 bytes, both valid and ready. Head 20261215002000 / 601. No revert, no ANALYZE, no VACUUM ran on prod.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1513",
+      "what": "a day after the push, on prod: scripts/officials-read-scan-facts.sql reads idx_scan above 0 on officials_district_link_idx and on officials_sitting_role_idx (PostgREST's own statements take them), with seq_scan's rise on officials since the after-read (18,657 at 02:47:29Z) beside it; and Craig's look, signed in: /api/graph/my-representatives?timing=1 three times, the three timing objects pasted beside 12-13 18:14 PST's (reps 120, 123, 85 ms)",
+      "after": "2026-12-16T02:47Z"
+    }
+  ]
+}
