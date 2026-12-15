@@ -14,6 +14,9 @@
  *  - "status" → writeStatusSnapshot alone.
  *  - "both" → usage, then status, then the alert passes: the pre-split route.
  *
+ * On "status" and "both" the status write waits first for second 2 of a
+ * minute (FIX-1518, @/lib/status-start-second); "usage" never waits.
+ *
  * In the response, a half that did not run reports `*_snapshot_ok: null`,
  * and it neither marks the tick partial nor fails it.
  */
@@ -27,6 +30,7 @@ import {
   type PlatformUsagePayload,
 } from "@civitics/db";
 import { writeStatusSnapshot } from "../../../claude/status/_lib/status-snapshot";
+import { STATUS_START_SECOND, waitForStatusStart } from "@/lib/status-start-second";
 import {
   sendEmail,
   renderKillSwitchEmail,
@@ -528,6 +532,14 @@ export async function runPlatformSnapshot(
   // route runs only its own write; null means "not this half".
   const platformOutcome =
     half !== "status" ? (await Promise.allSettled([writePlatformUsageSnapshot(db)]))[0]! : null;
+  // FIX-1518 (cc-424): the status half starts at second 2 of a minute, just
+  // after pg_cron's second-0 launches, so a run under 58 s crosses none of
+  // them. Up to 52 s, after the usage write and before writeStatusSnapshot, so
+  // query_time_ms does not include it. @/lib/status-start-second says why 2.
+  const statusStartWaitMs = half !== "usage" ? await waitForStatusStart() : null;
+  if (statusStartWaitMs !== null) {
+    console.info(`[platform-snapshot] status half waited ${statusStartWaitMs} ms for second ${STATUS_START_SECOND} of the minute`);
+  }
   const statusOutcome =
     half !== "usage" ? (await Promise.allSettled([writeStatusSnapshot(db)]))[0]! : null;
 
@@ -658,6 +670,9 @@ export async function runPlatformSnapshot(
     vercel_billable_overage_usd:
       platformResult?.payload.vercel_billing?.projected_billable_overage_usd ?? null,
     status_query_time_ms: statusResult?.query_time_ms ?? null,
+    // FIX-1518: how long the status half waited for its start second; null on
+    // the usage half, which never waits.
+    status_start_wait_ms: statusStartWaitMs,
     partial:
       (platformResult?.error ?? null) !== null ||
       (statusResult?.error ?? null) !== null ||

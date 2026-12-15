@@ -20,6 +20,10 @@
  *     edit and a plain hit behaves as before the split.
  *   - the runner gates each write on the half, and the alert passes read the
  *     usage outcome only (D2).
+ *   - FIX-1518 (cc-424): on "both" and "status" the runner waits for second 2
+ *     of a minute after the usage write and before the status write; "usage"
+ *     never waits. The wait's arithmetic is ./status-start-second.test.ts; the
+ *     vercel.json line it leaves alone is the first test here.
  */
 
 import { test } from "node:test";
@@ -77,4 +81,27 @@ test("FIX-1292 R7: the runner gates each write on its half; the alert passes rea
   // Every alert pass sits behind a fulfilled usage outcome; none reads the status one.
   assert.equal((c.match(/if \(platformOutcome\?\.status === "fulfilled"/g) ?? []).length, 2);
   assert.doesNotMatch(c, /statusOutcome\.value\.payload/);
+});
+
+test("FIX-1518: the status half waits for its start second on both and status only, after the usage write and before the status write", () => {
+  const c = code(join(DIR, "_lib", "run-platform-snapshot.ts"));
+  assert.match(c, /import \{ STATUS_START_SECOND, waitForStatusStart \} from "@\/lib\/status-start-second";/);
+  // One wait, gated so the usage half never reaches it.
+  assert.equal((c.match(/waitForStatusStart\(/g) ?? []).length, 1);
+  assert.match(c, /const statusStartWaitMs = half !== "usage" \? await waitForStatusStart\(\) : null;/);
+  // Order: the usage write, the wait, the status write, then the alert passes.
+  const usage = c.search(/writePlatformUsageSnapshot\(db\)/);
+  const wait = c.search(/await waitForStatusStart\(\)/);
+  const status = c.search(/writeStatusSnapshot\(db\)/);
+  const alerts = c.search(/if \(platformOutcome\?\.status === "fulfilled"/);
+  assert.ok(usage >= 0, "the usage write is in the runner");
+  assert.ok(usage < wait, "the wait follows the usage write");
+  assert.ok(wait < status, "the wait precedes the status write");
+  assert.ok(status < alerts, "the alert passes still follow the status write");
+  // The ack and one log line carry the number.
+  assert.match(c, /status_start_wait_ms: statusStartWaitMs,/);
+  assert.equal((c.match(/console\.info\(`\[platform-snapshot\] status half waited \$\{statusStartWaitMs\} ms/g) ?? []).length, 1);
+  // The wait sits outside writeStatusSnapshot, so query_time_ms does not include it.
+  const snap = code(join(APP, "app", "api", "claude", "status", "_lib", "status-snapshot.ts"));
+  assert.doesNotMatch(snap, /waitForStatusStart|status-start-second/);
 });
