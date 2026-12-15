@@ -1,0 +1,37 @@
+{
+  "cc": "419",
+  "prompt": "cc-prompt-419-mon-records-sundays-landing-and-pass-the-second-on-the-box-swap-beside-947-and-758-restart-clean-or-crash-fix1484-waiver-status-ticks-what-writes-entity-tags-prod-reads.md",
+  "started_at": "2026-12-15T00:59:03Z",
+  "finished_at": "2026-12-15T01:28:00Z",
+  "head_before": "e58d4ba4",
+  "head_after": "830ba440",
+  "commits": [
+    {
+      "sha": "90e13ff8",
+      "subject": "[skip vercel] chore(scripts): the read files' literals set for Sunday 12-13's landing, its hold and the pass after it (cc-419), with three new read files — the restart's clean-or-crash read, the status ticks, entity_tags' day"
+    },
+    {
+      "sha": "7793bab0",
+      "subject": "[skip vercel] docs(ops): the second landing pass on the box (cc-419) — Sunday 12-13's landing, reaped 23:31:01Z (wall 8,594 s, fec 8,095.4 s), landing_until 06:40:42Z 12-14; one pass of 14 rows 07:13:00 → 12:05:17Z, the 16 donations windows two a unit, the request stamped 10:39:47Z under autovacuum's trigger (written 128,313) and vacuumed on request (armed 10:41:00Z, 118.3 s), no wait row; landing_until → the close 5.41 h; and the 12-14 restart (01:31:48Z, clean, nothing killed, the reap wrote nothing)"
+    },
+    {
+      "sha": "830ba440",
+      "subject": "[skip vercel] docs(audit): after Sunday's landing (cc-419) — the bank ring-20261215T0059Z (12-13 19:00:22Z → 12-15 00:58:22Z, no hole); swap peaked 758 MB at 17:32:22Z 12-14 with no dispatcher unit live, 713 in 12-14's backup window (beside 871, 557, 605, 855), none over 900; three short R1 spans on 12-14, none standing; the 12-14 restart (01:31:48Z) clean by D13, the VM rebooted, nothing killed; and the status ticks since cc-387: 85 kept, 33 startup timeouts at 16 launches, none since 22:31Z 12-13"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1484",
+      "what": "only if NOT EXERCISED here: the first close that finds a landing waiting (a cycle that had banked a donations window, or was in its stats pass, when a nightly wrote financial_relationships): no next_due_at on that close, ec_crawl.cooldown_waived_close names it, and the next cycle's first arm within 3 ticks; read with scripts/fix1484-read-pass.sql over the next drop weekend",
+      "after": "2026-12-21T16:00Z"
+    }
+  ]
+}
