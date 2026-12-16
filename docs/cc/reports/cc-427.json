@@ -1,0 +1,39 @@
+{
+  "cc": "427",
+  "prompt": "cc-prompt-427-odr-vacuum-loop-why-a-vacuum-leaves-27k-dead-tuples-who-holds-the-xmin-horizon-the-mv-read-across-one-arm-every-dead-tuples-row-against-its-line-entity-tags-after-its-vacuum-files-one-fix-prod-reads.md",
+  "started_at": "2026-12-16T05:26:41Z",
+  "finished_at": "2026-12-16T07:04:00Z",
+  "head_before": "c4e065b6",
+  "head_after": "34095dc4",
+  "commits": [
+    {
+      "sha": "b898e72f",
+      "subject": "[skip vercel] chore(scripts): cc-427's read file — vacuum-loop-read.sql (X1 the xmin horizon's candidates and the holder, its ending statement as text and not run; X2 official_donor_rollup_mv across one arm, read twice; X3 every dead_tuples row against its line, the trigger copied from dispatch_one_unit at af6f430d; X4 what the vacuums since 19:55Z 12-14 left; D1 the onset), each with its own run line; entity-tags-read-day.sql E1's window set to 12-14 00:00Z → 06:45Z 12-16 (cc-427 Item 2)"
+    },
+    {
+      "sha": "b12b52c7",
+      "subject": "[skip vercel] docs(audits): the odr vacuum loop (cc-427) — UNEXPLAINED by K9's clauses: X1 names no horizon candidate at all (no backend xmin or xid, no slot, no prepared transaction, no standby; snapshot xmin = xmax), and across X2's pair (06:30:36Z → 06:35:50Z 12-16, vacuum_count 517 → 518) n_tup_upd + n_tup_del moved by 0 while n_dead_tup read 27,116 → 27,657; the MV keeps 608 of 32,784 pages not all-visible (1.85 %, under PostgreSQL's 2 % index-vacuum bypass line), which with ANALYZE counting LP_DEAD stubs as dead is the reading, not the verdict; the onset is donor-rollup-refresh's 27,300-row DELETE/INSERT at 19:49–19:54Z 12-14, its two runs since wrote 0 rows; X3 has odr alone over its line (455 arms since the onset); X4 37 tables vacuumed, 18 at 0 dead; entity_tags' 37.8 % is the 16:16:51Z 12-15 autoanalyze's figure after the weekly size_tags write, and Tuesday's tag_rules row carries the diff counts (58 / 117 / 762 / 121,732); E1's window ends at its read, 06:32Z (cc-427 Item 3)"
+    },
+    {
+      "sha": "42c91a4d",
+      "subject": "[skip vercel] chore(fixes): file FIX-1521, lane ops — the dispatcher's dead_tuples term re-arms a vacuum every tick when the vacuum leaves its table over the line (odr-mv-vacuum-analyze since 19:55Z 2026-12-14; read in docs/audits/2026-12-16-odr-vacuum-loop.md) (cc-427 Item 4)"
+    },
+    {
+      "sha": "34095dc4",
+      "subject": "[skip vercel] docs: OPERATIONS §Every VACUUM row is dispatched gains FIX-1521's line — a vacuum that leaves its table over the line re-arms every tick (odr-mv-vacuum-analyze since 19:55Z 2026-12-14, 455 arms to 06:31Z 12-16); cc-427's verdict UNEXPLAINED (no xmin holder, no write across an arm), the reading PostgreSQL's index-vacuum bypass with ANALYZE counting the dead line pointers; the audit's name (cc-427 Item 4b)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1521"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "the live-unit STOP row fired at X2's second reading (06:35:50Z 12-16): rule-taggers-daily read live 291 s, armed 06:31:00Z; no read before X2b carried the live set, so X2b ran beside it; spare 1 waited for its reap (06:39:00Z) and started at 06:47Z"
+  ],
+  "lane": "ops",
+  "owed": []
+}
