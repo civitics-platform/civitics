@@ -2,7 +2,7 @@
  * FIX-1464 (cc-344 Item 1, cc-349 R3′, cc-415 F1–F3) — the former-members
  * planner: the set and the six classes; a stub's year and cycle decide
  * nothing; R2′ (two or more stubs); a plum_id stub and the reviewed list; PLUM's
- * facts. Pure, one
+ * facts; H4's role line (cc-426). Pure, one
  * fixture (`__fixtures__/legislators-former-members.json`) and hand-built
  * `officials` rows; no database, no network.
  *
@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildNameIndex,
+  CANDIDATE_ROLE_OF,
   classCounts,
   districtName,
   FORMER_CLASSES,
@@ -23,10 +24,12 @@ import {
   nameCollisionClass,
   parseLegislatorTerms,
   planFormerMembers,
+  roleLineFor,
   type ClaimRow,
   type FeedMember,
   type PlanEntry,
 } from "./former-members";
+import { fecOfficePrefixFor } from "../fec-bulk/electable-role";
 import {
   FORMER_REVIEWED_COLUMNS,
   FORMER_REVIEWED_FILE_NAME,
@@ -412,12 +415,19 @@ test("F2: a plum_id stub — no line holds; same_person adopts; not_same holds; 
     assert.equal(e.cls, "hold_not_stub", `${other.bioguide} ${other.fec_candidate_id} ${other.plum_id}`);
     assert.equal(e.reason, `${paul}: carries a plum_id, not reviewed`);
   }
-  // A same_person line passes only the plum_id test: the rest of the lone-stub test still holds.
+  // A same_person line passes only the plum_id test: the rest of the lone-stub test still holds
+  // (a retired claim here); a role held alone is H4's role line (cc-426), below.
+  const retired = planFormerMembers(formerMemberSet(listings, WITH_ROWS), listings,
+    [...ROWS.filter((r) => r.id !== paul), stub(paul, "H0FL06006", "Candidate for Representative", 2024, { plum_id: "usplum-1", merged_fec_candidate_ids: ["H0XX00000"] })],
+    [line("same_person", "F000006", "H0FL06006", "usplum-1")]).find((e) => e.bioguide === "F000006")!;
+  assert.equal(retired.cls, "hold_not_stub");
+  assert.equal(retired.reason, `${paul}: carries a retired claim`);
+  // cc-415 held Long's shape on its role; cc-426 H4 adopts it with a role line.
   const longShape = planFormerMembers(formerMemberSet(listings, WITH_ROWS), listings,
     [...ROWS.filter((r) => r.id !== paul), stub(paul, "H0FL06006", "Candidate for Senator", 2024, { plum_id: "usplum-1" })],
     [line("same_person", "F000006", "H0FL06006", "usplum-1")]).find((e) => e.bioguide === "F000006")!;
-  assert.equal(longShape.cls, "hold_not_stub");
-  assert.match(longShape.reason, /role 'Candidate for Senator' may not hold its live id H0FL06006/);
+  assert.equal(longShape.cls, "adopt");
+  assert.deepEqual(longShape.role_fix, { from: "Candidate for Senator", to: "Candidate for Representative" });
 });
 
 test("F2: the list's parser — a good file, a malformed line, an unknown verdict, a header-only file", () => {
@@ -448,6 +458,106 @@ test("F2: the list's parser — a good file, a malformed line, an unknown verdic
 test("F2: the committed list parses and holds no line (Craig's verdicts are the supervised prompt's)", () => {
   const text = readFileSync(join(__dirname, FORMER_REVIEWED_FILE_NAME), "utf8");
   assert.deepEqual(parseFormerReviewedList(text), []);
+});
+
+// ---------------------------------------------------------------------------
+// cc-426 H4 — a stub held on its role alone: the role line
+// ---------------------------------------------------------------------------
+
+/** A former House member (MO-7), House only. */
+function houseMember(bioguide: string, fec: string[]): FeedMember {
+  return {
+    bioguide, first: "Test", last: "House", full: `Test House ${bioguide}`, fec, lis: null,
+    terms: [{ type: "rep", start: "2011-01-05", end: "2023-01-03", state: "MO", district: 7, party: "Republican" }],
+  };
+}
+
+const LONG = "00000000-0000-0000-0000-00000000c001";
+const LONG_PLUM = "usplum-5ac499b92644d5c7c7eceaaf6ad98abb6bd54fb4";
+
+test("H4: CANDIDATE_ROLE_OF is ROLE_TO_OFFICE's; roleLineFor fits only a chamber's candidate role on the other chamber's id", () => {
+  assert.equal(fecOfficePrefixFor(CANDIDATE_ROLE_OF.H), "H");
+  assert.equal(fecOfficePrefixFor(CANDIDATE_ROLE_OF.S), "S");
+  assert.deepEqual(roleLineFor("Candidate for Senator", "H0MO07113"), { from: "Candidate for Senator", to: "Candidate for Representative" });
+  assert.deepEqual(roleLineFor("Candidate for Representative", "S4IA00103"), { from: "Candidate for Representative", to: "Candidate for Senator" });
+  for (const [role, live] of [
+    ["Candidate for Senator", "S2MO00726"], // agrees
+    ["Candidate for President", "H0MO07113"], // maps to P
+    ["Candidate for Senator", "P00012345"], // a P id
+    ["Senator", "H0MO07113"], // a sitting role, not a candidate role
+    ["State Senator", "H0MO07113"], // not in the map
+    ["Candidate for Senator ", "H0MO07113"], // not the exact string
+    [null, "H0MO07113"],
+    ["Candidate for Senator", null],
+  ] as Array<[string | null, string | null]>) {
+    assert.equal(roleLineFor(role, live), null, `${role} on ${live}`);
+  }
+});
+
+test("H4: Long's shape — with a same_person line, adopt with role_fix; with none, the earlier check wins", () => {
+  const m = houseMember("Z000576", ["H0MO07113"]);
+  const row = stub(LONG, "H0MO07113", "Candidate for Senator", 2022, { plum_id: LONG_PLUM });
+  const reviewed = planOne(m, [row], [line("same_person", "Z000576", "H0MO07113", LONG_PLUM)]);
+  assert.equal(reviewed.cls, "adopt");
+  assert.deepEqual([reviewed.official_id, reviewed.expected_live, reviewed.expected_plum], [LONG, "H0MO07113", LONG_PLUM]);
+  assert.deepEqual(reviewed.role_fix, { from: "Candidate for Senator", to: "Candidate for Representative" });
+  assert.equal(reviewed.reason, `${LONG} holds H0MO07113; role line 'Candidate for Senator' → 'Candidate for Representative'`);
+  const unreviewed = planOne(m, [row]);
+  assert.equal(unreviewed.cls, "hold_not_stub");
+  assert.equal(unreviewed.reason, `${LONG}: carries a plum_id, not reviewed`);
+  assert.equal(unreviewed.role_fix, null);
+  const notSame = planOne(m, [row], [line("not_same", "Z000576", "H0MO07113", LONG_PLUM)]);
+  assert.deepEqual([notSame.cls, notSame.reason, notSame.role_fix], ["hold_not_stub", `${LONG}: carries a plum_id, reviewed: another person`, null]);
+});
+
+test("H4: a President role, a role the map lacks, a sitting role or a P id stays held on the role as today", () => {
+  const roleHeld = (e: PlanEntry, role: string, live: string): void => {
+    assert.equal(e.cls, "hold_not_stub", `${role} on ${live}`);
+    assert.equal(e.reason, `${LONG}: role '${role}' may not hold its live id ${live}`);
+    assert.equal(e.role_fix, null);
+  };
+  const m = houseMember("Z000577", ["H0MO07113", "P00012345"]);
+  for (const role of ["Candidate for President", "State Senator", "Senator"]) {
+    roleHeld(planOne(m, [stub(LONG, "H0MO07113", role, 2022)]), role, "H0MO07113");
+  }
+  roleHeld(planOne(m, [stub(LONG, "P00012345", "Candidate for Senator", 2022)]), "Candidate for Senator", "P00012345");
+  roleHeld(planOne(m, [stub(LONG, "P00012345", "Candidate for Representative", 2022)]), "Candidate for Representative", "P00012345");
+});
+
+test("H4: a live id not listed is held on that; the last term in the other chamber than the live id is hold_office", () => {
+  // The role disagrees too, but the listed-id check comes first.
+  const notListed = planOne(houseMember("Z000578", ["H0MO07113"]), [stub(LONG, "H0MO07999", "Candidate for Senator", 2022, { prior_fec_candidate_ids: ["H0MO07113"] })]);
+  assert.equal(notListed.cls, "hold_not_stub");
+  assert.equal(notListed.reason, `${LONG}: live id H0MO07999 is not listed for Z000578`);
+  assert.equal(notListed.role_fix, null);
+  // A former senator (last term Senate) whose one stub is 'Candidate for Senator' on his listed House id: the role
+  // line fits, the class is decided as if the role agreed, and the office test holds it.
+  const office = planOne(member("Z000579", ["H2OK02083"]), [stub(LONG, "H2OK02083", "Candidate for Senator", 2022)]);
+  assert.equal(office.cls, "hold_office");
+  assert.match(office.reason, /holds H2OK02083 live; the last term is Senate$/);
+  assert.equal(office.role_fix, null, "a hold carries no role line");
+  // The other direction: 'Candidate for Representative' on the Senate id of a former senator adopts with a role line.
+  const reverse = planOne(member("Z000580", ["S2OK00186"]), [stub(LONG, "S2OK00186", "Candidate for Representative", 2026)]);
+  assert.equal(reverse.cls, "adopt");
+  assert.deepEqual(reverse.role_fix, { from: "Candidate for Representative", to: "Candidate for Senator" });
+});
+
+test("H4: a row whose role agrees carries no role_fix; R2′'s last-chamber stub may carry one, its sibling never", () => {
+  const agrees = planOne(houseMember("Z000581", ["H0MO07113"]), [stub(LONG, "H0MO07113", "Candidate for Representative", 2022)]);
+  assert.deepEqual([agrees.cls, agrees.role_fix, agrees.reason], ["adopt", null, `${LONG} holds H0MO07113`]);
+  const r2 = planOne(member("Z000582", ["H2OK02083", "S2OK00186"]), [
+    stub(H, "H2OK02083", "Candidate for Senator", 2022), // a sibling with a disagreeing role: not tested, not written
+    stub(S, "S2OK00186", "Candidate for Representative", 2026),
+  ]);
+  assert.equal(r2.cls, "adopt");
+  assert.equal(r2.official_id, S);
+  assert.deepEqual(r2.role_fix, { from: "Candidate for Representative", to: "Candidate for Senator" });
+  assert.deepEqual(r2.siblings.map((s) => s.id), [H]);
+  assert.match(r2.reason, /a002 holds S2OK00186 \(the last chamber's id\); role line 'Candidate for Representative' → 'Candidate for Senator'; not written: .*a001 H2OK02083$/);
+  // FIX-1480's shape: the adopt after the release carries the role line through.
+  const dad = planDad([sonRow(), stub(DAD_S, "S6NJ00289", "Candidate for Representative", 2024)]);
+  assert.equal(dad.cls, "adopt_after_release");
+  assert.deepEqual(dad.role_fix, { from: "Candidate for Representative", to: "Candidate for Senator" });
 });
 
 // ---------------------------------------------------------------------------

@@ -19,7 +19,9 @@
  * stub minted from the 2026 file for a 2026 election is written `former`,
  * inactive, with the last chamber's `role_title` (R3′); a guard miss (the
  * stub already carries a bioguide; its live id moved) writes nothing and is
- * counted; an insert makes one row and a second attempt none.
+ * counted; an insert makes one row and a second attempt none. cc-426 H4: the
+ * role line runs in the adopt's transaction, its provenance reads back, a moved
+ * role is `role_moved`, and format 3 is refused before the claim.
  *
  * Runs via:  CIVITICS_CLONE_TESTS=1 tsx --test src/scripts/promote-former-members.test.ts
  */
@@ -38,7 +40,12 @@ import {
   CYCLE_DONATIONS_FLOOR,
   CYCLE_DONATIONS_SQL,
   dbIdentity,
+  feedIdClaimantLines,
   isLocalIdentity,
+  PLUM_NOT_FOUND_EVIDENCE,
+  renderRoleFix,
+  roleFixFailures,
+  roleFixOf,
   loadWriteContext,
   manifestRefusal,
   MANIFEST_COLUMNS,
@@ -66,7 +73,7 @@ import {
 } from "./promote-former-members";
 import { readManifest, type ManifestRow } from "./remediation-manifest";
 import { parseLegislatorTerms, planFormerMembers, formerMemberSet, type FeedMember } from "../pipelines/congress/former-members";
-import { FORMER_REVIEWED_COLUMNS, FORMER_REVIEWED_FORMAT, renderReviewedIdentity } from "../pipelines/congress/former-members-reviewed";
+import { FORMER_REVIEWED_COLUMNS, FORMER_REVIEWED_FORMAT, parseFormerReviewedList, renderReviewedIdentity } from "../pipelines/congress/former-members-reviewed";
 import { parsePlumDataset } from "../pipelines/congress/former-members-plum";
 import type { FeedOf } from "../pipelines/congress/legislator-ids-report";
 
@@ -174,12 +181,15 @@ test("E4: --apply and --verify refuse a manifest of another format, and cc-344's
   assert.ok(own.split("\n").includes(`# format: ${MANIFEST_FORMAT}`), "this build writes its format line");
   const other = tmpFile("other.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/1"));
   const none = tmpFile("cc344.tsv", CC344_MANIFEST);
-  assert.match(manifestRefusal(readManifest(other), LOCAL_ID)!, /is format 'former-members\/1'; this build reads format 'former-members\/3' only — run the dry run again/);
-  // cc-415 F5: format 2 (cc-349's) is refused too.
+  assert.equal(MANIFEST_FORMAT, "former-members/4", "cc-426 H4b");
+  assert.match(manifestRefusal(readManifest(other), LOCAL_ID)!, /is format 'former-members\/1'; this build reads format 'former-members\/4' only — run the dry run again/);
+  // cc-415 F5: format 2 (cc-349's) is refused too; cc-426 H4b: so is format 3 (cc-415's).
   const two = tmpFile("two.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/2"));
-  assert.match(manifestRefusal(readManifest(two), LOCAL_ID)!, /is format 'former-members\/2'; this build reads format 'former-members\/3' only/);
+  assert.match(manifestRefusal(readManifest(two), LOCAL_ID)!, /is format 'former-members\/2'; this build reads format 'former-members\/4' only/);
+  const three = tmpFile("three.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/3"));
+  assert.match(manifestRefusal(readManifest(three), LOCAL_ID)!, /is format 'former-members\/3'; this build reads format 'former-members\/4' only/);
   assert.match(manifestRefusal(readManifest(none), LOCAL_ID)!, /of no format \(no '# format:' line\).*run the dry run again/);
-  for (const file of [other, none, two]) {
+  for (const file of [other, none, two, three]) {
     for (const [mode, run] of [["--apply", runApply], ["--verify", runVerify]] as const) {
       const rec = recordingClient();
       const code = await run(parseCliArgs([mode, "--manifest", file]) as CliArgs, rec.client, LOCAL_ID);
@@ -193,6 +203,7 @@ test("cc-350 L8: a refused --apply returns 1 before the claim — an old format,
   const own = fixtureManifestText(LOCAL_ID);
   const cases: Array<[string, string]> = [
     ["an old-format manifest", tmpFile("old.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/1"))],
+    ["a format-3 manifest (cc-426 H4b)", tmpFile("three.tsv", own.replace(`# format: ${MANIFEST_FORMAT}`, "# format: former-members/3"))],
     ["a manifest for another database", fixtureManifest("postgres.xyz@aws-0-us-west-2.pooler.supabase.com:5432/postgres")],
     ["a missing file", path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cc350-")), "absent.tsv")],
   ];
@@ -317,6 +328,76 @@ test("cc-415 F3: the dry run prints PLUM's facts for a plum_id claimant and the 
   const refused = await run(["--reviewed", broken]);
   assert.equal(refused.code, 1);
   assert.match(refused.log.join("\n"), /REFUSED — the reviewed list: broken\.tsv line 3: 2 cells, not 7/);
+});
+
+test("cc-426 H4b: the role_fix cell round-trips, a malformed one throws, and --verify's role-line rule", () => {
+  const fix = { from: "Candidate for Senator", to: "Candidate for Representative" };
+  assert.equal(renderRoleFix(fix), "Candidate for Senator|Candidate for Representative");
+  assert.equal(renderRoleFix(null), "");
+  const row: ManifestRow = { bioguide: "L000576", class: "adopt", role_title: "Representative", role_fix: renderRoleFix(fix) };
+  assert.deepEqual(roleFixOf(row), fix);
+  assert.equal(roleFixOf({ bioguide: "X000001", class: "adopt", role_fix: "" }), null);
+  assert.equal(roleFixOf({ bioguide: "X000001", class: "adopt" }), null, "a format-3 row has no cell");
+  for (const bad of ["Candidate for Senator", "a|b|c", "|Candidate for Representative", "Candidate for Senator|"]) {
+    assert.throws(() => roleFixOf({ bioguide: "X000001", class: "adopt", role_fix: bad }), /is not '<from>\|<to>'/, bad);
+  }
+  assert.deepEqual(roleFixFailures(row, { role_title: "Representative", role_fix: fix }), []);
+  assert.deepEqual(roleFixFailures(row, { role_title: "Representative", role_fix: null }), [`L000576: provenance role_fix null ≠ ${JSON.stringify(fix)}`]);
+  assert.deepEqual(roleFixFailures(row, { role_title: "Representative", role_fix: { ...fix, to: "Candidate for Senator" } }).length, 1);
+  assert.deepEqual(roleFixFailures(row, { role_title: "Candidate for Representative", role_fix: fix }), ["L000576: role_title 'Candidate for Representative' ≠ 'Representative'"]);
+  assert.deepEqual(roleFixFailures(row, null), ["L000576: no row to read the role line's provenance from"]);
+  assert.deepEqual(roleFixFailures({ bioguide: "X000001", class: "adopt" }, null), [], "no role line, nothing read");
+  // The manifest carries the cell (format 4's column), and it reads back through readManifest.
+  assert.ok(MANIFEST_COLUMNS.includes("role_fix"));
+});
+
+test("cc-426 H4c, H5: the dry run prints each role line with the feed's ids and their claimants; a plum_id the file lacks gets no evidence URL", async () => {
+  const paul = "00000000-0000-0000-0000-000000000006";
+  const other = "00000000-0000-0000-0000-0000000000f6";
+  const feed = (listings: FeedMember[]): FeedOf<FeedMember> => ({ listings, ref: { url: "fixture", etag: null, last_modified: "x" } });
+  const feeds = async (): Promise<[FeedOf<FeedMember>, FeedOf<FeedMember>]> => [feed(FIXTURE_LISTINGS), feed([])];
+  // Paul Plum's stub in Long's shape: 'Candidate for Senator' on his listed House id, with a plum_id;
+  // another row whose live id is a Senate id the feed does not list, carrying the House id only as a legacy fec_id.
+  const answer = (sql: string): unknown[] =>
+    sql.includes("AS cyc")
+      ? [
+          { id: paul, tier: "candidate", role_title: "Candidate for Senator", is_synthetic: false, source_ids: { fec_candidate_id: "H0FL06006", plum_id: "usplum-gone" }, yr: "2022", cyc: "2024", updated_at: "2026-07-26T11:10:46.000000Z" },
+          { id: other, tier: "candidate", role_title: "Candidate for Senator", is_synthetic: false, source_ids: { fec_candidate_id: "S2FL00999", fec_id: "H0FL06006" }, yr: "2022", cyc: "2022", updated_at: "2026-07-26T11:10:46.000000Z" },
+        ]
+      : [];
+  const ds = parsePlumDataset("", { version: "v-test" });
+  const run = async (extra: string[]): Promise<{ log: string; m: ReturnType<typeof readManifest> }> => {
+    const out = tmpFile("h4.tsv");
+    const log: string[] = [];
+    const code = await runDryRun(parseCliArgs(["--out", out, ...extra]) as CliArgs, recordingClient(answer).client, LOCAL_ID, {
+      feeds, log: (l) => log.push(l), plum: async () => ds,
+    });
+    assert.equal(code, 0);
+    return { log: log.join("\n"), m: readManifest(out) };
+  };
+  const plain = await run([]);
+  assert.match(plain.log, /000006 live H0FL06006 \(a claimant\): usplum-gone: not in the dataset \(v-test\)/);
+  assert.ok(plain.log.includes(`line: <verdict>\tF000006\tH0FL06006\tusplum-gone\t${PLUM_NOT_FOUND_EVIDENCE}\t<YYYY-MM-DD>\t<note>`), "H5: no opensanctions URL for an id the file lacks");
+  assert.ok(!plain.log.includes("opensanctions.org/entities/usplum-gone"));
+  assert.throws(() => parseFormerReviewedList([`# format: ${FORMER_REVIEWED_FORMAT}`, FORMER_REVIEWED_COLUMNS.join("\t"),
+    ["same_person", "F000006", "H0FL06006", "usplum-gone", PLUM_NOT_FOUND_EVIDENCE, "2026-12-16", "n"].join("\t")].join("\n")), /is not one token/,
+  "the placeholder cannot be pasted unread");
+  const unreviewed = plain.m.rows.find((r) => r["bioguide"] === "F000006")!;
+  assert.deepEqual([unreviewed["class"], unreviewed["role_fix"]], ["hold_not_stub", ""], "not reviewed: the earlier check wins, no role line");
+  assert.match(plain.log, /role line \(H4: .*\): 0/);
+
+  const scratch = tmpFile("reviewed.tsv", [
+    `# format: ${FORMER_REVIEWED_FORMAT}`, FORMER_REVIEWED_COLUMNS.join("\t"),
+    ["same_person", "F000006", "H0FL06006", "usplum-gone", "https://example.org/official-page", "2026-12-16", "rehearsal"].join("\t"),
+  ].join("\n") + "\n");
+  const reviewed = await run(["--reviewed", scratch]);
+  const row = reviewed.m.rows.find((r) => r["bioguide"] === "F000006")!;
+  assert.deepEqual([row["class"], row["official_id"], row["expected_plum"], row["role_fix"]],
+    ["adopt", paul, "usplum-gone", "Candidate for Senator|Candidate for Representative"]);
+  assert.match(reviewed.log, /role line \(H4: .*\): 1/);
+  assert.ok(reviewed.log.includes(`F000006 Paul Plum (House, FL) — ${paul} role 'Candidate for Senator' → 'Candidate for Representative', live H0FL06006, adopt`));
+  assert.ok(reviewed.log.includes(`feed id H0FL06006: claimed by ${paul} (candidate, 'Candidate for Senator', live H0FL06006)`), "fec_id is not a claim: the other row is not named");
+  assert.deepEqual(feedIdClaimantLines({ fec: ["S9ZZ00001"] }, []), ["feed id S9ZZ00001: no row claims it"]);
 });
 
 test("cc-415 F4: the release's cells, its keeper, and --verify's release rule", () => {
@@ -594,6 +675,68 @@ test("clone: cc-415 F2 — an adopt asserts the plum_id it read: a stub plum-boo
       const got = (await c.query(`SELECT tier, source_ids FROM public.officials WHERE id = $1`, [reviewed])).rows[0];
       assert.equal(got.tier, "former");
       assert.deepEqual([got.source_ids.congress_gov, got.source_ids.plum_id], ["Z990008", "usplum-seen"], "the plum_id is kept");
+    });
+  } finally {
+    await c.end();
+  }
+});
+
+test("clone: cc-426 H4a — the role line and the adopt in one transaction; the provenance reads back; a resumed run is already_applied; a moved role or a missed adopt writes neither", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await inRollback(c, async () => {
+      const ctx = await ctxOf(c);
+      const fix = { from: "Candidate for Senator", to: "Candidate for Representative" };
+      // Long's shape on a synthetic row: 'Candidate for Senator' on a House id, with a plum_id, inactive.
+      const id = await insertStub(c, ctx, "H9ZZ99014", 2022, 2024, "Candidate for Senator");
+      await c.query(`UPDATE public.officials SET is_active = false, source_ids = source_ids || '{"plum_id":"usplum-long"}' WHERE id = $1`, [id]);
+      const row: ManifestRow = { ...adoptRow("Z990014", id, "H9ZZ99014"), expected_plum: "usplum-long", role_fix: renderRoleFix(fix) };
+      const r = await applyManifest({ client: c, ctx, tx: SAVEPOINT_TX, log: () => undefined, rows: [row] });
+      assert.deepEqual([r.adopted, r.refused], [1, 0]);
+      assert.deepEqual(r.role_fixed_named, [{ bioguide: "Z990014", official_id: id, ...fix }]);
+      const after = (await c.query(`SELECT tier, is_active, role_title, source_ids, metadata FROM public.officials WHERE id = $1`, [id])).rows[0];
+      assert.deepEqual(
+        [after.tier, after.is_active, after.role_title, after.source_ids.congress_gov, after.source_ids.fec_candidate_id, after.source_ids.plum_id],
+        ["former", false, "Representative", "Z990014", "H9ZZ99014", "usplum-long"],
+      );
+      const prov = after.metadata[PROVENANCE_KEY];
+      assert.deepEqual(prov.role_fix, fix, "the provenance carries the pair");
+      assert.equal(prov.stub_role_title, "Candidate for Representative", "the adopt read the corrected role: the role line ran first, in its transaction");
+      assert.equal(prov.mode, "adopt");
+      const got = (await c.query(
+        `SELECT role_title, metadata->'${PROVENANCE_KEY}'->'role_fix' AS role_fix FROM public.officials WHERE source_ids->>'congress_gov' = 'Z990014'`,
+      )).rows;
+      assert.deepEqual(roleFixFailures(row, got[0]), [], "--verify's role-line rule holds");
+      assert.deepEqual(await applyEntry(c, row, ctx, SAVEPOINT_TX), { kind: "already_applied", id }, "a resumed run");
+
+      const snap = async (ids: string[]): Promise<unknown[]> =>
+        (await c.query(`SELECT id, xmin::text, role_title, tier, source_ids FROM public.officials WHERE id = ANY ($1::uuid[]) ORDER BY id`, [ids])).rows;
+      // A role moved after the dry run: refused role_moved, neither statement written.
+      const moved = await insertStub(c, ctx, "H9ZZ99015", 2022, 2024, "Candidate for Senator");
+      await c.query(`UPDATE public.officials SET role_title = 'Candidate for President' WHERE id = $1`, [moved]);
+      const movedBefore = await snap([moved]);
+      // The adopt misses after the role line wrote (another row carries the bioguide): the role line rolls back with it.
+      const missed = await insertStub(c, ctx, "H9ZZ99016", 2022, 2024, "Candidate for Senator");
+      const holder = await insertStub(c, ctx, "H9ZZ99017", 2022);
+      await c.query(`UPDATE public.officials SET source_ids = source_ids || '{"congress_gov":"Z990016"}' WHERE id = $1`, [holder]);
+      const missedBefore = await snap([missed]);
+      const refused = await applyManifest({
+        client: c, ctx, tx: SAVEPOINT_TX, log: () => undefined,
+        rows: [
+          { ...adoptRow("Z990015", moved, "H9ZZ99015"), role_fix: renderRoleFix(fix) },
+          { ...adoptRow("Z990016", missed, "H9ZZ99016"), role_fix: renderRoleFix(fix) },
+        ],
+      });
+      assert.deepEqual([refused.adopted, refused.refused, refused.role_fixed_named], [0, 2, []]);
+      assert.deepEqual(refused.refused_named, [
+        { bioguide: "Z990015", reason: "role_moved Candidate for President" },
+        { bioguide: "Z990016", reason: `bioguide_elsewhere ${holder}` },
+      ]);
+      assert.deepEqual(await snap([moved]), movedBefore, "the moved row: neither statement written");
+      assert.deepEqual(await snap([missed]), missedBefore, "the missed adopt: the role line rolled back with it");
+      // An insert or a hold never carries a role line.
+      await assert.rejects(applyEntry(c, { ...row, class: "insert" }, ctx, SAVEPOINT_TX), /is insert and carries a role_fix/);
     });
   } finally {
     await c.end();

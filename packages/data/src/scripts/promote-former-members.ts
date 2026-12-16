@@ -75,6 +75,22 @@
  * OpenSanctions' file by the id (`--no-plum-facts` skips the read), and the
  * manifest carries them (`plum_facts`, `# plum_dataset:`).
  *
+ * FORMAT 4 (cc-426 H4). An adopt whose stub is held on its role alone (Billy
+ * Long's: `Candidate for Senator` on an H id) carries `role_fix`
+ * (`<role as read>|<candidate role of the live id's office>`). In the member's
+ * one transaction, before the adopt, ROLE_LINE_SQL sets the corrected role,
+ * guarded on the row id, `tier = 'candidate'`, no `congress_gov`, the
+ * manifest's live id and `expected_plum`, and the role the dry run read. Zero
+ * rows: the transaction rolls back and the member is refused by name — a role
+ * that alone moved is `role_moved`. The adopt then runs as it is, so the
+ * corrected role is on the row only between the two statements, and the
+ * provenance gains `role_fix: {from, to}` (its `stub_role_title`, read by the
+ * adopt's own UPDATE, is the corrected role). `--verify` reads a `role_fix`
+ * row's provenance for the pair. The dry run prints, for each role line, the
+ * row's role, its live id, and the feed's ids for the member with each one's
+ * claimants. H5: under a `plum_id` the PLUM file no longer holds, the line to
+ * complete carries `<the appointee's own official page>` for the evidence URL.
+ *
  * Nothing here vacuums, rebuilds or refreshes a derived layer (F8); each has a
  * scheduled owner (cc-344 read 4). A second dry run lists none of the members
  * an apply wrote.
@@ -125,6 +141,7 @@ import {
   type FormerClass,
   type NameRow,
   type PlanEntry,
+  type RoleFix,
 } from "../pipelines/congress/former-members";
 import {
   FORMER_REVIEWED_FILE_NAME,
@@ -153,9 +170,10 @@ export const PROVENANCE_KEY = "former_member_promotion";
  * and a manifest with none: cc-344's build wrote no format line, and its adopt
  * rows could carry F5's `current_cycle`, which this build no longer reads
  * (cc-349 E4). Format 2's rows carry no `siblings` or `expected_plum`, and its
- * `adopt` meant one stub (cc-415 F5).
+ * `adopt` meant one stub (cc-415 F5). Format 3's rows carry no `role_fix`, so
+ * its Long row would be held where format 4's adopts with a role line (cc-426 H4b).
  */
-export const MANIFEST_FORMAT = "former-members/3";
+export const MANIFEST_FORMAT = "former-members/4";
 /** cc-415 F2 — the committed reviewed list. `--apply` reads this file, never another. */
 export const REVIEWED_FILE = path.join(__dirname, "..", "pipelines", "congress", FORMER_REVIEWED_FILE_NAME);
 const PLUM_USER_AGENT = "Civitics/1.0 (civic data platform; contact@civitics.com)";
@@ -253,7 +271,7 @@ export function isLocalIdentity(identity: string): boolean {
 
 export const MANIFEST_COLUMNS = [
   "bioguide", "class", "name", "first_name", "last_name", "chamber", "role_title", "state",
-  "district_name", "party", "term_start", "term_end", "official_id", "expected_live", "expected_plum", "siblings",
+  "district_name", "party", "term_start", "term_end", "official_id", "expected_live", "expected_plum", "role_fix", "siblings",
   "release", "release_bioguide", "release_live", "release_to",
   "fec_election_yr", "fec_cycle", "current_cycle_donations", "fec_ids", "claimants", "plum_facts", "name_collision", "reason",
 ] as const;
@@ -285,6 +303,22 @@ export function parseSiblings(cell: string | undefined): Array<{ id: string; liv
   });
 }
 
+/** cc-426 H4b — the `role_fix` cell: `<from>|<to>`, or empty. */
+export function renderRoleFix(fix: RoleFix | null): string {
+  return fix ? `${fix.from}|${fix.to}` : "";
+}
+
+/** A manifest row's role line, or null when the cell is empty. A cell that is not exactly two non-empty roles throws. */
+export function roleFixOf(row: ManifestRow): RoleFix | null {
+  const cell = row["role_fix"] ?? "";
+  if (cell === "") return null;
+  const parts = cell.split("|");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) {
+    throw new Error(`${row["bioguide"] ?? "?"}: role_fix '${cell}' is not '<from>|<to>'`);
+  }
+  return { from: parts[0], to: parts[1] };
+}
+
 /** The manifest's text: `# key: value` header lines, then the TSV. */
 export function renderManifest(
   header: ManifestHeader,
@@ -308,7 +342,7 @@ export function renderManifest(
     cycleDonations === null
       ? "# current_cycle_donations: not read — the column is empty; --with-cycle-donations fills it"
       : `# current_cycle_donations: each adopt stub's donation rows of cycle ${CYCLE_DONATIONS_FLOOR} or later (--with-cycle-donations)`,
-    "# --apply writes adopt_after_release, adopt and insert rows only; every hold is listed, never written. Every adopt becomes the member's former row; an adopt's siblings are never written; an adopt_after_release first removes the release's id from the named row's prior ids, in the same transaction.",
+    "# --apply writes adopt_after_release, adopt and insert rows only; every hold is listed, never written. Every adopt becomes the member's former row; an adopt's siblings are never written; an adopt_after_release first removes the release's id from the named row's prior ids, in the same transaction; an adopt with a role_fix first sets the stub's role to the candidate role of its live id's office, guarded on the role it was read with, in the same transaction.",
     MANIFEST_COLUMNS.join("\t"),
   ];
   for (const e of plan) {
@@ -330,6 +364,7 @@ export function renderManifest(
       official_id: e.official_id ?? "",
       expected_live: e.expected_live ?? "",
       expected_plum: e.expected_plum ?? "",
+      role_fix: renderRoleFix(e.role_fix),
       siblings: renderSiblings(e),
       release: e.release ? `${e.release.official_id}:${e.release.fec_id}` : "",
       release_bioguide: e.release?.bioguide ?? "",
@@ -437,6 +472,24 @@ UPDATE public.officials o
    AND o.source_ids->>'fec_candidate_id' = $15
    AND (o.source_ids->>'plum_id') IS NOT DISTINCT FROM $16::text
    AND NOT EXISTS (SELECT 1 FROM public.officials x WHERE x.source_ids->>'congress_gov' = $2::text)
+RETURNING o.id::text AS id`;
+
+/**
+ * cc-426 H4a — the role line, run before the adopt in the same transaction:
+ * the stub's role ($2) becomes the candidate role of its live id's office,
+ * guarded on the row id, `tier = 'candidate'`, no `congress_gov`, the
+ * manifest's live id ($3) and `expected_plum` ($4), and the role the dry run
+ * read ($5). Nothing else on the row moves.
+ */
+export const ROLE_LINE_SQL = `
+UPDATE public.officials o
+   SET role_title = $2
+ WHERE o.id = $1::uuid
+   AND o.tier = 'candidate'
+   AND NOT (o.source_ids ? 'congress_gov')
+   AND o.source_ids->>'fec_candidate_id' = $3
+   AND (o.source_ids->>'plum_id') IS NOT DISTINCT FROM $4::text
+   AND o.role_title = $5
 RETURNING o.id::text AS id`;
 
 /** F6: one row, guarded by a re-read that no row carries the bioguide or claims one of the member's ids. */
@@ -580,7 +633,7 @@ export async function loadWriteContext(c: Client, provenance: WriteContext["prov
 }
 
 export type Outcome =
-  | { kind: "adopted"; id: string; released?: { from: string; fec_id: string; to: string } }
+  | { kind: "adopted"; id: string; released?: { from: string; fec_id: string; to: string }; role_fix?: RoleFix }
   | { kind: "inserted"; id: string }
   | { kind: "already_applied"; id: string }
   | { kind: "refused"; reason: string };
@@ -617,8 +670,9 @@ async function diagnose(c: Client, row: ManifestRow): Promise<Outcome> {
     return { kind: "refused", reason: "claimant_appeared: a row now claims one of the member's ids" };
   }
   const id = row["official_id"]!;
-  const cur = (await c.query<{ tier: string; bioguide: string | null; live: string | null; plum: string | null }>(
-    `SELECT tier, source_ids->>'congress_gov' AS bioguide, source_ids->>'fec_candidate_id' AS live, source_ids->>'plum_id' AS plum
+  const cur = (await c.query<{ tier: string; bioguide: string | null; live: string | null; plum: string | null; role: string | null }>(
+    `SELECT tier, source_ids->>'congress_gov' AS bioguide, source_ids->>'fec_candidate_id' AS live, source_ids->>'plum_id' AS plum,
+            role_title AS role
        FROM public.officials WHERE id = $1::uuid`, [id],
   )).rows[0];
   if (!cur) return { kind: "refused", reason: "row_gone" };
@@ -627,6 +681,9 @@ async function diagnose(c: Client, row: ManifestRow): Promise<Outcome> {
   if (cur.tier !== "candidate") return { kind: "refused", reason: `tier_changed ${cur.tier}` };
   if (cur.live !== row["expected_live"]) return { kind: "refused", reason: `live_id_moved ${cur.live ?? "(none)"}` };
   if ((cur.plum ?? "") !== (row["expected_plum"] ?? "")) return { kind: "refused", reason: `plum_id_moved ${cur.plum ?? "(none)"}` };
+  // cc-426 H4a — the role line's own guard: the role the dry run read.
+  const fix = roleFixOf(row);
+  if (fix && cur.role !== fix.from) return { kind: "refused", reason: `role_moved ${cur.role ?? "(none)"}` };
   if (holders.length > 0) return { kind: "refused", reason: `bioguide_elsewhere ${holders[0]!.id}` };
   return { kind: "refused", reason: "guard_miss" };
 }
@@ -636,7 +693,9 @@ async function diagnose(c: Client, row: ManifestRow): Promise<Outcome> {
  * refresh — or nothing. cc-415 F4: an `adopt_after_release` runs the release
  * first, then the adopt, then (release_to `adopted`) the id onto the adopted
  * row's prior ids, then reads the id's claimants: exactly the one the manifest
- * names, or the whole transaction rolls back and is refused.
+ * names, or the whole transaction rolls back and is refused. cc-426 H4a: an
+ * adopt with a `role_fix` runs the role line (ROLE_LINE_SQL) just before the
+ * adopt; zero rows rolls the transaction back and is refused by name.
  */
 export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext, tx: TxControl = REAL_TX): Promise<Outcome> {
   const cls = row["class"] as FormerClass;
@@ -646,9 +705,11 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
   if (cls === "adopt_after_release" && (!rel || !releaseKeeper(row))) {
     throw new Error(`applyEntry: ${bioguide} is adopt_after_release with no well-formed release (release '${row["release"] ?? ""}', release_to '${row["release_to"] ?? ""}')`);
   }
+  const roleFix = roleFixOf(row);
+  if (roleFix && !ADOPT_CLASSES.has(cls)) throw new Error(`applyEntry: ${bioguide} is ${cls} and carries a role_fix; only an adopt does`);
   const released = rel ? { from: rel.official_id, fec_id: rel.fec_id, to: rel.to } : undefined;
   const provenance = JSON.stringify({
-    ...ctx.provenance, mode: cls === "insert" ? "insert" : cls, ...(released ? { released } : {}),
+    ...ctx.provenance, mode: cls === "insert" ? "insert" : cls, ...(released ? { released } : {}), ...(roleFix ? { role_fix: roleFix } : {}),
   });
   const body = row["chamber"] === "Senate" ? ctx.senateId : ctx.houseId;
   const jurisdiction = ctx.stateIds.get(row["state"] ?? "") ?? ctx.federalId;
@@ -662,6 +723,15 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
       if (!r.rows[0]) {
         await tx.rollback(c);
         return diagnoseRelease(c, row, rel);
+      }
+    }
+    if (roleFix) {
+      const r = await c.query<{ id: string }>(ROLE_LINE_SQL, [
+        row["official_id"], roleFix.to, row["expected_live"], orNull(row["expected_plum"]), roleFix.from,
+      ]);
+      if (!r.rows[0]) {
+        await tx.rollback(c);
+        return diagnose(c, row);
       }
     }
     if (cls === "adopt" || cls === "adopt_after_release") {
@@ -704,7 +774,7 @@ export async function applyEntry(c: Client, row: ManifestRow, ctx: WriteContext,
     await refreshPrimarySourceOn(c, "official", [written]);
     await tx.commit(c);
     if (cls === "insert") return { kind: "inserted", id: written };
-    return released ? { kind: "adopted", id: written, released } : { kind: "adopted", id: written };
+    return { kind: "adopted", id: written, ...(released ? { released } : {}), ...(roleFix ? { role_fix: roleFix } : {}) };
   } catch (err) {
     await tx.rollback(c).catch(() => undefined);
     throw err;
@@ -721,6 +791,8 @@ export interface ApplyResult {
   refused_named: Array<{ bioguide: string; reason: string }>;
   /** cc-415 F4 — each adopt that released an id first. */
   released_named: Array<{ bioguide: string; from: string; fec_id: string; to: string }>;
+  /** cc-426 H4a — each adopt that ran a role line first. */
+  role_fixed_named: Array<{ bioguide: string; official_id: string; from: string; to: string }>;
   wall_ms: number;
 }
 
@@ -735,7 +807,7 @@ export async function applyManifest(opts: {
   const t0 = Date.now();
   const out: ApplyResult = {
     considered: opts.rows.length, held_listed: 0, adopted: 0, inserted: 0,
-    already_applied: 0, refused: 0, refused_named: [], released_named: [], wall_ms: 0,
+    already_applied: 0, refused: 0, refused_named: [], released_named: [], role_fixed_named: [], wall_ms: 0,
   };
   for (const row of opts.rows) {
     if (!APPLIED_CLASSES.has(row["class"] as FormerClass)) { out.held_listed++; continue; }
@@ -746,6 +818,10 @@ export async function applyManifest(opts: {
       if (o.released) {
         out.released_named.push({ bioguide: row["bioguide"]!, ...o.released });
         log(`  release ${o.released.fec_id} from ${o.released.from} → ${o.released.to}`);
+      }
+      if (o.role_fix) {
+        out.role_fixed_named.push({ bioguide: row["bioguide"]!, official_id: o.id, ...o.role_fix });
+        log(`  role    ${o.id} '${o.role_fix.from}' → '${o.role_fix.to}'`);
       }
       log(`  adopt   ${who} → ${o.id}`);
     } else if (o.kind === "inserted") {
@@ -860,6 +936,27 @@ export async function fetchPlumDataset(): Promise<PlumDataset> {
 }
 
 /**
+ * cc-426 H5 (Craig's ruling 2 of 2026-12-15) — the evidence cell of the line
+ * to complete under a `plum_id` the PLUM file no longer holds. It has spaces,
+ * so the line cannot parse until the page is found and named.
+ */
+export const PLUM_NOT_FOUND_EVIDENCE = "<the appointee's own official page>";
+
+/**
+ * cc-426 H4c — for a role line: each id the feed lists for the member and the
+ * rows that claim it (`authoritativeClaims`), from the rows the dry run read.
+ */
+export function feedIdClaimantLines(m: Pick<FeedMember, "fec">, rows: readonly ClaimRow[]): string[] {
+  return [...m.fec].sort().map((id) => {
+    const who = rows
+      .filter((r) => authoritativeClaims({ source_ids: (r.source_ids ?? {}) as Record<string, string> }).includes(id))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((r) => `${r.id} (${r.tier ?? "?"}, '${r.role_title ?? ""}', live ${(r.source_ids?.["fec_candidate_id"] as string | undefined) ?? "-"})`);
+    return `feed id ${id}: ${who.length > 0 ? `claimed by ${who.join("; ")}` : "no row claims it"}`;
+  });
+}
+
+/**
  * cc-415 F3 — PLUM's facts for every claimant of the plan that carries a
  * `plum_id`: the lines to print and, per member, the `plum_facts` cell.
  * Also the reviewed line each pair would need, with its verdict and note left
@@ -879,13 +976,16 @@ export function plumFactLines(
     const parts: string[] = [];
     for (const c of withPlum) {
       const role = e.official_id === c.id ? "the stub to adopt" : e.siblings.some((s) => s.id === c.id) ? "a sibling, not written" : "a claimant";
-      const fact = renderPlumFact(plumFactFor(c.plum_id!, ds), ds);
+      const pf = plumFactFor(c.plum_id!, ds);
+      const fact = renderPlumFact(pf, ds);
       lines.push(`      ${c.id} live ${c.live ?? "-"} (${role}): ${fact}`);
       // The pair a verdict decides: the stub the member would be adopted on.
       const decides = e.official_id === c.id || (e.cls === "hold_not_stub" && e.claimants.length === 1) ||
         (e.cls === "hold_multi" && c.holds_last_chamber_id);
       if (decides) {
-        lines.push(`        line: <verdict>\t${e.bioguide}\t${c.live ?? "<fec>"}\t${c.plum_id}\thttps://www.opensanctions.org/entities/${c.plum_id}/\t<YYYY-MM-DD>\t<note>`);
+        // cc-426 H5 — a plum_id the file no longer holds: the evidence is the appointee's own official page, to be found.
+        const evidence = pf.found ? `https://www.opensanctions.org/entities/${c.plum_id}/` : PLUM_NOT_FOUND_EVIDENCE;
+        lines.push(`        line: <verdict>\t${e.bioguide}\t${c.live ?? "<fec>"}\t${c.plum_id}\t${evidence}\t<YYYY-MM-DD>\t<note>`);
       }
       parts.push(`${c.id} ${c.live ?? "-"}: ${fact}`);
     }
@@ -1020,6 +1120,13 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
       "(financial_relationships.metadata: source, donor_fingerprint / fec_committee_id, tx_count, aggregated)");
     log(`      ${rel.official_id}'s money in all: ${money.length ? money.map((x) => `${x.t} ${x.n} (cycles ${x.lo ?? "?"}–${x.hi ?? "?"})`).join(", ") : "none"} — the part that came in under ${rel.fec_id} cannot be told from the rest`);
   }
+  // cc-426 H4c — each role line: the row's role, its live id, the feed's ids for the member and each one's claimants.
+  const roleLines = plan.filter((e) => e.role_fix);
+  log(`  role line (H4: a stub held on its role alone; the apply sets the candidate role of its live id's office, then adopts): ${roleLines.length}`);
+  for (const e of roleLines) {
+    log(`    ${e.bioguide} ${e.name} (${e.chamber}, ${e.state}) — ${e.official_id} role '${e.role_fix!.from}' → '${e.role_fix!.to}', live ${e.expected_live ?? "-"}, ${e.cls}`);
+    for (const l of feedIdClaimantLines(members.get(e.bioguide)!, claimRows)) log(`      ${l}`);
+  }
   const plumAdopts = plan.filter((e) => e.expected_plum);
   if (plumAdopts.length > 0) {
     log(`  adopt of a plum_id stub on a same_person line (F2): ${plumAdopts.length}`);
@@ -1097,7 +1204,7 @@ export async function runApply(args: CliArgs, c: Client, identity: string): Prom
     const r = await applyManifest({ client: c, rows, ctx });
     const counts = Object.fromEntries(FORMER_CLASSES.map((k) => [k, m.rows.filter((x) => x["class"] === k).length]));
     console.info(
-      `\n  applied: adopt ${r.adopted}, insert ${r.inserted}; ` +
+      `\n  applied: adopt ${r.adopted} (role lines ${r.role_fixed_named.length}), insert ${r.inserted}; ` +
         `already ${r.already_applied}; refused ${r.refused}; holds listed ${r.held_listed}; ${r.wall_ms} ms`,
     );
     await completeSync(logId, {
@@ -1118,6 +1225,7 @@ export async function runApply(args: CliArgs, c: Client, identity: string): Prom
         refused: r.refused,
         refused_named: r.refused_named,
         released_named: r.released_named,
+        role_fixed_named: r.role_fixed_named,
         wall_ms: r.wall_ms,
       },
     });
@@ -1203,6 +1311,31 @@ export function releaseFailures(r: ManifestRow, got: ReleaseReadBack): string[] 
   return out;
 }
 
+/** cc-426 H4b — a role-line row as `--verify` reads it back: the adopted row's role and its provenance's `role_fix`. */
+export interface RoleFixReadBack {
+  role_title: string | null;
+  role_fix: unknown;
+}
+
+/**
+ * cc-426 H4b — an applied adopt with a `role_fix` reads back the pair in its
+ * provenance and the adopt's role (the manifest's `role_title`). Returns the
+ * failures, empty when it holds; a row with no `role_fix` reads nothing.
+ */
+export function roleFixFailures(r: ManifestRow, got: RoleFixReadBack | null): string[] {
+  const fix = roleFixOf(r);
+  if (!fix) return [];
+  const b = r["bioguide"];
+  if (!got) return [`${b}: no row to read the role line's provenance from`];
+  const out: string[] = [];
+  const p = got.role_fix as { from?: unknown; to?: unknown } | null;
+  if (!p || p.from !== fix.from || p.to !== fix.to) {
+    out.push(`${b}: provenance role_fix ${JSON.stringify(got.role_fix ?? null)} ≠ ${JSON.stringify(fix)}`);
+  }
+  if (got.role_title !== r["role_title"]) out.push(`${b}: role_title '${got.role_title ?? ""}' ≠ '${r["role_title"] ?? ""}'`);
+  return out;
+}
+
 /** The read-backs, read-only; returns the exit code. */
 export async function runVerify(args: CliArgs, c: Client, identity: string): Promise<number> {
   const m = readManifest(args.manifest!);
@@ -1222,6 +1355,7 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
   let checked = 0;
   let siblings = 0;
   let releases = 0;
+  let roleLines = 0;
   for (const r of rows) {
     const got = (await c.query<ReadBackRow>(
       `SELECT id::text, tier, is_active, source_ids->>'fec_candidate_id' AS live
@@ -1247,9 +1381,17 @@ export async function runVerify(args: CliArgs, c: Client, identity: string): Pro
       releases++;
       failures.push(...releaseFailures(r, { row, claimants }));
     }
+    if (roleFixOf(r)) {
+      const got = (await c.query<RoleFixReadBack>(
+        `SELECT role_title, metadata->'${PROVENANCE_KEY}'->'role_fix' AS role_fix
+           FROM public.officials WHERE source_ids->>'congress_gov' = $1`, [r["bioguide"]],
+      )).rows;
+      roleLines++;
+      failures.push(...roleFixFailures(r, got.length === 1 ? got[0]! : null));
+    }
   }
   console.info(
-    `  verify: ${checked} of ${rows.length} applied rows read back; ${siblings} sibling(s) read; ${releases} release(s) read; ` +
+    `  verify: ${checked} of ${rows.length} applied rows read back; ${siblings} sibling(s) read; ${releases} release(s) read; ${roleLines} role line(s) read; ` +
       `bioguide map ${map.map.size} entries, ${map.collisions.length} collisions`,
   );
   if (failures.length > 0) {

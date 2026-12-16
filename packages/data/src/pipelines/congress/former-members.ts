@@ -33,7 +33,8 @@
  *                        passes (F2, below), a retired claim or `is_synthetic`;
  *                        its live id is not one the dataset lists for the
  *                        member (it claims through a prior id only); or its
- *                        role may not hold its own live id
+ *                        role may not hold its own live id and H4's role line
+ *                        (below) does not fit
  *   hold_office          the stub's live id is for the other chamber than the
  *                        member's last term (an H id on a former senator) —
  *                        its FEC slots need FIX-1187's prior-office write
@@ -74,6 +75,18 @@
  * "carries a plum_id, not reviewed"; `not_same`: "…, reviewed: another
  * person"; `hold`: "…, reviewed: hold".
  *
+ * H4 (cc-426, Craig's ruling of 2026-12-15) — the role line. A stub that fails
+ * the lone-stub test on its role ALONE (every earlier check passes), whose role
+ * is the candidate role of one chamber (`CANDIDATE_ROLE_OF`, read through
+ * `ROLE_TO_OFFICE`) while its live id is the other chamber's H or S id, is not
+ * held for it. Its class is decided as if the role agreed, so `hold_office`,
+ * R2′ and the release still apply, and an adopt carries `role_fix`: the role as
+ * read and the candidate role of the live id's office. The apply corrects the
+ * role in the member's one transaction, guarded on that role, before the adopt
+ * (scripts/promote-former-members.ts). Any other role, a P id, or an earlier
+ * failing check stays `hold_not_stub` as before. Billy Long's stub
+ * (`Candidate for Senator` on `H0MO07113`) is the case.
+ *
  * WHO CLAIMS AN ID IS `authoritativeClaims()` (../fec-bulk/claims), never the
  * arrays, exactly as in `legislator-ids.ts`.
  *
@@ -94,7 +107,7 @@
  */
 
 import { authoritativeClaims, hasAnyRetiredClaim, priorClaims } from "../fec-bulk/claims";
-import { roleMayHoldFecOffice } from "../fec-bulk/electable-role";
+import { fecOfficePrefixFor, roleMayHoldFecOffice } from "../fec-bulk/electable-role";
 import { canonicalizePersonName } from "../irs990/writer";
 import { reviewedVerdictFor, type FormerReviewedLine } from "./former-members-reviewed";
 import { currentFecId } from "./legislator-ids";
@@ -304,8 +317,41 @@ export interface PlanEntry {
   siblings: Sibling[];
   /** adopt_after_release: the release; else null. */
   release: Release | null;
+  /** H4 (cc-426) — an adopt whose stub is held on its role alone: the role line the apply writes first; else null. */
+  role_fix: RoleFix | null;
   claimants: Claimant[];
   reason: string;
+}
+
+/** H4 (cc-426) — the role line: the stub's `role_title` as the dry run read it, and the one the apply sets before the adopt. */
+export interface RoleFix {
+  from: string;
+  to: string;
+}
+
+/**
+ * H4 — each chamber's candidate role: what a role line writes. Read through
+ * `fecOfficePrefixFor` (ROLE_TO_OFFICE) in `roleLineFor`, and a test holds the
+ * two to one another.
+ */
+export const CANDIDATE_ROLE_OF: Readonly<Record<"H" | "S", string>> = {
+  H: "Candidate for Representative",
+  S: "Candidate for Senator",
+};
+
+/**
+ * H4 — the role line for a stub whose role may not hold its live id, or null
+ * when the rule does not fit: the role must be exactly one chamber's candidate
+ * role (ROLE_TO_OFFICE maps it to H or S) and the live id the other chamber's.
+ * A P id, `Candidate for President`, a sitting role (`Senator`), a role the map
+ * lacks, or a role that agrees all read null.
+ */
+export function roleLineFor(role: string | null, live: string | null): RoleFix | null {
+  const office = live?.[0];
+  if (role === null || (office !== "H" && office !== "S")) return null;
+  const other = office === "H" ? "S" : "H";
+  if (role !== CANDIDATE_ROLE_OF[other] || fecOfficePrefixFor(role) !== other) return null;
+  return { from: role, to: CANDIDATE_ROLE_OF[office] };
 }
 
 function strOf(v: unknown): string | null {
@@ -316,23 +362,43 @@ function carrier(r: ClaimRow): { source_ids: Record<string, string> } {
   return { source_ids: (r.source_ids ?? {}) as Record<string, string> };
 }
 
-/** Why a claimant is not a plain stub to adopt, or null when it is (F2: a `plum_id` passes on a `same_person` line). */
-function notPlainStub(r: ClaimRow, m: FeedMember, reviewed: readonly FormerReviewedLine[]): string | null {
+/** The lone-stub test's answer: why the claimant is held (null: it passes), and the role line it needs to pass (H4). */
+interface StubTest {
+  why: string | null;
+  role_fix: RoleFix | null;
+}
+
+/**
+ * Why a claimant is not a plain stub to adopt, or `why: null` when it is (F2:
+ * a `plum_id` passes on a `same_person` line). The checks run in this order
+ * and the first failing one is the reason; the role is LAST, so H4's role line
+ * is reached only by a stub that passes every other check.
+ */
+function stubTest(r: ClaimRow, m: FeedMember, reviewed: readonly FormerReviewedLine[]): StubTest {
+  const held = (why: string): StubTest => ({ why, role_fix: null });
   const s = r.source_ids ?? {};
   const live = strOf(s["fec_candidate_id"]);
-  if (r.tier !== "candidate") return `tier ${r.tier ?? "(none)"}`;
+  if (r.tier !== "candidate") return held(`tier ${r.tier ?? "(none)"}`);
   const plum = strOf(s["plum_id"]);
   if (plum) {
     const verdict = reviewedVerdictFor(reviewed, m.bioguide, live, plum);
-    if (verdict === null) return "carries a plum_id, not reviewed";
-    if (verdict === "not_same") return "carries a plum_id, reviewed: another person";
-    if (verdict === "hold") return "carries a plum_id, reviewed: hold";
+    if (verdict === null) return held("carries a plum_id, not reviewed");
+    if (verdict === "not_same") return held("carries a plum_id, reviewed: another person");
+    if (verdict === "hold") return held("carries a plum_id, reviewed: hold");
   }
-  if (hasAnyRetiredClaim(carrier(r))) return "carries a retired claim";
-  if (r.is_synthetic === true) return "is_synthetic";
-  if (!live || !m.fec.includes(live)) return `live id ${live ?? "(none)"} is not listed for ${m.bioguide}`;
-  if (!roleMayHoldFecOffice(r.role_title, live[0])) return `role '${r.role_title ?? ""}' may not hold its live id ${live}`;
-  return null;
+  if (hasAnyRetiredClaim(carrier(r))) return held("carries a retired claim");
+  if (r.is_synthetic === true) return held("is_synthetic");
+  if (!live || !m.fec.includes(live)) return held(`live id ${live ?? "(none)"} is not listed for ${m.bioguide}`);
+  if (!roleMayHoldFecOffice(r.role_title, live[0])) {
+    const fix = roleLineFor(r.role_title, live);
+    return fix ? { why: null, role_fix: fix } : held(`role '${r.role_title ?? ""}' may not hold its live id ${live}`);
+  }
+  return { why: null, role_fix: null };
+}
+
+/** The reason's note for a role line. */
+function roleLineNote(fix: RoleFix | null): string {
+  return fix ? `; role line '${fix.from}' → '${fix.to}'` : "";
 }
 
 /**
@@ -409,6 +475,7 @@ export function planFormerMembers(
       expected_plum: null as string | null,
       siblings: [] as Sibling[],
       release: null as Release | null,
+      role_fix: null as RoleFix | null,
       claimants,
     };
 
@@ -430,7 +497,7 @@ export function planFormerMembers(
 
 /** What `classifyStubs` / `classifyRelease` decide; merged over the entry's base. */
 type StubOutcome = Pick<PlanEntry, "cls" | "reason"> &
-  Partial<Pick<PlanEntry, "official_id" | "expected_live" | "fec_election_yr" | "fec_cycle" | "expected_plum" | "siblings" | "release">>;
+  Partial<Pick<PlanEntry, "official_id" | "expected_live" | "fec_election_yr" | "fec_cycle" | "expected_plum" | "siblings" | "release" | "role_fix">>;
 
 /**
  * cc-415 F4 — a cross claim that is FIX-1480's shape is `adopt_after_release`;
@@ -492,22 +559,24 @@ function classifyStubs(
   if (claimants.length === 0) {
     return { cls: "insert", reason: m.fec.length === 0 ? "the dataset lists no FEC id" : "no row claims a listed id" };
   }
-  const adoptOf = (row: ClaimRow, live: string): StubOutcome => ({
+  const adoptOf = (row: ClaimRow, live: string, roleFix: RoleFix | null): StubOutcome => ({
     cls: "adopt",
     official_id: row.id,
     expected_live: live,
     fec_election_yr: row.fec_election_yr,
     fec_cycle: row.fec_cycle,
     expected_plum: strOf(row.source_ids?.["plum_id"]),
-    reason: `${row.id} holds ${live}`,
+    role_fix: roleFix,
+    reason: `${row.id} holds ${live}${roleLineNote(roleFix)}`,
   });
   if (claimants.length === 1) {
     const row = rowsById.get(claimants[0]!.id)!;
     const live = claimants[0]!.live;
-    const why = notPlainStub(row, m, reviewed);
-    if (why !== null) return { cls: "hold_not_stub", reason: `${row.id}: ${why}` };
+    const t = stubTest(row, m, reviewed);
+    if (t.why !== null) return { cls: "hold_not_stub", reason: `${row.id}: ${t.why}` };
+    // H4: a role line decides nothing here — the office test reads the live id.
     if (!live!.startsWith(office)) return { cls: "hold_office", reason: `${row.id} holds ${live} live; the last term is ${chamber}` };
-    return adoptOf(row, live!);
+    return adoptOf(row, live!, t.role_fix);
   }
 
   // R2′ — two or more.
@@ -518,8 +587,8 @@ function classifyStubs(
   if (flagged.length > 1) return multi(`${flagged.length} claimants hold a last chamber's id`);
   const primary = flagged[0]!;
   const row = rowsById.get(primary.id)!;
-  const why = notPlainStub(row, m, reviewed);
-  if (why !== null) return multi(`${row.id} holds the last chamber's id, but ${why}`);
+  const t = stubTest(row, m, reviewed);
+  if (t.why !== null) return multi(`${row.id} holds the last chamber's id, but ${t.why}`);
   if (!primary.live!.startsWith(office)) return multi(`${row.id} holds ${primary.live} live; the last term is ${chamber}`);
   const siblings: Sibling[] = [];
   for (const c of claimants) {
@@ -529,9 +598,9 @@ function classifyStubs(
     siblings.push({ id: c.id, live: c.live, updated_at: rowsById.get(c.id)!.updated_at ?? null });
   }
   return {
-    ...adoptOf(row, primary.live!),
+    ...adoptOf(row, primary.live!, t.role_fix),
     siblings,
-    reason: `${row.id} holds ${primary.live} (the last chamber's id); not written: ${siblings.map((s) => `${s.id} ${s.live}`).join(", ")}`,
+    reason: `${row.id} holds ${primary.live} (the last chamber's id)${roleLineNote(t.role_fix)}; not written: ${siblings.map((s) => `${s.id} ${s.live}`).join(", ")}`,
   };
 }
 
