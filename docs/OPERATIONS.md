@@ -3012,13 +3012,13 @@ ends after 2021-01-03 (the 117th Congress on) and no `officials` row carries
 its bioguide. A listing the current file also has belongs to `officials.ts`,
 not this script.
 
-**The seven classes** (format 3, cc-415), first match wins. Claims are read through `authoritativeClaims`:
+**The seven classes** (cc-415; manifest format 4 since cc-426), first match wins. Claims are read through `authoritativeClaims`:
 
 | class | when | written |
 |---|---|---|
 | `hold_cross_bioguide` | an id is listed for another bioguide too, or a claimant carries a bioguide, and the shape is not the release's (below) | never |
 | `hold_multi` | two or more rows claim the member's ids and R2′'s shape (below) does not hold; the reason names the failing condition, and the manifest names each claimant with its tier, live id, election year, cycle, which holds the last chamber's id, and which carries a `plum_id` | never |
-| `hold_not_stub` | the one claimant is not `candidate`; or it carries a `plum_id` no `same_person` line passes, a retired claim or `is_synthetic`; or its live id is not listed for the member; or its role may not hold that id | never |
+| `hold_not_stub` | the one claimant is not `candidate`; or it carries a `plum_id` no `same_person` line passes, a retired claim or `is_synthetic`; or its live id is not listed for the member; or its role may not hold that id and H4's role line (below) does not fit | never |
 | `hold_office` | the stub's live id is for the other chamber than the last term; it needs FIX-1187's prior-office write | never |
 | `adopt_after_release` | FIX-1480's shape: the only cross claim is one listed id sitting as a prior id on another member's row, and the other claimants class as `adopt` | the release, then the stub |
 | `adopt` | exactly one plain stub claims and its office agrees; or R2′'s shape holds | the stub (never a sibling) |
@@ -3054,11 +3054,48 @@ PLUM's own name and each position's title and agency from OpenSanctions'
 A `plum_id` the file no longer holds prints `not in the dataset`. Under it is
 the line to complete, with `<verdict>`, `<YYYY-MM-DD>` and `<note>` left as
 placeholders so that it cannot parse unread. `--no-plum-facts` skips the
-download. A `same_person` line passes only the `plum_id` test. The rest of the
-lone-stub test still applies (Billy Long's stub, `Candidate for Senator` on an
-H id, stays held on its role, cc-415). `--reviewed <tsv>` lets the dry run
-read a scratch list. Its manifest is never appliable: `--apply` reads the
-committed list and refuses a manifest whose `# reviewed:` sha256 differs.
+download. **A `plum_id` the file no longer holds still needs a line (Craig's
+ruling 2 of 2026-12-15): its evidence is the appointee's own official page,
+so the line to complete carries `<the appointee's own official page>` where
+the evidence URL goes, and it cannot parse until the page is found and
+named.** A `same_person` line passes only the `plum_id` test. The rest of the
+lone-stub test still applies; a stub held on its role alone is H4's (below).
+`--reviewed <tsv>` lets the dry run read a scratch list. Its manifest is
+never appliable: `--apply` reads the committed list and refuses a manifest
+whose `# reviewed:` sha256 differs.
+
+**A stub held on its role alone: the role line (H4, Craig's ruling 1 of
+2026-12-15, cc-426).** The lone-stub test checks, in order: the tier, the
+`plum_id` verdict, a retired claim, `is_synthetic`, the live id listed for the
+member, and last the role (`roleMayHoldFecOffice`). A stub that fails on the
+role ALONE is not held for it when its role is one chamber's candidate role
+(`Candidate for Senator` or `Candidate for Representative`, as
+`ROLE_TO_OFFICE` maps them) and its live id is the other chamber's H or S id.
+Its class is decided as if the role agreed, so `hold_office`, R2′ and the
+release still apply, and an adopt carries `role_fix`: the role as read and
+the candidate role of the live id's office (`Candidate for
+Senator|Candidate for Representative` for Billy Long's stub on `H0MO07113`).
+Any other role (`Candidate for President`, a sitting role, one the map
+lacks), a P id, or an earlier failing check stays `hold_not_stub` with its
+reason.
+
+- **The apply.** In the member's one transaction, before the adopt, one
+  UPDATE sets the corrected role. It is guarded on the row id,
+  `tier = 'candidate'`, no `congress_gov`, the manifest's live id and
+  `expected_plum`, and the role the dry run read.
+- **A miss.** Zero rows rolls the transaction back, and the member is refused
+  by name, never retried. A role that alone moved is `role_moved`; a resumed
+  run is `already_applied`.
+- **The record.** The adopt then runs as it is, so the corrected role is on
+  the row only between the two statements. The provenance gains
+  `role_fix: {from, to}`. Its `stub_role_title` is read by the adopt's own
+  UPDATE, so it names the corrected role.
+- **The dry run** prints each role line: the row's role, its live id, and
+  each id the feed lists for the member with the rows that claim it.
+- **Nothing else moves.** No other `candidate` row is swept. Roger Marshall's
+  stub (`Candidate for Senator` on `H6KS01179`) and David Young's
+  (`Candidate for Representative` on `S4IA00103`) are the clone's other two
+  rows whose role and live id disagree; neither is in the set.
 
 **The release (H3, FIX-1480's shape).** The member's only cross claim is one
 listed id X sitting in `prior_fec_candidate_ids` (never the live id) of one
@@ -3095,7 +3132,7 @@ Representative, the chamber's body, the state's jurisdiction,
 `district_name` in `officials.ts`' form, the party, and the dataset's name.
 `metadata` keeps every key and gains `former_member_promotion` (the date, the
 feed's `Last-Modified`, the manifest, the mode and the stub's old
-`role_title`). Then come the `external_source_refs` row `officials.ts` writes
+`role_title`, and after a role line its `role_fix`, H4). Then come the `external_source_refs` row `officials.ts` writes
 for a member and the primary-source refresh. The FEC id slots are never
 touched, with one exception: an `adopt_after_release` with `release_to`
 `adopted` appends the released id to the adopted row's
@@ -3121,7 +3158,7 @@ unverified row.
 `plum_id` the dry run read, or none: a stub plum-book linked after the dry run
 is refused `plum_id_moved`, never adopted unreviewed), and that no other row
 has the bioguide. The INSERT asserts that no row has the bioguide and none
-claims the member's ids. The release's guards are above. Zero rows written is
+claims the member's ids. The release's guards and the role line's are above. Zero rows written is
 a refusal, counted and named on the sync row, never retried. A target that
 already carries this bioguide counts as `already_applied`. Each member is one
 transaction.
@@ -3141,20 +3178,29 @@ requires. `--only <bioguide,…>` and `--limit <n>` bound either mode. A refused
 that is not the committed list) exits 1 before the FIX-950 claim, so it
 neither claims nor releases the session (cc-350, cc-415).
 
-**The held members' supervised apply, in order** (cc-415 built it; the next
-prompt runs it on prod, supervised):
+**The held members' supervised apply, in order** (cc-415 and cc-426 built it;
+the next prompt runs it on prod, supervised, on format 4):
 
-1. Prod's dry run, format 3, run with the primary's `.env.local.prod` as for
-   cc-345. It gives the classes, the eight `plum_id` stubs' PLUM lines, and
-   Menendez's release with what hangs on the son's row.
-2. Craig reads each PLUM pair and writes his verdicts into
-   `former-members-reviewed.tsv`. That is a commit, landed on `main`.
-3. The manifest is built on prod again, from the committed list, and
+1. Prod's dry run of 12-16 (cc-426), format 4, run with the primary's
+   `.env.local.prod` as for cc-345:
+   `docs/audits/2026-12-16-former-members-dry-run.tsv`. A set of 13: `adopt`
+   4 (Inhofe, Mullin, Romney, Sinema), `adopt_after_release` 1 (Menendez),
+   `hold_not_stub` 8, every one of the eight a `plum_id` stub "not
+   reviewed". It prints the eight PLUM pairs with the line to complete under
+   each, and Menendez's release with what hangs on the son's row. A second
+   run on a scratch list of eight `same_person` lines read all 13 in a
+   writing class, Long with his role line (the members audit, cc-426).
+2. Craig gives his eight verdicts, each with its evidence page, before the
+   apply's prompt is written.
+3. The apply's prompt writes them into `former-members-reviewed.tsv`. That is
+   a commit, landed on `main`.
+4. The manifest is built on prod again, from the committed list, and
    reviewed and committed as `docs/audits/…-former-members-manifest.tsv`.
-4. Craig's go.
-5. `--apply`.
-6. `--verify`, which reads the siblings' `updated_at` and Menendez's release.
-7. The House re-read pass (§The votes re-read walker), on Craig's go.
+5. Craig's go.
+6. `--apply`.
+7. `--verify`, which reads the siblings' `updated_at`, Menendez's release
+   and Long's role line.
+8. The House re-read pass (§The votes re-read walker), on Craig's go.
    The Senate casts fill from the rolls' stamps at the vote-rolls walker's
    next run, and the bill-details re-reads at that walker's next run, with
    no new code.
@@ -3193,14 +3239,15 @@ The person links resolve them (FIX-1475).
 
 **The manifest's header.**
 
-- `# format:` names the build's manifest format (`former-members/3` since
-  cc-415; `former-members/2` was cc-349's). `--apply` and `--verify` refuse
-  any other format, and a manifest with no format line, before any
-  statement. The refusal says to run the dry run again. cc-344's manifests
-  have no format line, so none of them can be applied. Format 3 adds the
-  columns `expected_plum`, `siblings`, `release`, `release_bioguide`,
-  `release_live`, `release_to` and `plum_facts`, and a `|plum` mark on a
-  claimant.
+- `# format:` names the build's manifest format (`former-members/4` since
+  cc-426; `former-members/3` was cc-415's and `former-members/2` cc-349's).
+  `--apply` and `--verify` refuse any other format, and a manifest with no
+  format line, before any statement. The refusal says to run the dry run
+  again. cc-344's manifests have no format line, so none of them can be
+  applied. Format 3 added the columns `expected_plum`, `siblings`,
+  `release`, `release_bioguide`, `release_live`, `release_to` and
+  `plum_facts`, and a `|plum` mark on a claimant. Format 4 adds `role_fix`
+  (`<from>|<to>`, H4).
 - `# reviewed:` names the reviewed list the plan read, its line count and its
   sha256 (LF-normalised). `--apply` refuses a manifest whose sha256 is not
   the committed list's.
@@ -3226,7 +3273,8 @@ bioguide is on one row (an adopt's on its stub). Its `fec_candidate_id`
 equals the manifest's `expected_live`, which is empty for an insert. Every
 sibling reads the `updated_at` the dry run recorded. A release reads the
 releasing row with its bioguide and live id unchanged and without the id, and
-the id claimed by exactly the row `release_to` names.
+the id claimed by exactly the row `release_to` names. A role-line row reads
+its provenance's `role_fix` as the manifest's pair, and the adopt's role.
 
 **Resuming.** Re-run the same apply. Applied rows count as
 `already_applied`, and the rest are written.

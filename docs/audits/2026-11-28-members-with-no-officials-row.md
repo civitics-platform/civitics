@@ -583,3 +583,81 @@ on `elected` / `candidate`.
 >   name the adopted senators, planned from the stamps with no request:
 >   `senate-117-1-00477` 4 (Inhofe, Menendez, Romney, Sinema) and
 >   `senate-119-1-00372` 1 (Mullin).
+
+> **2026-12-16, cc-426 — prod's dry run of the 13 held members, twice, and
+> Billy Long's role line (FIX-1464, FIX-1480).** Craig's ruling 1 of 12-15
+> is in the planner (H4, OPERATIONS §Former members' rows): a stub held on
+> its role alone, a chamber's candidate role on the other chamber's id,
+> adopts on a guarded role line. Manifest format 4. Both runs read prod
+> only, behind a quiet gate (04:53:53Z), from the code on `main` at
+> `9e5853d0`. Feeds `Last-Modified: Tue, 15 Dec 2026 18:42:04 GMT`; PLUM
+> `us_plum_book` version `20261216001205-kqt` (`last_change`
+> 2026-10-12T11:00:35, `updated_at` 2026-12-16T00:12:05). Nothing was written
+> to the database.
+>
+> **D1, as the committed list stands** (`--cross-check`, 04:54:07–04:54:27Z,
+> 20.2 s; `docs/audits/2026-12-16-former-members-dry-run.tsv`; the list has
+> 0 lines, sha256 `f9a89728…`). Bioguide-keyed rows 722, 0 on two rows; the
+> set is 13; `/member/congress/119` lists 556, `not_in_feed` 0.
+>
+> | member | class | the stub | why |
+> |---|---|---|---|
+> | Inhofe `I000024` | `adopt` | `864b9770…` `S4OK00083` | the last chamber's id; sibling `658195bc…` `H6OK01102` not written |
+> | Mullin `M001190` | `adopt` | `2d4b9674…` `S2OK00186` | the same; sibling `6cf209a4…` `H2OK02083` (carries a `plum_id`) |
+> | Romney `R000615` | `adopt` | `d80048d6…` `S8UT00176` | the same; sibling `c38782bf…` `S4MA00143` |
+> | Sinema `S001191` | `adopt` | `9d0d8222…` `S8AZ00197` | the same; sibling `b22ae238…` `H2AZ09019` |
+> | Menendez `M000639` | `adopt_after_release` | `92809489…` `S6NJ00289` | `H2NJ13075` off `747c96d0…` (the son, `M001226`, live `H2NJ08232`), then onto `92809489…`'s prior ids |
+> | Bishop `B001311` | `hold_not_stub` | `c1768483…` `H0NC09187` | carries a `plum_id`, not reviewed |
+> | Chavez-DeRemer `C001135` | `hold_not_stub` | `6e5d3218…` `H2OR05209` | the same |
+> | Haaland `H001080` | `hold_not_stub` | `9c8e881a…` `H8NM01331` | the same |
+> | Long `L000576` | `hold_not_stub` | `b95c3431…` `H0MO07113` | the same |
+> | Loeffler `L000594` | `hold_not_stub` | `6e532cb6…` `S0GA00526` | the same |
+> | Maloney `M001185` | `hold_not_stub` | `49001d74…` `H2NY22139` | the same |
+> | Molinaro `M001221` | `hold_not_stub` | `a65e5d9b…` `H2NY19127` | the same |
+> | Waltz `W000823` | `hold_not_stub` | `98425a89…` `H8FL06148` | the same |
+>
+> The son's row `747c96d0…` holds donation 5,338 rows (cycles 2020–2026),
+> `ie_oppose` 3 (2024) and `ie_support` 11 (2022–2026); `external_source_refs`
+> keys 0 rows by `H2NJ13075`, and the part of the money that came in under it
+> cannot be told from the rest.
+>
+> **The eight pairs, as prod's PLUM facts print them:**
+>
+> | member | stub, live id | `plum_id` | PLUM's own name — title / agency, as printed |
+> |---|---|---|---|
+> | Bishop | `c1768483…` `H0NC09187` | `usplum-f61b2cc5…` | JAMES BISHOP — UNITED STATES ATTORNEY, NORTH CAROLINA, MIDDLE DISTRICT / DEPARTMENT OF JUSTICE (current, from 2026-06-04) |
+> | Chavez-DeRemer | `6e5d3218…` `H2OR05209` | `Q115522128` | LORI CHAVEZ-DEREMER — SECRETARY OF LABOR / DEPARTMENT OF LABOR (ended, from 2025-03-12, to 2026-04-20) |
+> | Haaland | `9c8e881a…` `H8NM01331` | `Q54860790` | not in the dataset |
+> | Long | `b95c3431…` `H0MO07113` | `usplum-5ac499b9…` | not in the dataset |
+> | Loeffler | `6e532cb6…` `S0GA00526` | `Q76570207` | KELLY LOEFFLER — ADMINISTRATOR / SMALL BUSINESS ADMINISTRATION (current, from 2025-02-20) |
+> | Maloney | `49001d74…` `H2NY22139` | `Q2262244` | not in the dataset |
+> | Molinaro | `a65e5d9b…` `H2NY19127` | `Q6758333` | MARCUS MOLINARO — ADMINISTRATOR / DEPARTMENT OF TRANSPORTATION (ended, from 2025-08-04, to 2026-02-20); SENIOR ADVISOR / DEPARTMENT OF TRANSPORTATION (ended, from 2025-06-15, to 2025-08-03) |
+> | Waltz | `98425a89…` `H8FL06148` | `Q55386653` | MICHAEL WALTZ — four positions, verbatim in the D1 manifest's `plum_facts` cell: USUN UNGA (AMB/COM) - REPRESENTATIVE … TO THE UNITED NATIONS / DEPARTMENT OF STATE (current, from 2025-10-01); ASSISTANT TO THE PRESIDENT AND NATIONAL SECURITY ADVISOR / EXECUTIVE OFFICE OF THE PRESIDENT - WHITE HOUSE OFFICE (ended, from 2025-01-20, to 2025-04-30); USUN (AMB/COM) - REPRESENTATIVE OF THE UNITED STATES OF AMERICA TO THE UNITED NATIONS, … / DEPARTMENT OF STATE (ended, from 2025-09-20, to 2026-05-28); ADVISOR / EXECUTIVE OFFICE OF THE PRESIDENT - WHITE HOUSE OFFICE (ended, from 2025-01-21, to 2025-09-19) |
+>
+> Under the three that are not in the dataset, the line to complete carries
+> `<the appointee's own official page>` for its evidence (ruling 2). Prod's
+> `plum_id`s for Molinaro and Waltz are not the clone's (`usplum-92e7…`,
+> `usplum-10e2…`), and both are in today's file.
+>
+> **D2, as eight `same_person` verdicts would make it** (a scratch list
+> outside the repo, keys from D1's lines; 04:54:50–04:54:56Z, 5.3 s; the
+> manifest written outside the repo; never appliable). All 13 are in a
+> writing class: `adopt` 12, `adopt_after_release` 1. Long `adopt` with the
+> role line `Candidate for Senator` → `Candidate for Representative`; no
+> other member carries one. Feed id `H0MO07113`: claimed by `b95c3431…`
+> alone.
+>
+> **Long's row, prod beside the clone.**
+>
+> | | tier | role | live id | `plum_id` |
+> |---|---|---|---|---|
+> | prod (D1, D2) | `candidate` | `Candidate for Senator` | `H0MO07113` | `usplum-5ac499b9…` |
+> | clone (12-16) | `candidate` | `Candidate for Senator` | `H0MO07113` | `usplum-5ac499b9…` |
+>
+> The feed lists one id for Long, `H0MO07113`. On the clone a second row
+> named Billy Long, `ef88b5b4…` (`candidate`, active, `Candidate for
+> Senator`), holds `S2MO00726` live and carries `H0MO07113` only under the
+> legacy key `fec_id`, which is not a claim. The feed does not list
+> `S2MO00726`. A third row, `1839f398…` "BILLY LONG" (`former`, active,
+> SENIOR ADVISOR TO THE DIRECTOR), carries another `plum_id`
+> (`usplum-5660437e…`) and no FEC id. Neither row was read on prod.
