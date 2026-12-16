@@ -1,12 +1,15 @@
 -- =============================================================================
--- FIX-1411 — READ the status half's ticks over a window. Read-only; two
+-- FIX-1411 — READ the status half's ticks over a window. Read-only; three
 -- statements, each one jsonb_pretty row.
 --
 -- cc-387's S2 and S6 (docs/audits/2026-12-09-fix1411-hourly-status-evidence.md
 -- §"The ticks after the revert (cc-387)" → "The statements"), moved here by
 -- cc-419 for their third run (cc-387 read 12-09, cc-389 read 12-10). To re-run:
--- set the two literals at the top of EACH statement (`w.lo` / `w.hi`, the same
--- pair in both). Nothing else in the file names a date or a runid.
+-- set the two literals at the top of T1 and T2 (`w.lo` / `w.hi`, the same
+-- pair in both). T3 has no window: it reads every row still kept. Its one
+-- fixed instant is the 17:30Z 12-14 run cc-419 named (`run_1730z_1214`, NULL
+-- once the table no longer keeps it). Nothing else in the file names a date
+-- or a runid.
 --
 -- What moved from cc-387's text, and why:
 --   - the floors. cc-387 hard-wired `fetched_at > 12-09 04:50:55Z` and
@@ -31,6 +34,13 @@
 --      it; the usage rows and the newest payload's keys (as cc-387 printed).
 --   T2 (cc-387 S6) each platform_usage_snapshot row in the window with the
 --      earliest and latest instant stamped inside its payload.
+--   T3 (cc-422 H7) the status half's sections ranked, over every
+--      status_snapshot row still kept (~42 h): each section_times key's n,
+--      median, p95 and max in ms (percentile_disc, so each is a value some
+--      run read; numeric values only), ranked by median; the three longest
+--      runs' section_times whole; the 17:30Z 12-14 run's section_times whole
+--      (cc-419's 758 MB sample) while it is kept; and the first 300
+--      characters of `error` on every row that carries one.
 --
 -- Run, from the primary checkout (READ ONLY is enforced by --prod):
 --   node scripts/db-query.mjs --prod --timeout 15s --file <abs path>/scripts/fix1411-read-status-ticks.sql
@@ -38,7 +48,7 @@
 -- =============================================================================
 
 -- T1 (cc-387 S2) ----------------------------------------------------------------
-WITH w AS (SELECT '2026-12-10T01:00:00Z'::timestamptz AS lo, '2026-12-15T01:15:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-15T01:00:00Z'::timestamptz AS lo, '2026-12-16T03:00:00Z'::timestamptz AS hi),
 fl AS (SELECT COALESCE(min(x.runid_floor), 0) AS runid_lo FROM public.dispatch_log x, w
         WHERE x.ticked_at >= w.lo - interval '10 minutes' AND x.ticked_at < w.hi AND x.runid_floor IS NOT NULL),
 jobs AS (SELECT jobid, jobname FROM cron.job WHERE jobname IN ('box-health-probe', 'dispatcher-tick')),
@@ -119,7 +129,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS t1_ticks;
 
 -- T2 (cc-387 S6) ----------------------------------------------------------------
-WITH w AS (SELECT '2026-12-10T01:00:00Z'::timestamptz AS lo, '2026-12-15T01:15:00Z'::timestamptz AS hi)
+WITH w AS (SELECT '2026-12-15T01:00:00Z'::timestamptz AS lo, '2026-12-16T03:00:00Z'::timestamptz AS hi)
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', clock_timestamp(),
   'window', (SELECT jsonb_build_object('lo', lo, 'hi', hi) FROM w),
@@ -138,3 +148,43 @@ SELECT jsonb_pretty(jsonb_build_object(
     FROM public.platform_usage_snapshot u, w
    WHERE u.fetched_at > w.lo AND u.fetched_at < w.hi)
 )) AS t2_usage;
+
+-- T3 (cc-422 H7) ----------------------------------------------------------------
+WITH k AS (
+  SELECT s.id, e.key, (e.value)::text::numeric AS ms
+    FROM public.status_snapshot s, jsonb_each(COALESCE(s.section_times, '{}'::jsonb)) e
+   WHERE jsonb_typeof(e.value) = 'number'
+),
+agg AS (
+  SELECT key, count(*) AS n,
+         percentile_disc(0.5)  WITHIN GROUP (ORDER BY ms) AS median_ms,
+         percentile_disc(0.95) WITHIN GROUP (ORDER BY ms) AS p95_ms,
+         max(ms) AS max_ms
+    FROM k GROUP BY key
+)
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'kept', (SELECT jsonb_build_object('n', count(*), 'first', min(fetched_at), 'last', max(fetched_at),
+                                     'with_section_times', count(*) FILTER (WHERE section_times IS NOT NULL),
+                                     'with_error', count(*) FILTER (WHERE error IS NOT NULL),
+                                     'query_time_ms_median', percentile_disc(0.5) WITHIN GROUP (ORDER BY query_time_ms))
+             FROM public.status_snapshot),
+  'sections_ranked', (SELECT jsonb_agg(jsonb_build_object('key', key, 'n', n, 'median_ms', median_ms,
+                                                          'p95_ms', p95_ms, 'max_ms', max_ms)
+                                       ORDER BY median_ms DESC, key) FROM agg),
+  'longest3', (SELECT jsonb_agg(jsonb_build_object('id', s.id,
+                                                   'started_at', s.fetched_at - make_interval(secs => s.query_time_ms / 1000.0),
+                                                   'fetched_at', s.fetched_at, 'query_time_ms', s.query_time_ms,
+                                                   'section_times', s.section_times) ORDER BY s.query_time_ms DESC)
+                 FROM (SELECT * FROM public.status_snapshot ORDER BY query_time_ms DESC LIMIT 3) s),
+  'run_1730z_1214', (SELECT jsonb_agg(jsonb_build_object('id', s.id,
+                                                         'started_at', s.fetched_at - make_interval(secs => s.query_time_ms / 1000.0),
+                                                         'fetched_at', s.fetched_at, 'query_time_ms', s.query_time_ms,
+                                                         'section_times', s.section_times) ORDER BY s.fetched_at)
+                       FROM public.status_snapshot s
+                      WHERE s.fetched_at >= '2026-12-14T17:30:00Z' AND s.fetched_at < '2026-12-14T17:32:00Z'),
+  'errors', COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'fetched_at', s.fetched_at,
+                                                          'query_time_ms', s.query_time_ms, 'error', left(s.error, 300))
+                                       ORDER BY s.fetched_at)
+                        FROM public.status_snapshot s WHERE s.error IS NOT NULL), '[]'::jsonb)
+)) AS t3_sections;

@@ -4,12 +4,31 @@
 --
 -- A CLEAN restart keeps pg_stat_statements, every pg_stat_* counter and the
 -- UNLOGGED tables; only crash recovery erases them (D13; cc-250 §4, cc-313
--- "Clean or crash"). So:
---   clean  pgss's stats_reset is BEFORE the postmaster's start, and the UNLOGGED
---          staging cc-313 read populated (fec_emit_keys, _drb_fe) is not empty
---   crash  pgss's stats_reset is at or after the postmaster's start, or one of
---          those tables is empty: cc-250 §4's list applies (nothing is
---          re-staged by this read)
+-- "Clean or crash"). Two witnesses (rule corrected by cc-422 H8):
+--   crash  an UNLOGGED staging table cc-313 read populated (fec_emit_keys,
+--          _drb_fe) is empty, OR pgss's stats_reset falls within 60 s BEFORE
+--          the postmaster's start: 0 <= pgss_reset_before_start_s <= 60.
+--          cc-250 §4's list then applies (nothing is re-staged by this read).
+--   clean  neither: both tables populated, and stats_reset more than 60 s
+--          before the start.
+--   If the two witnesses disagree, the read says so and the tables decide.
+--
+-- Why "stats_reset before the start" alone is no test (cc-419): a crash also
+-- reads "before". The clean shutdown writes pgss's stats, stats_reset with
+-- them, and the next start loads them back, so a clean restart keeps an old
+-- stats_reset (prod's: 2026-10-25, across the 12-14 restart). A crash writes
+-- nothing, so the next start stamps a FRESH stats_reset as shared memory is
+-- set up, which is just before the postmaster records its start time. The
+-- clone's crash-shaped start at 00:57:21.044Z 12-15 (every UNLOGGED table
+-- empty) read stats_reset 00:57:20.913Z, 131 ms before it; prod's own crash
+-- on 10-25 (D13) stamped 13:25:52.563Z against a start of 13:25:53.305Z, 0.742 s
+-- before. So the test is how far before: within a minute is a crash, days or
+-- weeks is clean.
+-- `pgss_reset_before_start_s` is start minus stats_reset in seconds
+-- (positive = before). A NEGATIVE value is a pg_stat_statements_reset() by
+-- hand after the start: no witness either way, and the tables decide.
+-- `pgss_reset_before_start` (the old boolean) is kept for comparison with
+-- cc-419's read.
 --
 -- Printed: pg_postmaster_start_time(); now(); pgss_info's stats_reset and
 -- dealloc; the stats_reset of pg_stat_database (postgres), pg_stat_bgwriter,
@@ -32,6 +51,8 @@ SELECT jsonb_pretty(jsonb_build_object(
                   FROM extensions.pg_stat_statements_info i),
   'pgss_reset_before_start', (SELECT i.stats_reset < pg_postmaster_start_time()
                                 FROM extensions.pg_stat_statements_info i),
+  'pgss_reset_before_start_s', (SELECT round(EXTRACT(epoch FROM (pg_postmaster_start_time() - i.stats_reset))::numeric, 3)
+                                  FROM extensions.pg_stat_statements_info i),
   'pg_stat_database_postgres', (SELECT jsonb_build_object('stats_reset', d.stats_reset, 'blks_hit', d.blks_hit,
                                                           'blks_read', d.blks_read, 'xact_commit', d.xact_commit)
                                   FROM pg_stat_database d WHERE d.datname = 'postgres'),
