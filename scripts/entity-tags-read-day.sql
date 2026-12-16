@@ -31,7 +31,7 @@
 -- =============================================================================
 
 -- E1 the day ------------------------------------------------------------------
-WITH w AS (SELECT '2026-12-07T00:00:00Z'::timestamptz AS lo, '2026-12-15T01:15:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-14T00:00:00Z'::timestamptz AS lo, '2026-12-16T06:45:00Z'::timestamptz AS hi),
 sl AS (
   SELECT l.pipeline, l.started_at, l.completed_at, l.status, l.rows_inserted, l.rows_updated, l.rows_failed,
          l.error_message, l.metadata
