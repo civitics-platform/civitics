@@ -1,0 +1,519 @@
+# The odr vacuum loop — why a VACUUM leaves ~27,000 dead tuples on `official_donor_rollup_mv` (cc-427, 2026-12-16)
+
+Read-only on prod. Nothing was vacuumed, cancelled, terminated, dropped or
+rolled back. The read file is `scripts/vacuum-loop-read.sql` (X1–X4, D1); E1
+and E2 are `scripts/entity-tags-read-day.sql`; P1 is the first statement of
+`scripts/fix1484-read-pass.sql`. The verdict is K9's (cc-427), clause by
+clause, at the end, followed by what the reads point at — which is not the
+verdict.
+
+## The loop as cc-422 read it
+
+cc-422's spare 2 (02:54:25Z 12-16; `docs/audits/2026-12-11-swap-step.md`
+§"The odr loop (spare 2)"):
+
+- `odr-mv-vacuum-analyze` runs `VACUUM (ANALYZE) public.official_donor_rollup_mv;`
+  on the rule `dead_tuples > 60% of trigger + floor 24 hours`.
+- It armed once a day on 12-10 → 12-13 (07:21–07:43Z). Then 55 arms on 12-14,
+  311 on 12-15 and 40 on 12-16 to 02:54Z. The loop's first arm is
+  19:55:00.65Z 12-14; every arm since reads `→ -00:00:01`.
+- Each run takes 1.2–6.5 s and succeeds. The unit is `live` from its arm to
+  its reap, then re-arms within seconds.
+- The MV then: `n_live_tup` 669,199, `n_dead_tup` 26,969 three minutes after
+  a VACUUM, `vacuum_count` 467, `last_autoanalyze` 19:54:40.67Z 12-14.
+
+## The function's term (pin `af6f430d6bfe9805eed5a14e2ca837fa`)
+
+`supabase/migrations/20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql`,
+the newest definition of `dispatch_one_unit` (no later migration redefines
+it; the clone and prod both read `af6f430d…`):
+
+- **`vac_rel`, twice** — the census at :660–662 and the pick's loop at
+  :776–778, the same expression:
+  `CASE WHEN j.unit_shape = 'bare' THEN to_regclass(substring(j.unit_call FROM '^\s*VACUUM\s*(?:\([^)]*\))?\s*([a-zA-Z0-9_."]+)')) END`.
+- **The regex** (:880–881):
+  `'^dead_tuples > ([0-9]+(?:\.[0-9]+)?)% of trigger(?:\s*\+\s*floor\s+(.+))?$'`.
+- **The read** (:887–892): `pg_class.reltuples`, `reloptions`,
+  `pg_stat_user_tables.n_dead_tup`, `GREATEST(last_vacuum, last_autovacuum)`.
+- **`v_trigger`** (:893–900): the table's `autovacuum_vacuum_threshold`
+  reloption else the GUC, plus its `autovacuum_vacuum_scale_factor` reloption
+  else the GUC, × `GREATEST(reltuples, 0)`.
+- **`v_lastvac`** (:901–904): the later of that and the newest `reaped` /
+  `succeeded%` dispatch_log row of the job.
+- **`v_pct_ttd`** (:905–906): `interval '-1 second'` when
+  `n_dead_tup >= v_trigger × pct / 100`, else NULL.
+- **`v_floor_ttd`** (:911–914): NULL with no floor; `-1 second` with no
+  anchor; `(phase_due_at + floor) − now` when phase-locked; else
+  `(v_lastvac + floor) − now`.
+- **`v_term`** (:916–918): `floor` / `null_anchor` when the floor's ttd is the
+  lesser, else `pct`. A request (:927–943) overrides a row not otherwise due.
+- **What a row's `reason` prints** (:1209–1211): `<rule> → <ttd>`, plus
+  `; on request <ts>` for a request and `; ramp until <ts>` inside a ramp
+  (:1234–1235). The term itself (`pct`, `floor`, `null_anchor`) is **not**
+  printed. A reap (:346–348) prints `<run status>: <return message>` (plus
+  `; closed N running row(s)`).
+
+So `→ -00:00:01` with a `last_vacuum` minutes old is the `pct` term: the
+floor's ttd is `(last vacuum + 24 h) − now`, about +23 h 56 m.
+
+## Every statement, as run
+
+All from the primary checkout as `node scripts/db-query.mjs --prod --timeout
+15s --file <scratch>/<n>.sql`, each statement extracted alone as the read
+file's header shows; READ ONLY enforced. **None missed its bound.** The
+05:40–06:30Z span was kept: the first prod statement started 06:30:24Z.
+
+| # | statement | `read_at` (12-16) |
+|---|---|---|
+| — | Tier A: the ring bank `ring-20261216T0527Z` | 05:27:38.781Z |
+| 1 | P1 (`fix1484-read-pass.sql`, its first statement alone) | 06:30:26.184Z |
+| 2 | X1 the horizon's candidates | 06:30:30.802Z |
+| 3 | X2, first reading | 06:30:36.273Z |
+| 4 | X3 every `dead_tuples` row | 06:31:28.148Z |
+| 5 | X4 the vacuums since the onset | 06:31:38.585Z |
+| 6 | D1 the onset | 06:31:49.513Z |
+| 7–8 | E1 (w = 00:00Z 12-14 → 06:32Z 12-16) and E2, one call | 06:32:12.624Z |
+| 9 | X2, second reading | 06:35:50.636Z |
+| 10 | spare 1 (below) | 06:47:29.223Z |
+
+Spare 2 was not used. EXPLAIN total cost on the clone: X1 192.34, X2 100.54,
+X3 313.02, X4 278.39, D1 25.14, spare 1 174.46. Every new statement was
+rehearsed on `--local` first, with no error.
+
+**The live-unit STOP row.** X2's second reading showed `rule-taggers-daily`
+live 291 s (armed 06:31:00.93Z for 06:33Z). Nothing read before X2b could
+have shown it: E1 does not carry the live set. Spare 1 waited for that
+unit's reap (06:39:00.25Z, 259,716 ms) and started at 06:47Z with only the
+odr unit live.
+
+## P1
+
+- **Pins:** all six as cc-422 read them — `crawl_gate` 449f0739…,
+  `prod_op_gate` 70a799ab…, `box_is_saturated` b05961ca…, `dispatch_one_unit`
+  af6f430d…, `get_dispatcher_status` d6bb02aa…,
+  `run_entity_connections_rebuild` 9f795bfc….
+- **Head:** `20261215003000` / 602.
+- **Postmaster start:** 2026-12-14T01:31:48.11981Z, unchanged.
+- **`dispatcher_hold`:** none in force (`ramp_until` 07:40:42Z 12-14,
+  `landing_until` 06:40:42Z 12-14, `stall_until` 12-11, `manual_until` 11-26).
+
+## X1 — the horizon's candidates (06:30:30.80Z)
+
+**There is no candidate of any kind.**
+
+- **Backends:** none. No `pg_stat_activity` row other than the read's own
+  carries a `backend_xmin` or a `backend_xid`, is idle in transaction, or has
+  a transaction over 10 minutes old. `pg_stat_activity` held 18 rows, the
+  read's own included.
+- **Slots:** none (`pg_replication_slots` is empty). No `catalog_xmin`.
+- **Prepared transactions:** none; `max_prepared_transactions` is 0.
+- **Standbys:** none.
+- **The frame:** `now` 06:30:30.688Z; the snapshot's xmin and xmax both
+  **4290002** (no transaction was running); role `postgres`,
+  `pg_read_all_stats` **true** (so `query` and `backend_xmin` are readable for
+  every role's backends). Settings: `idle_in_transaction_session_timeout` 0,
+  `idle_session_timeout` 0, `transaction_timeout` 0, `hot_standby_feedback`
+  off, `track_commit_timestamp` off, `max_prepared_transactions` 0.
+- **The holder now:** none. So no statement that would end one is printed.
+- **`live`:** only `odr-mv-vacuum-analyze` (armed 06:27:00.28Z for 06:29Z).
+- Spare 1 read it again at 06:47:29Z: 0 backends with an xmin or an xid, 0
+  slots, 0 prepared, snapshot xmin = xmax = 4290357.
+
+## X2 — the MV across one arm
+
+The odr unit's run between the two readings: the 06:29 run reaped
+06:31:00.33Z (1,550 ms); the dispatcher re-armed at 06:33:01.86Z for 06:35Z
+(the 06:31 tick armed `rule-taggers-daily` instead); that VACUUM ran at
+06:35:00.66Z. **One vacuum between the readings.**
+
+| | X2a 06:30:36.273Z | X2b 06:35:50.636Z | Δ |
+|---|---:|---:|---:|
+| `n_tup_ins` | 1,257,836 | 1,257,836 | **0** |
+| `n_tup_upd` | 0 | 0 | **0** |
+| `n_tup_del` | 1,249,297 | 1,249,297 | **0** |
+| `n_tup_hot_upd` / `n_tup_newpage_upd` | 0 / 0 | 0 / 0 | 0 |
+| `n_live_tup` | 669,364 | 668,697 | −667 |
+| `n_dead_tup` | **27,116** | **27,657** | +541 |
+| `n_mod_since_analyze` | 0 | 0 | 0 |
+| `n_ins_since_vacuum` | 0 | 0 | 0 |
+| `last_vacuum` | 06:29:00.325Z | 06:35:00.662Z | |
+| `last_analyze` | 06:29:01.630Z | 06:35:02.928Z | |
+| `last_autovacuum` | 07:47:10.331Z 12-14 | same | |
+| `last_autoanalyze` | 19:54:40.667Z 12-14 | same | |
+| `vacuum_count` / `analyze_count` | 517 / 517 | 518 / 518 | **+1** / +1 |
+| `autovacuum_count` / `autoanalyze_count` | 12 / 17 | 12 / 17 | 0 |
+| `idx_scan` / `seq_scan` | 39,000 / 13 | 39,017 / 13 | +17 / 0 |
+| `reltuples` | 669,364 | 668,697 | −667 |
+| `relpages` | 32,784 | 32,784 | 0 |
+| `relallvisible` | 32,176 | 32,176 | 0 |
+| pages not all-visible | **608** (1.85 %) | **608** | 0 |
+| snapshot xmin / xmax | 4290007 / 4290007 | 4290087 / 4290132 | xmax +125 |
+
+- `relkind` r; reloptions `autovacuum_vacuum_scale_factor=0.05`,
+  `autovacuum_analyze_scale_factor=0.02`.
+- **xids used between the readings:** 125 in 314.4 s (0.40 / s), two
+  readings. No slot or standby exists, so there is no xid age to put a span
+  on.
+- **`pg_stat_statements`, the 15 rows naming the MV by calls:** two moved.
+  The PostgREST read `-6234208385967956460` (`WITH pgrst_source AS ( SELECT
+  "public"."official_donor_rollup_mv"."relationship_type", …`) 31,322 →
+  31,339 calls (+17, rows +17, +899.6 ms). `VACUUM (ANALYZE)
+  public.official_donor_rollup_mv` (`813476907718799283`) 517 → 518 calls
+  (+2,724.7 ms; rows 0). The other 13 — the 29- and 5-call PostgREST reads,
+  migration bodies, a DO block, ad-hoc reads — did not move. **No statement
+  that writes the MV appears with a call in the pair.**
+- The loop was arming at both readings (`odr_rows_15m`: three arms and three
+  reaps in each window, every arm `→ -00:00:01`, every reap `succeeded:
+  VACUUM`, 1,493–1,762 ms).
+
+## X3 — every `dead_tuples` row against its line (06:31:28.15Z)
+
+The trigger is `dispatch_one_unit`'s expression, copied; the line is the
+rule's percentage of it; "over" is the function's own `>=`. 15 rows.
+
+| job | table | reltuples | thr · sf | trigger | line | n_dead_tup | % of trigger | over | last_vacuum | last_autovacuum | newest reaped succeeded | all-visible | armed 24 h | armed since 19:55Z 12-14 |
+|---|---|---:|---|---:|---:|---:|---:|---|---|---|---|---|---:|---:|
+| odr-mv-vacuum-analyze | official_donor_rollup_mv | 669,364 | 50 · 0.05 | 33,518.2 | 20,110.9 | 27,116 | 80.9 | **yes** | 12-16 06:29:00.32Z | 12-14 07:47:10.33Z | 12-16 06:31:00.32Z | 32,176 / 32,784 (0.9815) | 313 | 455 |
+| dpr-vacuum-analyze | donor_party_rollup_mv | 3,096,340 | 50 · 0.02 | 61,976.8 | 37,186.1 | 0 | 0 | no | 12-15 15:23:10.72Z | 11-24 15:22:39.10Z | 12-15 15:25:00.13Z | 40,779 / 40,779 (1) | 1 | 1 |
+| ec-vacuum-analyze | entity_connections | 11,318,800 | 50 · 0.05 | 565,990 | 339,594 | 137 | 0 | no | 12-15 10:51:00.38Z | 12-13 05:32:45.95Z | 12-15 10:53:00.63Z | 373,004 / 373,641 (0.9983) | 1 | 1 |
+| ecs-vacuum-analyze | entity_connection_stats_mv | 5,036,070 | 50 · 0.05 | 251,853.5 | 151,112.1 | 234 | 0.1 | no | 12-15 08:11:12.31Z | — | 12-15 08:13:00.92Z | 42,347 / 42,347 (1) | 1 | 1 |
+| entity-tags-vacuum-analyze | entity_tags | 5,788,670 | 50 · 0.05 | 289,483.5 | 173,690.1 | 84,354 | 29.1 | no | 12-15 08:17:45.26Z | 11-05 21:17:16.75Z | 12-15 08:19:00.22Z | 50,994 / 134,901 (0.378) | 1 | 1 |
+| fe-vacuum-analyze | financial_entities | 5,412,620 | 50 · 0.05 | 270,681 | 162,408.6 | 0 | 0 | no | 12-15 23:29:02.32Z | — | 12-15 23:31:00.12Z | 245,569 / 245,569 (1) | 1 | 2 |
+| fr-vacuum-analyze | financial_relationships | 16,126,300 | 50 · 0.02 | 322,576 | 193,545.6 | 0 | 0 | no | 12-15 07:51:00.26Z | — | 12-15 07:53:00.19Z | 693,165 / 693,165 (1) | 1 | 1 |
+| odbt-vacuum-analyze | official_donor_bracket_totals | 20,595 | 50 · 0.05 | 1,079.8 | 647.9 | 0 | 0 | no | 12-15 07:59:00.11Z | 12-14 07:47:06.07Z | 12-15 08:01:00.13Z | 253 / 253 (1) | 1 | 1 |
+| odt-vacuum-analyze | official_donor_totals | 7,517 | 50 · 0.05 | 425.9 | 255.5 | 0 | 0 | no | 12-15 07:57:00.15Z | 12-14 07:47:05.93Z | 12-15 07:57:00.24Z | 117 / 117 (1) | 1 | 1 |
+| officials-vacuum-analyze | officials | 39,468 | 1000 · 0 | 1,000 | 600 | 0 | 0 | no | 12-13 21:09:00.48Z | 12-15 21:10:31.98Z | 12-13 21:11:00.86Z | 2,590 / 2,590 (1) | 0 | 0 |
+| osar-vacuum-analyze | official_sector_affinity_rollup | 25,636 | 50 · 0.05 | 1,331.8 | 799.1 | 0 | 0 | no | 12-15 20:03:00.25Z | 12-14 19:54:43.60Z | 12-15 20:03:01.20Z | 495 / 495 (1) | 1 | 1 |
+| osdr-vacuum-analyze | official_small_dollar_rollup | 7,528 | 50 · 0.05 | 426.4 | 255.8 | 0 | 0 | no | 12-15 08:07:00.09Z | 12-14 07:47:18.99Z | 12-15 08:09:00.12Z | 101 / 101 (1) | 1 | 1 |
+| treemap-individuals-vacuum-analyze | treemap_individuals_rollup | 1,285,920 | 50 · 0.05 | 64,346 | 38,607.6 | 3,072 | 4.8 | no | 12-15 19:59:00.26Z | 12-14 19:54:42.45Z | 12-15 20:01:00.16Z | 18,661 / 18,712 (0.9973) | 1 | 1 |
+| votes-vacuum-analyze | votes | 1,335,950 | 50 · 0.05 | 66,847.5 | 40,108.5 | 15,733 | 23.5 | no | 12-16 03:11:00.43Z | 11-25 02:55:46.47Z | 12-16 03:13:00.11Z | 72,199 / 73,085 (0.9879) | 1 | 1 |
+| xsr-vacuum-analyze | external_source_refs | 621,010 | 50 · 0.05 | 31,100.5 | 18,660.3 | 2,003 | 6.4 | no | 12-13 14:37:01.31Z | — | 12-13 14:39:00.46Z | 16,207 / 16,207 (1) | 0 | 0 |
+
+- **Over its line now:** `odr-mv-vacuum-analyze` alone.
+- **Armed more than twice since 19:55Z 12-14:** `odr-mv-vacuum-analyze` alone
+  (455). The rest armed 0–2 times.
+- On prod the MV's trigger is 33,518.2 and its line 20,110.9: Cowork's clone
+  arithmetic (33,510 / 20,106) holds.
+
+## X4 — what the vacuums since the onset left (06:31:38.59Z)
+
+**37 tables** have a vacuum after 19:55:00Z 12-14; **18** read `n_dead_tup`
+0. Two were read under 10 minutes after their vacuum (marked). Printed, not
+judged: a table written since its vacuum holds dead tuples for that reason.
+
+| # | table | n_live_tup | n_dead_tup | vacuum (kind) | s since | < 10 min | n_mod_since_analyze | last_analyze | last_autoanalyze | all-visible |
+|---:|---|---:|---:|---|---:|---|---:|---|---|---|
+| 1 | public.entity_tags | 5,788,733 | 84,354 | 12-15 08:17:45.26Z (vacuum) | 80,033 | no | 937 | 12-15 08:17:58.72Z | 12-15 16:16:51.82Z | 50,994 / 134,901 (0.378) |
+| 2 | public.official_donor_rollup_mv | 669,364 | 27,116 | 12-16 06:29:00.32Z (vacuum) | 158 | **yes** | 0 | 12-16 06:29:01.62Z | 12-14 19:54:40.66Z | 32,176 / 32,784 (0.9815) |
+| 3 | public.votes | 1,335,948 | 15,733 | 12-16 03:11:00.43Z (vacuum) | 12,038 | no | 1,062 | 12-16 03:11:02.65Z | 12-14 21:26:46.04Z | 72,199 / 73,085 (0.9879) |
+| 4 | public.treemap_individuals_rollup | 1,285,919 | 3,072 | 12-15 19:59:00.26Z (vacuum) | 37,958 | no | 0 | 12-15 19:59:00.60Z | 12-14 19:54:43.51Z | 18,661 / 18,712 (0.9973) |
+| 5 | public.entity_connection_stats_mv | 5,036,096 | 234 | 12-15 08:11:12.31Z (vacuum) | 80,426 | no | 480 | 12-15 08:11:14.36Z | — | 42,347 / 42,347 (1) |
+| 6 | public.proposals | 105,320 | 204 | 12-15 21:06:38.52Z (autovacuum) | 33,900 | no | 246 | — | 12-15 21:06:40.05Z | 18,692 / 18,692 (1) |
+| 7 | public.entity_connections | 11,318,806 | 137 | 12-15 10:51:00.38Z (vacuum) | 70,838 | no | 690 | 12-16 03:51:45.84Z | 12-13 05:32:54.50Z | 373,004 / 373,641 (0.9983) |
+| 8 | public.governing_bodies | 622 | 112 | 12-14 21:10:42.63Z (autovacuum) | 120,056 | no | 112 | — | 12-14 21:10:42.65Z | 42 / 42 (1) |
+| 9 | public.cron_job_budget | 22 | 49 | 12-15 13:29:09.71Z (autovacuum) | 61,349 | no | 31 | — | 12-16 00:49:40.80Z | 0 / 3 (0) |
+| 10 | public.status_snapshot | 49 | 48 | 12-15 06:06:07.50Z (autovacuum) | 87,931 | no | 1 | — | 12-16 06:05:55.02Z | 0 / 23 (0) |
+| 11 | public.platform_usage | 279 | 30 | 12-16 06:00:54.54Z (autovacuum) | 1,844 | no | 0 | — | 12-16 06:30:55.91Z | 1 / 12 (0.0833) |
+| 12 | public.platform_alert_state | 30 | 26 | 12-16 06:01:54.61Z (autovacuum) | 1,784 | no | 26 | — | 12-16 06:01:54.61Z | 2 / 2 (1) |
+| 13 | public.supabase_prometheus_state | 4 | 20 | 12-16 04:00:49.07Z (autovacuum) | 9,050 | no | 16 | — | 12-16 04:30:50.49Z | 0 / 1 (0) |
+| 14 | cron.job | 48 | 17 | 12-16 05:23:52.76Z (autovacuum) | 4,066 | no | 22 | — | 12-16 05:49:54.02Z | 0 / 2 (0) |
+| 15 | public.platform_counts | 16 | 16 | 12-15 03:54:01.10Z (autovacuum) | 95,857 | no | 0 | — | 12-16 03:53:48.77Z | 0 / 1 (0) |
+| 16 | public.pipeline_state | 60 | 10 | 12-16 06:26:55.76Z (autovacuum) | 283 | **yes** | 9 | — | 12-16 06:27:55.78Z | 14 / 15 (0.9333) |
+| 17 | public.dispatch_log | 12,148 | 9 | 12-16 01:45:43.46Z (autovacuum) | 17,155 | no | 237 | — | 12-16 01:45:43.55Z | 1,109 / 1,109 (1) |
+| 18 | public.entity_engagement_rollup_mv | 6 | 6 | 12-15 06:06:07.50Z (autovacuum) | 87,931 | no | 24 | — | 12-14 06:55:03.23Z | 1 / 1 (1) |
+| 19 | public.platform_limits | 59 | 5 | 12-16 06:00:54.56Z (autovacuum) | 1,844 | no | 20 | — | 12-16 04:30:50.51Z | 9 / 9 (1) |
+| 20 | public.agency_staffing_rollup | 140 | 0 | 12-15 00:07:50.91Z (autovacuum) | 109,428 | no | 39 | — | 12-01 00:08:12.57Z | 3 / 3 (1) |
+| 21 | public.chord_donor_state_party_flows_mv | 337 | 0 | 12-15 01:06:53.77Z (autovacuum) | 105,885 | no | 0 | — | 12-15 01:06:53.78Z | 6 / 6 (1) |
+| 22 | public.chord_industry_flows_mv | 102 | 0 | 12-15 01:06:53.79Z (autovacuum) | 105,885 | no | 0 | — | 12-15 01:06:53.80Z | 3 / 3 (1) |
+| 23 | public.donor_party_rollup_mv | 3,096,336 | 0 | 12-15 15:23:10.72Z (vacuum) | 54,508 | no | 0 | 12-15 15:23:12.35Z | 12-15 15:08:19.49Z | 40,779 / 40,779 (1) |
+| 24 | public.entity_search_index | 397,413 | 0 | 12-16 06:06:01.80Z (autovacuum) | 1,537 | no | 0 | — | 12-16 06:06:02.65Z | 16,516 / 16,516 (1) |
+| 25 | public.financial_entities | 5,412,619 | 0 | 12-15 23:29:02.32Z (vacuum) | 25,356 | no | 0 | 12-15 23:29:10.61Z | 12-14 07:58:15.87Z | 245,569 / 245,569 (1) |
+| 26 | public.financial_relationships | 16,126,253 | 0 | 12-15 07:51:00.26Z (vacuum) | 81,638 | no | 0 | 12-15 07:51:09.49Z | — | 693,165 / 693,165 (1) |
+| 27 | public.group_donor_rollup | 47,208 | 0 | 12-16 03:14:53.53Z (autovacuum) | 11,805 | no | 0 | — | 12-16 03:14:53.73Z | 1,730 / 1,730 (1) |
+| 28 | public.group_donor_rollup_summary | 581 | 0 | 12-16 03:14:53.74Z (autovacuum) | 11,805 | no | 0 | — | 12-16 03:14:53.75Z | 12 / 12 (1) |
+| 29 | public.homepage_agency_counts_mv | 133 | 0 | 12-16 06:05:55.02Z (autovacuum) | 1,544 | no | 0 | — | 12-16 06:05:55.03Z | 2 / 2 (1) |
+| 30 | public.official_donor_bracket_totals | 20,595 | 0 | 12-15 07:59:00.11Z (vacuum) | 81,158 | no | 0 | 12-15 07:59:00.17Z | 12-14 19:54:39.06Z | 253 / 253 (1) |
+
+- **The two read under 10 minutes:** the MV (158 s, 27,116 dead, 0 modified
+  since its analyze) and `pipeline_state` (283 s, 10 dead, 9 modified since).
+- **Two more carry dead tuples with no write since their own `VACUUM
+  (ANALYZE)`:** `treemap_individuals_rollup` (3,072 dead, `n_mod_since_analyze`
+  0, 51 pages not all-visible of 18,712, 0.27 %) and, with 1,062 writes since,
+  `votes` (15,733 dead, 886 pages not all-visible of 73,085, 1.21 %). Both
+  are under their lines.
+
+## D1 — the onset (06:31:49.51Z)
+
+**Every `odr-mv-vacuum-analyze` row, 07:00Z → 20:10Z 12-14: seven, all from
+19:55Z.** No odr row falls between 07:00Z and 19:55Z (the autovacuum at
+07:47:10Z reset the floor's anchor).
+
+- **The loop's first arm, whole:** id 48535, `ticked_at`
+  19:55:00.651403Z, `source` pg_cron, `job` odr-mv-vacuum-analyze,
+  `decision` armed, `reason` `dead_tuples > 60% of trigger + floor 24 hours →
+  -00:00:01`, `live_units` 0, `live_caps_mb` 0, `armed_jobid` 4877,
+  `armed_jobname` `disp-odr-mv-vacuum-analyze-1797278100`, `armed_for`
+  19:57:00Z, `unit_rows` / `unit_ms` NULL, `runid_floor` 349679, `excluded`
+  NULL, `box` {io: all_mbps 31.36, io_time_pct 82.8, reads_ps 1659.8,
+  busy_streak 0; probe at 19:54:00.34Z: 2 active, 15 client, longest active
+  300 s; memory: MemAvailable 326 MB, swap 566 MB, load1 1.4}. **Its term is
+  `pct`** (the floor's anchor was 07:47:10Z, about 12 h earlier).
+- The six after it: reaped 19:59:00.10Z (1,562 ms) → armed 19:59:00.24Z →
+  reaped 20:03:00.39Z (1,572 ms) → armed 20:03:00.75Z → reaped 20:07:00.15Z
+  (1,740 ms) → armed 20:07:00.44Z. Every arm `→ -00:00:01`, every reap
+  `succeeded: VACUUM`.
+- **What armed from 07:47:10Z to 19:55:01Z:** 54 arms — `ec-crawl` and
+  `fe-crawl` through the day, `ecs-vacuum-analyze` (07:53Z),
+  `entity-tags-vacuum-analyze` (07:57Z), `ec-vacuum-analyze` (10:41Z, on
+  request), `vote-rolls` and `bill-details` (GHA request stamps), then
+  **`donor-rollup-refresh` at 19:47:00.34Z** (`stale_after 12 hours →
+  -00:00:06`, for 19:49Z), and the odr arm at 19:55:00.65Z.
+- **The last units armed before the 19:54:40Z autoanalyze:** `fe-crawl`
+  (19:43:00Z) and `donor-rollup-refresh` (19:47:00Z). From the tree, only
+  `donor-rollup-refresh` writes the MV:
+  `donor_rollup_rebuild_bulk_dispatched()` → `donor_rollup_rebuild_bulk()`,
+  which DELETEs a chunk's officials' rows and INSERTs their top-200 + tail rows
+  (`20261111004000_fix1393_donor_bulk_preloop_transaction_timeout.sql`
+  :539–567). `fe-crawl` (`run_fe_totals_crawl`) writes `financial_entities`.
+- **Its run:** `data_sync_log` `donor_rollup_refresh` started 19:49:00.07Z,
+  `complete` 19:54:18.46Z, `rows_inserted` **27,300**; reaped 19:55:00.19Z
+  (`succeeded: CALL`, 319,340 ms). The autoanalyze followed 22 s after its
+  end; the odr arm 20 s after that.
+- The other `data_sync_log` rows in the span (98) are `front_door_watch`,
+  `entity_connections_rebuild`, `financial_entity_totals_refresh`,
+  `congress_vote_rolls` and `congress_bill_details`; none writes the MV.
+
+## E1 and E2 — `entity_tags` (06:32:12.62Z)
+
+E1's window is 00:00Z 12-14 → 06:32Z 12-16 (the read's minute).
+
+- **Tuesday's `tag_rules` row, whole:** started 21:12:12.793Z 12-15,
+  completed 21:16:24.294Z (251.5 s), `complete`, `rows_inserted` 122,633,
+  `rows_updated` 0, `rows_failed` 0, no error. `metadata`: `kept_total` 22
+  (proposals 0, financial entities 22, officials 0), `peak_rss_mb` 209,
+  `github_run_id` 49647196021, `github_workflow` nightly-sync, attempt 1,
+  **`deleted_stale_total` 58** (proposals 54, officials 4, financial entities
+  0), **`written_inserted_total` 117** (proposals 117), **`written_updated_total`
+  762** (officials 698, proposals 64), **`unchanged_total` 121,732**
+  (financial entities 83,878, proposals 29,754, officials 8,100). **The
+  nightly ran FIX-1517's diff write.**
+- Monday's `tag_rules` row (21:13:39Z → 21:20:50Z 12-14, 430.9 s, 122,574,
+  kept 22) carries no diff counts: the old path.
+- `run_rule_taggers` in the window: daily `pre_vote_timing` 06:57Z 12-14
+  (690 written) and 06:33Z 12-15 (139); **weekly `size_tags` 16:03:00Z →
+  16:15:32Z 12-15** (752.2 s, `tags_written` 117,306: `updated_rows`
+  104,004, `inserted_rows` 13,302, `deleted_rows` 1,335).
+- **`entity-tags-vacuum-analyze`:** armed 07:57:15.31Z 12-14 (`→ -00:14:00`)
+  → reaped 08:01:00.59Z (54,128 ms); armed 08:13:03.11Z 12-15 (`→
+  -00:11:59`) → reaped 08:19:00.22Z (58,724 ms). Both on the floor, both
+  `succeeded: VACUUM`.
+- **Every canary row's `vm_degraded:entity_tags`:** 05:00:39Z 12-14 39.9 %;
+  21:46:10Z 12-14 39.8 %; 05:00:55Z 12-15 39.8 %; 00:48:36Z 12-16 37.8 %;
+  **05:00:43Z 12-16 37.8 %** (new since cc-422). Each `escalate`.
+- No `vacuum_request:entity-tags%` key.
+- **E2:** relpages 134,901, relallvisible 50,994 (**0.378**); reltuples
+  5,788,670. `n_dead_tup` 84,354, `n_live_tup` 5,788,733; ins 6,518,916, upd
+  775,546, del 6,174,540, hot 122,366. **`n_mod_since_analyze` 937**,
+  `n_ins_since_vacuum` 13,419. `last_vacuum` 08:17:45.27Z 12-15,
+  `last_analyze` 08:17:58.72Z 12-15, **`last_autoanalyze` 16:16:51.83Z
+  12-15**, `last_autovacuum` 11-05 21:17:16.75Z; counts vacuum 39, analyze
+  39, autovacuum 5, autoanalyze 59. `generated_by`: rule ≈ 5,775,881, ai ≈
+  12,523, curated ≈ 270. Bytes: heap 1,105,108,992, indexes 1,494,614,016,
+  total 2,600,067,072.
+- **Read beside the tree:** the canary's share is `pg_class.relallvisible /
+  relpages` (`check_rebuild_autovacuum_status`,
+  `20260801000000_fix943_autovacuum_hot_path_tables.sql`:266–270), which only
+  a VACUUM or an ANALYZE rewrites. The last to write it was the autoanalyze at
+  16:16:51Z 12-15, a minute after the weekly `size_tags` run wrote 117,306
+  rows. Tuesday's nightly (21:12Z) came after it, and nothing has vacuumed or
+  analyzed `entity_tags` since. So both 12-16 canary rows print the
+  16:16:51Z figure, not the nightly's. `n_mod_since_analyze` 937 equals the
+  nightly's 58 + 117 + 762.
+- cc-423's owed line is not settled here; Wednesday's records read it.
+
+## Spare 1 (06:47:29.22Z), quoted whole
+
+```sql
+-- cc-427 spare 1: the MV's indexes and the server's version (the index-vacuum
+-- bypass needs one or more indexes); donor-rollup-refresh since the onset (its
+-- registry row, arms / reaps, data_sync_log rows, the classes it was held off
+-- by); every rollups-group arm since the onset; the horizon's candidates again
+-- (counts). Read-only.
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'server_version_num', current_setting('server_version_num'),
+  'mv_indexes', (SELECT jsonb_agg(jsonb_build_object('index', i.indexrelid::regclass::text,
+                                                     'def', pg_get_indexdef(i.indexrelid),
+                                                     'bytes', pg_relation_size(i.indexrelid))
+                                  ORDER BY i.indexrelid::regclass::text)
+                   FROM pg_index i WHERE i.indrelid = 'public.official_donor_rollup_mv'::regclass),
+  'drr_registry', (SELECT jsonb_build_object('job', j.job, 'priority', j.priority, 'deadline_rule', j.deadline_rule,
+                                             'exclusion_group', j.exclusion_group, 'unit_call', j.unit_call,
+                                             'gates', j.gates, 'cap_mb', j.cap_mb)
+                     FROM public.job_registry j WHERE j.job = 'donor-rollup-refresh'),
+  'drr_dispatch', (SELECT jsonb_agg(jsonb_build_object('ticked_at', d.ticked_at, 'decision', d.decision,
+                                                       'reason', left(d.reason, 160), 'armed_for', d.armed_for,
+                                                       'unit_ms', d.unit_ms) ORDER BY d.ticked_at, d.id)
+                     FROM public.dispatch_log d
+                    WHERE d.ticked_at >= '2026-12-14T19:00:00Z'::timestamptz
+                      AND d.job = 'donor-rollup-refresh' AND d.decision IN ('armed', 'reaped', 'missed')),
+  'drr_sync', (SELECT jsonb_agg(jsonb_build_object('started_at', l.started_at, 'completed_at', l.completed_at,
+                                                   'status', l.status, 'rows_inserted', l.rows_inserted,
+                                                   'rows_updated', l.rows_updated,
+                                                   'error', left(l.error_message, 160)) ORDER BY l.started_at)
+                 FROM public.data_sync_log l
+                WHERE l.pipeline = 'donor_rollup_refresh'
+                  AND l.started_at >= '2026-12-13T00:00:00Z'::timestamptz),
+  'drr_held_off', (SELECT jsonb_agg(jsonb_build_object('class', x.cls, 'n', x.n, 'first', x.first, 'last', x.last)
+                                    ORDER BY x.n DESC, x.cls)
+                     FROM (SELECT left(e, 48) AS cls, count(*) AS n, min(d.ticked_at) AS first, max(d.ticked_at) AS last
+                             FROM public.dispatch_log d, unnest(d.excluded) AS e
+                            WHERE d.ticked_at >= '2026-12-14T19:55:00Z'::timestamptz
+                              AND e LIKE '%(donor-rollup-refresh)'
+                            GROUP BY 1) x),
+  'rollups_arms_since_onset', (SELECT jsonb_object_agg(z.job, z.n)
+                                 FROM (SELECT d.job, count(*) AS n
+                                         FROM public.dispatch_log d
+                                         JOIN public.job_registry j ON j.job = d.job
+                                        WHERE d.ticked_at >= '2026-12-14T19:55:00Z'::timestamptz
+                                          AND d.decision = 'armed' AND j.exclusion_group = 'rollups'
+                                        GROUP BY d.job) z),
+  'live', (SELECT jsonb_agg(jsonb_build_object('job', a.job, 'ticked_at', a.ticked_at, 'armed_for', a.armed_for,
+                                               'since_arm_s', round(EXTRACT(epoch FROM clock_timestamp() - a.ticked_at)::numeric))
+                            ORDER BY a.ticked_at)
+             FROM public.dispatch_log a
+            WHERE a.ticked_at >= now() - interval '2 hours'
+              AND a.decision = 'armed' AND a.armed_jobid IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM public.dispatch_log x
+                               WHERE x.armed_jobid = a.armed_jobid AND x.decision IN ('reaped', 'missed'))),
+  'newest_tagger_rows', (SELECT jsonb_agg(jsonb_build_object('ticked_at', d.ticked_at, 'decision', d.decision,
+                                                             'reason', left(d.reason, 120), 'unit_ms', d.unit_ms)
+                                          ORDER BY d.ticked_at)
+                           FROM public.dispatch_log d
+                          WHERE d.ticked_at >= '2026-12-16T06:30:00Z'::timestamptz
+                            AND d.job = 'rule-taggers-daily' AND d.decision IN ('armed', 'reaped', 'missed')),
+  'horizon_now', (SELECT jsonb_build_object('n_backend_xmin', count(*) FILTER (WHERE a.backend_xmin IS NOT NULL),
+                                            'n_backend_xid', count(*) FILTER (WHERE a.backend_xid IS NOT NULL),
+                                            'max_age', max(GREATEST(age(a.backend_xmin), age(a.backend_xid))),
+                                            'n_slots', (SELECT count(*) FROM pg_replication_slots),
+                                            'n_prepared', (SELECT count(*) FROM pg_prepared_xacts),
+                                            'snapshot_xmin', pg_snapshot_xmin(pg_current_snapshot())::text,
+                                            'snapshot_xmax', pg_snapshot_xmax(pg_current_snapshot())::text)
+                    FROM pg_stat_activity a WHERE a.pid <> pg_backend_pid())
+)) AS spare1;
+```
+
+- **`server_version_num`** 170006 (PostgreSQL 17.6).
+- **The MV's indexes:** one, `official_donor_rollup_mv_pkey` (UNIQUE btree on
+  `official_id, relationship_type, rank`), 103,022,592 bytes.
+- **`donor-rollup-refresh`:** priority 2, `stale_after 12 hours`, group
+  `rollups`, gates `{prod_session}`, cap 64. **It is not starved by the loop:**
+  armed 07:51:00Z 12-15 (`→ -00:04:06`) and 19:49:00Z 12-15 (`→ -00:02:06`),
+  each reaped `succeeded: CALL` (106 ms, 151 ms). It was held off three times
+  since the onset (`group busy: rollups` 2, first 07:47Z, last 19:47Z 12-15;
+  `queued` 1, 07:49Z 12-15). **Its two runs since the onset wrote 0 rows**
+  (`data_sync_log` 07:53:00Z and 19:51:00Z 12-15, `complete`, 0 / 0).
+- Its runs before: 06:57Z 12-13 (4,135), 18:57Z 12-13 (0), **07:17Z 12-14
+  `partial` (112,015; `box saturated (io_saturated) — resumable at chunk 25 of
+  32`, ended 07:46:53Z, 17 s before the MV's last autovacuum)**, 19:49Z 12-14
+  (27,300).
+- **`rollups` arms since the onset:** odr-mv-vacuum-analyze 459;
+  donor-rollup-refresh 2; dpr, odt, odbt, osar, osdr and treemap-individuals
+  vacuums, donor-party-rollup-refresh, group-donor-rollup-refresh,
+  agency-staffing-rollup-refresh and treemap-individuals-global-refresh 1
+  each.
+- **`live`:** only the odr unit (armed 06:45:00Z). `rule-taggers-daily`
+  reaped 06:39:00.25Z (259,716 ms).
+- **The horizon:** 0 backends with an xmin, 0 with an xid, 0 slots, 0
+  prepared; snapshot xmin = xmax = 4290357.
+
+## The verdict, by K9's clauses
+
+**UNEXPLAINED.**
+
+- **HELD** needs X1 to name a holder older than the loop. **X1 names no
+  candidate at all** (no backend, slot, prepared transaction or standby; the
+  snapshot's xmin equals its xmax), and spare 1 reads the same 17 minutes
+  later. Not met.
+- **NOT HELD, A WRITER** needs `n_tup_upd + n_tup_del` to move by 10,000 or
+  more across the pair. **It moved by 0** (0 + 0), across a pair in which
+  `vacuum_count` grew by 1 (517 → 518). Not met.
+- **UNEXPLAINED** is "anything else": here, **no holder with a still table**.
+  Both halves are above — X1 empty, X2's write counters flat, and `n_dead_tup`
+  27,116 → 27,657 across a VACUUM that succeeded.
+
+Hypothesis A as written ("held since before the loop began") is contradicted
+by the read: nothing holds the horizon, the postmaster has not restarted, and
+the loop still arms. Its supporting evidence (`entity_tags` at 37.8 % after
+Tuesday's nightly) is the 16:16:51Z 12-15 autoanalyze's figure after the
+weekly `size_tags` write, not a reading after the nightly (E1/E2 above).
+Hypothesis B is contradicted too: no write counter moved across the pair,
+`n_tup_upd` reads 0 for the table's whole stats life (the MV is written only
+by DELETE and INSERT), and `donor-rollup-refresh`'s two runs since the onset
+wrote 0 rows.
+
+## What the reads point at (a reading, not the verdict)
+
+A VACUUM that is not held and has nothing new to remove still leaves the
+count, and the count sits on 608 pages that never become all-visible. That
+matches **PostgreSQL's index-vacuum bypass**, from the 17 source:
+
+- **`lazy_vacuum()`** (`src/backend/access/heap/vacuumlazy.c`): with
+  `INDEX_CLEANUP` AUTO (the default, which the dispatched `VACUUM (ANALYZE)`
+  uses), when the pages holding `LP_DEAD` line pointers number fewer than
+  `BYPASS_THRESHOLD_PAGES` (0.02) × the table's pages, and the dead-item store
+  is under 32 MB, VACUUM skips the index pass and the second heap pass. The
+  `LP_DEAD` stubs stay, and a page holding one is not set all-visible.
+- **`heapam_scan_analyze_next_tuple()`** (`heapam_handler.c`): ANALYZE counts
+  every `LP_DEAD` line pointer as a dead row. In `VACUUM (ANALYZE)` the
+  ANALYZE half reports last, so `n_dead_tup` is ANALYZE's count.
+- **The numbers on prod:** 32,784 pages × 0.02 = **655.7**; the MV has **608**
+  pages not all-visible (1.85 %) with no write and no holder to keep any page
+  from being set — so at most 608 pages carry `LP_DEAD` items, under 655.7.
+  The table has one index (the bypass applies only to a table with indexes).
+  At a statistics target of 100 (the clone's `default_statistics_target`; not
+  read on prod) ANALYZE samples 30,000 of the 32,784 pages, so its count moves
+  a little each run (26,969 → 27,116 → 27,657 while `reltuples` moved −667).
+- **The onset fits:** `donor-rollup-refresh` deleted and re-inserted 27,300
+  rows at 19:49–19:54Z 12-14. The autoanalyze counted them (19:54:40Z), and
+  the dispatcher armed at 19:55Z on `pct`. The first VACUUM pruned them to
+  `LP_DEAD` stubs, found them on fewer than 2 % of the pages, and bypassed.
+  ANALYZE then counted the stubs as dead — 80.9 % of the trigger, over the
+  60 % line and under autovacuum's. The 07:17Z run that morning (112,015 rows)
+  was followed by an autovacuum at 07:47:10Z, and no loop.
+- **The same signature, under their lines:** `treemap_individuals_rollup`
+  (3,072 dead, 0 written since its `VACUUM (ANALYZE)`, 51 pages not
+  all-visible, 0.27 %) and `votes` (15,733 dead, 886 pages, 1.21 %; the
+  12-15 pre-ec probe read 15,535 too).
+- **What this reading predicts, unread:** the count stays until a write
+  leaves `LP_DEAD` items on 48 or more further pages (656 in all). The next
+  VACUUM then runs the index pass, the stubs become unused and the count
+  falls. Autovacuum never fires (27,657 is under its 33,518). A `VACUUM` with
+  `INDEX_CLEANUP ON` turns the bypass off. None of this was run.
+- **Not read:** the per-page line pointers (`pageinspect` and `pgstattuple`
+  are not installed and were not asked for), and a VACUUM's own report
+  (`VERBOSE` was out of scope). So this is a reading of the source against
+  prod's counters, not a measurement of the stubs.
+
+## The ring (Tier A)
+
+`data:box-health:series --hours 30 --json` from the worktree's
+`packages/data` went to `../Claude/civitics/ring/ring-20261216T0527Z.raw`
+(`read_at` 05:27:38.781Z 12-16). It was copied to `.json`, with an empty
+`.err`.
+
+- **Span:** 900 samples, 12-14 23:28:22Z → 12-16 05:26:22Z, none
+  unparseable. The largest gap is 120.7 s.
+- **Shared with `ring-20261216T0215Z.json`:** 804 samples, 12-14 23:28:22Z →
+  12-16 02:14:22Z. Every raw value agrees. Only the new bank's first sample
+  differs (its rates are null, as a bank's first always are).
+- **Newest sample** (05:26:22Z): swap **420 MB**, `MemAvailable` **382 MB**,
+  load1 0.07, io 1.6 %. That is under both STOP bars (1,000 / 150).
+
+## The filing
+
+One FIX, lane ops, filed after this audit's commit (cc-427 Item 4; its id is
+in `docs/OPERATIONS.md` §"Every VACUUM row is dispatched" and in this run's
+report): the dispatcher's `dead_tuples` term re-arms on
+every tick when a vacuum leaves the table over its line. The guard is not
+built here.
