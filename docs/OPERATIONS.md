@@ -5730,6 +5730,17 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
 - **What they wait on.** The six rollups rows queue behind the group's live unit
   and the FIX-1322 one-VACUUM-at-a-time io cap; ecs behind ec-crawl and
   ec-vacuum-analyze; officials is alone in its group. Nothing waits on them.
+- **A vacuum that leaves its table over the line re-arms every tick**
+  (FIX-1521, open). The `pct` term reads `n_dead_tup` again after each
+  succeeded VACUUM; if it is still over the line, the row is due at once
+  (`→ -00:00:01`), and its unit reads `live` from each arm to its reap.
+  `odr-mv-vacuum-analyze` has done so since 19:55Z 2026-12-14: 455 arms to
+  06:31Z 12-16, each run 1.2–6.5 s and succeeded, the MV at about 27,000 dead
+  (over its 20,111 line, under autovacuum's 33,518). cc-427's verdict is
+  UNEXPLAINED by its own clauses: no xmin holder of any kind and no write
+  across an arm; the reading is PostgreSQL's index-vacuum bypass (608 of
+  32,784 pages carry the count, under 2 %) with ANALYZE counting the dead
+  line pointers it leaves. → `docs/audits/2026-12-16-odr-vacuum-loop.md`.
 - **The first two days (cc-271, 11-11 and 11-12).** All eight armed and reaped
   `succeeded: VACUUM` on both days.
   - The seven daily rows ran 17:07 → 17:43Z, one at a time on the io cap: 0.16
