@@ -1,0 +1,38 @@
+{
+  "cc": "426",
+  "prompt": "cc-prompt-426-fix1464-held-members-a-stub-held-only-on-its-role-adopts-on-a-guarded-role-line-prods-dry-run-read-the-eight-plum-pairs-printed-for-craigs-verdicts-fix1498s-look-retired-prod-reads.md",
+  "started_at": "2026-12-16T04:36:49Z",
+  "finished_at": "2026-12-16T05:01:18Z",
+  "head_before": "cc8d046c",
+  "head_after": "ea41b30f",
+  "commits": [
+    {
+      "sha": "9e5853d0",
+      "subject": "[skip vercel] feat(data): FIX-1464's role line (Craig's ruling of 2026-12-15) — a stub held on its role alone (the lone-stub test's last check; every earlier one passes), whose role is one chamber's candidate role while its live id is the other chamber's H or S id, is classed as if the role agreed (hold_office, R2' and the release still apply) and an adopt carries role_fix; in the member's one transaction, before the adopt, a role line sets the candidate role of the live id's office, guarded on the row id, candidate tier, no congress_gov, the manifest's live id and expected_plum and the role the dry run read (zero rows: rolled back, refused by name, role_moved when the role alone moved); the provenance gains role_fix {from, to}; manifest format 4 (--apply and --verify refuse format 3), --verify reads a role_fix row's provenance; the dry run prints each role line with the feed's ids and their claimants; under a plum_id the PLUM file no longer holds, the line to complete carries <the appointee's own official page> for its evidence URL (cc-426 Item 1)"
+    },
+    {
+      "sha": "f19f67a2",
+      "subject": "[skip vercel] docs: FIX-1464's role line and prod's dry run of 12-16 — OPERATIONS §Former members' rows: the hold_not_stub cell and a paragraph for H4 (a stub held on its role alone adopts on a guarded role line before the adopt, role_moved, the provenance's role_fix, format 4), H2 gains ruling 2 (a plum_id the PLUM file no longer holds still needs a line; its evidence is the appointee's own official page), the supervised apply's order starts from prod's dry run of 12-16 and Craig's eight verdicts; docs/audits/2026-12-16-former-members-dry-run.tsv (D1, 13: adopt 4, adopt_after_release 1, hold_not_stub 8); the members audit gains D1's classes, the eight pairs, D2's classes (all 13 write on eight scratch same_person lines, Long on his role line) and Long's row on prod beside the clone's; record-pages gains s5zc1 (cc-426 Item 5)"
+    },
+    {
+      "sha": "7fdbfb3a",
+      "subject": "[skip vercel] chore(fixes): record FIX-1498 on Craig's ruling of 2026-12-15 — the owed look cannot be given as written (/profile redirects to /desk, and since cc-407 a verified constituent is shown no district lists); his look of 2026-12-13 00:03 PST on prod showed /graph's YOU node joined to his six representatives (cc-426 Item 4; settles cc-396's owed line)"
+    },
+    {
+      "sha": "ea41b30f",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-426 — FIX-1498 recorded prod-only on 7fdbfb3a (Craig's ruling of 12-15 retires cc-396's owed look); delta 0, 40 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1498"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
