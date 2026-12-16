@@ -1,0 +1,51 @@
+{
+  "cc": "425",
+  "prompt": "cc-prompt-425-wed-records-fix1510-index-rows-fix1513-a-day-of-index-use-craigs-looks-asked-once-three-page-caches-and-the-sitemaps-officials-set-unrefreshed-since-june-files-one-fix-prod-reads.md",
+  "started_at": "2026-12-16T04:03:20Z",
+  "finished_at": "2026-12-16T04:25:00Z",
+  "head_before": "e2b1681d",
+  "head_after": "decb6628",
+  "commits": [
+    {
+      "sha": "dc0f0837",
+      "subject": "[skip vercel] chore(scripts): page-stores-read-freshness.sql — the three page caches' and official_content_ids' rows, ages and sizes; cron, registry and routine rows naming a refresher; the TS script's runs; what in them is stale, by probes; New Mexico's and Puerto Rico's children (cc-425 Item 1)"
+    },
+    {
+      "sha": "3eaef8d5",
+      "subject": "[skip vercel] chore(fixes): file FIX-1520, lane app — three page caches and the sitemap's officials set have had no refresh since June (cc-425 Item 3)"
+    },
+    {
+      "sha": "b527d079",
+      "subject": "[skip vercel] chore(fixes): FIX-1513 — its first day on prod: officials_district_link_idx used 4 times and officials_sitting_role_idx 171; Craig's three pastes read reps 87, 80 and 80 ms beside 120, 123 and 85 (cc-425)"
+    },
+    {
+      "sha": "5bc85a23",
+      "subject": "[skip vercel] docs(ops): the page caches and the sitemap's officials set — nothing scheduled refreshes the four since June; each store's age on prod at 12-16, what is out of date in them, the clone's four walls, the read file, FIX-1520; the former-members list no longer says the page caches run in rebuild-entity-connections.yml; the maps' FIX-1510 sentence gains the index's rebuild (cc-425 Item 5)"
+    },
+    {
+      "sha": "decb6628",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-425 — FIX-1513 recorded prod-only on b527d079 (its first day of index use and Craig's three pastes); FIX-1520 filed; delta +1, 40 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1513"
+  ],
+  "fixes_filed": [
+    "FIX-1520"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1510's record: Craig answered \\\"later on the mayag\\\" to question 1, so no record was made and the owed line is restated with only his look left. B1 alone held."
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1510",
+      "what": "Craig's look on www.civitics.com: /jurisdictions?q=Mayag; Doña Ana County's page /jurisdictions/7d24faa0-3738-4610-bee3-c099ae13b482; the search box, typing Mayagüez (prod's 17 index rows read right at 04:07Z 12-16, rebuilt 2026-12-15 06:03:13Z); and New Mexico's page /jurisdictions/31c16780-3c6b-40d7-b1fe-6dcc488ff3b4, EXPECTED STILL BROKEN until FIX-1520 (its county list is jurisdiction_page_cache of 2026-06-27)",
+      "after": "2026-12-17T00:00Z"
+    }
+  ]
+}
