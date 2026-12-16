@@ -1,0 +1,54 @@
+{
+  "cc": "422",
+  "prompt": "cc-prompt-422-tue-records-the-canarys-two-runs-after-the-crs-row-three-event-lines-fix1439-status-ticks-and-sections-swap-on-uptime-day-2-restart-read-rule-files-one-fix-prod-reads.md",
+  "started_at": "2026-12-16T02:15:12Z",
+  "finished_at": "2026-12-16T03:05:00Z",
+  "head_before": "0c785ce2",
+  "head_after": "a22ed871",
+  "commits": [
+    {
+      "sha": "2825eb91",
+      "subject": "[skip vercel] chore(scripts): cc-422's read files — canary-read-runs.sql (C1 every canary_check row whole, C2 the crs entry, its row and the walker); T3 ranks the status half's sections over every kept row; T1/T2 and the events file's windows set; restart-read-clean.sql's rule corrected: a crash stamps pgss's stats_reset just before the start, so within 60 s before is a crash, and the read gains pgss_reset_before_start_s (cc-422 Item 2)"
+    },
+    {
+      "sha": "f8b4b411",
+      "subject": "[skip vercel] docs(audits): Tuesday, uptime day 2 (cc-422) — the bank ring-20261216T0215Z (12-14 20:16:22Z → 12-16 02:14:22Z, no hole); swap peaked 860 MB at 10:10:22Z 12-15, none over 900, 575 in 12-15's backup window (beside 713 and 871); one R1 span 06:00–10:30Z 12-15, not standing; the :02/:32 slots still lit after the restart; the restart read clean on prod and crash on the clone; odr-mv-vacuum-analyze re-arming every 4 min since 19:55Z 12-14; the status ticks since cc-419 split at cc-424's Ready (0 crossed, starts at second 2.2–6.3, no startup timeout) and their sections ranked; the canary's first two runs after the crs row in OPERATIONS (cc-422 Item 5)"
+    },
+    {
+      "sha": "a22ed871",
+      "subject": "[skip vercel] chore(fixes): file FIX-1519, lane hygiene — search-index-former-members.test.ts's clone case reads the clone's whole live search index, so any clone-side deactivation turns it red (cc-422 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1519"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1425",
+      "what": "the first watchdog call that finds a job budget and a window budget due on one backend: one cancel sent, one deferred_sibling_cancel row (none 12-09 01:00Z → 02:53Z 12-16, cc-422)",
+      "after": "2026-12-22T16:00Z"
+    },
+    {
+      "fix": "FIX-1392",
+      "what": "a box: io_throttled skip with mirror_age_s > 180 and throttle_until later than its tick (none 12-09 01:00Z → 02:53Z 12-16, cc-422)",
+      "after": "2026-12-22T16:00Z"
+    },
+    {
+      "fix": "FIX-1421",
+      "what": "a reap reading '; closed N running row(s)', N > 0, on a failed unit, its row's completed_at = the run's end (none 12-09 01:00Z → 02:53Z 12-16, cc-422)",
+      "after": "2026-12-22T16:00Z"
+    },
+    {
+      "fix": "FIX-1439",
+      "what": "the contracts arm's first run on the merge body after the fingerprint moves, as cc-356's line (four clauses), read with scripts/fix1439-read-contracts-arm.sql (47 units since 11-25, all gated; irs990 12-15 landed 0 / 0)",
+      "after": "2026-12-23T16:00Z"
+    }
+  ]
+}
