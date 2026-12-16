@@ -1200,7 +1200,10 @@ cc-421, on the clone); the report now lists two name differences, MP and VI, who
 rows carry the short form. On prod the 17 names and their 17 short names are
 right since cc-421's push, 2026-12-15 05:17:38Z (the same migration, which
 carries both columns); the search index (`entity_search_index`) takes them at
-its first daily rebuild after that instant. The before and the after are
+its first daily rebuild after that instant (cc-425 read all 17 index rows
+right, rebuilt at 2026-12-15 06:03:13Z). New Mexico's and Puerto Rico's county
+lists are `jurisdiction_page_cache`, which nothing has refreshed since June, so
+they still show the old names (FIX-1520). The before and the after are
 `scripts/fix1510-read-county-names.sql`; the revert is
 `scripts/fix1510-revert-county-names-utf8.sql`, on Craig's word only.
 
@@ -2859,6 +2862,70 @@ SELECT * FROM platform_usage WHERE service = 'supabase' ORDER BY recorded_at DES
 
 Monitor Supabase dashboard if egress is near limits: `supabase.com/dashboard/project/xsazcoxinpgttgquwvuf`
 
+### The page caches and the sitemap's officials set (FIX-1520)
+
+Four stores serve pages from a snapshot:
+
+| store | read by | refresher | which rows it holds |
+|---|---|---|---|
+| `jurisdiction_page_cache` | a jurisdiction's page, by PK (`lookupJurisdictionCache`); `get_jurisdiction_page`; the sitemap's jurisdictions and districts; the empty-leaf noindex on jurisdiction and district pages | `refresh_jurisdiction_page_cache()` | active, and a country or state, or holding an active official, an active institution, a proposal, an active child or a meeting |
+| `agency_page_cache` | `get_agency_page` | `refresh_agency_page_cache()` | active agencies |
+| `gb_page_cache` | `get_gb_page` | `refresh_gb_page_cache()` | active governing bodies |
+| `official_content_ids` | `get_sitemap_official_ids` (the sitemap's officials) | `refresh_official_content_ids()` | active officials that `official_is_content_bearing` |
+
+The three caches upsert and never delete a row. A page with no row is read
+live (`get_*_page_live`). `official_content_ids` is truncated and refilled.
+Nothing checks a row's age.
+
+**Nothing scheduled refreshes them.** Their only callers are the post-steps
+of `packages/data/src/scripts/rebuild-entity-connections.ts`. That script has
+been break-glass (`workflow_dispatch` only) since FIX-688 moved the rebuild
+into pg_cron on 2026-06-28, and the in-database rebuild calls none of the
+four. No `cron.job` command, `job_registry` row or routine names a
+refresher. Every row in a store carries the same `refreshed_at`, and none of
+those instants is the end of a script run: the script's last three runs were
+06-21 (failed), 06-24 (complete) and 06-28 10:28Z (failed).
+
+On prod at 04:07:46Z 12-16 (cc-425):
+
+| store | rows | `refreshed_at`, every row |
+|---|---|---|
+| `jurisdiction_page_cache` | 62 | 2026-06-27 10:02:41Z |
+| `agency_page_cache` | 121 | 2026-06-28 00:21:41Z |
+| `gb_page_cache` | 418 | 2026-06-28 00:21:55Z |
+| `official_content_ids` | 9,494 | 2026-06-28 03:15:47Z |
+
+What is out of date there:
+
+- The 62 pages list 2,910 officials: 14 have no row now and 220 are no
+  longer active, on 44 pages.
+- New Mexico's and Puerto Rico's county lists still hold the names FIX-1510
+  corrected.
+- 799 of `official_content_ids`' ids are no longer active.
+- 19 active agencies and 2 active governing bodies have no cache row, so
+  their pages are read live. 1 cached governing body is no longer active.
+
+**The clone's walls** (cc-425: one transaction, rolled back, in the
+post-steps' order):
+
+| refresher | wall | rows | shared blocks read |
+|---|---|---|---|
+| jurisdiction | 8.2 s | 62 | 28,397 |
+| agency | 8.0 s | 130 | 8,289 |
+| gb | 36.6 s | 419 | 5,405,375 |
+| official content ids | 8.0 s | 16,580 (7,795 added, 722 removed) | 10,523 |
+
+A wall on the clone is a floor for prod.
+
+Read the stores with:
+
+```bash
+node scripts/db-query.mjs --prod --timeout 20s --file scripts/page-stores-read-freshness.sql
+```
+
+`EXPLAIN` it first. On prod at 12-16 its cost was 9,937. The fix, either a
+scheduled owner or pages that read live, waits on Craig's ruling (FIX-1520).
+
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
 `data:congress`'s votes step (Step 4 of `packages/data/src/pipelines/congress/votes.ts`,
@@ -3172,7 +3239,9 @@ here. Each derived layer has its owner:
   `refresh-derived-mvs-daily`. Since FIX-1478 (cc-347) the search index keeps
   a former member of Congress (an inactive row with a bioguide) as status
   `former`, labelled `Former <role>`, with no chamber and no `activity_at`;
-- the page caches run in `rebuild-entity-connections.yml`;
+- the three page caches and `official_content_ids` have no scheduled owner:
+  nothing has refreshed them since June (FIX-1520, §The page caches and the
+  sitemap's officials set);
 - `refresh_group_donor_rollup` is weekly.
 
 To land a member's votes, run the re-read walker (§The votes re-read
