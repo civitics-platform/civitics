@@ -2010,3 +2010,147 @@ There are **33 rows at 16 launch instants.** Every instant is a `:01:00` or
 
 The statements are `scripts/fix1411-read-status-ticks.sql` whole; its header
 says what moved from cc-387's text.
+
+## The ticks since cc-419 (cc-422)
+
+Read 02:53:33Z 12-16 on prod, read-only. Three statements went through
+`node scripts/db-query.mjs --prod --timeout 15s`, from the committed
+`scripts/fix1411-read-status-ticks.sql` (`2825eb91`): T1 and T2 with the window
+**01:00Z 12-15 → 03:00Z 12-16** (the `hi` literal sat past the read, so the
+window runs to it), and T3, new here, over every row still kept. This is
+their fourth run. Re-reads only: FIX-1411 stays open, and nothing is recorded.
+
+**cc-424's deploy falls inside the window.** FIX-1518's
+`dpl_7gciqEVyzN2VaR5QnKi7bqanW8S7` was Ready at **04:56:08Z 12-15**: from it the
+status half waits for second 2 of a minute before it starts. T1 is printed in
+two parts at that instant. **The part after it is the first 21.5 h of
+cc-424's owed read** (FIX-1518, after 2026-12-16T05:00Z); it is printed, not
+recorded here.
+
+**What the window holds.**
+- **The cron side is whole,** from runid 350507, the window's `runid_floor`.
+- **The status side is whole too:** 52 ticks, 01:00Z 12-15 → 02:31Z 12-16.
+  `status_snapshot` keeps 89 rows, its oldest 06:30:41Z 12-14 (about 44 h
+  before the read).
+- **`platform_usage_snapshot`:** 52 rows, 01:00:32Z 12-15 → 02:30:29Z 12-16.
+  One carries an error, 20:00:33Z 12-15. Every T2 row's payload stamps fall
+  inside its fetch.
+
+### The table
+
+Start: seconds past the minute the run started in. Median is the middle value
+(the mean of the two middle values for even n); p95 is the nearest rank.
+
+| ticks | n | started in minute | start, s past the minute: median / p95 / max | length ms: median / p95 / max | crossed a minute boundary |
+|---|---:|---|---|---|---|
+| before Ready (01:00Z → 04:30Z 12-15) | 8 | `:00` / `:30` | 30.4 / 35.6 / 35.6 | 10,131.5 / 19,594 / 19,594 | 0 |
+| **after Ready (05:01Z 12-15 → 02:31Z 12-16)** | 44 | **`:01` / `:31`** | **2.4 / 3.7 / 6.3** | 17,304.5 / 34,430 / 47,425 | **0** |
+| all | 52 | | 2.5 / 32.7 / 35.6 | 16,832.5 / 34,430 / 47,425 | 0 |
+
+- **After Ready, every run starts in the minute AFTER the cron's `:00` / `:30`,**
+  at second 2.2–6.3 (`:01:02`–`:01:06`, `:31:02`–`:31:06`). So its boundary is
+  now `:02:00` / `:32:00`, not the `:01:00` / `:31:00` pg_cron launches. The
+  latest end is 49.8 s past the start minute (15:01:49.8Z 12-15).
+- **Every start's second is in 2 to 12,** and **no run crossed a boundary**
+  (cc-424's three clauses: these are their first 44 ticks).
+- **Gaps:** every gap is 29.4–30.6 minutes. No tick was missed.
+- **Before Ready** the eight started at second 25.2–35.6 of `:00` / `:30`
+  (8,544–19,594 ms), and none crossed `:01:00` / `:31:00`.
+- **At the boundary,** after Ready: the probe ran 76.8–2,439.3 ms (median
+  152.1) and the tick 377.2–3,873.1 ms (median 1,678.8), all `succeeded`.
+  Before it: probe 96.4–2,286.7 (median 609.6), tick 351.7–2,945.2 (median
+  994.8). cc-419's non-crossing medians were 125 and 744.
+- **No row carries an error.**
+- **The longest runs,** all after Ready: 47,425 (15:01:02Z 12-15, as irs990
+  ran 15:00:59 → 15:01:57Z), 38,705 (00:31:02Z 12-16), 34,430 (06:01:02Z),
+  32,605 (09:31:02Z) and 27,366 ms (10:01:02Z 12-15).
+
+### Every `job startup timeout`, 01:00Z 12-15 → the read
+
+**None.** T1's `startup_timeouts` is `[]`. The last remains 22:31:00Z 12-13
+(cc-419): **52.4 h** to this read, across both nightlies since.
+
+### The sections, ranked (T3, every kept row)
+
+`section_times` is one map per run of section → wall ms; sections run in
+parallel, so the figures do not add to the run's length. 89 rows, 06:30:41Z
+12-14 → 02:31:20Z 12-16, every one with `section_times`; the run's
+`query_time_ms` median 16,490. `percentile_disc`, so each figure is a value
+some run read. Ranked by median:
+
+| # | section | n | median ms | p95 ms | max ms |
+|---:|---|---:|---:|---:|---:|
+| 1 | `pipelines` | 89 | **15,974** | 26,451 | 47,419 |
+| 2 | `self_tests` | 89 | **10,441** | 24,635 | 39,198 |
+| 3 | `ai_costs` | 89 | **4,340** | 7,932 | 19,785 |
+| 4 | `self_tests:cron_escalations` | 89 | 2,464 | 12,706 | 23,033 |
+| 5 | `self_tests:reference_search` | 85 | 1,916 | 10,202 | 14,629 |
+| 6 | `self_tests:anthropic_usage` | 89 | 1,211 | 4,836 | 6,506 |
+| 7 | `self_tests:senate_cohort` | 89 | 1,120 | 6,396 | 11,116 |
+| 8 | `self_tests:rebuild_last_run` | 89 | 668 | 10,371 | 20,822 |
+| 9 | `derived_drift:source_presence` | 89 | 546 | 8,769 | 33,847 |
+| 10 | `self_tests:derived_drift` | 89 | 546 | 8,769 | 33,848 |
+| 11 | `self_tests:open_comment_count` | 89 | 434 | 7,395 | 15,130 |
+| 12 | `quality` | 89 | 315 | 1,799 | 2,995 |
+| 13 | `self_tests:chord_industry_flows` | 89 | 284 | 6,002 | 33,849 |
+| 14 | `self_tests:open_comment_cards` | 89 | 247 | 4,707 | 33,849 |
+| 15 | `self_tests:cron_state` | 89 | 194 | 4,239 | 13,835 |
+| 16 | `self_tests:ec_donations_watermark` | 89 | 193 | 8,667 | 32,793 |
+| 17 | `database` | 89 | 190 | 584 | 1,168 |
+| 18 | `self_tests:search_index_freshness` | 89 | 185 | 4,509 | 17,743 |
+| 19 | `version` | 89 | 183 | 5,232 | 9,219 |
+| 20 | `ec_crawl_health` | 89 | 136 | 1,654 | 11,558 |
+| 21 | `dispatcher` | 89 | 105 | 1,885 | 9,982 |
+| 22 | `officials_breakdown` | 89 | 90 | 223 | 610 |
+| 23 | `activity` | 89 | 81 | 233 | 2,122 |
+| 24 | `chord` | 89 | 71 | 187 | 336 |
+| 25 | `daily_counts` | 89 | 57 | 215 | 692 |
+| 26 | `resource_warnings` | 89 | 45 | 142 | 383 |
+| 27 | `connection_types` | 89 | 0 | 41 | 1,836 |
+| 28 | `derived_drift:get_connection_type_counts` | 89 | 0 | 1 | 1 |
+| 29 | `self_tests:vote_yes_count` | 89 | 0 | 0 | 0 |
+
+**The three longest runs, whole** (ms):
+
+| run | `pipelines` | `self_tests` | `ai_costs` | the `self_tests:*` over 5,000 |
+|---|---:|---:|---:|---|
+| 15:01:02.39Z 12-15, **47,425** | 47,419 | 39,198 | 5,240 | `chord_industry_flows` 33,849, `open_comment_cards` 33,849, `derived_drift` 33,848 (`source_presence` 33,847), `ec_donations_watermark` 32,793, `cron_escalations` 23,033, `rebuild_last_run` 8,079, `open_comment_count` 7,093, `search_index_freshness` 6,598 |
+| 00:31:02.39Z 12-16, **38,705** | 16,077 | 38,698 | 7,067 | `ec_donations_watermark` 29,801, `reference_search` 6,618 |
+| 06:01:02.49Z 12-15, **34,430** | 34,423 | 30,741 | 5,398 | `cron_escalations` 14,686, `reference_search` 14,629, `rebuild_last_run` 11,401, `open_comment_count` 11,081, `derived_drift` 8,769, `search_index_freshness` 8,740, `chord_industry_flows` 8,669, `ec_donations_watermark` 8,667, `open_comment_cards` 8,659, `cron_state` 8,541 |
+
+The rest of each map: 15:01 — `quality` 333, `database` 209, `version` 166,
+`dispatcher` 156, `ec_crawl_health` 139, `officials_breakdown` 93, `chord` 90,
+`activity` 76, `daily_counts` 47, `resource_warnings` 40,
+`self_tests:cron_state` 1,600, `self_tests:senate_cohort` 995,
+`self_tests:reference_search` 4,354, `self_tests:anthropic_usage` 100, the
+zeros. 00:31 — `quality` 1,473, `database` 334, `version` 169, `chord` 101,
+`ec_crawl_health` 93, `activity` 82, `dispatcher` 80, `officials_breakdown` 76,
+`resource_warnings` 62, `daily_counts` 53; `self_tests:` `derived_drift`,
+`cron_escalations`, `rebuild_last_run`, `open_comment_cards` 3,197 each,
+`chord_industry_flows` 3,217, `senate_cohort` 2,279, `cron_state` 1,585,
+`search_index_freshness` 1,581, `open_comment_count` 1,514,
+`anthropic_usage` 1. 06:01 — `quality` 753, `version` 256, `database` 188,
+`ec_crawl_health` 127, `officials_breakdown` 102, `dispatcher` 81, `activity`
+68, `resource_warnings` 54, `daily_counts` 52, `chord` 43,
+`self_tests:senate_cohort` 1,426, `self_tests:anthropic_usage` 1.
+
+**The 17:30Z 12-14 run (cc-419's 758 MB sample), still kept:** id 7309,
+17:30:38.46 → 17:30:58.50Z, 20,041 ms. `pipelines` 20,033, `self_tests`
+15,320, `ai_costs` 10,429; `self_tests:` `cron_escalations` 8,734,
+`reference_search` 5,552, `derived_drift` 5,434 (`source_presence` 5,433),
+`rebuild_last_run` 4,816, `anthropic_usage` 4,029, `open_comment_count`
+3,514, `open_comment_cards` 3,513, `cron_state` 3,369,
+`search_index_freshness` 3,318, `chord_industry_flows` 3,241,
+`ec_donations_watermark` 3,090, `senate_cohort` 1,033; `quality` 250,
+`database` 187, `officials_breakdown` 180, `daily_counts` 196, `version` 163,
+`ec_crawl_health` 119, `activity` 89, `dispatcher` 72, `chord` 64,
+`resource_warnings` 60, the zeros.
+
+**`error`:** no kept row carries one. cc-419's three (12-13) have aged out.
+
+### The statements (cc-422)
+
+`scripts/fix1411-read-status-ticks.sql` whole, at `2825eb91`. T1 and T2 are
+cc-419's with the two literals set; T3 is new (its header says what it
+reads). EXPLAIN total cost on the clone: T1 3,838.56, T2 427.77, T3 124.00.
+`read_at`: T1 02:53:33.447Z, T2 02:53:34.079Z, T3 02:53:36.094Z (12-16).

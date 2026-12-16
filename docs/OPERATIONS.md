@@ -770,6 +770,12 @@ since 12-01 that carried the key were at `escalate`, and every
   row carries a `next_due_at` on that instant plus a margin, in
   `list_scheduled_rollup_pipelines()` or `canary-check.ts`. The migration that
   does it deletes this row.
+- **The first two runs after the row (cc-422, `scripts/canary-read-runs.sql`):**
+  05:00:55Z 12-15 (`workflow_dispatch`): **no `rollup:congress_crs_summaries`
+  key** (crs 86.2 h), conclusion `failure` on `vm_degraded:entity_tags` (39.8 %).
+  00:48:36Z 12-16 (the `0 5` cron, 19.8 h late): **no crs key** (106 h),
+  conclusion `failure` on `vm_degraded:entity_tags` (37.8 %). Both read the
+  registry, none fell back.
 
 ### The canary's rate line (FIX-978, FIX-1315, FIX-1338) and converting a cutover hold
 
