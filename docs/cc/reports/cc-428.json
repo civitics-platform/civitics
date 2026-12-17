@@ -1,0 +1,57 @@
+{
+  "cc": "428",
+  "prompt": "cc-prompt-428-fix1464-fix1480-on-prod-craigs-eight-verdicts-committed-clone-first-manifest-built-on-prod-his-go-apply-13-held-members-verify-then-the-house-pass-on-his-go-closes-two-fixes.md",
+  "started_at": "2026-12-17T00:24:05Z",
+  "finished_at": "2026-12-17T02:25:00Z",
+  "head_before": "31cbce19",
+  "head_after": "e74561ee",
+  "commits": [
+    {
+      "sha": "b0061409",
+      "subject": "[skip vercel] data(former-members): Craig's eight verdicts of 2026-12-15, all same_person — Bishop B001311, Chavez-DeRemer C001135, Haaland H001080, Long L000576, Loeffler L000594, Maloney M001185, Molinaro M001221, Waltz W000823 — appended byte for byte to the reviewed list (lines file sha256 3ab902bd…); the list's identity is now former-members-reviewed.tsv lines=8 sha256=9ac076e8… (cc-428 Item 1)"
+    },
+    {
+      "sha": "1aa08f46",
+      "subject": "[skip vercel] test(former-members): F2 pins the committed reviewed list to Craig's eight same_person verdicts of 2026-12-15 (verdict, bioguide, live FEC id, plum_id, date) in place of \"holds no line\" — the assertion cc-415 left for the supervised prompt; on Craig's go of 2026-12-16 (cc-428 Item 1b)"
+    },
+    {
+      "sha": "28d1925c",
+      "subject": "[skip vercel] docs(audits): FIX-1464's manifest built on prod at 00:49:40Z 2026-12-17 from the committed reviewed list (lines=8 sha256=9ac076e8…), format 4 — set 13: adopt 12 (Inhofe, Mullin, Romney, Sinema by R2′; Bishop, Chavez-DeRemer, Haaland, Long with his role line, Loeffler, Maloney, Molinaro, Waltz on Craig's same_person lines), adopt_after_release 1 (Menendez: H2NJ13075 off 747c96d0… onto 92809489…), every hold 0, insert 0; feeds of Wed 16 Dec 2026 23:41:42 GMT; written as the dry run wrote it (cc-428 Item 4)"
+    },
+    {
+      "sha": "c7e6d06d",
+      "subject": "[skip vercel] chore(fixes): record FIX-1480 — H2NJ13075's claimant was Rep. Rob Menendez's row 747c96d0… (M001226, a prior id) and is now Sen. Robert Menendez's adopted former row 92809489… (M000639) alone: the apply's release at 00:57:01–06Z 2026-12-17 took it off the son's row and onto the father's prior ids in one transaction, and --verify read the son's row with its bioguide and live id H2NJ08232 and without the id (cc-428 Item 8)"
+    },
+    {
+      "sha": "4f04bd8c",
+      "subject": "[skip vercel] chore(fixes): record FIX-1464 — prod's apply of the 12-17 manifest wrote 13 of 13 (adopt 12 + adopt_after_release 1, role lines 1, insert 0, already 0, refused 0; 3,736 ms, sync row 5d6ba878… 00:57:01.922–00:57:06.027Z), --verify held 13 of 13 with the map at 735 and 0 collisions, and a second dry run's set is 0 (cc-428 Item 8)"
+    },
+    {
+      "sha": "fcf05a36",
+      "subject": "[skip vercel] docs: FIX-1464's held members applied on prod (cc-428) — OPERATIONS §Former members' rows gains \"Applied 2026-12-17\": 13 written, 0 refused (sync row 5d6ba878… 00:57:01.922–00:57:06.027Z, 3,736 ms), Long's role line, Menendez's release of H2NJ13075 onto 92809489…, the siblings unmoved, the map at 735 and a second dry run's set 0; §The votes re-read walker gains the held-members pass's table (108eeee7 / 49947607624 and 5b451f29 / 49954522778: 2,610 rolls, 8,564 rows, each of the eight at cc-358's unmatched count, unmatched 0); the members audit a dated section; record-pages s5zd done (cc-428 Item 10)"
+    },
+    {
+      "sha": "e74561ee",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-428 — FIX-1480 recorded local+prod on c7e6d06d (H2NJ13075's one claimant is 92809489…), FIX-1464 recorded local+prod on 4f04bd8c (13 written, 0 refused, a second dry run's set 0); delta −2, 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1480",
+    "FIX-1464"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "promote-former-members --apply on docs/audits/2026-12-17-former-members-manifest.tsv, on Craig's go — process 00:56:59–00:57:07Z 2026-12-17, sync row officials_former_members 5d6ba878… 00:57:01.922–00:57:06.027Z, wall 3,736 ms: 13 written (adopt 12, adopt_after_release 1; role lines 1; insert 0; already_applied 0; refused 0); then on his second go the votes re-read walker, pass held-members, on GitHub runners — run 49947607624 (sync row 108eeee7…, 01:07:03–01:52:25Z, 1,545 rolls read, 7,161 votes rows inserted, stop max_minutes) and run 49954522778 (sync row 5b451f29…, 01:53:44–02:14:35Z, 1,065 rolls read, 1,403 rows inserted, stop done) — 8,564 votes rows in all, INSERT only",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1464",
+      "what": "a day after the apply, on prod: scripts/fix1464-read-day-after.sql reads the 13 rows former and inactive with each bioguide on one row; the search index holds each as former after refresh-derived-mvs-daily's next run; the vote-rolls walker's next run inserted the stamped Senate casts for Inhofe, Loeffler, Menendez, Mullin, Romney and Sinema (count each); the bill-details walker's re-reads since the apply; Craig's look at Bishop's, Long's and Haaland's pages",
+      "after": "2026-12-18T16:00Z"
+    }
+  ]
+}
