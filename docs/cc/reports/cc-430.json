@@ -1,0 +1,51 @@
+{
+  "cc": "430",
+  "prompt": "cc-prompt-430-wed-records-the-odr-vacuum-loop-ended-by-one-vacuum-index-cleanup-on-on-craigs-go-under-the-gate-ring-read-rate-around-it-fix1517-fix1518-recorded-canary-runs-swap-beside-897.md",
+  "started_at": "2026-12-17T03:52:11Z",
+  "finished_at": "2026-12-17T05:30:00Z",
+  "head_before": "88da90aa",
+  "head_after": "0b72b816",
+  "commits": [
+    {
+      "sha": "69830114",
+      "subject": "[skip vercel] chore(scripts): cc-430's files — the one odr statement (VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE) public.official_donor_rollup_mv, FIX-1521, Craig's go 03:33Z 12-17, run once), D2 (the loop around it), C3 (one pipeline's entry, row and runs; fec_bulk), the window literals of C1/C2, E1, T1/T2, and scripts/ring-read-rate.mjs (the ring's /data read rate from banked files: it re-derives Cowork's eight GB figures and four shares exactly) (cc-430 Items 1–2)"
+    },
+    {
+      "sha": "92c13b7c",
+      "subject": "[skip vercel] chore(fixes): record FIX-1517 on prod — Wednesday's nightly: tag_rules 21:12:17.678 → 21:15:40.053Z 12-16, 202.4 s, complete, 122,743 rows, kept 22, deleted_stale 54 / written_inserted 164 / written_updated 767 / unchanged 121,790; entity_tags n_dead_tup 793 at 05:17:45Z 12-17 (last vacuum 08:25:49Z, last analyze 08:26:03Z 12-16; n_mod_since_analyze 985); the canary row started 05:00:43.387Z 12-17 carries no vm_degraded:entity_tags (134,901 of 134,901 pages all-visible) (cc-430 Item 5; settles cc-423's owed line)"
+    },
+    {
+      "sha": "d026cc79",
+      "subject": "[skip vercel] chore(fixes): record FIX-1518 on prod — 24 h of status ticks with no gap, 05:01Z 12-15 → 05:01Z 12-17 from two reads: cc-422's T1 (44 runs, 05:01Z 12-15 → 02:31Z 12-16, read 02:53:33Z 12-16) and cc-430's T1 (94 runs, 06:31:02Z 12-15 → 05:01:02Z 12-17, read 05:17:50Z 12-17); every start at second 2.2–9.2 of :01 / :31, none crossed a minute boundary, longest 47,425 ms, no job startup timeout in either window (cc-430 Item 5; settles cc-424's owed line)"
+    },
+    {
+      "sha": "345b17e8",
+      "subject": "[skip vercel] docs: cc-430's measurement and Wednesday's records — the odr audit gains \"The measurement (cc-430)\": one VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE) on prod at 04:20Z 12-17 (2,272 ms, claim 8.3 s) removed 27,268 dead item identifiers from the 608 pages; n_dead_tup 27,358 → 0, all-visible 32,176 → 32,784 of 32,784; no odr arm since 04:19:00Z; W5 BYPASS CONFIRMED; the ring's /data median 2.50 → 0.10 MB/s, share over 1.5 MB/s 0.64 → 0.11; Cowork's eight GB figures and four shares re-derived exactly; the swap audit gains uptime day 3 (peak 897 at 11:38:22Z 12-16, nothing at 900, one R1 span 15:00–16:00Z 12-16, none standing); the FIX-1411 audit gains the ticks since cc-422 (94, every start at second 2.2–9.2, 0 crossed, 0 startup timeouts); OPERATIONS' FIX-1521 bullet two sentences (still open); D2's w.lo and E1/T1/T2's hi literals as read (cc-430 Item 6)"
+    },
+    {
+      "sha": "0b72b816",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-430 — FIX-1517 recorded prod-only on 92c13b7c (Wednesday's nightly, 54 / 164 / 767 / 121,790, 202.4 s; the 05:00:43Z 12-17 canary row with no vm_degraded:entity_tags), FIX-1518 recorded prod-only on d026cc79 (94 + 44 ticks, 05:01Z 12-15 → 05:01Z 12-17, every start at second 2.2–9.2, 0 crossed); delta 0, 42 open (cc-429 filed three)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1517",
+    "FIX-1518"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE) public.official_donor_rollup_mv, once, on Craig's go of 2026-12-16 19:33 PST — under session:wait-for-gate:prod and its own claim (gate ok 04:20:13.97Z, claim 04:20:19.229Z → 04:20:27.505Z 2026-12-17), 2,272.4 ms by pg_stat_statements; maintenance only (no row a reader sees, no definition changed)",
+  "ci": "green",
+  "stopped_items": [
+    "the cc-429 STOP row: cc-429.running appeared at 03:54:12Z (absent at Phase 0's 03:52Z read), so the statement was held from 04:00Z; Craig's message at about 04:08Z ('429 is holding until 430 finishes') cleared the row, and the statement ran in the 04:17 slot (gate open 04:20:14Z)",
+    "the live-unit STOP row fired at C1 (05:15:55Z): fe-crawl live 175 s from its 05:13:00Z arm; the next read waited past the 05:17 tick, and X2c ran first, out of W3's order, as the check (nothing live), then E1, E2, C2, C3, T1, T2 and D2b"
+  ],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1521",
+      "what": "only on BYPASS CONFIRMED: a day after the statement, scripts/vacuum-loop-read.sql D2 reads no odr arm but the floor's, X2 reads the MV under its line, and scripts/ring-read-rate.mjs reads the day's quiet spans beside 0.09 and 0.10 over 1.5 MB/s",
+      "after": "2026-12-18T06:00Z"
+    }
+  ]
+}
