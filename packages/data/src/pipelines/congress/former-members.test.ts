@@ -455,9 +455,21 @@ test("F2: the list's parser — a good file, a malformed line, an unknown verdic
   bad([...head, "hold\tB001311\tH0NC09187\tusplum-1\t\t2026-12-14\tn", "not_same\tB001311\tH0NC09187\tusplum-1\t\t2026-12-14\tn"].join("\n"), /line 5: .* named on line 4 already/);
 });
 
-test("F2: the committed list parses and holds no line (Craig's verdicts are the supervised prompt's)", () => {
+test("F2: the committed list parses to Craig's eight same_person verdicts of 2026-12-15 (cc-428)", () => {
   const text = readFileSync(join(__dirname, FORMER_REVIEWED_FILE_NAME), "utf8");
-  assert.deepEqual(parseFormerReviewedList(text), []);
+  assert.deepEqual(
+    parseFormerReviewedList(text).map((l) => [l.verdict, l.bioguide, l.fec_candidate_id, l.plum_id, l.reviewed_on]),
+    [
+      ["same_person", "B001311", "H0NC09187", "usplum-f61b2cc594e321a31fa714f0403140952a38a817", "2026-12-15"],
+      ["same_person", "C001135", "H2OR05209", "Q115522128", "2026-12-15"],
+      ["same_person", "H001080", "H8NM01331", "Q54860790", "2026-12-15"],
+      ["same_person", "L000576", "H0MO07113", "usplum-5ac499b92644d5c7c7eceaaf6ad98abb6bd54fb4", "2026-12-15"],
+      ["same_person", "L000594", "S0GA00526", "Q76570207", "2026-12-15"],
+      ["same_person", "M001185", "H2NY22139", "Q2262244", "2026-12-15"],
+      ["same_person", "M001221", "H2NY19127", "Q6758333", "2026-12-15"],
+      ["same_person", "W000823", "H8FL06148", "Q55386653", "2026-12-15"],
+    ],
+  );
 });
 
 // ---------------------------------------------------------------------------
