@@ -2154,3 +2154,60 @@ zeros. 00:31 — `quality` 1,473, `database` 334, `version` 169, `chord` 101,
 cc-419's with the two literals set; T3 is new (its header says what it
 reads). EXPLAIN total cost on the clone: T1 3,838.56, T2 427.77, T3 124.00.
 `read_at`: T1 02:53:33.447Z, T2 02:53:34.079Z, T3 02:53:36.094Z (12-16).
+
+## The ticks since cc-422 (cc-430)
+
+Read 05:17:50Z 12-17 on prod, read-only. T1 and T2 of the committed
+`scripts/fix1411-read-status-ticks.sql` went through `node
+scripts/db-query.mjs --prod --timeout 15s`. The window is **05:00Z 12-15 →
+05:16Z 12-17**; the `hi` literal is the read's minute, set just before the
+read. This is their fifth run. FIX-1411 stays open, and its hourly line is
+not touched here.
+
+**FIX-1518 is recorded on prod from this read and cc-422's.** cc-424's owed
+line (after 05:00Z 12-16) asks for 24 h of ticks after the deploy (Ready
+04:56:08Z 12-15). `status_snapshot` now keeps rows from 06:31:02Z 12-15
+(about 46.8 h before the read). cc-422's table above holds the three ticks
+before that (05:01, 05:31 and 06:01Z 12-15) among its 44. Together the two
+reads cover **05:01Z 12-15 → 05:01Z 12-17 with no gap**. The record is the
+empty commit `[skip vercel] chore(fixes): record FIX-1518 on prod — …`.
+
+**What the window holds.**
+- **The cron side is whole,** from runid 351175, the window's `runid_floor`.
+- **The status side:** 94 ticks, 06:31:02Z 12-15 → 05:01:02Z 12-17. Every
+  gap is 29.4–30.6 minutes; no tick was missed.
+- **`platform_usage_snapshot`:** 97 rows, 05:00:30Z 12-15 → 05:00:33Z 12-17
+  (T2). One carries an error, 20:00:33Z 12-15, the one cc-422 read. Every T2
+  row's payload stamps fall inside its fetch.
+
+### The table
+
+Start: seconds past the minute the run started in. Median is the middle value
+(the mean of the two middle values for even n); p95 is the nearest rank.
+Every run started in `:01` / `:31`, so its boundary is `:02:00` / `:32:00`.
+
+| ticks | n | span (UTC) | start, s past the minute: median / p95 / max (min) | length ms: median / p95 / max | crossed a minute boundary |
+|---|---:|---|---|---|---|
+| inside cc-422's window | 41 | 06:31Z 12-15 → 02:31Z 12-16 | 2.4 / 3.7 / 6.3 (2.2) | 16,639 / 32,605 / 47,425 | 0 |
+| **new since cc-422** | 53 | 03:01Z 12-16 → 05:01Z 12-17 | **2.6 / 5.0 / 9.2 (2.2)** | 16,332 / 28,852 / 33,450 | **0** |
+| all | 94 | 06:31Z 12-15 → 05:01Z 12-17 | 2.5 / 4.3 / 9.2 (2.2) | 16,485.5 / 29,639 / 47,425 | 0 |
+
+- **Every start's second is in 2 to 12.** The four latest: 9.2
+  (16:31:09.24Z 12-16), 6.3 (21:01:06.34Z 12-15), 5.3 (17:31:05.29Z 12-16)
+  and 5.0 (03:01:04.96Z 12-16).
+- **No run crossed a boundary.** The latest end of a new tick is 35.6 s past
+  its start minute (10:01:35.6Z 12-16). The latest of all is still 49.8 s
+  (15:01:49.8Z 12-15, cc-422's).
+- **At the boundary,** every probe and tick run `succeeded`. New ticks:
+  probe 74.4–3,126.5 ms (median 215.2), tick 359.1–8,360.4 ms (median
+  1,580). cc-422's window: probe 76.8–2,439.3 (156.9), tick 377.2–3,873.1
+  (1,729.6).
+- **The longest new runs:** 33,450 (10:01:02Z 12-16), 29,639 (11:31:04Z
+  12-16), 28,852 (04:31:02Z 12-16), 24,764 (16:01:02Z 12-16) and 24,600 ms
+  (00:31:03Z 12-17).
+
+### Every `job startup timeout`, 05:00Z 12-15 → the read
+
+**None.** T1's `startup_timeouts` is `[]`. T2 carries no timeouts; it reads
+the usage rows. The last remains 22:31:00Z 12-13 (cc-419), about 78.8 h before
+this read.

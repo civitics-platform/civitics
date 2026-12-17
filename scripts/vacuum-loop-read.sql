@@ -52,7 +52,7 @@
 --      does not show.
 --   D2 the loop around cc-430's statement (W4): every dispatch_log row of
 --      odr-mv-vacuum-analyze from the literal w.lo (60 minutes before the
---      statement's planned start, 04:47Z 12-17) to the read, whole (the
+--      statement's planned start, 04:17Z 12-17) to the read, whole (the
 --      reason whole); the count of its `armed` rows by UTC hour from
 --      2026-12-14T19:00Z to the read; its newest `armed` row and its newest
 --      `reaped` row, whole. The row's ttd and term NOW are not printed: no
@@ -307,7 +307,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS d1_onset;
 
 -- D2 the loop around cc-430's statement --------------------------------------------
-WITH w AS (SELECT '2026-12-17T03:47:00Z'::timestamptz AS lo, '2026-12-14T19:00:00Z'::timestamptz AS hours_lo),
+WITH w AS (SELECT '2026-12-17T03:17:00Z'::timestamptz AS lo, '2026-12-14T19:00:00Z'::timestamptz AS hours_lo),
 odr AS MATERIALIZED (
   SELECT d.*
     FROM public.dispatch_log d, w

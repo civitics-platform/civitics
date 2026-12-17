@@ -517,3 +517,296 @@ in `docs/OPERATIONS.md` §"Every VACUUM row is dispatched" and in this run's
 report): the dispatcher's `dead_tuples` term re-arms on
 every tick when a vacuum leaves the table over its line. The guard is not
 built here.
+
+## The measurement (cc-430, 2026-12-17)
+
+One statement on prod, once, on Craig's go of 2026-12-16 19:33 PST (03:33Z
+12-17, "recs good"). Every other prod contact was a read. The file is
+`scripts/odr-vacuum-index-cleanup.sql`; the reads are
+`scripts/vacuum-loop-read.sql` X2 (three times), X3 and D2 (new here, twice),
+and `scripts/fix1484-read-pass.sql` P1. The ring is
+`scripts/ring-read-rate.mjs` (new here) on eight banks.
+
+**The verdict, by cc-430's W5: BYPASS CONFIRMED.** Every clause is met:
+
+- the VERBOSE output reports an index scan that removed **27,268** dead item
+  identifiers (the bar is 20,000);
+- X2b's `n_dead_tup` is **0**, under X3's line of **20,096.3**;
+- D2's second run (05:18:03Z) shows **no `armed` row** of the unit after the
+  statement's end. Its newest arm is 04:19:00.27Z, before the claim.
+
+### The statement as run
+
+From the primary's `packages/data`, one command, at the `:17` slot:
+
+```
+pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "cc-430 odr VACUUM INDEX_CLEANUP ON (FIX-1521)" --then "node ../../scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 120s --file C:/Users/Craig/Documents/Civitics/civitics-worktrees/fix-cc-430/scripts/odr-vacuum-index-cleanup.sql"
+```
+
+- **The gate:** its first poll opened at 04:20:14Z (`prod_op_gate` ok at
+  04:20:13.971693Z DB clock, `blocked_by=[]`). The census passed: 4 renders
+  for 4 events in 60 min (ratio 2.02, floor 6); edge 2 of 2,289 requests,
+  0.09 % ≤ 1 % (P99 floor 11 at p0 0.23 %). The receipt reads `wait -0.1 s`
+  from the script's own start (04:20:14.065Z). The launch came after
+  04:17:05Z; its instant was not recorded.
+- **The claim:** `prod_supervised_session` acquired, 17 guarded pipelines
+  held. Claimed 04:20:19.229Z, released 04:20:27.505Z (8.3 s), one poll, no
+  blocked tokens. `--then` exited 0.
+- **What `db-query` printed:** `PROD (Supabase Pro) — WRITE PATH — CALL MODE
+  (autocommit, statement_timeout=120s, claimant=cc-430 odr VACUUM
+  INDEX_CLEANUP ON (FIX-1521))`, `TARGET HOST:
+  aws-0-us-west-2.pooler.supabase.com`, the file whole under `STATEMENT(S):`,
+  the 5 s pause, `proceeding.`, then two `SET`s (the timeout and the
+  claimant).
+- **The statement's wall:** **2,272.4 ms** by its own `pg_stat_statements`
+  row (`-91501762010062753`, 1 call). It ran inside the claim, after the 5 s
+  pause; no instant was printed for either edge. Its last edge is before
+  04:20:27.505Z. VACUUM's own `elapsed` line reads 0.31 s; the rest is
+  ANALYZE.
+- **The rehearsals** (`--local --call --timeout 120s`, the clone): the first
+  at 04:02:41Z removed 6,728 dead item identifiers from 395 pages (2.31 %;
+  `index scans: 1`). The second, at 04:09:56Z in W3's order, had nothing left
+  to remove. Both ran clean. The first ran before X2a because cc-429's marker
+  was then holding the statement.
+
+**The VERBOSE output, whole:**
+
+```
+INFO:  vacuuming "postgres.public.official_donor_rollup_mv"
+INFO:  finished vacuuming "postgres.public.official_donor_rollup_mv": index scans: 1
+pages: 0 removed, 32784 remain, 816 scanned (2.49% of total)
+tuples: 0 removed, 671044 remain, 0 are dead but not yet removable
+removable cutoff: 4321309, which was 0 XIDs old when operation ended
+frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+index scan needed: 608 pages from table (1.85% of total) had 27268 dead item identifiers removed
+index "official_donor_rollup_mv_pkey": pages: 12576 in total, 0 newly deleted, 2718 currently deleted, 2718 reusable
+avg read rate: 351.677 MB/s, avg write rate: 26.545 MB/s
+buffer usage: 3802 hits, 13964 misses, 1054 dirtied
+WAL usage: 1663 records, 1054 full page images, 644257 bytes
+system usage: CPU: user: 0.07 s, system: 0.08 s, elapsed: 0.31 s
+INFO:  vacuuming "postgres.pg_toast.pg_toast_169039"
+INFO:  finished vacuuming "postgres.pg_toast.pg_toast_169039": index scans: 0
+pages: 0 removed, 0 remain, 0 scanned (100.00% of total)
+tuples: 0 removed, 0 remain, 0 are dead but not yet removable
+removable cutoff: 4321309, which was 0 XIDs old when operation ended
+new relfrozenxid: 4321309, which is 57 XIDs ahead of previous value
+frozen: 0 pages from table (100.00% of total) had 0 tuples frozen
+index scan not needed: 0 pages from table (100.00% of total) had 0 dead item identifiers removed
+avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 24 hits, 0 misses, 0 dirtied
+WAL usage: 1 records, 0 full page images, 188 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+INFO:  analyzing "public.official_donor_rollup_mv"
+INFO:  "official_donor_rollup_mv": scanned 30000 of 32784 pages, containing 611974 live rows and 0 dead rows; 30000 rows in sample, 668765 estimated total rows
+VACUUM
+```
+
+- **The index pass ran** (`index scans: 1`) over **the same 608 pages** X2a
+  counted not all-visible (1.85 % of 32,784). It removed **27,268** dead item
+  identifiers, against X2a's `n_dead_tup` of 27,358.
+- **`tuples: 0 removed`** and **`0 are dead but not yet removable`.** There
+  was no dead tuple for the heap pass to remove: what the counter carried was
+  line-pointer stubs. Nothing held the horizon: the removable cutoff was 0
+  XIDs old.
+- **ANALYZE then counted 0 dead rows** in a 30,000-page sample, where the
+  loop's ANALYZE had counted about 27,000.
+
+### X2a / X2b / X2c
+
+X2a was read before the statement; X2b 76 s after the claim's release; X2c
+57 min after it.
+
+| | X2a 04:09:33.935Z | X2b 04:21:43.785Z | X2c 05:17:37.932Z | Δ a→b | Δ b→c |
+|---|---:|---:|---:|---:|---:|
+| `n_tup_ins` / `n_tup_upd` / `n_tup_del` | 1,257,836 / 0 / 1,249,297 | same | same | **0** | **0** |
+| `n_live_tup` | 669,067 | 668,876 | 668,876 | −191 | 0 |
+| `n_dead_tup` | **27,358** | **0** | **0** | **−27,358** | 0 |
+| `n_mod_since_analyze` / `n_ins_since_vacuum` | 0 / 0 | 0 / 0 | 0 / 0 | 0 | 0 |
+| `last_vacuum` | 04:09:00.271Z | 04:21:00.047Z | 04:21:00.047Z | | |
+| `last_analyze` | 04:09:01.507Z | 04:21:01.148Z | 04:21:01.148Z | | |
+| `vacuum_count` / `analyze_count` | 804 / 804 | 808 / 808 | 808 / 808 | **+4** | **0** |
+| `autovacuum_count` / `autoanalyze_count` | 12 / 17 | 12 / 17 | 12 / 17 | 0 | 0 |
+| `idx_scan` / `seq_scan` | 40,866 / 13 | 40,898 / 13 | 41,049 / 13 | +32 / 0 | +151 / 0 |
+| `reltuples` | 669,067 | 668,876 | 668,876 | −191 | 0 |
+| `relpages` | 32,784 | 32,784 | 32,784 | 0 | 0 |
+| `relallvisible` | 32,176 | **32,784** | 32,784 | **+608** | 0 |
+| pages not all-visible | **608** (1.85 %) | **0** | **0** | −608 | 0 |
+| snapshot xmin / xmax | 4321094 / 4321094 | 4321331 / 4321331 | 4322426 / 4322426 | | |
+| `live` (unreaped arms) | odr, armed 04:07:01Z for 04:09Z, 153 s | odr, armed 04:19:00Z for 04:21Z, 164 s | none | | |
+
+- **The four vacuums between X2a and X2b:** the unit's 04:13 and 04:17 runs,
+  the statement (04:20:2xZ), and the unit's **04:21 run**. That last one was
+  armed at 04:19:00.27Z, before the claim, and fired after the statement.
+  `VACUUM (ANALYZE) public.official_donor_rollup_mv` (`813476907718799283`)
+  went 804 → 807 calls (+4,077.6 ms). The statement is its own row. Between
+  X2b and X2c no VACUUM of any kind ran.
+- **No write reached the MV** across all three readings (ins / upd / del
+  flat). The only movement is the PostgREST read (`-6234208385967956460`),
+  33,188 → 33,220 → 33,371 calls.
+- **The MV's page arithmetic after the statement:** 32,784 pages, all
+  all-visible; 668,876 tuples; 0 dead. The line is 60 % of a trigger of 50 +
+  0.05 × 668,876 = 33,493.8, so 20,096.3 (X3). The 2 % index-vacuum bypass
+  bar is 655.7 pages.
+
+### X3 (04:21:55.881Z)
+
+odr's row: rule `dead_tuples > 60% of trigger + floor 24 hours`; reltuples
+668,876; threshold 50, scale factor 0.05 (reloption); trigger **33,493.8**;
+line **20,096.3**; `n_dead_tup` **0** (0.0 % of the trigger); **under the
+line**; `last_vacuum` 04:21:00.047Z 12-17; `last_autovacuum` 07:47:10Z 12-14;
+newest reaped/succeeded 04:19:00.137Z (the 04:17 run; the 04:21 run's reap
+came at 04:23:00Z); 32,784 of 32,784 all-visible; **320 arms in 24 h, 745
+since 19:55Z 12-14.** The other 14 `dead_tuples` rows are all under their
+lines. The highest is `votes-vacuum-analyze` at 15,733 dead (23.5 % of its
+trigger, line 40,108.5), then `xsr` 8.8 %, `treemap-individuals` 4.8 % and
+`officials` 2.9 %.
+
+### D2 — the loop around the statement
+
+`w.lo` 03:17:00Z 12-17 (60 minutes before the planned 04:17Z start); the
+arms by hour from 19:00Z 12-14.
+
+**D2a, 04:23:36.541Z** (35 rows since `w.lo`: 15 armed, 15 reaped, 5
+`nothing_due`). The last rows:
+
+| id | ticked_at (12-17) | decision | armed_for | unit_ms | reason |
+|---|---|---|---|---:|---|
+| 51181 | 04:11:00.148Z | reaped | 04:09 | 1,422 | succeeded: VACUUM |
+| 51182 | 04:11:00.342Z | armed | 04:13 | | `dead_tuples > 60% of trigger + floor 24 hours → -00:00:01` |
+| 51184 | 04:15:00.257Z | reaped | 04:13 | 1,480 | succeeded: VACUUM |
+| 51185 | 04:15:00.401Z | armed | 04:17 | | `… → -00:00:01` |
+| 51186 | 04:17:00.326Z | nothing_due | | | live (odr-mv-vacuum-analyze); next: fe-crawl in 00:25:00 |
+| 51188 | 04:19:00.136Z | reaped | 04:17 | 1,494 | succeeded: VACUUM |
+| **51189** | **04:19:00.274Z** | **armed** | **04:21** | | `… → -00:00:01` (the last arm) |
+| **51191** | **04:23:00.116Z** | **reaped** | 04:21 | **1,107** | succeeded: VACUUM |
+
+Every reap since 03:17Z ran 1,339–1,505 ms; the 04:21 run, on the cleaned
+table, ran 1,107. **The 04:23 tick did not re-arm the unit.** The newest
+`armed` row whole: id 51189, `armed_jobid` 5802,
+`disp-odr-mv-vacuum-analyze-1797481140`, `runid_floor` 359080, box readings
+at 04:18Z (MemAvailable 334 MB, swap 497, io 1.1 %). The newest `reaped`
+row: id 51191, the same jobid, 1,107 ms.
+
+**D2b, 05:18:03.818Z:** the same 35 rows, nothing after 51191. **No `armed`
+row of the unit after the statement**; `armed_total` 745 at both runs.
+
+**The arms by day** (from 19:00Z 12-14): **12-14 55, 12-15 311, 12-16 319,
+12-17 60** (all before 04:20Z). By hour, from 20Z 12-14, they read 8–16,
+mostly 13–14: one arm every four minutes (arm at a tick, fire two minutes
+later, reap and re-arm at the next tick). The lows are 8 (14Z 12-15), 9 (08Z
+12-15) and 10 (08Z 12-16); the high is 16 (18Z 12-15). The onset hour (19Z
+12-14) holds 2. 12-17's hours read 14, 14, 14, 13, then 5 to 04:19Z.
+
+**The row's ttd and term now:** no committed read prints them. An `armed`
+row's reason carries `<rule> → <ttd>` at the arm, never the term, and the
+dispatcher keeps both in its own variables.
+
+### What the hand VACUUM does to the row (W6, from the tree)
+
+- **The floor's next due instant.** `dispatch_one_unit`
+  (`20261203002000…_fix1367.sql:887–904`) anchors the floor on `v_lastvac` =
+  the latest of `last_vacuum`, `last_autovacuum` and the newest `reaped` /
+  `succeeded%` row of the job. odr has no `phase_lock`, so the floor's ttd is
+  `(v_lastvac + 24 hours) − now`. A hand VACUUM moves `last_vacuum` to its own
+  end, so it would have anchored the floor itself. Here the 04:21 run came
+  after it and its reap is the latest (04:23:00.116Z). **The floor next falls
+  due at 04:23:00Z 12-18**, at the first tick at or after it, unless the `pct`
+  term arms the unit first.
+- **An already-armed one-shot that fires after the statement** runs anyway.
+  Its command is the unit's `unit_call` (`VACUUM (ANALYZE)
+  public.official_donor_rollup_mv;`), the dispatcher decided at the arm, and
+  the claim holds the next arm, not a fire already armed. A VACUUM that
+  overlaps the statement waits for its `SHARE UPDATE EXCLUSIVE` lock. The
+  04:21 one-shot (armed 04:19:00.27Z, before the claim at 04:20:19Z) did
+  exactly this: it ran at 04:21:00Z on the cleaned MV, succeeded in 1,107 ms,
+  moved `last_vacuum` to 04:21:00.047Z and `vacuum_count` to 808, and was
+  reaped at 04:23:00Z. Nothing re-armed it. While any VACUUM runs in the
+  database, the FIX-1322 occupant line holds every other bare VACUUM row
+  (`io: vacuum live (vacuum:<table>)`, :736–752 and :1068).
+
+### The ring's read rate (`scripts/ring-read-rate.mjs`)
+
+Cowork's six banks (`ring-20261211T0132Z`, `…12T0735Z`, `…13T1934Z`,
+`…15T0059Z`, `…16T0215Z`, `…16T0527Z`) plus this run's
+`ring-20261217T0354Z` join to 5,108 samples, 12-09 19:34:22Z → 12-17
+03:54:22Z. The one hole over 6 minutes is 12-12 07:34:22Z → 13:34:22Z (360
+min, between two banks). A span is inclusive by minute. GB is 10⁹ bytes of
+`counters.disk_read_bytes`, last minus first. `/data` is `nvme1n1` throughout.
+
+**Cowork's spans, beside the script's.** Every figure Cowork gave
+re-derives exactly; none differs.
+
+| span (UTC) | n | median | p25 | mean | share > 1.5 | Cowork's share | GB | Cowork's GB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 13:00–19:00Z 12-11 | 181 | 0.46 | 0.28 | 1.18 | 0.10 | — | 25.4 | 25.4 |
+| 13:00–19:00Z 12-12 (from 13:34Z) | 164 | 0.47 | 0.30 | 1.16 | 0.09 | — | 22.5 | 22.5 |
+| 13:00–19:00Z 12-13 | 181 | 0.33 | 0.11 | 0.99 | **0.10** | 0.10 (n 181) | 21.4 | 21.4 |
+| 13:00–19:00Z 12-14 | 181 | 0.34 | 0.12 | 0.98 | **0.09** | 0.09 | 21.3 | 21.3 |
+| 13:00–19:00Z 12-15 | 181 | 2.45 | 0.40 | 5.83 | **0.59** | 0.59 | 125.9 | 125.9 |
+| 13:00–19:00Z 12-16 | 181 | 2.34 | 0.28 | 2.01 | 0.52 | — | 43.5 | — |
+| 00:00–05:00Z 12-12 | 151 | 0.52 | 0.34 | 1.35 | 0.11 | — | 24.3 | 24.3 |
+| 00:00–05:00Z 12-13 | 151 | 0.34 | 0.16 | 0.68 | 0.11 | — | 12.2 | 12.2 |
+| 00:00–05:00Z 12-14 | 150 | 0.17 | 0.05 | 0.43 | 0.07 | — | 7.7 (1 split: the 01:31Z restart) | — |
+| 00:00–05:00Z 12-15 | 151 | 2.45 | 0.36 | 4.17 | 0.58 | — | 74.9 | — |
+| 00:00–05:00Z 12-16 | 151 | 2.35 | 0.35 | 2.37 | **0.57** | 0.57 (n 151) | 42.7 | 42.7 |
+| 00:00–03:54Z 12-17 | 118 | 2.49 | 0.67 | 2.74 | 0.62 | — | 34.4 | — |
+
+**The onset** (`--list 2026-12-14T19:30Z..2026-12-14T20:30Z`, MB/s, reads/s,
+io %):
+
+| at (12-14) | read | r/s | io % | | at | read | r/s | io % |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| 19:30:22 | 0.64 | 15.1 | 0.9 | | 20:02:22 | 5.72 | 163.6 | 4.9 |
+| 19:32:22 | 2.48 | 111.7 | 3.2 | | 20:04:22 | 0.91 | 18.4 | 0.7 |
+| 19:34:22 | 0.88 | 15.9 | 0.8 | | 20:06:22 | 3.16 | 30.0 | 1.6 |
+| 19:36:22 | 0.37 | 6.2 | 0.3 | | 20:08:22 | 0.48 | 11.1 | 0.4 |
+| 19:38:22 | 0.35 | 4.6 | 0.2 | | 20:10:22 | 3.01 | 24.1 | 1.5 |
+| 19:40:22 | 1.00 | 31.7 | 1.4 | | 20:12:22 | 0.65 | 18.2 | 0.6 |
+| 19:42:22 | 0.11 | 7.5 | 0.4 | | 20:14:22 | 2.94 | 29.9 | 1.5 |
+| 19:44:22 | 0.81 | 20.0 | 0.7 | | 20:16:22 | 0.59 | 15.2 | 0.5 |
+| 19:46:22 | 0.15 | 16.8 | 0.8 | | 20:18:22 | 3.08 | 28.8 | 1.6 |
+| 19:48:22 | 0.62 | 23.8 | 1.2 | | 20:20:22 | 0.58 | 14.9 | 0.6 |
+| **19:50:22** | **16.58** | 1,145.2 | 58.5 | | 20:22:22 | 2.61 | 29.3 | 1.6 |
+| **19:52:22** | **17.15** | 1,724.5 | 89.1 | | 20:24:22 | 0.43 | 15.6 | 0.6 |
+| **19:54:22** | **18.71** | 1,659.8 | 82.8 | | 20:26:22 | 3.02 | 26.4 | 1.4 |
+| 19:56:22 | 6.56 | 104.7 | 4.5 | | 20:28:22 | 0.36 | 15.4 | 0.6 |
+| 19:58:22 | 3.57 | 52.6 | 2.3 | | 20:30:22 | 2.94 | 20.3 | 1.3 |
+| 20:00:22 | 1.41 | 22.0 | 0.9 | | | | | |
+
+19:30–19:48Z: median 0.63, share 0.10. 20:06–20:30Z: median 2.61, share 0.54,
+alternating about 3.0 and 0.5 from 20:06Z, as Cowork read it.
+
+**After the statement** (`ring-20261217T0354Z` + `ring-20261217T0518Z`, the
+second bank; every sample from the statement's end to the newest):
+
+| span | n | median | p25 | mean | max | share > 1.5 | GB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| the 55 min before (03:26–04:20Z 12-17) | 28 | 2.50 | 0.48 | 2.33 | 10.36 | 0.64 | 7.5 |
+| **the 55 min after (04:21–05:16Z 12-17)** | 28 | **0.10** | 0.05 | 0.60 | 5.53 | **0.11** | **1.4** |
+
+| at (12-17) | read | r/s | io % | | at | read | r/s | io % |
+|---|---:|---:|---:|---|---|---:|---:|---:|
+| 04:10:22 | 2.96 | 23.2 | 1.4 | | 04:44:22 | 0.04 | 3.2 | 0.3 |
+| 04:12:22 | 0.53 | 6.8 | 0.3 | | 04:46:22 | 0.05 | 4.7 | 0.4 |
+| 04:14:22 | 2.56 | 17.5 | 1.0 | | 04:48:22 | 0.04 | 3.2 | 0.3 |
+| 04:16:22 | 0.13 | 6.0 | 1.0 | | 04:50:22 | 0.07 | 4.2 | 0.3 |
+| 04:18:22 | 2.45 | 16.0 | 1.1 | | 04:52:22 | 0.05 | 4.9 | 0.4 |
+| 04:20:22 | 0.25 | 8.1 | 0.3 | | 04:54:22 | 0.35 | 5.1 | 0.3 |
+| **04:22:22** | 5.53 | 30.8 | 2.5 | | 04:56:22 | 0.05 | 4.4 | 0.2 |
+| 04:24:22 | 0.12 | 4.6 | 0.2 | | 04:58:22 | 0.04 | 3.3 | 0.2 |
+| 04:26:22 | 0.37 | 7.6 | 0.3 | | 05:00:22 | 0.27 | 8.0 | 0.4 |
+| 04:28:22 | 0.06 | 3.1 | 0.2 | | 05:02:22 | 4.54 | 256.8 | 9.1 |
+| 04:30:22 | 0.11 | 7.7 | 0.4 | | 05:04:22 | 0.42 | 13.7 | 0.5 |
+| 04:32:22 | 2.37 | 112.4 | 2.4 | | 05:06:22 | 0.03 | 2.7 | 0.1 |
+| 04:34:22 | 0.84 | 7.6 | 0.2 | | 05:08:22 | 0.03 | 3.2 | 0.3 |
+| 04:36:22 | 0.06 | 5.4 | 0.2 | | 05:10:22 | 0.10 | 6.5 | 0.5 |
+| 04:38:22 | 0.10 | 6.4 | 0.4 | | 05:12:22 | 0.04 | 3.1 | 0.3 |
+| 04:40:22 | 0.29 | 9.3 | 0.6 | | 05:14:22 | 0.36 | 5.3 | 0.3 |
+| 04:42:22 | 0.07 | 6.6 | 0.5 | | 05:16:22 | 0.41 | 5.2 | 0.3 |
+
+**The alternation ends at the statement.** The 04:22:22Z sample holds the
+statement and the 04:21 run. After it, every sample but two reads under 0.9
+MB/s: 04:32:22Z (2.37) and 05:02:22Z (4.54, inside the 05:00Z canary run).
+The 55 minutes after read 0.11 over 1.5 MB/s, beside 0.09–0.10 on the
+quiet spans of 12-11 → 12-14. Fifty-five minutes is one span; the day's
+quiet spans are FIX-1521's owed read.

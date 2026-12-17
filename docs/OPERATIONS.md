@@ -5805,7 +5805,16 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
   UNEXPLAINED by its own clauses: no xmin holder of any kind and no write
   across an arm; the reading is PostgreSQL's index-vacuum bypass (608 of
   32,784 pages carry the count, under 2 %) with ANALYZE counting the dead
-  line pointers it leaves. → `docs/audits/2026-12-16-odr-vacuum-loop.md`.
+  line pointers it leaves. cc-430 measured it, BYPASS CONFIRMED: one
+  `VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE)` on prod (04:20Z 12-17,
+  2,272 ms, on Craig's go) ran the index pass over those 608 pages, removed
+  27,268 dead item identifiers with 0 tuples dead but not yet removable, and
+  left `n_dead_tup` 0, every page all-visible and the unit unarmed since (745
+  arms from the onset; the floor next falls due 04:23Z 12-18). The ring's
+  `/data` read rate went from a median 2.50 MB/s with 0.64 of samples over
+  1.5 MB/s in the 55 minutes before the statement to 0.10 MB/s and 0.11 in
+  the 55 minutes after, beside 0.09–0.10 on the quiet afternoons of 12-11 →
+  12-14 before the loop. → `docs/audits/2026-12-16-odr-vacuum-loop.md`.
 - **The first two days (cc-271, 11-11 and 11-12).** All eight armed and reaped
   `succeeded: VACUUM` on both days.
   - The seven daily rows ran 17:07 → 17:43Z, one at a time on the io cap: 0.16
