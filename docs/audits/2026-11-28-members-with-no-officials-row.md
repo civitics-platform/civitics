@@ -661,3 +661,53 @@ on `elected` / `candidate`.
 > `S2MO00726`. A third row, `1839f398…` "BILLY LONG" (`former`, active,
 > SENIOR ADVISOR TO THE DIRECTOR), carries another `plum_id`
 > (`usplum-5660437e…`) and no FEC id. Neither row was read on prod.
+
+> **2026-12-17, cc-428 — the 13 held members applied on prod, and the House
+> pass `held-members` (FIX-1464, FIX-1480).** Craig's eight verdicts of
+> 12-15 are all `same_person`. They are the reviewed list's eight lines,
+> appended byte for byte (`former-members-reviewed.tsv lines=8
+> sha256=9ac076e8…`). The clone rehearsed first: set 4, Bishop and Long
+> adopted (Long on his role line), Molinaro and Waltz held on the clone's own
+> `plum_id`s; `--verify` 2 of 2. Prod's manifest
+> (`docs/audits/2026-12-17-former-members-manifest.tsv`) was built at
+> 00:49:40Z from feeds of `Wed, 16 Dec 2026 23:41:42 GMT` and PLUM
+> `20261217001435-bgp`. Its set is 13: `adopt` 12, `adopt_after_release` 1,
+> every hold 0, `insert` 0, role lines 1.
+>
+> **The apply** (Craig's go; gate open 00:56:51Z; sync row `5d6ba878…`
+> 00:57:01.922–00:57:06.027Z, 3,736 ms): 13 written, 0 refused, 0 already
+> applied.
+>
+> | member | class | row (live id) | what else |
+> |---|---|---|---|
+> | Inhofe `I000024` | `adopt` (R2′) | `864b9770…` (`S4OK00083`) | sibling `658195bc…` not written |
+> | Mullin `M001190` | `adopt` (R2′) | `2d4b9674…` (`S2OK00186`) | sibling `6cf209a4…` not written |
+> | Romney `R000615` | `adopt` (R2′) | `d80048d6…` (`S8UT00176`) | sibling `c38782bf…` not written |
+> | Sinema `S001191` | `adopt` (R2′) | `9d0d8222…` (`S8AZ00197`) | sibling `b22ae238…` not written |
+> | Menendez `M000639` | `adopt_after_release` | `92809489…` (`S6NJ00289`) | `H2NJ13075` off `747c96d0…` (`M001226`) onto this row's prior ids |
+> | Bishop `B001311` | `adopt` | `c1768483…` (`H0NC09187`) | |
+> | Chavez-DeRemer `C001135` | `adopt` | `6e5d3218…` (`H2OR05209`) | |
+> | Haaland `H001080` | `adopt` | `9c8e881a…` (`H8NM01331`) | |
+> | Long `L000576` | `adopt` | `b95c3431…` (`H0MO07113`) | role `Candidate for Senator` → `Candidate for Representative`, then the adopt |
+> | Loeffler `L000594` | `adopt` | `6e532cb6…` (`S0GA00526`) | |
+> | Maloney `M001185` | `adopt` | `49001d74…` (`H2NY22139`) | |
+> | Molinaro `M001221` | `adopt` | `a65e5d9b…` (`H2NY19127`) | |
+> | Waltz `W000823` | `adopt` | `98425a89…` (`H8FL06148`) | |
+>
+> Every row reads `former`, inactive, with its bioguide on that row alone.
+> `--verify` held 13 of 13, with 4 siblings unchanged, 1 release, 1 role line,
+> and the bioguide map at 735 with 0 collisions. `H2NJ13075`'s one claimant
+> is now `92809489…`. The son's row keeps `M001226` and live `H2NJ08232`. A
+> second dry run's set is **0**. Bioguide-keyed rows: 735 (538 elected and
+> active, 197 former and inactive), from 722 (538, 184).
+>
+> **The House pass** (Craig's second go), two runs of `votes-reread.yml`
+> under `held-members` (`108eeee7…` 01:07–01:52Z, `5b451f29…`
+> 01:53–02:14Z): 2,610 rolls read, 8,564 rows inserted. Every one went to the
+> eight House members cc-358 left unmatched, and each count equals cc-358's
+> (Waltz 1,907, Bishop 1,892, Chavez-DeRemer 979, Molinaro 979, Long 913,
+> Maloney 913, Mullin 913, Haaland 68). By Congress: 117th 4,633, 118th 3,916,
+> 119th 15. `unmatched_distinct` 0. Nothing failed, skipped or disagreed.
+> The Senate casts of Inhofe, Loeffler, Menendez, Mullin, Romney and Sinema
+> wait on the vote-rolls walker's next run; that count is owed (cc-428's
+> report).

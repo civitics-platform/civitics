@@ -2746,6 +2746,37 @@ DELETE FROM public.votes v
   has 694 rolls; the nightly's three new rolls store all their casts. No House
   roll stores more than its source. Hoyer holds 913 / 979 / 694.
 
+**The held members' House pass (cc-428, prod 2026-12-17).** The pass ran on
+Craig's second go, after the held members' apply (§Former members' rows,
+"Applied 2026-12-17"), as two runs of `votes-reread.yml` with
+`pass=held-members`. Its scope was every stored House roll: 2,610, none
+finished by the pass before it. The second run left the first run's rolls
+out.
+
+| run (sync row / GHA) | span (12-17) | rolls read / changed | rows inserted | db ms a roll (slowest statement) | stop / remaining |
+|---|---|---|---|---|---|
+| `108eeee7` / `49947607624` | 01:07:03.474–01:52:25.673Z | 1,545 / 1,545 | 7,161 | 630 (643) | `max_minutes` / 1,065 |
+| `5b451f29` / `49954522778` | 01:53:44.246–02:14:35.696Z | 1,065 / 362 | 1,403 | 118 (2,123) | `done` / 0 |
+
+- **Both runs:** 0 skipped, 0 cast disagreements, 0 failures, `rows_failed`
+  0, and no retry or fetch failure. `unmatched_distinct` 0 on both.
+- **Database time a roll.** It was 630 ms in run 1, against cc-358's 177,
+  with about 4.6 rows a roll against 87. Every roll that run read changed,
+  and its slowest statement was 643 ms. Run 2's 118 ms average includes one
+  statement of 2,123 ms. Both are under the 2 s line.
+- **The ring, 01:06Z–02:14Z:** run 1 max load1 0.8 and max io 5.1 % at
+  12.2 MB/s (01:32Z); run 2 max load1 0.67 and io 7.0 % at 18.5 MB/s
+  (02:02Z). Swap stayed at or under 528 MB, and MemAvailable at or over
+  291 MB. No sample was at 90 % io or more.
+- **Who gained.** All 8,564 rows went to the eight House members the
+  former-members pass left unmatched, each exactly cc-358's count: Waltz
+  1,907, Bishop 1,892, Chavez-DeRemer 979, Molinaro 979, Long 913, Maloney
+  913, Mullin 913, Haaland 68. No other official gained a row. By Congress:
+  117th 4,633, 118th 3,916, 119th 15, which is cc-358's remaining shortfall
+  exactly.
+- **The vote arm** takes the rows above its watermark at its next ungated
+  vote cycle.
+
 ### The Votes tab's read (FIX-1482)
 
 The officials page's Votes tab reads `public.official_votes_page` through
@@ -3179,7 +3210,8 @@ that is not the committed list) exits 1 before the FIX-950 claim, so it
 neither claims nor releases the session (cc-350, cc-415).
 
 **The held members' supervised apply, in order** (cc-415 and cc-426 built it;
-the next prompt runs it on prod, supervised, on format 4):
+cc-428 ran it on prod, supervised, on format 4, on 12-17: "Applied
+2026-12-17 (cc-428)" below):
 
 1. Prod's dry run of 12-16 (cc-426), format 4, run with the primary's
    `.env.local.prod` as for cc-345:
@@ -3236,6 +3268,39 @@ run's set is the 13 held members. Held, by class:
   Haaland, Long, Loeffler, Maloney, Molinaro, Waltz.
 
 The person links resolve them (FIX-1475).
+
+**Applied 2026-12-17 (cc-428).** Craig's eight verdicts of 12-15, all
+`same_person`, are the reviewed list's eight lines (`lines=8
+sha256=9ac076e8…`). The manifest
+(`docs/audits/2026-12-17-former-members-manifest.tsv`, format 4) was built on
+prod at 00:49:40Z from the feeds of `Wed, 16 Dec 2026 23:41:42 GMT`, in
+6.9 s. Its set is 13: `adopt` 12, `adopt_after_release` 1, every hold 0,
+`insert` 0, role lines 1. The apply ran on Craig's go, after a gate wait that
+opened at 00:56:51Z. The process ran 00:56:59Z–00:57:07Z, and the sync row
+`officials_former_members` (`5d6ba878…`) spans 00:57:01.922Z–00:57:06.027Z
+(3,736 ms). It **wrote 13 and refused 0** (adopt 12, adopt after release 1);
+`already_applied` was 0. No dispatcher tick and no `skipped` sync row fell
+inside the span.
+
+- **Long's role line.** `b95c3431…` read `Candidate for Senator` on
+  `H0MO07113`. The role line set `Candidate for Representative`, and the
+  adopt `Representative`. The provenance's `role_fix` is that pair.
+- **Menendez's release (FIX-1480).** `H2NJ13075` came off Rep. Rob
+  Menendez's row `747c96d0…` (`M001226`, live `H2NJ08232`, both unchanged).
+  It is now a prior id of the adopted `92809489…` (`M000639`, live
+  `S6NJ00289`), its one claimant.
+- **R2′.** Inhofe, Mullin, Romney and Sinema were adopted on the stub that
+  holds the last chamber's id. Their siblings (`658195bc…`, `6cf209a4…`,
+  `c38782bf…`, `b22ae238…`) were not written, and `--verify` read each
+  `updated_at` unchanged. The person linker joins them at its next run.
+- **The read-backs.** `--verify` held 13 of 13 (4 siblings, 1 release, 1
+  role line; bioguide map 735 entries, 0 collisions). A second dry run's set
+  is **0**. `fix1464-read-day-after.sql` read 735 bioguide-keyed rows: 538
+  elected and active, 197 former and inactive (722, 538 and 184 before), 0
+  on two rows, 0 candidates carrying one.
+- **The clone ran first.** Its set is 4. Bishop and Long were adopted, Long on
+  his role line. Molinaro and Waltz stay held, because the clone's `plum_id`s
+  are not prod's.
 
 **The manifest's header.**
 

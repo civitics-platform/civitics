@@ -42,7 +42,7 @@ steps:
   - {id: s5zb, kind: cc, ref: "", title: "the switch at Craig's go (FIX-1488): the switch row on prod, after search-index-former-members' clone case reads a person's row by its header record; the next daily rebuild collapses the index"}
   - {id: s5zc, kind: cc, ref: "cc-415", title: "FIX-1464's 13 held members, the code half: R2′ (two or more stubs adopt the one holding the last chamber's id; the siblings are not written, the linker joins them), the reviewed plum_id list with PLUM's facts in the dry run (H2), FIX-1480's release then adopt in one transaction (H3), manifest format 3; the clone rehearsal; no prod contact", done: 2026-12-13}
   - {id: s5zc1, kind: cc, ref: "cc-426", title: "FIX-1464's last code and prod's dry run: a stub held on its role alone adopts on a guarded role line (H4, Billy Long), manifest format 4; a plum_id PLUM no longer holds gets <the appointee's own official page> for its evidence (H5); prod's dry run read twice (13: adopt 4, adopt_after_release 1, hold_not_stub 8; on eight scratch same_person lines all 13 write, Long on his role line); FIX-1498's owed look retired with a record", done: 2026-12-16}
-  - {id: s5zd, kind: cc, ref: "", title: "the held members' supervised prod apply (FIX-1464, FIX-1480), on format 4: Craig's eight verdicts (each with its evidence page) committed to former-members-reviewed.tsv, the manifest built on prod and committed, his go, --apply, --verify, then the House re-read pass on his go"}
+  - {id: s5zd, kind: cc, ref: "cc-428", title: "the held members' supervised prod apply (FIX-1464, FIX-1480), on format 4: Craig's eight verdicts (each with its evidence page) committed to former-members-reviewed.tsv, the manifest built on prod and committed, his go, --apply, --verify, then the House re-read pass on his go", done: 2026-12-17}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -418,6 +418,17 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     role line. Long's row on prod reads as the clone's.
   - FIX-1498's owed look is retired with a record (Craig's ruling 3).
   - s5zd waits on Craig's eight verdicts.
+- **cc-428** (s5zd) applied the 13 held members on prod, on Craig's go, and
+  ran the House pass `held-members` on his second.
+  - His eight verdicts of 12-15, all `same_person`, are the reviewed list's
+    eight lines. The F2 test that pinned the list empty now pins those eight.
+  - The apply (00:57:01–06Z 12-17) wrote 13 and refused 0: 12 adopts, Long
+    on his role line, and Menendez after the release of `H2NJ13075`.
+    `--verify` held 13 of 13, and a second dry run's set is 0.
+  - The pass inserted 8,564 House votes, each member's count equal to
+    cc-358's unmatched one, and no row to anyone else.
+  - FIX-1464 and FIX-1480 are recorded. The linker's joins of the four
+    sibling stubs and the day-after read are next.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
