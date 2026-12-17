@@ -2957,6 +2957,71 @@ node scripts/db-query.mjs --prod --timeout 20s --file scripts/page-stores-read-f
 `EXPLAIN` it first. On prod at 12-16 its cost was 9,937. The fix, either a
 scheduled owner or pages that read live, waits on Craig's ruling (FIX-1520).
 
+**Rehearsed on prod, not written (cc-429).** A rehearsal file reads what its
+refresher would write, by calling the same live function over the same rows,
+and writes nothing:
+
+```bash
+node scripts/db-query.mjs --prod --timeout 300s --file scripts/fix1520-rehearse-jurisdiction-pages.sql
+node scripts/db-query.mjs --prod --timeout 300s --file scripts/fix1520-rehearse-agency-pages.sql
+```
+
+The jurisdiction store, on prod at 05:30:50Z and 05:31:48Z 12-17:
+
+- 62 target rows, as on the clone: 0 to add, 62 to rewrite, 0 unchanged.
+- Rows that change, by key: officials 60, activity 39, proposals 37,
+  institutions 4, children 3, meetings 3, spending 1.
+- New Mexico's 148 children and Puerto Rico's 78 come out clean. The 2,800
+  officials the pages would list are all active.
+- Walls: 48.4 s cold, then 13.3 s. The clone's was 3.4 s.
+
+Craig gave the go at 05:42Z, but the write never started. The ring read at
+06:43:12Z held a 90.4 % io sample at 06:36:22Z, from `rule-taggers-daily`.
+That dispatcher unit is scheduled `30 6 * * *` and ran 06:33:00–06:37:00Z.
+The gate counts any sample of 90 % or more in the last 3 h, so it stayed
+closed until about 09:36Z.
+
+The agency store was not rehearsed on prod. Both refreshes are still owed. Each
+runs as one guarded transaction under the gate:
+`scripts/fix1520-refresh-jurisdiction-pages.sql` and
+`scripts/fix1520-refresh-agency-pages.sql`.
+
+**Two refreshers are not to be run before their FIXes.** Craig's ruling of
+12-16 refreshes the jurisdiction and agency stores (above) and holds the
+other two:
+
+- **`refresh_gb_page_cache()`, not before FIX-1522.** `get_gb_page_live` takes
+  `recent_votes` from `get_institution_recent_votes(p_id, 10)`, which picks
+  `'Senate'` or `'House'` from the body's type alone. So every state and
+  territory chamber lists Congress's roll calls. On prod at 04:03Z 12-17,
+  57 `legislature_upper` and 57 `legislature_lower` rows held recent votes. Two
+  of them are Congress, so 112 are not. Alabama State Senate's first listed
+  vote is PN 930-3 of 06-24. A refresh would write today's Congress votes into
+  the same 114 rows. The repair is ruling 2a: only the U.S. House and Senate
+  get recent votes, read from `vote_rolls`.
+- **`refresh_official_content_ids()`, not before FIX-1523.** It keeps
+  `o.is_active AND official_is_content_bearing(o.id)`, and every adopted former
+  member is `former` and inactive (R3′). On prod at 04:03Z 12-17 the set held
+  9,494 ids, by tier and `is_active`:
+
+  | tier / is_active | ids |
+  |---|---|
+  | candidate / true | 6,012 |
+  | elected / true | 2,678 |
+  | elected / false | 604 |
+  | former / false | 167 |
+  | candidate / false | 32 |
+  | former / true | 1 |
+
+  197 officials are former, inactive and carry a bioguide; 167 of them are in
+  the set and a refresh drops all 167. The repair is ruling 3a: the sitemap
+  lists former members with a record, and inactive elected and candidate rows
+  leave.
+
+The read: `scripts/fix1520-read-gb-votes-and-sitemap-set.sql` (`--timeout 20s`).
+Its third statement holds the `/jurisdictions` list's two plans as `anon`
+(FIX-1524).
+
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
 `data:congress`'s votes step (Step 4 of `packages/data/src/pipelines/congress/votes.ts`,
