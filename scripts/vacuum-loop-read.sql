@@ -2,7 +2,8 @@
 -- cc-427 — READ the odr vacuum loop: why `VACUUM (ANALYZE)
 -- public.official_donor_rollup_mv` leaves ~27,000 dead tuples counted, so the
 -- dispatcher's dead_tuples term re-arms it every tick (since 19:55Z 12-14,
--- cc-422 spare 2). Read-only; five statements, each one jsonb_pretty row.
+-- cc-422 spare 2). Read-only; six statements, each one jsonb_pretty row
+-- (D2 added by cc-430 W4, around its one INDEX_CLEANUP ON statement).
 -- Nothing here cancels, terminates, drops, rolls back or vacuums anything; a
 -- holder is NAMED, with the statement that would end it as text, not run.
 --
@@ -49,6 +50,15 @@
 --      first 160 characters); every data_sync_log row started in that span
 --      (pipeline, start, end, status, rows) — the writers a dispatcher arm
 --      does not show.
+--   D2 the loop around cc-430's statement (W4): every dispatch_log row of
+--      odr-mv-vacuum-analyze from the literal w.lo (60 minutes before the
+--      statement's planned start, 04:47Z 12-17) to the read, whole (the
+--      reason whole); the count of its `armed` rows by UTC hour from
+--      2026-12-14T19:00Z to the read; its newest `armed` row and its newest
+--      `reaped` row, whole. The row's ttd and term NOW are not printed: no
+--      committed read computes them (dispatch_one_unit keeps v_ttd / v_term
+--      in its own variables; an `armed` row's reason prints `<rule> → <ttd>`
+--      at the arm, never the term), and nothing is derived here by hand.
 --
 -- X3's trigger is copied from dispatch_one_unit's dead_tuples branch at pin
 -- af6f430d6bfe9805eed5a14e2ca837fa (supabase/migrations/
@@ -59,7 +69,8 @@
 -- Every dispatch_log / data_sync_log range is a literal- or now()-derived
 -- floor on an indexed column (dispatch_log ticked_at DESC, data_sync_log
 -- started_at DESC). X1, X3 and X4 name no window; D1's two windows are
--- literals (12-14, the onset) and do not move on a re-run.
+-- literals (12-14, the onset) and do not move on a re-run. D2's w.lo and its
+-- by-hour floor are literals; its upper bound is the read.
 --
 -- Run each statement alone, from the primary checkout (READ ONLY is enforced
 -- by --prod); <s> is a scratch directory:
@@ -67,7 +78,8 @@
 --   X2  awk '/^-- X2 /,/^-- X3 /' scripts/vacuum-loop-read.sql > <s>/x2.sql && node scripts/db-query.mjs --prod --timeout 15s --file <s>/x2.sql
 --   X3  awk '/^-- X3 /,/^-- X4 /' scripts/vacuum-loop-read.sql > <s>/x3.sql && node scripts/db-query.mjs --prod --timeout 15s --file <s>/x3.sql
 --   X4  awk '/^-- X4 /,/^-- D1 /' scripts/vacuum-loop-read.sql > <s>/x4.sql && node scripts/db-query.mjs --prod --timeout 15s --file <s>/x4.sql
---   D1  awk '/^-- D1 /,0' scripts/vacuum-loop-read.sql > <s>/d1.sql && node scripts/db-query.mjs --prod --timeout 15s --file <s>/d1.sql
+--   D1  awk '/^-- D1 /,/^-- D2 /' scripts/vacuum-loop-read.sql > <s>/d1.sql && node scripts/db-query.mjs --prod --timeout 15s --file <s>/d1.sql
+--   D2  awk '/^-- D2 /,0' scripts/vacuum-loop-read.sql > <s>/d2.sql && node scripts/db-query.mjs --prod --timeout 15s --file <s>/d2.sql
 -- Rehearse with --local first: an empty result is a pass, an error is not.
 -- =============================================================================
 
@@ -293,3 +305,24 @@ SELECT jsonb_pretty(jsonb_build_object(
                  WHERE l.started_at >= '2026-12-14T07:47:10Z'::timestamptz
                    AND l.started_at <  '2026-12-14T19:55:01Z'::timestamptz)
 )) AS d1_onset;
+
+-- D2 the loop around cc-430's statement --------------------------------------------
+WITH w AS (SELECT '2026-12-17T03:47:00Z'::timestamptz AS lo, '2026-12-14T19:00:00Z'::timestamptz AS hours_lo),
+odr AS MATERIALIZED (
+  SELECT d.*
+    FROM public.dispatch_log d, w
+   WHERE d.ticked_at >= w.hours_lo
+     AND d.job = 'odr-mv-vacuum-analyze'
+)
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'window', (SELECT jsonb_build_object('lo', lo, 'hours_lo', hours_lo) FROM w),
+  'rows_since_lo', (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.ticked_at, o.id)
+                      FROM odr o, w WHERE o.ticked_at >= w.lo),
+  'armed_by_hour', (SELECT jsonb_agg(jsonb_build_object('hour', h.hour, 'armed', h.n) ORDER BY h.hour)
+                      FROM (SELECT date_trunc('hour', o.ticked_at) AS hour, count(*) AS n
+                              FROM odr o WHERE o.decision = 'armed' GROUP BY 1) h),
+  'armed_total', (SELECT count(*) FROM odr o WHERE o.decision = 'armed'),
+  'newest_armed', (SELECT to_jsonb(o) FROM odr o WHERE o.decision = 'armed' ORDER BY o.ticked_at DESC, o.id DESC LIMIT 1),
+  'newest_reaped', (SELECT to_jsonb(o) FROM odr o WHERE o.decision = 'reaped' ORDER BY o.ticked_at DESC, o.id DESC LIMIT 1)
+)) AS d2_loop;

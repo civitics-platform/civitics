@@ -1,0 +1,31 @@
+-- =============================================================================
+-- cc-430 W1 (FIX-1521) — ONE maintenance statement on prod, run ONCE by cc-430.
+--
+-- What it is: the VACUUM the dispatcher's `odr-mv-vacuum-analyze` row has run
+-- on this MV about 800 times since 19:55Z 2026-12-14, with INDEX_CLEANUP ON
+-- (one pass over its one index, `official_donor_rollup_mv_pkey`) and VERBOSE
+-- (the counts print as INFO lines, to psql's stderr). It tests cc-427's
+-- unmeasured reading (docs/audits/2026-12-16-odr-vacuum-loop.md): with
+-- INDEX_CLEANUP AUTO, PostgreSQL skips the index pass when the pages holding
+-- dead line pointers are under 2 % of the table, the pointers stay, and
+-- ANALYZE counts each as a dead row, so the `pct` term re-arms every tick.
+-- INDEX_CLEANUP ON turns that bypass off.
+--
+-- It removes no row a reader can see and changes no definition. It takes a
+-- SHARE UPDATE EXCLUSIVE lock on the MV (blocks no read and no write; only
+-- another VACUUM or DDL on it). Nothing to revert.
+--
+-- Craig's go for exactly this statement on prod: 2026-12-16 19:33 PST
+-- (2026-12-17T03:33Z), "recs good". Run once; on an error or a timeout it is
+-- NOT run again.
+--
+-- This file is NOT a unit's `unit_call` and is not read by the dispatcher.
+-- odr's registry row gaining INDEX_CLEANUP ON is cc-431's (FIX-1521's guard).
+--
+-- Run line (from the PRIMARY's packages/data, one command, under the gate and
+-- its own claim; db-query reads CIVITICS_PROD_SESSION_CLAIMANT from the gate):
+--   pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "cc-430 odr VACUUM INDEX_CLEANUP ON (FIX-1521)" --then "node ../../scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 120s --file <abs path>/scripts/odr-vacuum-index-cleanup.sql"
+-- Rehearse first on the clone:
+--   node scripts/db-query.mjs --local --call --timeout 120s --file scripts/odr-vacuum-index-cleanup.sql
+-- =============================================================================
+VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE) public.official_donor_rollup_mv;

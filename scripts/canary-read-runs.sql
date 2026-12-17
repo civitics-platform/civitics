@@ -1,10 +1,11 @@
 -- =============================================================================
 -- cc-422 H4 — READ the canary's runs whole over a window, and the crs row it
--- now judges on (FIX-1516's 72 h override, cc-420). Read-only; two
--- statements, each one jsonb_pretty row.
+-- now judges on (FIX-1516's 72 h override, cc-420). Read-only; three
+-- statements, each one jsonb_pretty row (C3 added by cc-430 Q4).
 --
--- To re-run: set the two literals at the top of EACH statement (`w.lo` /
--- `w.hi`, the same pair in both). Nothing else in the file names a date.
+-- To re-run: set the two literals at the top of C1 and C2 (`w.lo` / `w.hi`,
+-- the same pair in both) and C3's one pipeline literal (`p.pipeline`).
+-- Nothing else in the file names a date.
 --
 --   C1  every canary_check row in the window: its start, end and seconds; its
 --       status, `escalated` and `alert_tier`; each condition's key, tier,
@@ -21,20 +22,30 @@
 --       rollup_watch_overrides (md5(note), not the note); the walker's newest
 --       five data_sync_log rows, each with metadata->>'next_due_at' and
 --       `requests`.
+--   C3  C2's shape for ONE pipeline named by the literal `p.pipeline` (cc-430
+--       sets `fec_bulk`): its list_scheduled_rollup_pipelines() entry whole
+--       (the function's md5 and pipeline count beside it); its
+--       rollup_watch_overrides row (md5(note)) or "none"; its newest five
+--       data_sync_log rows (start, end, seconds, status, rows, the first 200
+--       characters of the error, the metadata's keys — not its values).
 --
 -- Every range is a literal-derived floor on an indexed column: data_sync_log
 -- (pipeline, started_at), dispatch_log (ticked_at DESC).
 --
 -- Run, from the primary checkout (READ ONLY is enforced by --prod):
 --   node scripts/db-query.mjs --prod --timeout 15s --file <abs path>/scripts/canary-read-runs.sql
--- C2 calls list_scheduled_rollup_pipelines(), which took over 15 s on prod
--- while refresh-derived-mvs-weekly ran (cc-420; ~1 s otherwise): give C2 30s,
+-- or one statement alone (<s> a scratch directory):
+--   C1  awk '/^-- C1 /,/^-- C2 /' scripts/canary-read-runs.sql > <s>/c1.sql
+--   C2  awk '/^-- C2 /,/^-- C3 /' scripts/canary-read-runs.sql > <s>/c2.sql
+--   C3  awk '/^-- C3 /,0' scripts/canary-read-runs.sql > <s>/c3.sql
+-- Statements C2 and C3 call list_scheduled_rollup_pipelines(), which took over 15 s on prod
+-- while refresh-derived-mvs-weekly ran (cc-420; ~1 s otherwise): give each 30s,
 -- or run it apart from that job. Rehearse with --local first: an empty result
 -- is a pass, an error is not.
 -- =============================================================================
 
 -- C1 every canary_check row in the window --------------------------------------
-WITH w AS (SELECT '2026-12-11T00:00:00Z'::timestamptz AS lo, '2026-12-16T03:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-16T00:00:00Z'::timestamptz AS lo, '2026-12-17T05:40:00Z'::timestamptz AS hi),
 r AS (
   SELECT l.id, l.started_at, l.completed_at, l.status, l.metadata
     FROM public.data_sync_log l, w
@@ -68,7 +79,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS c1_canary_runs;
 
 -- C2 the crs entry, its row and the walker ---------------------------------------
-WITH w AS (SELECT '2026-12-11T00:00:00Z'::timestamptz AS lo, '2026-12-16T03:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-16T00:00:00Z'::timestamptz AS lo, '2026-12-17T05:40:00Z'::timestamptz AS hi),
 f AS MATERIALIZED (SELECT public.list_scheduled_rollup_pipelines() AS a)
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', clock_timestamp(),
@@ -94,3 +105,28 @@ SELECT jsonb_pretty(jsonb_build_object(
                                      WHERE l.pipeline = 'congress_crs_summaries' AND l.started_at >= w.lo AND l.started_at < w.hi
                                      GROUP BY 1) s)
 )) AS c2_crs;
+
+-- C3 one pipeline's entry, its row and its runs -----------------------------------
+WITH p AS (SELECT 'fec_bulk'::text AS pipeline),
+f AS MATERIALIZED (SELECT public.list_scheduled_rollup_pipelines() AS a)
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'pipeline', (SELECT pipeline FROM p),
+  'fn_md5', (SELECT md5(pr.prosrc) FROM pg_proc pr
+              WHERE pr.pronamespace = 'public'::regnamespace AND pr.proname = 'list_scheduled_rollup_pipelines'),
+  'pipeline_count', (SELECT f.a->'pipeline_count' FROM f),
+  'entry', (SELECT e FROM f, p, jsonb_array_elements(f.a->'pipelines') e WHERE e->>'pipeline' = p.pipeline),
+  'override_row', COALESCE((SELECT jsonb_build_object('pipeline', o.pipeline, 'cadence_hours', o.cadence_hours,
+                                                      'retired_at', o.retired_at, 'held_since', o.held_since,
+                                                      'hold_reason', o.hold_reason, 'note_md5', md5(o.note), 'updated_at', o.updated_at)
+                              FROM public.rollup_watch_overrides o, p WHERE o.pipeline = p.pipeline), '"none"'::jsonb),
+  'newest5', (SELECT jsonb_agg(jsonb_build_object('id', l.id, 'started_at', l.started_at, 'completed_at', l.completed_at,
+                                                  'seconds', round(EXTRACT(epoch FROM (l.completed_at - l.started_at))::numeric, 1),
+                                                  'status', l.status, 'rows_inserted', l.rows_inserted,
+                                                  'rows_updated', l.rows_updated, 'error', left(l.error_message, 200),
+                                                  'metadata_keys', (SELECT jsonb_agg(k ORDER BY k) FROM jsonb_object_keys(COALESCE(l.metadata, '{}'::jsonb)) k))
+                               ORDER BY l.started_at DESC)
+                FROM (SELECT d.* FROM public.data_sync_log d, p
+                       WHERE d.pipeline = p.pipeline
+                       ORDER BY d.started_at DESC LIMIT 5) l)
+)) AS c3_one_pipeline;

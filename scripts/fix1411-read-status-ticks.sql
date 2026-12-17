@@ -48,7 +48,7 @@
 -- =============================================================================
 
 -- T1 (cc-387 S2) ----------------------------------------------------------------
-WITH w AS (SELECT '2026-12-15T01:00:00Z'::timestamptz AS lo, '2026-12-16T03:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-15T05:00:00Z'::timestamptz AS lo, '2026-12-17T05:40:00Z'::timestamptz AS hi),
 fl AS (SELECT COALESCE(min(x.runid_floor), 0) AS runid_lo FROM public.dispatch_log x, w
         WHERE x.ticked_at >= w.lo - interval '10 minutes' AND x.ticked_at < w.hi AND x.runid_floor IS NOT NULL),
 jobs AS (SELECT jobid, jobname FROM cron.job WHERE jobname IN ('box-health-probe', 'dispatcher-tick')),
@@ -129,7 +129,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS t1_ticks;
 
 -- T2 (cc-387 S6) ----------------------------------------------------------------
-WITH w AS (SELECT '2026-12-15T01:00:00Z'::timestamptz AS lo, '2026-12-16T03:00:00Z'::timestamptz AS hi)
+WITH w AS (SELECT '2026-12-15T05:00:00Z'::timestamptz AS lo, '2026-12-17T05:40:00Z'::timestamptz AS hi)
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', clock_timestamp(),
   'window', (SELECT jsonb_build_object('lo', lo, 'hi', hi) FROM w),
