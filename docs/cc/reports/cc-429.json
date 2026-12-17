@@ -1,0 +1,64 @@
+{
+  "cc": "429",
+  "prompt": "cc-prompt-429-fix1520-first-refresh-on-prod-jurisdiction-pages-then-agency-pages-each-rehearsed-as-a-read-craigs-go-a-store-gb-and-the-sitemap-set-not-touched-files-two-fixes.md",
+  "started_at": "2026-12-17T03:54:12Z",
+  "finished_at": "2026-12-17T07:10:00Z",
+  "head_before": "88da90aa",
+  "head_after": "94f16e29",
+  "commits": [
+    {
+      "sha": "0a7e5f99",
+      "subject": "[skip vercel] chore(scripts): FIX-1520's five files for cc-429 — two rehearsals (each refresher's own target predicate, its live function once a row into a materialized CTE, compared with the store: would add / rewrite / unchanged, rows changed per key, largest payload, wall; read-only), two guarded one-transaction write files (the refresher once, a guard DO block, a read-back row, COMMIT, VACUUM (ANALYZE) of the one store), and B3's read (the gb store's recent votes by body type, the sitemap set by tier, the /jurisdictions list's two plans as anon) (cc-429 Item 1)"
+    },
+    {
+      "sha": "e1d09b36",
+      "subject": "[skip vercel] chore(fixes): file FIX-1522, lane app — a state chamber's page lists Congress's roll calls as its own recent votes: on prod 112 of the 114 chambers whose gb_page_cache row holds recent votes are not Congress; ruling 2a is the repair, and gb_page_cache is not refreshed before it (cc-429 Item 3b)"
+    },
+    {
+      "sha": "78f7f8ae",
+      "subject": "[skip vercel] chore(fixes): file FIX-1523, lane app — a refresh of the sitemap's officials set drops every former member and adds candidate stubs: on prod 167 of the 197 former, inactive members with a bioguide are in the set and would leave; ruling 3a is the repair, and official_content_ids is not refreshed before it (cc-429 Item 3b)"
+    },
+    {
+      "sha": "b06b5c23",
+      "subject": "[skip vercel] chore(fixes): file FIX-1524, lane app — /jurisdictions under the All pill misses its 3 s bound on any search: prod read 8,398 ms as anon for q=Mayag (13,648 blocks read; the name column is out of line), the Civic set 21 ms on jurisdictions_type; filed on B3's plans as the prompt's out-of-scope rule asks (cc-429 Item 3b)"
+    },
+    {
+      "sha": "94f16e29",
+      "subject": "[skip vercel] docs: the page stores on prod after cc-429 — OPERATIONS §The page caches gains \"Rehearsed on prod, not written (cc-429)\": the jurisdiction rehearsal at 05:30:50Z and 05:31:48Z 12-17 (62 target rows as on the clone, 0 to add, 62 to rewrite, New Mexico's 148 and Puerto Rico's 78 children clean, 2,800 listed officials all active; walls 48.4 s cold then 13.3 s, the clone's 3.4 s), Craig's go at 05:42Z and the write not run (a 90.4 % io ring sample at 06:36:22Z from rule-taggers-daily, 06:33:00–06:37:00Z, holds the gate's 3 h lookback until about 09:36Z), the agency store not rehearsed on prod; and \"Two refreshers are not to be run before their FIXes\": refresh_gb_page_cache() not before FIX-1522 (57 + 57 chambers with recent votes, 112 not Congress), refresh_official_content_ids() not before FIX-1523 (the set by tier, 167 of 197 former members in it), B3's read file (cc-429 Item 7)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1522",
+    "FIX-1523",
+    "FIX-1524"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "A0's STOP row at Phase 0 (03:5xZ): cc-430, an ops prompt writing to prod, was in flight. Craig chose 'Wait for cc-430 to end'; Items 0–3b ran, and Item 4 waited until cc-430's marker was gone at 05:29:10Z",
+    "Item 4's write (the jurisdiction store): Craig said go at about 05:42Z, but the call never started. The A2 / B1 row fired at the pre-write re-read: the ring at 06:43:12Z held a 90.4 % io sample at 06:36:22Z (rule-taggers-daily, 06:33:00–06:37:00Z), which stays in the 3 h lookback until about 09:36Z, past three 15-minute waits. Craig chose 'Stop the writes now' over the three re-reads",
+    "Item 5 (the agency rehearsal on prod, Question 2 and the agency write): not run, on the same STOP row (Items 0–3b only)",
+    "Item 6 (FIX-1510's record): no record. There was no refresh, so New Mexico's page still serves June's names and Craig looked at none of the four places"
+  ],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1510",
+      "what": "Craig's look at the four places after a jurisdiction refresh on prod — /jurisdictions?q=Mayag lists Mayagüez Municipio; Doña Ana County's page is headed Doña Ana County; the search box finds Mayagüez; New Mexico's page lists Doña Ana County",
+      "after": "2026-12-17T07:10Z"
+    },
+    {
+      "fix": "FIX-1520",
+      "what": "the jurisdiction refresh on prod — cc-429's rehearsal read 13.3 s warm (48.4 s cold), 62 target rows, 0 to add, 62 to rewrite, 2,800 listed officials all active; it waits on a clear A2 gate (rule-taggers-daily's 90.4 % sample at 06:36:22Z 12-17 held it) and a go",
+      "after": "2026-12-17T07:10Z"
+    },
+    {
+      "fix": "FIX-1520",
+      "what": "the agency refresh on prod — no prod rehearsal in cc-429 (the clone's read 1.6 s, 130 target rows, 9 to add, 121 to rewrite); it waits on a prod rehearsal, a clear gate and a go",
+      "after": "2026-12-17T07:10Z"
+    }
+  ]
+}
