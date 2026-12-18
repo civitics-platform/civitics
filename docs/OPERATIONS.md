@@ -3033,7 +3033,8 @@ other two:
   of them are Congress, so 112 are not. Alabama State Senate's first listed
   vote is PN 930-3 of 06-24. A refresh would write today's Congress votes into
   the same 114 rows. The repair is ruling 2a: only the U.S. House and Senate
-  get recent votes, read from `vote_rolls`.
+  get recent votes, read from `vote_rolls`. It is built and held (cc-433,
+  below).
 - **`refresh_official_content_ids()`, not before FIX-1523.** It keeps
   `o.is_active AND official_is_content_bearing(o.id)`, and every adopted former
   member is `former` and inactive (R3′). On prod at 04:03Z 12-17 the set held
@@ -3051,11 +3052,97 @@ other two:
   197 officials are former, inactive and carry a bioguide; 167 of them are in
   the set and a refresh drops all 167. The repair is ruling 3a: the sitemap
   lists former members with a record, and inactive elected and candidate rows
-  leave.
+  leave. It is built and held (cc-433, below).
 
 The read: `scripts/fix1520-read-gb-votes-and-sitemap-set.sql` (`--timeout 20s`).
 Its third statement holds the `/jurisdictions` list's two plans as `anon`
 (FIX-1524).
+
+**FIX-1522 and FIX-1523, built and held (cc-433).** Both repairs are held
+files, not migrations. The page change is deployed. Both FIXes stay open until
+the push and the two refreshes on prod.
+
+- `supabase/held/fix1522_recent_votes_congress_only.sql` replaces
+  `get_institution_recent_votes` by DROP and CREATE: `6035440931d48c07…` →
+  `5d0e6b5c85548aa7…`.
+  - Rows come only for a `legislature_upper` or `legislature_lower` body whose
+    jurisdiction's type is `country`. That is the U.S. House and Senate.
+  - A row is one roll in `vote_rolls`, the newest 10, with the source's own
+    result, requirement, title and `yea` / `nay` / `present` / `not_voting`.
+    A NULL stays NULL. The measure comes from the roll's stored `votes` rows.
+  - There is no count from stored rows, no `party_line` and no `unanimous`.
+  - A roll the source dates only (a Senate session-list row) sorts at midnight
+    Eastern of its `vote_date`. That keeps `get_gb_page_live`'s own
+    `ORDER BY voted_at` in day order, and `get_gb_page_live` is not edited.
+  - Revert: `scripts/fix1522-revert-recent-votes.sql`.
+- `supabase/held/fix1523_sitemap_officials_former_members.sql` replaces
+  `refresh_official_content_ids`' body: `27c2ddff3c9cfc3e…` →
+  `63a10ad30c0777f1…`.
+  - The set is `(o.is_active OR o.tier = 'former') AND
+    official_is_content_bearing(o.id)`.
+  - There is no TRUNCATE. One statement deletes the ids that left, inserts
+    the ids that joined and stamps the rest. A reader never waits on it and
+    never sees an empty set.
+  - Revert: `scripts/fix1523-revert-sitemap-officials.sql`.
+- The page (`apps/civitics/src/lib/institution-recent-votes.ts`, deployed by
+  cc-433) prints a `recent_votes` entry only when it carries a `roll_call_id`.
+  It uses the bill page's words (`vote-rolls.ts`): the source's result, and the
+  official count only when `yea` and `nay` are both held. It has no
+  Passed / Failed of its own and no Unanimous / Party-line / Bipartisan mark.
+  Every row in prod's `gb_page_cache` is June's old shape. So from the deploy
+  no chamber shows Recent Votes, the U.S. House and Senate included, until
+  the push and a gb refresh.
+
+Four refresh files, in cc-429's shape:
+
+| | rehearsal (read-only) | write (one guarded transaction, then `VACUUM (ANALYZE)`) |
+|---|---|---|
+| gb | `scripts/fix1522-rehearse-gb-pages.sql` | `scripts/fix1522-refresh-gb-pages.sql`: it RAISEs unless exactly the Congress chambers hold recent votes, every entry carries a `roll_call_id`, and every active body is stamped |
+| sitemap set | `scripts/fix1523-rehearse-sitemap-officials.sql` | `scripts/fix1523-refresh-sitemap-officials.sql`: it RAISEs unless no inactive `elected` or `candidate` id is in the set, every content-bearing `former` id is, and the set is not empty |
+
+Each file pins the new md5s and prints `pins_hold`. Each write file RAISEs
+before calling its refresher when a pin does not hold.
+
+On the clone at 04:42Z 12-18, after each held file was applied twice (the
+second apply was a no-op each time):
+
+| | rehearsal | write's read-back |
+|---|---|---|
+| gb: target / add / rewrite / unchanged | 419 / 2 / 136 / 281 | 419 returned; 2 added, 136 changed, 282 the same (281 + the one inactive body's row) |
+| gb: rows whose `recent_votes` changes | 114, 112 of them to `[]` | 114 |
+| gb: bodies holding recent votes | `legislature_lower` / `country` 1, `legislature_upper` / `country` 1 | U.S. House 10, U.S. Senate 10 |
+| gb: wall | 1.24 s (cc-425's old-body read: 36.6 s) | refresher 0.88 s |
+| set: before → after | 9,507 → 17,973 | 9,507 → 17,973 (returned 17,973) |
+| set: stays / joins / leaves | 8,949 / 9,024 / 558 | the same |
+| set: former members with a bioguide (193) in it | 165 → 191 | 165 → 191 |
+| set: wall | 0.80 s | refresher 1.23 s |
+
+The set by tier on the clone, before → after: candidate active 6,047 → 8,377;
+elected active 2,804 → 8,088; former inactive 165 → 1,394; former active
+1 → 114; elected inactive 474 → 0; candidate inactive 16 → 0. 1,203 of the
+1,394 former members carry no bioguide. They are former council members
+(Seattle 132, Austin 41), former federal judges (104) and former PLUM
+appointees. The sitemap lists 17,765 pages for the 17,973 ids (FIX-1488
+lists a linked row's page row once).
+
+A state chamber's call of the new function reads `governing_bodies` and
+`jurisdictions` by key and never `vote_rolls` or `votes`. Alabama State
+Senate on the clone, in buffers:
+
+| body | first call in a session | warm call |
+|---|---|---|
+| old | 65,255 | 63,076 to 65,255, 294 ms |
+| new | 2,266 (catalog loading) | 54 |
+
+The U.S. Senate's call is 368 buffers, 5.7 ms. `vote_rolls` has only its
+primary key, so a Congress call seq-scans it (221 buffers of the Senate
+call's 368). An index on
+`(chamber, COALESCE(voted_at, vote_date::timestamp AT TIME ZONE
+'America/New_York') DESC, …)` would make it an index read. None is added.
+
+**Next: the push prompt.** It moves the two held files into
+`supabase/migrations/` and pushes them class P. Then, on Craig's go, it
+rehearses and refreshes each store on prod. That closes FIX-1522 and FIX-1523.
 
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
