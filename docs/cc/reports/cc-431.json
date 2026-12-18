@@ -1,0 +1,43 @@
+{
+  "cc": "431",
+  "prompt": "cc-prompt-431-fix1521-guard-built-and-held-a-reap-stamps-what-its-vacuum-left-a-table-left-over-its-line-waits-for-the-floor-odrs-row-index-cleanup-on-canary-names-the-table-bypass-reproduced-on-clone.md",
+  "started_at": "2026-12-18T01:31:41Z",
+  "finished_at": "2026-12-18T02:55:00Z",
+  "head_before": "089925b2",
+  "head_after": "61e66ac7",
+  "commits": [
+    {
+      "sha": "908057a0",
+      "subject": "[skip vercel] feat(db): FIX-1521 file 1, HELD — supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql, not a migration: dispatch_one_unit af6f430d → e5fa4a40 (the clone's pg_get_functiondef plus six hunks, −2 +105). G1: a succeeded reap of a dead_tuples row stamps pipeline_state vacuum_left:<job> = {at (the reaped row's own ticked_at, RETURNING), job, rel, n_dead_tup, trigger (step 6's v_trigger lines, character for character), pct, line, over (n_dead_tup >= line), relpages, relallvisible, run_end, armed_jobname} on every succeeded reap, over or not; a failed run, no stats row, a rule the regex misses or no vac_rel writes nothing; read and write each in their own EXCEPTION block; an over reap's reason ends `; left <n> dead, line <line>`. G2: step 6's dead_tuples branch holds a row whose key reads over and whose v_lastvac is not past `at` (pct NULL; the floor, ttd and term as today; no floor → back at at + 24 h). G3: cc-357's request lines untouched. scripts/fix1521-revert-dispatch-one-unit.sql: → af6f430d, every vacuum_left:% key deleted and counted, the second of two reverts. dispatcher-r21: 6 text cases and 8 clone cases (a)–(h), 14 / 14 (cc-431 Item 1)"
+    },
+    {
+      "sha": "42505552",
+      "subject": "[skip vercel] feat(canary): FIX-1521 — the canary names a table its last dispatched vacuum left over its line: one direct-pg read of every pipeline_state vacuum_left:% key joined to pg_stat_user_tables (schemaname.relname = the key's rel); a key whose over is true and whose table has had no vacuum of any kind since its at raises vacuum_left:<table> at tier report, detail `<table>: <n> dead after its vacuum at <at>, line <line>, trigger <trigger>; <relallvisible>/<relpages> all-visible`, beside vm_degraded; canary-vacuum-left.ts is the pure classifier (a clean stamp, a superseded one and an unreadable value are no finding; the unreadable are listed); the meta row carries vacuum_left {keys, over, superseded, malformed}; canary-keys.ts gains the vacuum_left: family; canary-vacuum-left.test.ts 5 / 5 (present, absent, superseded, malformed, the read's text). No key on prod until the push: inert on main (cc-431 Item 2)"
+    },
+    {
+      "sha": "f0823ef9",
+      "subject": "[skip vercel] feat(db): FIX-1521 file 2, HELD — supabase/held/fix1521_2_odr_row_index_cleanup_on.sql, not a migration: odr-mv-vacuum-analyze's unit_call `VACUUM (ANALYZE) public.official_donor_rollup_mv;` → `VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv;`, one row matched on its job and the exact old text (the new text a no-op by its own NOTICE, a third RAISEs), a read-back that RAISEs unless the row reads the new text and the dispatcher's own vac_rel over it is the MV; built on cc-430's BYPASS CONFIRMED. scripts/fix1521-revert-odr-row.sql is its inverse, the first of the two reverts. check-job-registry's BARE_RE admits VACUUM (ANALYZE, INDEX_CLEANUP ON) public.<t> and nothing wider, rule (iv)'s message and the header follow (the header now says the check reads a row's unit_call from its seed fence only); its suite gains the accepted form and VACUUM (FULL) refused, 49 / 49. fix1521-odr-row.test.ts: 2 text cases and the clone case (one row moved and no other, a second apply a no-op, the revert restores the old text, a third text refused by both; vac_rel official_donor_rollup_mv, io cap true, routine NULL over the new text), 3 / 3 (cc-431 Item 3)"
+    },
+    {
+      "sha": "bfb8f505",
+      "subject": "[skip vercel] chore(scripts): FIX-1521 — scripts/vacuum-bypass-repro.sql, PostgreSQL's index-vacuum bypass reproduced on a scratch table on the clone (G8), run statement by statement with --local --call, each statement a session of its own: public.cc431_bypass (bigint primary key, a 100-byte pad, autovacuum off), 200,000 rows, VACUUM (ANALYZE) → 3,449 pages all-visible; every row on one page in a hundred deleted (2,030 rows on 35 pages, 1.01 %); VACUUM (VERBOSE, ANALYZE) twice → `index scans: 0`, `index scan bypassed: 35 pages from table (1.01% of total) have 2030 dead item identifiers`, n_dead_tup 2,030 and 3,414 of 3,449 all-visible both times; VACUUM (VERBOSE, ANALYZE, INDEX_CLEANUP ON) → `index scans: 1`, `index scan needed: … had 2030 dead item identifiers removed`, n_dead_tup 0, 3,449 of 3,449; DROP TABLE (cc-431 Item 4)"
+    },
+    {
+      "sha": "f38e5978",
+      "subject": "[skip vercel] docs: FIX-1521's guard, built and held — OPERATIONS §\"Every VACUUM row is dispatched\": FIX-1521's bullet is now what is built (still open): the vacuum_left:<job> key (the reap stamps it on every succeeded reap of a dead_tuples row; step 6's branch reads it and holds a row left over its line to its floor; a later vacuum of any kind releases it; a request still arms), the reap's `; left <n> dead, line <line>` suffix, the canary's vacuum_left:<table> at tier report, odr's INDEX_CLEANUP ON and why that row alone, the reverts in order, both files HELD in supabase/held/; the playbook's C5 gains one line (a vacuum's receipt is the table's dead tuples after it, not the run's succeeded); the odr audit gains \"The guard, built and held (cc-431)\": e5fa4a40, case (a)'s two outcomes side by side, G8's reproduction (2,030 rows on 35 of 3,449 pages; 2,030 / 3,414 after each bypassed VACUUM, 0 / 3,449 after INDEX_CLEANUP ON, the VERBOSE whole) and G9's rehearsal (files 1 and 2 each twice, the reverts in order, the clone as it started) (cc-431 Item 5)"
+    },
+    {
+      "sha": "61e66ac7",
+      "subject": "[skip vercel] test(dispatcher): fix1484-crawl-dials finds its own dispatcher revert by its whole name — scripts/fix1484-revert-dispatch-one-unit.sql — not by the suffix -revert-dispatch-one-unit.sql, which FIX-1521's scripts/fix1521-revert-dispatch-one-unit.sql (cc-431 G7's name) now shares; its four cases read \"expected exactly one\" with the two files, 6 / 6 on the clone after (cc-431 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
