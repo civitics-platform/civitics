@@ -1,0 +1,49 @@
+{
+  "cc": "433",
+  "prompt": "cc-prompt-433-fix1522-fix1523-built-and-held-recent-votes-only-for-congress-from-vote-rolls-page-prints-only-new-rows-sitemap-set-keeps-former-members-no-truncate-code-only.md",
+  "started_at": "2026-12-18T04:20:08Z",
+  "finished_at": "2026-12-18T05:12:00Z",
+  "head_before": "69434157",
+  "head_after": "eb76b218",
+  "commits": [
+    {
+      "sha": "a0d334ba",
+      "subject": "[skip vercel] feat(db): FIX-1522 HELD — supabase/held/fix1522_recent_votes_congress_only.sql, not a migration: get_institution_recent_votes 6035440931d48c07e0860ad28e3daa7c → 5d0e6b5c85548aa79352d6fc9f04f69f by DROP (over the old body only) and CREATE under lock_timeout 5s, grants restated (PUBLIC, anon, authenticated, service_role). G1: rows only for a legislature_upper / legislature_lower body whose jurisdiction's type is 'country', behind a one-time filter (a state chamber reads 6 buffers executing and never vote_rolls or votes). G2: the newest p_limit rolls of the chamber in vote_rolls — roll_call_id, voted_at (else midnight Eastern of vote_date, so get_gb_page_live's own ORDER BY keeps the days in order), vote_date, vote_question, roll_title, result, majority_requirement, yea / nay / present / not_voting (NULL stays NULL), detail_source, and the measure from the roll's stored votes rows; no count from stored rows, no party_line, no unanimous. get_gb_page_live untouched. scripts/fix1522-revert-recent-votes.sql restores 20260529150000's body character for character. fix1522-recent-votes.test.ts: 3 text cases and the clone case (Alabama State Senate 10 rows / 63,076 buffers on the old body → 0 rows / 54; only the U.S. House and Senate of 114 chambers get rows, 10 each, counts and result equal to vote_rolls'; the payload keeps the function's order), 4 / 4 (cc-433 Item 1)"
+    },
+    {
+      "sha": "5856d136",
+      "subject": "fix(institutions): FIX-1522 — a governing body's Recent Votes print only rows of the new shape, in the bill page's words. src/lib/institution-recent-votes.ts: recentVoteRows drops any recent_votes entry with no roll_call_id (gb_page_cache's 2026-06-28 rows are all of the old shape, so from this deploy a state chamber shows no Recent Votes, and the U.S. House and Senate show none until the held FIX-1522 file is pushed and gb_page_cache refreshed); recentVoteLines prints the bill number, the question and the measure's title, the roll's own title unless it is the measure's again, the source's day, \"Result: <the source's> · <requirement>\" and \"Official count: <yea> yea · <nay> nay …\" only when both are held — vote-rolls.ts's rollResultLine, officialCountLine, rollTitleLine and rollDate, not a fork. RecentVoteRow loses the page's own Passed / Failed (yes_count > no_count over stored rows) and the Unanimous / Party-line / Bipartisan mark. Unit test: an old-shape entry dropped, a new row's source result and no mark, a result never derived from the counts, a NULL count printed as no number, an evening roll's Eastern date, 5 / 5; pnpm build green (cc-433 Item 2)"
+    },
+    {
+      "sha": "2d9aa190",
+      "subject": "[skip vercel] feat(db): FIX-1523 HELD — supabase/held/fix1523_sitemap_officials_former_members.sql, not a migration: refresh_official_content_ids 27c2ddff3c9cfc3eeda24095d785a4c7 → 63a10ad30c0777f1b86ae4d224653d92 by CREATE OR REPLACE under lock_timeout 5s, grants restated (EXECUTE to service_role), proconfig search_path alone as it stands. G5: the set is (o.is_active OR o.tier = 'former') AND official_is_content_bearing(o.id). G6: no TRUNCATE — one statement deletes the ids that left, inserts the ids that joined and stamps refreshed_at on the rest (INSERT … ON CONFLICT DO UPDATE), and returns the set's size. scripts/fix1523-revert-sitemap-officials.sql restores 20260627001200's body character for character. fix1523-sitemap-officials.test.ts: 2 text cases and 2 clone cases — the set 9,507 → 17,973, every content-bearing former id in, no inactive elected or candidate id, every id stamped, a second call 17,973 with no membership moved; a second connection reads 9,507 mid-refresh without waiting (lock_timeout 2s) through the table and get_sitemap_official_ids, where the old body's TRUNCATE makes it wait until 55P03 — 4 / 4 (cc-433 Item 3)"
+    },
+    {
+      "sha": "dc8e5538",
+      "subject": "[skip vercel] chore(scripts): FIX-1522 and FIX-1523's four refresh files in cc-429's shape. fix1522-rehearse-gb-pages.sql (read-only, one jsonb_pretty row: pins_hold over get_institution_recent_votes 5d0e6b5c / get_gb_page_live 11d841b1 / refresh_gb_page_cache c95760f4; target rows, would add / rewrite / unchanged, rows changed per top-level key, bodies whose new recent_votes is not empty by body type and jurisdiction type beside the store's, rows going to [], entries with no roll_call_id, the two Congress chambers' newest roll, the wall). fix1522-refresh-gb-pages.sql (pins RAISE before the refresher; one call; the guard RAISEs unless exactly the active country upper / lower chambers hold recent votes, every entry carries a roll_call_id, every active body's row carries this transaction's refreshed_at and the count returned is the target's; read-back; COMMIT; VACUUM (ANALYZE) public.gb_page_cache). fix1523-rehearse-sitemap-officials.sql (read-only: pins over refresh_official_content_ids 63a10ad3 / official_is_content_bearing 982cc3e5 / get_sitemap_official_ids e82d8293; by tier and is_active stays, joins, leaves; the set before and after; former members with a bioguide before and after; the wall). fix1523-refresh-sitemap-officials.sql (pins; one call; the guard RAISEs unless no inactive elected or candidate id is in the set, every content-bearing former id is, the set is not empty and its size is what the refresher returned, every id stamped; read-back by tier; COMMIT; VACUUM (ANALYZE) public.official_content_ids) (cc-433 Item 4)"
+    },
+    {
+      "sha": "155290b4",
+      "subject": "[skip vercel] fix(scripts): FIX-1523's sitemap rehearsal takes its end stamp after the predicate — t1's clock_timestamp() sat in the same target list as the count subquery and was read first, so cc-433 Item 5's first clone rehearsal printed wall_s 0.000; it now reads off a FROM (SELECT count(*) FROM want), and the re-run printed 0.802 s with every count equal to the first (cc-433 Item 5)"
+    },
+    {
+      "sha": "eb76b218",
+      "subject": "[skip vercel] docs: FIX-1522 and FIX-1523, built and held — OPERATIONS §The page caches gains \"FIX-1522 and FIX-1523, built and held (cc-433)\": what each held file changes (get_institution_recent_votes 6035440931d48c07 → 5d0e6b5c85548aa7, the U.S. House and Senate only, from vote_rolls, the source's result and counts, a date-only roll at midnight Eastern; refresh_official_content_ids 27c2ddff3c9cfc3e → 63a10ad30c0777f1, (is_active OR tier = 'former') AND content-bearing, no TRUNCATE), the reverts, the deployed page change (only rows with a roll_call_id print, so no chamber shows Recent Votes until the push and a gb refresh), the four refresh files and their guards, the clone at 04:42Z 12-18 (gb 419 / 2 / 136 / 281, recent_votes 114 changed, Congress 10 + 10, 1.24 s; the set 9,507 → 17,973, stays 8,949 / joins 9,024 / leaves 558, former with a bioguide 165 → 191, 1,203 former without one, 0.80 s), Alabama State Senate's call 65,255 → 54 buffers, the index a Congress read lacks (not added), and \"the push prompt moves the held files, pushes class P, then refreshes each store on Craig's go\"; the two \"not before their FIXes\" bullets point to it (cc-433 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1522",
+      "what": "Craig's look after the deploy: a state chamber's page (Alabama State Senate) shows no Recent Votes section, and so do the U.S. House and Senate pages until the push and the gb refresh",
+      "after": "2026-12-18T06:00Z"
+    }
+  ]
+}
