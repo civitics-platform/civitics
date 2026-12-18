@@ -31,7 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Client } from "pg";
-import { read, stripComments } from "./lib/migration-text";
+import { atCurrentPins, read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -46,7 +46,13 @@ function one(dirs: string[], suffix: string): string {
   assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
   return read(hits[0] as string);
 }
-const F1 = () => one([HELD, MIGRATIONS], "fix1493_1_crawl_unit_box_probe_after_vacuum.sql");
+/**
+ * cc-435: file 1's read-back names dispatch_one_unit's pin af6f430d…, which
+ * FIX-1521 moved to e5fa4a40… (20261218001000), so it applies at the current
+ * pins (PIN_LINEAGE). G3: safe — there af6f430d… is the live dispatcher the
+ * read-back confirms, never a revert's target; F1 is only ever applied here.
+ */
+const F1 = () => atCurrentPins(one([HELD, MIGRATIONS], "fix1493_1_crawl_unit_box_probe_after_vacuum.sql"));
 const F2 = () => one([HELD, MIGRATIONS], "fix1493_2_crawl_box_and_blackout_dials.sql");
 const BASE = () => one([MIGRATIONS], "_fix1484_2_crawl_bodies_waiver_pace_one_probe.sql");
 const script = (f: string) => read(path.join(ROOT, "scripts", f));

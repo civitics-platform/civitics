@@ -39,7 +39,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
-import { read, stripComments } from "./lib/migration-text";
+import { atCurrentPins, read, stripComments } from "./lib/migration-text";
 import { proofGate } from "./lib/proof-gate";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
@@ -344,12 +344,15 @@ const isWin = (arm: string) => (o: string) => o.startsWith(`${arm} window `);
 
 test("clone: file 1 as applied reads back its md5 and no proconfig, and the rollback restores c7d7bacc", async (t) => {
   await inTx(t, async (c, notices) => {
-    await c.query(FILE());
+    // cc-435: the read-back names dispatch_one_unit's pin af6f430d…, which FIX-1521
+    // moved to e5fa4a40… (20261218001000): applied at the current pins (PIN_LINEAGE).
+    // G3: safe — there af6f430d… is the live dispatcher the read-back confirms, not a revert's target.
+    await c.query(atCurrentPins(FILE()));
     const r = (await c.query("SELECT md5(prosrc) AS m, proconfig FROM pg_proc WHERE proname = 'run_entity_connections_rebuild' AND pronamespace = 'public'::regnamespace")).rows[0];
     assert.equal(r.m, NOW);
     assert.equal(r.proconfig, null);
     assert.ok(notices.some((n) => n.startsWith("[fix1493-1] read-back ok")), notices.join(" | "));
-    await c.query(FILE());
+    await c.query(atCurrentPins(FILE()));
     assert.ok(notices.some((n) => /\[fix1493-1\] guard: run_entity_connections_rebuild is already this file's/.test(n)), "the second run is a no-op by its NOTICE");
   });
 });

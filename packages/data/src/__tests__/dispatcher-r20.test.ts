@@ -231,7 +231,11 @@ async function noVacuumLive(c: Client, maxS = 300): Promise<void> {
   }
 }
 
-/** One rolled-back transaction, the registry's table lock FIRST (r9's reason). */
+/**
+ * One rolled-back transaction, the registry's table lock FIRST (r9's reason).
+ * cc-435: then FIX-1521's two reverts (fromFix1521), so every case starts from
+ * FIX-1484's body as it was written against.
+ */
 async function inTx(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>): Promise<void> {
   const c = await clone(t);
   if (!c) return;
@@ -240,6 +244,7 @@ async function inTx(t: { skip: (m: string) => void }, fn: (c: Client) => Promise
     await c.query("BEGIN");
     try {
       await c.query("LOCK TABLE public.job_registry IN SHARE ROW EXCLUSIVE MODE");
+      await fromFix1521(c);
       await fn(c);
     } finally {
       await c.query("ROLLBACK");
@@ -315,6 +320,21 @@ const phaseDue = async (c: Client, job: string) =>
   (await c.query("SELECT phase_due_at FROM public.job_registry WHERE job = $1", [job])).rows[0].phase_due_at as Date | null;
 const md5Of = async (c: Client, name: string) =>
   (await c.query("SELECT md5(prosrc) AS m FROM pg_proc WHERE proname = $1 AND pronamespace = 'public'::regnamespace", [name])).rows[0].m;
+/**
+ * cc-435: the clone carries FIX-1521's two files since their push
+ * (20261218001000 / 002000): dispatch_one_unit e5fa4a40…, which neither this
+ * file's guard nor fix1484-revert-dispatch-one-unit.sql admits. Every case
+ * (inTx) first puts FIX-1484's body back inside its own transaction: FIX-1521's
+ * two reverts in order, the row then the body, on this raw client. Never
+ * through withCurrentPins(): PIN_LINEAGE would rewrite the body revert's target
+ * af6f430d… to e5fa4a40… (G3). On a clone without FIX-1521 both are no-ops.
+ */
+async function fromFix1521(c: Client): Promise<void> {
+  for (const f of ["fix1521-revert-odr-row.sql", "fix1521-revert-dispatch-one-unit.sql"]) {
+    await c.query(read(path.join(ROOT, "scripts", f)));
+  }
+  assert.equal(await md5Of(c, "dispatch_one_unit"), NOW, "FIX-1521's reverts put FIX-1484's body back");
+}
 /**
  * cc-360: the clone carries files 1–3 since their move. A case that reads the
  * OLD body first puts the pre-push clone back inside its own transaction, before
@@ -532,6 +552,7 @@ async function withRunning(t: { skip: (m: string) => void }, stmt: string, fn: (
     await main.query("BEGIN");
     try {
       await main.query("LOCK TABLE public.job_registry IN SHARE ROW EXCLUSIVE MODE");
+      await fromFix1521(main);  // cc-435: as inTx
       await fn(main);
     } finally {
       await main.query("SELECT pg_cancel_backend($1)", [pid]);

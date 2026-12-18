@@ -188,10 +188,19 @@ const state = async (c: Client) => {
  * cc-384: the clone also carries FIX-1493's two files (20261208002000 / 003000),
  * whose body (9f795bfc…) the bodies revert does not admit, so FIX-1493's dials
  * and body reverts run first and put c7d7bacc… (NEW.r) back.
+ * cc-435: the clone also carries FIX-1521's two files (20261218001000 / 002000),
+ * whose dispatch_one_unit (e5fa4a40…) the dispatcher revert does not admit, so
+ * FIX-1521's two reverts run before FIX-1493's, the row then the body, and put
+ * af6f430d… (NEW.d) back. Raw client, as above (G3: PIN_LINEAGE would rewrite
+ * their target af6f430d… to e5fa4a40…).
  */
 const R_FIX1493 = "9f795bfc94c13afdf67f2ad624f5b4f8";
+const D_FIX1521 = "e5fa4a400dffff3b0eb0a0a4c63d68b7";
 async function toOld(c: Client, notices: string[]): Promise<void> {
-  assert.deepEqual(await md5s(c), { ...NEW, r: R_FIX1493 }, "the clone carries the three files (cc-360) and FIX-1493's body (cc-384)");
+  assert.deepEqual(await md5s(c), { ...NEW, d: D_FIX1521, r: R_FIX1493 },
+    "the clone carries the three files (cc-360), FIX-1493's body (cc-384) and FIX-1521's (cc-435)");
+  for (const f of ["fix1521-revert-odr-row.sql", "fix1521-revert-dispatch-one-unit.sql"]) await c.query(read(path.join(SCRIPTS, f)));
+  assert.deepEqual(await md5s(c), { ...NEW, r: R_FIX1493 }, "FIX-1521's reverts put FIX-1484 file 1's body back");
   for (const f of ["fix1493-revert-dials.sql", "fix1493-revert-body.sql"]) await c.query(read(path.join(SCRIPTS, f)));
   assert.deepEqual(await md5s(c), NEW, "FIX-1493's reverts put FIX-1484 file 2's body back");
   for (const f of [R_PACE(), R_DIALS(), R_BODIES(), R_DISP()]) await c.query(f);

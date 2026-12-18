@@ -220,7 +220,8 @@ test("clone: the status call counts bill-details; the revert takes it out of the
     assert.equal(await elig(), n0 - 1);
     assert.equal((await c.query("SELECT count(*)::int AS n FROM public.job_registry WHERE job = 'bill-details'")).rows[0].n, 0);
     // cc-360: the read-back pins dispatch_one_unit at d0f5bf5b… (history); the clone
-    // now runs af6f430d… (FIX-1484), so it re-applies at the current pins (PIN_LINEAGE).
+    // now runs e5fa4a40… (FIX-1521, cc-435; af6f430d… FIX-1484's before it), so it
+    // re-applies at the current pins (PIN_LINEAGE: d0f5bf5b… → af6f430d… → e5fa4a40…).
     await c.query(atCurrentPins(FILE()));
     assert.equal(await elig(), n0);
     await c.query(atCurrentPins(FILE()));

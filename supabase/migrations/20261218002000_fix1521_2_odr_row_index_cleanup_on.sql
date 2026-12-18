@@ -5,13 +5,13 @@
 --   VACUUM (ANALYZE) public.official_donor_rollup_mv;
 --   → VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv;
 --
--- NOT A MIGRATION YET. Written by cc-431 (code only, no prod contact) in
--- supabase/held/. The next ops prompt moves it into supabase/migrations/ with
--- one `git mv` at a version free above file 1's, the SQL below this header
--- unchanged, and pushes it after file 1
--- (supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql) in one class-P
--- push. It does not depend on file 1: the census, the io cap and vac_rel read
--- the option list today (cc-431 Phase 0 read 5).
+-- A MIGRATION SINCE cc-435. Written by cc-431 as
+-- supabase/held/fix1521_2_odr_row_index_cleanup_on.sql (code only, no prod
+-- contact). cc-435 moved it here with one `git mv`, the SQL below this header
+-- unchanged, at the version after file 1's
+-- (20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql), and pushed it
+-- after file 1 in one class-P push. It does not depend on file 1: the census,
+-- the io cap and vac_rel read the option list today (cc-431 Phase 0 read 5).
 --
 -- WHY THIS ROW ALONE. cc-430 measured it on prod (BYPASS CONFIRMED, 04:20Z
 -- 12-17): with INDEX_CLEANUP AUTO a VACUUM skips the index pass when the pages

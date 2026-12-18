@@ -1,8 +1,8 @@
 /**
- * cc-431 — FIX-1521 file 2, HELD (not a migration yet; the next ops prompt
- * moves it after file 1 and pushes both class P):
- *   supabase/held/fix1521_2_odr_row_index_cleanup_on.sql   (G6)
- *   scripts/fix1521-revert-odr-row.sql                     (the first of the two reverts)
+ * cc-431 — FIX-1521 file 2, a migration since cc-435 (written in supabase/held/;
+ * cc-435 moved it after file 1 and pushed both class P):
+ *   20261218002000_fix1521_2_odr_row_index_cleanup_on.sql   (G6)
+ *   scripts/fix1521-revert-odr-row.sql                      (the first of the two reverts)
  *
  * Runs via:  tsx --test src/__tests__/fix1521-odr-row.test.ts
  *
@@ -23,7 +23,15 @@ import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const FILE = () => read(path.join(ROOT, "supabase", "held", "fix1521_2_odr_row_index_cleanup_on.sql"));
+const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
+/** Exactly one file in supabase/migrations/ ending in `suffix`. */
+function one(suffix: string): string {
+  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));
+  assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
+  return read(path.join(MIGRATIONS, hits[0]!));
+}
+// cc-435: a migration, found by its suffix (it was supabase/held/fix1521_2_…)
+const FILE = () => one("_fix1521_2_odr_row_index_cleanup_on.sql");
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1521-revert-odr-row.sql"));
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -40,8 +48,14 @@ const VAC_REL = String.raw`to_regclass(substring(j.unit_call FROM '^\s*VACUUM\s*
 test("file 2: one UPDATE of one job, matched on the job and the exact old text; new text a no-op; a third RAISEs; the read-back runs the dispatcher's vac_rel", () => {
   const sql = FILE();
   const code = stripComments(sql);
-  assert.match(sql, /-- NOT A MIGRATION YET\. Written by cc-431/);
-  assert.ok(!fs.readdirSync(path.join(ROOT, "supabase", "migrations")).some((f) => /fix1521/.test(f)), "held, not a migration");
+  // cc-435: a migration at the version after file 1's; the header says so, supabase/held/ holds no copy
+  assert.match(sql, /-- A MIGRATION SINCE cc-435\. Written by cc-431 as\n-- supabase\/held\/fix1521_2_/);
+  assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+  const v = (suffix: string) => fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix)).map((f) => f.slice(0, 14));
+  assert.deepEqual([...v("_fix1521_1_dispatch_one_unit_vacuum_left.sql"), ...v("_fix1521_2_odr_row_index_cleanup_on.sql")],
+    ["20261218001000", "20261218002000"], "file 1, then file 2");
+  const held = path.join(ROOT, "supabase", "held");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1521/.test(f)) : [], [], "supabase/held/ holds no FIX-1521 file");
   assert.equal([...code.matchAll(/\bUPDATE public\.job_registry\b/g)].length, 1, "one UPDATE");
   assert.doesNotMatch(code.replace(/'(?:[^']|'')*'/g, "''"), /\bINSERT\b|\bDELETE\b|\bDROP\b|\bTRUNCATE\b|\bALTER\b|CREATE OR REPLACE/i);
   assert.ok(code.includes(`c_job CONSTANT text := '${JOB}';`));
@@ -55,12 +69,9 @@ test("file 2: one UPDATE of one job, matched on the job and the exact old text; 
   assert.ok(prosrcVacRel().includes(VAC_REL), "…the one the dispatcher carries");
 });
 
-/** The vac_rel expression as the newest dispatch_one_unit migration carries it. */
+/** The vac_rel expression as the newest dispatch_one_unit migration carries it (FIX-1521 file 1, since cc-435). */
 function prosrcVacRel(): string {
-  const dir = path.join(ROOT, "supabase", "migrations");
-  const f = fs.readdirSync(dir).filter((x) => x.endsWith("_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql"));
-  assert.equal(f.length, 1);
-  return read(path.join(dir, f[0]!));
+  return one("_fix1521_1_dispatch_one_unit_vacuum_left.sql");
 }
 
 test("the revert is file 2's inverse, the first of the two, and both carry the gated run lines in order", () => {
@@ -113,7 +124,7 @@ const notices = (c: Client) => {
 test("clone: the file moves odr's row and no other; a second apply is a no-op; the revert restores the old text; a third text RAISEs in both", async (t) => {
   await inTx(t, async (c) => {
     const said = notices(c);
-    // the clone's row reads the old text (or this file's, once the push lands): start from the old
+    // the clone's row reads this file's text since cc-435: start from the old (the revert, inside this transaction)
     await c.query(REVERT());
     assert.equal(await callOf(c), OLD);
     const before = await rows(c);

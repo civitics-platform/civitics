@@ -1,8 +1,8 @@
 /**
- * cc-431 — FIX-1521 file 1, HELD (not a migration yet; the next ops prompt
- * moves it and pushes it class P, a PIN MOVE af6f430d… → e5fa4a40…):
- *   supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql   (G1, G2, G3)
- *   scripts/fix1521-revert-dispatch-one-unit.sql                (→ af6f430d…, the vacuum_left:% keys deleted)
+ * cc-431 — FIX-1521 file 1, a migration since cc-435 (written in supabase/held/;
+ * cc-435 moved it and pushed it class P, a PIN MOVE af6f430d… → e5fa4a40…):
+ *   20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql   (G1, G2, G3)
+ *   scripts/fix1521-revert-dispatch-one-unit.sql                 (→ af6f430d…, the vacuum_left:% keys deleted)
  *
  * Runs via:  tsx --test src/__tests__/dispatcher-r21.test.ts
  *
@@ -12,9 +12,11 @@
  * floor, and cc-357's request lines are untouched; the guard, the read-back,
  * the revert's target and its key delete.
  * Clone (CIVITICS_CLONE_TESTS=1), each case inside BEGIN … ROLLBACK with the
- * held file applied inside it; a case that reads the OLD body first runs the
- * file's revert on a raw client inside the same transaction (never through
- * withCurrentPins()). The fixture is a fabricated bare dead_tuples row
+ * file applied inside it (the clone carries it since cc-435; a re-apply is its
+ * guard's no-op); a case that reads the OLD body first runs the file's revert
+ * on a raw client inside the same transaction (never through
+ * withCurrentPins(): PIN_LINEAGE would rewrite the revert's target af6f430d…
+ * to e5fa4a40…, cc-435 G3). The fixture is a fabricated bare dead_tuples row
  * `cc431-vac` over a table made in the transaction: such a table has no stats
  * entry, so n_dead_tup reads 0 (not NULL) and its last vacuum is only the
  * reaped rows a case writes (cc-369). Under `dead_tuples > 0% of trigger` it
@@ -32,7 +34,6 @@ import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const HELD = path.join(ROOT, "supabase", "held");
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
@@ -41,7 +42,8 @@ function one(dir: string, suffix: string): string {
   assert.equal(hits.length, 1, `expected exactly one *${suffix} in ${dir}, found ${hits.join(", ") || "none"}`);
   return read(path.join(dir, hits[0] as string));
 }
-const FILE = () => read(path.join(HELD, "fix1521_1_dispatch_one_unit_vacuum_left.sql"));
+// cc-435: a migration, found by its suffix (it was supabase/held/fix1521_1_…)
+const FILE = () => one(MIGRATIONS, "_fix1521_1_dispatch_one_unit_vacuum_left.sql");
 const BASE = () => one(MIGRATIONS, "_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql");
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1521-revert-dispatch-one-unit.sql"));
 
@@ -182,12 +184,19 @@ test("G2 / G3: the hold sits after the pct term and before the floor; it nulls v
   assert.equal(now.split("'vacuum_left:' || r.job").length - 1, 2, "the key is named twice: step 3 writes it, step 6 reads it");
 });
 
-test("the guard admits FIX-1484's body or this file's; the read-back pins it and the three untouched routines; the file is HELD", () => {
+test("the guard admits FIX-1484's body or this file's; the read-back pins it and the three untouched routines; the file is a migration (cc-435)", () => {
   const sql = FILE();
   const guard = sql.slice(0, sql.indexOf("CREATE OR REPLACE FUNCTION"));
   assert.ok(guard.includes(`v_d IS DISTINCT FROM '${WAS}' AND v_d IS DISTINCT FROM '${NOW}'`));
-  assert.match(guard, /-- NOT A MIGRATION YET\. Written by cc-431/);
-  assert.ok(!fs.readdirSync(MIGRATIONS).some((f) => /fix1521/.test(f)), "no migration carries FIX-1521 yet");
+  // cc-435: moved by one `git mv`; the header says so, and supabase/held/ holds no copy
+  assert.match(guard, /-- A MIGRATION SINCE cc-435\. Written by cc-431 as\n-- supabase\/held\/fix1521_1_/);
+  assert.doesNotMatch(guard, /NOT A MIGRATION YET/);
+  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /_fix1521_/.test(f)).sort(), [
+    "20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql",
+    "20261218002000_fix1521_2_odr_row_index_cleanup_on.sql",
+  ], "files 1 and 2, in push order");
+  const held = path.join(ROOT, "supabase", "held");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1521/.test(f)) : [], [], "supabase/held/ holds no FIX-1521 file");
   const rb = sql.slice(sql.lastIndexOf("DO $$"));
   assert.ok(rb.includes(`c_new_d CONSTANT text := '${NOW}'`));
   assert.ok(rb.includes(`c_old_d CONSTANT text := '${WAS}'`));
@@ -367,8 +376,8 @@ const md5Of = async (c: Client) =>
   (await c.query("SELECT md5(prosrc) AS m FROM pg_proc WHERE proname = 'dispatch_one_unit' AND pronamespace = 'public'::regnamespace")).rows[0].m;
 /**
  * The OLD body, inside the case's own transaction: this file's revert on the
- * raw client (on today's clone a no-op that reads back af6f430d…; once the push
- * lands, the real revert). Never through withCurrentPins().
+ * raw client (the clone carries this file since cc-435, so the real revert).
+ * Never through withCurrentPins() (cc-435 G3).
  */
 async function toOld(c: Client): Promise<void> {
   await c.query(REVERT());

@@ -4,14 +4,15 @@
 -- A PIN MOVE: dispatch_one_unit
 -- af6f430d6bfe9805eed5a14e2ca837fa → e5fa4a400dffff3b0eb0a0a4c63d68b7.
 --
--- NOT A MIGRATION YET. Written by cc-431 (code only, no prod contact) in
--- supabase/held/. The next ops prompt moves it into supabase/migrations/ with
--- one `git mv` at a version free above the head at that time, the SQL below
--- this header unchanged, and pushes it with file 2
--- (supabase/held/fix1521_2_odr_row_index_cleanup_on.sql) as one class-P push,
--- this file first. PIN_LINEAGE (packages/data/src/__tests__/lib/migration-text.ts),
--- withCurrentPins(), docs/cc/PROMPT_TEMPLATE.md's pin paragraph and the pin in
--- scripts/vacuum-loop-read.sql's header move with that push, not before.
+-- A MIGRATION SINCE cc-435. Written by cc-431 as
+-- supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql (code only, no
+-- prod contact). cc-435 moved it here with one `git mv`, the SQL below this
+-- header unchanged, and pushed it with file 2
+-- (20261218002000_fix1521_2_odr_row_index_cleanup_on.sql) as one class-P push,
+-- this file first. PIN_LINEAGE (packages/data/src/__tests__/lib/migration-text.ts)
+-- carries af6f430d… → e5fa4a40… from the same commit; withCurrentPins(),
+-- docs/cc/PROMPT_TEMPLATE.md's pin paragraph and the pin in
+-- scripts/vacuum-loop-read.sql's header follow it.
 --
 -- WHY (FIX-1521; docs/audits/2026-12-16-odr-vacuum-loop.md). Step 3 reaps a
 --   finished one-shot and the same tick's step 6 reads n_dead_tup again. The
