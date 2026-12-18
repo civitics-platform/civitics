@@ -1207,3 +1207,68 @@ their highest (0.10, 25.4). In the early hours of 12-18 it reads
 6.6–7.6 GB) and well under the loop's two nights (2.27–2.50 / 0.55–0.63 /
 18.4–28.7 GB).
 
+## The guard, pushed (cc-435, 2026-12-18)
+
+FIX-1521's two files moved out of `supabase/held/` as
+`20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql` and
+`20261218002000_fix1521_2_odr_row_index_cleanup_on.sql` (one `git mv` each,
+the SQL below each header byte-identical) and went to prod as one class-P
+push. Every read below is `scripts/fix1521-read-push.sql` (R1, one read-only
+statement, no literal instant) unless it says otherwise.
+
+**The push.** Gate wait 06:47:02.125Z → `ok=true` 06:47:02.458Z (one poll;
+census pass, 3 renders / 3 events in 60 min, ratio 1.52, floor 6; edge 1 of
+999 requests = 0.10 %); `blocked_tokens []`; the claim 06:47:08.183Z →
+06:47:09.342Z (1.2 s, 17 guarded pipelines held and cleared); 0
+`data_sync_log` rows started inside the claim, skipped or otherwise; 0
+`dispatch_log` ticks inside it (52096 at 06:47:00.497Z falls before it). The
+two read-backs, as printed:
+
+```
+NOTICE (00000): [fix1521-1] guard: dispatch_one_unit af6f430d6bfe9805eed5a14e2ca837fa → this file's body
+NOTICE (00000): [fix1521-1] read-back ok: dispatch_one_unit e5fa4a400dffff3b0eb0a0a4c63d68b7 (was af6f430d6bfe9805eed5a14e2ca837fa) · unchanged get_dispatcher_status d6bb02aab3eb8c9625275227f564c5c9 / box_is_saturated b05961ca6d1cf7e56874071bfe334da1 / prod_op_gate 70a799ab3df2484fc424fe2762ffa797
+NOTICE (00000): [fix1521-2] odr-mv-vacuum-analyze unit_call VACUUM (ANALYZE) public.official_donor_rollup_mv; → VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv;: 1 row
+NOTICE (00000): [fix1521-2] read-back ok: odr-mv-vacuum-analyze unit_call VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv;, vac_rel official_donor_rollup_mv
+```
+
+**R1 before and after.**
+
+| | 05:16:27Z (before) | 06:45:26Z (before) | 06:47:14Z (at once) | 06:58:20Z (+11 min) |
+|---|---|---|---|---|
+| `dispatch_one_unit` | `af6f430d…` | `af6f430d…` | **`e5fa4a40…`** | `e5fa4a40…` |
+| the other five | the table's | the table's | the table's | the table's |
+| head / count | `20261215003000` / 602 | `20261215003000` / 602 | **`20261218002000` / 604** | `20261218002000` / 604 |
+| odr's `unit_call` | `VACUUM (ANALYZE) …;` | `VACUUM (ANALYZE) …;` | **`VACUUM (ANALYZE, INDEX_CLEANUP ON) …;`** (`updated_at` 06:47:09.174Z) | the same |
+| `vacuum_left:%` keys | none | none | none | none |
+| `pause` / a hold in force | false / none | false / none | false / none | false / none |
+| unreaped one-shots | fe-crawl (armed 05:13Z) | none | none | none |
+
+The other five: `crawl_gate` `449f0739…`, `run_entity_connections_rebuild`
+`9f795bfc…`, `get_dispatcher_status` `d6bb02aa…`, `box_is_saturated`
+`b05961ca…`, `prod_op_gate` `70a799ab…`.
+
+**Where prod was when the push landed.** Nothing was armed. odr's 04:23Z
+floor arm had already run on the old body: armed 04:23:01.058Z (`dead_tuples
+> 60% of trigger + floor 24 hours → 00:00:00`), its one-shot (jobid 5886,
+runid 362784) `VACUUM (ANALYZE) public.official_donor_rollup_mv;` 04:25:00.098Z
+→ 04:25:01.375Z succeeded, reaped 04:27:00.188Z `succeeded: VACUUM`, and the
+MV read 0 dead after it (line 20,065.32). So no key was written for it (the
+old body writes none), and odr's next arm is its floor's, 04:27:00Z 12-19, the
+first on the new text. Every one of the fifteen `dead_tuples` rows read under
+its line, none held, none due on `pct`; the soonest floor was fr's, 07:47Z.
+
+**The first ticks on the new body** (06:49 → 06:57Z, ids 52097–52101): five,
+each `nothing_due` (`next: fe-crawl in …`), none `error`, none `armed` or
+`reaped`. No `dead_tuples` row was due within 30 minutes of the six-minute
+read and no VACUUM one-shot was armed, so the first stamp was not waited for
+(G9): it is owed to the first succeeded reap of a `dead_tuples` one-shot.
+
+**Every key as read, at 06:58:20Z:** none.
+
+**Not yet read:** the first succeeded reap of a `dead_tuples` one-shot after
+the push and its `vacuum_left:<job>` key (`at` equal to that `reaped` row's
+`ticked_at`; `over` and the reason's suffix agreeing); the canary's first run
+after it logging its vacuum-left line; odr's first one-shot on the new text
+(its `cron.job_run_details.command` reading `VACUUM (ANALYZE, INDEX_CLEANUP
+ON) public.official_donor_rollup_mv;` and its key reading `over` false), not
+before 04:27Z 12-19.

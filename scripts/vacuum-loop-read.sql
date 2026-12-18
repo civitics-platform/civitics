@@ -63,10 +63,14 @@
 --      at the arm, never the term), and nothing is derived here by hand.
 --
 -- X3's trigger is copied from dispatch_one_unit's dead_tuples branch at pin
--- af6f430d6bfe9805eed5a14e2ca837fa (supabase/migrations/
--- 20261203002000_fix1484_1_dispatch_one_unit_vacuum_request_fix1367.sql:893-900,
--- vac_rel at :776-778, the line's >= at :905), with v_relopts -> c.reloptions
--- and v_reltuples -> c.reltuples. It is not re-derived.
+-- e5fa4a400dffff3b0eb0a0a4c63d68b7 (supabase/migrations/
+-- 20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql:982-989,
+-- vac_rel at :865-867, the line's >= at :994), with v_relopts -> c.reloptions
+-- and v_reltuples -> c.reltuples. It is not re-derived. The pin moved at
+-- cc-435 (FIX-1521, 2026-12-18 06:47:08Z) from af6f430d… (20261203002000
+-- :893-900 / :776-778 / :905); these lines are byte-identical in both. X3
+-- reads no vacuum_left:<job> key, so a row FIX-1521's hold (G2, :996-1021)
+-- keeps off its pct term still prints its line here as it stands.
 --
 -- Every dispatch_log / data_sync_log range is a literal- or now()-derived
 -- floor on an indexed column (dispatch_log ticked_at DESC, data_sync_log

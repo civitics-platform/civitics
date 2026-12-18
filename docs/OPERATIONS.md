@@ -5982,10 +5982,12 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
 - **What they wait on.** The six rollups rows queue behind the group's live unit
   and the FIX-1322 one-VACUUM-at-a-time io cap; ecs behind ec-crawl and
   ec-vacuum-analyze; officials is alone in its group. Nothing waits on them.
-- **A vacuum that leaves its table over the line re-arms every tick on prod
-  today; the guard is built and HELD** (FIX-1521, open). Live, the `pct` term
-  reads `n_dead_tup` again in the tick that reaps a succeeded VACUUM; still over
-  the line, the row is due at once (`→ -00:00:01`). `odr-mv-vacuum-analyze` did
+- **A vacuum that leaves its table over the line re-armed every tick; the
+  guard is LIVE on prod since 2026-12-18 06:47:08Z** (FIX-1521, still open:
+  its close is odr's first one-shot on the new text, not before the row's next
+  arm). Before it, the `pct` term read `n_dead_tup` again in the tick that
+  reaps a succeeded VACUUM; still over the line, the row was due at once
+  (`→ -00:00:01`). `odr-mv-vacuum-analyze` did
   that 745 times from 19:55Z 12-14 to 04:19Z 12-17: PostgreSQL's index-vacuum
   bypass (under `INDEX_CLEANUP` AUTO a VACUUM skips the index pass when dead line
   pointers sit on under 2 % of the pages; 608 of 32,784 here) with ANALYZE
@@ -5993,10 +5995,11 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
   (BYPASS CONFIRMED): one `VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE)` removed
   27,268 dead item identifiers and left 0 dead. cc-431 reproduced it on a
   scratch table on the clone (`scripts/vacuum-bypass-repro.sql`).
-  → `docs/audits/2026-12-16-odr-vacuum-loop.md`. **What cc-431 built** (not on
-  prod; the next ops prompt moves both files into `supabase/migrations/` and
-  pushes them class P, file 1 first, with `PIN_LINEAGE` and the pin paragraph):
-  - **`supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql`**,
+  → `docs/audits/2026-12-16-odr-vacuum-loop.md`. **What cc-431 built and
+  cc-435 pushed** (one class-P push of two files, file 1 first, from the
+  gate's claim 06:47:08.183Z → 06:47:09.342Z 12-18; head `20261218002000` /
+  604; `PIN_LINEAGE` and the pin paragraph moved with it):
+  - **`20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql`**,
     `dispatch_one_unit` `af6f430d…` → `e5fa4a40…`. **Who stamps the key:** the
     reap (step 3), on every succeeded reap of a `dead_tuples` row, over or not,
     writes `pipeline_state` `vacuum_left:<job>` = `{at, job, rel, n_dead_tup,
@@ -6017,8 +6020,9 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
     `vacuum_left:<table>` at tier **report** for a key that is over with no
     vacuum of any kind since `at`: `<table>: <n> dead after its vacuum at <at>,
     line <line>, trigger <trigger>; <allvisible>/<pages> all-visible`. No key
-    on prod, no condition: the code is inert on `main` until the push.
-  - **`supabase/held/fix1521_2_odr_row_index_cleanup_on.sql`**: odr's
+    on prod, no condition: inert until the first succeeded reap of a
+    `dead_tuples` one-shot on the new body writes one.
+  - **`20261218002000_fix1521_2_odr_row_index_cleanup_on.sql`**: odr's
     `unit_call` → `VACUUM (ANALYZE, INDEX_CLEANUP ON)
     public.official_donor_rollup_mv;`, one row matched on its old text. That
     row alone, because it is the one that looped and the one cc-430 measured;
@@ -6029,6 +6033,14 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
     `scripts/fix1521-revert-dispatch-one-unit.sql` (→ `af6f430d…`, every
     `vacuum_left:%` key deleted and counted). Each header carries its
     `db-query --prod --call --yes-i-mean-prod --timeout 30s --file` line.
+  - **The first ticks, as read** (cc-435, `scripts/fix1521-read-push.sql`):
+    at 06:47:14Z the six pins with `e5fa4a40…`, odr's new text, no key; by
+    06:58:20Z five ticks on the new body (06:49 → 06:57Z), each `nothing_due`,
+    no `error`, no reap, so no key yet. odr's 04:23Z floor arm had run on the
+    old body before the push (04:25:00–04:25:01Z, reaped 04:27:00Z, 0 dead
+    after), so its next arm is its floor's, 04:27Z 12-19, the first on the new
+    text. The first stamp is owed to the first succeeded reap of a
+    `dead_tuples` one-shot (fr's floor, 07:47Z 12-18, the soonest).
 - **The first two days (cc-271, 11-11 and 11-12).** All eight armed and reaped
   `succeeded: VACUUM` on both days.
   - The seven daily rows ran 17:07 → 17:43Z, one at a time on the io cap: 0.16

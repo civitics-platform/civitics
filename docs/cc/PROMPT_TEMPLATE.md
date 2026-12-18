@@ -215,16 +215,24 @@ restating it. Each line is a rule that has cost a real session.
 - For a `/cc` run, "explicit confirmation" of destructive SQL against Pro means
   the prompt names it.
 - **The dispatcher's bodies** — what a dispatcher prompt's read 2/3 pins, from
-  cc-360 on (2026-12-05 01:12:22Z, FIX-1484 / FIX-1367 `20261203002000`; the other three from cc-267,
+  cc-435 on (2026-12-18 06:47:08Z, FIX-1521 `20261218001000`; the other three from cc-267,
   2026-11-11 01:10:43Z, FIX-1398 `20261111001000` + FIX-1392
   `20261111003000`): `md5(prosrc)` of `dispatch_one_unit`
-  **`af6f430d6bfe9805eed5a14e2ca837fa`** (a `dead_tuples` row is due on a
-  `vacuum_request:<job>` key; the census maps a running row by `anchor_cadence`
-  and a running statement by `unit_call`; `d0f5bf5b59120716ab15e73c805435d2`,
+  **`e5fa4a400dffff3b0eb0a0a4c63d68b7`** (a succeeded reap of a `dead_tuples`
+  row stamps `pipeline_state` `vacuum_left:<job>`; a row whose stamp reads over
+  its line waits for its floor until a later vacuum of any kind; a request
+  still arms it — OPERATIONS §Every VACUUM row is dispatched;
+  `af6f430d6bfe9805eed5a14e2ca837fa`, cc-360's — a `dead_tuples` row is due on
+  a `vacuum_request:<job>` key; the census maps a running row by
+  `anchor_cadence` and a running statement by `unit_call` — is now only
+  `scripts/fix1521-revert-dispatch-one-unit.sql`'s target, the second of two
+  after `scripts/fix1521-revert-odr-row.sql`;
+  `d0f5bf5b59120716ab15e73c805435d2`,
   cc-318's — step 3b ends a one-row GHA workflow on its own row and reaps a
-  stranded run at its budget — is now only the live revert's target,
-  `scripts/fix1484-revert-dispatch-one-unit.sql`, the last of four, pace →
-  dials → bodies → dispatcher (OPERATIONS §The crawl's pace);
+  stranded run at its budget — is now only
+  `scripts/fix1484-revert-dispatch-one-unit.sql`'s target, the last of four, pace →
+  dials → bodies → dispatcher (OPERATIONS §The crawl's pace), run only after
+  FIX-1521's two;
   `1f001294265b03c09db34aa47311954c`,
   cc-303's — the dispatcher's own hold, step 4b, and the restarted-run reap — is
   now only FIX-1454's revert's target, `scripts/fix1454-revert-gha-one-row-reap.sql`,
@@ -253,7 +261,9 @@ restating it. Each line is a rule that has cost a real session.
   officials). `dispatch_one_unit`'s `d6a9073b…` held from cc-254 (2026-10-29
   00:18:16Z, FIX-1361 `20261029000000`, cc-253) to cc-292, `142869d4…`
   from cc-292 (2026-11-18 04:13:03Z) to cc-303, and `1f001294…` from cc-303
-  (2026-11-26 03:47:24Z) to cc-318.
+  (2026-11-26 03:47:24Z) to cc-318, `d0f5bf5b…` from cc-318 to cc-360, and
+  `af6f430d…` from cc-360 (2026-12-05 01:12:22Z) to cc-435 (2026-12-18
+  06:47:08Z).
   Lineage: `64c8271e7601095d275c68eff5187931` (FIX-1354
   `20261027000000`, cc-251) is now only FIX-1361's revert target
   (`scripts/fix1361-revert-dispatcher-anchor-rung.sql`); the N2 pair
