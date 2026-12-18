@@ -1,0 +1,33 @@
+{
+  "cc": "432",
+  "prompt": "cc-prompt-432-fix1520-the-two-refreshes-re-run-jurisdiction-pages-then-agency-pages-on-prod-files-as-cc429-landed-them-the-io-row-is-the-gates-own-craigs-go-a-store-fix1510-look.md",
+  "started_at": "2026-12-18T01:30:58Z",
+  "finished_at": "2026-12-18T02:35:00Z",
+  "head_before": "089925b2",
+  "head_after": "144b989c",
+  "commits": [
+    {
+      "sha": "057334f4",
+      "subject": "[skip vercel] chore(fixes): FIX-1510 — Craig's look on prod after the jurisdiction refresh at 01:52:55Z 12-18: /jurisdictions?q=Mayag lists Mayagüez Municipio, Doña Ana County's page is headed Doña Ana County, the search box finds Mayagüez, New Mexico's page lists Doña Ana County (cc-432 Item 3)"
+    },
+    {
+      "sha": "a3fe7366",
+      "subject": "[skip vercel] docs: the page stores' first refresh on prod (cc-432) — OPERATIONS §The page caches gains \\\"First refresh on prod (cc-432)\\\": jurisdiction at 01:52:55Z 12-18 (rehearsal 28.8 s, gate wait 238.1 s on d:cron-job-budget-watchdog, claim 42.0 s, refresher 34.8 s, 62 rewritten, 2,800 listed officials all active), agency at 02:20:01Z (its first prod rehearsal 8.3 s, gate open at the first poll, claim 12.9 s, refresher 6.5 s, 121 → 140 rows, 19 added), Craig's look at the four places; and cc-429's paragraph now says its 3 h ring lookback was its own STOP row, not the gate's (cc-432 Item 4)"
+    },
+    {
+      "sha": "144b989c",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-432 — FIX-1510 recorded prod-only on 057334f4 (Craig's look at the four places after the jurisdiction refresh at 01:52:55Z 12-18); delta 0, 42 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1510"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "two gated calls, each on Craig's go. (1) refresh_jurisdiction_page_cache() by scripts/fix1520-refresh-jurisdiction-pages.sql: gate wait from 01:48:46Z, ok=true at 01:52:44Z (238.1 s, blocked by d:cron-job-budget-watchdog); claim 01:52:52.230Z to 01:53:34.223Z (42.0 s); transaction now() 01:52:55.934Z; refresher 34.8 s; 62 rows upserted (0 added, 62 changed); guard held; VACUUM (ANALYZE) at 01:53:31Z; inside the claim one tick (51924 at 01:53:00Z, nothing_due) and no skipped row. (2) refresh_agency_page_cache() by scripts/fix1520-refresh-agency-pages.sql: gate wait from 02:19:51Z, ok=true at the first poll (02:19:49Z); claim 02:19:57.890Z to 02:20:10.760Z (12.9 s); transaction now() 02:20:01.448Z; refresher 6.5 s; 140 rows upserted (19 added, 121 changed; 121 to 140 rows); guard held; VACUUM (ANALYZE) at 02:20:08Z; inside the claim no tick and no skipped row",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": []
+}
