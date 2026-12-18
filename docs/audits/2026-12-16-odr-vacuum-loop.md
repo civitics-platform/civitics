@@ -949,3 +949,261 @@ odr's `unit_call` `VACUUM (ANALYZE) public.official_donor_rollup_mv;`; 0
 `vacuum_left:%` keys; no `public.cc431_bypass`;
 `supabase_migrations.schema_migrations` `20261215003000` / 602, the version
 list's md5 `554db2901536246aebd7646de867799b` both times.
+
+## The first quiet day (cc-434, 2026-12-18)
+
+Read 04:28–05:20Z Fri 12-18 through `node scripts/db-query.mjs --prod`, which
+enforces read-only; nothing here wrote anything on prod. Every statement is
+a committed one, run with cc-434's literals:
+
+- `scripts/fix1484-read-pass.sql` P1;
+- `scripts/vacuum-loop-read.sql` X2, D2 (`w.lo` 04:00Z 12-17) and X3;
+- `scripts/canary-read-runs.sql` C3.
+
+P1 (04:28:10.670Z) reads every pin cc-430 read: the six md5s, head
+`20261215003000` / 602, no `dispatcher_hold` in force, and the postmaster
+start 2026-12-14T01:31:48.11981Z.
+
+### L1: the verdict, **QUIET**
+
+- **There is no `armed` odr row between 04:23:01Z 12-17 and 04:22:59Z
+  12-18.**
+  - The loop's last arm was 04:19:00.274Z 12-17, for 04:21Z. It was reaped
+    at 04:23:00.116Z (id 51191).
+  - The next row naming the unit is 04:23:01.058Z 12-18 (id 52013).
+- **There is one `armed` row at or after 04:23Z 12-18, with its reap.**
+  - id 52013 at 04:23:01.058Z, armed for 04:25Z, reason `… → 00:00:00`.
+  - It ran at 04:25:00.106Z (X2's `last_vacuum`), took 1,277 ms, and was
+    reaped `succeeded: VACUUM` at 04:27:00.188Z (id 52015).
+  - This is the floor. It is the first tick past 24 h after the loop's last
+    reap.
+- **No two arms fall less than 10 minutes apart** after 04:23:01Z 12-17, so
+  the STOP row did not fire.
+- **Arms since 19:00Z 12-14: 746**, one more than cc-430's 745. By UTC day:
+  55 / 311 / 319 / 60 / **1**.
+- **The floor next falls due at 04:27Z 12-19**, 24 h after 52015's reap,
+  unless the row crosses its line first.
+
+### Every odr row since 04:00Z 12-17 (D2, 04:28:45.436Z)
+
+D2's `rows_since_lo`: 16 rows, printed whole except `box`.
+
+| id | ticked (Z) | decision | armed for | unit ms | reason |
+|---:|---|---|---|---:|---|
+| 51175 | 12-17 04:03:01Z | reaped | 12-17 04:01Z | 1,427 | `succeeded: VACUUM` |
+| 51176 | 12-17 04:03:03Z | armed | 12-17 04:05Z | — | `dead_tuples > 60% of trigger + floor 24 hours → -00:00:01` |
+| 51177 | 12-17 04:05:02Z | nothing_due | — | — | `live (odr-mv-vacuum-analyze); next: fe-crawl in 00:06:59` |
+| 51178 | 12-17 04:07:00Z | reaped | 12-17 04:05Z | 1,351 | `succeeded: VACUUM` |
+| 51179 | 12-17 04:07:01Z | armed | 12-17 04:09Z | — | `dead_tuples > 60% of trigger + floor 24 hours → -00:00:01` |
+| 51180 | 12-17 04:09:00Z | nothing_due | — | — | `live (odr-mv-vacuum-analyze); next: fe-crawl in 00:03:00` |
+| 51181 | 12-17 04:11:00Z | reaped | 12-17 04:09Z | 1,422 | `succeeded: VACUUM` |
+| 51182 | 12-17 04:11:00Z | armed | 12-17 04:13Z | — | `dead_tuples > 60% of trigger + floor 24 hours → -00:00:01` |
+| 51184 | 12-17 04:15:00Z | reaped | 12-17 04:13Z | 1,480 | `succeeded: VACUUM` |
+| 51185 | 12-17 04:15:00Z | armed | 12-17 04:17Z | — | `dead_tuples > 60% of trigger + floor 24 hours → -00:00:01` |
+| 51186 | 12-17 04:17:00Z | nothing_due | — | — | `live (odr-mv-vacuum-analyze); next: fe-crawl in 00:25:00` |
+| 51188 | 12-17 04:19:00Z | reaped | 12-17 04:17Z | 1,494 | `succeeded: VACUUM` |
+| 51189 | 12-17 04:19:00Z | armed | 12-17 04:21Z | — | `dead_tuples > 60% of trigger + floor 24 hours → -00:00:01` |
+| 51191 | 12-17 04:23:00Z | reaped | 12-17 04:21Z | 1,107 | `succeeded: VACUUM` |
+| 52013 | 12-18 04:23:01Z | armed | 12-18 04:25Z | — | `dead_tuples > 60% of trigger + floor 24 hours → 00:00:00` |
+| 52015 | 12-18 04:27:00Z | reaped | 12-18 04:25Z | 1,277 | `succeeded: VACUUM` |
+
+- **The newest arm's `box`, from the 04:23:00Z probe:**
+  - memory: swap 485 MB, `MemAvailable` 356 (39.4 %), load1 0.72;
+  - IO: all-disk 6.13 MB/s, io 1.1 %;
+  - `live_units` 0, `live_caps_mb` 0;
+  - the one-shot was `disp-odr-mv-vacuum-analyze-1797567780` (jobid 5886),
+    with `source` pg_cron.
+- **No row carries the unit's command.** The reap's reason is pg_cron's
+  command tag. The command shows up in X2's pgss, below.
+
+### X2 (04:28:27.141Z) beside X2c
+
+| | X2c 05:17:37.932Z 12-17 | X2 04:28:27.141Z 12-18 | Δ |
+|---|---:|---:|---:|
+| `n_tup_ins` / `n_tup_upd` / `n_tup_del` | 1,257,836 / 0 / 1,249,297 | 1,257,836 / 0 / 1,249,297 | **0** |
+| `n_live_tup` | 668,876 | 667,844 | −1,032 |
+| `n_dead_tup` | 0 | **0** | 0 |
+| `n_mod_since_analyze` / `n_ins_since_vacuum` | 0 / 0 | 0 / 0 | 0 |
+| `last_vacuum` | 04:21:00.047Z 12-17 | 04:25:00.106Z 12-18 | |
+| `last_analyze` | 04:21:01.148Z 12-17 | 04:25:01.372Z 12-18 | |
+| `vacuum_count` / `analyze_count` | 808 / 808 | **809 / 809** | **+1** |
+| `autovacuum_count` / `autoanalyze_count` | 12 / 17 | 12 / 17 | 0 |
+| `idx_scan` / `seq_scan` | 41,049 / 13 | 42,383 / 13 | +1,334 / 0 |
+| `reltuples` | 668,876 | 667,844 | −1,032 |
+| `relpages` | 32,784 | 32,784 | 0 |
+| `relallvisible` | 32,784 | 32,784 | 0 |
+| pages not all-visible | 0 | **0** | 0 |
+| pgss `VACUUM (ANALYZE) public.official_donor_rollup_mv` (`813476907718799283`) calls | 807 | 808 | +1 |
+| pgss `VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE) …` (`-91501762010062753`) calls | 1 | 1 | 0 |
+| pgss PostgREST read (`-6234208385967956460`) calls | 33,371 | 34,704 | +1,333 |
+| snapshot xmin / xmax | 4322426 / 4322426 | 4355252 / 4355252 | |
+| `live` (unreaped arms) | none | none (`null`) | |
+
+- **No write reached the MV between X2c and X2.** Inserts, updates and
+  deletes are flat, and `n_mod_since_analyze` is 0.
+- **`vacuum_count` 808 → 809 is the floor's arm**, the one the prompt
+  expects. Its pgss text moved by one call, 807 → 808, so the unit ran the
+  row's bare `VACUUM (ANALYZE)`.
+- **After it, the MV has 0 dead tuples and 32,784 of 32,784 pages
+  all-visible.**
+- **`n_live_tup` and `reltuples` fell by 1,032.** No write counter moved;
+  the floor's ANALYZE re-estimated them from its sample.
+- **`idx_scan` +1,334 is the MV's readers,** beside the PostgREST read's
+  +1,333 calls.
+- **The line moves with `reltuples`.** The trigger is 50 + 0.05 × 667,844 =
+  33,442.2, and the line is 60 % of that, 20,065.3 (it was 20,096.3). The 2 %
+  bypass bar is 655.7 pages, unchanged.
+
+### X3 (04:29:15.028Z): every `dead_tuples` row against its line
+
+Sorted by `n_dead_tup` as a share of the line.
+
+- **"Pages not all-visible"** is `relpages − relallvisible` from `pg_class`,
+  as of each table's last VACUUM or ANALYZE.
+- **The 2 % beside it** is PostgreSQL's index-vacuum bypass bar. That bar
+  counts pages holding `LP_DEAD` items, so not-all-visible is an upper bound
+  on it.
+- **X3 prints no `unit_call`,** and nothing is added to it here.
+
+| # | row | table | `reltuples` | threshold · scale | trigger | line | `n_dead_tup` | of the line | % of trigger | pages not all-visible / `relpages` | 2 % | `last_vacuum` | `last_autovacuum` | newest reaped succeeded | arms 24 h | arms since onset |
+|---:|---|---|---:|---|---:|---:|---:|---:|---:|---|---|---|---|---|---:|---:|
+| 1 | `votes-vacuum-analyze` | votes | 1,357,050 | 50 · 0.05 | 67,902.5 | 40,741.5 | 18,264 | 44.8 % | 26.9 | 2,137 / 73,085 (2.92 %) | **over** | 12-16 03:11:00Z | 11-25 02:55:46Z | 12-16 03:13:00Z | 0 | 1 |
+| 2 | `xsr-vacuum-analyze` | external_source_refs | 621,010 | 50 · 0.05 | 31,100.5 | 18,660.3 | 5,390 | 28.9 % | 17.3 | 0 / 16,207 (0.00 %) | under | 12-13 14:37:01Z | — | 12-13 14:39:00Z | 0 | 0 |
+| 3 | `treemap-individuals-vacuum-analyze` | treemap_individuals_rollup | 1,285,920 | 50 · 0.05 | 64,346.0 | 38,607.6 | 3,072 | 8.0 % | 4.8 | 51 / 18,712 (0.27 %) | under | 12-17 20:11:00Z | 12-14 19:54:42Z | 12-17 20:13:00Z | 1 | 3 |
+| 4 | `entity-tags-vacuum-analyze` | entity_tags | 5,799,060 | 50 · 0.05 | 290,003.0 | 174,001.8 | 1,550 | 0.9 % | 0.5 | 72 / 134,901 (0.05 %) | under | 12-17 08:23:00Z | 11-05 21:17:16Z | 12-17 08:25:01Z | 1 | 3 |
+| 5 | `ec-vacuum-analyze` | entity_connections | 11,271,000 | 50 · 0.05 | 563,600.0 | 338,160.0 | 2,840 | 0.8 % | 0.5 | 8,995 / 373,641 (2.41 %) | **over** | 12-17 11:01:02Z | 12-13 05:32:45Z | 12-17 11:03:01Z | 1 | 3 |
+| 6 | `ecs-vacuum-analyze` | entity_connection_stats_mv | 5,036,110 | 50 · 0.05 | 251,855.5 | 151,113.3 | 622 | 0.4 % | 0.2 | 0 / 42,347 (0.00 %) | under | 12-17 08:27:04Z | — | 12-17 08:29:00Z | 1 | 3 |
+| 7 | `dpr-vacuum-analyze` | donor_party_rollup_mv | 3,096,340 | 50 · 0.02 | 61,976.8 | 37,186.1 | 0 | 0.0 % | 0 | 0 / 40,779 (0.00 %) | under | 12-15 15:23:10Z | 11-24 15:22:39Z | 12-15 15:25:00Z | 0 | 1 |
+| 8 | `fe-vacuum-analyze` | financial_entities | 5,416,960 | 50 · 0.05 | 270,898.0 | 162,538.8 | 0 | 0.0 % | 0 | 0 / 245,569 (0.00 %) | under | 12-17 23:43:02Z | — | 12-17 23:45:00Z | 1 | 4 |
+| 9 | `fr-vacuum-analyze` | financial_relationships | 16,126,200 | 50 · 0.02 | 322,574.0 | 193,544.4 | 0 | 0.0 % | 0 | 0 / 693,165 (0.00 %) | under | 12-17 07:51:00Z | — | 12-17 07:53:00Z | 1 | 3 |
+| 10 | `odbt-vacuum-analyze` | official_donor_bracket_totals | 20,595 | 50 · 0.05 | 1,079.8 | 647.9 | 0 | 0.0 % | 0 | 0 / 253 (0.00 %) | under | 12-17 08:11:00Z | 12-14 07:47:06Z | 12-17 08:13:00Z | 1 | 3 |
+| 11 | `odr-mv-vacuum-analyze` | official_donor_rollup_mv | 667,844 | 50 · 0.05 | 33,442.2 | 20,065.3 | 0 | 0.0 % | 0 | 0 / 32,784 (0.00 %) | under | 12-18 04:25:00Z | 12-14 07:47:10Z | 12-18 04:27:00Z | 1 | 746 |
+| 12 | `odt-vacuum-analyze` | official_donor_totals | 7,517 | 50 · 0.05 | 425.9 | 255.5 | 0 | 0.0 % | 0 | 0 / 117 (0.00 %) | under | 12-17 08:07:00Z | 12-14 07:47:05Z | 12-17 08:09:00Z | 1 | 3 |
+| 13 | `officials-vacuum-analyze` | officials | 39,519 | 1,000 · 0 | 1,000.0 | 600.0 | 0 | 0.0 % | 0 | 0 / 2,590 (0.00 %) | under | 12-17 21:11:00Z | 12-17 21:10:44Z | 12-17 21:13:00Z | 1 | 1 |
+| 14 | `osar-vacuum-analyze` | official_sector_affinity_rollup | 25,636 | 50 · 0.05 | 1,331.8 | 799.1 | 0 | 0.0 % | 0 | 0 / 495 (0.00 %) | under | 12-17 20:17:00Z | 12-14 19:54:43Z | 12-17 20:19:00Z | 1 | 3 |
+| 15 | `osdr-vacuum-analyze` | official_small_dollar_rollup | 7,528 | 50 · 0.05 | 426.4 | 255.8 | 0 | 0.0 % | 0 | 0 / 101 (0.00 %) | under | 12-17 08:17:00Z | 12-14 07:47:18Z | 12-17 08:19:00Z | 1 | 3 |
+
+- **All 15 rows are under their lines;** `over_line` is false on every one.
+- **The three nearest their lines:**
+  - `votes`: 44.8 %, 18,264 dead on a line of 40,741.5;
+  - `external_source_refs`: 28.9 %, 5,390 on 18,660.3;
+  - `treemap_individuals_rollup`: 8.0 %, 3,072 on 38,607.6.
+- **`votes`, beside cc-430's X3 (04:21:55Z 12-17):**
+  - dead tuples 15,733 → 18,264 (+2,531);
+  - pages not all-visible 886 → 2,137 of 73,085, which is 1.21 % →
+    **2.92 %**;
+  - `reltuples` 1,335,950 → 1,357,050;
+  - no vacuum since 03:11:00Z 12-16, and 0 arms in 24 h.
+- **`treemap_individuals_rollup`, beside cc-430's X3:**
+  - 3,072 dead and 51 pages not all-visible of 18,712 (0.27 %), on both
+    reads;
+  - between the two reads one more `VACUUM (ANALYZE)` ran (20:11:00Z 12-17,
+    reaped succeeded at 20:13:00Z);
+  - the count did not move across it.
+- **`external_source_refs`:** 8.8 % of its trigger at cc-430's X3, and
+  17.3 % now. `pg_class` counts 0 pages not all-visible as of its last
+  vacuum, 14:37:01Z 12-13.
+- **`entity_connections`:** 8,995 of 373,641 pages not all-visible
+  (**2.41 %**). Its 2,840 dead are 0.8 % of its line. It was last vacuumed
+  at 11:01:02Z 12-17.
+- **odr:** 0 dead and 0 pages not all-visible, with 746 arms since the
+  onset.
+
+### D1: the donor rollup refresh since 04:00Z 12-17 (C3, 05:20:13.123Z)
+
+**The entry in `list_scheduled_rollup_pipelines()`:**
+
+- pg_cron jobid 24, `donor-rollup-refresh`: `schedule` `0 9,12 * * *`,
+  `active` false, `has_active_job` false.
+- Cadence 12 h from the registry (support 169); report past 18 h, escalate
+  past 30 h.
+- **What starts it:** the dispatcher, off `job_registry`'s
+  `donor-rollup-refresh` row. That row's rule is `stale_after 12 hours` and
+  its call is `CALL public.donor_rollup_rebuild_bulk_dispatched();`
+  (`20261016230000_fix1316_return_donor_rollup_refresh.sql:897-904`).
+
+**Its `rollup_watch_overrides` row:** FIX-1317's note row. Cadence, hold and
+retirement are all null; `md5(note)` is `86c6a359…`. Its `updated_at` is
+02:20:08.56Z 12-18, the shape a prod session's hold release leaves (held
+fields cleared, `updated_at` stamped). The read does not say which session.
+
+| started (Z) | completed (Z) | s | status | rows ins / upd |
+|---|---|---:|---|---|
+| 12-15 19:51:00.057 | 19:51:00.187 | 0.1 | complete | 0 / 0 |
+| 12-16 07:55:00.120 | 07:55:00.212 | 0.1 | complete | 0 / 0 |
+| 12-16 19:59:00.128 | 19:59:00.180 | 0.1 | complete | 0 / 0 |
+| **12-17 07:59:00.092** | 07:59:00.142 | 0.0 | complete | **0 / 0** |
+| **12-17 19:59:00.129** | 19:59:00.233 | 0.1 | complete | **0 / 0** |
+
+- **Two runs since 04:00Z 12-17,** in bold. **Neither wrote a row.** X2's
+  `n_tup_ins` / `n_tup_del` read 1,257,836 / 1,249,297 at X2a, X2b, X2c
+  and X2.
+- **Each row's metadata carries `skip_reason`, `watermark` and `horizon`.**
+  C3 prints the keys, not their values.
+- **The tree's path for 0 rows in 0.1 s** is `complete`, "caught up at the
+  FIX-983 horizon" (`20261111004000_fix1393_donor_bulk_preloop_transaction_timeout.sql:347-382`).
+  A run takes it unless `MAX(financial_relationships.updated_at)` over
+  donation / ie_support / ie_oppose is past
+  `pipeline_state.donor_rollup_watermark`.
+- **The arms run 12.00–12.07 h apart,** start to start. The next falls about
+  07:59Z 12-18.
+- **The next run that can rewrite the MV** is the first such arm after an FR
+  writer moves that maximum past the watermark.
+  - fec_bulk's newest row is 12-13 21:08:54Z: complete at 23:20:44Z,
+    4,483,493 rows.
+  - cc-430's Lead 6 puts fec_bulk's next complete at about Sat 12-19 21:15Z.
+  - So the first arm after it falls about 07:59Z Sun 12-20, unless another
+    writer lands first.
+
+### L4: the ring's read rate on the first quiet day (`scripts/ring-read-rate.mjs`)
+
+The committed script, unchanged, on `ring-20261217T0518Z.json` (cc-430's
+second bank) and this run's `ring-20261218T0313Z.json`: 1,557 samples,
+23:18:22Z 12-15 → 03:12:22Z 12-18, no hole over 6 minutes. A span is
+inclusive by minute; GB is 10⁹ bytes of `counters.disk_read_bytes`, last
+minus first; `/data` is `nvme1n1` throughout, with no split. The script
+re-derives cc-430's "55 min after" span exactly on these two banks (04:21–05:16Z
+12-17: n 28, median 0.10, p25 0.05, mean 0.60, max 5.53, share 0.11, 1.4 GB).
+
+**From the statement's end to the bank's newest minute:**
+
+| span | n | median | p25 | mean | max | share > 1.5 | GB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 04:24Z 12-17 → 03:12Z 12-18 (22.8 h) | 685 | 0.33 | 0.06 | 1.72 | 124.26 | 0.14 | 141.0 |
+
+It holds Thursday's 06:00Z daily, the 11:10Z backup window and the 21:05Z
+nightly.
+
+**13:00–19:00Z, the quiet afternoon,** beside cc-430's table:
+
+| span (UTC) | n | median | p25 | mean | share > 1.5 | GB | |
+|---|---:|---:|---:|---:|---:|---:|---|
+| 12-11 | 181 | 0.46 | 0.28 | 1.18 | 0.10 | 25.4 | before the loop |
+| 12-12 (from 13:34Z) | 164 | 0.47 | 0.30 | 1.16 | 0.09 | 22.5 | before |
+| 12-13 | 181 | 0.33 | 0.11 | 0.99 | 0.10 | 21.4 | before |
+| 12-14 | 181 | 0.34 | 0.12 | 0.98 | 0.09 | 21.3 | before (the onset was 19:55Z) |
+| 12-15 | 181 | 2.45 | 0.40 | 5.83 | 0.59 | 125.9 | the loop |
+| 12-16 | 181 | 2.34 | 0.28 | 2.01 | 0.52 | 43.5 | the loop |
+| **12-17** | **181** | **0.27** | **0.05** | **1.21** | **0.11** | **26.3** | **after** (max 31.54) |
+
+**00:00–05:00Z 12-18 is not whole in the bank** (its newest sample is
+03:12:22Z), so it is not printed. The same three hours and twelve minutes
+on each day, like for like (00:00–03:12Z; the 5-hour figures beside them
+re-derive the prompt's 24.3, 12.2 and 42.7 GB):
+
+| day | n | median | p25 | mean | share > 1.5 | GB 00:00–03:12Z | GB 00:00–05:00Z | |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 12-12 | 97 | 0.50 | 0.34 | 0.66 | 0.07 | 7.6 | 24.3 | before |
+| 12-13 | 97 | 0.29 | 0.13 | 0.57 | 0.08 | 6.6 | 12.2 | before |
+| 12-16 | 97 | 2.27 | 0.25 | 1.60 | 0.55 | 18.4 | 42.7 | the loop |
+| 12-17 | 97 | 2.50 | 0.91 | 2.85 | 0.63 | 28.7 | — | the loop |
+| **12-18** | **97** | **0.59** | **0.13** | **0.90** | **0.12** | **10.5** | — | **after** |
+
+**Whether it is back:** on the afternoon, at the level before the loop:
+the median (0.27) is under all four afternoons before it (0.33–0.47); the
+share over 1.5 MB/s (0.11) and the bytes (26.3 GB) sit 0.01 and 0.9 GB over
+their highest (0.10, 25.4). In the early hours of 12-18 it reads
+0.59 / 0.12 / 10.5 GB, above 12-12 and 12-13 (0.29–0.50 / 0.07–0.08 /
+6.6–7.6 GB) and well under the loop's two nights (2.27–2.50 / 0.55–0.63 /
+18.4–28.7 GB).
+
