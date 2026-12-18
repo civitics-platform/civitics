@@ -1,0 +1,41 @@
+{
+  "cc": "435",
+  "prompt": "cc-prompt-435-fix1521-guard-pushed-class-p-two-held-files-into-migrations-dispatch-one-unit-pin-move-lineage-and-tests-follow-odrs-row-index-cleanup-on-first-ticks-and-first-stamped-reap.md",
+  "started_at": "2026-12-18T04:12:07Z",
+  "finished_at": "2026-12-18T07:02:56Z",
+  "head_before": "69434157",
+  "head_after": "37a98db9",
+  "commits": [
+    {
+      "sha": "dab1f7c7",
+      "subject": "[skip vercel] feat(db): FIX-1521's two held files become migrations — supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql → supabase/migrations/20261218001000_…, supabase/held/fix1521_2_odr_row_index_cleanup_on.sql → 20261218002000_… (one git mv each, names kept, the SQL below each header byte-identical; only the NOT A MIGRATION YET paragraph is rewritten), a PIN MOVE dispatch_one_unit af6f430d → e5fa4a40: PIN_LINEAGE gains af6f430d6bfe9805eed5a14e2ca837fa → e5fa4a400dffff3b0eb0a0a4c63d68b7; dispatcher-r21 and fix1521-odr-row read supabase/migrations/ and their held cases are inverted; dispatcher-r20's every clone case (inTx and withRunning) and fix1484-crawl-dials' toOld run FIX-1521's two reverts first, row then body, on the raw client; dispatcher-r16's re-apply chain ends on file 1; fix1493-crawl-unit-box and fix1493-crawl-box-dials apply fix1493_1 (whose read-back names af6f430d) at the current pins; scripts/fix1521-read-push.sql, R1, one read-only statement (cc-435 Item 1)"
+    },
+    {
+      "sha": "37a98db9",
+      "subject": "[skip vercel] docs: FIX-1521's guard, pushed — PROMPT_TEMPLATE §Database: dispatch_one_unit e5fa4a40 from cc-435 on (2026-12-18 06:47:08Z, 20261218001000; a succeeded reap of a dead_tuples row stamps vacuum_left:<job>, a row whose stamp reads over its line waits for its floor until a later vacuum of any kind, a request still arms it), af6f430d now only scripts/fix1521-revert-dispatch-one-unit.sql's target, the second of two after scripts/fix1521-revert-odr-row.sql, d0f5bf5b's revert after both, and the pin history to cc-435; OPERATIONS §\"Every VACUUM row is dispatched\": FIX-1521's bullet as pushed (the files as migrations, the claim 06:47:08.183Z → 06:47:09.342Z, head 20261218002000 / 604, the canary inert until the first stamp, the first ticks as read; still open); scripts/vacuum-loop-read.sql's header: X3's trigger at pin e5fa4a40, 20261218001000:982-989, vac_rel :865-867, the >= at :994 (byte-identical to af6f430d's), and that X3 reads no vacuum_left key; the odr audit gains \"The guard, pushed (cc-435)\": the push's receipt and NOTICEs, R1 at 05:16 / 06:45 / 06:47 / 06:58Z, where prod was (odr's 04:23Z floor arm reaped on the old body, 0 dead after), the first five ticks on the new body, no key yet, what is not yet read (cc-435 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql",
+    "supabase/migrations/20261218002000_fix1521_2_odr_row_index_cleanup_on.sql"
+  ],
+  "prod_writes": "One class-P push of two files (20261218001000 then 20261218002000) via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data, started 06:47:00Z on Craig's go of 12-17 19:11 PST. Receipt: (1) gate wait 06:47:02.125Z → ok=true 06:47:02.458Z (0.3 s, 1 poll; census pass, 3 renders / 3 events in 60 min, ratio 1.52, floor 6; edge 1 of 999 = 0.10 %); (2) blocked_tokens [], so no b: and no a:nightly_next_start token; (3) claim 06:47:08.183Z → 06:47:09.342Z (1.2 s; 17 guarded pipelines held and cleared); (4) 0 data_sync_log skipped rows inside the claim (0 rows of any status); (5) 0 dispatch_log ticks inside it (52096 at 06:47:00.497Z falls before it). NOTICEs: [fix1521-1] read-back ok: dispatch_one_unit e5fa4a400dffff3b0eb0a0a4c63d68b7 (was af6f430d…), get_dispatcher_status / box_is_saturated / prod_op_gate unchanged; [fix1521-2] odr-mv-vacuum-analyze unit_call → VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv;: 1 row, read-back ok, vac_rel official_donor_rollup_mv. Head 20261218002000 / 604. No revert, no hand CALL, no VACUUM or ANALYZE, no key written by hand.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1521",
+      "what": "the first succeeded reap of a dead_tuples one-shot after the push, its vacuum_left:<job> key with at equal to the reaped row's ticked_at, over and the reason's suffix agreeing, read with scripts/fix1521-read-push.sql; and the canary's first run after it logging its vacuum-left line",
+      "after": "2026-12-18T16:00Z"
+    },
+    {
+      "fix": "FIX-1521",
+      "what": "odr's first one-shot on the new text: its cron.job_run_details.command reads VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv; and its key reads over false; beside cc-430's line (no odr arm but the floor's since the statement, the MV under its line, the ring's quiet spans beside 0.09 and 0.10). This record closes FIX-1521",
+      "after": "2026-12-19T05:00Z"
+    }
+  ]
+}
