@@ -31,6 +31,7 @@ import { SyntheticMark, SyntheticBanner } from "../../components/integrity/Synth
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { canonicalForEntity } from "@/lib/canonical";
+import { recentVoteLines, recentVoteRows, type RecentVote } from "@/lib/institution-recent-votes";
 
 const AgencyGraph = nextDynamic(
   () => import("../../agencies/[slug]/components/AgencyGraph").then((m) => ({ default: m.AgencyGraph })),
@@ -893,9 +894,11 @@ async function AgencyView({
 // ─── Governing-body view ──────────────────────────────────────────────────────
 // FIX-439: full legislature treatment — header + breadcrumbs, party-balance bar,
 // members roster (shared OfficialRosterCard), sub-bodies/committees tree,
-// recent votes (party-line + unanimous indicators via get_institution_recent_votes
-// RPC), recent proposals, recent meetings. Non-legislative governing bodies
-// degrade gracefully — sections with no data self-omit.
+// recent votes (FIX-1522: the U.S. House and Senate only, each roll's own result
+// and count from vote_rolls via get_institution_recent_votes; only rows of that
+// shape print — see src/lib/institution-recent-votes.ts), recent proposals,
+// recent meetings. Non-legislative governing bodies degrade gracefully —
+// sections with no data self-omit.
 
 // Types that get the legislature treatment (party balance bar + votes are most
 // meaningful here). Others (judicial/executive/school_board/etc.) still render
@@ -913,20 +916,6 @@ const PARTY_BAR: Array<{ key: string; label: string; color: string }> = [
   { key: "independent", label: "Independent", color: "bg-viz-7" },
   { key: "other",       label: "Other",       color: "bg-ink-soft/70" },
 ];
-
-type RecentVote = {
-  proposal_id: string | null;
-  proposal_title: string | null;
-  bill_number: string | null;
-  vote_question: string | null;
-  voted_at: string | null;
-  yes_count: number;
-  no_count: number;
-  abstain_count: number;
-  not_voting_count: number;
-  party_line: boolean;
-  unanimous: boolean;
-};
 
 async function GoverningBodyView({
   institution,
@@ -1022,7 +1011,8 @@ async function GoverningBodyView({
     };
   });
 
-  const recentVotes = (payload?.recent_votes ?? []) as RecentVote[];
+  // FIX-1522 (G4): an entry with no roll_call_id is a pre-FIX-1522 row — dropped.
+  const recentVotes = recentVoteRows(payload?.recent_votes);
 
   const mapProposal = (row: { id: string; title: string; status: string; type: string; introduced_at: string | null; summary_plain: string | null; metadata: Record<string, unknown> | null; bill_details?: { bill_number?: string | null } | null }): Proposal => ({
     id: row.id,
@@ -1217,8 +1207,8 @@ async function GoverningBodyView({
               <section>
                 <SectionHeader title="Recent Votes" subtitle="Latest roll-call votes" />
                 <div className="flex flex-col gap-2">
-                  {recentVotes.map((v, i) => (
-                    <RecentVoteRow key={`${v.proposal_id ?? "x"}-${i}`} vote={v} />
+                  {recentVotes.map((v) => (
+                    <RecentVoteRow key={v.roll_call_id} vote={v} />
                   ))}
                 </div>
               </section>
@@ -1383,40 +1373,29 @@ function PartyBalanceBar({
   );
 }
 
-function voteIndicator(v: RecentVote): { label: string; cls: string } | null {
-  if (v.unanimous) return { label: "Unanimous", cls: "bg-paper-2 text-ink-soft" };
-  if (v.party_line) return { label: "Party-line", cls: "bg-accent/10 text-accent" };
-  return { label: "Bipartisan", cls: "bg-green-ink/10 text-green-ink" };
-}
-
+// FIX-1522 (G4): the source's result and official count in the bill page's
+// words (recentVoteLines); no Passed / Failed of the page's own, no mark.
 function RecentVoteRow({ vote }: { vote: RecentVote }) {
-  const indicator = voteIndicator(vote);
-  const passed = vote.yes_count > vote.no_count;
+  const l = recentVoteLines(vote);
   const inner = (
     <>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          {vote.bill_number && (
+          {l.billNumber && (
             <span className="rounded bg-paper-2 px-2 py-0.5 font-mono text-xs text-ink-soft">
-              {vote.bill_number}
+              {l.billNumber}
             </span>
           )}
-          {indicator && (
-            <span className={`rounded px-2 py-0.5 text-xs font-medium ${indicator.cls}`}>
-              {indicator.label}
-            </span>
-          )}
-          <span className={`text-xs font-semibold ${passed ? "text-green-ink" : "text-ink-soft/70"}`}>
-            {passed ? "Passed" : "Failed"} {vote.yes_count}–{vote.no_count}
-            {vote.not_voting_count > 0 ? ` (${vote.not_voting_count} NV)` : ""}
-          </span>
+          {l.result && <span className="text-xs font-semibold text-ink-soft">{l.result}</span>}
         </div>
         <p className="mt-1 truncate text-sm font-medium text-ink-soft">
-          {vote.vote_question ?? "Roll-call vote"}
-          {vote.proposal_title ? ` · ${vote.proposal_title}` : ""}
+          {l.question}
+          {l.measureTitle ? ` · ${l.measureTitle}` : ""}
         </p>
+        {l.rollTitle && <p className="mt-0.5 truncate text-xs text-ink-soft/80">{l.rollTitle}</p>}
+        {l.official && <p className="mt-0.5 text-xs text-ink-soft/70">{l.official}</p>}
       </div>
-      <span className="shrink-0 text-xs text-ink-soft/70">{formatDate(vote.voted_at)}</span>
+      {l.date && <span className="shrink-0 text-xs text-ink-soft/70">{l.date}</span>}
     </>
   );
   const className =
