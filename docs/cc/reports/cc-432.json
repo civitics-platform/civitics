@@ -12,7 +12,7 @@
     },
     {
       "sha": "a3fe7366",
-      "subject": "[skip vercel] docs: the page stores' first refresh on prod (cc-432) — OPERATIONS §The page caches gains \\\"First refresh on prod (cc-432)\\\": jurisdiction at 01:52:55Z 12-18 (rehearsal 28.8 s, gate wait 238.1 s on d:cron-job-budget-watchdog, claim 42.0 s, refresher 34.8 s, 62 rewritten, 2,800 listed officials all active), agency at 02:20:01Z (its first prod rehearsal 8.3 s, gate open at the first poll, claim 12.9 s, refresher 6.5 s, 121 → 140 rows, 19 added), Craig's look at the four places; and cc-429's paragraph now says its 3 h ring lookback was its own STOP row, not the gate's (cc-432 Item 4)"
+      "subject": "[skip vercel] docs: the page stores' first refresh on prod (cc-432) — OPERATIONS §The page caches gains \"First refresh on prod (cc-432)\": jurisdiction at 01:52:55Z 12-18 (rehearsal 28.8 s, gate wait 238.1 s on d:cron-job-budget-watchdog, claim 42.0 s, refresher 34.8 s, 62 rewritten, 2,800 listed officials all active), agency at 02:20:01Z (its first prod rehearsal 8.3 s, gate open at the first poll, claim 12.9 s, refresher 6.5 s, 121 → 140 rows, 19 added), Craig's look at the four places; and cc-429's paragraph now says its 3 h ring lookback was its own STOP row, not the gate's (cc-432 Item 4)"
     },
     {
       "sha": "144b989c",
