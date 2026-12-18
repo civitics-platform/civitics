@@ -1,0 +1,29 @@
+{
+  "cc": "434",
+  "prompt": "cc-prompt-434-thu-records-odr-loops-first-quiet-day-arms-since-the-statement-ring-read-rate-dead-tuples-rows-against-their-lines-crs-walkers-return-four-median-judged-rollups-swap-day-4.md",
+  "started_at": "2026-12-18T03:13:15Z",
+  "finished_at": "2026-12-18T05:38:00Z",
+  "head_before": "69434157",
+  "head_after": "7de79e21",
+  "commits": [
+    {
+      "sha": "8c43735d",
+      "subject": "[skip vercel] chore(scripts): cc-434's reads — canary-read-runs.sql C3 becomes a list: `p` is a literal array (congress_vote_rolls, congress_bill_details, edgar_daily, fec_bulk, donor_rollup_refresh — the last the name donor_rollup_rebuild_bulk logs under, 20261111004000:122), list_scheduled_rollup_pipelines() called once, its md5 and pipeline count printed once, `pipelines` one object a pipeline in C3's present shape (entry whole, override row or \"none\", newest five rows with their metadata keys), the header to match; C1 and C2 read w = 05:00Z 12-17 → 05:05Z 12-18; vacuum-loop-read.sql D2's w.lo 03:17Z → 04:00Z 12-17 (hours_lo stays), the header says why. Rehearsed --local, each a pass; EXPLAIN total cost on the clone C1 137.74, C2 35.08, C3 275.36, D2 19.68 (cc-434 Item 1)"
+    },
+    {
+      "sha": "7de79e21",
+      "subject": "[skip vercel] docs: cc-434's first quiet day — the odr audit gains \"The first quiet day (cc-434)\": L1 QUIET (no armed odr row 04:23:01Z 12-17 → 04:22:59Z 12-18; one arm at 04:23:01.058Z 12-18 for 04:25Z, ran 1,277 ms, reaped succeeded 04:27:00.188Z, the floor; 746 arms from the onset), every odr row since 04:00Z 12-17 (D2, 16 rows), X2 beside X2c (writes flat, n_dead_tup 0, 32,784 of 32,784 all-visible, vacuum_count 809, pgss VACUUM (ANALYZE) 807 → 808), X3's fifteen rows by share of the line (all under; votes 44.8 % with 2,137 pages not all-visible, 2.92 %; xsr 28.9 %; treemap 8.0 %, 3,072 dead on 51 pages across a further VACUUM; ec 2.41 % not all-visible), D1 (donor_rollup_refresh 07:59Z and 19:59Z 12-17, 0 rows each) and L4's spans (13:00–19:00Z 12-17 median 0.27 MB/s, 0.11 over 1.5, 26.3 GB; 00:00–03:12Z 12-18 0.59 / 0.12 / 10.5 GB); the swap audit gains \"Thursday, uptime day 4 (cc-434)\": the bank (900 samples, no hole), S1 (peak 609 at 12:34:22Z 12-17, MemAvailable min 241, nothing ≥ 900, 12-17's backup window 589 / 331 / 89.1 %, by hour, R1 no span), P1's postmaster (unchanged, uptime 4.12 d) and every statement as run (cc-434 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "STOP row (a Tier B statement starting while a unit is live over 60 s) fired at C1, 05:05:05Z 12-18: crs-summaries live 04:51:00Z to 05:06:07Z, seen only in C1 own newest_dispatch. C2 and C3 waited for its reap; spare 1 re-ran C1 at 05:20:05Z as the check (nothing live); both then read. Nothing left unread."
+  ],
+  "lane": "ops",
+  "owed": []
+}
