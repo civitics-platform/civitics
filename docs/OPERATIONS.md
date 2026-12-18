@@ -2978,13 +2978,48 @@ The jurisdiction store, on prod at 05:30:50Z and 05:31:48Z 12-17:
 Craig gave the go at 05:42Z, but the write never started. The ring read at
 06:43:12Z held a 90.4 % io sample at 06:36:22Z, from `rule-taggers-daily`.
 That dispatcher unit is scheduled `30 6 * * *` and ran 06:33:00–06:37:00Z.
-The gate counts any sample of 90 % or more in the last 3 h, so it stayed
-closed until about 09:36Z.
+cc-429's own STOP row counted any sample of 90 % or more in the last 3 h, so
+it stayed closed until about 09:36Z. That 3 h lookback is not the gate's:
+`prod_op_gate` (d) reads `io_saturated` (a streak of `io_samples` busy
+samples, which class P remembers 10 min) and `io_throttled` (to its own
+instant), and one sample at 90 % is neither (§The `io:` rung).
 
 The agency store was not rehearsed on prod. Both refreshes are still owed. Each
 runs as one guarded transaction under the gate:
 `scripts/fix1520-refresh-jurisdiction-pages.sql` and
 `scripts/fix1520-refresh-agency-pages.sql`.
+
+**First refresh on prod (cc-432).** Both stores on 12-18, each with one gated
+call of its write file, on Craig's go, run as the files landed in cc-429:
+
+| | jurisdiction | agency |
+|---|---|---|
+| prod rehearsal | 01:33:09Z, wall 28.8 s | 01:59:06Z, wall 8.3 s (its first) |
+| rehearsal: target / add / rewrite | 62 / 0 / 62 | 140 / 19 / 121 |
+| gate wait | 238.1 s (01:48:46–01:52:44Z), blocked by `d:cron-job-budget-watchdog` | none, open at the first poll (02:19:49Z) |
+| claim | 01:52:52.230–01:53:34.223Z, 42.0 s | 02:19:57.890–02:20:10.760Z, 12.9 s |
+| the transaction's `now()` | 01:52:55.934Z | 02:20:01.448Z |
+| refresher | 34.8 s | 6.5 s |
+| read-back | 62 rows; 0 added; 62 changed | 121 → 140 rows; 19 added; 121 changed |
+| ticks / `skipped` rows in the claim | 51924 at 01:53:00Z, `nothing_due` / none | none / none |
+| table bytes, before → after | 1,359,872 → 2,711,552 | 450,560 → 1,671,168 |
+
+The earlier walls were: jurisdiction 48.4 s cold and then 13.3 s on prod
+(cc-429), and 3.4 s on the clone; agency 1.6 s on the clone. Each guard
+held, and the VACUUM (ANALYZE) of each store left 0 dead tuples. The ring's
+largest io sample during the two calls was 20.3 % (01:54:22Z, the
+jurisdiction write).
+
+Afterwards (B2 at 01:53:41Z and 02:20:15Z):
+- The 62 pages list 2,800 officials, and none is missing or inactive. Before,
+  they listed 2,910: 14 with no row and 221 inactive, on 45 pages.
+- New Mexico's 148 children and Puerto Rico's 78 hold no U+00C3.
+- Every active agency has a row.
+
+Craig loaded the four places twice each, and all four read right on the
+second load. That is FIX-1510's receipt. `gb_page_cache` and
+`official_content_ids` still hold June's rows (below), and nothing schedules
+a refresh of any store.
 
 **Two refreshers are not to be run before their FIXes.** Craig's ruling of
 12-16 refreshes the jurisdiction and agency stores (above) and holds the
