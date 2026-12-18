@@ -50,7 +50,8 @@ const F3 = () => one(MIGRATIONS, "_3_crawl_dials_on.sql");
 const R_PACE = () => one(SCRIPTS, "-revert-pace.sql");
 const R_DIALS = () => one(SCRIPTS, "-revert-crawl-dials.sql");
 const R_BODIES = () => one(SCRIPTS, "-revert-crawl-bodies.sql");
-const R_DISP = () => one(SCRIPTS, "-revert-dispatch-one-unit.sql");
+// cc-431: by its whole name — FIX-1521's scripts/fix1521-revert-dispatch-one-unit.sql shares the suffix
+const R_DISP = () => one(SCRIPTS, "fix1484-revert-dispatch-one-unit.sql");
 
 const OLD = { d: "d0f5bf5b59120716ab15e73c805435d2", g: "9c1c1efbb53d3a20dc1c98730470e956", r: "3315486c187ce91ae80a33837b72dbc8" };
 const NEW = { d: "af6f430d6bfe9805eed5a14e2ca837fa", g: "449f0739f88bc3906336600d23959c3e", r: "c7d7bacc253e50a7e18e4b33fc7bb6aa" };
