@@ -810,3 +810,142 @@ MB/s: 04:32:22Z (2.37) and 05:02:22Z (4.54, inside the 05:00Z canary run).
 The 55 minutes after read 0.11 over 1.5 MB/s, beside 0.09–0.10 on the
 quiet spans of 12-11 → 12-14. Fifty-five minutes is one span; the day's
 quiet spans are FIX-1521's owed read.
+
+## The guard, built and held (cc-431, 2026-12-18)
+
+Code only, no prod contact. Two files in `supabase/held/`, not migrations; the
+next ops prompt moves them and pushes them class P (OPERATIONS §"Every VACUUM
+row is dispatched", FIX-1521's bullet).
+
+- **File 1**, `supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql`:
+  `dispatch_one_unit` `af6f430d6bfe9805eed5a14e2ca837fa` →
+  **`e5fa4a400dffff3b0eb0a0a4c63d68b7`**. The clone's `pg_get_functiondef`
+  (LF, 1,166 body lines) plus six hunks: 2 lines changed, 105 added (1,269
+  lines). The reap stamps `vacuum_left:<job>`; step 6 holds a row whose stamp
+  reads over until a later vacuum. `dispatcher-r21.test.ts`, 14 / 14.
+- **File 2**, `supabase/held/fix1521_2_odr_row_index_cleanup_on.sql`: odr's
+  `unit_call` → `VACUUM (ANALYZE, INDEX_CLEANUP ON)
+  public.official_donor_rollup_mv;`. Built on cc-430's BYPASS CONFIRMED.
+  `fix1521-odr-row.test.ts`, 3 / 3.
+- **Reverts, in order:** `scripts/fix1521-revert-odr-row.sql`, then
+  `scripts/fix1521-revert-dispatch-one-unit.sql`.
+
+### Case (a): the loop and its end, on one fixture
+
+`dispatcher-r21` clone (a): a fabricated `cc431-vac` row (`dead_tuples > 0%
+of trigger + floor 24 hours`, over its line at any count) over a table made in
+the transaction, a synthetic `succeeded` run for its armed one-shot, one tick.
+Each body in its own savepoint of one rolled-back transaction.
+
+| | the old body (`af6f430d…`) | file 1 (`e5fa4a40…`) |
+|---|---|---|
+| the reaped row's reason | `succeeded: VACUUM` | `succeeded: VACUUM; left 0 dead, line 0` |
+| the tick | `armed` cc431-vac, `dead_tuples > 0% of trigger + floor 24 hours → -00:00:01` | `nothing_due`, `next: cc431-vac in 1 day` |
+| `vacuum_left:cc431-vac` | none | `{"at": <the reaped row's ticked_at>, "job": "cc431-vac", "rel": "public.cc431_vac_t", "n_dead_tup": 0, "trigger": 50, "pct": 0, "line": 0, "over": true, "relpages": 0, "relallvisible": 0, "run_end": <the run's end_time>, "armed_jobname": "disp-cc431-vac-990431001"}` |
+
+A table made in the transaction has no statistics entry, so `n_dead_tup`
+reads 0 (not NULL) and `reltuples` −1; the trigger is the GUC's 50 + 0.2 × 0.
+
+### G8: the bypass reproduced on a scratch table (the clone, 01:49:03–01:49:04Z 12-18)
+
+`scripts/vacuum-bypass-repro.sql`, statement by statement, each one
+`node scripts/db-query.mjs --local --call --file <the statement>` (a psql
+session of its own), so every read ran in a new session after the VACUUM's
+session had ended. A VACUUM and its ANALYZE report to the shared statistics at
+their end, and a new session's first read takes a new snapshot. The table had
+autovacuum off; no other transaction was open on the clone (read at 01:48Z).
+
+- **The table:** `public.cc431_bypass (id bigint PRIMARY KEY, pad text)
+  WITH (autovacuum_enabled = false)`, 200,000 rows of a 100-byte pad, then
+  `VACUUM (ANALYZE)`: **3,449 pages, 3,449 all-visible**, 0 dead.
+- **The delete:** every row on pages 0, 100, 200, … (the ctid's page
+  number): **2,030 rows on 35 pages** (1.01 % of 3,449; the 2 % bar is 69.0).
+
+| after | `n_dead_tup` | pages all-visible | `n_live_tup` | the VERBOSE line that names the index scan |
+|---|---:|---:|---:|---|
+| `VACUUM (ANALYZE)` | 0 | 3,449 of 3,449 | 200,000 | — |
+| the DELETE | 2,030 | 3,449 of 3,449 | 197,970 | — |
+| `VACUUM (VERBOSE, ANALYZE)` #1 | **2,030** | **3,414** of 3,449 | 197,970 | `index scans: 0` · `index scan bypassed: 35 pages from table (1.01% of total) have 2030 dead item identifiers` |
+| `VACUUM (VERBOSE, ANALYZE)` #2 | **2,030** | **3,414** of 3,449 | 197,970 | `index scans: 0` · `index scan bypassed: 35 pages from table (1.01% of total) have 2030 dead item identifiers` |
+| `VACUUM (VERBOSE, ANALYZE, INDEX_CLEANUP ON)` | **0** | **3,449** of 3,449 | 197,970 | `index scans: 1` · `index scan needed: 35 pages from table (1.01% of total) had 2030 dead item identifiers removed` |
+
+Both expectations held: twice the bypass left the count and 35 pages not
+all-visible; `INDEX_CLEANUP ON` cleared both. The VERBOSE output, whole:
+
+```
+-- VACUUM (VERBOSE, ANALYZE) #1
+INFO:  vacuuming "postgres.public.cc431_bypass"
+INFO:  finished vacuuming "postgres.public.cc431_bypass": index scans: 0
+pages: 0 removed, 3449 remain, 36 scanned (1.04% of total)
+tuples: 2030 removed, 200000 remain, 0 are dead but not yet removable
+removable cutoff: 2159546, which was 0 XIDs old when operation ended
+frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+index scan bypassed: 35 pages from table (1.01% of total) have 2030 dead item identifiers
+avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 80 hits, 0 misses, 0 dirtied
+WAL usage: 36 records, 0 full page images, 6272 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+INFO:  analyzing "public.cc431_bypass"
+INFO:  "cc431_bypass": scanned 3449 of 3449 pages, containing 197970 live rows and 2030 dead rows; 30000 rows in sample, 197970 estimated total rows
+
+-- VACUUM (VERBOSE, ANALYZE) #2
+INFO:  vacuuming "postgres.public.cc431_bypass"
+INFO:  finished vacuuming "postgres.public.cc431_bypass": index scans: 0
+pages: 0 removed, 3449 remain, 36 scanned (1.04% of total)
+tuples: 0 removed, 197970 remain, 0 are dead but not yet removable
+removable cutoff: 2159547, which was 0 XIDs old when operation ended
+frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+index scan bypassed: 35 pages from table (1.01% of total) have 2030 dead item identifiers
+avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 80 hits, 0 misses, 0 dirtied
+WAL usage: 0 records, 0 full page images, 0 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+INFO:  analyzing "public.cc431_bypass"
+INFO:  "cc431_bypass": scanned 3449 of 3449 pages, containing 197970 live rows and 2030 dead rows; 30000 rows in sample, 197970 estimated total rows
+
+-- VACUUM (VERBOSE, ANALYZE, INDEX_CLEANUP ON)
+INFO:  vacuuming "postgres.public.cc431_bypass"
+INFO:  finished vacuuming "postgres.public.cc431_bypass": index scans: 1
+pages: 0 removed, 3449 remain, 36 scanned (1.04% of total)
+tuples: 0 removed, 197970 remain, 0 are dead but not yet removable
+removable cutoff: 2159548, which was 0 XIDs old when operation ended
+frozen: 0 pages from table (0.00% of total) had 0 tuples frozen
+index scan needed: 35 pages from table (1.01% of total) had 2030 dead item identifiers removed
+index "cc431_bypass_pkey": pages: 551 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+avg read rate: 0.000 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 704 hits, 0 misses, 0 dirtied
+WAL usage: 112 records, 0 full page images, 14307 bytes
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+INFO:  analyzing "public.cc431_bypass"
+INFO:  "cc431_bypass": scanned 3449 of 3449 pages, containing 197970 live rows and 0 dead rows; 30000 rows in sample, 197970 estimated total rows
+```
+
+(Each VACUUM also vacuumed the table's empty TOAST relation, `index scan not
+needed: 0 pages`; those lines are left out above.) Then `DROP TABLE`.
+
+### G9: the rehearsal on the clone (02:19:36–02:19:54Z 12-18)
+
+cc-432's `cc-432.running` marker was in the prompts folder from before this
+step. The wait ran its 30 minutes (01:49Z → 02:19:29Z) and the marker was
+still there, so the rehearsal went on, as G9 says. Each file by `node
+scripts/db-query.mjs --local --file`, outside a transaction:
+
+| at (Z) | file | NOTICE |
+|---|---|---|
+| 02:19:40.4 | file 1 | `guard: dispatch_one_unit af6f430d… → this file's body` · `read-back ok: dispatch_one_unit e5fa4a400dffff3b0eb0a0a4c63d68b7 (was af6f430d…) · unchanged get_dispatcher_status d6bb02aa… / box_is_saturated b05961ca… / prod_op_gate 70a799ab…` |
+| 02:19:40.7 | file 1 again | `already this file's body e5fa4a40… — re-applied in place, a no-op` · read-back ok |
+| 02:19:41.0 | file 2 | `odr-mv-vacuum-analyze unit_call VACUUM (ANALYZE) … → VACUUM (ANALYZE, INDEX_CLEANUP ON) …: 1 row` · `read-back ok: … vac_rel official_donor_rollup_mv` |
+| 02:19:41.2 | file 2 again | `already reads VACUUM (ANALYZE, INDEX_CLEANUP ON) …; — a no-op` · read-back ok |
+| — | `pnpm check:job-registry` | 0 problem(s), 6 warning(s) (the six standing `no-band` warnings) |
+| 02:19:49.5 | `scripts/fix1521-revert-odr-row.sql` | `… → VACUUM (ANALYZE) public.official_donor_rollup_mv;: 1 row` · read-back ok |
+| 02:19:49.8 | `scripts/fix1521-revert-dispatch-one-unit.sql` | `guard: dispatch_one_unit e5fa4a40…` · `vacuum_left:% keys deleted: 0` · `read-back ok: dispatch_one_unit af6f430d… , 0 vacuum_left:% keys` |
+
+The new body was live on the clone for 9.3 s; no dispatcher tick ran in that
+window (no `dispatch_log` row 02:19:40–02:19:50Z), so no key was written.
+
+**The clone as it started and as it ended** (02:19:36Z and 02:19:54Z), the
+same on every count: `dispatch_one_unit` `af6f430d6bfe9805eed5a14e2ca837fa`;
+odr's `unit_call` `VACUUM (ANALYZE) public.official_donor_rollup_mv;`; 0
+`vacuum_left:%` keys; no `public.cc431_bypass`;
+`supabase_migrations.schema_migrations` `20261215003000` / 602, the version
+list's md5 `554db2901536246aebd7646de867799b` both times.

@@ -623,6 +623,11 @@ and when a crash discarded them — triangulate against
 `pg_stat_statements_info.stats_reset` and an insert-only table's `n_tup_ins`.
 *FIX-1133 · `docs/audits/fr-index-census-2026-09.md`*
 
+**A vacuum's receipt is the table's dead tuples after it, not the run's
+`succeeded`:** under 2 % of pages VACUUM (`INDEX_CLEANUP` AUTO) skips the index
+pass and ANALYZE counts the pointers it leaves (odr: 745 succeeded runs, ~27,000
+dead after each). *FIX-1521 · cc-430, cc-431 · `docs/audits/2026-12-16-odr-vacuum-loop.md`*
+
 ### C6. When resume is hard, price a full replay's no-op fraction before designing a cursor.
 
 A content-keyed resume cursor for the FEC indiv ingest was **proven

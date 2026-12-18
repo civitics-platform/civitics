@@ -5895,26 +5895,53 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
 - **What they wait on.** The six rollups rows queue behind the group's live unit
   and the FIX-1322 one-VACUUM-at-a-time io cap; ecs behind ec-crawl and
   ec-vacuum-analyze; officials is alone in its group. Nothing waits on them.
-- **A vacuum that leaves its table over the line re-arms every tick**
-  (FIX-1521, open). The `pct` term reads `n_dead_tup` again after each
-  succeeded VACUUM; if it is still over the line, the row is due at once
-  (`→ -00:00:01`), and its unit reads `live` from each arm to its reap.
-  `odr-mv-vacuum-analyze` has done so since 19:55Z 2026-12-14: 455 arms to
-  06:31Z 12-16, each run 1.2–6.5 s and succeeded, the MV at about 27,000 dead
-  (over its 20,111 line, under autovacuum's 33,518). cc-427's verdict is
-  UNEXPLAINED by its own clauses: no xmin holder of any kind and no write
-  across an arm; the reading is PostgreSQL's index-vacuum bypass (608 of
-  32,784 pages carry the count, under 2 %) with ANALYZE counting the dead
-  line pointers it leaves. cc-430 measured it, BYPASS CONFIRMED: one
-  `VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE)` on prod (04:20Z 12-17,
-  2,272 ms, on Craig's go) ran the index pass over those 608 pages, removed
-  27,268 dead item identifiers with 0 tuples dead but not yet removable, and
-  left `n_dead_tup` 0, every page all-visible and the unit unarmed since (745
-  arms from the onset; the floor next falls due 04:23Z 12-18). The ring's
-  `/data` read rate went from a median 2.50 MB/s with 0.64 of samples over
-  1.5 MB/s in the 55 minutes before the statement to 0.10 MB/s and 0.11 in
-  the 55 minutes after, beside 0.09–0.10 on the quiet afternoons of 12-11 →
-  12-14 before the loop. → `docs/audits/2026-12-16-odr-vacuum-loop.md`.
+- **A vacuum that leaves its table over the line re-arms every tick on prod
+  today; the guard is built and HELD** (FIX-1521, open). Live, the `pct` term
+  reads `n_dead_tup` again in the tick that reaps a succeeded VACUUM; still over
+  the line, the row is due at once (`→ -00:00:01`). `odr-mv-vacuum-analyze` did
+  that 745 times from 19:55Z 12-14 to 04:19Z 12-17: PostgreSQL's index-vacuum
+  bypass (under `INDEX_CLEANUP` AUTO a VACUUM skips the index pass when dead line
+  pointers sit on under 2 % of the pages; 608 of 32,784 here) with ANALYZE
+  counting the pointers it leaves as dead rows. cc-430 measured it on prod
+  (BYPASS CONFIRMED): one `VACUUM (VERBOSE, INDEX_CLEANUP ON, ANALYZE)` removed
+  27,268 dead item identifiers and left 0 dead. cc-431 reproduced it on a
+  scratch table on the clone (`scripts/vacuum-bypass-repro.sql`).
+  → `docs/audits/2026-12-16-odr-vacuum-loop.md`. **What cc-431 built** (not on
+  prod; the next ops prompt moves both files into `supabase/migrations/` and
+  pushes them class P, file 1 first, with `PIN_LINEAGE` and the pin paragraph):
+  - **`supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql`**,
+    `dispatch_one_unit` `af6f430d…` → `e5fa4a40…`. **Who stamps the key:** the
+    reap (step 3), on every succeeded reap of a `dead_tuples` row, over or not,
+    writes `pipeline_state` `vacuum_left:<job>` = `{at, job, rel, n_dead_tup,
+    trigger, pct, line, over, relpages, relallvisible, run_end,
+    armed_jobname}`; `at` is the reaped row's own `ticked_at`, `over` is
+    `n_dead_tup >= trigger × pct / 100`. A failed run writes nothing. **The
+    reap's suffix:** an over reap's reason ends `; left <n> dead, line
+    <line>`. **Who reads it:** step 6's `dead_tuples` branch, which HOLDS the
+    row while `over` is true and the table's last vacuum (`v_lastvac`) is not
+    later than `at`: the `pct` term is off and the row waits for its floor
+    (`+ floor 24 hours` / `7 days`), arming on `floor` as a floor arm does. A
+    `vacuum_request:<job>` still arms it (`; on request …`). **What releases
+    it:** any later vacuum (an autovacuum or a hand VACUUM moves `v_lastvac`
+    past `at`); the next dispatched vacuum's reap writes a new key, clean or
+    not. A rule with no floor gets `pct` back at `at` + 24 h.
+  - **The canary** (`canary-check.ts`, `canary-vacuum-left.ts`) reads every
+    `vacuum_left:%` key joined to `pg_stat_user_tables` and raises
+    `vacuum_left:<table>` at tier **report** for a key that is over with no
+    vacuum of any kind since `at`: `<table>: <n> dead after its vacuum at <at>,
+    line <line>, trigger <trigger>; <allvisible>/<pages> all-visible`. No key
+    on prod, no condition: the code is inert on `main` until the push.
+  - **`supabase/held/fix1521_2_odr_row_index_cleanup_on.sql`**: odr's
+    `unit_call` → `VACUUM (ANALYZE, INDEX_CLEANUP ON)
+    public.official_donor_rollup_mv;`, one row matched on its old text. That
+    row alone, because it is the one that looped and the one cc-430 measured;
+    `treemap_individuals_rollup` and `votes` show the same signature under
+    their lines and keep `VACUUM (ANALYZE)`. `check:job-registry`'s `BARE_RE`
+    admits the form (it reads a row's `unit_call` from its seed fence only).
+  - **Reverts, in this order:** `scripts/fix1521-revert-odr-row.sql`, then
+    `scripts/fix1521-revert-dispatch-one-unit.sql` (→ `af6f430d…`, every
+    `vacuum_left:%` key deleted and counted). Each header carries its
+    `db-query --prod --call --yes-i-mean-prod --timeout 30s --file` line.
 - **The first two days (cc-271, 11-11 and 11-12).** All eight armed and reaped
   `succeeded: VACUUM` on both days.
   - The seven daily rows ran 17:07 → 17:43Z, one at a time on the io cap: 0.16
