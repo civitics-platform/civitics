@@ -48,7 +48,9 @@ want AS MATERIALIZED (
      AND public.official_is_content_bearing(o.id)
 ),
 t1 AS MATERIALIZED (
-  SELECT clock_timestamp() AS t, (SELECT count(*) FROM want) AS n
+  -- the count consumes want whole before the one row's clock_timestamp()
+  SELECT s.n, clock_timestamp() AS t
+    FROM (SELECT count(*) AS n FROM want) s
 ),
 cur AS MATERIALIZED (
   SELECT c.official_id AS id FROM public.official_content_ids c
