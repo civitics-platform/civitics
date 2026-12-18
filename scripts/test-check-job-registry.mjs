@@ -151,6 +151,18 @@ console.log("check:job-registry — fixtures");
   check("a bare row whose unit_call is a CALL FAILS", has(r.problems, "bare row's unit_call is not a VACUUM (ANALYZE)"), dump(r));
 }
 {
+  // FIX-1521 (cc-431): odr's row vacuums with INDEX_CLEANUP ON — that form passes rule (iv)
+  const r = variant((root) => edit(root, SEED, (t) => t.replace("'bare', 'VACUUM (ANALYZE) public.some_table;'", "'bare', 'VACUUM (ANALYZE, INDEX_CLEANUP ON) public.some_table;'")));
+  check("a bare row's VACUUM (ANALYZE, INDEX_CLEANUP ON) public.<t> PASSES (FIX-1521)",
+    r.problems.length === 0 && !has(r.problems, "bare row's unit_call"), dump(r));
+}
+{
+  // … and nothing wider: any other option list is refused
+  const r = variant((root) => edit(root, SEED, (t) => t.replace("'bare', 'VACUUM (ANALYZE) public.some_table;'", "'bare', 'VACUUM (FULL) public.some_table;'")));
+  check("a bare row's VACUUM (FULL) public.<t> FAILS (FIX-1521: only the two VACUUM forms)",
+    has(r.problems, "bare row's unit_call is not a VACUUM (ANALYZE) public.<table>, a VACUUM (ANALYZE, INDEX_CLEANUP ON) public.<table> or a DELETE FROM: "), dump(r));
+}
+{
   const r = variant((root) => edit(root, SEED, (t) => t.replace("'gha:wf-scheduled.yml'", "'gha:wf-gone.yml'")));
   check("a gha: unit_call naming no workflow file FAILS",
     has(r.problems, "unit_call names no workflow: gha:wf-gone.yml") && has(r.problems, "missing registry row for scheduled workflow wf-scheduled.yml"), dump(r));

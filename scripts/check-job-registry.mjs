@@ -29,8 +29,13 @@
 //         gha-dispatch:<stem>
 //   (iv)  a unit_call `CALL|SELECT public.<name>(` naming no routine any
 //         migration CREATEs; a bare row whose unit_call is not a
-//         `VACUUM (ANALYZE) public.<t>` or a `DELETE FROM`; a gha: /
-//         gha-dispatch: unit_call naming no workflow file
+//         `VACUUM (ANALYZE) public.<t>`, a
+//         `VACUUM (ANALYZE, INDEX_CLEANUP ON) public.<t>` (FIX-1521) or a
+//         `DELETE FROM`; a gha: / gha-dispatch: unit_call naming no workflow
+//         file. The unit_call read is the seed fence's: an UPDATE … SET
+//         unit_call in a later migration is not read here (registryUpdates
+//         records only which columns a statement SETs, for the snapshot's
+//         thirteen, and unit_call is not one of them).
 //   (v)   a registry job with no docs/receipts/bands.json key (the job, or a
 //         `<job>:<unit>` key) whose note does not declare `no-band`
 //   and a job seeded by two fences.
@@ -89,7 +94,8 @@ export const FENCE_BEGIN = "-- job-registry-seed:begin";
 export const FENCE_END = "-- job-registry-seed:end";
 const RECEIPTS_RE = /^\d{4}-\d{2}-\d{2}\.json$/;
 const ROUTINE_CALL_RE = /^(?:CALL|SELECT)\s+public\.([a-z_0-9]+)\s*\(/i;
-const BARE_RE = /^(VACUUM \(ANALYZE\) public\.\w+;?|DELETE FROM .+)$/;
+// FIX-1521 (cc-431): the INDEX_CLEANUP ON form too (odr's row), and nothing wider.
+const BARE_RE = /^(VACUUM \((?:ANALYZE|ANALYZE, INDEX_CLEANUP ON)\) public\.\w+;?|DELETE FROM .+)$/;
 const GHA_RE = /^gha:(.+)$/;
 const GHA_DISPATCH_RE = /^gha-dispatch:(.+)$/;
 const DISPATCHER_JOB_RE = /^disp-/;
@@ -478,7 +484,7 @@ export function checkRegistry({ root = ROOT, fencesOnly = false } = {}) {
     const gha = GHA_RE.exec(call);
     const dispatch = GHA_DISPATCH_RE.exec(call);
     if (r.unit_shape === "bare") {
-      if (!BARE_RE.test(call)) problems.push(`bare row's unit_call is not a VACUUM (ANALYZE) public.<table> or a DELETE FROM: ${r.job} (${where})`);
+      if (!BARE_RE.test(call)) problems.push(`bare row's unit_call is not a VACUUM (ANALYZE) public.<table>, a VACUUM (ANALYZE, INDEX_CLEANUP ON) public.<table> or a DELETE FROM: ${r.job} (${where})`);
     } else if (BARE_RE.test(call)) {
       problems.push(`unit_call is a bare VACUUM/DELETE but unit_shape is '${r.unit_shape}': ${r.job} (${where})`);
     }
