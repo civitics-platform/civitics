@@ -79,6 +79,7 @@ export const CONDITION_KEYS: readonly string[] = [
 export const CONDITION_KEY_PREFIXES: readonly string[] = [
   "autovacuum_stranded:", // suffix: table name
   "vm_degraded:", //         suffix: table name
+  "vacuum_left:", //         suffix: table name (FIX-1521, report-only)
   "rollup:", //              suffix: pipeline
   "orphan:", //              suffix: pipeline
   "cron_startup_streak:", // suffix: jobid

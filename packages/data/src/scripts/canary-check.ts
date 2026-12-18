@@ -72,6 +72,7 @@ import {
 } from "./canary-prod-session";
 import { SESSION_HOLD_PREFIX, readProdSessionState, withClient } from "../lib/prod-session";
 import { KEY_MEM_STALE, KEY_PROBE_STALE, type BoxHealthCanary, classifyBoxHealth } from "./canary-box-health";
+import { type VacuumLeftCanary, type VacuumLeftRow, classifyVacuumLeft } from "./canary-vacuum-left";
 import { classifyRateRegressions } from "./canary-rate";
 import {
   KEY_REGISTRY_FALLBACK,
@@ -963,6 +964,41 @@ async function fetchHoldStale(): Promise<DirectRead<HoldStaleStatus>> {
     const error = err instanceof Error ? err.message : String(err);
     console.warn(`[canary-check] session-hold read failed (non-fatal): ${error}`);
     return { value: null, error };
+  }
+}
+
+// FIX-1521 (cc-431 G5) — a table its last dispatched vacuum left over its line.
+// One statement on the direct-pg path (pg_stat_user_tables is no PostgREST
+// surface): every pipeline_state `vacuum_left:%` key, joined to its table's
+// stats row for the last vacuum of any kind. The classifier lives in
+// ./canary-vacuum-left.ts; the key is report-only. No key (prod before
+// FIX-1521's push) is no condition.
+async function fetchVacuumLeft(): Promise<VacuumLeftCanary | null> {
+  try {
+    const rows = await withClient(buildDbUrl(), async (client) => {
+      const res = await client.query<{ key: string; value: unknown; last_vacuum_any: Date | null }>(
+        `SELECT ps.key, ps.value, GREATEST(s.last_vacuum, s.last_autovacuum) AS last_vacuum_any
+           FROM public.pipeline_state ps
+           LEFT JOIN pg_stat_user_tables s
+             ON jsonb_typeof(ps.value) = 'object'
+            AND s.schemaname || '.' || s.relname = ps.value->>'rel'
+          WHERE ps.key LIKE 'vacuum\\_left:%'
+          ORDER BY ps.key`,
+      );
+      return res.rows.map((r): VacuumLeftRow => ({
+        key: r.key,
+        value: r.value,
+        last_vacuum_any: r.last_vacuum_any === null ? null : new Date(r.last_vacuum_any).toISOString(),
+      }));
+    }, { quiet: true });
+    if (rows === null) {
+      console.warn("[canary-check] vacuum_left read failed (non-fatal): no direct pg connection");
+      return null;
+    }
+    return classifyVacuumLeft(rows);
+  } catch (err) {
+    console.warn(`[canary-check] vacuum_left read failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`);
+    return null;
   }
 }
 
@@ -1929,6 +1965,9 @@ async function main(): Promise<number> {
   console.info(
     `[canary-check] box health: ${boxHealth ? `${boxHealth.probe.detail}; ${boxHealth.mem.detail}` : "unknown (read failed)"}`,
   );
+  // FIX-1521 (cc-431 G5) — which table did its last dispatched vacuum leave over its line?
+  const vacuumLeft = await fetchVacuumLeft();
+  console.info(`[canary-check] vacuum left: ${vacuumLeft ? vacuumLeft.detail : "unknown (read failed)"}`);
   // FIX-968 — did every scheduled pg_cron job actually START? The only detector
   // here that watches the cause rather than a consequence.
   const cronHealth = await fetchCronJobHealth();
@@ -1989,6 +2028,12 @@ async function main(): Promise<number> {
         `visibility map collapsed on ${t}${v ? ` (${v.pct_all_visible}% all-visible)` : ""}`,
       );
     }
+  }
+  // FIX-1521 (cc-431 G5) — REPORT-ONLY: the dispatcher holds such a row to its
+  // floor; this names the table its own vacuum left over the line. A later
+  // vacuum of any kind supersedes it. See canary-vacuum-left.ts.
+  for (const f of vacuumLeft?.findings ?? []) {
+    push(`vacuum_left:${f.table}`, "report", f.severity, f.detail);
   }
   for (const r of rollups) {
     if (!r.escalates && !r.reports) continue;
@@ -2140,6 +2185,10 @@ async function main(): Promise<number> {
   // its count, the SELECT's milliseconds, and the attempts. The standing measure
   // of the function's time on prod, and a fallen-back run readable from the table.
   metadata["rollup_registry"] = registryRead.stamp;
+  // FIX-1521 (cc-431 G5) — the vacuum_left read on every run; null = the read failed.
+  metadata["vacuum_left"] = vacuumLeft
+    ? { keys: vacuumLeft.keys, over: vacuumLeft.findings.map((f) => f.table), superseded: vacuumLeft.superseded, malformed: vacuumLeft.malformed }
+    : null;
   const meta = await writeMetaRow(metadata, now);
   if (!meta.ok) {
     // FIX-980 — the row IS the evidence this process ran. A run that leaves
