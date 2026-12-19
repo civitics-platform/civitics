@@ -1,10 +1,11 @@
 -- =============================================================================
 -- supabase/held/fix1524_1_jurisdiction_names_storage_main.sql — FIX-1524
--- (cc-441 N1), file 1 of 2. HELD: NOT A MIGRATION YET. The push prompt moves
--- it into supabase/migrations/ with one git mv, below file 2's version.
+-- (cc-441 N1; cc-443 M1 adds metadata), file 1 of 2. HELD: NOT A MIGRATION
+-- YET. The push prompt moves it into supabase/migrations/ with one git mv,
+-- below file 2's version.
 --
--- WHAT IT IS. One transaction: public.jurisdictions.name and short_name go
--- from STORAGE EXTENDED to STORAGE MAIN, and a read-back.
+-- WHAT IT IS. One transaction: public.jurisdictions.name, short_name and
+-- metadata go from STORAGE EXTENDED to STORAGE MAIN, and a read-back.
 --
 -- THE CAUSE. boundary_geometry and centroid are STORAGE MAIN (PostGIS's
 -- default); name, short_name and metadata were EXTENDED. When a row passes
@@ -18,17 +19,26 @@
 -- clone 30,019 buffers against 899 for is_active alone; on prod as anon,
 -- q=Mayag, 8,398 ms against the page's 3 s bound (cc-429 section 5).
 --
+-- WHY metadata JOINED (cc-443). The same boundary pushed metadata out: 7,249
+-- values out of line on the clone, every district but one. query_districts
+-- reads metadata ->> in its WHERE, its select list and its ORDER BY over
+-- every district row; voting-divergence's call for PA lower read 83,381
+-- buffers in 430 ms (Cowork, 12-19). metadata is small (pg_column_size 155–390
+-- bytes on districts, 5 on counties), so it fits the row like a name does.
+-- Repaired later on its own, it would rewrite the same 7,249 rows a second
+-- time, and each rewrite appends the rows' new versions to the heap (cc-441:
+-- 899 → 2,240 pages). Folded in here, prod's rows are rewritten once.
+--
 -- WHY MAIN. Under MAIN a value is compressed before it is moved, and is moved
 -- out only when the row would still pass a whole page (about 8 kB) once every
 -- EXTENDED value is out; the boundary is the bigger MAIN value, so it goes
--- first and a name stays in the row. MAIN, not PLAIN: PLAIN can never move,
--- so a row that could not fit would fail; MAIN has no hard failure.
--- boundary_geometry's storage and metadata's (EXTENDED, 7,249 out of line on
--- the clone) are not changed here.
+-- first and a name or a metadata stays in the row. MAIN, not PLAIN: PLAIN can
+-- never move, so a row that could not fit would fail; MAIN has no hard
+-- failure. boundary_geometry's storage is not changed here.
 --
 -- WHAT IT DOES NOT DO. SET STORAGE changes the catalog only: a stored value
--- moves at its next write. The names already out of line stay there until
--- file 2 (supabase/held/fix1524_2_jurisdiction_names_back_in_row.sql)
+-- moves at its next write. The names and metadata already out of line stay
+-- there until file 2 (supabase/held/fix1524_2_jurisdiction_names_back_in_row.sql)
 -- rewrites them. No row is written here.
 --
 -- CLASS: P. ALTER TABLE … SET STORAGE takes ACCESS EXCLUSIVE on
@@ -36,16 +46,17 @@
 -- lock_timeout 5s: a reader holding the table longer fails the file clean with
 -- 55P03 and nothing changes. While it waits, new readers queue behind it for
 -- up to those 5 s.
--- READ-BACK: RAISEs unless pg_attribute reads 'm' for both columns; the NOTICE
--- prints the four storages (name, short_name, metadata, boundary_geometry).
+-- READ-BACK: RAISEs unless pg_attribute reads 'm' for all three columns; the
+-- NOTICE prints the four storages (name, short_name, metadata,
+-- boundary_geometry).
 -- IDEMPOTENT: a second apply sets MAIN over MAIN and prints the same NOTICE.
 -- TRANSACTION: its own BEGIN / COMMIT, so it is one transaction under the
 -- migration runner and under db-query --call, and its lock is gone before
 -- file 2 touches a row. Not under db-query's --single-transaction.
 --   node scripts/db-query.mjs --local --call --timeout 30s --file supabase/held/fix1524_1_jurisdiction_names_storage_main.sql
 --
--- ROLLBACK: scripts/fix1524-revert-names-storage.sql (both columns back to
--- EXTENDED; it moves no row).
+-- ROLLBACK: scripts/fix1524-revert-names-storage.sql (all three columns back
+-- to EXTENDED; it moves no row).
 --   node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1524-revert-names-storage.sql
 -- =============================================================================
 
@@ -55,7 +66,8 @@ SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE public.jurisdictions
   ALTER COLUMN name SET STORAGE MAIN,
-  ALTER COLUMN short_name SET STORAGE MAIN;
+  ALTER COLUMN short_name SET STORAGE MAIN,
+  ALTER COLUMN metadata SET STORAGE MAIN;
 
 DO $$
 DECLARE
@@ -74,8 +86,8 @@ BEGIN
      AND a.attname IN ('name', 'short_name', 'metadata', 'boundary_geometry')
      AND NOT a.attisdropped;
 
-  IF v_name IS DISTINCT FROM 'm' OR v_short IS DISTINCT FROM 'm' THEN
-    RAISE EXCEPTION '[fix1524_1] read-back: name %, short_name % — expected m and m; nothing changed', v_name, v_short;
+  IF v_name IS DISTINCT FROM 'm' OR v_short IS DISTINCT FROM 'm' OR v_meta IS DISTINCT FROM 'm' THEN
+    RAISE EXCEPTION '[fix1524_1] read-back: name %, short_name %, metadata % — expected m, m and m; nothing changed', v_name, v_short, v_meta;
   END IF;
 
   RAISE NOTICE '[fix1524_1] storage: name %, short_name %, metadata %, boundary_geometry %', v_name, v_short, v_meta, v_geom;
