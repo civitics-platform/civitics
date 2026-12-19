@@ -11,7 +11,9 @@
  *
  *   refused        → `failed` (failSync, the status in the message)
  *   not_published  → `skipped / index_not_published`
- *   read, no row   → `skipped / no_filings`
+ *   read, no row   → `complete`, 0 rows, `no_filings: true` (FIX-1516, cc-440:
+ *                    it was `skipped / no_filings`, and the canary measures
+ *                    from `complete` rows only, so quiet days read as stale)
  *
  * FIX-1410: the URL was `full-index`, the day was today (listed ~22:00 ET,
  * after the 21:00Z nightly), and the form names were the pre-structured
@@ -223,7 +225,7 @@ test("a listing that throws, or is not the directory JSON, is refused too", asyn
   }
 });
 
-test("a read file with no tracked 13D/G row is the genuine quiet day → skipped / no_filings, naming the file and its 13D/G count", async () => {
+test("a read file with no tracked 13D/G row is the genuine quiet day → complete with 0 rows and no_filings, naming the file and its 13D/G count (FIX-1516)", async () => {
   const { fetch } = stubFetch({
     [LISTING_URL]: { status: 200, body: listing("master.20261113.idx") },
     // An untracked CIK, and a tracked CIK on a non-13D/G form.
@@ -233,13 +235,17 @@ test("a read file with no tracked 13D/G row is the genuine quiet day → skipped
     ) },
   });
   const calls = newCalls();
-  await runEdgarDailyPipeline(deps(fetch, calls));
-  assert.deepEqual(calls.skip, [{
-    reason:   "no_filings",
-    metadata: { index_file: "master.20261113.idx", rows_13dg: 1, rows_13dg_by_form: { "SCHEDULE 13G/A": 1 } },
-  }]);
+  const result = await runEdgarDailyPipeline(deps(fetch, calls));
+  assert.deepEqual(calls.complete, [{
+    inserted: 0,
+    status:   undefined,
+    metadata: { no_filings: true, index_file: "master.20261113.idx", rows_13dg: 1, rows_13dg_by_form: { "SCHEDULE 13G/A": 1 } },
+  }], "completeSync's default status, complete, with 0 rows");
+  assert.equal(result.updated, 0);
+  assert.deepEqual(calls.skip, [], "a quiet day is no longer a skip");
   assert.deepEqual(calls.fail, []);
   assert.deepEqual(calls.writes, []);
+  assert.equal(result.fatal_error, undefined);
 });
 
 // ──────────────────────────────────────────────────────────────────────────

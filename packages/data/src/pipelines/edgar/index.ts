@@ -355,6 +355,7 @@ export async function runEdgarDailyPipeline(overrides: Partial<EdgarDailyDeps> =
     });
     // FIX-1394: three answers, three statuses. A refused index used to come
     // back as an empty list and log `skipped / no_filings` — 180 nights of it.
+    // (Since FIX-1516 the quiet day is `complete` with `no_filings: true`.)
     if (outcome.kind === "refused") {
       const msg = `daily index refused: HTTP ${outcome.status ?? "—"} ${outcome.url} — ${outcome.bodyHead}`;
       console.warn(`  [edgar:daily] ${msg}`);
@@ -367,13 +368,21 @@ export async function runEdgarDailyPipeline(overrides: Partial<EdgarDailyDeps> =
       await deps.skipSync(logId, "index_not_published", { index_file: outcome.file });
       return result;
     }
+    // FIX-1516 (cc-440, E1): a read file with no tracked row is the quiet day,
+    // a run that did its whole job, so it closes `complete` with 0 rows and
+    // `no_filings: true`. It used to close `skipped / no_filings`, and the
+    // canary measures from `complete` rows only, so a run of quiet days read as
+    // a stale pipeline. The other two answers are unchanged: a refused index is
+    // `failed`, an unpublished one `skipped / index_not_published`.
     if (outcome.stats.rowsTracked === 0) {
       console.info(`  [edgar:daily] no 13D/G filings for tracked CIKs in ${outcome.file} (${outcome.stats.rows13dg} 13D/G rows in the file)`);
-      await deps.skipSync(logId, "no_filings", {
+      result.metadata = {
+        no_filings:        true,
         index_file:        outcome.file,
         rows_13dg:         outcome.stats.rows13dg,
         rows_13dg_by_form: outcome.stats.rows13dgByForm,
-      });
+      };
+      await deps.completeSync(logId, result);
       return result;
     }
 
