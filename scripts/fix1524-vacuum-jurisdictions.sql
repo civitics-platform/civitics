@@ -1,0 +1,22 @@
+-- =============================================================================
+-- scripts/fix1524-vacuum-jurisdictions.sql — FIX-1524 (cc-441 N5): the vacuum
+-- that ends file 2's rewrite (root CLAUDE.md §Data-state changes: a bulk
+-- rewrite ends by vacuuming what it rewrote, VACUUM (ANALYZE), never FULL).
+-- Run it after file 2 has COMMITted. VACUUM cannot run inside a transaction
+-- block, so it takes --call (autocommit), never --single-transaction.
+--
+--   node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 10min --file scripts/fix1524-vacuum-jurisdictions.sql
+--   node scripts/db-query.mjs --local --call --timeout 10min --file scripts/fix1524-vacuum-jurisdictions.sql
+--
+-- What it reclaims: the rewritten rows' old heap versions and their old index
+-- entries, and (through the table's TOAST relation, which VACUUM of the table
+-- also vacuums) the old name chunks file 2's UPDATE deleted. It does not shrink
+-- the TOAST relation's file (no FULL); the freed space is reused. ANALYZE
+-- re-reads the statistics. Lock: SHARE UPDATE EXCLUSIVE — readers and writers
+-- go on; another VACUUM or a DDL on the table waits. No job_registry row or
+-- cron.job names public.jurisdictions (cc-441 R1, vacuum_owners), so nothing
+-- else is scheduled to do this.
+-- Read scripts/fix1524-read-names-storage.sql after it: stats.n_dead_tup and
+-- toast_stats.n_dead_tup near 0, stats.last_vacuum / last_analyze stamped.
+-- =============================================================================
+VACUUM (ANALYZE) public.jurisdictions;
