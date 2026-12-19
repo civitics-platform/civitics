@@ -1,0 +1,39 @@
+{
+  "cc": "440",
+  "prompt": "cc-prompt-440-fix1516-built-and-held-the-canary-judges-a-pipeline-on-what-starts-it-a-walkers-due-instant-fec-bulk-declared-168-h-no-report-on-a-guessed-cadence-edgars-quiet-day-code-only.md",
+  "started_at": "2026-12-19T05:41:31Z",
+  "finished_at": "2026-12-19T06:56:20Z",
+  "head_before": "bea384ac",
+  "head_after": "9eae74f1",
+  "commits": [
+    {
+      "sha": "c56a3a83",
+      "subject": "[skip vercel] feat(db): FIX-1516 file 1, HELD — supabase/held-fix1516/fix1516_1_canary_judges_on_what_starts_a_pipeline.sql, not a migration: check_rollup_freshness 49aaca4f → d318b49e (W1 a walker is a github_actions job_registry row with a stale_after rule the registry pattern reads; W2 a walker's clock is the latest of its newest complete|partial row's end, that row's next_due_at (an ISO instant in the walkers' shape, guarded by pattern and pg_input_is_valid, capped at the row's end + 14 d) and a later held skip; missing only with neither row; clock_at / clock_source on every answer; a non-walker's every key as today) and list_scheduled_rollup_pipelines b0cf44e0 → 93f5950c (W3 the registry CTE admits github_actions rows: by <cron> as pg_cron's, a walker's stale_after GREATEST(h, 24); W4 a walker's closure is complete or partial; M1 report_after_hours NULL on a default or thin-median cadence), each the clone's pg_get_functiondef plus its hunks (+58/−4, +38/−6), guarded on each md5, grants restated; the read-back is C6's shape (each moved entry a NOTICE, any other move RAISEs), then the batch before/after (non-walkers equal but the two keys) and batch = loop; scripts/fix1516-revert-canary-clock.sql (one DO block, both bodies back byte for byte, refuses while file 2's row stands); fix1516-canary-clock.test.ts 5 text + 10 clone cases (a)–(j), 15 / 15 (cc-440 Item 1)"
+    },
+    {
+      "sha": "675d481c",
+      "subject": "[skip vercel] feat(db): FIX-1516 file 2, HELD — supabase/held-fix1516/fix1516_2_fec_bulk_declared_crs_row_deleted.sql, not a migration: F1 one rollup_watch_overrides row fec_bulk 168 h (report 252, escalate 420), inserted only when absent, its own row a NOTICE, any other row RAISEs, its note naming what starts it (shouldRunFecBulk, fec-hold.ts:58-65: the nominal Sunday, a resume state, a drop pending), its Saturday-then-Sunday pairs, the medians 24.22 h and 83.11 h a day apart, and that it is a declaration; F2 cc-420's congress_crs_summaries row deleted on cadence 72, no hold, no retirement and its FIX-1516 (cc-420) prefix, never an md5, absent a NOTICE, any other shape RAISEs; refuses until file 1's two bodies are live; one DO block, a second run two NOTICEs; the read-back RAISEs unless only the two rows moved and the two entries read 168 from override and the registry's cadence with the CASE's thresholds. scripts/fix1516-revert-watch-rows.sql (the first revert: fec_bulk out, the crs row back with cc-420's note byte for byte); scripts/fix1516-revert-crs-watch-cadence.sql's header gains one line (after file 2 it finds no row); fix1516-watch-rows.test.ts 4 text + 5 clone cases, 9 / 9 (cc-440 Item 2)"
+    },
+    {
+      "sha": "bacda537",
+      "subject": "[skip vercel] fix(edgar): FIX-1516 E1 — the EDGAR daily ends a no-filings day complete: runEdgarDailyPipeline's rowsTracked === 0 branch calls completeSync with 0 rows and metadata {no_filings: true, index_file, rows_13dg, rows_13dg_by_form} in place of skipSync(…, \"no_filings\", …), so the canary's clock (complete rows only) advances on a quiet day; a refused index (failed), index_not_published and no_tracked_ciks (skipped) are unchanged, FIX-1394's three answers stay three; daily-outcome.test.ts's quiet-day case and header follow, 14 / 14 (cc-440 Item 3)"
+    },
+    {
+      "sha": "2fe77578",
+      "subject": "[skip vercel] feat(canary): FIX-1516 C1 — the canary's rollup line names the clock: FreshnessRow and RollupStatus gain optional clock_at / clock_source (clockAt, clockSource); on a walker's clock (walker_run, next_due_at, with a clock_at) a rollup's condition detail reads `due <clock_at> (<h>h past, cadence …)` and its email line `due <clock_at> (<h>h past, window …)` in place of `last complete … (<h>h ago, …)`; complete, held_skip and an answer with neither key (the old body, which prod runs until the push) print exactly as before; the condition's key, tier and severity are unchanged. The text lives in canary-rollup-clock.ts (rollupFindingDetail, rollupClockLead) so a unit can read it; canary-rollup-clock.test.ts one case per clock_source and one with neither key against the old expression verbatim, 6 / 6 (cc-440 Item 3)"
+    },
+    {
+      "sha": "9eae74f1",
+      "subject": "[skip vercel] docs: FIX-1516's repair, built and held — OPERATIONS §\"The canary's cadence\" gains \"The repair, built and held (cc-440)\": W1–W4, M1, F1 and F2, the two files in supabase/held-fix1516/ (not supabase/held/: fix1516-crs-watch-cadence.test.ts asserts it holds no FIX-1516 file) with their md5s, the rollback order (fix1516-revert-watch-rows.sql, then fix1516-revert-canary-clock.sql), and E1 and C1 live on main on the old bodies; the stop-gap bullet points at it; §The EDGAR daily: the quiet day is complete with no_filings: true; docs/audits/2026-12-19-canary-census.md gains \"The repair, built and held (cc-440)\": the table of moves (prod's by the census, the clone's by the rehearsal and the planted cases: 39 listed, 16 moved, 3 by W3/W4 and 13 by M1, none otherwise), cases (a) and (d) side by side, Phase 0's reads 3 (the furthest next_due_at 168 h), 4 (the readers) and 7 (what holds a walker); H4: canary-vacuum-left.ts's comment block and FIX-1521's two reverts' headers name the migrations (20261218001000 / 20261218002000), comments only (cc-440 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
