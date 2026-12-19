@@ -1,0 +1,51 @@
+{
+  "cc": "436",
+  "prompt": "cc-prompt-436-fix1522-fix1523-pushed-class-p-two-held-files-into-migrations-then-gb-pages-and-the-sitemap-set-refreshed-on-prod-each-rehearsed-one-go-craigs-look-closes-two-fixes.md",
+  "started_at": "2026-12-19T03:08:56Z",
+  "finished_at": "2026-12-19T04:24:00Z",
+  "head_before": "c7f31ca4",
+  "head_after": "f4004414",
+  "commits": [
+    {
+      "sha": "5004b836",
+      "subject": "[skip vercel] feat(db): FIX-1522's and FIX-1523's held files become migrations — supabase/held/fix1522_recent_votes_congress_only.sql → supabase/migrations/20261219001000_…, supabase/held/fix1523_sitemap_officials_former_members.sql → 20261219002000_… (one git mv each, names kept, the SQL below each header byte-identical; only the NOT A MIGRATION YET paragraph is rewritten; supabase/held/ is empty); fix1522-recent-votes and fix1523-sitemap-officials find the file by suffix in supabase/migrations/ and their held cases are inverted, the md5 pins unmoved; the six refresh and revert scripts' held path, comment lines only; OPERATIONS' two held paths; scripts/fix1522-fix1523-read-push.sql, R1, one read-only statement (cc-436 Item 1)"
+    },
+    {
+      "sha": "f3e4a3d5",
+      "subject": "[skip vercel] docs: FIX-1522 and FIX-1523, pushed and refreshed — OPERATIONS §The page caches gains \"FIX-1522 and FIX-1523, pushed and refreshed (cc-436)\": the push (gate 0.3 s, claim 03:47:19.368Z → 03:47:20.519Z 12-19, no sync row or tick inside, NOTICEs 5d0e6b5c / 63a10ad3, head 20261219002000 / 606); each store's rehearsal wall beside its write (gb 4.815 s / refresher 3.621 s, claim 9.9 s, 418 → 420 rows, 124 changed, recent votes on the U.S. House and Senate only; the set 10.759 s / 11.948 s, claim 18.7 s, 9,494 → 18,153, stays 8,698 / joins 9,455 / leaves 796); the newest listed rolls 2026-house-380 (12-17) and senate-119-2-00320 (12-18), no undated roll on prod; the set by tier, former with a bioguide 167 → 197 of 197, 1,271 former without one (council 177, judges 104, no body 990); Craig's look; the owed sitemap look; the \"built and held\" paragraph's tense (cc-436 Item 8)"
+    },
+    {
+      "sha": "86af1720",
+      "subject": "[skip vercel] chore(fixes): record FIX-1522 — get_institution_recent_votes 5d0e6b5c… is live on prod (the push's NOTICE, 03:47:19–20Z 2026-12-19, 6035440931d48c07… dropped first), the gb write's guard held (returned 419 = target 419, rows 418 → 420, 03:50:58.934Z), R1c reads recent votes on exactly the U.S. House and U.S. Senate (10 each, newest 2026-house-380 and senate-119-2-00320) and 0 entries with no roll_call_id, and Craig's look at the three pages read all three as expected (cc-436 Item 7)"
+    },
+    {
+      "sha": "799320a2",
+      "subject": "[skip vercel] chore(fixes): record FIX-1523 — refresh_official_content_ids 63a10ad3… is live on prod (the push's NOTICE, 03:47:19–20Z 2026-12-19), the set's guard held (9,494 → 18,153, returned 18,153, 03:51:38.562Z, no TRUNCATE), and R1c reads no inactive elected or candidate id in the set and the former, inactive officials with a bioguide in it at 197, the rehearsal's count after (cc-436 Item 7)"
+    },
+    {
+      "sha": "f4004414",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-436 — FIX-1522 recorded local+prod on 86af1720 (the gb store on prod lists recent votes for the U.S. House and Senate only, from vote_rolls; Craig's look) and FIX-1523 on 799320a2 (the sitemap's officials set 9,494 → 18,153 with every former member with a bioguide, no inactive elected or candidate id); 42 → 40 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1522",
+    "FIX-1523"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261219001000_fix1522_recent_votes_congress_only.sql",
+    "supabase/migrations/20261219002000_fix1523_sitemap_officials_former_members.sql"
+  ],
+  "prod_writes": "(A) One class-P push of two files (20261219001000 then 20261219002000) via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data, started 03:47:12Z 12-19, no question (P5). Receipt: (1) gate wait 03:47:14.424Z → ok=true 03:47:14.728Z (0.3 s, 1 poll; census pass, 3 renders / 3 events in 60 min, ratio 1.52, floor 6; edge 2 of 1602 = 0.12 %); (2) blocked_tokens [], so no b: and no a:nightly_next_start token; (3) claim 03:47:19.368Z → 03:47:20.519Z (1.2 s; 17 guarded pipelines held and cleared); (4) 0 data_sync_log skipped rows inside the claim (0 rows of any status); (5) 0 dispatch_log ticks inside it (52800 at 03:47:00.205Z falls before it). NOTICEs: [fix1522] dropped the old body 6035440931d48c07…, read-back ok get_institution_recent_votes 5d0e6b5c85548aa79352d6fc9f04f69f; [fix1523] read-back ok refresh_official_content_ids 63a10ad30c0777f1b86ae4d224653d92. Head 20261219002000 / 606. (B) On Craig's go (both stores, asked 03:48Z): the gb write, scripts/fix1522-refresh-gb-pages.sql under the gate, wait 03:50:48.446Z → ok=true 03:50:48.655Z (0.2 s, 1 poll), claim 03:50:53.369Z → 03:51:03.283Z (9.9 s), 0 sync rows and 0 skipped inside, 1 tick inside (52803 nothing_due 03:51:00.577Z); pins held, guard held, committed 03:50:58.934Z, returned 419 = target 419, rows 418 → 420 (2 added, 124 changed, 294 the same, recent_votes changed 114), refresher 3.621 s, VACUUM (ANALYZE) 420 live / 0 dead. (C) The set write, scripts/fix1523-refresh-sitemap-officials.sql under the gate, wait 03:51:27.850Z → ok=true 03:51:28.059Z (0.2 s, 1 poll), claim 03:51:32.898Z → 03:51:51.591Z (18.7 s), 0 sync rows, 0 skipped and 0 ticks inside; pins held, guard held, committed 03:51:38.562Z, 9,494 → 18,153 (returned 18,153; stays 8,698, joins 9,455, leaves 796), refresher 11.948 s, VACUUM (ANALYZE) 18,153 live / 0 dead. No revert, no other CALL, no hand VACUUM or ANALYZE beyond each write file's own.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1523",
+      "what": "after the sitemap's next regeneration (its revalidate is 24 h): Craig's look at https://www.civitics.com/sitemap.xml holding https://www.civitics.com/officials/91755869-7989-4306-9639-cfaa41a0df8b (Abigail Doerr, a former council member with no bioguide, so not in the old set)",
+      "after": "2026-12-20T05:52Z"
+    }
+  ]
+}
