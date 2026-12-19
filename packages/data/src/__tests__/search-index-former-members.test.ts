@@ -23,6 +23,9 @@
  * index was rebuilt on either body (any 'former' row), every former row reads
  * as above and belongs to an inactive bioguide official that is not a merge
  * stub.
+ * FIX-1519 (cc-445): a row is judged only against an official not written since the index stamped it
+ * (officials.updated_at <= refreshed_at; officials_updated_at sets it on every UPDATE). A later write is
+ * one the index has not re-read yet, not a wrong row: the rows left out are counted and printed, not asserted.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -41,6 +44,22 @@ const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
  */
 const LIVE = path.join(REPO, "supabase", "migrations", "20261212001000_fix1496_search_index_state_from_jurisdiction.sql");
 const LIVE_MD5 = "fd45f82fb5d014406960f8a3bcf9ec33";
+
+/** FIX-1519 (cc-445 H1): the official was not written since the index row was stamped. */
+const JUDGED = "o.updated_at <= e.refreshed_at";
+/** The last count's rows: an active index row on an official that is not active. */
+const ACTIVE_ON_INACTIVE = `FROM public.entity_search_index e JOIN public.officials o ON o.id = e.entity_id
+        WHERE e.kind = 'official' AND e.status = 'active' AND NOT o.is_active AND e.also_records IS NULL`;
+const BAD_COUNT = `SELECT count(*) FILTER (WHERE ${JUDGED}) AS bad, count(*) FILTER (WHERE NOT (${JUDGED})) AS left_out
+         ${ACTIVE_ON_INACTIVE}`;
+/** cc-445 H2 only: the last count as it read before FIX-1519, with no updated_at rule. */
+const OLD_BAD_COUNT = `SELECT count(*) AS n FROM public.entity_search_index e JOIN public.officials o ON o.id = e.entity_id
+        WHERE e.kind = 'official' AND e.status = 'active' AND NOT o.is_active AND e.also_records IS NULL`;
+
+async function badCount(c: Client): Promise<{ bad: number; leftOut: number }> {
+  const r = (await c.query<{ bad: string; left_out: string }>(BAD_COUNT)).rows[0]!;
+  return { bad: Number(r.bad), leftOut: Number(r.left_out) };
+}
 
 /** Lines of `b` not in `a` and of `a` not in `b`, as multisets. */
 function lineDiff(a: string, b: string): { removed: string[]; added: string[] } {
@@ -133,12 +152,17 @@ test("clone: every former row is an inactive bioguide official, labelled Former,
     const rows = (await c.query<{
       id: string; label: string | null; chamber: string | null; activity: string | null;
       role: string | null; active: boolean | null; bioguide: boolean | null; stub: boolean | null;
+      judged: boolean;
     }>(
       `SELECT e.entity_id::text AS id, e.secondary_label AS label, e.chamber, e.activity_at::text AS activity,
               o.role_title AS role, o.is_active AS active, o.source_ids ? 'congress_gov' AS bioguide,
-              o.source_ids ?| ARRAY['merged_fec_candidate_id','merged_fec_candidate_ids','merged_into'] AS stub
+              o.source_ids ?| ARRAY['merged_fec_candidate_id','merged_fec_candidate_ids','merged_into'] AS stub,
+              (${JUDGED}) IS TRUE AS judged
          FROM public.entity_search_index e LEFT JOIN public.officials o ON o.id = e.entity_id
         WHERE e.kind = 'official' AND e.status = 'former' AND e.also_records IS NULL`)).rows;
+    // The persons half keeps no updated_at rule (cc-445 Phase 0.4): person_search_rows() reads every linked
+    // record, people.primary_official_id and official_person_links, so a header record or a link written
+    // since the stamp moves its answer with no write to the page record, and a deleted link leaves no time.
     const persons = (await c.query<{
       id: string; status: string | null; label: string | null; chamber: string | null;
       ps_status: string | null; ps_label: string | null; ps_former: boolean | null;
@@ -152,7 +176,9 @@ test("clone: every former row is an inactive bioguide official, labelled Former,
       t.skip("the clone's index has not been rebuilt since 20261201001000");
       return;
     }
-    for (const r of rows) {
+    const judged = rows.filter((r) => r.judged);
+    t.diagnostic(`former rows: ${judged.length} judged, ${rows.length - judged.length} left out (official written since the index's stamp, or gone)`);
+    for (const r of judged) {
       assert.equal(r.active, false, `${r.id} is active`);
       assert.equal(r.bioguide, true, `${r.id} carries no bioguide`);
       assert.equal(r.stub, false, `${r.id} is a merge stub`);
@@ -166,11 +192,43 @@ test("clone: every former row is an inactive bioguide official, labelled Former,
       assert.equal(p.label, p.ps_label, `${p.id} label`);
       if (p.ps_former) assert.equal(p.chamber, null, `${p.id} chamber`);
     }
-    const bad = Number((await c.query<{ n: string }>(
-      `SELECT count(*) AS n FROM public.entity_search_index e JOIN public.officials o ON o.id = e.entity_id
-        WHERE e.kind = 'official' AND e.status = 'active' AND NOT o.is_active AND e.also_records IS NULL`)).rows[0]!.n);
+    const { bad, leftOut } = await badCount(c);
+    t.diagnostic(`active rows on an inactive official: ${bad} judged, ${leftOut} left out (official written since the index's stamp)`);
     assert.equal(bad, 0, "an inactive official reads active");
   } finally {
+    await c.end();
+  }
+});
+
+/**
+ * cc-445 H2: the rule fixes the class, not the one row. One indexed, active official not written
+ * since the stamp is set inactive inside a rolled-back transaction (officials_updated_at stamps it
+ * now()): the old count reads one more, the judged count the same, and the row is counted as left out.
+ */
+test("clone: an official set inactive after the index's stamp moves the old count by one and the judged count by none", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    const pick = (await c.query<{ id: string }>(
+      `SELECT e.entity_id::text AS id FROM public.entity_search_index e JOIN public.officials o ON o.id = e.entity_id
+        WHERE e.kind = 'official' AND e.status = 'active' AND o.is_active AND e.also_records IS NULL AND ${JUDGED}
+        ORDER BY e.entity_id LIMIT 1`)).rows[0];
+    if (!pick) {
+      t.skip("the clone's index holds no active official row whose official is unwritten since the stamp");
+      return;
+    }
+    const old0 = Number((await c.query<{ n: string }>(OLD_BAD_COUNT)).rows[0]!.n);
+    const new0 = await badCount(c);
+    const set = await c.query(`UPDATE public.officials SET is_active = false WHERE id = $1 AND is_active`, [pick.id]);
+    assert.equal(set.rowCount, 1);
+    const old1 = Number((await c.query<{ n: string }>(OLD_BAD_COUNT)).rows[0]!.n);
+    const new1 = await badCount(c);
+    assert.equal(old1, old0 + 1, "the old count reads the deactivation as a wrong row");
+    assert.equal(new1.bad, new0.bad, "the judged count does not move");
+    assert.equal(new1.leftOut, new0.leftOut + 1, "the row is counted as left out");
+  } finally {
+    await c.query("ROLLBACK");
     await c.end();
   }
 });
