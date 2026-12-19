@@ -5,10 +5,24 @@
  *
  * (v) Drift, against the migration TEXT — no database, so it runs in CI. The
  *     function's two aggregations are a COPY of rebuild_ec_donations_incr_window
- *     (20260819030000_fix1069, the body prod runs) with only the predicate
- *     changed. If either side's strength expression, relationship_type list,
- *     evidence cap or column list moves, this goes red rather than letting a
- *     scoped repair write a different edge than the crawl would.
+ *     with only the predicate changed. If either side's strength expression,
+ *     relationship_type list, evidence cap or column list moves, this goes red
+ *     rather than letting a scoped repair write a different edge than the crawl
+ *     would.
+ *     FIX-1504 (cc-445 H3): each side is its function's NEWEST definer under
+ *     supabase/migrations/, found by scanning, not a named file (until cc-445 the
+ *     window was 20260819030000_fix1069's, which FIX-1441's 20261122000000
+ *     replaced, so the check guarded a body prod no longer ran). A tripwire names
+ *     both files: a later definer turns it red until someone re-reads this check.
+ *     H4: per arm, the agg CTE (predicate lines aside), the INSERT's column list
+ *     and its SELECT from agg; the INSERT's target aside (the window builds a temp
+ *     set and merges; the repair deletes its donors' edges and inserts).
+ *     Pointed at FIX-1441's body, the two differ in the evidence order alone:
+ *     D5's `, fr.id` tie-break, on both arms. FIX-1525 (filed by cc-445) is that
+ *     catch-up, HELD at supabase/held/fix1525_1_…; while it is held, the HELD
+ *     cases below compare the held body with the window, pin the two lines it
+ *     moves in the migrations' body, and check no migration names FIX-1525. The
+ *     push prompt inverts them (the file becomes the newest definer).
  *
  * (i) Behavioural, against the local prod-clone, inside one transaction that is
  *     ROLLED BACK — the function does not COMMIT, so nothing persists. Synthetic
@@ -21,6 +35,7 @@
  *     counts any backend's writer key, so a concurrent file's claim test
  *     (src/lib/prod-session.test.ts) is refused. The heavy run serialises
  *     files (run-tests.mjs, --test-concurrency=1), so they never overlap there.
+ *     cc-445 H8: the HELD cases apply the held file inside that transaction.
  *
  * The wrong-but-green line (rule 105): after the donation row is deleted the
  *     edge still reads 215399 / 2 — the pre-FIX-1211 state, which no writer
@@ -29,35 +44,63 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 
 import { drainFrRewrite } from "../lib/fr-rewrite-drain";
+import { header, read, stripComments } from "./lib/migration-text";
 
-const MIGRATIONS = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations");
-const NEW_SRC = fs.readFileSync(
-  path.join(MIGRATIONS, "20261003020000_fix1211_scoped_donation_edge_rebuild.sql"), "utf8");
-const INCR_SRC = fs.readFileSync(
-  path.join(MIGRATIONS, "20260819030000_fix1069_ec_incremental_donations_windowing.sql"), "utf8");
+const ROOT = path.join(__dirname, "..", "..", "..", "..");
+const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const HEAVY = process.env["CIVITICS_DB_HEAVY_TESTS"] === "1";
 
+const REPAIR_SIG = "FUNCTION public.rebuild_ec_donation_edges_for_donors(p_from_ids uuid[])";
+const WINDOW_SIG = "FUNCTION public.rebuild_ec_donations_incr_window(";
+
+/** FIX-1525 (cc-445 H6): the repair's catch-up, held until its push. */
+const NEW_FIX = "FIX-1525";
+const HELD_NAME = "fix1525_1_ec_donation_edges_for_donors_tie_break.sql";
+const HELD_PATH = path.join(ROOT, "supabase", "held", HELD_NAME);
+const REVERT_PATH = path.join(ROOT, "scripts", "fix1525-revert-ec-donation-edges-tie-break.sql");
+/** md5(prosrc): 20261003020000's body (the clone at cc-445), and the held file's. */
+const OLD_MD5 = "0b1f9fe9aea5e0eb35267d2e40191b44";
+const NEW_MD5 = "1f93285596dd4a36b59236fdec20ff14";
+
+const OLD_ORDER_LINE = "      (ARRAY_AGG(fr.id ORDER BY fr.occurred_at DESC NULLS LAST))[1:100] AS evidence_ids";
+const NEW_ORDER_LINE = "      (ARRAY_AGG(fr.id ORDER BY fr.occurred_at DESC NULLS LAST, fr.id))[1:100] AS evidence_ids";
+
 function body(src: string, sig: string): string {
   const i = src.indexOf(sig);
   assert.notEqual(i, -1, `${sig} not found`);
-  // fix1069 quotes its body with $$, the new migration with $function$.
+  // fix1069 quotes its body with $$, the newer files with $function$.
   const m = src.slice(i).match(/AS (\$(?:function)?\$)([\s\S]*?)\1/);
   assert.ok(m, "no dollar-quoted body");
   return m[2]!;
 }
 
-/** The two `WITH agg AS ( … ) SELECT COUNT(*) INTO …` blocks, in order. */
-function aggBlocks(b: string): string[] {
-  return [...b.matchAll(/WITH agg AS \(([\s\S]*?)SELECT COUNT\(\*\) INTO \w+ FROM inserted;/g)].map((m) => m[1]!);
+/** H3: the newest file under supabase/migrations/ that creates `name`, comments aside. */
+function newestDefiner(name: string): string {
+  const re = new RegExp(`CREATE (?:OR REPLACE )?FUNCTION public\\.${name}\\(`);
+  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()
+    .filter((f) => re.test(stripComments(read(path.join(MIGRATIONS, f)))));
+  assert.ok(hits.length > 0, `no migration creates ${name}`);
+  return hits[hits.length - 1]!;
 }
+
+const REPAIR_FILE = newestDefiner("rebuild_ec_donation_edges_for_donors");
+const WINDOW_FILE = newestDefiner("rebuild_ec_donations_incr_window");
+const REPAIR_SRC = read(path.join(MIGRATIONS, REPAIR_FILE));
+const HELD_SRC = read(HELD_PATH);
+const REVERT_SRC = read(REVERT_PATH);
+/** The repair as the migrations leave it, as the held file writes it, and the window. */
+const LIVE = body(REPAIR_SRC, REPAIR_SIG);
+const HELD = body(HELD_SRC, REPAIR_SIG);
+const WINDOW = body(read(path.join(MIGRATIONS, WINDOW_FILE)), WINDOW_SIG);
 
 /** Drop the predicate lines — the one place the copy is allowed to differ. */
 function normalised(block: string): string {
@@ -79,44 +122,114 @@ function normalised(block: string): string {
     .join("\n");
 }
 
-const NEW = body(NEW_SRC, "FUNCTION public.rebuild_ec_donation_edges_for_donors(p_from_ids uuid[])");
-const INCR = body(INCR_SRC, "FUNCTION public.rebuild_ec_donations_incr_window(");
+/**
+ * H4: one arm — the `WITH agg AS ( … )` CTE, the INSERT's column list and its SELECT
+ * from agg, the INSERT's target aside (the window inserts into its temp set, the
+ * repair into entity_connections through an `inserted` CTE).
+ */
+const ARM = /WITH agg AS \(\n([\s\S]*?)\n\s*\)(?:, inserted AS \(\n)?\s*INSERT INTO \S+ \(\n([\s\S]*?)\n\s*\)\n\s*SELECT\n([\s\S]*?)\n\s*FROM agg a/g;
+type Arm = { agg: string; cols: string; sel: string };
+const arms = (b: string): Arm[] =>
+  [...b.matchAll(ARM)].map((m) => ({ agg: normalised(m[1]!), cols: normalised(m[2]!), sel: normalised(m[3]!) }));
+
+/** Lines of `b` not in `a` and of `a` not in `b`, as multisets. */
+function lineDiff(a: string, b: string): { removed: string[]; added: string[] } {
+  const count = (s: string) => {
+    const m = new Map<string, number>();
+    for (const l of s.split("\n")) m.set(l, (m.get(l) ?? 0) + 1);
+    return m;
+  };
+  const ca = count(a), cb = count(b);
+  const removed: string[] = [], added: string[] = [];
+  for (const [l, n] of ca) for (let i = 0; i < n - (cb.get(l) ?? 0); i++) removed.push(l);
+  for (const [l, n] of cb) for (let i = 0; i < n - (ca.get(l) ?? 0); i++) added.push(l);
+  return { removed, added };
+}
+
+const md5 = (s: string) => crypto.createHash("md5").update(s, "utf8").digest("hex");
 
 // ---------------------------------------------------------------------------
 // (v) drift
 // ---------------------------------------------------------------------------
 
-test("(v) both aggregations are the incr-window's, predicate aside", () => {
-  const a = aggBlocks(NEW);
-  const b = aggBlocks(INCR);
-  assert.equal(a.length, 2, "expected the donation and the opposition arm");
-  assert.equal(b.length, 2, "rebuild_ec_donations_incr_window changed shape");
-  assert.equal(normalised(a[0]!), normalised(b[0]!), "donation arm drifted from the crawl's");
-  assert.equal(normalised(a[1]!), normalised(b[1]!), "opposition arm drifted from the crawl's");
+test("(v) H3 tripwire: the newest definers are FIX-1441's window and FIX-1211's repair", () => {
+  assert.equal(WINDOW_FILE, "20261122000000_fix1441_ec_donations_incr_window_merge.sql",
+    "a later file defines the window: re-read this check against it");
+  assert.equal(REPAIR_FILE, "20261003020000_fix1211_scoped_donation_edge_rebuild.sql",
+    "a later file defines the repair: is it FIX-1525's push? invert the HELD cases");
 });
 
-test("(v) the strength expression and relationship_type lists are the crawl's", () => {
-  const strength = /LEAST\(0\.999, GREATEST\(0\.001,\s+LOG\(10, GREATEST\(a\.total_cents \/ 100\.0, 1\.0\)\) \/ 8\.0\s+\)\)::numeric\(4,3\)/g;
-  assert.equal((NEW.match(strength) ?? []).length, 2);
-  assert.equal((INCR.match(strength) ?? []).length, 2);
-  for (const src of [NEW, INCR]) {
-    assert.match(src, /WHERE fr\.relationship_type IN \('donation', 'ie_support'\)/);
-    assert.match(src, /WHERE fr\.relationship_type = 'ie_oppose'/);
-    assert.match(src, /\(ARRAY_AGG\(fr\.id ORDER BY fr\.occurred_at DESC NULLS LAST\)\)\[1:100\]/);
+test("(v) HELD: the held body's two arms are the window's, predicate and INSERT target aside", () => {
+  const a = arms(HELD);
+  const b = arms(WINDOW);
+  assert.equal(a.length, 2, "expected the donation and the opposition arm");
+  assert.equal(b.length, 2, "rebuild_ec_donations_incr_window changed shape");
+  for (const [i, name] of ["donation", "opposition"].entries()) {
+    assert.equal(a[i]!.agg, b[i]!.agg, `${name} arm's agg drifted from the crawl's`);
+    assert.equal(a[i]!.cols, b[i]!.cols, `${name} arm's column list drifted from the crawl's`);
+    assert.equal(a[i]!.sel, b[i]!.sel, `${name} arm's edge row drifted from the crawl's`);
   }
 });
 
-test("(v) the lock is the crawl's key, transaction-scoped, 55P03 when held", () => {
-  assert.match(NEW, /pg_try_advisory_xact_lock\(hashtext\('entity_connections_rebuild'\)::bigint\)/);
-  assert.match(NEW, /ERRCODE = '55P03'/);
-  // The delete is scoped by donor AND by the derived classes it rebuilds.
-  assert.match(NEW, /ec\.from_id = ANY \(p_from_ids\)/);
-  assert.match(NEW, /ec\.connection_type IN \('donation', 'opposition'\)/);
-  assert.match(NEW, /ec\.evidence_source = 'financial_relationships'/);
-  // No watermark moves: it is a repair of named donors, not a crawl window.
-  assert.doesNotMatch(NEW, /pipeline_state/);
-  assert.match(NEW_SRC, /REVOKE ALL ON FUNCTION public\.rebuild_ec_donation_edges_for_donors\(uuid\[\]\) FROM PUBLIC, anon, authenticated;/);
-  assert.match(NEW_SRC, /GRANT EXECUTE ON FUNCTION public\.rebuild_ec_donation_edges_for_donors\(uuid\[\]\) TO service_role;/);
+test("(v) HELD: the migrations' body differs from the held one in exactly the two ORDER BYs; header and grants equal", () => {
+  assert.equal(md5(LIVE), OLD_MD5);
+  assert.equal(md5(HELD), NEW_MD5);
+  assert.deepEqual(lineDiff(LIVE, HELD), { removed: [OLD_ORDER_LINE, OLD_ORDER_LINE], added: [NEW_ORDER_LINE, NEW_ORDER_LINE] });
+  assert.equal(header(HELD_SRC, REPAIR_SIG), header(REPAIR_SRC, REPAIR_SIG), "signature, RETURNS, LANGUAGE, SECURITY DEFINER, SET search_path");
+  for (const g of [
+    "REVOKE ALL ON FUNCTION public.rebuild_ec_donation_edges_for_donors(uuid[]) FROM PUBLIC, anon, authenticated;",
+    "GRANT EXECUTE ON FUNCTION public.rebuild_ec_donation_edges_for_donors(uuid[]) TO service_role;",
+  ]) {
+    assert.ok(REPAIR_SRC.includes(g) && HELD_SRC.includes(g), g);
+  }
+  // The guard admits both bodies; the read-back wants the new one.
+  assert.ok(HELD_SRC.includes(`IF v_md5 IS DISTINCT FROM '${OLD_MD5}' AND v_md5 IS DISTINCT FROM '${NEW_MD5}' THEN`));
+  assert.ok(HELD_SRC.includes(`IF v_md5 IS DISTINCT FROM '${NEW_MD5}'\n`));
+  // No SET but the function's own search_path (its CREATE, header compared above), and no transaction of its own.
+  const outside = stripComments(HELD_SRC).replace(/CREATE OR REPLACE FUNCTION[\s\S]*?\$function\$;/g, "");
+  assert.doesNotMatch(outside, /^\s*(SET|RESET|BEGIN;|COMMIT;)/m);
+});
+
+test("(v) HELD: no migration names FIX-1525, and the held file says it is not one", () => {
+  const all = fs.readdirSync(MIGRATIONS);
+  assert.deepEqual(all.filter((f) => /fix1525/i.test(f)), [], "no migration file is FIX-1525's");
+  assert.deepEqual(all.filter((f) => read(path.join(MIGRATIONS, f)).includes(NEW_FIX)), [], "no migration names FIX-1525");
+  assert.match(HELD_SRC, /HELD: NOT A MIGRATION YET/);
+});
+
+test("(v) the strength expression, the relationship_type lists and the window's evidence cap, on both bodies", () => {
+  const strength = /LEAST\(0\.999, GREATEST\(0\.001,\s+LOG\(10, GREATEST\(a\.total_cents \/ 100\.0, 1\.0\)\) \/ 8\.0\s+\)\)::numeric\(4,3\)/g;
+  const cap = /\(ARRAY_AGG\(fr\.id ORDER BY fr\.occurred_at DESC NULLS LAST, fr\.id\)\)\[1:100\]/g;
+  for (const [name, src] of [["held", HELD], ["window", WINDOW]] as const) {
+    assert.equal((src.match(strength) ?? []).length, 2, `${name}: strength`);
+    assert.equal((src.match(cap) ?? []).length, 2, `${name}: the window's evidence cap`);
+    assert.match(src, /WHERE fr\.relationship_type IN \('donation', 'ie_support'\)/);
+    assert.match(src, /WHERE fr\.relationship_type = 'ie_oppose'/);
+  }
+});
+
+test("(v) the lock is the crawl's key, transaction-scoped, 55P03 when held; the delete scope and the grants (both bodies)", () => {
+  for (const [b, src] of [[LIVE, REPAIR_SRC], [HELD, HELD_SRC]] as const) {
+    assert.match(b, /pg_try_advisory_xact_lock\(hashtext\('entity_connections_rebuild'\)::bigint\)/);
+    assert.match(b, /ERRCODE = '55P03'/);
+    // The delete is scoped by donor AND by the derived classes it rebuilds.
+    assert.match(b, /ec\.from_id = ANY \(p_from_ids\)/);
+    assert.match(b, /ec\.connection_type IN \('donation', 'opposition'\)/);
+    assert.match(b, /ec\.evidence_source = 'financial_relationships'/);
+    // No watermark moves: it is a repair of named donors, not a crawl window.
+    assert.doesNotMatch(b, /pipeline_state/);
+    assert.match(src, /REVOKE ALL ON FUNCTION public\.rebuild_ec_donation_edges_for_donors\(uuid\[\]\) FROM PUBLIC, anon, authenticated;/);
+    assert.match(src, /GRANT EXECUTE ON FUNCTION public\.rebuild_ec_donation_edges_for_donors\(uuid\[\]\) TO service_role;/);
+  }
+});
+
+test("(v) the revert is the migrations' body byte for byte, header too, guarded both ways, and drops nothing", () => {
+  assert.equal(body(REVERT_SRC, REPAIR_SIG), LIVE);
+  assert.equal(header(REVERT_SRC, REPAIR_SIG), header(REPAIR_SRC, REPAIR_SIG));
+  assert.ok(REVERT_SRC.includes(`IF v_md5 IS DISTINCT FROM '${NEW_MD5}' AND v_md5 IS DISTINCT FROM '${OLD_MD5}' THEN`));
+  assert.ok(REVERT_SRC.includes(`IF v_md5 IS DISTINCT FROM '${OLD_MD5}'\n`));
+  assert.doesNotMatch(stripComments(REVERT_SRC).replace(/AS \$function\$[\s\S]*?\$function\$;/g, ""), /\bDROP\b/i);
+  assert.match(REVERT_SRC, /It DROPS NOTHING/);
 });
 
 // ---------------------------------------------------------------------------
@@ -177,59 +290,110 @@ async function call(c: Client, donors: string[] | null) {
   return Object.fromEntries(r.rows.map((x) => [x.connection_type, [Number(x.edges_deleted), Number(x.edges_inserted)]]));
 }
 
+async function liveMd5(c: Client): Promise<string> {
+  return (await c.query<{ m: string }>(
+    `SELECT md5(prosrc) AS m FROM pg_proc WHERE oid = 'public.rebuild_ec_donation_edges_for_donors(uuid[])'::regprocedure`)).rows[0]!.m;
+}
+
+/** cc-445 H8: apply a file inside the caller's transaction; its NOTICEs, in order. */
+async function apply(c: Client, sql: string): Promise<string[]> {
+  const notices: string[] = [];
+  const on = (n: { message?: string }) => notices.push(n.message ?? "");
+  c.on("notice", on);
+  try {
+    await c.query(sql);
+  } finally {
+    c.off("notice", on);
+  }
+  return notices;
+}
+
+/** The four fixtures (cc-445: one function, so the old body and the held one each run them). */
+async function fourFixtures(c: Client): Promise<void> {
+  const ids = (await c.query<{ a: string; b: string; d: string; o: string }>(
+    `SELECT gen_random_uuid()::text a, gen_random_uuid()::text b, gen_random_uuid()::text d, gen_random_uuid()::text o`,
+  )).rows[0]!;
+
+  // A — db99c5ef's shape: a $654 donation and a $1,499.99 ie_support.
+  const don = await fr(c, "donation", ids.a, ids.o, 65400);
+  const ie = await fr(c, "ie_support", ids.a, ids.o, 149999);
+  assert.deepEqual(await call(c, [ids.a]), { donation: [0, 1], opposition: [0, 0] });
+  const [seed] = await edges(c, ids.a);
+  assert.equal(seed!.amount_cents, "215399");
+  assert.equal(seed!.evidence_count, 2);
+  assert.equal(seed!.strength, "0.417");
+
+  // The deletion the FIX-1106 pac apply made. Nothing re-derives the edge.
+  await c.query(`DELETE FROM public.financial_relationships WHERE id = $1`, [don]);
+  const [stale] = await edges(c, ids.a);
+  assert.equal(stale!.amount_cents, "215399", "the pre-FIX-1211 state: the deleted $654 is still counted");
+
+  assert.deepEqual(await call(c, [ids.a]), { donation: [1, 1], opposition: [0, 0] });
+  const after = await edges(c, ids.a);
+  assert.equal(after.length, 1);
+  assert.equal(after[0]!.connection_type, "donation");
+  assert.equal(after[0]!.amount_cents, "149999");
+  assert.equal(after[0]!.evidence_count, 1);
+  assert.equal(after[0]!.strength, "0.397");
+  assert.deepEqual(after[0]!.evidence_ids, [ie]);
+  assert.notEqual(after[0]!.id, stale!.id, "DELETE + INSERT: the edge id changes");
+
+  // B — only an ie_oppose row -> one 'opposition' edge, no donation edge.
+  await fr(c, "ie_oppose", ids.b, ids.o, 50000);
+  assert.deepEqual(await call(c, [ids.b]), { donation: [0, 0], opposition: [0, 1] });
+  const opp = await edges(c, ids.b);
+  assert.deepEqual(opp.map((e) => [e.connection_type, e.amount_cents]), [["opposition", "50000"]]);
+
+  // D — an edge whose donor has no FR rows left: deleted, nothing re-derived.
+  await c.query(
+    `INSERT INTO public.entity_connections (from_type, from_id, to_type, to_id, connection_type, amount_cents,
+                                            evidence_count, evidence_source, evidence_ids)
+     VALUES ('financial_entity', $1, 'official', $2, 'donation', 1000, 1, 'financial_relationships',
+             ARRAY[gen_random_uuid()])`,
+    [ids.d, ids.o],
+  );
+  assert.deepEqual(await call(c, [ids.d]), { donation: [1, 0], opposition: [0, 0] });
+  assert.equal((await edges(c, ids.d)).length, 0);
+
+  // Empty and NULL lists are no-ops, not "every donor".
+  assert.deepEqual(await call(c, []), { donation: [0, 0], opposition: [0, 0] });
+  assert.deepEqual(await call(c, null), { donation: [0, 0], opposition: [0, 0] });
+}
+
+/**
+ * `n` FR rows of one donor to one official on one date, inserted in DESCENDING id
+ * order, so a sort that leaves ties alone returns them in the reverse of the
+ * window's order.
+ */
+async function tied(c: Client, rt: string, donor: string, official: string, n: number, date: string): Promise<void> {
+  await c.query(
+    `INSERT INTO public.financial_relationships
+       (id, relationship_type, from_type, from_id, to_type, to_id, amount_cents, occurred_at, metadata)
+     SELECT g.u, $1::public.financial_relationship_type, 'financial_entity', $2, 'official', $3, 1000, $4::date,
+            '{"source":"cc-445-test"}'
+       FROM (SELECT gen_random_uuid() AS u FROM generate_series(1, $5::int)) g
+      ORDER BY g.u DESC`,
+    [rt, donor, official, date, n],
+  );
+}
+
+/** The window's evidence expression over the donor's rows of one arm. */
+async function expected(c: Client, donor: string, arm: "donation" | "opposition"): Promise<string[]> {
+  const types = arm === "donation" ? "('donation', 'ie_support')" : "('ie_oppose')";
+  return (await c.query<{ ids: string[] }>(
+    `SELECT (ARRAY_AGG(id ORDER BY occurred_at DESC NULLS LAST, id))[1:100]::text[] AS ids
+       FROM public.financial_relationships
+      WHERE from_type = 'financial_entity' AND from_id = $1 AND relationship_type IN ${types}`,
+    [donor],
+  )).rows[0]!.ids;
+}
+
 test("(i) the four fixtures: partial, opposition-only, no rows, and the empty call", async (t) => {
   const c = await connect(t);
   if (!c) return;
   try {
     await c.query("BEGIN");
-    const ids = (await c.query<{ a: string; b: string; d: string; o: string }>(
-      `SELECT gen_random_uuid()::text a, gen_random_uuid()::text b, gen_random_uuid()::text d, gen_random_uuid()::text o`,
-    )).rows[0]!;
-
-    // A — db99c5ef's shape: a $654 donation and a $1,499.99 ie_support.
-    const don = await fr(c, "donation", ids.a, ids.o, 65400);
-    const ie = await fr(c, "ie_support", ids.a, ids.o, 149999);
-    assert.deepEqual(await call(c, [ids.a]), { donation: [0, 1], opposition: [0, 0] });
-    const [seed] = await edges(c, ids.a);
-    assert.equal(seed!.amount_cents, "215399");
-    assert.equal(seed!.evidence_count, 2);
-    assert.equal(seed!.strength, "0.417");
-
-    // The deletion the FIX-1106 pac apply made. Nothing re-derives the edge.
-    await c.query(`DELETE FROM public.financial_relationships WHERE id = $1`, [don]);
-    const [stale] = await edges(c, ids.a);
-    assert.equal(stale!.amount_cents, "215399", "the pre-FIX-1211 state: the deleted $654 is still counted");
-
-    assert.deepEqual(await call(c, [ids.a]), { donation: [1, 1], opposition: [0, 0] });
-    const after = await edges(c, ids.a);
-    assert.equal(after.length, 1);
-    assert.equal(after[0]!.connection_type, "donation");
-    assert.equal(after[0]!.amount_cents, "149999");
-    assert.equal(after[0]!.evidence_count, 1);
-    assert.equal(after[0]!.strength, "0.397");
-    assert.deepEqual(after[0]!.evidence_ids, [ie]);
-    assert.notEqual(after[0]!.id, stale!.id, "DELETE + INSERT: the edge id changes");
-
-    // B — only an ie_oppose row -> one 'opposition' edge, no donation edge.
-    await fr(c, "ie_oppose", ids.b, ids.o, 50000);
-    assert.deepEqual(await call(c, [ids.b]), { donation: [0, 0], opposition: [0, 1] });
-    const opp = await edges(c, ids.b);
-    assert.deepEqual(opp.map((e) => [e.connection_type, e.amount_cents]), [["opposition", "50000"]]);
-
-    // D — an edge whose donor has no FR rows left: deleted, nothing re-derived.
-    await c.query(
-      `INSERT INTO public.entity_connections (from_type, from_id, to_type, to_id, connection_type, amount_cents,
-                                              evidence_count, evidence_source, evidence_ids)
-       VALUES ('financial_entity', $1, 'official', $2, 'donation', 1000, 1, 'financial_relationships',
-               ARRAY[gen_random_uuid()])`,
-      [ids.d, ids.o],
-    );
-    assert.deepEqual(await call(c, [ids.d]), { donation: [1, 0], opposition: [0, 0] });
-    assert.equal((await edges(c, ids.d)).length, 0);
-
-    // Empty and NULL lists are no-ops, not "every donor".
-    assert.deepEqual(await call(c, []), { donation: [0, 0], opposition: [0, 0] });
-    assert.deepEqual(await call(c, null), { donation: [0, 0], opposition: [0, 0] });
+    await fourFixtures(c);
   } finally {
     await c.query("ROLLBACK");
     await c.end();
@@ -282,6 +446,94 @@ test("(i) the drain's call path repairs a partial edge end to end", async (t) =>
     const after = await edges(c, ids.a);
     assert.deepEqual(after.map((e) => [e.amount_cents, e.evidence_count, e.strength, e.evidence_ids]),
       [["149999", 1, "0.397", [ie]]]);
+  } finally {
+    await c.query("ROLLBACK");
+    await c.end();
+  }
+});
+
+test("(i) HELD: the clone runs the migrations' body, and the four fixtures pass on the held body", async (t) => {
+  const c = await connect(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    assert.equal(await liveMd5(c), OLD_MD5, "the clone is behind or ahead of the migrations");
+    const notices = await apply(c, HELD_SRC);
+    assert.equal(await liveMd5(c), NEW_MD5);
+    assert.deepEqual(notices, [
+      `[fix1525] guard: rebuild_ec_donation_edges_for_donors ${OLD_MD5} (FIX-1211's), replaced below`,
+      `[fix1525] read-back ok: rebuild_ec_donation_edges_for_donors md5(prosrc) ${OLD_MD5} -> ${NEW_MD5}`,
+    ]);
+    await fourFixtures(c);
+  } finally {
+    await c.query("ROLLBACK");
+    await c.end();
+  }
+});
+
+test("(i) HELD: on a tie, evidence_ids is the window's expression on both arms; over a hundred, the expression's hundred", async (t) => {
+  const c = await connect(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    const ids = (await c.query<{ a: string; b: string; o: string }>(
+      `SELECT gen_random_uuid()::text a, gen_random_uuid()::text b, gen_random_uuid()::text o`)).rows[0]!;
+    // Donor a: three donation rows and three ie_oppose rows, each set on one date.
+    await tied(c, "donation", ids.a, ids.o, 3, "2026-04-30");
+    await tied(c, "ie_oppose", ids.a, ids.o, 3, "2026-04-30");
+    // Donor b: 105 donation rows to one official, 60 on 04-30 and 45 on 04-29, so the
+    // hundredth row falls inside the 04-29 tie.
+    await tied(c, "donation", ids.b, ids.o, 60, "2026-04-30");
+    await tied(c, "donation", ids.b, ids.o, 45, "2026-04-29");
+    const want = {
+      don: await expected(c, ids.a, "donation"),
+      opp: await expected(c, ids.a, "opposition"),
+      big: await expected(c, ids.b, "donation"),
+    };
+
+    // The old body first, for the record only: its order on a tie is the sort's.
+    await call(c, [ids.a, ids.b]);
+    const old = [...(await edges(c, ids.a)), ...(await edges(c, ids.b))].map((e) => e.evidence_ids);
+    const same = [want.don, want.opp, want.big].map((w, i) => JSON.stringify(w) === JSON.stringify(old[i]));
+    t.diagnostic(`old body (${OLD_MD5}) against the expression — donation / opposition / 105 rows: ${same.map((s) => (s ? "equal" : "differs")).join(" / ")}`);
+
+    await apply(c, HELD_SRC);
+    assert.deepEqual(await call(c, [ids.a, ids.b]), { donation: [2, 2], opposition: [1, 1] });
+    const a = await edges(c, ids.a);
+    assert.deepEqual(a.map((e) => [e.connection_type, e.evidence_count]), [["donation", 3], ["opposition", 3]]);
+    assert.deepEqual(a[0]!.evidence_ids, want.don, "donation arm: the window's order");
+    assert.deepEqual(a[1]!.evidence_ids, want.opp, "opposition arm: the window's order");
+    const [big] = await edges(c, ids.b);
+    assert.equal(big!.evidence_count, 105);
+    assert.equal(big!.evidence_ids.length, 100);
+    assert.deepEqual(big!.evidence_ids, want.big, "the kept hundred are the expression's");
+  } finally {
+    await c.query("ROLLBACK");
+    await c.end();
+  }
+});
+
+test("(i) HELD: applied twice, the second is a guard no-op; the revert puts 20261003020000's body back", async (t) => {
+  const c = await connect(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    await apply(c, HELD_SRC);
+    const again = await apply(c, HELD_SRC);
+    assert.equal(await liveMd5(c), NEW_MD5);
+    assert.deepEqual(again, [
+      `[fix1525] guard: rebuild_ec_donation_edges_for_donors is already this file's ${NEW_MD5}; the CREATE below writes the same body`,
+      `[fix1525] read-back ok: rebuild_ec_donation_edges_for_donors md5(prosrc) ${OLD_MD5} -> ${NEW_MD5}`,
+    ]);
+    const back = await apply(c, REVERT_SRC);
+    assert.equal(await liveMd5(c), OLD_MD5);
+    assert.deepEqual(back, [
+      `[fix1525-revert] guard: rebuild_ec_donation_edges_for_donors ${NEW_MD5} (the held file's), put back below`,
+      `[fix1525-revert] read-back ok: rebuild_ec_donation_edges_for_donors md5(prosrc) ${NEW_MD5} -> ${OLD_MD5}`,
+    ]);
+    const cfg = (await c.query<{ cfg: string[] | null; sec: boolean }>(
+      `SELECT proconfig AS cfg, prosecdef AS sec FROM pg_proc WHERE oid = 'public.rebuild_ec_donation_edges_for_donors(uuid[])'::regprocedure`)).rows[0]!;
+    assert.deepEqual(cfg, { cfg: ["search_path=public"], sec: true });
   } finally {
     await c.query("ROLLBACK");
     await c.end();
