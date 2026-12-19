@@ -43,6 +43,7 @@ steps:
   - {id: s5zc, kind: cc, ref: "cc-415", title: "FIX-1464's 13 held members, the code half: R2′ (two or more stubs adopt the one holding the last chamber's id; the siblings are not written, the linker joins them), the reviewed plum_id list with PLUM's facts in the dry run (H2), FIX-1480's release then adopt in one transaction (H3), manifest format 3; the clone rehearsal; no prod contact", done: 2026-12-13}
   - {id: s5zc1, kind: cc, ref: "cc-426", title: "FIX-1464's last code and prod's dry run: a stub held on its role alone adopts on a guarded role line (H4, Billy Long), manifest format 4; a plum_id PLUM no longer holds gets <the appointee's own official page> for its evidence (H5); prod's dry run read twice (13: adopt 4, adopt_after_release 1, hold_not_stub 8; on eight scratch same_person lines all 13 write, Long on his role line); FIX-1498's owed look retired with a record", done: 2026-12-16}
   - {id: s5zd, kind: cc, ref: "cc-428", title: "the held members' supervised prod apply (FIX-1464, FIX-1480), on format 4: Craig's eight verdicts (each with its evidence page) committed to former-members-reviewed.tsv, the manifest built on prod and committed, his go, --apply, --verify, then the House re-read pass on his go", done: 2026-12-17}
+  - {id: s5ze, kind: cc, ref: "cc-439", title: "the person linker joins the four sibling stubs on prod (FIX-1475): Inhofe's, Mullin's, Romney's and Sinema's earlier candidacies become records on their member's page; a manifest built on prod, Craig's go (everything: the four and Haaland's K4 pair), --apply (5 people, 10 links, 0 refused), --verify, his look", done: 2026-12-19}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -429,6 +430,19 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     cc-358's unmatched one, and no row to anyone else.
   - FIX-1464 and FIX-1480 are recorded. The linker's joins of the four
     sibling stubs and the day-after read are next.
+- **cc-439** (s5ze) ran the person linker on prod, on Craig's go, from
+  manifest 5, built there at 07:06:34Z 12-19. No code changed.
+  - Each of Inhofe, Mullin, Romney and Sinema is now a person: the adopted
+    row as its primary, and the sibling stub as a `feed_fec_id` record on the
+    same page. Haaland's DOI row joined her adopted row by K4, because her
+    member has a bioguide row now. That made 5 people and 10 links, with 0
+    refused.
+  - The tables went from 282 people and 595 links to 287 and 605.
+    `--verify` held, and a second dry run planned nothing.
+  - Menendez's two holds left with the four's. 23 holds remain (11 keys
+    `hold_no_primary`, and Ruiz), none of them new.
+  - Craig's look: "as expected". Mullin's page lists his House candidacy,
+    and the stub's URL lands on it.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

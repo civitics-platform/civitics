@@ -4406,6 +4406,57 @@ these 34 rows as drift until then.
     links by the cascade. Change or remove reviewed line 24
     (`seed:potus_current` → `fec:P80001571`) in the same commit.
 
+**Prod (cc-439, the four siblings, Craig's go of 12-19 ~07:08Z).** cc-428's
+adopts (§Former members' rows, 12-17) gave Inhofe, Mullin, Romney and Sinema
+each a bioguide row and left each one's second stub unwritten (R2′). K1
+joins them. No code changed.
+
+- **The manifest:** `docs/audits/2026-12-19-person-links-manifest-5.tsv`,
+  format 3, built on prod at 07:06:34.085Z (1,400 rows read, 15 redirects).
+  The feeds' `Last-Modified` was Thu 17 Dec 2026 13:49:13 GMT.
+  - The plan: 5 people and 10 links (`primary_bioguide` 5, `feed_fec_id` 4,
+    `feed_wikidata_id` 1), dissolve 0, already linked 313.
+  - The fifth person is Haaland. Her adopt (cc-428) gave her member a
+    bioguide row, so K4 links her DOI row `5ae9a401` to `9c8e881a`. At
+    cc-377 she was one of 6 own-key listings with no bioguide row; now 5.
+  - Craig chose `go — everything`, so the apply had no `--only`.
+- **The apply** ran 07:09:37.9–07:09:43.2Z under the script's own claim. The
+  sync row `f797016b` ran 07:09:40.964–07:09:42.678Z and is complete: 10
+  inserted, 0 failed, 1,249 ms. It created 5 people and extended none, with 0
+  removed and 0 refused. No dispatcher tick and no other sync row fell inside
+  the span. The nearest tick, 52912 `nothing_due`, was at 07:09:00Z.
+
+  | member | person | the primary (`primary_bioguide`) | the record joined |
+  |---|---|---|---|
+  | Inhofe `I000024` | `fb63edfd` | `864b9770`, `S4OK00083` | `658195bc`, `H6OK01102` (`feed_fec_id`) |
+  | Mullin `M001190` | `925eacde` | `2d4b9674`, `S2OK00186` | `6cf209a4`, `H2OK02083` (`feed_fec_id`) |
+  | Romney `R000615` | `be473cfb` | `d80048d6`, `S8UT00176` | `c38782bf`, `S4MA00143` (`feed_fec_id`) |
+  | Sinema `S001191` | `c0576ac3` | `9d0d8222`, `S8AZ00197` | `b22ae238`, `H2AZ09019` (`feed_fec_id`) |
+  | Haaland `H001080` | `bc79bc67` | `9c8e881a`, `H8NM01331` | `5ae9a401`, `Q54860790` (`feed_wikidata_id`) |
+
+  - Before: 282 people and 595 links (`primary_bioguide` 281, `feed_fec_id`
+    291, `executive_bioguide` 1, `reviewed` 18, `feed_wikidata_id` 3,
+    `primary_reviewed` 1).
+  - After: 287 people and 605 links (`primary_bioguide` 286, `feed_fec_id`
+    295, `executive_bioguide` 1, `reviewed` 18, `feed_wikidata_id` 4,
+    `primary_reviewed` 1). That is 256 people of two links and 31 of three.
+    Retired links are still 265, and every person holds its primary link.
+  - `--verify` held: 10 of 10 rows read back, and the four invariants. A
+    second dry run (07:09:55Z) planned nothing, with already linked 318. Its
+    23 hold rows are byte-identical to manifest 5's.
+- **The holds that left:** 10 of manifest 4's 33 rows. Eight are the four
+  members' (now linked). The other two are Menendez's (`M000639`): one row
+  carries his bioguide now, and the son's row no longer claims `H2NJ13075`
+  (FIX-1480), so his listing reaches his own row alone. The 23 left are
+  `hold_no_primary` 22 over 11 keys (Andrews, Bachmann, Flake, Gardner,
+  Hostettler, Heller, Hanabusa, McSally, Poliquin, Underwood, Young) and
+  `hold_retired_unheld` 1 (Ruiz). None is new.
+- **The look** (Craig, asked 07:15:47Z, six minutes after the apply, each
+  URL loaded twice): "as expected". Mullin's page
+  `/officials/2d4b9674-f759-44db-a8f2-0d6842012470` lists his House
+  candidacy as a record, and `/officials/6cf209a4-4db8-4d99-96df-0c2a0e56dc15`
+  lands on his page.
+
 #### The person page and its 307 (cc-370)
 
 **The page.** A linked person's page is the primary row's `/officials/[id]`
