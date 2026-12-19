@@ -3243,6 +3243,79 @@ Craig's go, asked at 03:48Z 12-19.
   refresher. `promote_candidate_to_elected` names `official_content_ids` in a
   comment only.
 
+### Jurisdiction names in the row (FIX-1524, cc-441)
+
+**Why a name was out of line.** `jurisdictions.boundary_geometry` and
+`centroid` are STORAGE MAIN (PostGIS's default); `name`, `short_name` and
+`metadata` were EXTENDED. When a row passes about 2 kB the toaster moves every
+EXTENDED value over 24 bytes out of line before it touches a MAIN one, so a
+row written with a large boundary shed its name into the TOAST table the
+boundaries fill (537 MB on the clone), and then shed the boundary anyway. The
+/jurisdictions list under All filters and sorts on the name, so it read the
+TOAST table for every row (cc-429: 8,398 ms on prod as `anon`, q=Mayag,
+against the page's 3 s bound).
+
+**The fix, built and held** in `supabase/held/` (not migrations):
+
+1. `fix1524_1_jurisdiction_names_storage_main.sql` — `name` and `short_name`
+   SET STORAGE MAIN. Catalog only, ACCESS EXCLUSIVE for milliseconds under
+   `lock_timeout 5s`. Under MAIN a name stays in the row unless the row would
+   still pass about 8 kB with the boundary out.
+2. `fix1524_2_jurisdiction_names_back_in_row.sql` — one UPDATE of the rows
+   whose name or short name has a TOAST chunk id, `name = name || ''`, with
+   `jurisdictions_updated_at` disabled around it in the same transaction.
+   RAISEs unless 0 and 0 are left out of line and the md5 of id / name /
+   short_name / updated_at, `max(updated_at)`, the row count and the trigger
+   are as before. A second apply rewrites 0.
+
+Revert: `scripts/fix1524-revert-names-storage.sql` (both columns back to
+EXTENDED; it moves no row). The test is
+`packages/data/src/__tests__/fix1524-names-in-row.test.ts`.
+
+**`updated_at` does not move.** The text is the same, so nothing changed. A
+fired trigger would stamp 7,274 rows with the push's instant, and
+`rebuild_entity_search_index` copies `jr.updated_at` into a jurisdiction's
+`activity_at`: 7,274 districts would read as active on the night of the push.
+`session_replication_role` is superuser-only; `DISABLE TRIGGER` is the
+owner's (`postgres`), takes SHARE ROW EXCLUSIVE (writers wait, readers do not)
+and rolls back with its transaction.
+
+**The clone, before → after** (cc-441 Item 4, 07:23–07:24Z 12-19, warm):
+
+| read | before | after |
+|---|---|---|
+| names / short names out of line | 7,274 / 4 | 0 / 0 |
+| All, q=Mayag (as `anon`) | 60,060 buffers, 80 ms | 4,493 buffers, 42 ms |
+| All, no search | 70,938 buffers, 46 ms | 4,484 buffers, 8.5 ms |
+| Civic set, q=Mayag | 60,022 buffers, 76 ms (seq scan: the clone had no statistics) | 446 buffers, 11 ms (`jurisdictions_type`) |
+| heap | 899 pages (7.2 MB) | 2,240 pages (18 MB) |
+
+File 2 on the clone: 7,274 rows, 0.71 s; its rolled-back rehearsal under
+`EXPLAIN (ANALYZE, BUFFERS, WAL)`: 677 ms, shared hit 334,770 / read 2,385 /
+dirtied 3,044 / written 669, WAL 12.0 MB. 559 of the 7,274 updates were HOT.
+`VACUUM (ANALYZE)` after it (`scripts/fix1524-vacuum-jurisdictions.sql`):
+3.7 s.
+
+**The heap grows.** The rows rewritten are the rows the bug hit, and they
+include 714 of the 794 whose boundary is stored in the row (2–8 kB each, about
+one per page). A non-HOT update writes the new version on a new page at the
+end of the heap; the vacuum frees the old pages but returns only empty pages
+at the end. So each scan of the table reads about 2,240 pages, not 899 —
+against about 30,000 for a scan that reads the names before the repair.
+Pages 899–1,119 on the clone hold the rolled-back rehearsal's place (17 rows).
+A rehearsal on prod would do the same unless it is vacuumed before file 2.
+
+**`metadata` stays EXTENDED and out of line** (7,249 of 7,250 districts on
+the clone). Nothing in `apps/` reads it over a scan (every read is by id).
+`query_districts` does (the map, a district page, voting-divergence's 51
+per-state calls): one state's filter reads 61,189 buffers (44.6 ms) on the
+clone against 1,220 for the same scan without `metadata`.
+
+**The push prompt** reads prod first (`scripts/fix1524-read-names-storage.sql`
+and `scripts/fix1524-explain-list.sql`), pushes both files class P (git mv
+into `supabase/migrations/`, file 1 below file 2), vacuums, and reads the
+list's plan again.
+
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
 `data:congress`'s votes step (Step 4 of `packages/data/src/pipelines/congress/votes.ts`,
