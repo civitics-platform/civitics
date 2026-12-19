@@ -1,0 +1,43 @@
+{
+  "cc": "438",
+  "prompt": "cc-prompt-438-fri-records-fix1521-closes-on-the-stamps-every-vacuum-left-key-beside-its-reap-odrs-first-one-shot-on-the-new-text-swap-871-at-2032z-against-the-status-half-canary-census.md",
+  "started_at": "2026-12-19T04:45:43Z",
+  "finished_at": "2026-12-19T05:10:59Z",
+  "head_before": "0946e8c3",
+  "head_after": "84184d3f",
+  "commits": [
+    {
+      "sha": "0049d6ab",
+      "subject": "[skip vercel] chore(scripts): FIX-1521's keys read and the canary census, for Friday's records — scripts/fix1521-read-keys.sql (R2, one read-only statement: every dead_tuples reap since the push's claim end 2026-12-18T06:47:09Z with newest_succeeded, every vacuum_left key whole with at_is_newest_reap / over_by_its_numbers / suffix_on_reap, the counts, error rows, and for each over-true key its later armed rows, the table's last vacuums and its request); scripts/canary-census.sql (N1: every pipeline list_scheduled_rollup_pipelines() lists, called once, beside its override row, its job_registry rows, its 30-day workflows and statuses, its newest row and its complete-row gap quartiles, plus registry pipelines it does not list; N2: every canary_check row since 12-01 by rollup key and tier); C1 gains the meta row's vacuum_left object and every vacuum_left: condition, window 06:47Z 12-18 → 05:05Z 12-19 (C2's pair the same); D2's w.lo 04:00Z 12-18; T1 / T2 19:30Z → 21:30Z 12-18. Each rehearsed --local, EXPLAIN totals R2 307, N1 6,052, N2 259, C1 148, D2 20, T1 3,815, T2 428 (cc-438 Item 1)"
+    },
+    {
+      "sha": "25e6379d",
+      "subject": "[skip vercel] docs: FIX-1521's first day on the guard, Friday's swap and the canary census — the odr audit gains \"The first day on the guard (cc-438)\": K1 (eleven succeeded dead_tuples reaps since 06:47:09Z 12-18, eleven keys, every one's at its reap's, over false by its own numbers, no \"; left \" suffix; 0 error rows), K2 (odr's floor arm 04:29:01Z 12-19, VACUUM (ANALYZE, INDEX_CLEANUP ON) 04:31:00–04:31:01Z, reaped 04:33:00Z, key 0 dead under 20,138.55), K3 QUIET (one arm since 04:27:01Z 12-18, the floor's; X2's write counters flat, vacuum_count 810; 13:00–19:00Z 12-18 share 0.08, median 0.34 MB/s), K4 (the 10:51Z 12-18 canary run's object keys 6, the 05:00Z 12-19 run's 11, none malformed, no vacuum_left condition), X3's fifteen rows (votes 63.3 % of its line), G1 MET by clause, every statement; the swap audit gains \"Friday, uptime day 5 (cc-438)\": the bank ring-20261219T0446Z, S1 (peak 886 MB at 21:04:22Z 12-18, none at 900; 12-18's backup window 523), S2 whole with T1's status rows and its verdict PART (20:32:22Z follows the 20:31:02Z status row but its swap-out 1,497.2 is under 19:32:22Z's 1,721.9), each day's peak, the hours, R1's two spans, the minute fold; new docs/audits/2026-12-19-canary-census.md: N1's 55 pipelines whole (md5 b0cf44e0…, no orphans), N2's ten rollup keys since 12-01, N3's table, no class assigned; OPERATIONS §\"Every VACUUM row is dispatched\": FIX-1521's bullet reads recorded on prod 12-19 (cc-438) with the keys and odr's one-shot (cc-438 Item 3)"
+    },
+    {
+      "sha": "9f0b8406",
+      "subject": "[skip vercel] chore(fixes): record FIX-1521 on prod — dispatch_one_unit e5fa4a40… has stamped a vacuum_left key on every succeeded dead_tuples reap since the push (11 keys, every one over false, its at its reap's), odr's first one-shot on the new text ran VACUUM (ANALYZE, INDEX_CLEANUP ON) and left 0 dead, cc-430's line reads quiet, and the canary carries the keys (cc-438 Item 4)"
+    },
+    {
+      "sha": "84184d3f",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-438 — FIX-1521 recorded prod-only on 9f0b8406 (11 vacuum_left keys since the push, each over false and its at its reap's; odr's first one-shot on VACUUM (ANALYZE, INDEX_CLEANUP ON) left 0 dead; cc-430's line quiet; the canary carries the keys); 40 → 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1521"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1521",
+      "what": "odr's first one-shot after a rewrite of the MV (the donor rollup refresh's first run that writes rows after Saturday's FEC run, about 07:59Z 12-20): its command reads the new text, its key reads over false with n_dead_tup under the line, and no second odr arm within 10 minutes; every key written across the weekend with any over true named; read with scripts/fix1521-read-push.sql and scripts/fix1521-read-keys.sql",
+      "after": "2026-12-20T12:00Z"
+    }
+  ]
+}
