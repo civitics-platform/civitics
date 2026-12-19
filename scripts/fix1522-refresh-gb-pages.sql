@@ -1,8 +1,8 @@
 -- =============================================================================
 -- fix1522-refresh-gb-pages (cc-433 G8) — WRITE: one call of
 -- public.refresh_gb_page_cache() in one guarded transaction, then
--- VACUUM (ANALYZE) of the one store. Run only once FIX-1522's held file
--- (supabase/held/fix1522_recent_votes_congress_only.sql) is live.
+-- VACUUM (ANALYZE) of the one store. Run only once FIX-1522's migration
+-- (supabase/migrations/20261219001000_fix1522_recent_votes_congress_only.sql) is live.
 -- The shape is cc-429's scripts/fix1520-refresh-agency-pages.sql.
 --
 -- Writes: gb_page_cache only. The refresher upserts one row per active

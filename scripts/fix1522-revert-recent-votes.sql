@@ -1,7 +1,7 @@
 -- =============================================================================
 -- scripts/fix1522-revert-recent-votes.sql — FIX-1522 (cc-433) ROLLBACK of
--- supabase/held/fix1522_recent_votes_congress_only.sql (a migration once the
--- push prompt moves it): get_institution_recent_votes back to the body of
+-- supabase/migrations/20261219001000_fix1522_recent_votes_congress_only.sql (held
+-- until cc-436 moved it): get_institution_recent_votes back to the body of
 -- 20260529150000_institution_recent_votes_rpc_v2.sql, md5(prosrc)
 -- 6035440931d48c07e0860ad28e3daa7c, its return columns and its grants as they
 -- stood (PUBLIC, anon, authenticated, service_role), by DROP and CREATE.

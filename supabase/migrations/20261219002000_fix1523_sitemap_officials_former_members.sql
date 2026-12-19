@@ -2,12 +2,16 @@
 -- FIX-1523 — the sitemap's officials set keeps former members with a record,
 -- and its refresh no longer TRUNCATEs (cc-433, G5–G7).
 --
--- NOT A MIGRATION YET; THE PUSH PROMPT MOVES IT. Written by cc-433 (code only,
--- no prod contact) in supabase/held/. The push prompt moves it into
--- supabase/migrations/ with one `git mv` at a free version, the SQL below this
--- header unchanged, and pushes it class P; then scripts/fix1523-rehearse-
--- sitemap-officials.sql and, on Craig's go, scripts/fix1523-refresh-sitemap-
--- officials.sql.
+-- A MIGRATION SINCE cc-436. Written by cc-433 as
+-- supabase/held/fix1523_sitemap_officials_former_members.sql (code only, no
+-- prod contact). cc-436 moved it here with one `git mv`, the SQL below this
+-- header unchanged, at the version after FIX-1522's
+-- (20261219001000_fix1522_recent_votes_congress_only.sql), for one class-P
+-- push of the two; then scripts/fix1523-rehearse-sitemap-officials.sql and,
+-- on Craig's go, scripts/fix1523-refresh-sitemap-officials.sql. It does not
+-- depend on FIX-1522's file. It is CLASS P (the locks below, lock_timeout 5s),
+-- IDEMPOTENT, and its ROLLBACK is scripts/fix1523-revert-sitemap-officials.sql;
+-- each as stated below.
 --
 -- THE FINDING (cc-428 / cc-429 B3, ruling 3a). refresh_official_content_ids()
 -- (20260627001200, FIX-685) TRUNCATEs official_content_ids, then INSERTs

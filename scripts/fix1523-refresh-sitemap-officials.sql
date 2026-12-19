@@ -1,8 +1,8 @@
 -- =============================================================================
 -- fix1523-refresh-sitemap-officials (cc-433 G8) — WRITE: one call of
 -- public.refresh_official_content_ids() in one guarded transaction, then
--- VACUUM (ANALYZE) of the one store. Run only once FIX-1523's held file
--- (supabase/held/fix1523_sitemap_officials_former_members.sql) is live.
+-- VACUUM (ANALYZE) of the one store. Run only once FIX-1523's migration
+-- (supabase/migrations/20261219002000_fix1523_sitemap_officials_former_members.sql) is live.
 -- The shape is cc-429's scripts/fix1520-refresh-agency-pages.sql.
 --
 -- Writes: official_content_ids only. The new body deletes the ids that left,

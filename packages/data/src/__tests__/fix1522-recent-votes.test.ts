@@ -1,7 +1,7 @@
 /**
- * cc-433 — FIX-1522, HELD (not a migration yet; the push prompt moves it and
- * pushes it class P):
- *   supabase/held/fix1522_recent_votes_congress_only.sql   (G1–G3, G7)
+ * cc-433 — FIX-1522, a migration since cc-436 (written in supabase/held/;
+ * cc-436 moved it with one `git mv` and pushed it class P with FIX-1523's):
+ *   supabase/migrations/20261219001000_fix1522_recent_votes_congress_only.sql   (G1–G3, G7)
  *   scripts/fix1522-revert-recent-votes.sql                 (its revert)
  *
  * Runs via:  tsx --test src/__tests__/fix1522-recent-votes.test.ts
@@ -32,7 +32,15 @@ import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const FILE = () => read(path.join(ROOT, "supabase", "held", "fix1522_recent_votes_congress_only.sql"));
+const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
+const SUFFIX = "_fix1522_recent_votes_congress_only.sql";
+// cc-436: a migration, found by its suffix (it was supabase/held/fix1522_recent_votes_congress_only.sql)
+function one(suffix: string): string {
+  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));
+  assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
+  return read(path.join(MIGRATIONS, hits[0] as string));
+}
+const FILE = () => one(SUFFIX);
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1522-revert-recent-votes.sql"));
 const MIGRATION = () =>
   read(path.join(ROOT, "supabase", "migrations", "20260529150000_institution_recent_votes_rpc_v2.sql"));
@@ -58,14 +66,19 @@ const md5 = (s: string) => createHash("md5").update(s).digest("hex");
 // Text
 // ---------------------------------------------------------------------------
 
-test("held file: the DROP over the old body only, the CREATE, the grants restated, lock_timeout 5s; held, not a migration", () => {
+test("the file: the DROP over the old body only, the CREATE, the grants restated, lock_timeout 5s; a migration (cc-436)", () => {
   const sql = FILE();
   const code = stripComments(sql);
-  assert.match(sql, /NOT A MIGRATION YET; THE PUSH PROMPT MOVES IT\. Written by cc-433/);
-  assert.ok(
-    !fs.readdirSync(path.join(ROOT, "supabase", "migrations")).some((f) => /fix1522/.test(f)),
-    "held, not a migration",
+  // cc-436: moved by one `git mv`; the header says so, and supabase/held/ holds no copy
+  assert.match(sql, /-- A MIGRATION SINCE cc-436\. Written by cc-433 as\n-- supabase\/held\/fix1522_recent_votes_congress_only\.sql/);
+  assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+  assert.deepEqual(
+    fs.readdirSync(MIGRATIONS).filter((f) => /fix1522/.test(f)),
+    ["20261219001000_fix1522_recent_votes_congress_only.sql"],
+    "exactly one migration, the version before FIX-1523's",
   );
+  const held = path.join(ROOT, "supabase", "held");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1522/.test(f)) : [], [], "supabase/held/ holds no FIX-1522 file");
   assert.equal([...code.matchAll(/\bDROP FUNCTION\b/g)].length, 1, "one DROP");
   assert.match(
     code,
@@ -86,7 +99,7 @@ test("held file: the DROP over the old body only, the CREATE, the grants restate
   assert.doesNotMatch(code, /FUNCTION public\.get_gb_page_live/, "get_gb_page_live is not edited");
 });
 
-test("held body: Congress only, from vote_rolls; votes read for the measure alone — no count, no party_line, no unanimous; md5 is the pin", () => {
+test("the body: Congress only, from vote_rolls; votes read for the measure alone — no count, no party_line, no unanimous; md5 is the pin", () => {
   const [b] = bodies(FILE());
   assert.ok(b);
   assert.equal(md5(b), NEW_MD5);

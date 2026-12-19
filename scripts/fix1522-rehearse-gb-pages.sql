@@ -10,7 +10,7 @@
 -- cc-429 B3's, prod and the clone). The row prints them as read now under
 -- src_md5 / pins_hold; pins_hold false means FIX-1522 is not live or a body
 -- moved: do not trust the row.
---   get_institution_recent_votes  md5(prosrc) 5d0e6b5c85548aa79352d6fc9f04f69f  (FIX-1522, supabase/held/fix1522_recent_votes_congress_only.sql)
+--   get_institution_recent_votes  md5(prosrc) 5d0e6b5c85548aa79352d6fc9f04f69f  (FIX-1522, supabase/migrations/20261219001000_fix1522_recent_votes_congress_only.sql)
 --   get_gb_page_live              md5(prosrc) 11d841b15bf2e3fb48d830ef194ad361
 --   refresh_gb_page_cache         md5(prosrc) c95760f4561db732a93a341e57fbbeb5
 --

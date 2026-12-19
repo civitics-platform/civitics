@@ -1,7 +1,7 @@
 /**
- * cc-433 — FIX-1523, HELD (not a migration yet; the push prompt moves it and
- * pushes it class P):
- *   supabase/held/fix1523_sitemap_officials_former_members.sql   (G5–G7)
+ * cc-433 — FIX-1523, a migration since cc-436 (written in supabase/held/;
+ * cc-436 moved it with one `git mv` and pushed it class P with FIX-1522's):
+ *   supabase/migrations/20261219002000_fix1523_sitemap_officials_former_members.sql   (G5–G7)
  *   scripts/fix1523-revert-sitemap-officials.sql                  (its revert)
  *
  * Runs via:  tsx --test src/__tests__/fix1523-sitemap-officials.test.ts
@@ -28,7 +28,15 @@ import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const FILE = () => read(path.join(ROOT, "supabase", "held", "fix1523_sitemap_officials_former_members.sql"));
+const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
+const SUFFIX = "_fix1523_sitemap_officials_former_members.sql";
+// cc-436: a migration, found by its suffix (it was supabase/held/fix1523_sitemap_officials_former_members.sql)
+function one(suffix: string): string {
+  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));
+  assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
+  return read(path.join(MIGRATIONS, hits[0] as string));
+}
+const FILE = () => one(SUFFIX);
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1523-revert-sitemap-officials.sql"));
 const MIGRATION = () => read(path.join(ROOT, "supabase", "migrations", "20260627001200_fix685_official_content_ids.sql"));
 const LOCAL_DSN =
@@ -48,13 +56,18 @@ const md5 = (s: string) => createHash("md5").update(s).digest("hex");
 // Text
 // ---------------------------------------------------------------------------
 
-test("held file: no TRUNCATE; G5's predicate; one statement deletes the ids that left, inserts the ids that joined, stamps the rest; held, not a migration", () => {
+test("the file: no TRUNCATE; G5's predicate; one statement deletes the ids that left, inserts the ids that joined, stamps the rest; a migration (cc-436)", () => {
   const sql = FILE();
-  assert.match(sql, /NOT A MIGRATION YET; THE PUSH PROMPT MOVES IT\. Written by cc-433/);
-  assert.ok(
-    !fs.readdirSync(path.join(ROOT, "supabase", "migrations")).some((f) => /fix1523/.test(f)),
-    "held, not a migration",
+  // cc-436: moved by one `git mv` at the version after FIX-1522's; the header says so, supabase/held/ holds no copy
+  assert.match(sql, /-- A MIGRATION SINCE cc-436\. Written by cc-433 as\n-- supabase\/held\/fix1523_sitemap_officials_former_members\.sql/);
+  assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+  assert.deepEqual(
+    fs.readdirSync(MIGRATIONS).filter((f) => /fix152[23]/.test(f)).sort(),
+    ["20261219001000_fix1522_recent_votes_congress_only.sql", "20261219002000_fix1523_sitemap_officials_former_members.sql"],
+    "exactly one migration each, FIX-1522's then FIX-1523's",
   );
+  const held = path.join(ROOT, "supabase", "held");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1523/.test(f)) : [], [], "supabase/held/ holds no FIX-1523 file");
   const [b] = bodies(sql);
   assert.ok(b);
   assert.equal(md5(b), NEW_MD5);

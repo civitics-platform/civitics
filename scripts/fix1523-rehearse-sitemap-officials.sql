@@ -11,7 +11,7 @@
 -- cc-429 B3's / cc-386's, prod and the clone). The row prints them as read now
 -- under src_md5 / pins_hold; pins_hold false means FIX-1523 is not live or a
 -- body moved: do not trust the row.
---   refresh_official_content_ids  md5(prosrc) 63a10ad30c0777f1b86ae4d224653d92  (FIX-1523, supabase/held/fix1523_sitemap_officials_former_members.sql)
+--   refresh_official_content_ids  md5(prosrc) 63a10ad30c0777f1b86ae4d224653d92  (FIX-1523, supabase/migrations/20261219002000_fix1523_sitemap_officials_former_members.sql)
 --   official_is_content_bearing   md5(prosrc) 982cc3e59385dcf39e9d18e738db6eed
 --   get_sitemap_official_ids      md5(prosrc) e82d829396e65e25afc3ed514010cf7e
 --

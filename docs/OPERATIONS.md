@@ -3062,7 +3062,7 @@ Its third statement holds the `/jurisdictions` list's two plans as `anon`
 files, not migrations. The page change is deployed. Both FIXes stay open until
 the push and the two refreshes on prod.
 
-- `supabase/held/fix1522_recent_votes_congress_only.sql` replaces
+- `supabase/migrations/20261219001000_fix1522_recent_votes_congress_only.sql` (held until cc-436) replaces
   `get_institution_recent_votes` by DROP and CREATE: `6035440931d48c07…` →
   `5d0e6b5c85548aa7…`.
   - Rows come only for a `legislature_upper` or `legislature_lower` body whose
@@ -3075,7 +3075,7 @@ the push and the two refreshes on prod.
     Eastern of its `vote_date`. That keeps `get_gb_page_live`'s own
     `ORDER BY voted_at` in day order, and `get_gb_page_live` is not edited.
   - Revert: `scripts/fix1522-revert-recent-votes.sql`.
-- `supabase/held/fix1523_sitemap_officials_former_members.sql` replaces
+- `supabase/migrations/20261219002000_fix1523_sitemap_officials_former_members.sql` (held until cc-436) replaces
   `refresh_official_content_ids`' body: `27c2ddff3c9cfc3e…` →
   `63a10ad30c0777f1…`.
   - The set is `(o.is_active OR o.tier = 'former') AND

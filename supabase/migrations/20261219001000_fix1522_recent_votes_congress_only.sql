@@ -2,11 +2,15 @@
 -- FIX-1522 — a governing body's recent votes: the U.S. House and Senate only,
 -- read from vote_rolls (cc-433, G1–G3, G7).
 --
--- NOT A MIGRATION YET; THE PUSH PROMPT MOVES IT. Written by cc-433 (code only,
--- no prod contact) in supabase/held/. The push prompt moves it into
--- supabase/migrations/ with one `git mv` at a free version, the SQL below this
--- header unchanged, and pushes it class P; then scripts/fix1522-rehearse-gb-
--- pages.sql and, on Craig's go, scripts/fix1522-refresh-gb-pages.sql.
+-- A MIGRATION SINCE cc-436. Written by cc-433 as
+-- supabase/held/fix1522_recent_votes_congress_only.sql (code only, no prod
+-- contact). cc-436 moved it here with one `git mv`, the SQL below this header
+-- unchanged, at the version before FIX-1523's
+-- (20261219002000_fix1523_sitemap_officials_former_members.sql), for one
+-- class-P push of the two; then scripts/fix1522-rehearse-gb-pages.sql and, on
+-- Craig's go, scripts/fix1522-refresh-gb-pages.sql. It is CLASS P (the locks
+-- below, lock_timeout 5s), IDEMPOTENT, and its ROLLBACK is
+-- scripts/fix1522-revert-recent-votes.sql; each as stated below.
 --
 -- THE FINDING (cc-428 / cc-429 B3, ruling 2a). get_gb_page_live takes
 -- recent_votes from get_institution_recent_votes(p_id, 10), which picked

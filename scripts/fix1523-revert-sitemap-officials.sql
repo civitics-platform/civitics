@@ -1,7 +1,7 @@
 -- =============================================================================
 -- scripts/fix1523-revert-sitemap-officials.sql — FIX-1523 (cc-433) ROLLBACK of
--- supabase/held/fix1523_sitemap_officials_former_members.sql (a migration once
--- the push prompt moves it): refresh_official_content_ids back to the body of
+-- supabase/migrations/20261219002000_fix1523_sitemap_officials_former_members.sql
+-- (held until cc-436 moved it): refresh_official_content_ids back to the body of
 -- 20260627001200_fix685_official_content_ids.sql, md5(prosrc)
 -- 27c2ddff3c9cfc3eeda24095d785a4c7 — TRUNCATE, then `o.is_active AND
 -- official_is_content_bearing(o.id)`. Its proconfig is restated as it stands
