@@ -3549,6 +3549,34 @@ inside the span.
   his role line. Molinaro and Waltz stay held, because the clone's `plum_id`s
   are not prod's.
 
+**The day after (cc-437).** Read on prod 04:48–04:50Z 2026-12-19 with
+`fix1464-read-day-after.sql` (cc-437 added `the_13`, `the_13_index` and
+`the_six_senate`, and moved its floors to the apply) and the five companion
+files. FIX-1464's day-after record is **not** made: the six senators' read
+misses.
+
+| read | expected | read |
+|---|---|---|
+| `the_13` | 13 rows, cc-428's ids, `former`, inactive | 13 of 13. 7 were touched by the 12-17 nightly's departed-term pass (21:07:43–44Z, `written` 7); each is still `former` and inactive |
+| two rows / candidates | 0, 0 | 0, 0 (735 bioguide rows: 538 elected, 197 former) |
+| `promoted_not_former_inactive` | Sherrod Brown alone | Sherrod Brown alone (`elected`, `term_start` 2026-12-15) |
+| `the_13_index` | 13, former, refreshed after the apply | 13, `former` (7 Former Representative, 6 Former Senator), refreshed 06:03:08Z 12-18 |
+| `fix1478-read-search-index.sql` | both differences empty | both empty; 197 former, 0 with a chamber or activity |
+| `the_six_senate` | each holds Senate rows; 0 held | **miss**: Inhofe 693, Menendez 1,194, Romney 1,200, Sinema 1,200, Mullin 513 rows, all created after the apply; 806 rolls still hold Mullin (806), Romney (98) and Sinema (98); Loeffler 0 rows and on no stamp |
+| casts runs since 12-17 | one `complete` from stamps, none refused | 6 `complete`, 1,200 rolls and 4,794 rows from stamps, 0 refused, 0 disagreements, switch on |
+| re-reads waiting | 0, 0 | 0, 0 |
+| bill-details runs since 12-17 | the due re-reads done | 356 selected (03:05Z 12-17), 356 done by 12:32:58Z over five runs, 0 left; sponsors set 25, cosponsors inserted 446 |
+
+- **The 806 held rolls** are the walker's queue, not a refusal. The
+  from-stamps pass takes `STAMP_ROLL_LIMIT` (200) rolls a run in Congress,
+  session and roll order. It has drained Inhofe and Menendez. 98 rolls of
+  118-2 still hold all three; 708 of 119-1 and 119-2 hold Mullin alone.
+- **Loeffler** has no stored Senate roll to hold her. The stored span starts
+  at `senate-117-1-00003` (2021-01-20), the day her term ended, and no stamp
+  names `L000594`.
+- **Craig's look** at Bishop's, Long's and Haaland's pages: "all three as
+  expected".
+
 **The manifest's header.**
 
 - `# format:` names the build's manifest format (`former-members/4` since
