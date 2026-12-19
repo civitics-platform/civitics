@@ -1,8 +1,8 @@
 -- =============================================================================
 -- supabase/held/fix1524_1_jurisdiction_names_storage_main.sql — FIX-1524
--- (cc-441 N1; cc-443 M1 adds metadata), file 1 of 2. HELD: NOT A MIGRATION
--- YET. The push prompt moves it into supabase/migrations/ with one git mv,
--- below file 2's version.
+-- (cc-441 N1; cc-443 M1 adds metadata), file 1 of 2.
+-- HELD: NOT A MIGRATION YET. The push prompt moves it into
+-- supabase/migrations/ with one git mv, below file 2's version.
 --
 -- WHAT IT IS. One transaction: public.jurisdictions.name, short_name and
 -- metadata go from STORAGE EXTENDED to STORAGE MAIN, and a read-back.

@@ -1,8 +1,8 @@
 -- =============================================================================
 -- supabase/held/fix1524_2_jurisdiction_names_back_in_row.sql — FIX-1524
--- (cc-441 N2; cc-443 M2 adds metadata), file 2 of 2. HELD: NOT A MIGRATION
--- YET. The push prompt moves it into supabase/migrations/ with one git mv,
--- above file 1's version.
+-- (cc-441 N2; cc-443 M2 adds metadata), file 2 of 2.
+-- HELD: NOT A MIGRATION YET. The push prompt moves it into
+-- supabase/migrations/ with one git mv, above file 1's version.
 --
 -- WHAT IT IS. One transaction, one DO block: every public.jurisdictions row
 -- whose name, short_name or metadata is stored out of line
