@@ -1,0 +1,36 @@
+{
+  "cc": "437",
+  "prompt": "cc-prompt-437-fri-records-fix1464-day-after-the-13-held-members-rows-search-index-senate-casts-inserted-bill-details-re-reads-read-file-edited-first-craigs-look-at-three-pages-prod-reads.md",
+  "started_at": "2026-12-19T04:45:43Z",
+  "finished_at": "2026-12-19T05:15:00Z",
+  "head_before": "0946e8c3",
+  "head_after": "eebc5ec4",
+  "commits": [
+    {
+      "sha": "e8646395",
+      "subject": "[skip vercel] chore(scripts): FIX-1464's day-after read edited for the 13 held members — fix1464-read-day-after.sql gains the_13 (every officials row on the 13 bioguides), the_13_index (their entity_search_index rows less search_tsv) and the_six_senate (the six senators' stored Senate votes, those created after 00:57:07Z 12-17, and the Senate stamps still holding each unresolved, matched on the stamp's own bioguide since no officials row carries an LIS id); promoted_updated_since_apply's floor 12-01T02:00Z → 12-17T00:57:07Z with its rows (at most 50), congress_officials_runs' floor → 12-17T00:00Z; fix1483-read-senate-casts-runs.sql and fix1452-read-runs.sql move their floor literals to 12-17T00:00Z (cc-437 Item 1)"
+    },
+    {
+      "sha": "eebc5ec4",
+      "subject": "[skip vercel] docs: FIX-1464's day after on prod (cc-437) — OPERATIONS §Former members' rows gains \"The day after (cc-437)\": the 13 rows read former and inactive on cc-428's ids (7 touched by the 12-17 nightly's departed-term pass), the index holds each as former (refreshed 06:03:08Z 12-18), the search difference empty both ways, the re-reads 356 selected and 356 done with 0 waiting; the six senators' read misses — 806 Senate rolls still hold Mullin (806), Romney (98) and Sinema (98) in the walker's from-stamps queue (200 rolls a run), Loeffler has no stored roll (the span starts 2021-01-20) — so no record; Craig's look \"all three as expected\" (cc-437 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 4 (F4): FIX-1464 is not recorded. the_six_senate missed: at 04:50:22Z 12-19, 806 Senate vote_rolls rows still hold Mullin (806), Romney (98) or Sinema (98) unresolved, and Loeffler has 0 Senate rows and is on no stamp. The STOP row's prints were made (the held rolls, first 20; the casts runs since the apply; the switch). F5: no FIX filed, since no row read names a defect: the walker drains 200 stamped rolls a run, and Loeffler's term ends before the stored span."
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1464",
+      "what": "the_six_senate on prod (fix1464-read-day-after.sql): 0 Senate vote_rolls rows still holding Mullin, Romney or Sinema unresolved (806, 98 and 98 at 04:50Z 12-19), each with Senate rows created after the apply; Loeffler reads 0 rows by her term (the stored span starts senate-117-1-00003, 2021-01-20, and no stamp names L000594), which the record reads as such; every other day-after read held and Craig's look at Bishop, Long and Haaland read all three as expected",
+      "after": "2026-12-19T05:15Z"
+    }
+  ]
+}
