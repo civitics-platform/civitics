@@ -1,0 +1,106 @@
+# FIX-1475 person links — scripts/link-official-persons.ts (cc-350)
+# format: person-links/3
+# db: postgres.xsazcoxinpgttgquwvuf@aws-0-us-west-2.pooler.supabase.com:5432/postgres
+# built_at: 2026-12-19T07:06:34.085Z
+# current_last_modified: Thu, 17 Dec 2026 13:49:13 GMT
+# historical_last_modified: Thu, 17 Dec 2026 13:49:13 GMT
+# executive_last_modified: Thu, 17 Dec 2026 13:49:19 GMT
+# executive_etag: W/"6b23e85f-b453"
+# tables: present
+# reviewed_list: person-links-reviewed.tsv (33 lines)
+# counts: primary=5 link=5 dissolve=0 hold_no_primary=22 hold_cross_bioguide=0 hold_unlisted_id=0 hold_not_candidate=0 hold_retired_unheld=1 hold_reviewed_unresolved=0 hold_reviewed_never=0 hold_other_person=0
+# already_linked: 313
+# single_row: 299
+# retired_links: 0
+# mixed_claims: 0
+# reviewed_lines: link=18 never=11 hold=4
+# reviewed_outcomes: already_linked=18
+# reviewed line 7: link bioguide:B001267 fec:P00011833 → already_linked 39d7d520-b198-4ae6-b5c2-2d3bd33f62cb — 39d7d520-b198-4ae6-b5c2-2d3bd33f62cb is linked to this person already
+# reviewed line 8: link bioguide:B001288 fec:P00009795 → already_linked 5bc772da-bfd1-4540-9fe2-78e76c62cc39 — 5bc772da-bfd1-4540-9fe2-78e76c62cc39 is linked to this person already
+# reviewed line 9: link bioguide:G000555 fec:P00009290 → already_linked 6482da1c-f427-4bed-859f-bbbee98364c7 — 6482da1c-f427-4bed-859f-bbbee98364c7 is linked to this person already
+# reviewed line 10: link bioguide:G000359 fec:P60007697 → already_linked 7b069cc7-d06a-45e6-bf3e-85bf062ca14a — 7b069cc7-d06a-45e6-bf3e-85bf062ca14a is linked to this person already
+# reviewed line 11: link bioguide:H001075 fec:P00009423 → already_linked 1f7033e4-bfa5-409b-9011-58e5e6efe93a — 1f7033e4-bfa5-409b-9011-58e5e6efe93a is linked to this person already
+# reviewed line 12: link bioguide:H000273 fec:P00010520 → already_linked 246f51f2-1bd8-403e-a489-c37878308c70 — 246f51f2-1bd8-403e-a489-c37878308c70 is linked to this person already
+# reviewed line 13: link bioguide:K000367 fec:P80006117 → already_linked bd70063c-de62-4d0d-bf11-ccc80c55ee25 — bd70063c-de62-4d0d-bf11-ccc80c55ee25 is linked to this person already
+# reviewed line 14: link bioguide:M001196 fec:P00011866 → already_linked 87989d9c-918e-474e-9202-c8c945842e74 — 87989d9c-918e-474e-9202-c8c945842e74 is linked to this person already
+# reviewed line 15: link bioguide:P000603 fec:P40003576 → already_linked 487abe5a-68e7-41a2-863b-84253467d87f — 487abe5a-68e7-41a2-863b-84253467d87f is linked to this person already
+# reviewed line 16: link bioguide:P000616 fec:P40016131 → already_linked f7da1082-e0d4-4803-9a1f-20f79133b9de — f7da1082-e0d4-4803-9a1f-20f79133b9de is linked to this person already
+# reviewed line 17: link bioguide:R000595 fec:P60006723 → already_linked b32b14e8-fa2a-42ed-a8d4-d1039b78a5bd — b32b14e8-fa2a-42ed-a8d4-d1039b78a5bd is linked to this person already
+# reviewed line 18: link bioguide:S000033 fec:P60007168 → already_linked c532798c-97f6-4a05-9d6b-decdc7b36bba — c532798c-97f6-4a05-9d6b-decdc7b36bba is linked to this person already
+# reviewed line 19: link bioguide:S001193 fec:P00011312 → already_linked f7a980bf-e915-4464-bf76-514d49222f43 — f7a980bf-e915-4464-bf76-514d49222f43 is linked to this person already
+# reviewed line 20: link bioguide:W000817 fec:P00009621 → already_linked 80e61663-5da9-4404-b75d-a5db367a921e — 80e61663-5da9-4404-b75d-a5db367a921e is linked to this person already
+# reviewed line 21: link bioguide:Z000017 plum:usplum-74e0f3b21aba4f7a338742b509f86f485919dd7a → already_linked b46bbc92-ad69-40c4-b71e-3a0ff0598076 — b46bbc92-ad69-40c4-b71e-3a0ff0598076 is linked to this person already
+# reviewed line 22: link bioguide:D000632 nomination:119-60-08 → already_linked 6a0fe551-508f-40dc-ba25-dd4eaed1bb17 — 6a0fe551-508f-40dc-ba25-dd4eaed1bb17 is linked to this person already
+# reviewed line 23: link bioguide:W000828 nomination:119-12-45 → already_linked 7c272393-1a1d-42a6-b67c-271c590a3a4e — 7c272393-1a1d-42a6-b67c-271c590a3a4e is linked to this person already
+# reviewed line 24: link seed:potus_current fec:P80001571 → already_linked 579fcb44-1f5d-46f6-b69e-7c047638833d — 579fcb44-1f5d-46f6-b69e-7c047638833d is linked to this person already
+# reviewed line 25: never bioguide:B001248 plum:usplum-5d8663cd04e5d66bacdb1c7b7743864b84caf4b2 → never 4607b053-3262-4ba7-a2b7-87a5b435cf9c — Craig 2026-12-07; another person of the same name
+# reviewed line 26: never bioguide:D000230 plum:usplum-49bc66f2ec1aa0dc805932fd98927433f10833eb → never cdb4125f-525b-4f90-8d59-6fc9cc7bc0c8 — Craig 2026-12-07; another person of the same name
+# reviewed line 27: never bioguide:D000482 plum:usplum-cc4a87219050879ceebcc8d07c6f21669db7cc33 → never d116be3d-fb11-488a-ab3f-22adb9ca49fa — Craig 2026-12-07; another person of the same name
+# reviewed line 28: never bioguide:G000590 plum:usplum-a6480e77bfb34755dc81cb04d3d9c4535417d9e8 → never fa9b5471-5284-4725-bfcd-dc09b1288c16 — Craig 2026-12-07; another person of the same name
+# reviewed line 29: never bioguide:S000522 plum:usplum-2c72077b7660e5c162b0a6abc72cb445dbdb4330 → never 0420960b-40ad-4ebe-a977-3615165c9615 — Craig 2026-12-07; another person of the same name
+# reviewed line 30: never bioguide:S000522 fec:H0CA25253 → never 233a8076-ec9f-4770-9a3a-dc65c68468b3 — Craig 2026-12-07; another person of the same name
+# reviewed line 31: never bioguide:S000522 fec:P80007263 → never d6aa01ab-82f3-4289-8862-9a630d19f26f — Craig 2026-12-07; another person of the same name
+# reviewed line 32: never bioguide:G000598 fec:P00016212 → never 18364b3a-9d09-439e-bc5d-0704a8c207ef — Craig 2026-12-07; another person of the same name
+# reviewed line 33: never bioguide:H001068 fec:P40008401 → never 50081ea3-8769-4b34-841c-ead4c9ccc87d — Craig 2026-12-07; another person of the same name
+# reviewed line 34: never bioguide:S001195 fec:P20005559 → never 5010250f-b21c-4a64-932f-c0ca8b92627c — Craig 2026-12-07; another person of the same name
+# reviewed line 35: never bioguide:S001195 fec:P00013607 → never b5eb3b24-7307-4e06-9a26-925277d9e248 — Craig 2026-12-07; another person of the same name
+# reviewed line 36: hold bioguide:S000033 fec:P40019242 → hold 2607f896-d087-48ae-afb3-9e4c9a0c9c32 — Craig 2026-12-07; FEC lists a Bernard Sanders, unaffiliated, 2024, no committee
+# reviewed line 37: hold bioguide:H001075 fec:P00004523 → hold 83afbd1e-658d-4a07-a8be-8372bd6f750e — Craig 2026-12-07; FEC's P00004523 is Sharon Wanda Harrell; the stub's name came from a filer
+# reviewed line 38: hold bioguide:H001075 fec:P90000423 → hold 3d07611a-7cc9-4564-a8e6-961565a7b7ec — Craig 2026-12-07; FEC has no such candidate page
+# reviewed line 39: hold bioguide:H001075 fec:P90022716 → hold 066ecd5d-4d59-4717-bc10-5efe38557a3d — Craig 2026-12-07; unread; the same filings
+# wikidata_links: 1
+# wikidata_no_primary: 5
+# wikidata_not_own: 18
+# wikidata_not_own 0b23a794-a4bb-4f42-85a3-9f74fb570dfd plum_id=Q17402717 (listed for P000612) source=fec_bulk_ie 'Candidate for Senator' — a plum_id on a fec_bulk_ie row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 252f7bfa-2ae3-4c56-8430-96d3fe7292f0 plum_id=Q947168 (listed for P000588) source=congress_nominations 'Director of the Bureau of Land Management' — a plum_id on a congress_nominations row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 49001d74-76a1-4d7a-b591-c7c5dd153b29 plum_id=Q2262244 (listed for M001185) source=fec_bulk_cn 'Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 497800d3-565a-4865-b354-ed4f1040c46b plum_id=Q465749 (listed for N000184) source=wikidata_agency_leadership 'Head of DHS' — a plum_id on a wikidata_agency_leadership row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 5221edd6-26a0-4714-926e-9f0752ce5c42 plum_id=Q24435337 (listed for F000467) source=fec_bulk_cn 'Candidate for Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 53a27958-09bb-451d-ab7d-5bc631f4e4db plum_id=Q955542 (listed for B000177) source=fec_bulk_cn 'Candidate for Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 56369280-c456-46e9-87b7-fc29e9d36db8 plum_id=Q1855840 (listed for B000287) source=fec_bulk_cn 'Candidate for Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 6e532cb6-6a1c-4394-a3a6-e36a4fb4521e plum_id=Q76570207 (listed for L000594) source=fec_bulk_ie 'Senator' — a plum_id on a fec_bulk_ie row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 6e5d3218-2b01-4608-95a9-6f21d8dfcb4a plum_id=Q115522128 (listed for C001135) source=fec_bulk_cn 'Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 809a4f14-9a95-4afb-86e1-8a2eb23591ad plum_id=Q16221257 (listed for Z000017) source=wikidata_agency_leadership 'Head of EPA' — a plum_id on a wikidata_agency_leadership row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 8eecbbcd-69e0-41c6-81b0-40f2d56929ec plum_id=Q535254 (listed for H000676) source=plum_book 'CANADA - Ambassador to' — a plum_id on a plum_book row: plum-book's Phase 3b re-keys any non-sitting row it matches by name, its own included, so this Q may be a name's (cc-377 read 2)
+# wikidata_not_own 913c2128-8f70-4936-9123-316d698829ab plum_id=Q324546 (listed for R000595) source=wikidata_agency_leadership 'Head of DOS' — a plum_id on a wikidata_agency_leadership row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 98425a89-d217-42a9-a93f-c4513bbb4517 plum_id=Q55386653 (listed for W000823) source=fec_bulk_cn 'Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own 9c8e881a-aca6-4dda-bbac-285233d1b890 plum_id=Q54860790 (listed for H001080) source=fec_bulk_cn 'Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own a65e5d9b-c690-4c05-83f1-899da185364c plum_id=Q6758333 (listed for M001221) source=fec_bulk_cn 'Representative' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own c9972042-5660-40b2-9607-7d5df5a1f527 plum_id=Q16195097 (listed for G000575) source=plum_book 'ASSISTANT SECRETARY FOR OFFICE OF LEGISLATION AND CONGRESSIONAL AFFAIRS' — a plum_id on a plum_book row: plum-book's Phase 3b re-keys any non-sitting row it matches by name, its own included, so this Q may be a name's (cc-377 read 2)
+# wikidata_not_own ee43dc92-ce77-4262-b3f2-2ac08bcff915 plum_id=Q1628398 (listed for P000600) source=fec_bulk_ie 'Candidate for Representative' — a plum_id on a fec_bulk_ie row: plum-book's Phase 3b wrote it by name
+# wikidata_not_own ef88b5b4-b369-47e0-a891-ac72895e1675 plum_id=Q863171 (listed for L000576) source=fec_bulk_cn 'Candidate for Senator' — a plum_id on a fec_bulk_cn row: plum-book's Phase 3b wrote it by name
+# --apply writes primary, link and dissolve rows only; every hold is listed, never written. Names decide nothing.
+person_key	class	evidence_kind	evidence_ref	official_id	primary_official_id	person_id	tier	role_title	name	live	claims	retired	seed_id	term_start	row_key	source	reason
+A000210	hold_no_primary			22107d06-0ab2-48f1-a680-fdffd4cc1260			candidate	Candidate for Senator	Robert Andrews	S8NJ00392	S8NJ00392					fec_bulk_cn	no row carries A000210
+A000210	hold_no_primary			97599cdc-62ca-43b3-92fb-47106ef48a61			candidate	Candidate for Representative	Robert Andrews	H0NJ01066	H0NJ01066					fec_bulk_cn	no row carries A000210
+B001256	hold_no_primary			38f4438c-1d87-4d78-9eae-a5a947929426			candidate	Candidate for Representative	Michele Bachmann	H6MN06074	H6MN06074					fec_bulk_cn	no row carries B001256
+B001256	hold_no_primary			f3cfec3d-2b52-482c-bade-d492b00b85f0			candidate	Candidate for President	Michele Bachmann	P20002978	P20002978					fec_bulk_cn	no row carries B001256
+F000444	hold_no_primary			bf9b1f11-b2bb-4d34-8966-6af2f10ab051			candidate	Candidate for Senator	Jeff Flake	S2AZ00141	S2AZ00141					fec_bulk_cn	no row carries F000444
+F000444	hold_no_primary			e4abeb8a-e20d-441b-9701-f7575e03512e			candidate	Candidate for Representative	Jeff Flake	H0AZ01184	H0AZ01184					fec_bulk_cn	no row carries F000444
+G000562	hold_no_primary			c2373139-4478-40d8-bc99-b24cf7583b23			candidate	Candidate for Senator	Cory Gardner	S4CO00395	S4CO00395					fec_bulk_cn	no row carries G000562
+G000562	hold_no_primary			eb47cfac-d48a-4726-b133-d1601fbde44c			candidate	Candidate for Representative	Cory Gardner	H0CO04122	H0CO04122					fec_bulk_cn	no row carries G000562
+H000807	hold_no_primary			04a1c04a-4cc8-471a-a6b8-ee99c8d5c358			candidate	Candidate for Representative	John Hostettler	H4IN08108	H4IN08108					fec_bulk_cn	no row carries H000807
+H000807	hold_no_primary			1b87dda2-f910-45f8-a3f6-ded8cf991433			candidate	Candidate for Representative	John Hostettler	H4IN08264	H4IN08264					fec_bulk_ie	no row carries H000807
+H001041	hold_no_primary			9577da96-2cef-4943-a3a6-e0eb5c9e99c8			candidate	Candidate for Senator	Dean Heller	S2NV00183	S2NV00183					fec_bulk_cn	no row carries H001041
+H001041	hold_no_primary			c128316b-a13d-4247-9a5b-9916a9f6d11f			candidate	Candidate for Representative	Dean Heller	H6NV02164	H6NV02164					fec_bulk_cn	no row carries H001041
+H001050	hold_no_primary			6c38c548-772c-44df-a212-05b3119b9dd1			candidate	Candidate for Representative	Colleen Hanabusa	H2HI02110	H2HI02110					fec_bulk_cn	no row carries H001050
+H001050	hold_no_primary			b4c80f32-1428-4df4-9c7f-155a678ee0c7			candidate	Candidate for Senator	Colleen Hanabusa	S4HI00144	S4HI00144					fec_bulk_cn	no row carries H001050
+H001080	primary	primary_bioguide	H001080	9c8e881a-aca6-4dda-bbac-285233d1b890	9c8e881a-aca6-4dda-bbac-285233d1b890		former	Representative	Debra A. Haaland	H8NM01331	H8NM01331			2019-01-03		fec_bulk_cn	a new person: the row carrying H001080
+H001080	link	feed_wikidata_id	legislators-historical.json H001080 id.wikidata Q54860790	5ae9a401-160c-4390-84a4-d43b2d16b2c5	9c8e881a-aca6-4dda-bbac-285233d1b890		elected	Head of DOI	Deb Haaland						wikidata:Q54860790	wikidata_agency_leadership	its own wikidata_id Q54860790 (wikidata_agency_leadership) is H001080's id.wikidata in legislators-historical.json
+I000024	primary	primary_bioguide	I000024	864b9770-6170-4c54-9b7b-ea0a28c0d6cf	864b9770-6170-4c54-9b7b-ea0a28c0d6cf		former	Senator	James M. Inhofe	S4OK00083	S4OK00083			1994-11-17		fec_bulk_cn	a new person: the row carrying I000024
+I000024	link	feed_fec_id	legislators-historical.json I000024 id.fec H6OK01102	658195bc-e3da-4237-9792-a63a2b17e222	864b9770-6170-4c54-9b7b-ea0a28c0d6cf		candidate	Candidate for Representative	James Inhofe	H6OK01102	H6OK01102					fec_bulk_ie	claims H6OK01102, listed for I000024 only
+M001190	primary	primary_bioguide	M001190	2d4b9674-f759-44db-a8f2-0d6842012470	2d4b9674-f759-44db-a8f2-0d6842012470		former	Senator	Markwayne Mullin	S2OK00186	S2OK00186			2023-01-03		fec_bulk_cn	a new person: the row carrying M001190
+M001190	link	feed_fec_id	legislators-historical.json M001190 id.fec H2OK02083	6cf209a4-4db8-4d99-96df-0c2a0e56dc15	2d4b9674-f759-44db-a8f2-0d6842012470		candidate	Candidate for Representative	Markwayne Mullin	H2OK02083	H2OK02083					fec_bulk_cn	claims H2OK02083, listed for M001190 only
+M001197	hold_no_primary			0a7d16c5-6832-46da-9958-deaa728788dc			candidate	Candidate for Representative	Martha Mcsally	H2AZ08102	H2AZ08102					fec_bulk_cn	no row carries M001197
+M001197	hold_no_primary			a37353a4-c702-41d2-a1e6-7b1a7c5b8ecf			candidate	Candidate for Senator	Martha Mcsally	S8AZ00221	S8AZ00221					fec_bulk_cn	no row carries M001197
+P000611	hold_no_primary			07565638-5e40-4e68-891c-82d3f304b88d			candidate	Candidate for Senator	Bruce Poliquin	S2ME00158	S2ME00158					fec_bulk_cn	no row carries P000611
+P000611	hold_no_primary			bf5dc939-8e6b-4b3d-966a-8d2f82cc9e4a			candidate	Candidate for Representative	Bruce Poliquin	H4ME02234	H4ME02234					fec_bulk_cn	no row carries P000611
+R000599	hold_retired_unheld			37f0714a-0dff-449b-8f1f-75038215a073	3915afdf-ca24-4512-b8c3-8d09b840528b		candidate	Candidate for Representative	Raul Ruiz			H2CA36439				fec_bulk_cn	merged_into 2b30b530-c56a-46d8-b4fb-483b35b3133c, not the primary 3915afdf-ca24-4512-b8c3-8d09b840528b
+R000615	primary	primary_bioguide	R000615	d80048d6-5c3f-4fa1-a868-5d853ddc1d47	d80048d6-5c3f-4fa1-a868-5d853ddc1d47		former	Senator	Mitt Romney	S8UT00176	S8UT00176			2019-01-03		fec_bulk_cn	a new person: the row carrying R000615
+R000615	link	feed_fec_id	legislators-historical.json R000615 id.fec S4MA00143	c38782bf-4cfd-418e-a4ae-8ad30703e42b	d80048d6-5c3f-4fa1-a868-5d853ddc1d47		candidate	Candidate for Senator	W Romney	S4MA00143	S4MA00143					fec_bulk_ie	claims S4MA00143, listed for R000615 only
+S001191	primary	primary_bioguide	S001191	9d0d8222-83fa-43ae-ac30-922bb8b79dd6	9d0d8222-83fa-43ae-ac30-922bb8b79dd6		former	Senator	Kyrsten Sinema	S8AZ00197	S8AZ00197			2019-01-03		fec_bulk_cn	a new person: the row carrying S001191
+S001191	link	feed_fec_id	legislators-historical.json S001191 id.fec H2AZ09019	b22ae238-299a-4c5f-9c51-b1bb754032b7	9d0d8222-83fa-43ae-ac30-922bb8b79dd6		candidate	Candidate for Representative	Kyrsten Sinema	H2AZ09019	H2AZ09019					fec_bulk_cn	claims H2AZ09019, listed for S001191 only
+U000014	hold_no_primary			cbbce39d-6b75-4617-9071-d3c478a4c312			candidate	Candidate for Representative	Robert Underwood	H0GU01035	H0GU01035					fec_bulk_cn	no row carries U000014
+U000014	hold_no_primary			e72536ed-83e2-410c-9c86-4682ecc6b0b2			candidate	Candidate for Representative	Robert Underwood	H2GU00025	H2GU00025					fec_bulk_cn	no row carries U000014
+Y000066	hold_no_primary			0c7f6130-c765-4a94-8d5e-1debb02fd69b			candidate	Candidate for Representative	David Young	S4IA00103	S4IA00103					fec_bulk_cn	no row carries Y000066
+Y000066	hold_no_primary			4920508a-1b6f-4c5f-b389-fc48efa06fbc			candidate	Candidate for Representative	David Young	H4IA03115	H4IA03115					fec_bulk_cn	no row carries Y000066
