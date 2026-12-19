@@ -1,0 +1,41 @@
+{
+  "cc": "443",
+  "prompt": "cc-prompt-443-fix1524-held-files-gain-metadata-three-columns-storage-main-one-rewrite-updated-at-unmoved-query-districts-read-before-and-after-clone-proof-code-only.md",
+  "started_at": "2026-12-19T20:07:42Z",
+  "finished_at": "2026-12-19T20:49:00Z",
+  "head_before": "4e3bb594",
+  "head_after": "1e407326",
+  "commits": [
+    {
+      "sha": "86c17dff",
+      "subject": "[skip vercel] feat(db): FIX-1524 files 1 and 2 and the revert gain metadata, still HELD — file 1 (fix1524_1_jurisdiction_names_storage_main.sql): the one ALTER TABLE names name, short_name and metadata, each SET STORAGE MAIN; the read-back RAISEs unless all three read m; the NOTICE of the four storages unchanged in shape. File 2 (fix1524_2_jurisdiction_names_back_in_row.sql): the guard reads all three m and the trigger O; the before and the after share one expression (rows, max(updated_at), md5 of id | name | short_name | updated_at | metadata::text in id order; names, short names and metadata out of line); one UPDATE of the rows where any of the three has a TOAST chunk id, name = name || '', short_name = short_name || '', metadata = metadata::text::jsonb (the text round trip, not || '{}'), the trigger disabled around it; the read-back RAISEs unless 0 / 0 / 0 out of line, the md5, max(updated_at), the count and the trigger O; NOTICE \"[fix1524] rows rewritten <n>; names out of line <a> → 0; short names <b> → 0; metadata <c> → 0; updated_at unmoved\". The revert: all three back to EXTENDED, read-back, NOTICE; it moves no row. Each header says why metadata joined (7,249 out of line on the clone, query_districts reads it over every district row, one rewrite instead of two). Compiled as pg_temp functions inside BEGIN … ROLLBACK, not run (cc-443 Item 1)"
+    },
+    {
+      "sha": "da4e1772",
+      "subject": "[skip vercel] fix(db): FIX-1524 files 1 and 2 — \"HELD: NOT A MIGRATION YET\" back on one header line (86c17dff's rewrap split it across two, and fix1524-names-in-row's text case matches the phrase whole); header text only, the SQL below each header unchanged (cc-443 Item 1)"
+    },
+    {
+      "sha": "6c7399b5",
+      "subject": "[skip vercel] test(db): FIX-1524 fix1524-names-in-row.test.ts follows the three columns — text: file 1 holds exactly the three SET STORAGE MAIN (name, short_name, metadata) in one ALTER TABLE and its read-back needs all three m; file 2's UPDATE is keyed on the three TOAST predicates and sets name, short_name and metadata alone, metadata = j.metadata::text::jsonb and no || on metadata anywhere, the guard reads all three m, the read-back has v_metas1 <> 0 beside the six, the md5 of id / name / short_name / updated_at / metadata::text twice, metadata's out-of-line count before and after, the new NOTICE; the revert names all three EXTENDED. Clone (CIVITICS_CLONE_TESTS=1, BEGIN … ROLLBACK): (a) the revert, five district rows (name of 25 bytes or more, boundary over 8 kB) get a new boundary through EWKB, name || '' and metadata::text::jsonb with the trigger disabled, all five names and all five metadata out of line, shape and metadata unchanged; (b) file 1, file 2: 0 / 0 / 0 out of line on the table, the five-field md5 equal, the five keep updated_at and metadata, the trigger O, file 1 again the same NOTICE, file 2 again 0; (c) a new boundary with the trigger on: names and metadata stay in, boundaries go out; (d) the trigger is back. Text 3 / 3; the clone cases wait for Item 4 (cc-443 Item 2)"
+    },
+    {
+      "sha": "6a586955",
+      "subject": "[skip vercel] chore(scripts): FIX-1524 R1 amended, R3 new — fix1524-read-names-storage.sql (R1, still one read-only jsonb_pretty row that fetches no TOAST value): storage of every varlena column; rows_to_rewrite counts a row holding a name, a short name or a metadata out of line; metadata_out_by_type; metadata_size by pg_column_size (min / avg / max / over 2,000 bytes, and by type), read from the pointer when out of line; out_of_line_other for country_code, fips_code, census_geoid, centroid, timezone, coverage_status; wal_lsn (pg_current_wal_lsn()); sizes.heap_pages; statio (pg_statio_all_tables: heap, index, TOAST, TOAST-index blocks read / hit). EXPLAIN ANALYZE on the clone: total cost 4,668 (the bound is 100,000), the jurisdictions scan 2,255 hits; two runs move heap_blks_hit by 2,240 and no TOAST counter. fix1524-explain-districts.sql (R3, new, read-only, as anon): EXPLAIN (ANALYZE, BUFFERS) of query_districts as PostgREST sends it for (1) voting-divergence's PA lower call (p_chamber lower, p_state PA, 0.01, 400, p_include_floterial true), (2) /api/districts?state=PA as the route sends it by default (its ten keys, 0.001, 500), (3) the district page's p_id call for PA House District 100 (census_geoid 42100, chamber lower, under fips 42, a sub-select over two indexes), (4) the function's filter alone, PA lower, no geometry. First run on the clone: 84,399 buffers / 487 ms; 66,899 / 599 ms; 1,264 / 9.0 ms; 60,292 / 35.6 ms (cc-443 Item 3)"
+    },
+    {
+      "sha": "1e407326",
+      "subject": "[skip vercel] docs: FIX-1524's held files gain metadata — OPERATIONS §\"Jurisdiction names in the row (FIX-1524, cc-441, cc-443)\": why metadata joined (7,249 out of line, query_districts reads it over every district row and every ->> fetches it again, 155–390 bytes, all objects, one rewrite instead of two); the three-column files, the revert and the three reads (R1 / R2 / R3); the clone rewritten twice (cc-441 names, cc-443 metadata) and prod once; cc-443's before → after (metadata 7,249 → 0; R3 PA lower 84,399 → 3,806 buffers, 325 → 279 ms; /api/districts?state=PA 66,899 → 3,638, 539 → 516 ms; by p_id 1,264 → 1,375; the filter 60,292 → 1,351, 37.0 → 3.6 ms; R2 4,493 / 4,484 / 464 → 4,485 / 4,476 / 446; heap 2,240 → 2,236); file 2's 7,249 rows in 2.85 s, WAL 60.1 MB (mostly full-page images, inferred from pg_stat_wal), 0 HOT (two unique indexes on metadata ->>), the vacuum 1.58 s, 24 boundaries moved out; where the heap's versions went and prod's one rewrite inferred near 2,150 pages; who reads metadata over a scan and under which client, role and timeout; what R1 must read on prod before the push, metadata_size.max included. ENGINEERING_PLAYBOOK §A5 gains one clause: a small jsonb goes out too, and every ->> fetches it again. check:doc-links OK (cc-443 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "read 1 STOP row (another varlena column holds values out of line): timezone, 1 row (Indiana, state, 'America/Indiana/Indianapolis', 28 bytes). Named, not added, per the row; file 2 does not touch it"
+  ],
+  "lane": "app",
+  "owed": []
+}
