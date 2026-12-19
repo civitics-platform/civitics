@@ -1272,3 +1272,239 @@ after it logging its vacuum-left line; odr's first one-shot on the new text
 (its `cron.job_run_details.command` reading `VACUUM (ANALYZE, INDEX_CLEANUP
 ON) public.official_donor_rollup_mv;` and its key reading `over` false), not
 before 04:27Z 12-19.
+
+## The first day on the guard (cc-438, 2026-12-19)
+
+Read 04:46–05:10Z Sat 12-19, read-only on prod; nothing here wrote anything on
+prod. P1 (04:46:55.637Z) reads the six pins as cc-435 left them
+(`dispatch_one_unit` `e5fa4a40…`, `crawl_gate` `449f0739…`, `prod_op_gate`
+`70a799ab…`, `box_is_saturated` `b05961ca…`, `get_dispatcher_status`
+`d6bb02aa…`, `run_entity_connections_rebuild` `9f795bfc…`), the head at
+**`20261219002000` / 606** (cc-436's two files above `20261218002000`), the
+postmaster start unchanged (2026-12-14T01:31:48.11981Z), `pause` false, and
+no `dispatcher_hold` instant in the future (every `*_until` is 11-26 to
+12-14). The one `vacuum_request:%` row is ec's, requested 10:51:53Z 12-18,
+before ec's reap at 10:57Z.
+
+### K1: every key beside its reap (`scripts/fix1521-read-keys.sql`, R2, 04:51:55.856Z)
+
+**Eleven succeeded reaps of `dead_tuples` one-shots since the push**
+(06:47:09Z 12-18), on eleven jobs, and **eleven keys**, one a job. Every reap
+since the push reads `succeeded: VACUUM`; none failed. **Every key's three
+checks agree:** its `at` is its job's newest succeeded reap's `ticked_at`, its
+own `n_dead_tup >= line` reads false as its `over` does, and its reap carries
+no `; left ` suffix. **No key reads `over` true**, so `over_true` is empty and
+no row has been held. **No `dispatch_log` row reads `error` since the push.**
+
+| # | key (job) | `at` (= its reap's `ticked_at`) | reap id · reason | `n_dead_tup` after | line | `over` | `at` is the newest reap | over by its numbers | `; left ` suffix | checks agree |
+|---:|---|---|---|---:|---:|---|---|---|---|---|
+| 1 | `fr-vacuum-analyze` | 12-18 07:53:00.134Z | 52132 · `succeeded: VACUUM` | 0 | 193,381.73 | false | true | false | false | true |
+| 2 | `odt-vacuum-analyze` | 12-18 08:15:00.126Z | 52146 · `succeeded: VACUUM` | 0 | 255.51 | false | true | false | false | true |
+| 3 | `odbt-vacuum-analyze` | 12-18 08:19:00.098Z | 52149 · `succeeded: VACUUM` | 0 | 647.85 | false | true | false | false | true |
+| 4 | `osdr-vacuum-analyze` | 12-18 08:25:01.632Z | 52153 · `succeeded: VACUUM` | 0 | 255.84 | false | true | false | false | true |
+| 5 | `entity-tags-vacuum-analyze` | 12-18 08:29:00.110Z | 52156 · `succeeded: VACUUM` | 1,486 | 174,027.39 | false | true | false | false | true |
+| 6 | `ecs-vacuum-analyze` | 12-18 08:35:00.162Z | 52161 · `succeeded: VACUUM` | 634 | 151,120.62 | false | true | false | false | true |
+| 7 | `ec-vacuum-analyze` | 12-18 10:57:00.242Z | 52240 · `succeeded: VACUUM` | 10,238 | 338,187.06 | false | true | false | false | true |
+| 8 | `treemap-individuals-vacuum-analyze` | 12-18 20:19:00.121Z | 52552 · `succeeded: VACUUM` | 3,072 | 38,607.57 | false | true | false | false | true |
+| 9 | `osar-vacuum-analyze` | 12-18 20:25:00.306Z | 52556 · `succeeded: VACUUM` | 0 | 799.08 | false | true | false | false | true |
+| 10 | `fe-vacuum-analyze` | 12-18 23:53:00.609Z | 52669 · `succeeded: VACUUM` | 0 | 162,692.7 | false | true | false | false | true |
+| 11 | `odr-mv-vacuum-analyze` | 12-19 04:33:00.974Z | 52825 · `succeeded: VACUUM` | 0 | 20,138.55 | false | true | false | false | true |
+
+- **The four rows with no reap since the push** are on 7-day floors and read
+  under their lines: `votes-vacuum-analyze` (floor due 03:13Z 12-23),
+  `xsr-vacuum-analyze` (14:39Z 12-20), `dpr-vacuum-analyze` (15:25Z 12-22),
+  `officials-vacuum-analyze` (21:08Z 12-25, anchored on its 21:08:49Z 12-18
+  autovacuum). They have no key, which is case (a)'s "a job with a succeeded
+  reap has a key" holding, not a miss.
+- **The keys came one a reap, in the receipts' order:** fr at 07:53Z, then
+  odt / odbt / osdr / entity-tags / ecs from 08:15Z to 08:35Z, ec at 10:57Z,
+  treemap and osar at 20:19Z / 20:25Z, fe at 23:53Z 12-18, and odr's at
+  04:33Z 12-19. Each `at` is its reap's own instant.
+
+### K2: odr's first one-shot on the new text (`scripts/fix1521-read-push.sql`, R1, 04:47:16.890Z)
+
+| | as read |
+|---|---|
+| the arm | id 52823, **04:29:01.237Z 12-19**, `dead_tuples > 60% of trigger + floor 24 hours → -00:01:59`, `armed_for` 04:31:00Z, jobid 5961, `runid_floor` 366477. The box stamp on it: swap 388 MB, `MemAvailable` 370 (40.9 %), load1 0, io 0.5 %, 0 live units |
+| the run | jobid 5961 / runid 366481, **`VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv;`**, `succeeded`, 04:31:00.066Z → 04:31:01.447Z (**1.38 s**) |
+| the reap | id 52825, **04:33:00.975Z**, `succeeded: VACUUM`, `unit_ms` 1382 |
+| `vacuum_left:odr-mv-vacuum-analyze` | `{at 04:33:00.974661Z, rel public.official_donor_rollup_mv, n_dead_tup 0, trigger 33,564.25, pct 60, line 20,138.55, over false, relpages 32,784, relallvisible 32,784, run_end 04:31:01.447389Z, armed_jobname disp-odr-mv-vacuum-analyze-1797654540}` |
+
+- **The arm came at the 04:29Z tick, not 04:27Z.** The floor anchors on
+  `GREATEST(last_vacuum, last_autovacuum, the newest succeeded reap)`, and
+  12-18's newest was the reap at 04:27:00.188Z, so the floor fell due at
+  04:27:00.188Z 12-19, just after the 04:27Z tick's minute; the 04:29Z tick
+  armed it, and its reason reads `→ -00:01:59`. Its term is `floor`: no
+  `pct` arm, no request.
+- **The two older runs R1 prints are the old text:** runid 362784 (04:25Z
+  12-18) and 359084 (04:21Z 12-17), each `VACUUM (ANALYZE)
+  public.official_donor_rollup_mv;`, each `succeeded`.
+- **The next odr floor falls due at 04:33:00.975Z 12-20.**
+
+### K3: cc-430's line, **QUIET**
+
+D2 (`scripts/vacuum-loop-read.sql`, `w.lo` 04:00:00Z 12-18, read 04:52:07.428Z)
+prints four odr rows since `w.lo`, whole in the read:
+
+| id | `ticked_at` (Z) | decision | `armed_for` | jobid | reason | `unit_ms` |
+|---:|---|---|---|---:|---|---:|
+| 52013 | 12-18 04:23:01.058 | armed | 04:25:00Z | 5886 | `dead_tuples > 60% of trigger + floor 24 hours → 00:00:00` | — |
+| 52015 | 12-18 04:27:00.188 | reaped | 04:25:00Z | 5886 | `succeeded: VACUUM` | 1277 |
+| 52823 | 12-19 04:29:01.237 | armed | 04:31:00Z | 5961 | `dead_tuples > 60% of trigger + floor 24 hours → -00:01:59` | — |
+| 52825 | 12-19 04:33:00.975 | reaped | 04:31:00Z | 5961 | `succeeded: VACUUM` | 1382 |
+
+**Between 04:27:01Z 12-18 and the read, one `armed` row: the floor's, with
+its reap.** No two arms under 10 minutes apart. `armed_by_hour` from 12-17
+reads 14, 14, 14, 13 and 5 for 00Z–04Z 12-17 (the loop, to 04:19Z), then 1 at
+04Z 12-18 and 1 at 04Z 12-19; `armed_total` since 19:00Z 12-14 is 747.
+
+**X2 (04:52:09.910Z) beside cc-434's X2 (04:28:27.141Z 12-18):**
+
+| | cc-434 X2 | this X2 | Δ |
+|---|---:|---:|---:|
+| `n_tup_ins` / `n_tup_upd` / `n_tup_del` / `n_tup_hot_upd` | 1,257,836 / 0 / 1,249,297 / 0 | 1,257,836 / 0 / 1,249,297 / 0 | **0** |
+| `n_live_tup` | 667,844 | 670,285 | +2,441 |
+| `n_dead_tup` | 0 | **0** | 0 |
+| `n_mod_since_analyze` / `n_ins_since_vacuum` | 0 / 0 | 0 / 0 | 0 |
+| `last_vacuum` | 04:25:00.106Z 12-18 | 04:31:00.080Z 12-19 | |
+| `last_analyze` | 04:25:01.372Z 12-18 | 04:31:01.443Z 12-19 | |
+| `vacuum_count` / `analyze_count` | 809 / 809 | **810 / 810** | **+1** |
+| `autovacuum_count` / `autoanalyze_count` | 12 / 17 | 12 / 17 | 0 |
+| `idx_scan` / `seq_scan` | 42,383 / 13 | 45,047 / 13 | +2,664 / 0 |
+| `reltuples` / `relpages` / `relallvisible` | 667,844 / 32,784 / 32,784 | 670,285 / 32,784 / 32,784 | +2,441 / 0 / 0 |
+| pages not all-visible | 0 | **0** | 0 |
+| `live` (unreaped arms) | none | none (`null`) | |
+
+- **No write reached the MV in the 24 h.** The four write counters are flat.
+  The donor rollup refresh ran at 07:57Z and 19:59Z 12-18 (0.10 s and
+  0.07 s, the receipts' unit lines); its newest row (19:59Z, `complete`)
+  carries the skip reason "caught up at the FIX-983 horizon" (N1).
+- **`vacuum_count` 809 → 810 is the floor's run** on the new text.
+- **`n_live_tup` and `reltuples` rose by 2,441** with no write counter moving:
+  the ANALYZE's sample re-estimate. The trigger is 50 + 0.05 × 670,285 =
+  33,564.25, the line 20,138.55 (was 20,065.3). **The MV reads 0 against
+  it.**
+
+**The ring's read rate** (`scripts/ring-read-rate.mjs` on
+`ring-20261217T0518Z`, `ring-20261218T0313Z` and `ring-20261219T0446Z`;
+joined 2,322 samples 23:18:22Z 12-15 → 04:44:22Z 12-19, no hole over 6 min;
+`/data` = nvme1n1; share over 1.5 MB/s):
+
+| span | n | median MB/s | p25 | mean | max | share > 1.5 | GB read |
+|---|---:|---:|---:|---:|---:|---|---:|
+| afternoons before the loop (cc-430) | | 0.33–0.47 | | | | 0.09–0.10 | |
+| afternoons during the loop (cc-430) | | 2.34–2.45 | | | | 0.52–0.59 | |
+| 13:00–19:00Z 12-17 (cc-434) | 181 | 0.27 | 0.05 | 1.21 | 31.54 | 0.11 (20) | 26.3 |
+| **13:00–19:00Z 12-18** | **181** | **0.34** | 0.08 | 0.65 | 11.63 | **0.08 (15)** | 14.2 |
+| 04:24Z 12-17 → 04:44Z 12-19 | 1,450 | 0.36 | 0.10 | 1.72 | 131.32 | 0.14 (199) | 301.3 |
+| 04:24Z 12-18 → 04:44Z 12-19 | 730 | 0.39 | 0.12 | 1.58 | 131.32 | 0.13 (98) | 140.5 |
+
+12-18's afternoon reads a share of 0.08 and a median of 0.34 MB/s, under
+G1 (d)'s 0.25 and 1.0 and inside the before-the-loop band. The span's
+131.32 MB/s maximum is the 11:30Z 12-18 backup burst.
+
+### L3: every `dead_tuples` row against its line (X3, 04:52:12.556Z)
+
+All fifteen under their lines. Sorted by `n_dead_tup` as a share of the
+line; "pages not all-visible" and the 2 % column as cc-434 defined them.
+
+| # | row | table | `reltuples` | threshold · scale | trigger | line | `n_dead_tup` | of the line | % of trigger | pages not all-visible / `relpages` | 2 % | `last_vacuum` | `last_autovacuum` | newest reaped succeeded | arms 24 h | arms since onset |
+|---:|---|---|---:|---|---:|---:|---:|---:|---:|---|---|---|---|---|---:|---:|
+| 1 | `votes-vacuum-analyze` | votes | 1,357,050 | 50 · 0.05 | 67,902.5 | 40,741.5 | 25,773 | 63.3 % | 38 | 2,137 / 73,085 (2.92 %) | **over** | 12-16 03:11:00Z | 11-25 02:55:46Z | 12-16 03:13:00Z | 0 | 1 |
+| 2 | `xsr-vacuum-analyze` | external_source_refs | 621,010 | 50 · 0.05 | 31,100.5 | 18,660.3 | 6,577 | 35.2 % | 21.1 | 0 / 16,207 (0.00 %) | under | 12-13 14:37:01Z | — | 12-13 14:39:00Z | 0 | 0 |
+| 3 | `treemap-individuals-vacuum-analyze` | treemap_individuals_rollup | 1,285,920 | 50 · 0.05 | 64,346 | 38,607.6 | 3,072 | 8.0 % | 4.8 | 51 / 18,712 (0.27 %) | under | 12-18 20:17:00Z | 12-14 19:54:42Z | 12-18 20:19:00Z | 1 | 4 |
+| 4 | `ec-vacuum-analyze` | entity_connections | 11,271,900 | 50 · 0.05 | 563,645 | 338,187 | 10,361 | 3.1 % | 1.8 | 6,717 / 373,641 (1.80 %) | under | 12-18 10:55:05Z | 12-13 05:32:45Z | 12-18 10:57:00Z | 1 | 4 |
+| 5 | `entity-tags-vacuum-analyze` | entity_tags | 5,799,910 | 50 · 0.05 | 290,045.5 | 174,027.3 | 2,311 | 1.3 % | 0.8 | 564 / 134,901 (0.42 %) | under | 12-18 08:27:00Z | 11-05 21:17:16Z | 12-18 08:29:00Z | 1 | 4 |
+| 6 | `ecs-vacuum-analyze` | entity_connection_stats_mv | 5,036,350 | 50 · 0.05 | 251,867.5 | 151,120.5 | 852 | 0.6 % | 0.3 | 582 / 42,347 (1.37 %) | under | 12-18 08:33:00Z | — | 12-18 08:35:00Z | 1 | 4 |
+| 7 | `dpr-vacuum-analyze` | donor_party_rollup_mv | 3,096,340 | 50 · 0.02 | 61,976.8 | 37,186.1 | 0 | 0.0 % | 0 | 0 / 40,779 (0.00 %) | under | 12-15 15:23:10Z | 11-24 15:22:39Z | 12-15 15:25:00Z | 0 | 1 |
+| 8 | `fe-vacuum-analyze` | financial_entities | 5,422,090 | 50 · 0.05 | 271,154.5 | 162,692.7 | 0 | 0.0 % | 0 | 0 / 245,569 (0.00 %) | under | 12-18 23:51:02Z | — | 12-18 23:53:00Z | 1 | 5 |
+| 9 | `fr-vacuum-analyze` | financial_relationships | 16,112,600 | 50 · 0.02 | 322,302 | 193,381.2 | 0 | 0.0 % | 0 | 0 / 693,165 (0.00 %) | under | 12-18 07:51:00Z | — | 12-18 07:53:00Z | 1 | 4 |
+| 10 | `odbt-vacuum-analyze` | official_donor_bracket_totals | 20,595 | 50 · 0.05 | 1,079.8 | 647.9 | 0 | 0.0 % | 0 | 0 / 253 (0.00 %) | under | 12-18 08:17:00Z | 12-14 07:47:06Z | 12-18 08:19:00Z | 1 | 4 |
+| 11 | `odr-mv-vacuum-analyze` | official_donor_rollup_mv | 670,285 | 50 · 0.05 | 33,564.3 | 20,138.6 | 0 | 0.0 % | 0 | 0 / 32,784 (0.00 %) | under | 12-19 04:31:00Z | 12-14 07:47:10Z | 12-19 04:33:00Z | 1 | 747 |
+| 12 | `odt-vacuum-analyze` | official_donor_totals | 7,517 | 50 · 0.05 | 425.9 | 255.5 | 0 | 0.0 % | 0 | 0 / 117 (0.00 %) | under | 12-18 08:13:00Z | 12-14 07:47:05Z | 12-18 08:15:00Z | 1 | 4 |
+| 13 | `officials-vacuum-analyze` | officials | 39,582 | 1000 · 0 | 1,000 | 600 | 0 | 0.0 % | 0 | 0 / 2,590 (0.00 %) | under | 12-17 21:11:00Z | 12-18 21:08:49Z | 12-17 21:13:00Z | 0 | 1 |
+| 14 | `osar-vacuum-analyze` | official_sector_affinity_rollup | 25,636 | 50 · 0.05 | 1,331.8 | 799.1 | 0 | 0.0 % | 0 | 0 / 495 (0.00 %) | under | 12-18 20:23:00Z | 12-14 19:54:43Z | 12-18 20:25:00Z | 1 | 4 |
+| 15 | `osdr-vacuum-analyze` | official_small_dollar_rollup | 7,528 | 50 · 0.05 | 426.4 | 255.8 | 0 | 0.0 % | 0 | 0 / 101 (0.00 %) | under | 12-18 08:23:00Z | 12-14 07:47:18Z | 12-18 08:25:01Z | 1 | 4 |
+
+- **The three nearest:** `votes` **63.3 %** (25,773 of 40,741.5; it read
+  18,264, 44.8 %, at cc-434's X3: +7,509 in 24 h), `external_source_refs`
+  35.2 % (6,577; 28.9 % then), and
+  `treemap_individuals_rollup` **8.0 %** (3,072 on 51 not-all-visible pages,
+  the same 3,072 and 51 as cc-434's X3, after its fourth dispatched vacuum
+  since 12-14, at 20:17Z 12-18, whose key reads 3,072 dead).
+- **`votes` is the one row with pages not all-visible over 2 %** (2,137 of
+  73,085, 2.92 %, unchanged since its 12-16 vacuum), so its next VACUUM would
+  run the index pass under `INDEX_CLEANUP` AUTO. Its floor falls due 03:13Z
+  12-23. At the last 24 h's +7,509 it reaches its line in about 2.0 days,
+  before that floor, and arms on `pct` then.
+- `ec`'s pages not all-visible fell from 8,995 (2.41 %) to 6,717 (1.80 %)
+  across its 10:55Z 12-18 vacuum.
+
+### K4: the canary's stamp (C1, `w.lo` 06:47:00Z 12-18, `w.hi` 05:05:00Z 12-19, read 05:05:35.947Z)
+
+Two `canary_check` runs since the push; neither fell back (`rollup_registry`
+`source` `registry`, 55 pipelines, one attempt each). The meta row's object
+is `metadata.vacuum_left` (`canary-check.ts:2189-2191`), and the log line is
+`[canary-check] vacuum left: <detail>` (`:1970`).
+
+| run (`started_at`, Z) | `gh` run · conclusion | `vacuum_left` object | `vacuum_left:` conditions | the other conditions (tier, severity, unchanged runs) |
+|---|---|---|---|---|
+| 12-18 10:51:26.975 (22.4 s) | 50279876542 schedule · `failure` | `{keys 6, over [], superseded [], malformed []}`; log 10:51:48.352Z: `vacuum left: 6 key(s), 0 over its line` | none | `rollup:fec_bulk` escalate 107.51 (4); `rollup:congress_vote_rolls` report 4.9 (1); `rollup:jurisdictions_seed` report 778.26 (13); `rollup:official_person_links` report 246.65 (12) |
+| 12-19 05:00:42.750 (15.1 s) | 50446342155 workflow_dispatch · `failure` | `{keys 11, over [], superseded [], malformed []}` | none | `rollup:congress_vote_rolls` **escalate** 10.96 (0); `rollup:fec_bulk` **report** 125.67 (5); `rollup:jurisdictions_seed` report 796.41 (14); `rollup:official_person_links` report 264.81 (13) |
+
+- **The 10:51Z run is the first after the first key** (fr's, 07:53Z): six
+  keys then (fr, odt, odbt, osdr, entity-tags, ecs; ec's came at 10:57Z).
+  The 05:00Z run reads all eleven, odr's among them.
+- **`failure` is the escalate's red X** on both runs, not the vacuum-left
+  read: 10:51Z escalated on `fec_bulk`, 05:00Z on `congress_vote_rolls`.
+- **`fec_bulk` moved from escalate to report between the two runs** with no
+  new `fec_bulk` row: its observed-median cadence read 24.22 h at 10:51Z 12-18
+  and 83.11 h at 05:00Z 12-19 (escalate past 60.6 h → report past 124.7 h).
+  N1 (04:52Z) already read 83.11 h, support 24.
+- **`congress_vote_rolls` escalated** on its newest `complete` row,
+  18:03:20Z 12-18 (10.96 h, cadence 2.08 h observed_median, escalate past
+  5.2 h). That is FIX-1516's case (a walker judged on its runs' median), not
+  FIX-1521's; it is in `docs/audits/2026-12-19-canary-census.md`.
+
+### G1, by clause: **MET**
+
+| clause | as read |
+|---|---|
+| (a) every `dead_tuples` job with a succeeded reap since the push has a key, and every key's three checks agree | **met**: 11 jobs, 11 keys, 11 of 11 agree (K1) |
+| (b) no `dispatch_log` row reads `error` since the push | **met**: 0 (K1's `errors_since_push`) |
+| (c) odr's first one-shot at or after 04:27Z 12-19 ran the new text, succeeded, was reaped, and its key reads `over` false | **met**: armed 04:29:01Z, `VACUUM (ANALYZE, INDEX_CLEANUP ON) public.official_donor_rollup_mv;` 04:31:00.066 → 04:31:01.447Z succeeded, reaped 04:33:00.975Z, key `over` false at 0 dead (K2) |
+| (d) K3 QUIET, the MV under its line, 13:00–19:00Z 12-18 share under 0.25 and median under 1.0 MB/s | **met**: QUIET; 0 of 20,138.55; share 0.08, median 0.34 |
+| (e) a canary run after the first key carries the object with one key or more and none malformed; a `vacuum_left:<table>` condition only for an over key with no later vacuum | **met**: 10:51Z 12-18 `keys 6`, 05:00Z 12-19 `keys 11`, `malformed []` on both; no key over and no `vacuum_left:` condition (K4) |
+| (f) a key that reads `over` true is the guard's own case: then no `armed` row of that job between its `at` and its floor unless a vacuum or a request came first (G2, `20261218001000:1017-1021`) | **does not arise**: no key reads `over` true, so `over_true` is empty. The hold itself has not yet run on prod |
+
+FIX-1521 is recorded closed on prod by an empty commit (Item 4). What stays
+owed is the first one-shot after a rewrite of the MV and any over key across
+the weekend (the report's `owed`).
+
+### Every statement, as run
+
+From the primary checkout, `node scripts/db-query.mjs --prod --timeout 15s
+--file <scratch>/<s>.sql`, each extracted alone with `awk` from its committed
+file at `6ac42a48` (P1 and R1 from `0946e8c3`'s, unchanged); N1 and N2 with
+`--timeout 30s`. Ten statements of the twelve allowed, two spares unused;
+every one exited 0 at its first try and none missed its bound. `session:held`
+read `held=false` before each.
+
+| # | statement | `read_at` (Z, 12-19) | live at the read | rehearsal (`EXPLAIN` total on the clone) |
+|---:|---|---|---|---|
+| 1 | `scripts/fix1484-read-pass.sql` P1 | 04:46:55.637 | — | unchanged |
+| 2 | `scripts/fix1521-read-push.sql` R1 | 04:47:16.890 | `fe-crawl`'s one-shot armed 04:43:02Z for 04:47:00Z (0.1 s; the 04:47:00Z tick read `nothing_due`) | unchanged (732.22, cc-435) |
+| 3 | `scripts/fix1521-read-keys.sql` R2 | 04:51:55.856 | — | 307.39 |
+| 4 | `scripts/vacuum-loop-read.sql` D2 | 04:52:07.428 | — | 19.68 |
+| 5 | `scripts/vacuum-loop-read.sql` X2 | 04:52:09.910 | none (`live` null) | 100.54 |
+| 6 | `scripts/vacuum-loop-read.sql` X3 | 04:52:12.556 | — | 308.49 |
+| 7 | `scripts/canary-census.sql` N1 | 04:52:45.882 | — | 6,052.10 |
+| 8 | `scripts/canary-census.sql` N2 | 04:52:51.334 | — | 258.98 |
+| 9 | `scripts/fix1411-read-status-ticks.sql` T1 | 04:52:53.417 | — | 3,815.47 |
+| 10 | `scripts/canary-read-runs.sql` C1 | 05:05:35.947 | none (05:01 / 05:03 / 05:05Z ticks `nothing_due`) | 148.15 |
+
+Tier A: the ring bank (04:46:02Z), `gh run list --workflow
+sync-canary-check.yml -L 6` (04:48Z, again at 04:54Z, 04:55Z, 04:59Z and
+05:05Z for the 05:00Z run), and one `gh run view 50279876542 --log` (the
+vacuum-left line above). T1, S1 and S2 are in the swap audit's "Friday,
+uptime day 5 (cc-438)"; N1 and N2 in `docs/audits/2026-12-19-canary-census.md`.

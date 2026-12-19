@@ -6071,9 +6071,12 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
   and the FIX-1322 one-VACUUM-at-a-time io cap; ecs behind ec-crawl and
   ec-vacuum-analyze; officials is alone in its group. Nothing waits on them.
 - **A vacuum that leaves its table over the line re-armed every tick; the
-  guard is LIVE on prod since 2026-12-18 06:47:08Z** (FIX-1521, still open:
-  its close is odr's first one-shot on the new text, not before the row's next
-  arm). Before it, the `pct` term read `n_dead_tup` again in the tick that
+  guard is LIVE on prod since 2026-12-18 06:47:08Z** (FIX-1521, recorded on
+  prod 12-19 (cc-438): 11 keys by 05:00Z 12-19, one a `dead_tuples` row with a
+  succeeded reap since the push, each `at` its reap's and each `over` false;
+  odr's first one-shot on the new text armed on its floor at 04:29Z 12-19, ran
+  04:31:00–04:31:01Z, was reaped 04:33:00Z and left 0 dead, and no second odr
+  arm followed). Before it, the `pct` term read `n_dead_tup` again in the tick that
   reaps a succeeded VACUUM; still over the line, the row was due at once
   (`→ -00:00:01`). `odr-mv-vacuum-analyze` did
   that 745 times from 19:55Z 12-14 to 04:19Z 12-17: PostgreSQL's index-vacuum
@@ -6108,8 +6111,9 @@ budget NULL, priority 4; each cron is parked by name, never unscheduled.
     `vacuum_left:<table>` at tier **report** for a key that is over with no
     vacuum of any kind since `at`: `<table>: <n> dead after its vacuum at <at>,
     line <line>, trigger <trigger>; <allvisible>/<pages> all-visible`. No key
-    on prod, no condition: inert until the first succeeded reap of a
-    `dead_tuples` one-shot on the new body writes one.
+    over, no condition. The first key was fr's, 07:53Z 12-18; the canary's
+    10:51Z 12-18 run logged `vacuum left: 6 key(s), 0 over its line`, and its
+    05:00Z 12-19 run read 11.
   - **`20261218002000_fix1521_2_odr_row_index_cleanup_on.sql`**: odr's
     `unit_call` → `VACUUM (ANALYZE, INDEX_CLEANUP ON)
     public.official_donor_rollup_mv;`, one row matched on its old text. That
