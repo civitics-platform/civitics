@@ -165,7 +165,7 @@ Each failed at least once when missing (FIX-944, FIX-965, FIX-974):
 
 ### A5. A small text column beside a MAIN column is pushed out of line first.
 
-The toaster moves EXTENDED values over 24 bytes out of line before a MAIN one, so a row with a large PostGIS geometry stores its 30-byte name in TOAST; read `pg_column_toast_chunk_id` before trusting a scan's cost. *FIX-1524 · cc-441 · `docs/OPERATIONS.md` §Jurisdiction names in the row*
+The toaster moves EXTENDED values over 24 bytes out of line before a MAIN one, so a row with a large PostGIS geometry stores its 30-byte name in TOAST, and its 160-byte jsonb too, which every `->>` then fetches again (one state's `query_districts` filter: 60,292 buffers out of line, 1,351 in the row); read `pg_column_toast_chunk_id` before trusting a scan's cost. *FIX-1524 · cc-441, cc-443 · `docs/OPERATIONS.md` §Jurisdiction names in the row*
 
 ---
 

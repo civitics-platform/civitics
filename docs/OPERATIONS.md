@@ -3274,7 +3274,7 @@ Craig's go, asked at 03:48Z 12-19.
   refresher. `promote_candidate_to_elected` names `official_content_ids` in a
   comment only.
 
-### Jurisdiction names in the row (FIX-1524, cc-441)
+### Jurisdiction names in the row (FIX-1524, cc-441, cc-443)
 
 **Why a name was out of line.** `jurisdictions.boundary_geometry` and
 `centroid` are STORAGE MAIN (PostGIS's default); `name`, `short_name` and
@@ -3286,24 +3286,43 @@ boundaries fill (537 MB on the clone), and then shed the boundary anyway. The
 TOAST table for every row (cc-429: 8,398 ms on prod as `anon`, q=Mayag,
 against the page's 3 s bound).
 
+**Why `metadata` joined (cc-443).** The same boundary pushed `metadata` out:
+7,249 values, every district but one. `query_districts` reads `metadata ->>`
+in its WHERE, its select list and its ORDER BY over every district row, and
+each `->>` fetches an out-of-line value again. `metadata` is small
+(`pg_column_size` 155–390 bytes on districts, 5 on counties; every value a
+jsonb object). Repaired later on its own, it would rewrite the same 7,249 rows
+a second time. In the same UPDATE, prod's rows are rewritten once.
+
 **The fix, built and held** in `supabase/held/` (not migrations):
 
-1. `fix1524_1_jurisdiction_names_storage_main.sql` — `name` and `short_name`
-   SET STORAGE MAIN. Catalog only, ACCESS EXCLUSIVE for milliseconds under
-   `lock_timeout 5s`. Under MAIN a name stays in the row unless the row would
-   still pass about 8 kB with the boundary out.
+1. `fix1524_1_jurisdiction_names_storage_main.sql` — `name`, `short_name` and
+   `metadata` SET STORAGE MAIN, in one ALTER TABLE. Catalog only, ACCESS
+   EXCLUSIVE for milliseconds under `lock_timeout 5s`. Under MAIN a value
+   stays in the row unless the row would still pass about 8 kB with the
+   boundary out.
 2. `fix1524_2_jurisdiction_names_back_in_row.sql` — one UPDATE of the rows
-   whose name or short name has a TOAST chunk id, `name = name || ''`, with
+   whose name, short name or `metadata` has a TOAST chunk id:
+   `name = name || ''`, `short_name = short_name || ''`,
+   `metadata = metadata::text::jsonb` (the text round trip, not `|| '{}'`,
+   which changes a value that is not an object), with
    `jurisdictions_updated_at` disabled around it in the same transaction.
-   RAISEs unless 0 and 0 are left out of line and the md5 of id / name /
-   short_name / updated_at, `max(updated_at)`, the row count and the trigger
-   are as before. A second apply rewrites 0.
+   RAISEs unless 0, 0 and 0 are left out of line and the md5 of id / name /
+   short_name / updated_at / `metadata::text`, `max(updated_at)`, the row
+   count and the trigger are as before. A second apply rewrites 0.
 
-Revert: `scripts/fix1524-revert-names-storage.sql` (both columns back to
+Revert: `scripts/fix1524-revert-names-storage.sql` (all three columns back to
 EXTENDED; it moves no row). The test is
-`packages/data/src/__tests__/fix1524-names-in-row.test.ts`.
+`packages/data/src/__tests__/fix1524-names-in-row.test.ts`. The reads:
+`scripts/fix1524-read-names-storage.sql` (R1: storages, out-of-line counts of
+every varlena column, `metadata`'s sizes, the WAL position, the update and
+statio counters, the heap's pages; pointers only, no TOAST value),
+`scripts/fix1524-explain-list.sql` (R2: the /jurisdictions list as `anon`),
+`scripts/fix1524-explain-districts.sql` (R3: `query_districts` as `anon` for
+voting-divergence's PA lower call, `/api/districts?state=PA`, the district
+page's `p_id` call, and its filter alone).
 
-**`updated_at` does not move.** The text is the same, so nothing changed. A
+**`updated_at` does not move.** The values are the same, so nothing changed. A
 fired trigger would stamp 7,274 rows with the push's instant, and
 `rebuild_entity_search_index` copies `jr.updated_at` into a jurisdiction's
 `activity_at`: 7,274 districts would read as active on the night of the push.
@@ -3311,41 +3330,104 @@ fired trigger would stamp 7,274 rows with the push's instant, and
 owner's (`postgres`), takes SHARE ROW EXCLUSIVE (writers wait, readers do not)
 and rolls back with its transaction.
 
-**The clone, before → after** (cc-441 Item 4, 07:23–07:24Z 12-19, warm):
+**The clone, rewritten twice.** cc-441 applied the two-column files (names
+7,274 → 0); cc-443 applied the three-column files over that (`metadata` 7,249
+→ 0, names already 0). Prod holds names and `metadata` out of line together
+and is rewritten once.
+
+cc-441 Item 4 (07:23–07:24Z 12-19, warm, as `anon`):
 
 | read | before | after |
 |---|---|---|
 | names / short names out of line | 7,274 / 4 | 0 / 0 |
-| All, q=Mayag (as `anon`) | 60,060 buffers, 80 ms | 4,493 buffers, 42 ms |
+| All, q=Mayag | 60,060 buffers, 80 ms | 4,493 buffers, 42 ms |
 | All, no search | 70,938 buffers, 46 ms | 4,484 buffers, 8.5 ms |
 | Civic set, q=Mayag | 60,022 buffers, 76 ms (seq scan: the clone had no statistics) | 446 buffers, 11 ms (`jurisdictions_type`) |
 | heap | 899 pages (7.2 MB) | 2,240 pages (18 MB) |
 
-File 2 on the clone: 7,274 rows, 0.71 s; its rolled-back rehearsal under
+File 2 then: 7,274 rows, 0.71 s; its rolled-back rehearsal under
 `EXPLAIN (ANALYZE, BUFFERS, WAL)`: 677 ms, shared hit 334,770 / read 2,385 /
 dirtied 3,044 / written 669, WAL 12.0 MB. 559 of the 7,274 updates were HOT.
-`VACUUM (ANALYZE)` after it (`scripts/fix1524-vacuum-jurisdictions.sql`):
-3.7 s.
+`VACUUM (ANALYZE)` after it: 3.7 s.
 
-**The heap grows.** The rows rewritten are the rows the bug hit, and they
-include 714 of the 794 whose boundary is stored in the row (2–8 kB each, about
-one per page). A non-HOT update writes the new version on a new page at the
-end of the heap; the vacuum frees the old pages but returns only empty pages
-at the end. So each scan of the table reads about 2,240 pages, not 899 —
-against about 30,000 for a scan that reads the names before the repair.
-Pages 899–1,119 on the clone hold the rolled-back rehearsal's place (17 rows).
-A rehearsal on prod would do the same unless it is vacuumed before file 2.
+cc-443 Item 4 (20:18–20:20Z 12-19, warm, as `anon`; second runs):
 
-**`metadata` stays EXTENDED and out of line** (7,249 of 7,250 districts on
-the clone). Nothing in `apps/` reads it over a scan (every read is by id).
-`query_districts` does (the map, a district page, voting-divergence's 51
-per-state calls): one state's filter reads 61,189 buffers (44.6 ms) on the
-clone against 1,220 for the same scan without `metadata`.
+| read | before | after |
+|---|---|---|
+| `metadata` out of line | 7,249 | 0 |
+| R3 voting-divergence, PA lower (203 rows) | 84,399 buffers, 325 ms | 3,806 buffers, 279 ms |
+| R3 `/api/districts?state=PA` (270 rows) | 66,899 buffers, 539 ms | 3,638 buffers, 516 ms |
+| R3 district page, `p_id` (PA House 100) | 1,264 buffers, 7.2 ms | 1,375 buffers, 7.7 ms |
+| R3 the filter alone, PA lower | 60,292 buffers, 37.0 ms | 1,351 buffers, 3.6 ms |
+| R2 All, q=Mayag / no search / Civic set | 4,493 / 4,484 / 464 buffers | 4,485 / 4,476 / 446 buffers |
+| heap | 2,240 pages | 2,236 pages |
 
-**The push prompt** reads prod first (`scripts/fix1524-read-names-storage.sql`
-and `scripts/fix1524-explain-list.sql`), pushes both files class P (git mv
-into `supabase/migrations/`, file 1 below file 2), vacuums, and reads the
-list's plan again.
+The per-state calls' milliseconds barely move: on the warm clone they are the
+boundaries' simplification and GeoJSON, which file 2 does not touch. Their
+buffers are what fall: the `metadata` fetches were the TOAST reads, and on
+prod, where cc-429 read the TOAST table from disk, those were reads.
+
+File 2 this time: 7,249 rows in 2.85 s (the whole psql call); across it R1's
+WAL position moved 60.1 MB (cluster-wide, so an upper bound: six local cron
+jobs are active), `n_tup_upd` +7,249 and `n_tup_hot_upd` +0, the statio row
+`idx_blks_hit` +129,972 / `heap_blks_hit` +62,221 / `toast_blks_hit` +37,585 /
+`toast_blks_read` +3,273. No update was HOT: two unique indexes are built on
+`metadata ->> …` (`jurisdictions_district_geoid_chamber_unique`,
+`jurisdictions_derived_district_unique`), so a new `metadata` datum counts as
+a changed indexed column and every rewritten row writes every index. The WAL
+is five times cc-441's rehearsal's 12.0 MB (which wrote 1 full-page image):
+since the clone's restart at 19:12:56Z the cluster had written 68.9 MB of WAL
+and 8,679 full-page images (`pg_stat_wal`), file 2's 60.1 MB most of it, so
+most of file 2's WAL is full-page images of the heap, index and TOAST pages it
+touched first after a checkpoint, not row data (inferred, not separated with
+`pg_waldump`). Prod pays the same for whichever pages its last checkpoint
+left clean. File 2 again: 0 rows,
+0.21 s. `VACUUM (ANALYZE)`: 1.58 s. With `metadata` back in the row, 24 rows
+passed the MAIN limit and their boundaries went out instead (boundaries out of
+line 9,751 → 9,775, in the row 794 → 770).
+
+**The heap.** A non-HOT update writes the new version on a page with room,
+else at the end; a plain vacuum returns only empty pages at the end. cc-441's
+rewrite found no room on the clone's dense 899 pages and appended: 2,240
+pages, 221 of them the rolled-back rehearsal's. cc-443's found the space
+cc-441's vacuum had freed and filled it: pages 0–1,007 now hold 8,155 of the
+10,548 rows, pages 1,568–2,235 hold 71 rows on 48 pages, and the file stays
+2,236 pages because three rows sit at page 2,128 or later. So each scan
+still reads about 2,236 pages. **Prod's one rewrite, inferred, not measured:**
+if prod's heap is as dense as the clone's was (899 pages) it appends like
+cc-441's did. cc-441 inferred about 2,020 pages for names alone without the
+rehearsal; `metadata` in the row adds about 165 bytes to each of some 6,500
+small rows (about 15 to a page in cc-441's tail), about 130 pages. So about
+2,150 pages, against the clone's 2,236 after two rewrites. R1 on prod reads
+the heap's pages before and after; no rehearsal, since a rolled-back one
+appends its versions ahead of the real run (cc-441: 221 pages).
+
+**Who reads `metadata` over a scan.** In `apps/`, nothing directly: every
+read is by id or a short id list. `query_districts` does, on three paths:
+voting-divergence (`createAdminClient`, `service_role`, 51 per-state calls,
+no timeout of its own), `/api/districts` (`createServerClient`, `anon`; no
+caller in `apps/`), and the district page (`createPublicClient`, `anon`,
+`withDbTimeout` 3,000 ms, by `p_id`). On the clone `anon`'s
+`statement_timeout` is 3 s, `authenticated`'s 8 s, `service_role` sets none
+(the `authenticator` login's 8 s holds). Writers and pipelines that scan it:
+`derive_nh_floterials`, `link_officials_to_districts`,
+`link_federal_reps_to_districts`, `upsert_district_jurisdiction` (by parent
+and chamber), the boundary backfill (`metadata->>floterial`), and the
+district-map bake and SLD-link scripts.
+
+**Before the push, R1 on prod must read:** storage `name` / `short_name` /
+`metadata` `x` and `boundary_geometry` `m`; names out of line near 7,274
+(districts, counties, a territory), short names a few, `metadata` near 7,249
+(districts) and `rows_to_rewrite` their union; `metadata_size.max` (390 bytes
+on the clone) and `over_2000` 0 (a value near 2 kB would not stay in a row
+with a large boundary); `out_of_line_other` (the clone: one `timezone`,
+Indiana's, which file 2 does not touch); the trigger `O`; `max(updated_at)`
+to compare after; `vacuum_owners` empty; the heap's pages, `n_tup_upd` /
+`n_tup_hot_upd` and `wal_lsn`, to read the rewrite's size after.
+
+**The push prompt** reads prod first (R1, R2, R3), pushes both files class P
+(git mv into `supabase/migrations/`, file 1 below file 2), vacuums, and reads
+R1, R2 and R3 again (as `anon`).
 
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
