@@ -1,0 +1,34 @@
+{
+  "cc": "439",
+  "prompt": "cc-prompt-439-the-person-linker-joins-the-four-sibling-stubs-inhofe-mullin-romney-sinema-on-prod-manifest-built-there-craigs-go-apply-bounded-to-the-four-verify-his-look-no-code.md",
+  "started_at": "2026-12-19T07:04:34Z",
+  "finished_at": "2026-12-19T07:20:00Z",
+  "head_before": "a224b5d1",
+  "head_after": "2e37c18f",
+  "commits": [
+    {
+      "sha": "7c7270a1",
+      "subject": "[skip vercel] docs(audits): FIX-1475's manifest 5 built on prod at 07:06:34Z 2026-12-19 — person-links/3, primary 5 · link 5 · dissolve 0: Inhofe 864b9770… + 658195bc… (H6OK01102), Mullin 2d4b9674… + 6cf209a4… (H2OK02083), Romney d80048d6… + c38782bf… (S4MA00143), Sinema 9d0d8222… + b22ae238… (H2AZ09019), each primary_bioguide + feed_fec_id; Haaland 9c8e881a… + 5ae9a401… by K4 (feed_wikidata_id Q54860790); holds 23 (hold_no_primary 22 over 11 keys, hold_retired_unheld 1), byte-identical to manifest 4's less the 10 rows of I000024, M001190, R000615, S001191 and M000639; already linked 313; feeds of Thu 17 Dec 2026 13:49:13 GMT; written as the dry run wrote it (cc-439 Item 1)"
+    },
+    {
+      "sha": "2e37c18f",
+      "subject": "[skip vercel] docs: the person linker joins the four sibling stubs on prod (cc-439) — OPERATIONS §Person links gains \"Prod (cc-439, the four siblings)\": manifest 5 (built on prod 07:06:34Z 12-19, primary 5 · link 5, holds 23), Craig's go — everything (no --only), the apply 07:09:37.9–07:09:43.2Z under the script's own claim, sync row f797016b 07:09:40.964–07:09:42.678Z complete (10 inserted, 0 failed, 1,249 ms; 5 people created, 0 refused; no tick or other sync row inside), the five persons (Inhofe, Mullin, Romney, Sinema by K1 feed_fec_id; Haaland's DOI row by K4 feed_wikidata_id), 282 people / 595 links → 287 / 605 by kind, --verify 10 of 10 and the four invariants, a second dry run planned nothing (already linked 318, holds byte-identical), the 10 holds that left (the four's 8, Menendez's 2), the 23 left, Craig's look \"as expected\"; record-pages s5ze done (cc-439 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "link-official-persons.ts --apply --manifest docs/audits/2026-12-19-person-links-manifest-5.tsv, no --only (Craig's go — everything), under the script's own FIX-950 claim (prod_supervised_session, 17 guarded pipelines held and cleared) — process 07:09:37.916Z → 07:09:43.162Z 2026-12-19; sync row official_person_links f797016b-a985-42c4-ae8b-7c743962b50d complete 07:09:40.964Z → 07:09:42.678Z, rows_inserted 10, rows_failed 0, wall 1,249 ms: 5 people created (Haaland bc79bc67…, Inhofe fb63edfd…, Mullin 925eacde…, Romney be473cfb…, Sinema c0576ac3…), 0 extended, 0 removed, 0 refused; 10 links (primary_bioguide 5, feed_fec_id 4, feed_wikidata_id 1); people 282 → 287, links 595 → 605; no officials row written; no delete",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1475",
+      "what": "the first weekly receipts §12 generated after the apply: people 287 and links 605, drift 0, the five persons (Inhofe, Mullin, Romney, Sinema, Haaland) already linked, the 23 holds as the second dry run left them (0 new, 0 gone against manifest 5)",
+      "after": "2026-12-20T03:00Z"
+    }
+  ]
+}
