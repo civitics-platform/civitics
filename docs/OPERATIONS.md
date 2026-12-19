@@ -639,7 +639,11 @@ number unchanged, and the five read 730 h from the registry (report 1,116 →
 job's dial is now one write, to `job_registry.deadline_rule`**: no override
 row copies it.
 
-**Rollback, in this order:** `scripts/fix1317-revert-sweeps-registry-cadence.sql`,
+**Rollback, in this order:** since cc-442, FIX-1516's two first
+(`scripts/fix1516-revert-watch-rows.sql`, then
+`scripts/fix1516-revert-canary-clock.sql`, below): FIX-1317's reverts guard on
+`b0cf44e0…`, which only FIX-1516's clock revert restores. Then
+`scripts/fix1317-revert-sweeps-registry-cadence.sql`,
 then `scripts/fix1317-revert-canary-reads-registry.sql` (it refuses while the
 sweeps read the sweeps file's note), and only then any of fix1316's, fix1321's
 or fix1327's reverts. fix1316's and fix1321's guard on the copy's
@@ -765,9 +769,11 @@ since 12-01 that carried the key were at `escalate`, and every
 - **What it gives up:** a walker that has died is reported after 4.5 days and
   escalates after 7.5.
 - **Revert:** `scripts/fix1516-revert-crs-watch-cadence.sql`, under the gate
-  (its header has the run line). It DELETEs the row.
-- **It is a stop-gap.** The repair is FIX-1516, built and held by cc-440
-  (below). Its file 2 deletes this row.
+  (its header has the run line). It DELETEs the row. After FIX-1516's file 2
+  it finds no row.
+- **It was a stop-gap, and the row is gone.** FIX-1516's file 2 deleted it on
+  prod at 08:18Z 12-19 (cc-442, below). The walker now reads its registry
+  cadence, 24 h (report 36, escalate 60), on its due instant.
 - **The first two runs after the row (cc-422, `scripts/canary-read-runs.sql`):**
   05:00:55Z 12-15 (`workflow_dispatch`): **no `rollup:congress_crs_summaries`
   key** (crs 86.2 h), conclusion `failure` on `vm_degraded:entity_tags` (39.8 %).
@@ -775,12 +781,12 @@ since 12-01 that carried the key were at `escalate`, and every
   conclusion `failure` on `vm_degraded:entity_tags` (37.8 %). Both read the
   registry, none fell back.
 
-**The repair, built and held (cc-440; FIX-1516 stays open until the push's
-receipt).** Two files in `supabase/held-fix1516/`. They are not migrations
-yet, and they are not in `supabase/held/` because
-`fix1516-crs-watch-cadence.test.ts` asserts that directory holds no FIX-1516
-file. A later ops prompt moves both into `supabase/migrations/` and pushes
-them, class P, file 1 first. File 1 alone is a complete state.
+**The repair, live on prod since 2026-12-19 08:18:19.804–28.072Z (cc-442;
+FIX-1516 stays open until the canary's first run on the new bodies).** Built
+and held by cc-440 in `supabase/held-fix1516/`; cc-442 moved both into
+`supabase/migrations/` (one `git mv` each, the SQL unchanged) and pushed them
+as one class-P push, file 1 first, under the gate's claim (8.3 s). Head
+`20261219004000` / 608. File 1 alone is a complete state.
 
 - **W1.** A walker is a `job_registry` row, never a name: `runner =
   'github_actions'` and a `stale_after` rule the registry pattern reads.
@@ -801,20 +807,45 @@ them, class P, file 1 first. File 1 alone is a complete state.
   (`packages/data/src/pipelines/fec-hold.ts`). A declaration, not a stop-gap.
 - **F2 (file 2).** cc-420's 72 h `congress_crs_summaries` row is deleted, and
   the walker reads 24 h from the registry on its due instant.
-- **The files.** `fix1516_1_canary_judges_on_what_starts_a_pipeline.sql`
+- **The files.** `20261219003000_fix1516_1_canary_judges_on_what_starts_a_pipeline.sql`
   (`check_rollup_freshness` `49aaca4f…` → `d318b49e…`,
-  `list_scheduled_rollup_pipelines` `b0cf44e0…` → `93f5950c…`) and
-  `fix1516_2_fec_bulk_declared_crs_row_deleted.sql`.
+  `list_scheduled_rollup_pipelines` `b0cf44e0…` → `93f5950c…`;
+  `check_rollup_freshness_batch` `02a290dd…` untouched) and
+  `20261219004000_fix1516_2_fec_bulk_declared_crs_row_deleted.sql`. PIN_LINEAGE
+  (`packages/data/src/__tests__/lib/migration-text.ts`) carries `b0cf44e0…` →
+  `93f5950c…`.
+- **The moves, as prod printed them.** File 1 moved 8 of 55 entries:
+  - `congress_vote_rolls` observed_median 2.08 (3.1 / 5.2) and
+    `congress_bill_details` observed_median 12.08 (18.1 / 30.2), the walkers,
+    now registry 24 (36 / 60);
+  - `nightly_cron` observed_median 22.75 (34.1 / 56.9) → registry 24 (36 / 60),
+    its `by 0 21 * * *` row;
+  - M1 (report → none): `agency_enrichment` (support 2), `congress_votes_reread`
+    (3), `jurisdictions_seed` (default), `official_person_links` (3),
+    `officials_former_members` (1).
+  File 2: `congress_crs_summaries` override 72 (108 / 180) → registry 24
+  (36 / 60), and `fec_bulk` observed_median 83.11 (124.7 / 207.8) → override
+  168 (252 / 420). No other entry moved; the batch matched the loop on all 55.
+- **Each walker's clock at the push:** `congress_bill_details` `next_due_at`
+  19:25:59.881Z 12-19, `congress_vote_rolls` 18:07:42.889Z 12-19,
+  `congress_crs_summaries` 08:31:16Z 12-24, each fresh with a negative
+  `hours_since_complete`.
 - **Rollback, in this order:** `scripts/fix1516-revert-watch-rows.sql`, then
   `scripts/fix1516-revert-canary-clock.sql`, which refuses while file 2's
-  `fec_bulk` row stands. Each header carries its gated run line.
-- **Live on `main` since cc-440, on the old bodies.** E1: the EDGAR daily's
-  quiet day closes `complete` (§The EDGAR daily 13D/G scan). C1: the canary's
-  rollup line reads `due <clock_at> (<h>h past, …)` on a walker's clock
-  (`packages/data/src/scripts/canary-rollup-clock.ts`). With neither key, which
-  is what prod answers until the push, every line prints as before.
+  `fec_bulk` row stands. Each header carries its gated run line. FIX-1317's
+  reverts, if wanted, after both.
+- **E1 and C1 (cc-440) now meet the new bodies.** E1: the EDGAR daily's quiet
+  day closes `complete` (§The EDGAR daily 13D/G scan). C1: the canary's rollup
+  line reads `due <clock_at> (<h>h past, …)` on a walker's clock
+  (`packages/data/src/scripts/canary-rollup-clock.ts`); prod's answer carries
+  `clock_at` / `clock_source` from the push on.
+- **Still owed:** the canary's first run on the new bodies (the first
+  `sync-canary-check` row started after 08:18:28Z 12-19), read with
+  `scripts/fix1516-read-push.sql` and `scripts/canary-read-runs.sql` C1. That
+  record closes FIX-1516.
 - The clone rehearsal's moves, cases (a) and (d) and Phase 0's reads are in
-  `docs/audits/2026-12-19-canary-census.md` §The repair, built and held (cc-440).
+  `docs/audits/2026-12-19-canary-census.md` §The repair, built and held (cc-440);
+  prod's answer before and after the push in §The repair, pushed (cc-442).
 
 ### The canary's rate line (FIX-978, FIX-1315, FIX-1338) and converting a cutover hold
 

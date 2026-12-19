@@ -246,3 +246,78 @@ The lines `fix1516-canary-clock.test.ts` prints on the clone (cc-440):
   a session holds. Dials as the clone reads them (`platform_dials`). A walker
   can sit through a landing night of up to about 17 h, so its 2 h rule would
   page on a hold: W3's 24 h.
+
+## The repair, pushed (cc-442)
+
+FIX-1516's two files, moved into `supabase/migrations/` as `20261219003000`
+(file 1) and `20261219004000` (file 2) by `a7148749`, pushed as one class-P
+push through `session:wait-for-gate:prod --then db-push-prod.mjs` from the
+primary's `packages/data`: the gate wait 08:17:14.590Z → `ok=true`
+08:18:14.990Z (two polls; the first blocked by `e:live_writers`, ec-crawl's
+unit, whose `partial` row closed 08:18:08.7Z), the claim 08:18:19.804Z →
+08:18:28.072Z (8.3 s), no `data_sync_log` row and no `dispatch_log` tick
+inside it. Head `20261219002000` / 606 → `20261219004000` / 608.
+
+Prod's answer, read with `scripts/fix1516-read-push.sql` (R1) before and after:
+`docs/audits/2026-12-19-fix1516-prod-before.json` (08:10:38Z) and
+`docs/audits/2026-12-19-fix1516-prod-after.json` (08:18:40Z).
+
+| | before | after |
+|---|---|---|
+| `check_rollup_freshness` | `49aaca4f6594264bca352ab124f9ff0b` (first read on prod) | `d318b49e37d33aae7e9d8267f4bae92f` |
+| `list_scheduled_rollup_pipelines` | `b0cf44e02c85c128ac6a644b545a1277` | `93f5950ca08e747cbdd130455ef7ec25` |
+| `check_rollup_freshness_batch` | `02a290ddcd7dff1849ada1ed7f063f5c` | the same |
+| the crs row | 72 h, cc-420's note, no hold, no retirement | none |
+| a `fec_bulk` row | none | 168 h, cc-440's note (`md5` `eb9178b4…`) |
+| listed · orphans | 55 · none | 55 · none |
+| by `cadence_source` | default 3, override 4, registry 15, cron_schedule 1, observed_median 32 | default 3, override 4, registry 19, cron_schedule 1, observed_median 28 |
+
+### Every moved entry, beside the census's table
+
+| pipeline | before | after | the census said |
+|---|---|---|---|
+| `congress_vote_rolls` | observed_median 2.08, support 26 (3.1 / 5.2) | registry 24 (36 / 60) | registry 24 (36 / 60) |
+| `congress_bill_details` | observed_median 12.08, support 39 (18.1 / 30.2) | registry 24 (36 / 60) | the same |
+| `congress_crs_summaries` | override 72 (108 / 180) | file 1: unchanged; file 2: registry 24 (36 / 60) | the same |
+| `nightly_cron` | observed_median 22.75 (34.1 / 56.9) | registry 24 (36 / 60) | the same |
+| `fec_bulk` | observed_median 83.11 (124.7 / 207.8) | file 2: override 168 (252 / 420) | the same |
+| `agency_enrichment` | observed_median 756.08, support 2 (1,134.1 / —) | report none | M1 |
+| `congress_votes_reread` | observed_median 114.17, support 3 (171.3 / —) | report none | M1 |
+| `jurisdictions_seed` | default 168, support 0 (252 / —) | report none | M1 |
+| `official_person_links` | observed_median 97.84, support 3 (146.8 / —) | report none | M1 (N1 read 71.26 at support 2; cc-439's 07:09Z run added the third gap) |
+| `officials_former_members` | observed_median 382.48, support 1 (573.7 / —) | report none | M1 |
+| the other 45 | | every key equal | every key equal |
+
+Before the push the answer differed from N1 (04:52Z) in six entries, each by a
+row since: `canary_check` (its 05:00Z run: 12.84 → 12.98 h, support 175),
+`congress_bill_details` and `congress_vote_rolls` (support 37 → 39, 25 → 26),
+`donor_rollup_refresh` (169 → 170), `financial_entity_totals_refresh` (1,489 →
+1,487) and `official_person_links` (above).
+
+### Each walker's clock, and what a run would say now
+
+| walker | clock at 08:18:40Z | `hours_since_complete` before → after | status |
+|---|---|---|---|
+| `congress_bill_details` | `next_due_at` 2026-12-19T19:25:59.881Z | 0.74 → −11.12 | fresh |
+| `congress_vote_rolls` | `next_due_at` 2026-12-19T18:07:42.889Z | 2.05 → −9.82 | fresh |
+| `congress_crs_summaries` | `next_due_at` 2026-12-24T08:31:16Z | 13.41 → −120.21 | fresh |
+
+The batch over the canary's own items (built from each answer as
+`mapRollupRegistry` builds them): every non-walker equal but `clock_at` /
+`clock_source` and rows written since (ec-crawl's next unit, front_door_watch's
+08:15Z row), except where the canary's own item moved with its threshold.
+`fec_bulk` is judged at 252 h and reads fresh (128.97 h). The five M1
+pipelines are judged at the canary's nominal 48 h, so four of them read
+`stale`: `jurisdictions_seed` (799.7 h, stale at 252 before too) and, newly,
+`agency_enrichment`, `congress_votes_reread` and `officials_former_members`.
+A NULL report threshold makes `reports` false, so none raises.
+
+R1's `would_raise` (derived from the batch and the thresholds, not a canary
+run) read `rollup:fec_bulk` report and `rollup:jurisdictions_seed` report at
+08:10:38Z, and **nothing at 08:18:40Z**. The newest run (05:00:42Z,
+`registry`, 55) raised `rollup:congress_vote_rolls` escalate,
+`rollup:fec_bulk` report, `rollup:jurisdictions_seed` report and
+`rollup:official_person_links` report; a run now would read all four as
+`recovered` (`[CLEARED]`). The first run on the new bodies is the next
+`sync-canary-check` row (the schedule run near 11:00Z 12-19); it is owed, and
+it closes FIX-1516.
