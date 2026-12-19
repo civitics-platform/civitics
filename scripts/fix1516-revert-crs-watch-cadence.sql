@@ -32,6 +32,7 @@
 --   node scripts/db-query.mjs --local --file scripts/fix1516-revert-crs-watch-cadence.sql
 -- then `supabase migration repair --local --status reverted 20261215001000`
 -- if `migration up --local` recorded the version.
+-- After FIX-1516's file 2 (cc-440, fix1516_2_fec_bulk_declared_crs_row_deleted.sql) it finds no row.
 
 DO $$
 DECLARE
