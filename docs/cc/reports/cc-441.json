@@ -1,0 +1,39 @@
+{
+  "cc": "441",
+  "prompt": "cc-prompt-441-fix1524-built-and-held-jurisdiction-names-stay-in-the-row-name-and-short-name-storage-main-out-of-line-names-rewritten-updated-at-unmoved-clone-proof-by-buffers-code-only.md",
+  "started_at": "2026-12-19T07:12:09Z",
+  "finished_at": "2026-12-19T07:36:43Z",
+  "head_before": "a224b5d1",
+  "head_after": "cdf3d327",
+  "commits": [
+    {
+      "sha": "41aa5443",
+      "subject": "[skip vercel] feat(db): FIX-1524 files 1 and 2, HELD — supabase/held/, not migrations. File 1 (fix1524_1_jurisdiction_names_storage_main.sql): one transaction under lock_timeout 5s, public.jurisdictions name and short_name SET STORAGE MAIN, a read-back that RAISEs unless both read m and a NOTICE of the four storages; a second apply the same NOTICE. File 2 (fix1524_2_jurisdiction_names_back_in_row.sql): its own transaction, lock_timeout 5s and statement_timeout 120s, one DO block — RAISE unless both columns read m and jurisdictions_updated_at reads enabled; the before (rows, max(updated_at), md5 of id / name / short_name / updated_at in id order); DISABLE TRIGGER; one UPDATE of the rows whose name or short_name has a TOAST chunk id, name = name || '' and short_name = short_name || '' and nothing else; ENABLE TRIGGER; RAISE unless 0 and 0 out of line, the md5, max(updated_at) and the count unchanged and the trigger O; NOTICE \"[fix1524] rows rewritten <n>; names out of line <a> → 0; short names <b> → 0; updated_at unmoved\". No DELETE, INSERT, VACUUM or ANALYZE. scripts/fix1524-revert-names-storage.sql: both columns back to EXTENDED, read-back, NOTICE; it moves no row (cc-441 Item 1)"
+    },
+    {
+      "sha": "852da612",
+      "subject": "[skip vercel] test(db): FIX-1524 fix1524-names-in-row.test.ts, cc-433's form. Text: file 1 holds exactly the two SET STORAGE MAIN under one BEGIN / COMMIT and lock_timeout 5s, no other DDL, no row written, its read-back; file 2 one DO block, one UPDATE keyed on pg_column_toast_chunk_id(name) / (short_name) IS NOT NULL setting name and short_name alone, DISABLE TRIGGER before it and ENABLE after, the guard (file 1 first, the trigger enabled before) and the six read-back conditions, the before and after md5 the same expression, no INSERT / DELETE / VACUUM / ANALYZE / session_replication_role; the revert names both columns EXTENDED and moves no row; no migration names FIX-1524. Clone (CIVITICS_CLONE_TESTS=1, BEGIN … ROLLBACK, each file's own BEGIN / COMMIT taken off): (a) the revert, then five rows (a name of 25 bytes or more, a boundary over 8 kB) get a new boundary datum through EWKB and name = name || '' with the trigger disabled, all five names out of line; (b) file 1, file 2: 0 names and 0 short names out of line on the table, its md5 of id / name / short_name / updated_at unchanged, the five keep the clone's updated_at (not now()), the trigger O, file 1 again the same NOTICE, file 2 again rewrites 0; (c) a new boundary datum on the five with the trigger on: names stay in the row, boundaries go out; (d) another row's timezone UPDATE moves its updated_at to now(). 5 / 5 on the clone (file 2: 7,274 rows, 1,208 ms) (cc-441 Item 2)"
+    },
+    {
+      "sha": "8927924e",
+      "subject": "[skip vercel] chore(scripts): FIX-1524's three read files. fix1524-read-names-storage.sql (R1, read-only, one jsonb_pretty row, TOAST pointers only — pg_column_toast_chunk_id, never a toasted value): the four storages (name, short_name, metadata, boundary_geometry); rows and active; names, short names, metadata and boundaries out of line and boundaries inline; names and short names out by type; rows_to_rewrite; max(updated_at); heap / TOAST / index / total sizes; each non-internal trigger with its tgenabled; pg_stat_all_tables for the heap (dead tuples, n_mod_since_analyze, n_tup_upd / n_tup_hot_upd, the vacuum and analyze stamps) and its TOAST relation; reloptions; any cron.job, job_registry row or public routine naming the table's vacuum. EXPLAIN on the clone: total cost 2,669, 914 heap buffers. fix1524-explain-list.sql (R2, read-only, as anon): EXPLAIN (ANALYZE, BUFFERS) of the /jurisdictions list as page.tsx :154–172 sends it and the 1520 file's statement 3 writes it — the All pill q=Mayag, the All pill with no search, the Civic set q=Mayag. fix1524-vacuum-jurisdictions.sql: VACUUM (ANALYZE) public.jurisdictions, for --call after file 2's commit (cc-441 Item 3)"
+    },
+    {
+      "sha": "d629ac72",
+      "subject": "[skip vercel] docs: FIX-1524's repair, built and held — OPERATIONS gains §\"Jurisdiction names in the row (FIX-1524, cc-441)\" after §The page caches: why a name was out of line (boundary_geometry MAIN, name EXTENDED, the toaster moves EXTENDED first), the two held files and the revert, why updated_at does not move (rebuild_entity_search_index's activity_at), the clone before and after (names 7,274 → 0; All q=Mayag 60,060 → 4,493 buffers, All no search 70,938 → 4,484, Civic q=Mayag 60,022 → 446; the heap 899 → 2,240 pages), file 2's wall and its rehearsal's buffers and WAL, why the heap grows (the non-HOT versions go to new pages; a plain vacuum returns only the tail) and that a rehearsal on prod would add to it, metadata left EXTENDED (7,249 out of line; query_districts reads it over a scan, 61,189 buffers for one state), and what the push prompt does. ENGINEERING_PLAYBOOK §A gains A5: a small text column beside a MAIN column is pushed out of line first; read pg_column_toast_chunk_id before trusting a scan's cost. check:doc-links OK (cc-441 Item 5)"
+    },
+    {
+      "sha": "cdf3d327",
+      "subject": "[skip vercel] fix(test): FIX-1524 fix1524-names-in-row.test.ts — the two ALTER COLUMN anchors write their indent as \" {2}\" (eslint no-regex-spaces, which pnpm lint failed on); the same text matched, 5 / 5 on the clone (cc-441 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": []
+}
