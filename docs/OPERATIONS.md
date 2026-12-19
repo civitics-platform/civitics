@@ -3058,9 +3058,9 @@ The read: `scripts/fix1520-read-gb-votes-and-sitemap-set.sql` (`--timeout 20s`).
 Its third statement holds the `/jurisdictions` list's two plans as `anon`
 (FIX-1524).
 
-**FIX-1522 and FIX-1523, built and held (cc-433).** Both repairs are held
-files, not migrations. The page change is deployed. Both FIXes stay open until
-the push and the two refreshes on prod.
+**FIX-1522 and FIX-1523, built and held (cc-433).** Both repairs were held
+files until cc-436 moved them into the migrations and pushed them (below). The
+page change is deployed.
 
 - `supabase/migrations/20261219001000_fix1522_recent_votes_congress_only.sql` (held until cc-436) replaces
   `get_institution_recent_votes` by DROP and CREATE: `6035440931d48c07…` →
@@ -3140,9 +3140,69 @@ call's 368). An index on
 `(chamber, COALESCE(voted_at, vote_date::timestamp AT TIME ZONE
 'America/New_York') DESC, …)` would make it an index read. None is added.
 
-**Next: the push prompt.** It moves the two held files into
-`supabase/migrations/` and pushes them class P. Then, on Craig's go, it
-rehearses and refreshes each store on prod. That closes FIX-1522 and FIX-1523.
+**FIX-1522 and FIX-1523, pushed and refreshed (cc-436).** Both files are
+migrations, both bodies are live on prod, and both stores were refreshed on
+Craig's go, asked at 03:48Z 12-19.
+
+- **The push.** One class-P push of
+  `20261219001000_fix1522_recent_votes_congress_only.sql` then
+  `20261219002000_fix1523_sitemap_officials_former_members.sql`. The gate
+  opened in 0.3 s (03:47:14.424Z → 03:47:14.728Z 12-19, one poll, no blocked
+  token). The claim ran 03:47:19.368Z → 03:47:20.519Z (1.2 s), with no
+  `data_sync_log` row and no dispatcher tick inside it. The NOTICEs read
+  `get_institution_recent_votes` `5d0e6b5c85548aa7…` (the old body
+  `6035440931d48c07…` dropped first) and `refresh_official_content_ids`
+  `63a10ad30c0777f1…`. The ACLs are as they were. Head `20261219002000` / 606.
+- **Each store**, rehearsed at once after the push, then written under the
+  gate:
+
+  | | gb | sitemap set |
+  |---|---|---|
+  | rehearsal | 03:47:50Z, wall 4.815 s | 03:48:03Z, wall 10.759 s |
+  | write: gate wait | 0.2 s (03:50:48.446Z → 03:50:48.655Z) | 0.2 s (03:51:27.850Z → 03:51:28.059Z) |
+  | write: claim | 03:50:53.369Z → 03:51:03.283Z (9.9 s) | 03:51:32.898Z → 03:51:51.591Z (18.7 s) |
+  | write: committed (`now()`) | 03:50:58.934Z | 03:51:38.562Z |
+  | write: refresher wall | 3.621 s | 11.948 s |
+  | inside the claim | no sync row; tick 52803 (`nothing_due`, 03:51:00.577Z) | no sync row, no tick |
+  | counts, rehearsal = write | target 419; 418 → 420 rows (2 added); 124 payloads changed, 294 the same (293 + the one inactive body's row); `recent_votes` changed on 114 rows | 9,494 → 18,153; stays 8,698, joins 9,455, leaves 796 |
+  | after `VACUUM (ANALYZE)` | 420 live, 0 dead | 18,153 live, 0 dead |
+
+- **Recent votes on prod.** Before the refresh, 114 rows held them (2 Congress,
+  112 not), with 1,140 entries carrying no `roll_call_id`. After it, only the
+  U.S. House and the U.S. Senate hold them, 10 each, and every entry is a roll.
+  The newest listed rolls are `2026-house-380` (HR 8730, 12-17 15:55Z, Passed,
+  405–7, the clerk's file) and `senate-119-2-00320` (PN 1429-7, cloture, 12-18
+  18:50Z, Cloture Motion Agreed to, 52–47, the LIS roll). Prod's `vote_rolls`
+  holds no undated roll in either chamber (House 2,626, Senate 2,264), so no
+  undated roll sits above a listed one. Alabama State Senate's row holds `[]`.
+  Craig's look at the three pages (cc-433's URLs): all three as expected.
+- **The sitemap's set on prod**, by tier and `is_active`, before → after:
+
+  | tier / is_active | before | after | joins | leaves |
+  |---|---|---|---|---|
+  | candidate / true | 6,012 | 9,025 | 3,156 | 143 |
+  | elected / true | 2,678 | 7,611 | 4,950 | 17 |
+  | former / false | 167 | 1,468 | 1,301 | 0 |
+  | former / true | 1 | 49 | 48 | 0 |
+  | elected / false | 604 | 0 | 0 | 604 |
+  | candidate / false | 32 | 0 | 0 | 32 |
+
+  The sitemap's limit is 25,000. `get_sitemap_official_ids` now lists 18,094
+  pages for the 18,153 ids (9,341 before). Former members with a bioguide:
+  197, of whom 167 were in the set and all 197 are now. 1,271 former, inactive
+  ids carry no bioguide: 177 council members, 104 federal judges and 990 with
+  no governing body (former appointees: senior advisors 55, special assistants
+  28, …). The old set held none of them.
+- **Owed:** after the sitemap's next regeneration (`revalidate` 24 h), Craig's
+  look at `https://www.civitics.com/sitemap.xml` holding
+  `https://www.civitics.com/officials/91755869-7989-4306-9639-cfaa41a0df8b`
+  (Abigail Doerr, a former council member with no bioguide, so not in the old
+  set).
+- R1, the read before and after: `scripts/fix1522-fix1523-read-push.sql`
+  (`--timeout 30s`). Neither store has a scheduled owner. With comments
+  stripped, no cron job, registry row or routine names a store or a
+  refresher. `promote_candidate_to_elected` names `official_content_ids` in a
+  comment only.
 
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
