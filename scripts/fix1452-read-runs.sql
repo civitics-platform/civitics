@@ -14,12 +14,17 @@
 -- same instant counted by job, decision and reason shape, each reap listed,
 -- and each reap that is not `succeeded: GHA` whole.
 --
+-- Edited for cc-437: the floor literal (data_sync_log's started_at and
+-- dispatch_log's ticked_at) moved 2026-12-01T04:00Z -> 2026-12-17T00:00Z, so
+-- the row lists the runs since FIX-1464's apply of the 13 held members (00:57Z
+-- 2026-12-17) and stays readable. Nothing else changed.
+--
 -- Run, from the primary checkout:
 --   node scripts/db-query.mjs --prod --timeout 30s --file <abs path>/scripts/fix1452-read-runs.sql
 -- =============================================================================
 WITH d AS (
   SELECT * FROM public.dispatch_log
-   WHERE ticked_at >= '2026-12-01T04:00Z' AND (job = 'bill-details' OR reason ILIKE '%bill-details%')
+   WHERE ticked_at >= '2026-12-17T00:00Z' AND (job = 'bill-details' OR reason ILIKE '%bill-details%')
 )
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', now(),
@@ -39,7 +44,7 @@ SELECT jsonb_pretty(jsonb_build_object(
               'only', metadata ->> 'only', 'next_due', metadata ->> 'next_due_at', 'gha', metadata ->> 'github_run_id',
               'failures', metadata -> 'failures', 'err', error_message) ORDER BY started_at)
              FROM public.data_sync_log
-            WHERE pipeline = 'congress_bill_details' AND started_at >= '2026-12-01T04:00Z'),
+            WHERE pipeline = 'congress_bill_details' AND started_at >= '2026-12-17T00:00Z'),
   'dispatch_grouped', (SELECT jsonb_agg(jsonb_build_object('job', job, 'decision', decision, 'reason_shape', rs, 'n', n, 'first', f, 'last', l) ORDER BY job, decision, n DESC)
                          FROM (SELECT coalesce(job, '<null>') AS job, decision, left(regexp_replace(reason, '[0-9]+', '#', 'g'), 110) AS rs, count(*) AS n,
                                       to_char(min(ticked_at) AT TIME ZONE 'UTC', 'MM-DD HH24:MI') AS f, to_char(max(ticked_at) AT TIME ZONE 'UTC', 'MM-DD HH24:MI') AS l

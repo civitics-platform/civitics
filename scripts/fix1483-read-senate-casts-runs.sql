@@ -30,6 +30,12 @@
 --   held            the stamps' unresolved casts by LIS id: name, why, rolls,
 --                   and the casts as printed (Yea / Nay / Not Voting / …).
 --
+-- Edited for cc-437: the floor literal (runs' started_at, stamps' casts_read_at
+-- and the 'floor' key) moved 2026-12-03T05:12:45Z -> 2026-12-17T00:00Z, so the
+-- row lists the runs since FIX-1464's apply of the 13 held members (00:57Z
+-- 2026-12-17) and stays readable; every run since the merge no longer fits
+-- one row. Nothing else changed.
+--
 -- Plan: data_sync_log by idx_data_sync_log_pipeline (pipeline, started_at)
 -- from a literal floor; vote_rolls (about 4,800 rows) whole. No votes read.
 --
@@ -40,7 +46,7 @@ WITH r AS (
   SELECT l.id, l.started_at, l.completed_at, l.status, l.metadata AS m, l.metadata -> 'casts' AS c
     FROM public.data_sync_log l
    WHERE l.pipeline = 'congress_vote_rolls'
-     AND l.started_at > '2026-12-03T05:12:45Z'
+     AND l.started_at > '2026-12-17T00:00Z'
 ), line AS (
   SELECT r.id, r.started_at, r.completed_at, r.status,
          r.m ->> 'stop' AS stop,
@@ -71,7 +77,7 @@ WITH r AS (
 ), st AS (
   SELECT vr.congress, vr.casts_detail AS d
     FROM public.vote_rolls vr
-   WHERE vr.chamber = 'Senate' AND vr.casts_read_at > '2026-12-03T05:12:45Z'
+   WHERE vr.chamber = 'Senate' AND vr.casts_read_at > '2026-12-17T00:00Z'
 ), held AS (
   SELECT e ->> 'lis' AS lis, min(e ->> 'member_full') AS name, min(e ->> 'why') AS why, count(*) AS rolls
     FROM public.vote_rolls vr
@@ -87,7 +93,7 @@ WITH r AS (
 )
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', now(),
-  'floor', '2026-12-03T05:12:45Z',
+  'floor', '2026-12-17T00:00Z',
   'runs', (SELECT jsonb_agg(jsonb_strip_nulls(to_jsonb(line) - 'id') || jsonb_build_object('id', left(line.id::text, 8)) ORDER BY line.started_at) FROM line),
   'totals', (SELECT jsonb_build_object(
                 'runs', count(*),
