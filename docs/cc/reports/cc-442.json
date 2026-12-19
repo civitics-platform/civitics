@@ -1,0 +1,36 @@
+{
+  "cc": "442",
+  "prompt": "cc-prompt-442-fix1516-pushed-class-p-two-held-files-into-migrations-the-canary-judges-a-pipeline-on-what-starts-it-prods-answer-read-before-and-after-lineage-and-tests-follow.md",
+  "started_at": "2026-12-19T07:31:14Z",
+  "finished_at": "2026-12-19T08:23:00Z",
+  "head_before": "e9d217f6",
+  "head_after": "fec57e28",
+  "commits": [
+    {
+      "sha": "a7148749",
+      "subject": "[skip vercel] feat(db): FIX-1516's two held files become migrations (cc-442 Item 1)"
+    },
+    {
+      "sha": "fec57e28",
+      "subject": "[skip vercel] docs: FIX-1516's repair, pushed (cc-442 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261219003000_fix1516_1_canary_judges_on_what_starts_a_pipeline.sql",
+    "supabase/migrations/20261219004000_fix1516_2_fec_bulk_declared_crs_row_deleted.sql"
+  ],
+  "prod_writes": "One class-P push of two files (20261219003000 then 20261219004000) via session:wait-for-gate:prod --then db-push-prod.mjs from the primary's packages/data, started 08:17:12Z (the :17 slot); starting /cc 442 was Craig's go. Receipt: (1) gate wait 08:17:14.590Z to ok=true 08:18:14.990Z (60.4 s, 2 polls; the first blocked by e:live_writers, ec-crawl's unit, whose partial row closed 08:18:08.7Z; census pass, 3 renders / 5 events in 60 min, ratio 1.52, floor 6; edge 3 of 1493 = 0.20 %); (2) blocked_tokens [e:live_writers] only, so no b: and no a:nightly_next_start token; (3) claim 08:18:19.804Z to 08:18:28.072Z (8.3 s; 17 guarded pipelines held and cleared); (4) 0 data_sync_log skipped rows inside the claim (0 rows of any status); (5) 0 dispatch_log ticks inside it (52955 at 08:17:00.85Z before it, 52956 at 08:19:00.26Z after). NOTICEs: file 1 guard b0cf44e0 / 49aaca4f / 02a290dd; 8 moved (W3/W4 congress_bill_details and congress_vote_rolls, W3 nightly_cron, M1 agency_enrichment, congress_votes_reread, jurisdictions_seed, official_person_links, officials_former_members); three walkers on next_due_at; read-back ok, 55 listed, batch = loop on 55. File 2: crs 72 override to 24 registry (36 / 60), fec_bulk 83.11 observed_median to 168 override (252 / 420), fec_bulk row inserted (md5(note) eb9178b4...), crs row deleted, read-back ok. Head 20261219004000 / 608. No revert, no other prod write.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1516",
+      "what": "the canary's first run on the new bodies (the first sync-canary-check row started after the push): its rollup_registry stamp reads the list with the three walkers and nightly_cron on registry 24 and fec_bulk on override 168; no rollup: condition for a walker inside its rest or under 36 h past its due instant; none for the guessed cadences; every condition it does raise, with its line; its conclusion from gh; and edgar_daily's first quiet day closing complete with no_filings true. Read with scripts/fix1516-read-push.sql and scripts/canary-read-runs.sql C1. That record closes FIX-1516",
+      "after": "2026-12-20T06:00Z"
+    }
+  ]
+}
