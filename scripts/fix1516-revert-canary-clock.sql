@@ -1,6 +1,6 @@
 -- scripts/fix1516-revert-canary-clock.sql — FIX-1516 (cc-440) ROLLBACK of file 1
--- (supabase/held-fix1516/fix1516_1_canary_judges_on_what_starts_a_pipeline.sql,
--- a migration once a later ops prompt moves it): both bodies back, character
+-- (supabase/migrations/20261219003000_fix1516_1_canary_judges_on_what_starts_a_pipeline.sql,
+-- moved and pushed by cc-442): both bodies back, character
 -- for character, from the clone's pg_get_functiondef as cc-440 read it:
 --   check_rollup_freshness(text, integer)    d318b49e37d33aae7e9d8267f4bae92f → 49aaca4f6594264bca352ab124f9ff0b
 --     (20261004010000_fix1177_1172_freshness_honours_holds.sql's body)

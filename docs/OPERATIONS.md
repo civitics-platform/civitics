@@ -5570,6 +5570,48 @@ Rollback: `scripts/fix1409-revert-vote-edge-question-rule.sql` restores the two
 old bodies verbatim and drops nothing. The next `_votes_full()` under them is
 the old delete-all + insert.
 
+### The scoped donor repair's evidence order (FIX-1211, FIX-1504, FIX-1525, cc-445)
+
+`rebuild_ec_donation_edges_for_donors(uuid[])` (FIX-1211, `20261003020000`)
+re-derives named donors' donation and opposition edges after an FR rewrite; it
+runs on demand only, from `fr-rewrite-drain.ts` and `remediation-manifest.ts`.
+Its two aggregations copy the crawl window's, and
+`ec-donation-edges-for-donors.test.ts` holds the copy to each function's newest
+definer under `supabase/migrations/` (FIX-1504; until cc-445 it read FIX-1069's
+window, which FIX-1441 replaced). Pointed at the body prod runs, the copy differs
+in one thing, on both arms: since FIX-1441 (D5) the window orders `evidence_ids`
+by `occurred_at DESC NULLS LAST, fr.id`, and the repair by `occurred_at` alone.
+`occurred_at` is a date, so on a tie the repair's array can carry another order,
+and past a hundred rows other ids, than the crawl's; the crawl's merge then reads
+the edge as changed and rewrites it the next time its donor is dirty. On the
+clone the old body's arrays differed from the window's expression on all three
+tie fixtures (three rows on each arm, and a 105-row pair). The catch-up is
+FIX-1525, **held** at
+`supabase/held/fix1525_1_ec_donation_edges_for_donors_tie_break.sql`: the live
+body with `, fr.id` in its two `ORDER BY`s and nothing else, guarded on
+`md5(prosrc)` `0b1f9fe9aea5e0eb35267d2e40191b44` → `1f93285596dd4a36b59236fdec20ff14`,
+the grants restated, a read-back. Its revert,
+`scripts/fix1525-revert-ec-donation-edges-tie-break.sql`, puts `20261003020000`'s
+body back byte for byte.
+
+**For the push:**
+
+1. Read prod's `md5(prosrc)` of the function first: `0b1f9fe9…` (or already
+   `1f932855…`); anything else, rebuild the file on the live body.
+2. One `git mv` into `supabase/migrations/` at a fresh version, the SQL
+   unchanged. One `CREATE OR REPLACE`, class P, no row written, via
+   `pnpm db:push:prod`.
+3. Invert the HELD cases in `ec-donation-edges-for-donors.test.ts`: the
+   tripwire names the new file as the repair's newest definer, the arms compare
+   it with the window, the two-line diff becomes "`supabase/held/` holds no
+   copy", and the clone case's `0b1f9fe9` becomes `1f932855`.
+4. `fix1441-ec-donations-incr-merge.test.ts`'s case "FIX-1211's scoped repair
+   derives the window's set but for D5's tiebreak…" reads `20261003020000` by
+   name and asserts the old order; after the push it guards a body prod no
+   longer runs, FIX-1504's class. Repoint it or retire it in the same commit.
+5. The push rewrites no edge. An edge the old body wrote with a tie keeps its
+   order until the crawl next reads its donor dirty, as it does today.
+
 ### The EDGAR daily 13D/G scan (FIX-1394, FIX-1410)
 
 `edgar_daily` (`runEdgarDailyPipeline()` in `packages/data/src/pipelines/edgar/`,

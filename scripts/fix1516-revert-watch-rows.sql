@@ -1,6 +1,6 @@
 -- scripts/fix1516-revert-watch-rows.sql — FIX-1516 (cc-440) ROLLBACK of file 2
--- (supabase/held-fix1516/fix1516_2_fec_bulk_declared_crs_row_deleted.sql, a
--- migration once a later ops prompt moves it): the fec_bulk row out, and
+-- (supabase/migrations/20261219004000_fix1516_2_fec_bulk_declared_crs_row_deleted.sql,
+-- moved and pushed by cc-442): the fec_bulk row out, and
 -- congress_crs_summaries' row back as
 -- supabase/migrations/20261215001000_fix1516_crs_summaries_watch_cadence_72.sql
 -- wrote it (cadence_hours 72, its note byte for byte).
