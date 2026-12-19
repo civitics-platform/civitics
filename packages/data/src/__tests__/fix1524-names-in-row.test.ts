@@ -71,7 +71,7 @@ test("file 1: one transaction, exactly the two SET STORAGE MAIN and no other DDL
   const code = bare(sql);
   assert.match(sql, /HELD: NOT A MIGRATION YET/);
   assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1524/i.test(f)), [], "no migration names FIX-1524");
-  assert.match(stripComments(sql), /^BEGIN;\n\nSET LOCAL lock_timeout = '5s';\n\nALTER TABLE public\.jurisdictions\n  ALTER COLUMN name SET STORAGE MAIN,\n  ALTER COLUMN short_name SET STORAGE MAIN;\n/m);
+  assert.match(stripComments(sql), /^BEGIN;\n\nSET LOCAL lock_timeout = '5s';\n\nALTER TABLE public\.jurisdictions\n {2}ALTER COLUMN name SET STORAGE MAIN,\n {2}ALTER COLUMN short_name SET STORAGE MAIN;\n/m);
   assert.equal(count(code, /\bALTER TABLE\b/g), 1, "one ALTER TABLE");
   assert.equal(count(code, /\bSET STORAGE\b/g), 2, "two SET STORAGE");
   assert.equal(count(code, /\bSET STORAGE MAIN\b/g), 2);
@@ -141,7 +141,7 @@ test("file 2: one UPDATE keyed on the two TOAST predicates, name and short_name 
 test("the revert: both columns back to EXTENDED, its read-back; it moves no row", () => {
   const sql = REVERT();
   const code = bare(sql);
-  assert.match(code, /ALTER TABLE public\.jurisdictions\n  ALTER COLUMN name SET STORAGE EXTENDED,\n  ALTER COLUMN short_name SET STORAGE EXTENDED;/);
+  assert.match(code, /ALTER TABLE public\.jurisdictions\n {2}ALTER COLUMN name SET STORAGE EXTENDED,\n {2}ALTER COLUMN short_name SET STORAGE EXTENDED;/);
   assert.equal(count(code, /\bSET STORAGE\b/g), 2);
   assert.doesNotMatch(code, /\b(UPDATE|INSERT|DELETE|TRUNCATE|VACUUM|TRIGGER)\b/i);
   assert.ok(stripComments(sql).includes("IF v_name IS DISTINCT FROM 'x' OR v_short IS DISTINCT FROM 'x' THEN"));
