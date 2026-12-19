@@ -8,6 +8,7 @@
 -- FIRST, when the sweeps file (supabase/migrations/20261211002000_fix1317_2_sweeps_take_registry_cadence.sql)
 -- has run: scripts/fix1317-revert-sweeps-registry-cadence.sql. Until it has,
 -- the five sweeps read NULL with that file's note, and this revert refuses.
+-- Since cc-442 FIRST of all, FIX-1516's two (scripts/fix1516-revert-watch-rows.sql, then scripts/fix1516-revert-canary-clock.sql): the guard below admits b0cf44e0…, not FIX-1516's 93f5950c….
 --
 -- C4's ten (cc-390, R1): the inverse of the file's replacement, guarded the
 -- same way, the note read in parts and never by its md5. The clause the file

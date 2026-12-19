@@ -2,13 +2,14 @@
 -- FIX-1516 (file 2 of 2, cc-440) — fec_bulk's cadence is declared, and cc-420's
 -- congress_crs_summaries stop-gap row goes.
 --
--- NOT A MIGRATION YET. Written by cc-440 (code only, no prod contact) and held
--- in supabase/held-fix1516/ (not supabase/held/, for the reason file 1's
--- header gives). A later ops prompt moves it into supabase/migrations/ with one
--- `git mv` at a version above file 1's, the SQL below this header unchanged,
--- and pushes it after file 1 in the same class-P push. It refuses until file 1
--- is live: without file 1 the crs walker would fall back to the observed
--- median of its bursts, the escalation cc-420's row was written to stop.
+-- A MIGRATION SINCE cc-442. Written by cc-440 (code only, no prod contact) as
+-- supabase/held-fix1516/fix1516_2_fec_bulk_declared_crs_row_deleted.sql (not
+-- supabase/held/, for the reason file 1's header gives). cc-442 moved it here
+-- with one `git mv`, the SQL below this header unchanged, and pushed it after
+-- file 1 (20261219003000_fix1516_1_canary_judges_on_what_starts_a_pipeline.sql)
+-- in the same class-P push. It refuses until file 1 is live: without file 1
+-- the crs walker would fall back to the observed median of its bursts, the
+-- escalation cc-420's row was written to stop.
 --
 -- F1  One rollup_watch_overrides row: fec_bulk, cadence_hours 168 (report
 --     252 h, escalate 420 h). Inserted only when no row exists; a row with

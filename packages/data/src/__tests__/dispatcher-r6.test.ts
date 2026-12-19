@@ -99,6 +99,9 @@ test("clone: the file applies UNDER a session hold (the gate's shape), from the 
     try {
       // FIX-1317 (cc-390): fix1363's guard reads the row's cadence 24, which a
       // clone carrying FIX-1317 has given up; its reverts go first, in this transaction.
+      // cc-442 G3: on this withCurrentPins() client too, because fix1317ToOld
+      // sends every revert (FIX-1516's two, then FIX-1317's) as `{ text }`,
+      // which the pin rewrite does not touch: their target b0cf44e0… is a lineage key.
       await fix1317ToOld(c);
       await c.query(read(path.join(ROOT, "scripts", "fix1363-revert-return-refresh-derived-mvs-weekly.sql")));
       await c.query(

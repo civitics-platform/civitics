@@ -1,18 +1,19 @@
 /**
  * FIX-1516 (cc-440) — the canary judges a pipeline on what starts it. File 1,
- * BUILT AND HELD (not a migration yet; a later ops prompt moves and pushes it):
- *   supabase/held-fix1516/fix1516_1_canary_judges_on_what_starts_a_pipeline.sql
+ * built and held by cc-440 in supabase/held-fix1516/, moved into the
+ * migrations for the push by cc-442:
+ *   supabase/migrations/20261219003000_fix1516_1_canary_judges_on_what_starts_a_pipeline.sql
  *   scripts/fix1516-revert-canary-clock.sql    (its revert, the second of two)
  *
  * Runs via:  tsx --test src/__tests__/fix1516-canary-clock.test.ts
  *
- * Text (no DB, run in CI): the file is HELD (its header; in supabase/held-fix1516/,
- * none under supabase/migrations/, none in supabase/held/, where
- * fix1516-crs-watch-cadence.test.ts asserts no FIX-1516 file); each body is the
- * live one (the newest migration that defines it) plus exactly the listed
- * hunks, by a line diff whose hunks are pinned here (the line counts print);
- * the revert carries both live bodies byte for byte; W1's pattern is one text
- * in both bodies and the read-back.
+ * Text (no DB, run in CI): the file is a migration (its header; files 1 and 2
+ * at 20261219003000 / 20261219004000, none in supabase/held-fix1516/ or in
+ * supabase/held/, where fix1516-crs-watch-cadence.test.ts reads for FIX-1516
+ * files); each body is the one it replaced (the migration that defined it
+ * before cc-442) plus exactly the listed hunks, by a line diff whose hunks are
+ * pinned here (the line counts print); the revert carries both replaced bodies
+ * byte for byte; W1's pattern is one text in both bodies and the read-back.
  *
  * Clone (CIVITICS_CLONE_TESTS=1), each case one rolled-back transaction on rows
  * it planted under its own pipeline names (H2), started from the old bodies:
@@ -41,8 +42,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { read } from "./lib/migration-text";
 import {
-  BATCH, FILE1, FILE1_PATH, FRESH_NEW, FRESH_OLD, HELD, HELD_1516, LIST_NEW, LIST_OLD, MIGRATIONS, REVERT_CLOCK,
-  entry, fresh, inTx, isoFromNow, md5s, reg, refuses, row, withoutClock,
+  BATCH, FILE1, FILE1_NAME, FILE1_PATH, FILE2_NAME, FRESH_NEW, FRESH_OLD, HELD, LIST_NEW, LIST_OLD, MIGRATIONS, REVERT_CLOCK,
+  entry, fresh, heldFix1516, inTx, isoFromNow, md5s, reg, refuses, row, withoutClock,
 } from "./lib/fix1516-clone";
 
 const md5 = (s: string) => crypto.createHash("md5").update(s, "utf8").digest("hex");
@@ -132,17 +133,18 @@ const LIST_HUNKS: Hunk[] = [
 // Text
 // ---------------------------------------------------------------------------
 
-test("the file is HELD: its header says so, it is in supabase/held-fix1516/, and no FIX-1516 file of cc-440 is a migration or in supabase/held/", () => {
+// cc-442 inverted the HELD case: the file is a migration, file 1 below file 2,
+// and neither held directory holds a FIX-1516 file.
+test("the file is a migration since cc-442: its header says so, files 1 and 2 at 20261219003000 / 004000, and no FIX-1516 file is held", () => {
   const sql = FILE1();
-  assert.match(sql, /NOT A MIGRATION YET\. Written by cc-440/);
-  assert.match(sql, /A later ops\s+-- prompt moves this file into supabase\/migrations\//);
+  assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+  assert.match(sql, /A MIGRATION SINCE cc-442\. Written by cc-440/);
   assert.ok(fs.existsSync(FILE1_PATH));
-  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1516_[12]_/.test(f)), []);
+  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1516_[12]_/.test(f)), [FILE1_NAME, FILE2_NAME]);
+  assert.ok(FILE1_NAME.slice(0, 14) < FILE2_NAME.slice(0, 14), "file 1 below file 2");
   const held = fs.existsSync(HELD) ? fs.readdirSync(HELD) : [];
   assert.deepEqual(held.filter((f) => /fix1516/i.test(f)), [], "fix1516-crs-watch-cadence.test.ts reads supabase/held/ for /fix1516/i");
-  const here = fs.readdirSync(HELD_1516);
-  assert.ok(here.includes("fix1516_1_canary_judges_on_what_starts_a_pipeline.sql"));
-  assert.deepEqual(here.filter((f) => !/^fix1516_[12]_\w+\.sql$/.test(f)), [], "supabase/held-fix1516/ holds the FIX-1516 files only");
+  assert.deepEqual(heldFix1516(), [], "supabase/held-fix1516/ holds nothing");
 });
 
 test("each body is the live one plus the listed hunks and nothing else; the line counts", () => {

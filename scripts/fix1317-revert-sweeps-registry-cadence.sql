@@ -6,6 +6,7 @@
 --
 -- Runs FIRST, before scripts/fix1317-revert-canary-reads-registry.sql: that
 -- revert refuses while the five read NULL with the sweeps file's note.
+-- Since cc-442 FIX-1516's two reverts go before it (scripts/fix1516-revert-watch-rows.sql, then scripts/fix1516-revert-canary-clock.sql): the guard below admits b0cf44e0…, not FIX-1516's 93f5950c….
 -- Touches no function. Idempotent: the guard admits either body (file 1's, or
 -- FIX-1221's once file 1's revert has run too) and each row in either state;
 -- five rows or zero. A held row (a session's or a human's) is restored as it

@@ -37,6 +37,7 @@ import path from "node:path";
 import { Client } from "pg";
 import { read } from "./lib/migration-text";
 import { SESSION_HOLD_NOTE, SESSION_HOLD_PREFIX } from "../lib/prod-session";
+import { FILE1_NAME as FIX1516_FILE1_NAME, FILE2_NAME as FIX1516_FILE2_NAME, fix1516ToOld } from "./lib/fix1516-clone";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -65,7 +66,9 @@ test("the file is under supabase/migrations/, and supabase/held/ holds no FIX-15
   assert.ok(fs.existsSync(FILE_PATH), FILE_NAME);
   const held = fs.existsSync(HELD) ? fs.readdirSync(HELD) : [];
   assert.deepEqual(held.filter((f) => /fix1516/i.test(f)), []);
-  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1516/i.test(f)), [FILE_NAME]);
+  // cc-442: FIX-1516's repair (cc-440's two files) are migrations above this
+  // one, file 1 then file 2; file 2 deletes this file's row.
+  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1516/i.test(f)).sort(), [FILE_NAME, FIX1516_FILE1_NAME, FIX1516_FILE2_NAME]);
 });
 
 test("the note names FIX-1516 and its numbers: 72 h, 108 h, 180 h, and the walker's REASK_AFTER_DAYS (7 d, 168 h)", () => {
@@ -113,6 +116,14 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
  * One rolled-back REPEATABLE READ transaction: every read in it sees one
  * snapshot plus its own writes, so a clone job committing mid-case cannot move
  * another pipeline's entry. The pipeline's own rows go first (cc-369).
+ *
+ * cc-442: a clone that carries FIX-1516's repair (20261219003000 /
+ * 20261219004000) is first put back to the bodies this file was written
+ * against, by the repair's two reverts in their order on the raw client
+ * (fix1516ToOld, as fix1516-clone.ts's own cases do): on the new bodies the
+ * walker reads its registry cadence (W3) and a partial row is a closure (W4),
+ * which is the repair's to prove (fix1516-canary-clock.test.ts (f)), not this
+ * file's.
  */
 async function inTx(t: { skip: (m: string) => void }, fn: (c: Client, notices: string[]) => Promise<void>): Promise<void> {
   const c = await clone(t);
@@ -122,8 +133,10 @@ async function inTx(t: { skip: (m: string) => void }, fn: (c: Client, notices: s
   try {
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     try {
+      await fix1516ToOld(c);
       await c.query("DELETE FROM public.rollup_watch_overrides WHERE pipeline = $1", [PIPELINE]);
       await c.query("DELETE FROM public.data_sync_log WHERE pipeline = $1", [PIPELINE]);
+      notices.length = 0;
       await fn(c, notices);
     } finally {
       await c.query("ROLLBACK");

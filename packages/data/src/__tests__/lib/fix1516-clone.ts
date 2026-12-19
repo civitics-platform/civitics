@@ -1,14 +1,18 @@
 /**
- * FIX-1516 (cc-440) — the clone side of the two held files' tests
- * (fix1516-canary-clock.test.ts, fix1516-watch-rows.test.ts).
+ * FIX-1516 (cc-440) — the clone side of the two files' tests
+ * (fix1516-canary-clock.test.ts, fix1516-watch-rows.test.ts). Built and held
+ * by cc-440 in supabase/held-fix1516/; migrations since cc-442
+ * (20261219003000 and 20261219004000, one `git mv` each).
  *
  * Every case is one rolled-back transaction that plants its own job_registry
  * and data_sync_log rows under pipeline names no real job uses (H2, cc-369):
  * nothing a rehearsal or a live clone job wrote decides it. A clone that
- * carries the files (a rehearsal, or the push once they are migrations) is
- * put back to the old bodies inside the case's transaction first, by the two
- * reverts in their order (fix1516ToOld), as fix1317-state.ts does for FIX-1317.
+ * carries the files (the push, and every clone migrated since cc-442) is put
+ * back to the old bodies inside the case's transaction first, by the two
+ * reverts in their order (fix1516ToOld), on the raw client: their targets are
+ * PIN_LINEAGE keys, so they never run through withCurrentPins() (cc-442 G3).
  */
+import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read } from "./migration-text";
@@ -16,9 +20,14 @@ import { read } from "./migration-text";
 export const ROOT = path.join(__dirname, "..", "..", "..", "..", "..");
 export const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 export const HELD = path.join(ROOT, "supabase", "held");
+/** Where cc-440 held the two files; empty or absent since cc-442's move. */
 export const HELD_1516 = path.join(ROOT, "supabase", "held-fix1516");
-export const FILE1_PATH = path.join(HELD_1516, "fix1516_1_canary_judges_on_what_starts_a_pipeline.sql");
-export const FILE2_PATH = path.join(HELD_1516, "fix1516_2_fec_bulk_declared_crs_row_deleted.sql");
+export const FILE1_NAME = "20261219003000_fix1516_1_canary_judges_on_what_starts_a_pipeline.sql";
+export const FILE2_NAME = "20261219004000_fix1516_2_fec_bulk_declared_crs_row_deleted.sql";
+export const FILE1_PATH = path.join(MIGRATIONS, FILE1_NAME);
+export const FILE2_PATH = path.join(MIGRATIONS, FILE2_NAME);
+/** The files supabase/held-fix1516/ still holds: none since cc-442 (git drops the empty directory). */
+export const heldFix1516 = (): string[] => (fs.existsSync(HELD_1516) ? fs.readdirSync(HELD_1516) : []);
 export const REVERT_ROWS_PATH = path.join(ROOT, "scripts", "fix1516-revert-watch-rows.sql");
 export const REVERT_CLOCK_PATH = path.join(ROOT, "scripts", "fix1516-revert-canary-clock.sql");
 export const FILE1 = () => read(FILE1_PATH);
@@ -56,12 +65,17 @@ export async function md5s(c: Client): Promise<{ fresh: string; list: string; ba
   return { fresh: m.get("check_rollup_freshness")!, list: m.get("list_scheduled_rollup_pipelines")!, batch: m.get("check_rollup_freshness_batch")! };
 }
 
-/** Inside the caller's transaction: a clone that carries the files goes back to the old state, reverts in order. */
+/**
+ * Inside the caller's transaction: a clone that carries the files goes back to
+ * the old state, reverts in order. Each revert is sent as `{ text }`, which
+ * withCurrentPins() never rewrites: the clock revert's target (b0cf44e0…) is a
+ * PIN_LINEAGE key since cc-442 (G3).
+ */
 export async function fix1516ToOld(c: Client): Promise<boolean> {
   const m = await md5s(c);
   if (m.fresh === FRESH_OLD && m.list === LIST_OLD) return false;
-  await c.query(REVERT_ROWS());
-  await c.query(REVERT_CLOCK());
+  await c.query({ text: REVERT_ROWS() });
+  await c.query({ text: REVERT_CLOCK() });
   return true;
 }
 

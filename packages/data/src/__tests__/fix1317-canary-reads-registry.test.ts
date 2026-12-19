@@ -8,8 +8,9 @@
  * Runs via:  tsx --test src/__tests__/fix1317-canary-reads-registry.test.ts
  *
  * Text (no DB, run in CI): two migrations, file 1 below the sweeps file, and
- * supabase/held/ holds no FIX-1317 file; no migration above file 1 creates or
- * replaces the function, so the pin is the live body (cc-401); its body is
+ * supabase/held/ holds no FIX-1317 file; above file 1 only FIX-1516's file 1
+ * (20261219003000, cc-442) creates or replaces the function and nothing does
+ * above that, so its body (93f5950c…) is the live pin (cc-401); file 1's body is
  * FIX-1221's (20260920160000) plus the C1–C3 lines and nothing else; the revert
  * carries FIX-1221's body byte for byte; C2's text is one text in the body and
  * in C4's guard; C4 reads each of the ten notes in parts (its lead, the
@@ -27,7 +28,8 @@
  *       new notes are cc-371's literals byte for byte;
  *   the bullet's sentence: one registry write moves donor_rollup_refresh;
  *   C3  a returned job with no override row is not an orphan;
- *   C2  a walker, an `at`-only pipeline and front_door_watch read as before;
+ *   C2  a walker, an `at`-only pipeline and front_door_watch read as before
+ *       (and FIX-1516's file 1 on top reads the walker from registry, W3);
  *   C5  the crawls read 24 and the sweeps 744, source override;
  *   a held and a retired row (and a session hold on one of the ten) NULL both
  *   thresholds; the guards refuse; the revert gives the first answer back;
@@ -62,6 +64,9 @@ import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 import { SESSION_HOLD_NOTE, SESSION_HOLD_PREFIX } from "../lib/prod-session";
 import { fix1317ToOld } from "./lib/fix1317-state";
+import {
+  FILE1_NAME as FIX1516_FILE1_NAME, FILE1_PATH as FIX1516_FILE1_PATH, FILE1 as FIX1516_FILE1, LIST_NEW as FIX1516_LIST_NEW,
+} from "./lib/fix1516-clone";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -194,18 +199,23 @@ function redefinersAbove(dir: string, version: string): string[] {
 
 /**
  * cc-401 (F6) — the real tripwire the "above every other migration" assert
- * stood in for. This file pins file 1's body (NEW) as the live one, so a
- * later redefinition turns it red on purpose, with the remedy in the message.
+ * stood in for. The live body is pinned at the newest migration that creates
+ * or replaces the function, so a later redefinition turns it red on purpose,
+ * with the remedy in the message. File 1's body (NEW) was the pin from cc-394
+ * to cc-442; since cc-442 it is FIX-1516's file 1 (LIVE = 93f5950c…), and
+ * PIN_LINEAGE carries b0cf44e0… → 93f5950c….
  */
-function assertFile1IsTheLiveBody(dir: string, version: string): void {
+const LIVE_NAME = FIX1516_FILE1_NAME;
+const LIVE = FIX1516_LIST_NEW;
+function assertLiveBodyIsPinned(dir: string, version: string): void {
   const later = redefinersAbove(dir, version);
   assert.deepEqual(
     later,
     [],
-    `a migration above ${FILE1_NAME} creates or replaces list_scheduled_rollup_pipelines: ` +
-      `${later.join(", ")}. File 1's pinned body (NEW = ${NEW}) is no longer the live one. ` +
-      `Move the pin to the newest of these: this file's NEW and its body / header cases, ` +
-      `with the old md5 added to PIN_LINEAGE in __tests__/lib/migration-text.ts.`,
+    `a migration above ${LIVE_NAME} creates or replaces list_scheduled_rollup_pipelines: ` +
+      `${later.join(", ")}. The pinned live body (LIVE = ${LIVE}) is no longer the live one. ` +
+      `Move the pin to the newest of these: this file's LIVE_NAME / LIVE and lib/fix1317-state.ts's ` +
+      `live md5s, with the old md5 added to PIN_LINEAGE in __tests__/lib/migration-text.ts.`,
   );
 }
 
@@ -222,21 +232,27 @@ test("two migrations, file 1 below the sweeps file, and supabase/held/ holds no 
   // in for is the case below.
 });
 
-test("no migration above file 1 creates or replaces list_scheduled_rollup_pipelines, so file 1's pin is the live body (cc-401)", () => {
-  assertFile1IsTheLiveBody(MIGRATIONS, v(FILE1_NAME));
+// cc-442: the pin moved. Above file 1 exactly FIX-1516's file 1 redefines the
+// function, nothing redefines it above that one, and its body is LIVE.
+test("the live body: above file 1 only FIX-1516's file 1 (20261219003000) creates or replaces list_scheduled_rollup_pipelines, none above it does, and its body is 93f5950c (cc-401, pin moved by cc-442)", () => {
+  assert.deepEqual(redefinersAbove(MIGRATIONS, v(FILE1_NAME)), [LIVE_NAME]);
+  assertLiveBodyIsPinned(MIGRATIONS, v(LIVE_NAME));
+  assert.equal(md5(body(read(FIX1516_FILE1_PATH))), LIVE);
+  assert.equal(header(read(FIX1516_FILE1_PATH)), header(FILE()), "FIX-1516 restates file 1's header");
 });
 
-test("that assertion goes red: pointed below file 1 it names file 1; in temp data it names a later redefinition and ignores a comment (cc-401)", () => {
-  // The same assertion, pinned at FIX-1221's version: file 1 is above it and
-  // creates the function, so it must fail and name file 1.
-  assert.deepEqual(redefinersAbove(MIGRATIONS, v(path.basename(FIX1221))), [FILE1_NAME]);
-  assert.throws(() => assertFile1IsTheLiveBody(MIGRATIONS, v(path.basename(FIX1221))), /move the pin/i);
+test("that assertion goes red: pointed at FIX-1221 it names file 1 and FIX-1516's; pointed at file 1 it names FIX-1516's; in temp data it names a later redefinition and ignores a comment (cc-401)", () => {
+  // The same assertion, pinned at FIX-1221's version: file 1 and FIX-1516's
+  // file 1 are above it and create the function, so it must fail and name both.
+  assert.deepEqual(redefinersAbove(MIGRATIONS, v(path.basename(FIX1221))), [FILE1_NAME, LIVE_NAME]);
+  assert.throws(() => assertLiveBodyIsPinned(MIGRATIONS, v(path.basename(FIX1221))), /move the pin/i);
+  assert.throws(() => assertLiveBodyIsPinned(MIGRATIONS, v(FILE1_NAME)), new RegExp(LIVE_NAME));
 
-  // The test's own temp data, never supabase/migrations/: file 1, a later
+  // The test's own temp data, never supabase/migrations/: the live file, a later
   // redefinition, and a later file that only mentions the function in a comment.
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "cc401-fix1317-"));
   try {
-    fs.copyFileSync(FILE1_PATH, path.join(tmp, FILE1_NAME));
+    fs.copyFileSync(FIX1516_FILE1_PATH, path.join(tmp, LIVE_NAME));
     fs.writeFileSync(
       path.join(tmp, "20991231000000_later_redefinition.sql"),
       "CREATE OR REPLACE FUNCTION public.list_scheduled_rollup_pipelines(p_lookback_days integer DEFAULT 90)\n" +
@@ -246,8 +262,8 @@ test("that assertion goes red: pointed below file 1 it names file 1; in temp dat
       path.join(tmp, "20991231000001_mentions_it.sql"),
       "-- CREATE OR REPLACE FUNCTION public.list_scheduled_rollup_pipelines( is FIX-1317's (comment only)\nSELECT 1;\n",
     );
-    assert.deepEqual(redefinersAbove(tmp, v(FILE1_NAME)), ["20991231000000_later_redefinition.sql"]);
-    assert.throws(() => assertFile1IsTheLiveBody(tmp, v(FILE1_NAME)), /20991231000000_later_redefinition\.sql/);
+    assert.deepEqual(redefinersAbove(tmp, v(LIVE_NAME)), ["20991231000000_later_redefinition.sql"]);
+    assert.throws(() => assertLiveBodyIsPinned(tmp, v(LIVE_NAME)), /20991231000000_later_redefinition\.sql/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -535,7 +551,11 @@ test("clone C3: a returned job with no override row is not an orphan — one of 
   });
 });
 
-test("clone C2's exclusions: a walker, an `at`-only pipeline and front_door_watch read exactly as before, none from registry", async (t) => {
+// cc-442: FIX-1516's W3 inverts the walker's exclusion (a github_actions
+// stale_after row reads GREATEST(h, 24) from registry). File 1's own
+// exclusion is asserted as it was; then FIX-1516's file 1, applied on top in
+// the same transaction, moves the walker to registry 24 and neither other.
+test("clone C2's exclusions: a walker, an `at`-only pipeline and front_door_watch read exactly as before, none from registry; FIX-1516's W3 then reads the walker from registry, the other two unchanged", async (t) => {
   await inTx(t, async (c) => {
     await plantAll(c);
     const b = byPipeline(await answer(c));
@@ -548,6 +568,15 @@ test("clone C2's exclusions: a walker, an `at`-only pipeline and front_door_watc
     }
     assert.equal(a.get(WALKER)!["driver"], "github_actions");
     assert.equal(a.get(FRONT_DOOR)!["cadence_hours"], 0.25);
+    await c.query(FIX1516_FILE1());
+    assert.equal(await fnMd5(c), LIVE);
+    const w = byPipeline(await answer(c));
+    assert.deepEqual(
+      [w.get(WALKER)!["cadence_hours"], w.get(WALKER)!["cadence_source"], w.get(WALKER)!["report_after_hours"], w.get(WALKER)!["escalate_after_hours"]],
+      [24, "registry", 36, 60],
+      "W3: the walker's stale_after 2 hours, floored at 24",
+    );
+    for (const p of [AT_ONLY, FRONT_DOOR]) assert.deepEqual(w.get(p), a.get(p), `${p} is not a github_actions registry row`);
   });
 });
 

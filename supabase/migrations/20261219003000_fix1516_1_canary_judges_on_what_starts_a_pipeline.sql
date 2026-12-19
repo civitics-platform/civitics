@@ -3,13 +3,15 @@
 -- starts it: a walker on its due instant, the nightly on its registry rule,
 -- and a cadence the function had to guess gives no report.
 --
--- NOT A MIGRATION YET. Written by cc-440 (code only, no prod contact) and held
--- in supabase/held-fix1516/, not supabase/held/: fix1516-crs-watch-cadence.test.ts
--- asserts that supabase/held/ holds no FIX-1516 file (cc-420's file is a
--- migration), so a held FIX-1516 file there would turn it red. A later ops
--- prompt moves this file into supabase/migrations/ with one `git mv`, the SQL
--- below this header unchanged, and pushes it, class P, before file 2
--- (supabase/held-fix1516/fix1516_2_fec_bulk_declared_crs_row_deleted.sql).
+-- A MIGRATION SINCE cc-442. Written by cc-440 (code only, no prod contact) as
+-- supabase/held-fix1516/fix1516_1_canary_judges_on_what_starts_a_pipeline.sql
+-- (not supabase/held/: fix1516-crs-watch-cadence.test.ts held no FIX-1516 file
+-- there). cc-442 moved it here with one `git mv`, the SQL below this header
+-- unchanged, and pushed it with file 2
+-- (20261219004000_fix1516_2_fec_bulk_declared_crs_row_deleted.sql) as one
+-- class-P push, this file first. A PIN MOVE: PIN_LINEAGE
+-- (packages/data/src/__tests__/lib/migration-text.ts) carries
+-- list_scheduled_rollup_pipelines b0cf44e0… → 93f5950c… from the same commit.
 -- This file alone is a complete state: congress_crs_summaries keeps cc-420's
 -- 72 h row and is read on the walker's clock.
 --

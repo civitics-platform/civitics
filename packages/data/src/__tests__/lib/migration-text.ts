@@ -66,6 +66,15 @@ export const PIN_LINEAGE: Readonly<Record<string, string>> = {
   // 20261218001000's own guard): a test that runs any of those three runs it on
   // a raw client, never through withCurrentPins() (cc-435 G3).
   af6f430d6bfe9805eed5a14e2ca837fa: "e5fa4a400dffff3b0eb0a0a4c63d68b7",
+  // cc-442: list_scheduled_rollup_pipelines admits github_actions registry rows
+  // (a walker's stale_after floored at 24 h), a walker's closure is complete or
+  // partial, and a guessed cadence gives no report (FIX-1516 file 1,
+  // 20261219003000). FIX-1317's b0cf44e0… is now the target of
+  // scripts/fix1516-revert-canary-clock.sql (and still named by both FIX-1317
+  // reverts' guards, FIX-1317's two migrations and 20261219003000's own guard):
+  // fix1317ToOld() and fix1516ToOld() send those as `{ text }`, which
+  // withCurrentPins() does not rewrite (cc-442 G3).
+  b0cf44e02c85c128ac6a644b545a1277: "93f5950ca08e747cbdd130455ef7ec25",
 };
 
 /** A pin's live md5: its lineage followed to the end (a pin can move more than once). */
@@ -109,7 +118,11 @@ export function movedState(job: string, note: string | null | undefined): { rule
   return moved ? { rule: m.rule, active: false } : { rule: m.at, active: true };
 }
 
-/** A pg client whose every SQL string runs at the current pins (see PIN_LINEAGE). */
+/**
+ * A pg client whose every SQL string runs at the current pins (see PIN_LINEAGE).
+ * A query sent as a config object (`{ text }`) runs as written: that is how a
+ * revert whose target is a lineage key runs on such a client (cc-442 G3).
+ */
 export function withCurrentPins<T extends { query: unknown }>(client: T): T {
   const query = (client.query as (...a: unknown[]) => unknown).bind(client);
   client.query = (sql: unknown, ...rest: unknown[]) =>

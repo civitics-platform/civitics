@@ -1,12 +1,13 @@
 /**
- * FIX-1516 (cc-440) — file 2, BUILT AND HELD: fec_bulk's cadence is declared
- * (F1) and cc-420's congress_crs_summaries stop-gap row goes (F2).
- *   supabase/held-fix1516/fix1516_2_fec_bulk_declared_crs_row_deleted.sql
+ * FIX-1516 (cc-440) — file 2: fec_bulk's cadence is declared (F1) and
+ * cc-420's congress_crs_summaries stop-gap row goes (F2). Built and held by
+ * cc-440 in supabase/held-fix1516/, moved into the migrations by cc-442:
+ *   supabase/migrations/20261219004000_fix1516_2_fec_bulk_declared_crs_row_deleted.sql
  *   scripts/fix1516-revert-watch-rows.sql      (its revert, the first of two)
  *
  * Runs via:  tsx --test src/__tests__/fix1516-watch-rows.test.ts
  *
- * Text (no DB, run in CI): the file is HELD; F1's note says what starts
+ * Text (no DB, run in CI): the file is a migration above file 1; F1's note says what starts
  * fec_bulk (shouldRunFecBulk, fec-hold.ts:58-65, which the tree still has
  * there), its Saturday-then-Sunday pattern, the two medians, and that it is a
  * declaration; F2 matches cc-420's row on its cadence, hold, retirement and
@@ -31,8 +32,8 @@ import path from "node:path";
 import type { Client } from "pg";
 import { read } from "./lib/migration-text";
 import {
-  FILE1, FILE2, FILE2_PATH, FRESH_NEW, FRESH_OLD, HELD, LIST_NEW, LIST_OLD, MIGRATIONS, REVERT_CLOCK, REVERT_ROWS, ROOT,
-  entry, inTx, isoFromNow, md5s, reg, refuses, row,
+  FILE1, FILE1_NAME, FILE2, FILE2_NAME, FILE2_PATH, FRESH_NEW, FRESH_OLD, HELD, LIST_NEW, LIST_OLD, MIGRATIONS, REVERT_CLOCK, REVERT_ROWS, ROOT,
+  entry, heldFix1516, inTx, isoFromNow, md5s, reg, refuses, row,
 } from "./lib/fix1516-clone";
 
 const CC420 = path.join(MIGRATIONS, "20261215001000_fix1516_crs_summaries_watch_cadence_72.sql");
@@ -55,12 +56,17 @@ const FEC_NOTE = () => literal(FILE2(), "c_fec_note");
 // Text
 // ---------------------------------------------------------------------------
 
-test("file 2 is HELD: its header says so, it is in supabase/held-fix1516/, and no cc-440 file is a migration or in supabase/held/", () => {
+// cc-442 inverted the HELD case: file 2 is a migration above file 1, and
+// neither held directory holds a FIX-1516 file.
+test("file 2 is a migration since cc-442: its header says so, it is above file 1, and no FIX-1516 file is held", () => {
   const sql = FILE2();
-  assert.match(sql, /NOT A MIGRATION YET\. Written by cc-440/);
+  assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+  assert.match(sql, /A MIGRATION SINCE cc-442\. Written by cc-440/);
   assert.ok(fs.existsSync(FILE2_PATH));
-  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1516_[12]_/.test(f)), []);
+  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1516_[12]_/.test(f)), [FILE1_NAME, FILE2_NAME]);
+  assert.ok(FILE1_NAME.slice(0, 14) < FILE2_NAME.slice(0, 14), "file 2 above file 1");
   assert.deepEqual((fs.existsSync(HELD) ? fs.readdirSync(HELD) : []).filter((f) => /fix1516/i.test(f)), []);
+  assert.deepEqual(heldFix1516(), [], "supabase/held-fix1516/ holds nothing");
 });
 
 test("F1's note says what starts fec_bulk, its pattern, the two medians, and that it is a declaration; fec-hold.ts:58-65 is shouldRunFecBulk", () => {

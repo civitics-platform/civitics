@@ -426,7 +426,10 @@ test("FIX-1059 a held pipeline stays LISTED with its reason and both thresholds 
   if (!ran) return;
 });
 
-test("FIX-1135 a thin observed median is reported but never escalated", async () => {
+// cc-442 inverted this case (FIX-1516 M1, 20261219003000): a thin observed
+// median is a cadence the function had to guess, so it neither escalates nor
+// reports. It was "reported but never escalated" from FIX-1135 to cc-442.
+test("FIX-1135 / FIX-1516 M1 a thin observed median is listed but neither reported nor escalated", async () => {
   const ran = await inRollback(async (c) => {
     const P = "zz_one_shot_backfill_fix1135";
     // A one-shot backfill: two closures an hour apart and never again. Widening
@@ -437,11 +440,13 @@ test("FIX-1135 a thin observed median is reported but never escalated", async ()
 
     const el = (await registryElements(c)).get(P);
     assert.ok(el, "a one-shot backfill must still be listed");
+    assert.equal(el.cadence_source, "observed_median");
+    assert.ok(Number(el.cadence_support) < 4, `support ${el.cadence_support}`);
     assert.equal(
       el.escalate_after_hours, null,
       `an observed median with ${el.cadence_support} supporting gap(s) must not be paged on`,
     );
-    assert.ok(el.report_after_hours != null, "it still reports — listed, not muted");
+    assert.equal(el.report_after_hours, null, "FIX-1516 M1: a guessed cadence gives no report — listed, not judged");
   });
   if (!ran) return;
 });
