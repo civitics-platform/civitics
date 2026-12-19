@@ -74,6 +74,7 @@ import { SESSION_HOLD_PREFIX, readProdSessionState, withClient } from "../lib/pr
 import { KEY_MEM_STALE, KEY_PROBE_STALE, type BoxHealthCanary, classifyBoxHealth } from "./canary-box-health";
 import { type VacuumLeftCanary, type VacuumLeftRow, classifyVacuumLeft } from "./canary-vacuum-left";
 import { classifyRateRegressions } from "./canary-rate";
+import { rollupClockLead, rollupFindingDetail } from "./canary-rollup-clock";
 import {
   KEY_REGISTRY_FALLBACK,
   type PreviousRun,
@@ -363,6 +364,11 @@ type RollupStatus = {
    *  (hoursSinceComplete is). The data age a stand-down must never hide. */
   hoursSinceData: number | null;
   lastCompleteAt: string | null;
+  /** FIX-1516 (cc-440) — the instant the verdict is measured from, and which
+   *  term it is (complete | held_skip | walker_run | next_due_at); null on the
+   *  body before FIX-1516's file 1. See canary-rollup-clock.ts. */
+  clockAt: string | null;
+  clockSource: string | null;
   lastStatus: string | null;
   lastError: string | null;
   sweepInProgress: boolean;
@@ -593,6 +599,9 @@ type FreshnessRow = {
   stale?: boolean;
   hours_since_complete?: number | null;
   last_complete_at?: string | null;
+  /** FIX-1516 (cc-440) — absent on the body before FIX-1516's file 1. */
+  clock_at?: string | null;
+  clock_source?: string | null;
   last_status?: string | null;
   last_error?: string | null;
   sweep_in_progress?: boolean | null;
@@ -676,6 +685,8 @@ async function fetchRollupFreshness(registry: RollupWatch[]): Promise<RollupStat
       hours_since_complete?: number | null;
       hours_since_data?: number | null;
       last_complete_at?: string | null;
+      clock_at?: string | null;
+      clock_source?: string | null;
       last_status?: string | null;
       last_error?: string | null;
       sweep_in_progress?: boolean | null;
@@ -731,6 +742,8 @@ async function fetchRollupFreshness(registry: RollupWatch[]): Promise<RollupStat
       freshnessStatus:    r.status ?? null,
       hoursSinceData:     r.hours_since_data ?? null,
       lastCompleteAt:     r.last_complete_at ?? null,
+      clockAt:            r.clock_at ?? null,
+      clockSource:        r.clock_source ?? null,
       lastStatus:         r.last_status ?? null,
       lastError:          r.last_error ?? null,
       sweepInProgress:    r.sweep_in_progress === true,
@@ -1638,8 +1651,7 @@ async function sendAlert(
         staleRollups
           .map(
             (r) =>
-              `  - ${r.pipeline}: last complete ${r.lastCompleteAt ?? "NEVER"}` +
-              (r.hoursSinceComplete !== null ? ` (${r.hoursSinceComplete}h ago` : " (") +
+              `  - ${r.pipeline}: ${rollupClockLead(r)}` +
               `, window ${r.maxAgeHours}h), last status=${r.lastStatus ?? "-"}` +
               (r.sweepInProgress ? " [resumable sweep in flight]" : "") +
               (r.lastError ? `\n      last error: ${r.lastError}` : ""),
@@ -2043,11 +2055,9 @@ async function main(): Promise<number> {
       // "never reached complete" is worse than any finite age, but must stay a
       // finite number so the WORSEN_FACTOR comparison behaves.
       r.hoursSinceComplete ?? 1_000_000,
-      `rollup ${r.pipeline} last complete ${r.lastCompleteAt ?? "NEVER"}` +
-        (r.hoursSinceComplete !== null ? ` (${r.hoursSinceComplete}h ago` : " (") +
-        `, cadence ${r.cadenceHours ?? "?"}h from ${r.cadenceSource ?? "?"}` +
-        (r.escalates ? `, escalate past ${r.escalateAfterHours}h` : `, report past ${r.reportAfterHours}h`) +
-        `)` + (r.sweepInProgress ? " [resumable sweep in flight]" : ""),
+      // FIX-1516 (cc-440, C1): on a walker's clock the line reads `due <clock_at>
+      // (<h>h past, …)`; otherwise, and on the old body, as before.
+      rollupFindingDetail(r),
     );
   }
   for (const o of orphans) {
