@@ -15,7 +15,11 @@
 --       'registry' or 'fallback_literal', `pipelines`, `read_ms`, `attempts`);
 --       whether `rollup:congress_crs_summaries` is among the conditions; and
 --       entity_tags' entry in `visibility_map` (relpages, relallvisible,
---       pct_all_visible). `fallbacks` repeats, whole, any row whose stamp reads
+--       pct_all_visible). cc-438 K4 (FIX-1521) adds two keys a run: the meta
+--       row's `vacuum_left` object whole (canary-check.ts:2189-2191: keys,
+--       over, superseded, malformed; null = the read failed) and every
+--       condition whose key starts `vacuum_left:`, whole (tier report,
+--       canary-check.ts:2036). `fallbacks` repeats, whole, any row whose stamp reads
 --       'fallback_literal' (metadata entire). `newest_dispatch` is the newest
 --       three dispatch_log rows at the read, so the read says what was live.
 --   C2  list_scheduled_rollup_pipelines()'s congress_crs_summaries entry whole,
@@ -50,7 +54,7 @@
 -- =============================================================================
 
 -- C1 every canary_check row in the window --------------------------------------
-WITH w AS (SELECT '2026-12-17T05:00:00Z'::timestamptz AS lo, '2026-12-18T05:05:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-18T06:47:00Z'::timestamptz AS lo, '2026-12-19T05:05:00Z'::timestamptz AS hi),
 r AS (
   SELECT l.id, l.started_at, l.completed_at, l.status, l.metadata
     FROM public.data_sync_log l, w
@@ -69,6 +73,10 @@ SELECT jsonb_pretty(jsonb_build_object(
        'seconds', round(EXTRACT(epoch FROM (r.completed_at - r.started_at))::numeric, 1),
        'status', r.status, 'escalated', r.metadata->'escalated', 'alert_tier', r.metadata->'alert_tier',
        'rollup_registry', r.metadata->'rollup_registry',
+       'vacuum_left', r.metadata->'vacuum_left',
+       'vacuum_left_conditions', (SELECT jsonb_agg(c ORDER BY x.ord)
+                                    FROM jsonb_array_elements(COALESCE(r.metadata->'conditions', '[]'::jsonb)) WITH ORDINALITY AS x(c, ord)
+                                   WHERE c->>'key' LIKE 'vacuum\_left:%'),
        'crs_key_present', EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(r.metadata->'conditions', '[]'::jsonb)) c
                                    WHERE c->>'key' = 'rollup:congress_crs_summaries'),
        'entity_tags_vm', (SELECT e FROM jsonb_array_elements(COALESCE(r.metadata->'visibility_map', '[]'::jsonb)) e
@@ -84,7 +92,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS c1_canary_runs;
 
 -- C2 the crs entry, its row and the walker ---------------------------------------
-WITH w AS (SELECT '2026-12-17T05:00:00Z'::timestamptz AS lo, '2026-12-18T05:05:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-18T06:47:00Z'::timestamptz AS lo, '2026-12-19T05:05:00Z'::timestamptz AS hi),
 f AS MATERIALIZED (SELECT public.list_scheduled_rollup_pipelines() AS a)
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', clock_timestamp(),
