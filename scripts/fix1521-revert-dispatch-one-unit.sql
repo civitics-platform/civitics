@@ -1,6 +1,6 @@
 -- scripts/fix1521-revert-dispatch-one-unit.sql — FIX-1521 (cc-431) ROLLBACK of
--- file 1 (supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql, a
--- migration once the next ops prompt moves it): dispatch_one_unit →
+-- file 1 (supabase/migrations/20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql,
+-- a migration since cc-435): dispatch_one_unit →
 -- af6f430d6bfe9805eed5a14e2ca837fa (FIX-1484's, the clone's pg_get_functiondef
 -- verbatim, prod's md5 too), then every pipeline_state vacuum_left:% key
 -- deleted, the count printed. G1's stamp and G2's hold go with it: the old body

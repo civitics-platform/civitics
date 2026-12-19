@@ -1,8 +1,9 @@
 /**
  * FIX-1521 (cc-431 G5) — a table its last dispatched vacuum left over its line.
  *
- * THE STAMP. dispatch_one_unit's reap (supabase/held/fix1521_1_dispatch_one_unit_vacuum_left.sql,
- * HELD until the next ops prompt pushes it) writes pipeline_state
+ * THE STAMP. dispatch_one_unit's reap
+ * (supabase/migrations/20261218001000_fix1521_1_dispatch_one_unit_vacuum_left.sql,
+ * a migration since cc-435) writes pipeline_state
  * `vacuum_left:<job>` on every succeeded reap of a `dead_tuples` row:
  * `{at, job, rel, n_dead_tup, trigger, pct, line, over, relpages,
  * relallvisible, run_end, armed_jobname}`, `at` the reaped row's own

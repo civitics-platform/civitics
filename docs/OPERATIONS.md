@@ -766,16 +766,55 @@ since 12-01 that carried the key were at `escalate`, and every
   escalates after 7.5.
 - **Revert:** `scripts/fix1516-revert-crs-watch-cadence.sql`, under the gate
   (its header has the run line). It DELETEs the row.
-- **It is a stop-gap.** The repair is FIX-1516: judge a pipeline whose newest
-  row carries a `next_due_at` on that instant plus a margin, in
-  `list_scheduled_rollup_pipelines()` or `canary-check.ts`. The migration that
-  does it deletes this row.
+- **It is a stop-gap.** The repair is FIX-1516, built and held by cc-440
+  (below). Its file 2 deletes this row.
 - **The first two runs after the row (cc-422, `scripts/canary-read-runs.sql`):**
   05:00:55Z 12-15 (`workflow_dispatch`): **no `rollup:congress_crs_summaries`
   key** (crs 86.2 h), conclusion `failure` on `vm_degraded:entity_tags` (39.8 %).
   00:48:36Z 12-16 (the `0 5` cron, 19.8 h late): **no crs key** (106 h),
   conclusion `failure` on `vm_degraded:entity_tags` (37.8 %). Both read the
   registry, none fell back.
+
+**The repair, built and held (cc-440; FIX-1516 stays open until the push's
+receipt).** Two files in `supabase/held-fix1516/`. They are not migrations
+yet, and they are not in `supabase/held/` because
+`fix1516-crs-watch-cadence.test.ts` asserts that directory holds no FIX-1516
+file. A later ops prompt moves both into `supabase/migrations/` and pushes
+them, class P, file 1 first. File 1 alone is a complete state.
+
+- **W1.** A walker is a `job_registry` row, never a name: `runner =
+  'github_actions'` and a `stale_after` rule the registry pattern reads.
+- **W2.** `check_rollup_freshness` judges a walker from the latest of its
+  newest `complete` or `partial` row's end, that row's `next_due_at` (capped
+  at the row's end + 14 d; a stamp of another shape is no stamp), and a later
+  held skip. Every answer gains `clock_at` and `clock_source`. A pipeline that
+  is not a walker answers as today, key for key.
+- **W3.** The list's step 2 admits `github_actions` rows: `by <cron>` reads as
+  a `pg_cron` row's (the nightly: 24 h), and a walker's `stale_after` reads
+  `GREATEST(<its hours>, 24)`. A walker reports 36 h and escalates 60 h past due.
+- **W4.** A walker's closure is a `complete` or a `partial` row.
+- **M1.** A cadence the function guessed (`default`, or `observed_median` with
+  support under 4) gives no report threshold, as it already gave no
+  escalation. The pipeline stays listed.
+- **F1 (file 2).** `rollup_watch_overrides` `fec_bulk` at 168 h (report 252,
+  escalate 420). A code gate starts it, not a schedule: `shouldRunFecBulk`
+  (`packages/data/src/pipelines/fec-hold.ts`). A declaration, not a stop-gap.
+- **F2 (file 2).** cc-420's 72 h `congress_crs_summaries` row is deleted, and
+  the walker reads 24 h from the registry on its due instant.
+- **The files.** `fix1516_1_canary_judges_on_what_starts_a_pipeline.sql`
+  (`check_rollup_freshness` `49aaca4f…` → `d318b49e…`,
+  `list_scheduled_rollup_pipelines` `b0cf44e0…` → `93f5950c…`) and
+  `fix1516_2_fec_bulk_declared_crs_row_deleted.sql`.
+- **Rollback, in this order:** `scripts/fix1516-revert-watch-rows.sql`, then
+  `scripts/fix1516-revert-canary-clock.sql`, which refuses while file 2's
+  `fec_bulk` row stands. Each header carries its gated run line.
+- **Live on `main` since cc-440, on the old bodies.** E1: the EDGAR daily's
+  quiet day closes `complete` (§The EDGAR daily 13D/G scan). C1: the canary's
+  rollup line reads `due <clock_at> (<h>h past, …)` on a walker's clock
+  (`packages/data/src/scripts/canary-rollup-clock.ts`). With neither key, which
+  is what prod answers until the push, every line prints as before.
+- The clone rehearsal's moves, cases (a) and (d) and Phase 0's reads are in
+  `docs/audits/2026-12-19-canary-census.md` §The repair, built and held (cc-440).
 
 ### The canary's rate line (FIX-978, FIX-1315, FIX-1338) and converting a cutover hold
 
@@ -5311,7 +5350,9 @@ beneficial-ownership filings on the ~500 tracked S&P CIKs.
   `skipped / index_not_published`. `failed` means the listing failed, or a file
   it names answered non-OK. The error message carries the status, the URL and
   the body's first 120 characters. A file that was read with no tracked row is
-  `skipped / no_filings`, with `index_file` and the 13D/G counts in metadata.
+  the quiet day: `complete` with 0 rows and `no_filings: true` (FIX-1516 E1,
+  cc-440; until then `skipped / no_filings`, which the canary's clock never
+  counted), with `index_file` and the 13D/G counts in metadata.
   A refusal does not turn the fec-phase red (the opm-fte pattern).
 - **Which file.** The newest `master.*.idx` the listing names. The nightly
   starts at 21:00Z (16:00 ET), and a day's file is listed around 22:00 ET, so

@@ -156,3 +156,93 @@ in the file's header at `6ac42a48`, `node scripts/db-query.mjs --prod --timeout
 |---:|---|---|---|
 | 1 | `scripts/canary-census.sql` N1 | 04:52:45.882 | 6,052.10 (the function's own work is not in it) |
 | 2 | `scripts/canary-census.sql` N2 | 04:52:51.334 | 258.98 |
+
+## The repair, built and held (cc-440)
+
+FIX-1516's two files, built from N1 above on Craig's 21:27 PST 12-18 ruling
+(1a), held in `supabase/held-fix1516/` (not migrations yet; OPERATIONS
+§The canary's cadence has the design and the rollback). No prod contact: every
+number below is the clone's (local Docker) or the tree's. The prod column is
+this census's, for the push to confirm.
+
+### The moves
+
+The clone lists 39 pipelines, prod 55: the clone has no `nightly_cron`,
+`fec_bulk`, `jurisdictions_seed`, `irs990` or `edgar_daily` row in its 90-day
+lookback, and its walkers' rows stop at 12-01. So the clone column is what the
+rehearsal read where the clone lists the pipeline, and otherwise the clone
+case that planted its rows (`fix1516-canary-clock.test.ts`,
+`fix1516-watch-rows.test.ts`).
+
+| pipeline | prod today (N1) | prod after, by the census | the clone before → after files 1 and 2 |
+|---|---|---|---|
+| `congress_vote_rolls` | observed_median 2.08 (3.1 / 5.2) | registry 24 (36 / 60), walker's clock | default 168 (— / —, no closure) → registry 24 (36 / 60), has_closures true (W4: partial rows only) |
+| `congress_bill_details` | observed_median 12.08 (18.1 / 30.2) | registry 24 (36 / 60), walker's clock | default 168 (252 / —) → registry 24 (36 / 60) |
+| `congress_crs_summaries` | override 72 (108 / 180) | registry 24 (36 / 60), the row deleted | override 72 (— / —, no closure) → file 1: override 72 (108 / 180), has_closures true → file 2: registry 24 (36 / 60) |
+| `nightly_cron` | observed_median 22.75 (34.1 / 56.9) | registry 24 (36 / 60) | not listed; case (g) planted a `github_actions` `by 0 21 * * *` row: registry 24 (36 / 60) |
+| `fec_bulk` | observed_median 83.11 (124.7 / 207.8) | override 168 (252 / 420) | not listed (newest row 08-20), the row written; the planted case: observed_median 24 → override 168 (252 / 420) |
+| the five guessed (N2) | a report threshold | none | listed four: `congress_votes_reread` 268.4 → —, `official_person_links` 100.9 → —, `officials_former_members` 326.3 → —, `agency_enrichment` 252 → —; `jurisdictions_seed` not listed; case (h) planted two complete rows: report —, still listed |
+| the rest | | every key equal | M1 also moved nine the clone alone guesses (`agency_leadership`, `canary_check`, the three `cc291_link_proof:*`, `congress_legislator_ids_bind` / `_report`, `congress_votes`, `courtlistener`: report → —); the other 23 of 39 equal, the orphans equal (`sector_affinity_tag_refresh`) |
+
+By `cadence_source` on the clone: before cron_schedule 2, default 13,
+observed_median 6, override 3, registry 15; after files 1 and 2 cron_schedule 2,
+default 11, observed_median 6, override 2, registry 18. File 1's read-back
+classified every move: 3 by W3/W4 (the walkers), 13 by M1, none by any other
+reason, and the batch over the 39 equal but `clock_at` / `clock_source` for
+every pipeline that is not a walker. `entity_connections_rebuild` (a
+`next_due_at` on a pipeline that is not a walker, X1) kept override 24
+(36 / 60) and its `complete` clock. `EXPLAIN (ANALYZE)` of the list on the
+clone: 148.07 ms on file 1's body, 147.99 ms on the old body after the revert.
+
+### Cases (a) and (d), side by side
+
+The lines `fix1516-canary-clock.test.ts` prints on the clone (cc-440):
+
+- (a) a walker, its newest row `complete` and ended 6 h ago with `next_due_at`
+  6 h ahead: old body at 5 h: stale true, status stale, `hours_since_complete`
+  6 | new body at 5 h: stale false, status fresh, `hours_since_complete` −6,
+  clock `next_due_at` (fresh at 1, 5, 36 and 48 h).
+- (c) / (d) the same two rows, `complete` 50 h ago and `partial` 1 h ago, at
+  36 h. A walker: old stale true, 50 h | new stale false, 1 h, `walker_run`.
+  Not a walker: old stale true, 50 h | new stale true, 50 h, `complete`, every
+  key of the old answer equal.
+
+### Phase 0's reads 3, 4 and 7
+
+- **Read 3, `next_due_at`.** `vote-rolls.ts:1203` and `bill-details.ts:905`
+  stamp `new Date(Date.now() + EMPTY_REST_MS).toISOString()` (12 h) when
+  nothing is left. `backfill-crs-summaries.ts:309` stamps `restUntil()`:
+  `to_char(GREATEST(COALESCE(min(asked_at) + 7 d, now() + 12 h), now() + 2 h),
+  'YYYY-MM-DD"T"HH24:MI:SS"Z"')`, an ISO instant without milliseconds, at
+  most 168 h ahead (`REASK_AFTER_DAYS`). The furthest any walker can stamp is
+  168 h, under the 14-day cap. Each run's metadata carries the stamp whatever
+  it closes as: the clean close is `complete` (or `partial` for a vote-rolls
+  run not `done`), but a held stop with nothing done closes `skipped` and a
+  `db_error` `failed`, with the same metadata. W2 reads only the newest
+  `complete` or `partial` row, the same row `dispatch_one_unit` rests the
+  walker on (FIX-1330), so a stamp on a skipped or failed row moves neither.
+- **Read 4, the readers.** No SQL routine calls `check_rollup_freshness` but
+  the batch (the other 23 bodies that name it do so in comments).
+  `canary-check.ts` gates a report on `reportAfterHours !== null` and an
+  escalation on `escalateAfterHours`, so a NULL report threshold (M1) is no
+  finding and its `?? 48` only feeds the RPC's integer; a negative
+  `hours_since_complete` is fresh and below every escalation line; the severity
+  `hoursSinceComplete ?? 1_000_000` is pushed only on a finding.
+  `donor-rollup-sweep.ts` reads `donor_rollup_refresh`, not a walker, whose
+  keys do not move. The meta row's `rollup_freshness` has no reader. Of an
+  `edgar_daily` row's status: the dashboard badges both `complete`, labelled
+  "Nothing to do" for `skipped` and "Complete" for `complete`, the nightly summary reads `fatal_error` only,
+  `receipts-daily.ts`'s 24-hour skip list loses the row, and the canary's
+  clock gains it. None mis-reads a `complete` row. One test pins today's M1:
+  `detector-coverage.test.ts` "an observed median with N supporting gap(s)"
+  asserts `report_after_hours != null` (it reads the live body, so it is green
+  while the file is held, and is on the push's list).
+- **Read 7, what holds a walker.** `dispatch_one_unit` at `e5fa4a40…`: a
+  landing (the nightly live past `landing_after_minutes` 30) holds every arm
+  to the nightly's start + its `budget_seconds` (18,000 s) while it runs, then
+  from its reap to now + LEAST(`landing_quiet_factor` 3 × its wall, 12 h); a
+  stall to `stall_hold_minutes` 120 × 2^(strikes − 1), at most 480 min; each
+  walker `yield_to {nightly}` at ±2,400 s and is `gated: prod_session` while
+  a session holds. Dials as the clone reads them (`platform_dials`). A walker
+  can sit through a landing night of up to about 17 h, so its 2 h rule would
+  page on a hold: W3's 24 h.

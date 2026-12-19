@@ -1,6 +1,6 @@
 -- scripts/fix1521-revert-odr-row.sql — FIX-1521 (cc-431) ROLLBACK of file 2
--- (supabase/held/fix1521_2_odr_row_index_cleanup_on.sql, a migration once the
--- next ops prompt moves it): odr-mv-vacuum-analyze's unit_call back to
+-- (supabase/migrations/20261218002000_fix1521_2_odr_row_index_cleanup_on.sql, a
+-- migration since cc-435): odr-mv-vacuum-analyze's unit_call back to
 -- `VACUUM (ANALYZE) public.official_donor_rollup_mv;` (INDEX_CLEANUP AUTO, the
 -- default: the index pass is skipped again under 2 % of the pages).
 -- The FIRST of the two reverts; scripts/fix1521-revert-dispatch-one-unit.sql
