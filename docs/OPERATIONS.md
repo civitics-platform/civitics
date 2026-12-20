@@ -782,7 +782,7 @@ since 12-01 that carried the key were at `escalate`, and every
   registry, none fell back.
 
 **The repair, live on prod since 2026-12-19 08:18:19.804–28.072Z (cc-442;
-FIX-1516 stays open until the canary's first run on the new bodies).** Built
+FIX-1516 recorded on prod 12-20 (cc-444)).** Built
 and held by cc-440 in `supabase/held-fix1516/`; cc-442 moved both into
 `supabase/migrations/` (one `git mv` each, the SQL unchanged) and pushed them
 as one class-P push, file 1 first, under the gate's claim (8.3 s). Head
@@ -839,10 +839,16 @@ as one class-P push, file 1 first, under the gate's claim (8.3 s). Head
   line reads `due <clock_at> (<h>h past, …)` on a walker's clock
   (`packages/data/src/scripts/canary-rollup-clock.ts`); prod's answer carries
   `clock_at` / `clock_source` from the push on.
-- **Still owed:** the canary's first run on the new bodies (the first
-  `sync-canary-check` row started after 08:18:28Z 12-19), read with
-  `scripts/fix1516-read-push.sql` and `scripts/canary-read-runs.sql` C1. That
-  record closes FIX-1516.
+- **Recorded on prod 12-20 (cc-444):** the canary's first runs on the new
+  bodies, read with `scripts/fix1516-read-push.sql`,
+  `scripts/canary-read-runs.sql` C1 and `scripts/fix1516-read-first-runs.sql`.
+  10:22Z 12-19 (schedule, `success`: no condition, the four 05:00Z 12-19
+  `rollup:` conditions logged `recovered`, alert `RECOVERED`), 05:00Z 12-20
+  (`workflow_dispatch`, `success`) and 10:28Z 12-20 (schedule, `success`),
+  each stamped `registry` / 55 with no `rollup:` condition. The walkers ran at
+  most 0.08 h past due; Saturday's landing hold held none. The EDGAR daily's
+  first quiet day (21:07Z 12-19) ended `complete`, 0 rows, `no_filings` true,
+  and the canary judged it fresh. FIX-1516 is closed by that record.
 - The clone rehearsal's moves, cases (a) and (d) and Phase 0's reads are in
   `docs/audits/2026-12-19-canary-census.md` §The repair, built and held (cc-440);
   prod's answer before and after the push in §The repair, pushed (cc-442).

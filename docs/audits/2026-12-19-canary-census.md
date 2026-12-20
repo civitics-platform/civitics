@@ -321,3 +321,172 @@ run) read `rollup:fec_bulk` report and `rollup:jurisdictions_seed` report at
 `recovered` (`[CLEARED]`). The first run on the new bodies is the next
 `sync-canary-check` row (the schedule run near 11:00Z 12-19); it is owed, and
 it closes FIX-1516.
+
+## The first runs on the repair (cc-444)
+
+Read 23:33–23:38Z Sun 12-20 from the primary checkout, read-only; nothing here
+wrote anything on prod. The repair was claimed 08:18:19.804Z → 08:18:28.072Z
+12-19 (cc-442). Three `sync-canary-check` runs started after it and all three
+have ended: **FIX-1516 reads MET on every clause** (G1 below).
+
+### R1: the bodies and rows as pushed (`scripts/fix1516-read-push.sql`, 23:33:36.500Z)
+
+| | as pushed (cc-442, 08:18:40Z 12-19) | this read |
+|---|---|---|
+| `check_rollup_freshness` | `d318b49e37d33aae7e9d8267f4bae92f` | the same |
+| `list_scheduled_rollup_pipelines` | `93f5950ca08e747cbdd130455ef7ec25` | the same |
+| `check_rollup_freshness_batch` | `02a290ddcd7dff1849ada1ed7f063f5c` | the same |
+| the crs row | none | none |
+| the `fec_bulk` row | 168 h, cc-440's note (`md5` `eb9178b4…`) | 168 h, `md5(note)` `eb9178b474cd865776822168a03644f6`, updated 08:18:25.868Z 12-19, no hold, no retirement |
+| listed · orphans | 55 · none | 55 · none |
+| by `cadence_source` | default 3, override 4, registry 19, cron_schedule 1, observed_median 28 | the same |
+| head | `20261219004000` / 608 | the same |
+| `would_raise` | nothing | nothing (`[]`) |
+
+**Every moved entry, as the list reads it now** (cadence · report / escalate,
+support):
+
+| pipeline | at the push | now |
+|---|---|---|
+| `congress_vote_rolls` | registry 24 (36 / 60) | registry 24 (36 / 60), support 29 |
+| `congress_bill_details` | registry 24 (36 / 60) | registry 24 (36 / 60), support 42 |
+| `congress_crs_summaries` | registry 24 (36 / 60) | registry 24 (36 / 60), support 23 |
+| `nightly_cron` | registry 24 (36 / 60) | registry 24 (36 / 60), support 128 |
+| `fec_bulk` | override 168 (252 / 420) | override 168 (252 / 420), support 25 |
+| `agency_enrichment` | report none | observed_median 756.08, none / none, support 2 |
+| `congress_votes_reread` | report none | observed_median 114.17, none / none, support 3 |
+| `jurisdictions_seed` | report none | default 168, none / none, support 0 |
+| `official_person_links` | report none | observed_median 97.84, none / none, support 3 |
+| `officials_former_members` | report none | observed_median 382.48, none / none, support 1 |
+
+The batch over the canary's own items (55): every walker, `nightly_cron`,
+`fec_bulk` and `edgar_daily` reads `fresh`. Not fresh: `agency_enrichment`,
+`congress_votes_reread`, `jurisdictions_seed` and `officials_former_members`
+`stale` at the canary's nominal 48 h, with no report threshold, so none
+raises; `nightly_killed` and `nightly-sync` `missing`; `usaspending_bulk` and
+`usaspending_bulk_assistance` `held` (FIX-1291's hold).
+
+| at the read | clock | source | `hours_since_complete` | status |
+|---|---|---|---:|---|
+| `congress_bill_details` | 21:41:01.305Z 12-20 | `next_due_at` | 1.88 | fresh |
+| `congress_vote_rolls` | 06:22:36.705Z 12-21 | `next_due_at` | −6.82 | fresh |
+| `congress_crs_summaries` | 08:31:16Z 12-24 | `next_due_at` | −80.96 | fresh |
+| `nightly_cron` | 23:15:23.054Z 12-20 | complete | 0.30 | fresh |
+| `fec_bulk` (252 h) | 23:07:10.825Z 12-20 | complete | 0.44 | fresh |
+| `edgar_daily` (36 h) | 21:08:25.745Z 12-20 | complete | 2.42 | fresh |
+
+### Each canary run since the push (`scripts/canary-read-runs.sql` C1, 23:34:25.390Z)
+
+`w` 2026-12-19T08:18Z → 2026-12-20T23:30Z. C1 reads three runs and
+**`fallbacks` `[]`**: none read `fallback_literal`. Conclusions from `gh run
+list --workflow sync-canary-check.yml -L 8` (23:38Z).
+
+| run (`started_at`, Z) | `gh` run · event · conclusion | seconds | `rollup_registry` | `rollup:` conditions | transitions | alert | `vacuum_left` |
+|---|---|---:|---|---|---|---|---|
+| 12-19 10:22:43.151 | 50475768716 · schedule · `success` | 18.2 | `registry`, 55, 1 attempt, 4,142 ms | **none** | **`recovered:rollup:congress_vote_rolls`, `recovered:rollup:fec_bulk`, `recovered:rollup:jurisdictions_seed`, `recovered:rollup:official_person_links`** | `RECOVERED`, sent | keys 11, over `[]` |
+| 12-20 05:00:46.817 | 50583591591 · workflow_dispatch · `success` | 13.5 | `registry`, 55, 1 attempt, 1,493 ms | **none** | none | none, not sent | keys 12, over `[]` |
+| 12-20 10:28:59.382 | 50613441151 · schedule · `success` | 15.2 | `registry`, 55, 1 attempt, 1,782 ms | **none** | not read (no third log) | none (`alert_tier` null) | keys 12, over `[]` |
+
+- **The first run cleared all four** of 05:00:42Z 12-19's conditions
+  (`rollup:congress_vote_rolls` escalate, `rollup:fec_bulk`,
+  `rollup:jurisdictions_seed` and `rollup:official_person_links` report),
+  read from its log's JSON summary (`gh run view 50475768716 --log`): its
+  `stale_rollups`, `escalating_rollups` and `report_only` are `[]`, no
+  pipeline `reports` or `escalates`, and the walkers read fresh on their
+  `next_due_at` clocks.
+- **No run since has raised a condition of any kind**; `crs_key_present` is
+  false on all three. The 05:00Z 12-20 run's log (`gh run view 50583591591
+  --log`) prints the five guessed cadences `reportAfterHours` null, `reports`
+  false: `agency_enrichment`, `congress_votes_reread`, `jurisdictions_seed`
+  and `officials_former_members` `stale`, `official_person_links` `fresh`.
+
+### W: the walkers' first landing night (`scripts/fix1516-read-first-runs.sql` W1, 23:34:39.374Z)
+
+`w` 2026-12-19T08:00Z → 2026-12-20T23:30Z. A walker is taken by the
+migration's W1, never by name: three rows (`bill-details`, `crs-summaries`,
+`vote-rolls`), each `stale_after 2 hours`. One row a run; the clock is the
+later of the previous `complete` / `partial` row's end and that row's
+`next_due_at` (W2's shape).
+
+| walker | run | started → ended (Z) | s | rows | `next_due_at` written | the clock it started against | h past the clock | between the clock and the start |
+|---|---|---|---:|---|---|---|---:|---|
+| `bill-details` | f85b4c5f | 12-19 19:31:02 → 19:31:04 | 1.8 | 0 | 07:31:04.282Z 12-20 | `next_due_at` 19:25:59.881Z 12-19 | 0.08 | armed 1 (19:27:00Z), `nothing_due` 2; its own `live` ×2 |
+| | 572106f5 | 12-20 07:36:04 → 07:38:49 | 165.0 | ins 572 / upd 36, 141 requests | none | `next_due_at` 07:31:04Z 12-20 | 0.08 | armed 2; `queued` ×1 (07:33:00Z) |
+| | 70f2768a | 12-20 09:40:57 → 09:41:01 | 3.9 | 0 | 21:41:01.305Z 12-20 | run end 07:38:49Z 12-20 | 2.04 (0.04 past the rule's end + 2 h) | 12 armed, 12 reaped, 49 `nothing_due`; no skip, no entry naming it |
+| `vote-rolls` | 39782950 | 12-19 18:11:13 → 18:11:21 | 8.3 | 200 | 06:11:21.227Z 12-20 | `next_due_at` 18:07:42.889Z 12-19 | 0.06 | armed 1 (18:09:00Z), `nothing_due` 1; its own `live` ×1 |
+| | cab206b9 | 12-20 06:16:17 → 06:17:56 | 98.4 | 200 | 18:17:55.807Z 12-20 | `next_due_at` 06:11:21Z 12-20 | 0.08 | armed 1 (06:13:02Z), `nothing_due` 1; its own `live` ×1 |
+| | 2c2273ae | 12-20 18:21:08 → 18:22:37 | 88.5 | 200 | 06:22:36.705Z 12-21 | `next_due_at` 18:17:55Z 12-20 | 0.05 | armed 1 (18:19:00Z), `nothing_due` 1; its own `live` ×1 |
+| `crs-summaries` | — | no run in the window | | | | `next_due_at` 08:31:16Z 12-24 | | |
+
+Every arm and reap, reasons whole: `bill-details` 19:27:00Z `stale_after 2
+hours → -00:01:00; request gha_dispatch_request_bill-details` → 19:33:00Z
+`succeeded: GHA` (1,806 ms); 07:35:00Z `→ -00:03:55` → 07:39:00Z (165,020 ms);
+09:39:00Z `→ -00:00:10` → 09:43:00Z (3,943 ms). `vote-rolls` 18:09:00Z `→
+-00:01:17; request gha_dispatch_request_vote-rolls` → 18:13:00Z (8,285 ms);
+06:13:02Z `→ -00:01:38` → 06:19:00Z (98,401 ms); 18:19:00Z `→ -00:01:04` →
+18:23:00Z (88,450 ms). Held off across the window, by class: `bill-details`
+`live` 4 (19:29Z 12-19 → 09:41Z 12-20) and `queued` 1 (07:33Z 12-20);
+`vote-rolls` `live` 4 (18:11Z 12-19 → 18:21Z 12-20). No `hold: landing`, no
+`yield` and no box skip falls between any walker's clock and its start.
+
+| walker | longest past due | beside 24 (the floor) · 36 · 60 | what held it at that longest |
+|---|---|---|---|
+| `bill-details` | **0.08 h** (19:25:59 → 19:31:02Z 12-19; 07:31:04 → 07:36:04Z 12-20) | under all three | nothing held it off: armed 1–4 min after its due, then the runner's start; the `live` entries are its own run |
+| `vote-rolls` | **0.08 h** (06:11:21 → 06:16:17Z 12-20) | under all three | the same: armed 06:13:02Z, its run started 06:16:17Z |
+| `crs-summaries` | not due in the window | | |
+
+**Saturday's hold (21:41:00Z 12-19 → 03:23:24Z 12-20) and its ramp (→
+04:23:24Z) held no walker:** none fell due inside them. Sunday's hold (to
+05:44:55Z 12-21) holds `bill-details`, due 21:41:01Z 12-20; that is Monday's.
+
+### E1: the EDGAR daily since 00:00Z 12-18 (the same file, E1, 23:34:58.670Z)
+
+| id | started → ended (Z) | s | status | ins / upd | `no_filings` | `index_file` | `rows_13dg` | `skip_reason` | other keys |
+|---|---|---:|---|---|---|---|---:|---|---|
+| e6c7625f | 12-18 21:08:33 → 21:08:34 | 1.2 | complete | 0 / 0 | — | `master.20261217.idx` | 108 | — | documents_found, dry_run, fetch_errors, filings_fetched, github_*, holders_parsed, holders_with_pct, not_fetched, peak_rss_mb, rows_13dg_by_form, rows_tracked, samples, unparsed |
+| **b56a903d** | **12-19 21:07:41.039 → 21:07:41.692** | 0.7 | **complete** | **0 / 0** | **true** | `master.20261218.idx` | 92 | — | github_*, peak_rss_mb, rows_13dg_by_form |
+| c11674e8 | 12-20 21:08:23.359 → 21:08:25.745 | 2.4 | complete | 0 / 0 | true | `master.20261218.idx` | 92 | — | the same |
+
+- **b56a903d is the first row started after 06:45Z 12-19 that read a file
+  with no tracked row**, and it ended `complete`, 0 rows, `no_filings` true
+  (before E1 such a day ended `skipped`: 04e4cd00, 21:10Z 12-16).
+- **The canary judged `edgar_daily` fresh on it:** the 05:00Z 12-20 run's
+  summary reads `lastCompleteAt` 21:07:41.692Z 12-19, `clockSource`
+  `complete`, 7.89 h, `freshnessStatus` `fresh` (36 h; observed_median 24,
+  support 24). R1's batch at 23:33Z reads it fresh on the next quiet row,
+  c11674e8 (Sunday's nightly, the same index file, 2.42 h).
+
+### G1, by clause: **MET**
+
+| clause | as read |
+|---|---|
+| (a) R1's md5s and rows as pushed; 55 listed; the walkers and `nightly_cron` on registry 24 (36 / 60), `fec_bulk` on override 168 (252 / 420), the five guessed cadences with no report threshold | **met**: R1 above, every value as pushed |
+| (b) a run started after 08:18:28Z 12-19 has ended, and every such run's stamp reads `registry` with the list's count | **met**: three runs, each `registry` / 55, one attempt; `fallbacks` `[]` |
+| (c) no `rollup:` condition for a walker under 36 h past its due | **met**: no condition on any run; the walkers' longest was 0.08 h |
+| (d) no `rollup:` condition for a guessed cadence | **met**: none on any run |
+| (e) the first run carries none of the four and its transitions name them cleared; each run's conclusion | **met**: 10:22Z 12-19 raised nothing and logged all four `recovered`, alert `RECOVERED`; conclusions `success`, `success`, `success` |
+| (f) the first quiet `edgar_daily` row ended `complete`, 0 rows, `no_filings` true, and reads fresh | **met**: b56a903d; the canary judged it fresh at 05:00Z 12-20, and R1's batch reads the next quiet row fresh |
+
+FIX-1516 is recorded closed on prod by an empty commit (cc-444 Item 5).
+
+### Every statement, as run
+
+From the primary checkout, `node scripts/db-query.mjs --prod --timeout <t>
+--file <scratch>/<s>.sql`, each extracted alone with `awk` from its committed
+file at `224a9b1f`; every one exited 0 at its first try and none missed its
+bound. Numbers are the run's order (the rest are in the swap audit's
+"Saturday's landing, uptime day 6 (cc-444)" and the odr audit's "The first
+one-shot after a rewrite (cc-444)").
+
+| # | statement | `read_at` (Z, 12-20) | `--timeout` | rehearsal (`EXPLAIN` total on the clone) |
+|---:|---|---|---|---|
+| 9 | `scripts/fix1516-read-push.sql` R1 | 23:33:36.500 | 30s | unchanged (cc-442) |
+| 10 | `scripts/canary-read-runs.sql` C1 | 23:34:25.390 | 15s | 158.99 |
+| 11 | `scripts/fix1516-read-first-runs.sql` W1 | 23:34:39.374 | 15s | 358.70 |
+| 12 | the same file, E1 | 23:34:58.670 | 15s | 265.00 |
+| 16 | `scripts/canary-read-runs.sql` C3 (a spare: `donor_rollup_refresh`'s rows for the odr audit's K1) | 23:36:39.871 | 30s | 275.36 |
+
+Tier A: `gh run list --workflow sync-canary-check.yml -L 8` and `gh run list
+--workflow nightly.yml -L 4` (Phase 0, and again at 23:38Z); `gh run view
+50475768716 --log` (19:26Z, the first run's cleared lines) and `gh run view
+50583591591 --log` (23:37Z, clause (f)'s line), the two allowed.
