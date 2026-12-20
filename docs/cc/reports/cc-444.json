@@ -1,0 +1,43 @@
+{
+  "cc": "444",
+  "prompt": "cc-prompt-444-sun-records-fix1516-closes-on-the-canarys-first-runs-saturdays-landing-and-pass-on-uptime-day-6-ring-banked-swap-beside-947-walkers-landing-night-odr-after-a-rewrite.md",
+  "started_at": "2026-12-20T19:21:55Z",
+  "finished_at": "2026-12-20T23:52:00Z",
+  "head_before": "0ec526ad",
+  "head_after": "b3839cf3",
+  "commits": [
+    {
+      "sha": "f6a0c951",
+      "subject": "[skip vercel] chore(scripts): FIX-1516's first runs read (W1 the walkers, E1 the EDGAR daily) and the read files' literals set (cc-444 Item 2)"
+    },
+    {
+      "sha": "080d493d",
+      "subject": "[skip vercel] docs(audits): Sunday's records read on uptime day 6 (cc-444 Item 4)"
+    },
+    {
+      "sha": "0b70f15b",
+      "subject": "[skip vercel] chore(fixes): record FIX-1516 on prod (cc-444)"
+    },
+    {
+      "sha": "b3839cf3",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-444 (38 to 37 open)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1516"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1521",
+      "what": "only if not recorded by cc-444: odr's first one-shot after a rewrite of the MV (the donor rollup refresh's first run that writes rows after an FEC run): its command reads the new text, its key reads over false with n_dead_tup under the line, and no second odr arm within 10 minutes; every key written across the weekend with any over true named; read with scripts/fix1521-read-push.sql and scripts/fix1521-read-keys.sql",
+      "after": "2026-12-21T16:00Z"
+    }
+  ]
+}
