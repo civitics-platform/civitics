@@ -1,9 +1,9 @@
 -- =============================================================================
 -- scripts/fix1524-revert-names-storage.sql — FIX-1524 (cc-441 N4; cc-443 M3
 -- adds metadata) ROLLBACK of file 1
--- (supabase/held/fix1524_1_jurisdiction_names_storage_main.sql, a migration
--- once the push prompt moves it): public.jurisdictions.name, short_name and
--- metadata back to STORAGE EXTENDED, and a read-back.
+-- (supabase/migrations/20261220001000_fix1524_1_jurisdiction_names_storage_main.sql,
+-- held in supabase/held/ until cc-447 moved it): public.jurisdictions.name,
+-- short_name and metadata back to STORAGE EXTENDED, and a read-back.
 --
 --   node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1524-revert-names-storage.sql
 --   node scripts/db-query.mjs --local --call --timeout 30s --file scripts/fix1524-revert-names-storage.sql

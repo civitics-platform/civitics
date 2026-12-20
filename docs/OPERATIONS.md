@@ -3300,14 +3300,16 @@ each `->>` fetches an out-of-line value again. `metadata` is small
 jsonb object). Repaired later on its own, it would rewrite the same 7,249 rows
 a second time. In the same UPDATE, prod's rows are rewritten once.
 
-**The fix, built and held** in `supabase/held/` (not migrations):
+**The fix**, built and held in `supabase/held/` by cc-441 and cc-443, moved
+into `supabase/migrations/` by cc-447 (one `git mv` each, the SQL from
+`BEGIN;` on unchanged):
 
-1. `fix1524_1_jurisdiction_names_storage_main.sql` — `name`, `short_name` and
+1. `20261220001000_fix1524_1_jurisdiction_names_storage_main.sql` — `name`, `short_name` and
    `metadata` SET STORAGE MAIN, in one ALTER TABLE. Catalog only, ACCESS
    EXCLUSIVE for milliseconds under `lock_timeout 5s`. Under MAIN a value
    stays in the row unless the row would still pass about 8 kB with the
    boundary out.
-2. `fix1524_2_jurisdiction_names_back_in_row.sql` — one UPDATE of the rows
+2. `20261220002000_fix1524_2_jurisdiction_names_back_in_row.sql` — one UPDATE of the rows
    whose name, short name or `metadata` has a TOAST chunk id:
    `name = name || ''`, `short_name = short_name || ''`,
    `metadata = metadata::text::jsonb` (the text round trip, not `|| '{}'`,

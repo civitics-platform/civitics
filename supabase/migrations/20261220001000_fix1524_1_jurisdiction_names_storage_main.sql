@@ -1,8 +1,11 @@
 -- =============================================================================
--- supabase/held/fix1524_1_jurisdiction_names_storage_main.sql — FIX-1524
--- (cc-441 N1; cc-443 M1 adds metadata), file 1 of 2.
--- HELD: NOT A MIGRATION YET. The push prompt moves it into
--- supabase/migrations/ with one git mv, below file 2's version.
+-- supabase/migrations/20261220001000_fix1524_1_jurisdiction_names_storage_main.sql
+-- — FIX-1524 (cc-441 N1; cc-443 M1 adds metadata), file 1 of 2.
+-- A MIGRATION. Built and held by cc-441 and cc-443 in supabase/held/; cc-447
+-- moved it here with one git mv, below file 2
+-- (20261220002000_fix1524_2_jurisdiction_names_back_in_row.sql), for one
+-- class-P push of both. The SQL from BEGIN; on is the held file's, byte
+-- for byte.
 --
 -- WHAT IT IS. One transaction: public.jurisdictions.name, short_name and
 -- metadata go from STORAGE EXTENDED to STORAGE MAIN, and a read-back.
@@ -38,7 +41,8 @@
 --
 -- WHAT IT DOES NOT DO. SET STORAGE changes the catalog only: a stored value
 -- moves at its next write. The names and metadata already out of line stay
--- there until file 2 (supabase/held/fix1524_2_jurisdiction_names_back_in_row.sql)
+-- there until file 2
+-- (supabase/migrations/20261220002000_fix1524_2_jurisdiction_names_back_in_row.sql)
 -- rewrites them. No row is written here.
 --
 -- CLASS: P. ALTER TABLE … SET STORAGE takes ACCESS EXCLUSIVE on
@@ -53,7 +57,7 @@
 -- TRANSACTION: its own BEGIN / COMMIT, so it is one transaction under the
 -- migration runner and under db-query --call, and its lock is gone before
 -- file 2 touches a row. Not under db-query's --single-transaction.
---   node scripts/db-query.mjs --local --call --timeout 30s --file supabase/held/fix1524_1_jurisdiction_names_storage_main.sql
+--   node scripts/db-query.mjs --local --call --timeout 30s --file supabase/migrations/20261220001000_fix1524_1_jurisdiction_names_storage_main.sql
 --
 -- ROLLBACK: scripts/fix1524-revert-names-storage.sql (all three columns back
 -- to EXTENDED; it moves no row).

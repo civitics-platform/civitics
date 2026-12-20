@@ -1,9 +1,11 @@
 /**
  * cc-441 — FIX-1524, built and held: a jurisdiction's name stays in its row.
  * cc-443 — metadata joins: three columns, one rewrite.
- *   supabase/held/fix1524_1_jurisdiction_names_storage_main.sql   (N1 / M1, file 1)
- *   supabase/held/fix1524_2_jurisdiction_names_back_in_row.sql    (N2 / M2, file 2)
- *   scripts/fix1524-revert-names-storage.sql                      (N4 / M3, file 1's revert)
+ * cc-447 — both files are migrations (one `git mv` each out of supabase/held/,
+ * the SQL from BEGIN; on unchanged), found here by suffix:
+ *   supabase/migrations/20261220001000_fix1524_1_jurisdiction_names_storage_main.sql   (N1 / M1, file 1)
+ *   supabase/migrations/20261220002000_fix1524_2_jurisdiction_names_back_in_row.sql    (N2 / M2, file 2)
+ *   scripts/fix1524-revert-names-storage.sql                                           (N4 / M3, file 1's revert)
  *
  * Runs via:  tsx --test src/__tests__/fix1524-names-in-row.test.ts
  *
@@ -13,8 +15,9 @@
  * (metadata through metadata::text::jsonb, never ||), the trigger disabled
  * before it and enabled after it, and the read-back's conditions (0, 0 and 0
  * out of line, the md5 of five fields, max(updated_at), the row count, the
- * trigger enabled); the revert names all three columns. Both files are held:
- * no migration names FIX-1524.
+ * trigger enabled); the revert names all three columns. Both files are
+ * migrations: exactly two migrations name FIX-1524, file 1's version below file
+ * 2's, and supabase/held/ holds no FIX-1524 file.
  *
  * Clone (CIVITICS_CLONE_TESTS=1), inside BEGIN … ROLLBACK, from whichever state
  * the clone is in (each file's own BEGIN / COMMIT is taken off so it runs inside
@@ -47,10 +50,17 @@ import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const HELD = path.join(ROOT, "supabase", "held");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const FILE1 = () => read(path.join(HELD, "fix1524_1_jurisdiction_names_storage_main.sql"));
-const FILE2 = () => read(path.join(HELD, "fix1524_2_jurisdiction_names_back_in_row.sql"));
+const SUFFIX1 = "_fix1524_1_jurisdiction_names_storage_main.sql";
+const SUFFIX2 = "_fix1524_2_jurisdiction_names_back_in_row.sql";
+// cc-447: migrations, found by suffix (they were supabase/held/fix1524_1_… and supabase/held/fix1524_2_…)
+function one(suffix: string): string {
+  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));
+  assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
+  return read(path.join(MIGRATIONS, hits[0] as string));
+}
+const FILE1 = () => one(SUFFIX1);
+const FILE2 = () => one(SUFFIX2);
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1524-revert-names-storage.sql"));
 const LOCAL_DSN =
   process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
@@ -66,6 +76,17 @@ function inner(sql: string): string {
   return sql.replace(/^BEGIN;\n/m, "").replace(/^COMMIT;\n/m, "");
 }
 
+/** cc-447: exactly two migrations name FIX-1524, file 1's then file 2's; supabase/held/ holds no FIX-1524 file. */
+function assertMigrated(sql: string): void {
+  assert.match(sql, /^-- A MIGRATION\. Built and held by cc-441 and cc-443 in supabase\/held\/; cc-447$/m, "the header says it is a migration");
+  assert.doesNotMatch(sql, /NOT A MIGRATION YET/);
+  const mine = fs.readdirSync(MIGRATIONS).filter((f) => /fix1524/i.test(f)).sort();
+  assert.equal(mine.length, 2, `exactly two migrations name FIX-1524 (${mine.join(", ")})`);
+  assert.ok(mine[0]!.endsWith(SUFFIX1) && mine[1]!.endsWith(SUFFIX2), "file 1's version below file 2's");
+  const held = path.join(ROOT, "supabase", "held");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1524/i.test(f)) : [], [], "supabase/held/ holds no FIX-1524 file");
+}
+
 /** The md5 of the five fields, as file 2 writes it before and after. */
 const MD5_FIVE =
   /md5\(string_agg\(format\('%s\|%s\|%s\|%s\|%s', j\.id, j\.name, j\.short_name, j\.updated_at, j\.metadata::text\), E'\\n' ORDER BY j\.id\)\)/g;
@@ -74,11 +95,10 @@ const MD5_FIVE =
 // Text
 // ---------------------------------------------------------------------------
 
-test("file 1: one transaction, exactly the three SET STORAGE MAIN and no other DDL, lock_timeout 5s, the read-back; held, no migration names FIX-1524", () => {
+test("file 1: one transaction, exactly the three SET STORAGE MAIN and no other DDL, lock_timeout 5s, the read-back; a migration (cc-447)", () => {
   const sql = FILE1();
   const code = bare(sql);
-  assert.match(sql, /HELD: NOT A MIGRATION YET/);
-  assert.deepEqual(fs.readdirSync(MIGRATIONS).filter((f) => /fix1524/i.test(f)), [], "no migration names FIX-1524");
+  assertMigrated(sql);
   assert.match(
     stripComments(sql),
     /^BEGIN;\n\nSET LOCAL lock_timeout = '5s';\n\nALTER TABLE public\.jurisdictions\n {2}ALTER COLUMN name SET STORAGE MAIN,\n {2}ALTER COLUMN short_name SET STORAGE MAIN,\n {2}ALTER COLUMN metadata SET STORAGE MAIN;\n/m,
@@ -97,11 +117,11 @@ test("file 1: one transaction, exactly the three SET STORAGE MAIN and no other D
   assert.match(code, /\nCOMMIT;\n$/);
 });
 
-test("file 2: one UPDATE keyed on the three TOAST predicates, name / short_name / metadata alone, the trigger disabled around it, the read-back conditions", () => {
+test("file 2: one UPDATE keyed on the three TOAST predicates, name / short_name / metadata alone, the trigger disabled around it, the read-back conditions; a migration (cc-447)", () => {
   const sql = FILE2();
   const code = bare(sql);
   const raw = stripComments(sql);
-  assert.match(sql, /HELD: NOT A MIGRATION YET/);
+  assertMigrated(sql);
   assert.match(raw, /^BEGIN;\n\nSET LOCAL lock_timeout = '5s';\nSET LOCAL statement_timeout = '120s';\n\nDO \$\$/m);
   assert.equal(count(code, /^DO \$\$/gm), 1, "one DO block");
   // the UPDATE

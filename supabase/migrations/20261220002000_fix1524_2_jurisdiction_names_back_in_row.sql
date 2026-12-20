@@ -1,8 +1,13 @@
 -- =============================================================================
--- supabase/held/fix1524_2_jurisdiction_names_back_in_row.sql — FIX-1524
--- (cc-441 N2; cc-443 M2 adds metadata), file 2 of 2.
--- HELD: NOT A MIGRATION YET. The push prompt moves it into
--- supabase/migrations/ with one git mv, above file 1's version.
+-- supabase/migrations/20261220002000_fix1524_2_jurisdiction_names_back_in_row.sql
+-- — FIX-1524 (cc-441 N2; cc-443 M2 adds metadata), file 2 of 2.
+-- A MIGRATION. Built and held by cc-441 and cc-443 in supabase/held/; cc-447
+-- moved it here with one git mv, above file 1
+-- (20261220001000_fix1524_1_jurisdiction_names_storage_main.sql), for one
+-- class-P push of both. The SQL from BEGIN; on is the held file's, byte
+-- for byte, so the guard's message in step 1 still names file 1's held path,
+-- supabase/held/fix1524_1_jurisdiction_names_storage_main.sql; file 1 is the
+-- migration named above.
 --
 -- WHAT IT IS. One transaction, one DO block: every public.jurisdictions row
 -- whose name, short_name or metadata is stored out of line
@@ -64,7 +69,7 @@
 -- the same line with 0.
 -- TRANSACTION: its own BEGIN / COMMIT (one transaction under the migration
 -- runner and under db-query --call). Not under --single-transaction.
---   node scripts/db-query.mjs --local --call --timeout 5min --file supabase/held/fix1524_2_jurisdiction_names_back_in_row.sql
+--   node scripts/db-query.mjs --local --call --timeout 5min --file supabase/migrations/20261220002000_fix1524_2_jurisdiction_names_back_in_row.sql
 --
 -- ROLLBACK: none needed for the rows (the values are unchanged). The
 -- storage's revert is scripts/fix1524-revert-names-storage.sql; it moves no
