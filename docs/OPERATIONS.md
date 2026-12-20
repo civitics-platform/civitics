@@ -7397,6 +7397,59 @@ every stats window (cc-334, cc-356).
       and 00:47:09Z 12-15 (18:47:09Z). The crawl was resting when each
       nightly armed, so FIX-1484's waiver line was not exercised.
 
+**The cosponsor arm's ANALYZE (FIX-1458, cc-446).**
+
+- **The question.** `rebuild_entity_connections_cosponsors()`
+  (`675d2a68…`, FIX-1456 D3) analyzes all of `entity_connections` after any
+  merge that writes a row.
+- **How it was measured.** cc-446 EXPLAINed every reader of the table the
+  tree sends (75 statements, 121 forms) on the clone. It ran the fill and
+  then 1, 2,600 and 25,000 rows on a planted set of 100,000, before and after
+  an ANALYZE, with twelve ANALYZEs of the base as a control.
+- **The rule as written reads KEEP,** so nothing is built and nothing is
+  held.
+  - At N = 1, three judged plans differ between "no ANALYZE" and "one
+    ANALYZE". At 2,600 two differ, and at 25,000 one.
+  - Two ANALYZEs in a row with no write between also change 3 and 2.
+  - A write with no ANALYZE changes none.
+  - After the writes, no reader takes a plan the base's twelve re-samples
+    don't. Only the fill (96,101 rows into a type the statistics held at
+    3,899) does, for four readers, and only as BitmapAnd child order or hash
+    side; no scan or index changes.
+  - Read that way, the outcome is FLOOR at 25,000, or REMOVE by access path.
+    Craig rules.
+- **What else keeps the statistics:**
+  - autovacuum's analyze, at 50 + 0.02 × reltuples ≈ 140,000 changed rows
+    (a walker run's 2,600 is 1.8 % of it);
+  - `ec-vacuum-analyze`'s `VACUUM (ANALYZE)` (§"Every VACUUM row is
+    dispatched"), at least once a day on its floor and on the crawl's
+    request after a cycle writes 10,000;
+  - every other arm's unconditional trailing ANALYZE when that arm is not
+    gated.
+- **What the ANALYZE costs.** 0.32–1.37 s on the clone, 30,011 blocks each,
+  ~29,700 of them outside shared_buffers. Prod's figure is unread.
+- **The one reader of its values.** `refresh_connection_type_counts()`
+  publishes `most_common_freqs × reltuples`. Across twelve ANALYZEs that
+  reading spreads ±11 % around the true `co_sponsorship` count.
+- **Where it is recorded.** The measurement is
+  `scripts/fix1458-measure-analyze.sql`, run with
+  `node scripts/db-query.mjs --local --call --timeout 50min --file …`, local
+  only. It leaves the clone's stamps and `reltuples` moved, as every
+  rolled-back ANALYZE does. The record is
+  `docs/audits/2026-12-19-fix1458-cosponsor-analyze.md`.
+- **For the push, if Craig rules FLOOR or REMOVE.** A build prompt builds
+  `supabase/held/fix1458_1_ec_cosponsors_arm_analyze.sql` on `675d2a68…` and
+  its revert. Then:
+  1. read prod's md5 first;
+  2. read the cosponsor units before and after with
+     `scripts/fix1456-read-cosponsor-units.sql`;
+  3. read `pg_stat_statements`' row for `ANALYZE public.entity_connections`
+     (calls and mean time since its reset), which is prod's own answer to
+     what the ANALYZE costs.
+
+  It is class P. The FIX-1456 test's "newest definer" case inverts at that
+  push.
+
 ### Upgrade Path
 
 | Trigger | Upgrade | Cost |
