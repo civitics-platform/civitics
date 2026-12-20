@@ -1,0 +1,29 @@
+{
+  "cc": "446",
+  "prompt": "cc-prompt-446-fix1458-the-cosponsor-arms-trailing-analyze-measured-on-the-clone-readers-plans-with-and-without-it-at-three-write-sizes-removed-floored-or-kept-built-and-held-code-only.md",
+  "started_at": "2026-12-20T02:10:05Z",
+  "finished_at": "2026-12-20T03:15:21Z",
+  "head_before": "2c2e17cc",
+  "head_after": "7c6f5ff1",
+  "commits": [
+    {
+      "sha": "70bb39dd",
+      "subject": "[skip vercel] docs(audit): FIX-1458 measured on the clone — A4 reads KEEP as written, but every s1/s2 plan difference at 1 / 2,600 / 25,000 rows is one a no-write re-sample also makes; only the fill moves a plan, and no access path moves (cc-446 Item 1)"
+    },
+    {
+      "sha": "7c6f5ff1",
+      "subject": "[skip vercel] docs(ops): OPERATIONS §The crawl's pace — the cosponsor arm's ANALYZE (FIX-1458, cc-446): KEEP as A4 is written, nothing built or held; the re-sample reading (FLOOR at 25,000, or REMOVE by access path) is Craig's to rule, and what a FLOOR or REMOVE push reads first (cc-446 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 2 (A7, A8: the held file, its revert, the new test): not run. A4 reads KEEP as written (judged plans differ between s1 and s2 at N = 1 and 2,600), and the STOP row 'A4 — KEEP' says Item 2 is not run. The evidence that those differences are re-sample noise goes to Craig on the first lines rather than overriding the rule written before the read."
+  ],
+  "lane": "ops",
+  "owed": []
+}
