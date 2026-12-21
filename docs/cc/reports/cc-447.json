@@ -1,0 +1,50 @@
+{
+  "cc": "447",
+  "prompt": "cc-prompt-447-fix1524-pushed-class-p-two-held-files-into-migrations-names-and-metadata-back-in-the-row-prod-read-first-craigs-go-one-vacuum-plans-read-after-his-look-closes-one-fix.md",
+  "started_at": "2026-12-20T19:23:29Z",
+  "finished_at": "2026-12-21T01:01:00Z",
+  "head_before": "dffdb593",
+  "head_after": "d76bce0d",
+  "commits": [
+    {
+      "sha": "46859845",
+      "subject": "[skip vercel] feat(db): FIX-1524's two held files become migrations (cc-447 Item 1)"
+    },
+    {
+      "sha": "a1da0930",
+      "subject": "[skip vercel] chore(scripts): prod-gate-read.sql's dispatcher_hold line (cc-447 Item 1)"
+    },
+    {
+      "sha": "d6b97204",
+      "subject": "[skip vercel] docs(ops): OPERATIONS §Jurisdiction names in the row — pushed (cc-447 Item 8)"
+    },
+    {
+      "sha": "0e6447d3",
+      "subject": "[skip vercel] chore(fixes): record FIX-1524 — pushed on prod at 00:47:13Z 12-21 (cc-447 Item 7)"
+    },
+    {
+      "sha": "d76bce0d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-447 (37 to 36 open)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1524"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261220001000_fix1524_1_jurisdiction_names_storage_main.sql",
+    "supabase/migrations/20261220002000_fix1524_2_jurisdiction_names_back_in_row.sql"
+  ],
+  "prod_writes": "one class-P push of the two files: gate wait 00:47:07.611Z to ok=true 00:47:07.954Z (0.3 s), no b: or a:nightly_next_start token (blocked_tokens empty), claim 00:47:12.633Z to 00:47:23.959Z (11.3 s), 0 data_sync_log skipped rows and 0 dispatch_log ticks inside it; file 1 0.07 s, file 2 10.3 s, 7,274 rows rewritten to the same values; then one gated VACUUM (ANALYZE) public.jurisdictions: gate wait 00:48:58.043Z to ok=true 00:48:58.386Z, claim 00:49:05.100Z to 00:49:18.419Z (13.3 s), 0 skipped rows and 0 ticks inside it, wall 7.5 s",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "owed": [
+    {
+      "fix": "FIX-1524",
+      "what": "a day on, R1 and R2 on prod: names, short names and metadata out of line still 0 after a night of the table's writers; the All list q=Mayag as anon under 3,000 ms, its buffers hit and read printed",
+      "after": "2026-12-21T20:47Z"
+    }
+  ]
+}
