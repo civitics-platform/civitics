@@ -22,6 +22,8 @@ transaction. No prod connection, no push, no migration. The file is
 This audit is run 4 of it (02:41:54 → 02:42:58Z 12-20). Runs 2 and 3 are
 under §Reproducibility.
 
+**Ruled REMOVE by Craig (12-20 16:49 PST), built and held by cc-449:** `supabase/held/fix1458_1_ec_cosponsors_arm_no_analyze.sql` (`675d2a68…` → `93655201…`), its revert `scripts/fix1458-revert-ec-cosponsors-analyze.sql`, and `docs/OPERATIONS.md` §The crawl's pace for the push.
+
 ## How it was measured
 
 - **The arm without its ANALYZE.** The live body

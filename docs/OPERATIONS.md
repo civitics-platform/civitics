@@ -7496,6 +7496,9 @@ every stats window (cc-334, cc-356).
     side; no scan or index changes.
   - Read that way, the outcome is FLOOR at 25,000, or REMOVE by access path.
     Craig rules.
+  - **Craig ruled REMOVE (12-20 16:49 PST),** not FLOOR and not KEEP. The
+    push is one class-P push after cc-448's report, carrying this file and
+    cc-445's `fix1525_1_…`.
 - **What else keeps the statistics:**
   - autovacuum's analyze, at 50 + 0.02 × reltuples ≈ 140,000 changed rows
     (a walker run's 2,600 is 1.8 % of it);
@@ -7515,18 +7518,58 @@ every stats window (cc-334, cc-356).
   only. It leaves the clone's stamps and `reltuples` moved, as every
   rolled-back ANALYZE does. The record is
   `docs/audits/2026-12-19-fix1458-cosponsor-analyze.md`.
-- **For the push, if Craig rules FLOOR or REMOVE.** A build prompt builds
-  `supabase/held/fix1458_1_ec_cosponsors_arm_analyze.sql` on `675d2a68…` and
-  its revert. Then:
-  1. read prod's md5 first;
-  2. read the cosponsor units before and after with
-     `scripts/fix1456-read-cosponsor-units.sql`;
-  3. read `pg_stat_statements`' row for `ANALYZE public.entity_connections`
-     (calls and mean time since its reset), which is prod's own answer to
-     what the ANALYZE costs.
+- **Built and held (cc-449).**
+  - **The file:** `supabase/held/fix1458_1_ec_cosponsors_arm_no_analyze.sql`,
+    HELD, not a migration. The arm's `md5(prosrc)` goes
+    `675d2a6836402c235107e0f8a1686ae8` → `93655201bf3bb0be2825ddd89421c793`.
+  - **What leaves the body:** D3's comment and its three lines
+    (`IF v_deleted + v_updated + v_inserted > 0 THEN`,
+    `ANALYZE public.entity_connections;`, `END IF;`). One three-line comment
+    replaces them. Nothing else moves: the signature, no `SET`, the set's own
+    `ANALYZE _ec_cosponsors_set`, the merge, the returned row, the NOTICE and
+    the grants.
+  - **The revert:** `scripts/fix1458-revert-ec-cosponsors-analyze.sql`, which
+    is `20261126007000`'s body byte for byte. It is guarded both ways and drops
+    nothing.
+  - **The proof:** `packages/data/src/__tests__/fix1458-ec-cosponsors-analyze.test.ts`.
+    On the clone, the control is a one-row merge on the live body; it reads
+    `analyzed: true` by FIX-1456's instrument. On the held body, a one-row
+    insert, a merge from empty, a withdrawal and a flip each read
+    `analyzed: false`. Each one's edges, returned row and NOTICE equal the live
+    body's on the same state.
+  - **What keeps the statistics without it:**
+    - autovacuum's analyze, at about 140,000 changed rows;
+    - `ec-vacuum-analyze`'s `VACUUM (ANALYZE)`, daily on its floor and on the
+      crawl's request. The arm's rows count toward that request: the crawl
+      unit (`20261208002000`) counts each generic arm's writes by difference of
+      `entity_connections`' xact counters, and a cycle at 10,000 stamps it;
+    - the other seven arms' trailing ANALYZE when they are not gated.
+  - **The count's wait:** `refresh_connection_type_counts()` publishes
+    `most_common_freqs × reltuples`. A write's `co_sponsorship` count now waits
+    for the next ANALYZE of any kind, a day at most.
+- **For the push** (class P):
+  1. Read prod's md5 of the arm first. `675d2a68…` is expected. If it is
+     neither that nor `93655201…`, rebuild the file on the live body.
+  2. Move both held files with one `git mv` each: cc-445's `fix1525_1_…` at
+     the lower version, then this one.
+  3. Read `pg_stat_statements`' row for `ANALYZE public.entity_connections`
+     (calls and mean time since its reset) before the push and a day after.
+  4. Read the cosponsor units before and after with
+     `scripts/fix1456-read-cosponsor-units.sql`.
+  5. Invert these cases:
+     - `fix1458-ec-cosponsors-analyze.test.ts`' HELD cases;
+     - `fix1456-ec-cosponsors-merge.test.ts`' "newest definer" case;
+     - that file's clone case, whose first step applies
+       `scripts/fix1456-revert-ec-cosponsors-arm.sql`. That revert's guard
+       admits only `675d2a68…` and `d534e163…`, so on `93655201…` it raises.
+       The case needs `scripts/fix1458-revert-ec-cosponsors-analyze.sql` run
+       first inside its transaction. Its own `analyzed: true` expectations are
+       about its own file's body, which it installs, so they stay true.
+  6. The revert's run line is
+     `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1458-revert-ec-cosponsors-analyze.sql`.
 
-  It is class P. The FIX-1456 test's "newest definer" case inverts at that
-  push.
+  `scripts/fix1458-measure-analyze.sql` refuses any body but `675d2a68…`. It
+  measures the body that was live before the push.
 
 ### Upgrade Path
 
