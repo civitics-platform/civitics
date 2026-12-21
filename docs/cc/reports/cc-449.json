@@ -1,0 +1,27 @@
+{
+  "cc": "449",
+  "prompt": "cc-prompt-449-fix1458-built-and-held-the-cosponsor-arms-trailing-analyze-removed-on-craigs-ruling-one-held-file-its-revert-clone-proof-with-the-live-body-as-the-control-code-only.md",
+  "started_at": "2026-12-21T01:15:19Z",
+  "finished_at": "2026-12-21T01:58:27Z",
+  "head_before": "459d8659",
+  "head_after": "34dcfd70",
+  "commits": [
+    {
+      "sha": "1f019fab",
+      "subject": "[skip vercel] feat(db): FIX-1458 built and held — the cosponsor arm without its trailing ANALYZE public.entity_connections (675d2a68… → 93655201…), on Craig's REMOVE ruling over cc-446; its revert and a clone proof whose control reads the live body's ANALYZE (cc-449 Item 1)"
+    },
+    {
+      "sha": "34dcfd70",
+      "subject": "[skip vercel] docs(ops): OPERATIONS §The crawl's pace — the cosponsor arm's ANALYZE (FIX-1458): Craig ruled REMOVE (12-20); built and held by cc-449 (93655201…, its revert, the proof), what keeps the statistics without it, the count's wait, and for the push the order beside cc-445's file and the cases that invert (cc-449 Item 2)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
