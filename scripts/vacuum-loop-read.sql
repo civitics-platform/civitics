@@ -320,7 +320,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS d1_onset;
 
 -- D2 the loop around cc-430's statement --------------------------------------------
-WITH w AS (SELECT '2026-12-19T04:00:00Z'::timestamptz AS lo, '2026-12-14T19:00:00Z'::timestamptz AS hours_lo),
+WITH w AS (SELECT '2026-12-20T04:00:00Z'::timestamptz AS lo, '2026-12-14T19:00:00Z'::timestamptz AS hours_lo),
 odr AS MATERIALIZED (
   SELECT d.*
     FROM public.dispatch_log d, w

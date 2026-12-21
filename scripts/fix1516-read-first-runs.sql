@@ -49,7 +49,7 @@
 -- =============================================================================
 
 -- W1 the walkers' runs, clocks, arms and holds -----------------------------------
-WITH w AS (SELECT '2026-12-19T08:00:00Z'::timestamptz AS lo, '2026-12-20T23:30:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-20T20:00:00Z'::timestamptz AS lo, '2026-12-22T03:00:00Z'::timestamptz AS hi),
 wk AS MATERIALIZED (
   SELECT j.job, j.pipeline, j.deadline_rule
     FROM public.job_registry j
@@ -139,7 +139,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS w1_walkers;
 
 -- E1 edgar_daily since the literal -----------------------------------------------
-WITH w AS (SELECT '2026-12-18T00:00:00Z'::timestamptz AS lo),
+WITH w AS (SELECT '2026-12-19T00:00:00Z'::timestamptz AS lo),
 e AS (
   SELECT l.* FROM public.data_sync_log l, w
    WHERE l.pipeline = 'edgar_daily' AND l.started_at >= w.lo
