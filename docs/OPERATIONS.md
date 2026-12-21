@@ -7474,6 +7474,61 @@ every stats window (cc-334, cc-356).
       `next_due_at` 02:40:00Z 12-14 (20:40:00Z close), 18:05:17Z (12:05:17Z)
       and 00:47:09Z 12-15 (18:47:09Z). The crawl was resting when each
       nightly armed, so FIX-1484's waiver line was not exercised.
+  - **Sunday 12-20's landing pass (cc-448).** Sunday 12-20's landing, read at
+    23:31Z 12-21 with `scripts/fix1484-read-pass.sql` and
+    `scripts/fix1444-read-landing-hold.sql` (20:00Z 12-20 → 21:00Z 12-21, so
+    Monday's nightly is outside it).
+    - **The hold.** The nightly reaped at 23:17:00Z (wall 7,758.5 s, fec
+      7,266.6 s), so `landing_until` was 05:44:55Z 12-21 and the ramp ran to
+      06:44:55Z. No arm landed inside the hold.
+    - **The crawl was resting when the hold began:** a quiet cycle had closed
+      at 18:59:08Z 12-20 (cc-444).
+    - **One pass followed:** 20 rows, 06:47:00 → 13:18:04Z. Every row carries
+      `unit_box_seconds` 60. None failed, none was canceled, and no backoff
+      tripped.
+
+    | unit (12-21) | arm | wall s | rest s | rows | written ins / upd / del |
+    |---|---|---:|---|---:|---|
+    | 06:47 → 12:21:00 (16 units) | donations windows 1–16, one a unit | 74.1–110.8 | 741.1–1,107.7 | 824,308 | 48,748 / 124,410 / 0 |
+    | 12:39:00 | votes | 3.97 | 240 | 875 | 875 / 0 / 292 |
+    | 12:47:00 | cosponsors; appointments … investigation `(gated)`; **`stats_hold` `request`** | 50.34 | 503.4 | 105,878 | 1 / 0 / 0 |
+    | 12:59:00 | stats windows 1–7 | 67.84 | 678.4 | 18,040 | 0 / 0 / 0 |
+    | 13:17:00 | stats windows 8–16, the close | 64.35 | 21,600.1 (the cooldown) | 23,189 | 0 / 0 / 0 |
+
+    - **Each donations window ran alone.** A window took 73–110 s over
+      48,948–53,588 rows, so each capped its unit, and each unit rested 10 ×
+      its wall. On 12-13/14 they packed two a unit.
+    - **The longest unit** was 09:01:00Z's, 110.8 s.
+    - **The request (M3).** The cosponsors unit stamped
+      `vacuum_request:ec-vacuum-analyze` at 12:47:50.434Z, `written` 174,326.
+      - The 12:49:00Z tick armed `ec-vacuum-analyze` `… → -00:00:01; on
+        request …`. It was reaped `succeeded: VACUUM` at 12:53:01Z, 81.8 s.
+      - There was no `wait` row (M4): the vacuum had ended before the
+        unit's rest, and the 12:57:00Z tick armed stats window 1's unit.
+      - Earlier, `ec-vacuum-analyze`'s floor arm (10:59:00Z, 153.4 s) ran
+        between donations windows 14 and 15.
+    - **The ramp held the first unit.** It ran nine jobs one at a time from
+      05:45Z: the four dailies, odr's and osdr's vacuums, bill-details,
+      vote-rolls and fe-crawl (312.7 s). ec-crawl read `yield` 27 times and
+      `units (ramp)` twice, and armed at 06:45:02Z.
+    - **The blackout.** The 10:55:00Z unit's rest ran to 11:09:10Z. ec-crawl
+      read `gated` 25 times, 11:11–11:59Z, and armed again at 12:01:00Z. No
+      unit started inside the window.
+    - **The hours.** `landing_until` → the close took **7.55 h** (12-19/20:
+      1.90 h; 12-13/14: 5.41 h; 12-12/13: 2.95 h). The donations target
+      (22:57:49.49Z 12-20) → the close took 14.34 h. The first unit → the
+      close took 6.52 h, Σ wall 1,547.3 s.
+    - **Rests:** 19 of 19 non-closing rows sit on the formula, off by 0.000
+      s. Every next arm came at or after its `next_due_at` (20 of 20).
+    - **No close in the window found a landing waiting (V1).** The closes
+      wrote `next_due_at` 19:18:04Z (13:18:04Z close) and 01:21:09Z 12-22
+      (19:21:09Z close, a quiet one-unit cycle).
+      - `cooldown_waived_close` reads 2026-12-19T21:36:08.506Z. That is a
+        close inside Saturday 12-19's landing, which cc-444's window held
+        and no run has read.
+      - By cc-444's ticks, the next three ticks after it were `box:
+        io_saturated`, `box: io_saturated` and the first `hold: landing`.
+      - FIX-1484's waiver line is carried.
 
 **The cosponsor arm's ANALYZE (FIX-1458, cc-446).**
 
