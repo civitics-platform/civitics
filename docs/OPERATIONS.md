@@ -3433,9 +3433,79 @@ Indiana's, which file 2 does not touch); the trigger `O`; `max(updated_at)`
 to compare after; `vacuum_owners` empty; the heap's pages, `n_tup_upd` /
 `n_tup_hot_upd` and `wal_lsn`, to read the rewrite's size after.
 
-**The push prompt** reads prod first (R1, R2, R3), pushes both files class P
-(git mv into `supabase/migrations/`, file 1 below file 2), vacuums, and reads
-R1, R2 and R3 again (as `anon`).
+**Pushed (cc-447), 00:47:13Z 12-21.** One class-P push of both files through
+`session:wait-for-gate:prod` (gate wait 0.3 s, 00:47:07.611Z → 00:47:07.954Z;
+claim 00:47:12.633Z → 00:47:23.959Z = 11.3 s; 1 poll, no blocked token; no
+dispatcher tick and no `skipped` row inside it). Prod's head 20261219004000 /
+608 → 20261220002000 / 610. The landing hold (to 05:44:55Z) was printed and
+held nothing.
+
+- File 1: 0.07 s. `[fix1524_1] storage: name m, short_name m, metadata m,
+  boundary_geometry m`.
+- File 2: 10.3 s (the clone: 2.85 s warm; Cowork's estimate 15–40 s).
+  `[fix1524] rows rewritten 7274; names out of line 7274 → 0; short names 4 →
+  0; metadata 7249 → 0; updated_at unmoved`.
+- `VACUUM (ANALYZE)`, gated (wait 0.3 s; claim 00:49:05.100Z → 00:49:18.419Z
+  = 13.3 s, including db-query's 5 s abort window; no tick or `skipped` row
+  inside it): 7.5 s. Autovacuum had already vacuumed and analyzed the heap at
+  00:48:11Z / 00:48:15Z (7,292 dead tuples passed its threshold); the
+  TOAST relation's 14,528 dead chunks were this vacuum's (00:49:15Z).
+
+R1 on prod (R1a 00:38:23Z, R1b 00:47:31Z at once after the push, R1c
+00:49:24Z after the vacuum):
+
+| read | R1a | R1b | R1c |
+|---|---|---|---|
+| storage `name` / `short_name` / `metadata` | x / x / x | m / m / m | m / m / m |
+| names / short names / `metadata` out of line | 7,274 / 4 / 7,249 | 0 / 0 / 0 | 0 / 0 / 0 |
+| `rows_to_rewrite` | 7,274 (7,249 districts, 24 counties, 1 territory) | 0 | 0 |
+| boundaries out of line / in the row | 9,745 / 800 | 9,775 / 770 | 9,775 / 770 |
+| heap | 1,476 pages | 1,774 pages | 1,774 pages |
+| `n_tup_upd` / `n_tup_hot_upd` | 34 / 16 | 7,308 / 26 | 7,308 / 26 |
+| dead tuples, heap / TOAST | 32 / 1 | 7,292 / 14,528 | 0 / 0 |
+| trigger `jurisdictions_updated_at` | O | O | O |
+| `max(updated_at)` | 2026-12-15 05:17:38.531252Z | the same | the same |
+
+So 10 of the 7,274 updates were HOT (the clone: 0; the two unique indexes on
+`metadata ->> …`). `updated_at` was read unmoved three ways: file 2's own
+md5 of every row's id / name / short_name / `updated_at` / `metadata::text`
+and its `max(updated_at)` before and after (it RAISEs otherwise), and R1b's
+and R1c's `max(updated_at)` equal to R1a's. Prod's heap was 1,476 pages, not
+the clone's dense 899, and the rewrite filled room it already had: +298
+pages, not the ~2,150 inferred above. WAL across R1a → R1b, 125.0 MB, is
+cluster-wide over 9 minutes and includes R2a's and R3a's reads, so it is an
+upper bound (the clone's file 2: 60.1 MB). With `metadata` in the row, 30
+rows passed the MAIN limit and their boundaries went out instead (TOAST
++245,760 bytes).
+
+R2 (the /jurisdictions list) and R3 (`query_districts`) on prod as `anon`,
+before (00:38:37Z / 00:38:56Z) and after the vacuum (00:49:32Z / 00:49:44Z),
+buffers as hit + read from disk:
+
+| read | before | after |
+|---|---|---|
+| R2 All, q=Mayag | 6,909 ms, 54,220 + 6,961 | 55.2 ms, 3,530 + 22 |
+| R2 All, no search | 78.7 ms, 71,900 + 0 | 12.7 ms, 3,548 + 0 |
+| R2 Civic set, q=Mayag | 25.2 ms, 657 + 9 | 21.6 ms, 433 + 9 |
+| R3 voting-divergence, PA lower (203 rows) | 833.6 ms, 84,495 + 651 | 607.3 ms, 2,129 + 624 |
+| R3 `/api/districts?state=PA` (270 rows) | 964.7 ms, 68,552 + 535 | 860.9 ms, 2,946 + 552 |
+| R3 district page, `p_id` (PA House 100) | 16.0 ms, 1,279 + 5 | 15.3 ms, 1,214 + 5 |
+| R3 the filter alone, PA lower | 61.1 ms, 60,306 + 0 | 4.9 ms, 1,197 + 0 |
+
+The All search went from 6,909 ms to 55 ms, against the page's 3,000 ms bound.
+What is left in R3's per-state calls is the boundaries' reads and
+simplification, which file 2 does not touch. No box-health sample in the
+run reached 90 % io: 9.1 % over the push, 6.4 % over the vacuum and the
+after-reads. Craig loaded `/jurisdictions?type=all&q=Mayag` and
+`/jurisdictions?type=all` twice each: both as expected.
+
+Owed: a day on, R1 and R2 on prod (out-of-line counts still 0 after a night
+of the table's writers; the All search as `anon` under 3,000 ms). No cron job
+or `job_registry` row writes the table; its writers are the hand-run
+`data:districts` (`upsert_district_jurisdiction`, `derive_nh_floterials`)
+and the boundary backfill (`backfill_jurisdiction_boundary`,
+`upsert_county_jurisdiction`). Prod's last write before the push was at
+05:17:38Z 12-15.
 
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
