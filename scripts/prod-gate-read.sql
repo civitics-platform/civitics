@@ -17,7 +17,9 @@
 --   head, head_n         the newest supabase_migrations version, and the count
 --   dials                every public.platform_dials row (pause among them)
 --   dispatcher_hold      the pipeline_state row whose value holds each hold's
---                        instant (a hold with its instant ahead is a stop)
+--                        instant: a `stall` or `manual` hold with its
+--                        instant ahead is a stop; a `landing` or `ramp` hold
+--                        is printed and decides nothing for a class-P push
 --   newest_tick          the newest dispatch_log row whole, its box with it
 --   cron_runs_3h, cron_failed_3h
 --                        cron.job_run_details in the last 3 hours, and failed
