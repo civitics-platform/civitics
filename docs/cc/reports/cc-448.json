@@ -1,0 +1,47 @@
+{
+  "cc": "448",
+  "prompt": "cc-prompt-448-mon-records-sundays-landing-and-pass-on-uptime-day-7-the-landing-on-the-disk-odrs-first-arm-after-a-rewrite-fix1484-waiver-a-walker-held-by-the-hold-canary-runs.md",
+  "started_at": "2026-12-21T23:26:13Z",
+  "finished_at": "2026-12-21T23:58:00Z",
+  "head_before": "e828ed29",
+  "head_after": "9f968aa1",
+  "commits": [
+    {
+      "sha": "d6cf4393",
+      "subject": "[skip vercel] chore(scripts): cc-448 L1 — the windows for Sunday 12-20's landing, pass and the canary's Monday runs, committed before they run (cc-448 Item 2)"
+    },
+    {
+      "sha": "bc1a59ed",
+      "subject": "[skip vercel] docs(audits): cc-448 — Sunday 12-20's landing and pass on uptime day 7, the landing on the disk, odr's first arm after a rewrite, the first walker held by a landing (cc-448 Item 4)"
+    },
+    {
+      "sha": "0d7d54dc",
+      "subject": "[skip vercel] docs(audits): cc-448 — name Item 2's commit by its item, not its pre-rebase sha (cc-448 Item 4)"
+    },
+    {
+      "sha": "476a6835",
+      "subject": "[skip vercel] chore(fixes): record FIX-1521 on prod — odr's first one-shot after a rewrite of the MV (05:53Z 12-21, its floor, after 9be6daf0's 6,912 rows): INDEX_CLEANUP ON, 2.67 s, reaped, its key over false at 0 dead on 20,109.48, no second arm (cc-448 K1)"
+    },
+    {
+      "sha": "9f968aa1",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-448 — FIX-1521 recorded prod-only on 476a6835 (odr's first one-shot after a rewrite of the MV, 05:53Z 12-21: INDEX_CLEANUP ON, 2.67 s, its key over false); FIX-1484's waiver line not exercised and carried; 36 → 36 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1521"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1484",
+      "what": "only if NOT EXERCISED in cc-448: the first close that finds a landing waiting (a cycle that had banked a donations window, or was in its stats pass, when a nightly wrote financial_relationships): no next_due_at on that close, ec_crawl.cooldown_waived_close names it, and the next cycle's first arm within 3 ticks; read with scripts/fix1484-read-pass.sql over the next drop weekend",
+      "after": "2026-12-28T16:00Z"
+    }
+  ]
+}
