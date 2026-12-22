@@ -39,7 +39,7 @@ steps:
   - {id: s5y, kind: cc, ref: "cc-391", title: "the push (FIX-1488): the held file into supabase/migrations/ and pushed class P, still inert (no switch row); the live pins of rebuild_entity_search_index move in search-index-former-members and work-mem-allowances", done: 2026-12-11}
   - {id: s5z, kind: cc, ref: "cc-393", title: "the readers (FIX-1488): the typeahead matches alt_names and prints the also line, the explorer rows print it, the directory lists a person once, the graph picker names the record and drops shells", done: 2026-12-11}
   - {id: s5za, kind: cc, ref: "cc-400", title: "the index's state (FIX-1496), a class-P push", done: 2026-12-12}
-  - {id: s5zb, kind: cc, ref: "", title: "the switch at Craig's go (FIX-1488): the switch row on prod, after search-index-former-members' clone case reads a person's row by its header record; the next daily rebuild collapses the index"}
+  - {id: s5zb, kind: cc, ref: "cc-450", title: "the switch at Craig's go (FIX-1488): the switch row on prod, after search-index-former-members' clone case reads a person's row by its header record; the next daily rebuild collapses the index. Written 01:17:28Z 12-22 from scripts/fix1488-switch-on.sql behind the gate; 52 results leave, 287 people one row each; the 06:00Z 12-22 daily applies it", done: 2026-12-22}
   - {id: s5zc, kind: cc, ref: "cc-415", title: "FIX-1464's 13 held members, the code half: R2′ (two or more stubs adopt the one holding the last chamber's id; the siblings are not written, the linker joins them), the reviewed plum_id list with PLUM's facts in the dry run (H2), FIX-1480's release then adopt in one transaction (H3), manifest format 3; the clone rehearsal; no prod contact", done: 2026-12-13}
   - {id: s5zc1, kind: cc, ref: "cc-426", title: "FIX-1464's last code and prod's dry run: a stub held on its role alone adopts on a guarded role line (H4, Billy Long), manifest format 4; a plum_id PLUM no longer holds gets <the appointee's own official page> for its evidence (H5); prod's dry run read twice (13: adopt 4, adopt_after_release 1, hold_not_stub 8; on eight scratch same_person lines all 13 write, Long on his role line); FIX-1498's owed look retired with a record", done: 2026-12-16}
   - {id: s5zd, kind: cc, ref: "cc-428", title: "the held members' supervised prod apply (FIX-1464, FIX-1480), on format 4: Craig's eight verdicts (each with its evidence page) committed to former-members-reviewed.tsv, the manifest built on prod and committed, his go, --apply, --verify, then the House re-read pass on his go", done: 2026-12-17}
@@ -443,6 +443,18 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
     `hold_no_primary`, and Ruiz), none of them new.
   - Craig's look: "as expected". Mullin's page lists his House candidacy,
     and the stub's URL lands on it.
+- **cc-450** (s5zb) switched FIX-1488 on, on prod, on Craig's go ("go —
+  switch on"). The switch row was written at 01:17:28Z 12-22 from
+  `scripts/fix1488-switch-on.sql`, behind the gate (claim 5.9 s). Its
+  rollback is `scripts/fix1488-switch-off.sql`.
+  - Prod's premises read first: 287 people and 605 links, all 287 person
+    rows qualify, and there are no anomalies.
+  - With the switch on, 52 results leave search (other records of 49
+    people) and 0 rows enter. The index's officials go from 33,437 to
+    33,385.
+  - The index changes at the 06:00Z 12-22 daily. FIX-1488 closes on that
+    rebuild's read and Craig's look (OPERATIONS §One result a person, "The
+    switch on prod").
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

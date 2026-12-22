@@ -4781,10 +4781,11 @@ DELETE FROM public.official_person_links WHERE official_id = '<record id>';
 
 #### One result a person (FIX-1488), pushed and inert (cc-386, cc-391)
 
-**On prod since 02:18:17Z 12-11, inert. The readers shipped 12-11 (cc-393, below).**
-The switch row is absent, so the index's content has not changed. The index's
-state (FIX-1496) is on prod since 07:22:13Z 12-12 (cc-400, "The index's
-state, pushed", below). Next is the switch, at Craig's go.
+**On prod since 02:18:17Z 12-11. The readers shipped 12-11 (cc-393, below).
+The switch is on since 01:17:28Z 12-22 (cc-450, "The switch on prod", below).**
+The index's content changes at the next `refresh-derived-mvs-daily`, due
+06:00Z 12-22. The index's state (FIX-1496) is on prod since 07:22:13Z 12-12
+(cc-400, "The index's state, pushed", below).
 Before the readers, a collapsed index would have lost people: the typeahead
 matched `display_name` only, and "adam schiff" does not match "Adam B. Schiff".
 
@@ -4900,11 +4901,115 @@ node scripts/db-query.mjs --local --timeout 15min "SELECT public.rebuild_entity_
 (the rebuild compares as `jsonb`), with no quotes inside quotes for the shell.
 The switch on prod, at Craig's go, as cc-391 wrote it:
 `INSERT INTO public.pipeline_state (key, value) VALUES ('search_index_person_rows', '{"enabled": true}')`.
+Since cc-450 that INSERT is `scripts/fix1488-switch-on.sql`, run behind the
+class-P gate. Its rollback is `scripts/fix1488-switch-off.sql`.
+
+**The switch on prod (cc-450).** On since 01:17:28Z 12-22, on Craig's go.
+The write changed no search result. The first rebuild that reads the key on
+is `refresh-derived-mvs-daily`'s next run (`by 0 6 * * *`, due 06:00Z 12-22).
+
+- **The write.** `scripts/fix1488-switch-on.sql`, through `db-query --prod
+  --call --yes-i-mean-prod --timeout 30s` behind `session:wait-for-gate:prod`
+  (started 01:17:14Z, at a `:17` start minute).
+  - The gate opened on its first poll: `ok=true` at 01:17:16.950Z after
+    0.3 s, `blocked_tokens []`. The census passed (2 renders, ratio 1.01,
+    floor 6; edge 1 of 1,700).
+  - The claim ran 01:17:22.457Z → 01:17:28.405Z, 5.9 s. Of that, 5 s was
+    db-query's abort window.
+  - The NOTICE: `[fix1488] search_index_person_rows on; people 287, links
+    605; applies at the next rebuild_entity_search_index`.
+  - No `dispatch_log` tick and no `data_sync_log` `skipped` row fell inside
+    the claim. The ticks either side were 55099 (01:17:00Z) and 55098
+    (01:15:00Z), both `nothing_due`.
+  - The row's `updated_at` reads 01:17:28.072588Z.
+- **The two files.** Each is one transaction under `lock_timeout 5s` and one
+  `DO` block. Neither names another key, and neither calls the rebuild.
+
+  | file | the write | guard | read-back |
+  |---|---|---|---|
+  | `fix1488-switch-on.sql` | the one `INSERT`. Present and `{"enabled": true}`: NOTICE "already on", no write. Any other value: RAISE, nothing written | the five md5s, one function a name | the row reads exactly `{"enabled": true}`, and the body's own line over it reads true |
+  | `fix1488-switch-off.sql` | the one `DELETE`, when the row reads the switch's value. Absent: NOTICE "already off". Any other value: RAISE | none: it runs whatever the bodies are | the key is absent, and the body's line reads false |
+
+  `packages/data/src/__tests__/fix1488-switch.test.ts` pins both files' text.
+  On the clone, inside a rolled-back transaction, it runs: off → on → on again
+  ("already on") → a foreign value, which both files refuse → off twice. A
+  wrong pin makes the on file RAISE with nothing written. The clone ends ON,
+  as it began.
+- **Prod's premises.** `scripts/fix1488-read-switch-premises.sql` read prod at
+  23:50:04Z 12-21 (0.9 s), and again at 01:17:47Z 12-22. The second read
+  differed from the first in the switch row alone.
+  - The five md5s are the pins: `fd45f82f…`, `6320e493…`, `10304175…`,
+    `e82d8293…`, `ff84f212…`.
+  - **People and links.** 287 people and 605 links: `feed_fec_id` 295,
+    `primary_bioguide` 286, `reviewed` 18, `feed_wikidata_id` 4,
+    `executive_bioguide` 1, `primary_reviewed` 1.
+  - **`person_search_rows()`** returns 287 rows, and all of them qualify.
+    - 279 are active and 8 former.
+    - All 287 carry `also_records`, and 244 carry `alt_names`.
+    - 6 have a header record that is not the page row: D'Esposito,
+      B. Williams, Haaland, Vance, Zeldin and Rubio. Haaland joined the five
+      cc-397 read when cc-439 linked her.
+  - **Anomalies: none.** No person lacks a page row in `officials`. Every
+    page row is among its own links. No row has an empty label or fails to
+    qualify. No page row is linked to another person.
+  - **The index.** Stamp 06:04:25Z 12-21: 33,437 officials, and 0 rows carry
+    `also_records` or `alt_names`.
+  - **With the switch on**, 52 results leave: other records of 49 people
+    (`feed_fec_id` 30, `reviewed` 18, `feed_wikidata_id` 3,
+    `executive_bioguide` 1; 0 shells). 0 rows enter. 287 page rows become
+    the person's row in place. The index's officials then read 33,385
+    (33,437 − 52).
+    - Read from `officials` as they are now, the rebuild would write 33,506
+      rows switched off, and 33,454 on. The 69 between 33,437 and 33,506
+      are rows that changed after the 06:04Z rebuild.
+    - `fix1488-read-person-search-rows.sql` (23:50:52Z) agrees:
+      `would_leave` 52 across 49 people, and 0 page rows missing.
+  - **The clone beside it:** 278 people, 582 links, 278 person rows, and
+    one header that is not the page row (Vance). cc-428's and cc-439's
+    people are prod's alone.
+- **What the search box will print** after the rebuild. `also` is `alsoLine`'s
+  rule over `also_records`. Vance's, Haaland's and Mullin's rows were worked
+  by hand from their records and equal the page header.
+
+  | person | name | label | also |
+  |---|---|---|---|
+  | Schiff `S001150` | Adam B. Schiff | Senator | Candidate for Senator, 2024 · Candidate for Representative, 2024 |
+  | Vance `V000137` | J.D. Vance | Vice President of the United States | Senator |
+  | Gallego `G000574` | Ruben Gallego | Senator | Candidate for Representative, 2024 |
+  | Rubio `R000595` | Marco Rubio | Head of DOS | Senator · Candidate for President, 2024 |
+  | Inhofe `I000024` | James M. Inhofe | Former Senator | Candidate for Representative |
+  | Mullin `M001190` | Markwayne Mullin | Former Senator | Candidate for Representative, 2024 |
+  | Romney `R000615` | Mitt Romney | Former Senator | Candidate for Senator |
+  | Sinema `S001191` | Kyrsten Sinema | Former Senator | Candidate for Representative, 2024 |
+  | Haaland `H001080` | Debra A. Haaland | Head of DOI | Representative |
+
+  - Haaland's DOI record reads `is_active` true with no `term_start`, so her
+    row reads active, as her page header does.
+  - Inhofe's and Romney's candidacies carry no cycle, so their names have
+    none.
+  - Today `get_browse_page('official', '{}', 'adam schiff')` returns 0 rows.
+- **The rebuild it waits on.** The last five dailies all started at 06:03Z
+  (12-17 → 12-21), `complete`. Their search units took 130.4, 135.1, 133.2,
+  131.2 and 126.3 s. Every `dispatcher_hold` instant is past (landing
+  05:44:55Z and ramp 06:44:55Z, both 12-21). Monday's nightly ended at
+  21:17:00Z 12-21 and set no new hold.
+- **Owed** (FIX-1488 stays open until both are recorded, after 08:00Z 12-22):
+  - The first daily after the switch: its search unit `complete` on
+    `fd45f82f…`, with its seconds beside the five above. Officials in the
+    index equal to 33,437 − 52 + 0, give or take that night's change in
+    `officials`; `rows_with_also_records` 287; `'adam schiff'` returns
+    exactly Schiff's page row. Read it with both read files.
+  - Craig's look on prod.
+- **Switch it off** (Craig's word only), from the PRIMARY's `packages/data`:
+  `pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 6 --reason "…" --then "node ../../scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file ../../scripts/fix1488-switch-off.sql"`.
+  Before the rebuild has run, that leaves nothing changed. After it, the next
+  rebuild writes every row back.
 
 **Reverts, in order.**
 
 1. Switch off: `DELETE FROM public.pipeline_state WHERE key =
-   'search_index_person_rows';`. The next rebuild restores every row.
+   'search_index_person_rows';`, on prod as `scripts/fix1488-switch-off.sql`
+   behind the gate (cc-450). The next rebuild restores every row.
 2. FIX-1496's revert (`scripts/fix1496-revert-search-index-state.sql`, cc-400)
    puts file 2's body (`57b6eef5…`) back. Its guard admits `fd45f82f…` or
    `57b6eef5…`. The next rebuild writes `state` from the key alone again.
