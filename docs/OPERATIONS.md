@@ -1484,8 +1484,9 @@ non-withdrawn cosponsor becomes one `co_sponsorship` edge (`evidence_source
 on 2026-11-26; it is off by default in the graph UI.
 
 - **The arm is a merge** since `20261126007000` (FIX-1456, on prod since
-  2026-11-26 22:17:35Z, md5 `675d2a68…`). It writes only the edges whose row
-  changed and analyzes `entity_connections` only when it wrote one. Each call
+  2026-11-26 22:17:35Z; since 2026-12-22 02:21:33Z its md5 is `93655201…`,
+  FIX-1458). It writes only the edges whose row changed, and since FIX-1458 it
+  runs no `ANALYZE` of `entity_connections` (§The crawl's pace). Each call
   prints `[cosponsors] merge: deleted % / updated % / inserted % / untouched %`.
   `edges_upserted` stays the set's size, the crawl sensor's denominator.
 - **When it runs:** the arm is fingerprinted on `count(*), max(created_at)` of
@@ -5761,39 +5762,30 @@ runs on demand only, from `fr-rewrite-drain.ts` and `remediation-manifest.ts`.
 Its two aggregations copy the crawl window's, and
 `ec-donation-edges-for-donors.test.ts` holds the copy to each function's newest
 definer under `supabase/migrations/` (FIX-1504; until cc-445 it read FIX-1069's
-window, which FIX-1441 replaced). Pointed at the body prod runs, the copy differs
-in one thing, on both arms: since FIX-1441 (D5) the window orders `evidence_ids`
-by `occurred_at DESC NULLS LAST, fr.id`, and the repair by `occurred_at` alone.
-`occurred_at` is a date, so on a tie the repair's array can carry another order,
-and past a hundred rows other ids, than the crawl's; the crawl's merge then reads
-the edge as changed and rewrites it the next time its donor is dirty. On the
+window, which FIX-1441 replaced). Until cc-451 the copy
+differed in one thing, on both arms: since FIX-1441 (D5) the window orders
+`evidence_ids` by `occurred_at DESC NULLS LAST, fr.id`, and the repair ordered by
+`occurred_at` alone. `occurred_at` is a date, so on a tie the repair's array could
+carry another order, and past a hundred rows other ids, than the crawl's; the
+crawl's merge then read the edge as changed and rewrote it the next time its donor
+was dirty. On the
 clone the old body's arrays differed from the window's expression on all three
 tie fixtures (three rows on each arm, and a 105-row pair). The catch-up is
-FIX-1525, **held** at
-`supabase/held/fix1525_1_ec_donation_edges_for_donors_tie_break.sql`: the live
-body with `, fr.id` in its two `ORDER BY`s and nothing else, guarded on
+FIX-1525, `20261222001000_fix1525_1_ec_donation_edges_for_donors_tie_break.sql`:
+`20261003020000`'s body with `, fr.id` in its two `ORDER BY`s and nothing else, guarded on
 `md5(prosrc)` `0b1f9fe9aea5e0eb35267d2e40191b44` → `1f93285596dd4a36b59236fdec20ff14`,
 the grants restated, a read-back. Its revert,
 `scripts/fix1525-revert-ec-donation-edges-tie-break.sql`, puts `20261003020000`'s
 body back byte for byte.
 
-**For the push:**
+**Pushed (cc-451), 2026-12-22 02:21:33Z**, one class-P push with FIX-1458's file
+(§The crawl's pace). Prod's `md5(prosrc)` went `0b1f9fe9…` → `1f932855…`, with
+`{search_path=public}`, SECURITY DEFINER and the ACL as they were.
 
-1. Read prod's `md5(prosrc)` of the function first: `0b1f9fe9…` (or already
-   `1f932855…`); anything else, rebuild the file on the live body.
-2. One `git mv` into `supabase/migrations/` at a fresh version, the SQL
-   unchanged. One `CREATE OR REPLACE`, class P, no row written, via
-   `pnpm db:push:prod`.
-3. Invert the HELD cases in `ec-donation-edges-for-donors.test.ts`: the
-   tripwire names the new file as the repair's newest definer, the arms compare
-   it with the window, the two-line diff becomes "`supabase/held/` holds no
-   copy", and the clone case's `0b1f9fe9` becomes `1f932855`.
-4. `fix1441-ec-donations-incr-merge.test.ts`'s case "FIX-1211's scoped repair
-   derives the window's set but for D5's tiebreak…" reads `20261003020000` by
-   name and asserts the old order; after the push it guards a body prod no
-   longer runs, FIX-1504's class. Repoint it or retire it in the same commit.
-5. The push rewrites no edge. An edge the old body wrote with a tie keeps its
-   order until the crawl next reads its donor dirty, as it does today.
+- **The push rewrote no edge.** An edge the old body wrote with a tie keeps its
+  order until the crawl next reads its donor dirty.
+- **The revert's run line,** from the primary checkout:
+  `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1525-revert-ec-donation-edges-tie-break.sql`
 
 ### The EDGAR daily 13D/G scan (FIX-1394, FIX-1410)
 
@@ -7637,8 +7629,8 @@ every stats window (cc-334, cc-356).
 
 **The cosponsor arm's ANALYZE (FIX-1458, cc-446).**
 
-- **The question.** `rebuild_entity_connections_cosponsors()`
-  (`675d2a68…`, FIX-1456 D3) analyzes all of `entity_connections` after any
+- **The question.** `rebuild_entity_connections_cosponsors()`, as FIX-1456 D3
+  left it (`675d2a68…`, live until cc-451), analyzed all of `entity_connections` after any
   merge that writes a row.
 - **How it was measured.** cc-446 EXPLAINed every reader of the table the
   tree sends (75 statements, 121 forms) on the clone. It ran the fill and
@@ -7678,9 +7670,9 @@ every stats window (cc-334, cc-356).
   only. It leaves the clone's stamps and `reltuples` moved, as every
   rolled-back ANALYZE does. The record is
   `docs/audits/2026-12-19-fix1458-cosponsor-analyze.md`.
-- **Built and held (cc-449).**
-  - **The file:** `supabase/held/fix1458_1_ec_cosponsors_arm_no_analyze.sql`,
-    HELD, not a migration. The arm's `md5(prosrc)` goes
+- **Built by cc-449, pushed by cc-451.**
+  - **The file:** `20261222002000_fix1458_1_ec_cosponsors_arm_no_analyze.sql`
+    (held in `supabase/held/` until cc-451). The arm's `md5(prosrc)` goes
     `675d2a6836402c235107e0f8a1686ae8` → `93655201bf3bb0be2825ddd89421c793`.
   - **What leaves the body:** D3's comment and its three lines
     (`IF v_deleted + v_updated + v_inserted > 0 THEN`,
@@ -7692,10 +7684,10 @@ every stats window (cc-334, cc-356).
     is `20261126007000`'s body byte for byte. It is guarded both ways and drops
     nothing.
   - **The proof:** `packages/data/src/__tests__/fix1458-ec-cosponsors-analyze.test.ts`.
-    On the clone, the control is a one-row merge on the live body; it reads
-    `analyzed: true` by FIX-1456's instrument. On the held body, a one-row
+    On the clone, the control is a one-row merge on the old body; it reads
+    `analyzed: true` by FIX-1456's instrument. On the new body, a one-row
     insert, a merge from empty, a withdrawal and a flip each read
-    `analyzed: false`. Each one's edges, returned row and NOTICE equal the live
+    `analyzed: false`. Each one's edges, returned row and NOTICE equal the old
     body's on the same state.
   - **What keeps the statistics without it:**
     - autovacuum's analyze, at about 140,000 changed rows;
@@ -7707,26 +7699,23 @@ every stats window (cc-334, cc-356).
   - **The count's wait:** `refresh_connection_type_counts()` publishes
     `most_common_freqs × reltuples`. A write's `co_sponsorship` count now waits
     for the next ANALYZE of any kind, a day at most.
-- **For the push** (class P):
-  1. Read prod's md5 of the arm first. `675d2a68…` is expected. If it is
-     neither that nor `93655201…`, rebuild the file on the live body.
-  2. Move both held files with one `git mv` each: cc-445's `fix1525_1_…` at
-     the lower version, then this one.
-  3. Read `pg_stat_statements`' row for `ANALYZE public.entity_connections`
-     (calls and mean time since its reset) before the push and a day after.
-  4. Read the cosponsor units before and after with
-     `scripts/fix1456-read-cosponsor-units.sql`.
-  5. Invert these cases:
-     - `fix1458-ec-cosponsors-analyze.test.ts`' HELD cases;
-     - `fix1456-ec-cosponsors-merge.test.ts`' "newest definer" case;
-     - that file's clone case, whose first step applies
-       `scripts/fix1456-revert-ec-cosponsors-arm.sql`. That revert's guard
-       admits only `675d2a68…` and `d534e163…`, so on `93655201…` it raises.
-       The case needs `scripts/fix1458-revert-ec-cosponsors-analyze.sql` run
-       first inside its transaction. Its own `analyzed: true` expectations are
-       about its own file's body, which it installs, so they stay true.
-  6. The revert's run line is
-     `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1458-revert-ec-cosponsors-analyze.sql`.
+- **Pushed (cc-451), 2026-12-22 02:21:33Z**, one class-P push with FIX-1525's
+  file. Prod's `md5(prosrc)` went `675d2a68…` → `93655201…`, with no `SET` and
+  the ACL as it was.
+  - **Before the push:** the last eight cosponsor units that merged took
+    43–46.5 s each.
+  - **What is owed (FIX-1458 stays open for it):** the first cosponsor unit
+    that writes a row on the new body, its wall and rows beside those
+    (`scripts/fix1456-read-cosponsor-units.sql`), and that the arm ran no
+    ANALYZE.
+  - **How to read the ANALYZE.** `pg_stat_statements` cannot show it:
+    `track` is `top` on prod, so a statement inside a function has no row. Its
+    one `ANALYZE public.entity_connections` row is a single top-level call
+    (9,961.6 ms). Read `analyze_count` in `scripts/held-push-read.sql`
+    instead. It was 115 at 02:21:41Z, and it counts every arm's ANALYZE and
+    every `VACUUM (ANALYZE)`.
+  - **The revert's run line,** from the primary checkout:
+    `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1458-revert-ec-cosponsors-analyze.sql`
 
   `scripts/fix1458-measure-analyze.sql` refuses any body but `675d2a68…`. It
   measures the body that was live before the push.
