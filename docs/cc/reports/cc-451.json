@@ -1,0 +1,46 @@
+{
+  "cc": "451",
+  "prompt": "cc-prompt-451-fix1525-fix1458-pushed-class-p-two-held-files-into-migrations-the-donor-repairs-tie-break-and-the-cosponsor-arm-without-its-analyze-prods-md5s-read-first-closes-fix1525.md",
+  "started_at": "2026-12-22T01:41:19Z",
+  "finished_at": "2026-12-22T02:25:40Z",
+  "head_before": "c63daac0",
+  "head_after": "bed95d56",
+  "commits": [
+    {
+      "sha": "d95a86f5",
+      "subject": "[skip vercel] feat(db): FIX-1525's and FIX-1458's held files become migrations (20261222001000, 20261222002000) for one class-P push, the tests that pinned the held state follow by cause, and scripts/held-push-read.sql reads both functions before and after (cc-451 Item 1)"
+    },
+    {
+      "sha": "2c05d785",
+      "subject": "[skip vercel] docs(ops): FIX-1525 and FIX-1458 pushed on prod at 02:21:33Z 12-22 (cc-451) — OPERATIONS §The scoped donor repair's evidence order and §The crawl's pace: the versions 20261222001000 and 20261222002000, the md5 moves, each revert's run line; what FIX-1458 still owes, and that pg_stat_statements cannot show an arm's ANALYZE under track = top, so analyze_count is read instead (cc-451 Item 6)"
+    },
+    {
+      "sha": "08b0445d",
+      "subject": "[skip vercel] chore(fixes): record FIX-1525 — pushed on prod at 02:21:33Z 12-22: rebuild_ec_donation_edges_for_donors 0b1f9fe9… to 1f932855…, search_path=public, SECURITY DEFINER and the ACL unmoved, head 20261222002000 / 612 (cc-451 Item 6)"
+    },
+    {
+      "sha": "bed95d56",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-451 — FIX-1525 recorded local+prod on 08b0445d (the scoped donor repair's tie-break, pushed 02:21:33Z 12-22); FIX-1458 pushed with it and open for its first unit; 36 → 35 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1525"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20261222001000_fix1525_1_ec_donation_edges_for_donors_tie_break.sql",
+    "supabase/migrations/20261222002000_fix1458_1_ec_cosponsors_arm_no_analyze.sql"
+  ],
+  "prod_writes": "one class-P push of the two files: gate wait 02:21:29.023Z to ok=true 02:21:29.306Z (0.3 s), no b: or a:nightly_next_start token (blocked_tokens empty), claim 02:21:33.654Z to 02:21:34.688Z (1.0 s), 0 data_sync_log skipped rows and 0 dispatch_log ticks inside it; two pg_proc rows, no table row written",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1458",
+      "what": "after the push: the first cosponsor unit on body 93655201 that wrote a row (scripts/fix1456-read-cosponsor-units.sql): its wall and rows beside the units before the push (43-46.5 s); and, by scripts/held-push-read.sql, entity_connections' analyze_count since the push (115 at 02:21:41Z 12-22) equal to the other seven arms' ungated runs plus the VACUUM (ANALYZE)s in the same span, so the cosponsor arm made none. pg_stat_statements cannot answer it: track is top. That record closes FIX-1458",
+      "after": "2026-12-23T02:21:34Z"
+    }
+  ]
+}
