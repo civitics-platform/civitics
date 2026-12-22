@@ -228,6 +228,7 @@ export const CLONE_PROOFS: Readonly<Record<string, ProofDeclaration>> = {
     sources: [
       "supabase/migrations/20261126007000_fix1456_ec_cosponsors_arm_merge.sql",
       "scripts/fix1456-revert-ec-cosponsors-arm.sql",
+      "scripts/fix1458-revert-ec-cosponsors-analyze.sql",
     ],
     seconds: 10.4,
   },

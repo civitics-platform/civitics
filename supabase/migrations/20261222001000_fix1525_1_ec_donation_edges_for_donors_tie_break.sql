@@ -1,9 +1,11 @@
 -- =============================================================================
--- supabase/held/fix1525_1_ec_donation_edges_for_donors_tie_break.sql — FIX-1525
--- (cc-445 H6): the scoped donor repair orders its evidence as the crawl does.
--- HELD: NOT A MIGRATION YET. cc-445 is code only and read no prod md5; the
--- push prompt reads prod's md5(prosrc) first, then moves this file into
--- supabase/migrations/ with one git mv, the SQL below this header unchanged.
+-- supabase/migrations/20261222001000_fix1525_1_ec_donation_edges_for_donors_tie_break.sql
+-- — FIX-1525 (cc-445 H6): the scoped donor repair orders its evidence as the
+-- crawl does.
+-- A MIGRATION. Built and held by cc-445 in supabase/held/; cc-451 moved it here
+-- with one git mv, below FIX-1458's file
+-- (20261222002000_fix1458_1_ec_cosponsors_arm_no_analyze.sql), for one class-P push
+-- of both. The SQL below this header is the held file's, byte for byte.
 --
 -- THE FINDING (cc-445 Phase 0.5, when FIX-1504's drift check was pointed at
 -- the body prod runs). rebuild_ec_donation_edges_for_donors(uuid[]) (FIX-1211,
@@ -40,7 +42,7 @@
 -- same md5.
 -- TRANSACTION: none of its own, so it is one transaction under the migration
 -- runner and under db-query's --single-transaction:
---   node scripts/db-query.mjs --local --file supabase/held/fix1525_1_ec_donation_edges_for_donors_tie_break.sql
+--   node scripts/db-query.mjs --local --file supabase/migrations/20261222001000_fix1525_1_ec_donation_edges_for_donors_tie_break.sql
 --
 -- ROLLBACK: scripts/fix1525-revert-ec-donation-edges-tie-break.sql (the old
 -- body byte for byte, md5 0b1f9fe9aea5e0eb35267d2e40191b44; it drops nothing):

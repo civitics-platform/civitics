@@ -1,10 +1,13 @@
 -- =============================================================================
--- supabase/held/fix1458_1_ec_cosponsors_arm_no_analyze.sql — FIX-1458 (cc-449):
--- the cosponsor arm's trailing ANALYZE public.entity_connections is removed, on
--- Craig's ruling of 12-20 (REMOVE) over cc-446's measurement.
--- HELD: NOT A MIGRATION YET. cc-449 is code only and read no prod md5; the
--- push prompt reads prod's md5(prosrc) first, then moves this file into
--- supabase/migrations/ with one git mv, the SQL below this header unchanged.
+-- supabase/migrations/20261222002000_fix1458_1_ec_cosponsors_arm_no_analyze.sql
+-- — FIX-1458 (cc-449): the cosponsor arm's trailing ANALYZE
+-- public.entity_connections is removed, on Craig's ruling of 12-20 (REMOVE)
+-- over cc-446's measurement.
+-- A MIGRATION. Built and held by cc-449 in supabase/held/; cc-451 moved it here
+-- with one git mv, above FIX-1525's file
+-- (20261222001000_fix1525_1_ec_donation_edges_for_donors_tie_break.sql), for one
+-- class-P push of both. The SQL below this header is the held file's, byte for
+-- byte.
 --
 -- THE FINDING (cc-446, docs/audits/2026-12-19-fix1458-cosponsor-analyze.md).
 -- rebuild_entity_connections_cosponsors() (FIX-1456 D3, 20261126007000) ends
@@ -52,7 +55,7 @@
 -- same md5.
 -- TRANSACTION: none of its own, so it is one transaction under the migration
 -- runner and under db-query's --single-transaction:
---   node scripts/db-query.mjs --local --file supabase/held/fix1458_1_ec_cosponsors_arm_no_analyze.sql
+--   node scripts/db-query.mjs --local --file supabase/migrations/20261222002000_fix1458_1_ec_cosponsors_arm_no_analyze.sql
 --
 -- ROLLBACK: scripts/fix1458-revert-ec-cosponsors-analyze.sql (20261126007000's
 -- body byte for byte, md5 675d2a6836402c235107e0f8a1686ae8; it drops nothing):

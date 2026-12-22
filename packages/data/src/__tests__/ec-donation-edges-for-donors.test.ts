@@ -17,12 +17,12 @@
  *     H4: per arm, the agg CTE (predicate lines aside), the INSERT's column list
  *     and its SELECT from agg; the INSERT's target aside (the window builds a temp
  *     set and merges; the repair deletes its donors' edges and inserts).
- *     Pointed at FIX-1441's body, the two differ in the evidence order alone:
- *     D5's `, fr.id` tie-break, on both arms. FIX-1525 (filed by cc-445) is that
- *     catch-up, HELD at supabase/held/fix1525_1_…; while it is held, the HELD
- *     cases below compare the held body with the window, pin the two lines it
- *     moves in the migrations' body, and check no migration names FIX-1525. The
- *     push prompt inverts them (the file becomes the newest definer).
+ *     Pointed at FIX-1441's body, FIX-1211's repair differed in the evidence
+ *     order alone: D5's `, fr.id` tie-break, on both arms. FIX-1525 is that
+ *     catch-up: held by cc-445, a migration since cc-451 (…_fix1525_1_…) and the
+ *     repair's newest definer. The cases compare it with the window, pin the two
+ *     lines it moved in 20261003020000's body, and check that it is the one
+ *     FIX-1525 migration and supabase/held/ holds no copy.
  *
  * (i) Behavioural, against the local prod-clone, inside one transaction that is
  *     ROLLED BACK — the function does not COMMIT, so nothing persists. Synthetic
@@ -35,7 +35,9 @@
  *     counts any backend's writer key, so a concurrent file's claim test
  *     (src/lib/prod-session.test.ts) is refused. The heavy run serialises
  *     files (run-tests.mjs, --test-concurrency=1), so they never overlap there.
- *     cc-445 H8: the HELD cases apply the held file inside that transaction.
+ *     cc-445 H8, cc-451: the FIX-1525 cases re-apply its migration inside that
+ *     transaction, on a clone that already holds it; the old body, where a case
+ *     needs it, comes from the revert.
  *
  * The wrong-but-green line (rule 105): after the donation row is deleted the
  *     edge still reads 215399 / 2 — the pre-FIX-1211 state, which no writer
@@ -62,12 +64,12 @@ const HEAVY = process.env["CIVITICS_DB_HEAVY_TESTS"] === "1";
 const REPAIR_SIG = "FUNCTION public.rebuild_ec_donation_edges_for_donors(p_from_ids uuid[])";
 const WINDOW_SIG = "FUNCTION public.rebuild_ec_donations_incr_window(";
 
-/** FIX-1525 (cc-445 H6): the repair's catch-up, held until its push. */
+/** FIX-1525 (cc-445 H6): the repair's catch-up; a migration since cc-451, found by its suffix. */
 const NEW_FIX = "FIX-1525";
-const HELD_NAME = "fix1525_1_ec_donation_edges_for_donors_tie_break.sql";
-const HELD_PATH = path.join(ROOT, "supabase", "held", HELD_NAME);
+const NEW_SUFFIX = "_fix1525_1_ec_donation_edges_for_donors_tie_break.sql";
+const OLD_FILE = "20261003020000_fix1211_scoped_donation_edge_rebuild.sql";
 const REVERT_PATH = path.join(ROOT, "scripts", "fix1525-revert-ec-donation-edges-tie-break.sql");
-/** md5(prosrc): 20261003020000's body (the clone at cc-445), and the held file's. */
+/** md5(prosrc): 20261003020000's body, and FIX-1525's (the clone since cc-451). */
 const OLD_MD5 = "0b1f9fe9aea5e0eb35267d2e40191b44";
 const NEW_MD5 = "1f93285596dd4a36b59236fdec20ff14";
 
@@ -95,11 +97,11 @@ function newestDefiner(name: string): string {
 const REPAIR_FILE = newestDefiner("rebuild_ec_donation_edges_for_donors");
 const WINDOW_FILE = newestDefiner("rebuild_ec_donations_incr_window");
 const REPAIR_SRC = read(path.join(MIGRATIONS, REPAIR_FILE));
-const HELD_SRC = read(HELD_PATH);
+const OLD_SRC = read(path.join(MIGRATIONS, OLD_FILE));
 const REVERT_SRC = read(REVERT_PATH);
-/** The repair as the migrations leave it, as the held file writes it, and the window. */
+/** The repair as the migrations leave it (FIX-1525's), as 20261003020000 wrote it, and the window. */
 const LIVE = body(REPAIR_SRC, REPAIR_SIG);
-const HELD = body(HELD_SRC, REPAIR_SIG);
+const OLD = body(OLD_SRC, REPAIR_SIG);
 const WINDOW = body(read(path.join(MIGRATIONS, WINDOW_FILE)), WINDOW_SIG);
 
 /** Drop the predicate lines — the one place the copy is allowed to differ. */
@@ -152,15 +154,14 @@ const md5 = (s: string) => crypto.createHash("md5").update(s, "utf8").digest("he
 // (v) drift
 // ---------------------------------------------------------------------------
 
-test("(v) H3 tripwire: the newest definers are FIX-1441's window and FIX-1211's repair", () => {
+test("(v) H3 tripwire: the newest definers are FIX-1441's window and FIX-1525's repair", () => {
   assert.equal(WINDOW_FILE, "20261122000000_fix1441_ec_donations_incr_window_merge.sql",
     "a later file defines the window: re-read this check against it");
-  assert.equal(REPAIR_FILE, "20261003020000_fix1211_scoped_donation_edge_rebuild.sql",
-    "a later file defines the repair: is it FIX-1525's push? invert the HELD cases");
+  assert.ok(REPAIR_FILE.endsWith(NEW_SUFFIX), `a later file defines the repair (${REPAIR_FILE}): re-read this check against it`);
 });
 
-test("(v) HELD: the held body's two arms are the window's, predicate and INSERT target aside", () => {
-  const a = arms(HELD);
+test("(v) the repair's two arms are the window's, predicate and INSERT target aside", () => {
+  const a = arms(LIVE);
   const b = arms(WINDOW);
   assert.equal(a.length, 2, "expected the donation and the opposition arm");
   assert.equal(b.length, 2, "rebuild_ec_donations_incr_window changed shape");
@@ -171,36 +172,40 @@ test("(v) HELD: the held body's two arms are the window's, predicate and INSERT 
   }
 });
 
-test("(v) HELD: the migrations' body differs from the held one in exactly the two ORDER BYs; header and grants equal", () => {
-  assert.equal(md5(LIVE), OLD_MD5);
-  assert.equal(md5(HELD), NEW_MD5);
-  assert.deepEqual(lineDiff(LIVE, HELD), { removed: [OLD_ORDER_LINE, OLD_ORDER_LINE], added: [NEW_ORDER_LINE, NEW_ORDER_LINE] });
-  assert.equal(header(HELD_SRC, REPAIR_SIG), header(REPAIR_SRC, REPAIR_SIG), "signature, RETURNS, LANGUAGE, SECURITY DEFINER, SET search_path");
+test("(v) FIX-1525's body differs from 20261003020000's in exactly the two ORDER BYs; header and grants equal", () => {
+  assert.equal(md5(OLD), OLD_MD5);
+  assert.equal(md5(LIVE), NEW_MD5);
+  assert.deepEqual(lineDiff(OLD, LIVE), { removed: [OLD_ORDER_LINE, OLD_ORDER_LINE], added: [NEW_ORDER_LINE, NEW_ORDER_LINE] });
+  assert.equal(header(REPAIR_SRC, REPAIR_SIG), header(OLD_SRC, REPAIR_SIG), "signature, RETURNS, LANGUAGE, SECURITY DEFINER, SET search_path");
   for (const g of [
     "REVOKE ALL ON FUNCTION public.rebuild_ec_donation_edges_for_donors(uuid[]) FROM PUBLIC, anon, authenticated;",
     "GRANT EXECUTE ON FUNCTION public.rebuild_ec_donation_edges_for_donors(uuid[]) TO service_role;",
   ]) {
-    assert.ok(REPAIR_SRC.includes(g) && HELD_SRC.includes(g), g);
+    assert.ok(OLD_SRC.includes(g) && REPAIR_SRC.includes(g), g);
   }
   // The guard admits both bodies; the read-back wants the new one.
-  assert.ok(HELD_SRC.includes(`IF v_md5 IS DISTINCT FROM '${OLD_MD5}' AND v_md5 IS DISTINCT FROM '${NEW_MD5}' THEN`));
-  assert.ok(HELD_SRC.includes(`IF v_md5 IS DISTINCT FROM '${NEW_MD5}'\n`));
+  assert.ok(REPAIR_SRC.includes(`IF v_md5 IS DISTINCT FROM '${OLD_MD5}' AND v_md5 IS DISTINCT FROM '${NEW_MD5}' THEN`));
+  assert.ok(REPAIR_SRC.includes(`IF v_md5 IS DISTINCT FROM '${NEW_MD5}'\n`));
   // No SET but the function's own search_path (its CREATE, header compared above), and no transaction of its own.
-  const outside = stripComments(HELD_SRC).replace(/CREATE OR REPLACE FUNCTION[\s\S]*?\$function\$;/g, "");
+  const outside = stripComments(REPAIR_SRC).replace(/CREATE OR REPLACE FUNCTION[\s\S]*?\$function\$;/g, "");
   assert.doesNotMatch(outside, /^\s*(SET|RESET|BEGIN;|COMMIT;)/m);
 });
 
-test("(v) HELD: no migration names FIX-1525, and the held file says it is not one", () => {
+test("(v) FIX-1525's file is a migration and the only one that is FIX-1525's; its header says so; supabase/held/ holds no copy (cc-451)", () => {
   const all = fs.readdirSync(MIGRATIONS);
-  assert.deepEqual(all.filter((f) => /fix1525/i.test(f)), [], "no migration file is FIX-1525's");
-  assert.deepEqual(all.filter((f) => read(path.join(MIGRATIONS, f)).includes(NEW_FIX)), [], "no migration names FIX-1525");
-  assert.match(HELD_SRC, /HELD: NOT A MIGRATION YET/);
+  assert.deepEqual(all.filter((f) => /fix1525/i.test(f)), [REPAIR_FILE], "exactly one migration file is FIX-1525's");
+  // FIX-1458's file, pushed with it, names it once in its header.
+  assert.deepEqual(all.filter((f) => read(path.join(MIGRATIONS, f)).includes(NEW_FIX) && !/_fix1458_1_/.test(f)), [REPAIR_FILE]);
+  assert.match(REPAIR_SRC, /^-- A MIGRATION\. Built and held by cc-445 in supabase\/held\/; cc-451 moved it here$/m);
+  assert.doesNotMatch(REPAIR_SRC, /NOT A MIGRATION YET/);
+  const held = path.join(ROOT, "supabase", "held");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1525/i.test(f)) : [], [], "supabase/held/ holds no FIX-1525 file");
 });
 
 test("(v) the strength expression, the relationship_type lists and the window's evidence cap, on both bodies", () => {
   const strength = /LEAST\(0\.999, GREATEST\(0\.001,\s+LOG\(10, GREATEST\(a\.total_cents \/ 100\.0, 1\.0\)\) \/ 8\.0\s+\)\)::numeric\(4,3\)/g;
   const cap = /\(ARRAY_AGG\(fr\.id ORDER BY fr\.occurred_at DESC NULLS LAST, fr\.id\)\)\[1:100\]/g;
-  for (const [name, src] of [["held", HELD], ["window", WINDOW]] as const) {
+  for (const [name, src] of [["repair", LIVE], ["window", WINDOW]] as const) {
     assert.equal((src.match(strength) ?? []).length, 2, `${name}: strength`);
     assert.equal((src.match(cap) ?? []).length, 2, `${name}: the window's evidence cap`);
     assert.match(src, /WHERE fr\.relationship_type IN \('donation', 'ie_support'\)/);
@@ -209,7 +214,7 @@ test("(v) the strength expression, the relationship_type lists and the window's 
 });
 
 test("(v) the lock is the crawl's key, transaction-scoped, 55P03 when held; the delete scope and the grants (both bodies)", () => {
-  for (const [b, src] of [[LIVE, REPAIR_SRC], [HELD, HELD_SRC]] as const) {
+  for (const [b, src] of [[OLD, OLD_SRC], [LIVE, REPAIR_SRC]] as const) {
     assert.match(b, /pg_try_advisory_xact_lock\(hashtext\('entity_connections_rebuild'\)::bigint\)/);
     assert.match(b, /ERRCODE = '55P03'/);
     // The delete is scoped by donor AND by the derived classes it rebuilds.
@@ -223,9 +228,9 @@ test("(v) the lock is the crawl's key, transaction-scoped, 55P03 when held; the 
   }
 });
 
-test("(v) the revert is the migrations' body byte for byte, header too, guarded both ways, and drops nothing", () => {
-  assert.equal(body(REVERT_SRC, REPAIR_SIG), LIVE);
-  assert.equal(header(REVERT_SRC, REPAIR_SIG), header(REPAIR_SRC, REPAIR_SIG));
+test("(v) the revert is 20261003020000's body byte for byte, header too, guarded both ways, and drops nothing", () => {
+  assert.equal(body(REVERT_SRC, REPAIR_SIG), OLD);
+  assert.equal(header(REVERT_SRC, REPAIR_SIG), header(OLD_SRC, REPAIR_SIG));
   assert.ok(REVERT_SRC.includes(`IF v_md5 IS DISTINCT FROM '${NEW_MD5}' AND v_md5 IS DISTINCT FROM '${OLD_MD5}' THEN`));
   assert.ok(REVERT_SRC.includes(`IF v_md5 IS DISTINCT FROM '${OLD_MD5}'\n`));
   assert.doesNotMatch(stripComments(REVERT_SRC).replace(/AS \$function\$[\s\S]*?\$function\$;/g, ""), /\bDROP\b/i);
@@ -308,7 +313,7 @@ async function apply(c: Client, sql: string): Promise<string[]> {
   return notices;
 }
 
-/** The four fixtures (cc-445: one function, so the old body and the held one each run them). */
+/** The four fixtures (cc-445: one function, so the live body and the re-applied file each run them). */
 async function fourFixtures(c: Client): Promise<void> {
   const ids = (await c.query<{ a: string; b: string; d: string; o: string }>(
     `SELECT gen_random_uuid()::text a, gen_random_uuid()::text b, gen_random_uuid()::text d, gen_random_uuid()::text o`,
@@ -452,16 +457,16 @@ test("(i) the drain's call path repairs a partial edge end to end", async (t) =>
   }
 });
 
-test("(i) HELD: the clone runs the migrations' body, and the four fixtures pass on the held body", async (t) => {
+test("(i) the clone runs FIX-1525's body; its file re-applied is the guard's no-op, and the four fixtures pass on it", async (t) => {
   const c = await connect(t);
   if (!c) return;
   try {
     await c.query("BEGIN");
-    assert.equal(await liveMd5(c), OLD_MD5, "the clone is behind or ahead of the migrations");
-    const notices = await apply(c, HELD_SRC);
+    assert.equal(await liveMd5(c), NEW_MD5, "the clone is behind or ahead of the migrations");
+    const notices = await apply(c, REPAIR_SRC);
     assert.equal(await liveMd5(c), NEW_MD5);
     assert.deepEqual(notices, [
-      `[fix1525] guard: rebuild_ec_donation_edges_for_donors ${OLD_MD5} (FIX-1211's), replaced below`,
+      `[fix1525] guard: rebuild_ec_donation_edges_for_donors is already this file's ${NEW_MD5}; the CREATE below writes the same body`,
       `[fix1525] read-back ok: rebuild_ec_donation_edges_for_donors md5(prosrc) ${OLD_MD5} -> ${NEW_MD5}`,
     ]);
     await fourFixtures(c);
@@ -471,7 +476,7 @@ test("(i) HELD: the clone runs the migrations' body, and the four fixtures pass 
   }
 });
 
-test("(i) HELD: on a tie, evidence_ids is the window's expression on both arms; over a hundred, the expression's hundred", async (t) => {
+test("(i) on a tie, evidence_ids is the window's expression on both arms; over a hundred, the expression's hundred", async (t) => {
   const c = await connect(t);
   if (!c) return;
   try {
@@ -491,13 +496,16 @@ test("(i) HELD: on a tie, evidence_ids is the window's expression on both arms; 
       big: await expected(c, ids.b, "donation"),
     };
 
-    // The old body first, for the record only: its order on a tie is the sort's.
+    // The old body first (the revert's), for the record only: its order on a tie is the sort's.
+    await apply(c, REVERT_SRC);
+    assert.equal(await liveMd5(c), OLD_MD5);
     await call(c, [ids.a, ids.b]);
     const old = [...(await edges(c, ids.a)), ...(await edges(c, ids.b))].map((e) => e.evidence_ids);
     const same = [want.don, want.opp, want.big].map((w, i) => JSON.stringify(w) === JSON.stringify(old[i]));
     t.diagnostic(`old body (${OLD_MD5}) against the expression — donation / opposition / 105 rows: ${same.map((s) => (s ? "equal" : "differs")).join(" / ")}`);
 
-    await apply(c, HELD_SRC);
+    await apply(c, REPAIR_SRC);
+    assert.equal(await liveMd5(c), NEW_MD5);
     assert.deepEqual(await call(c, [ids.a, ids.b]), { donation: [2, 2], opposition: [1, 1] });
     const a = await edges(c, ids.a);
     assert.deepEqual(a.map((e) => [e.connection_type, e.evidence_count]), [["donation", 3], ["opposition", 3]]);
@@ -513,13 +521,20 @@ test("(i) HELD: on a tie, evidence_ids is the window's expression on both arms; 
   }
 });
 
-test("(i) HELD: applied twice, the second is a guard no-op; the revert puts 20261003020000's body back", async (t) => {
+test("(i) the revert puts 20261003020000's body back; over it the file replaces it, and applied again is a guard no-op", async (t) => {
   const c = await connect(t);
   if (!c) return;
   try {
     await c.query("BEGIN");
-    await apply(c, HELD_SRC);
-    const again = await apply(c, HELD_SRC);
+    await apply(c, REVERT_SRC);
+    assert.equal(await liveMd5(c), OLD_MD5);
+    const first = await apply(c, REPAIR_SRC);
+    assert.equal(await liveMd5(c), NEW_MD5);
+    assert.deepEqual(first, [
+      `[fix1525] guard: rebuild_ec_donation_edges_for_donors ${OLD_MD5} (FIX-1211's), replaced below`,
+      `[fix1525] read-back ok: rebuild_ec_donation_edges_for_donors md5(prosrc) ${OLD_MD5} -> ${NEW_MD5}`,
+    ]);
+    const again = await apply(c, REPAIR_SRC);
     assert.equal(await liveMd5(c), NEW_MD5);
     assert.deepEqual(again, [
       `[fix1525] guard: rebuild_ec_donation_edges_for_donors is already this file's ${NEW_MD5}; the CREATE below writes the same body`,

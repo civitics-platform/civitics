@@ -16,8 +16,12 @@
  *     edges_upserted is the set's size; D3: the trailing ANALYZE only when the
  *     merge wrote a row;
  *   - the revert is the live body verbatim and drops nothing.
+ *   - FIX-1458's migration (cc-451: the trailing ANALYZE removed) is the arm's
+ *     newest definer, and this file the one before it.
  * Clone tests (CIVITICS_CLONE_TESTS=1), inside BEGIN … ROLLBACK, the body
- * installed from this file inside the transaction:
+ * installed from this file inside the transaction. The clone runs FIX-1458's
+ * body, which this file's revert refuses, so FIX-1458's revert goes first; the
+ * `analyzed: true` readings are of this file's body:
  *   - the new body's edge set equals the old body's on the same source, from
  *     empty and over the old body's own output; a second run writes nothing
  *     and analyzes nothing; an inserted row inserts one edge; a withdrawn row
@@ -45,6 +49,8 @@ const FILE = () => read(FILE_PATH);
 const LIVE = () => read(path.join(MIGRATIONS, "20260905000000_fix1136_ec_arm_delete_scopes.sql"));
 const REVERT_PATH = path.join(ROOT, "scripts", "fix1456-revert-ec-cosponsors-arm.sql");
 const REVERT = () => read(REVERT_PATH);
+/** cc-451: FIX-1458's body (93655201…) back to this file's, before this file's own revert can run. */
+const REVERT_1458_PATH = path.join(ROOT, "scripts", "fix1458-revert-ec-cosponsors-analyze.sql");
 
 const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_entity_connections_cosponsors()";
 const NEW_MD5 = "675d2a6836402c235107e0f8a1686ae8";
@@ -141,10 +147,11 @@ test("grants restated; the revert is the live body verbatim without the inert SE
   assert.doesNotMatch(stripComments(rev).replace(/AS \$function\$[\s\S]*?\$function\$;/g, ""), /\bDROP\b/i);
 });
 
-test("the migration is the newest definer of the cosponsors arm", () => {
+test("FIX-1458's migration is the newest definer of the cosponsors arm, and this file the one before it (cc-451)", () => {
   const all = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
   const definers = all.filter((f) => read(path.join(MIGRATIONS, f)).includes(SIG));
-  assert.equal(definers[definers.length - 1], FILE_NAME);
+  assert.ok(definers[definers.length - 1]!.endsWith("_fix1458_1_ec_cosponsors_arm_no_analyze.sql"), definers[definers.length - 1]);
+  assert.equal(definers[definers.length - 2], FILE_NAME);
 });
 
 // ---------------------------------------------------------------------------
@@ -217,6 +224,9 @@ test("clone: equal to the old body from empty and over its own output; again wri
       const differ = async (a: string, b: string) =>
         [await n(`SELECT ${VALUES} FROM ${a} EXCEPT ALL SELECT ${VALUES} FROM ${b}`),
          await n(`SELECT ${VALUES} FROM ${b} EXCEPT ALL SELECT ${VALUES} FROM ${a}`)];
+
+      // cc-451: the clone runs FIX-1458's body; this file's revert admits only its own and FIX-1136's.
+      await c.query(fs.readFileSync(REVERT_1458_PATH, "utf8"));
 
       // From empty: the old body's edges, then the merge's over none.
       await c.query("DELETE FROM public.entity_connections WHERE connection_type = 'co_sponsorship' AND evidence_source = 'cosponsorship'");

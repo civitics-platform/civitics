@@ -19,7 +19,8 @@
  *     divides seconds by it;
  *   - D6: ON COMMIT DROP, ANALYZEd, DROPped;
  *   - the revert is the live body verbatim and drops nothing;
- *   - FIX-1211's scoped repair derives the same set but for D5's tiebreak.
+ *   - the scoped donor repair (FIX-1211's, FIX-1525's body since cc-451) derives
+ *     the same set, D5's tiebreak with it.
  * Clone tests (CIVITICS_CLONE_TESTS=1), each inside BEGIN … ROLLBACK:
  *   - the live body is this file's, proconfig NULL;
  *   - on the clone's 08-20 landing (read 4's dirty set): (b) every row the
@@ -52,7 +53,12 @@ const FILE = () => read(path.join(MIGRATIONS, FILE_NAME));
 const LIVE = () => read(path.join(MIGRATIONS, "20260819030000_fix1069_ec_incremental_donations_windowing.sql"));
 const REVERT_PATH = path.join(ROOT, "scripts", "fix1441-revert-ec-donations-incr-window.sql");
 const REVERT = () => read(REVERT_PATH);
-const REPAIR = () => read(path.join(MIGRATIONS, "20261003020000_fix1211_scoped_donation_edge_rebuild.sql"));
+/** The scoped repair's newest definer: FIX-1525's (cc-451), found by its suffix. */
+const REPAIR = () => {
+  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith("_fix1525_1_ec_donation_edges_for_donors_tie_break.sql"));
+  assert.equal(hits.length, 1, `one FIX-1525 migration, found ${hits.join(", ") || "none"}`);
+  return read(path.join(MIGRATIONS, hits[0]!));
+};
 const SENSOR = () => read(path.join(MIGRATIONS, "20260828020000_fix1031_969_fe_totals_crawl.sql"));
 
 const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_ec_donations_incr_window(";
@@ -217,11 +223,12 @@ test("the migration is the newest definer of the window, after every file before
   assert.equal(definers[definers.length - 1], FILE_NAME);
 });
 
-test("FIX-1211's scoped repair derives the window's set but for D5's tiebreak and its own predicate", () => {
+test("the scoped donor repair derives the window's set but for its own predicate, D5's tiebreak with it (FIX-1525)", () => {
   // rebuild_ec_donation_edges_for_donors() copies the window's aggregation
-  // (ec-donation-edges-for-donors.test.ts holds it to 20260819030000's text).
-  // D5 changes the crawl's evidence order on a tie; the repair keeps the old
-  // one, so an edge it repairs is rewritten once when its donor is next dirty.
+  // (ec-donation-edges-for-donors.test.ts holds it to the window's newest
+  // definer). D5 changed the crawl's evidence order on a tie; FIX-1525 brought
+  // the repair to it, so an edge it repairs is not rewritten for its order
+  // when its donor is next dirty.
   const strip = (agg: string) =>
     squash(agg)
       .split("\n")
@@ -237,8 +244,8 @@ test("FIX-1211's scoped repair derives the window's set but for D5's tiebreak an
   const now = aggs(body(FILE(), SIG));
   assert.equal(repair.length, 2);
   for (let i = 0; i < 2; i++) {
-    assert.equal(strip(now[i]!.replace(D5_ORDER, OLD_ORDER)), strip(repair[i]!), `agg ${i}`);
-    assert.ok(repair[i]!.includes(OLD_ORDER), "the repair still orders by occurred_at alone");
+    assert.equal(strip(now[i]!), strip(repair[i]!), `agg ${i}`);
+    assert.ok(repair[i]!.includes(D5_ORDER), "the repair orders by occurred_at, then id");
   }
   assert.deepEqual(selects(body(REPAIR(), SIG_REPAIR)), selects(body(FILE(), SIG)));
 });
