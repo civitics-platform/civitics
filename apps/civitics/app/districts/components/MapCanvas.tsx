@@ -5,7 +5,9 @@
  *
  * Zoom by wheel, pinch and the three buttons, all moving the `viewBox`
  * (src/lib/district-maps/viewbox.ts); a drag pans once zoomed in. Strokes do
- * not scale. The `svg` is `role="img"` and its shapes are not tab stops: the
+ * not scale. The buttons sit over the drawing's corner from `sm` up and in a
+ * row under it on a phone, where they covered the Northeast (cc-458).
+ * The `svg` is `role="img"` and its shapes are not tab stops: the
  * list beside every map is the keyboard and screen-reader path.
  *
  * Nothing is painted (M8): one neutral fill, one hover, one selected, one
@@ -229,94 +231,99 @@ export function MapCanvas({
       <p className="mb-1 min-h-[1.5rem] truncate text-sm text-ink-soft" aria-hidden="true">
         {caption}
       </p>
-      <div className="relative border border-rule bg-card" style={{ aspectRatio: `${base.w} / ${base.h}` }}>
-        {shapes ? (
-          <svg
-            ref={svgRef}
-            role="img"
-            aria-label={label}
-            viewBox={viewBoxString(vb)}
-            className={`absolute inset-0 h-full w-full select-none ${zoomed ? "cursor-grab active:cursor-grabbing" : ""}`}
-            style={{ touchAction: zoomed ? "none" : "pan-y" }}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={endPointer}
-            onPointerCancel={endPointer}
-            onPointerLeave={(e) => {
-              if (e.pointerType === "mouse") setHover(null);
-            }}
-            onClick={onClick}
-          >
-            {underlay ? (
-              <path
-                d={underlay}
-                className="fill-paper-2 stroke-ink-soft/60"
-                strokeWidth={0.75}
-                vectorEffect="non-scaling-stroke"
-                pointerEvents="none"
-              />
-            ) : null}
-            <g>{paths}</g>
-            {selectedShape ? (
-              <path
-                d={selectedShape.path}
-                className="fill-none stroke-ink"
-                strokeWidth={2}
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-                pointerEvents="none"
-              />
-            ) : null}
-            {overlay ? (
-              <path
-                d={overlay}
-                data-overlay="county"
-                className="fill-none stroke-ink"
-                strokeWidth={2.5}
-                strokeDasharray="6 3"
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-                pointerEvents="none"
-              />
-            ) : null}
-            {hoverShape ? (
-              <path
-                d={hoverShape.path}
-                className="fill-ink/10 stroke-ink"
-                strokeWidth={1.5}
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-                pointerEvents="none"
-              />
-            ) : null}
-          </svg>
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
-            {error ? (
-              errorText
-            ) : (
-              <>
-                {idle ? null : (
-                  <span className="animate-pulse" aria-hidden="true">Loading the map…</span>
-                )}
-                <noscript>{noScriptText}</noscript>
-              </>
-            )}
-          </div>
-        )}
-        {shapes ? (
-          <div className="absolute right-2 top-2 flex flex-col gap-1" role="group" aria-label="Zoom">
-            <button type="button" className={button} aria-label="Zoom in" disabled={zoom >= MAX_ZOOM - 0.0001} onClick={() => setVb((v) => zoomCentre(v, base, 2))}>
-              +
-            </button>
-            <button type="button" className={button} aria-label="Zoom out" disabled={!zoomed} onClick={() => setVb((v) => zoomCentre(v, base, 0.5))}>
-              −
-            </button>
-            <button type="button" className={`${button} text-xs`} aria-label="Reset zoom" disabled={!zoomed} onClick={() => setVb(base)}>
-              ⟲
-            </button>
-          </div>
-        ) : null}
+      <div className="relative">
+        <div className="relative border border-rule bg-card" style={{ aspectRatio: `${base.w} / ${base.h}` }}>
+          {shapes ? (
+            <svg
+              ref={svgRef}
+              role="img"
+              aria-label={label}
+              viewBox={viewBoxString(vb)}
+              className={`absolute inset-0 h-full w-full select-none ${zoomed ? "cursor-grab active:cursor-grabbing" : ""}`}
+              style={{ touchAction: zoomed ? "none" : "pan-y" }}
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={endPointer}
+              onPointerCancel={endPointer}
+              onPointerLeave={(e) => {
+                if (e.pointerType === "mouse") setHover(null);
+              }}
+              onClick={onClick}
+            >
+              {underlay ? (
+                <path
+                  d={underlay}
+                  className="fill-paper-2 stroke-ink-soft/60"
+                  strokeWidth={0.75}
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                />
+              ) : null}
+              <g>{paths}</g>
+              {selectedShape ? (
+                <path
+                  d={selectedShape.path}
+                  className="fill-none stroke-ink"
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                />
+              ) : null}
+              {overlay ? (
+                <path
+                  d={overlay}
+                  data-overlay="county"
+                  className="fill-none stroke-ink"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 3"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                />
+              ) : null}
+              {hoverShape ? (
+                <path
+                  d={hoverShape.path}
+                  className="fill-ink/10 stroke-ink"
+                  strokeWidth={1.5}
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                />
+              ) : null}
+            </svg>
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
+              {error ? (
+                errorText
+              ) : (
+                <>
+                  {idle ? null : (
+                    <span className="animate-pulse" aria-hidden="true">Loading the map…</span>
+                  )}
+                  <noscript>{noScriptText}</noscript>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+        {/* The row's height is held while the file loads, so nothing under the map moves. */}
+        <div className="mt-1 h-10 sm:absolute sm:right-[9px] sm:top-[9px] sm:mt-0 sm:h-auto">
+          {shapes ? (
+            <div className="flex justify-end gap-1 sm:flex-col" role="group" aria-label="Zoom">
+              <button type="button" className={button} aria-label="Zoom in" disabled={zoom >= MAX_ZOOM - 0.0001} onClick={() => setVb((v) => zoomCentre(v, base, 2))}>
+                +
+              </button>
+              <button type="button" className={button} aria-label="Zoom out" disabled={!zoomed} onClick={() => setVb((v) => zoomCentre(v, base, 0.5))}>
+                −
+              </button>
+              <button type="button" className={`${button} text-xs`} aria-label="Reset zoom" disabled={!zoomed} onClick={() => setVb(base)}>
+                ⟲
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
     </div>
   );

@@ -17,6 +17,7 @@ import {
   type DeskRepresentative,
 } from "./components/VerificationModule";
 import { PrioritiesModule } from "./components/PrioritiesModule";
+import { HomeLine, HomePairProvider } from "./components/HomePair";
 
 export const dynamic = "force-dynamic";
 
@@ -349,84 +350,86 @@ export default async function DeskPage() {
   const constituentLine =
     verifiedJurisdictions.length > 0
       ? `Constituent — ${verifiedJurisdictions.map((j) => j.name).join(", ")}`
-      : prefs?.home_state
-        ? `${prefs.home_state}${prefs.home_district ? `-${prefs.home_district}` : ""}`
-        : null;
+      : null;
+  // The line of a user who has not verified follows their pick (HomePair).
+  const homePair = prefs?.home_state ? { home_state: prefs.home_state, home_district: prefs.home_district } : null;
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-paper">
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Header */}
-        <header className="border-b border-rule pb-6">
-          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-accent">
-            The Citizen Desk
-          </p>
-          <h1 className="mt-1.5 font-serif text-3xl font-bold text-ink">{displayName}</h1>
-          {constituentLine && <p className="mt-1 text-sm text-ink-soft">{constituentLine}</p>}
-          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2 font-mono text-[12px] text-ink-soft">
-            <div className="flex items-baseline gap-1.5">
-              <dt>Contributions</dt>
-              <dd className="font-semibold tabular-nums text-ink">{contributions}</dd>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <dt>Watching</dt>
-              <dd className="font-semibold tabular-nums text-ink">{watchingItems.length}</dd>
-            </div>
-            <div className="flex items-baseline gap-1.5">
-              <dt>Unread</dt>
-              <dd className="font-semibold tabular-nums text-ink">{unreadCount}</dd>
-            </div>
-            {memberSince && (
+    <HomePairProvider initial={homePair}>
+      <div className="min-h-screen bg-paper">
+        <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+          {/* Header */}
+          <header className="border-b border-rule pb-6">
+            <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.22em] text-accent">
+              The Citizen Desk
+            </p>
+            <h1 className="mt-1.5 font-serif text-3xl font-bold text-ink">{displayName}</h1>
+            {constituentLine ? <p className="mt-1 text-sm text-ink-soft">{constituentLine}</p> : <HomeLine />}
+            <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2 font-mono text-[12px] text-ink-soft">
               <div className="flex items-baseline gap-1.5">
-                <dt>Member since</dt>
-                <dd className="font-semibold text-ink">{memberSince}</dd>
+                <dt>Contributions</dt>
+                <dd className="font-semibold tabular-nums text-ink">{contributions}</dd>
               </div>
-            )}
-          </dl>
-        </header>
+              <div className="flex items-baseline gap-1.5">
+                <dt>Watching</dt>
+                <dd className="font-semibold tabular-nums text-ink">{watchingItems.length}</dd>
+              </div>
+              <div className="flex items-baseline gap-1.5">
+                <dt>Unread</dt>
+                <dd className="font-semibold tabular-nums text-ink">{unreadCount}</dd>
+              </div>
+              {memberSince && (
+                <div className="flex items-baseline gap-1.5">
+                  <dt>Member since</dt>
+                  <dd className="font-semibold text-ink">{memberSince}</dd>
+                </div>
+              )}
+            </dl>
+          </header>
 
-        {/* Elevated-desk placeholder — official/jurisdiction desks are a later phase */}
-        {hasElevatedDesk && (
-          <div className="mt-6 border border-dashed border-rule bg-paper-2 px-5 py-4">
-            <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-soft">
-              Official / Jurisdiction desk
-            </p>
-            <p className="mt-1 text-sm text-ink-soft">
-              Your verified office workspace — responsiveness, comment-window publishing, and
-              records management — is coming soon.
-            </p>
-          </div>
-        )}
+          {/* Elevated-desk placeholder — official/jurisdiction desks are a later phase */}
+          {hasElevatedDesk && (
+            <div className="mt-6 border border-dashed border-rule bg-paper-2 px-5 py-4">
+              <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-ink-soft">
+                Official / Jurisdiction desk
+              </p>
+              <p className="mt-1 text-sm text-ink-soft">
+                Your verified office workspace — responsiveness, comment-window publishing, and
+                records management — is coming soon.
+              </p>
+            </div>
+          )}
 
-        {/* Modules */}
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="space-y-6">
-            <ReceiptsModule items={receiptItems} />
-            <PickUpModule investigations={openInvestigations} evidenceCards={evidenceCards} />
+          {/* Modules */}
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="space-y-6">
+              <ReceiptsModule items={receiptItems} />
+              <PickUpModule investigations={openInvestigations} evidenceCards={evidenceCards} />
+            </div>
+            <div className="space-y-6">
+              <InboxModule initial={notifications} initialUnread={unreadCount} />
+              <WatchingModule items={watchingItems} />
+              {/* FIX-812 — My Priorities moved here from the /graph left panel */}
+              <PrioritiesModule />
+            </div>
           </div>
-          <div className="space-y-6">
-            <InboxModule initial={notifications} initialUnread={unreadCount} />
-            <WatchingModule items={watchingItems} />
-            {/* FIX-812 — My Priorities moved here from the /graph left panel */}
-            <PrioritiesModule />
-          </div>
-        </div>
 
-        {/* Verification spans full width */}
-        <div className="mt-6">
-          <VerificationModule
-            verifiedJurisdictions={verifiedJurisdictions}
-            earliestExpiry={earliestExpiry}
-            officialClaims={officialClaims}
-            initialState={prefs?.home_state ?? null}
-            initialDistrict={prefs?.home_district ?? null}
-            districts={deskDistricts}
-            districtsState={userDistricts?.source === "grants" ? userDistricts.state : null}
-            representatives={deskRepresentatives}
-          />
+          {/* Verification spans full width */}
+          <div className="mt-6">
+            <VerificationModule
+              verifiedJurisdictions={verifiedJurisdictions}
+              earliestExpiry={earliestExpiry}
+              officialClaims={officialClaims}
+              initialState={prefs?.home_state ?? null}
+              initialDistrict={prefs?.home_district ?? null}
+              districts={deskDistricts}
+              districtsState={userDistricts?.source === "grants" ? userDistricts.state : null}
+              representatives={deskRepresentatives}
+            />
+          </div>
         </div>
       </div>
-    </div>
+    </HomePairProvider>
   );
 }

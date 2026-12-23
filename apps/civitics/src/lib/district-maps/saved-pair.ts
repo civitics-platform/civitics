@@ -44,6 +44,12 @@ export function stateIsWholePick(state: string): boolean {
   return layerCount(state, "cd") <= 1;
 }
 
+/** The line under the user's name on the Desk: "WA-6", "AK" for a state with no district, null with no pair. */
+export function homeLine(pair: SavedPair | null): string | null {
+  if (!pair) return null;
+  return pair.home_district ? `${pair.home_state}-${pair.home_district}` : pair.home_state;
+}
+
 /** A saved pair in words: "WA-6", "Alaska, at large", "Puerto Rico", "Washington, no district picked". */
 export function pairLabel(state: string, district: number | null): string {
   const name = placeName(state) ?? state.toUpperCase();

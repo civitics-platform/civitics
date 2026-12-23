@@ -44,9 +44,12 @@ const QUIET_BUTTON =
 export function DistrictPicker({
   initialState,
   initialDistrict,
+  onSaved,
 }: {
   initialState: string | null;
   initialDistrict: number | null;
+  /** hears each pair once it is saved, from the map or the list; null when the list clears it */
+  onSaved?: (pair: SavedPair | null) => void;
 }) {
   const [saved, setSaved] = useState<SavedPair | null>(
     initialState ? { home_state: initialState.toUpperCase(), home_district: initialDistrict } : null,
@@ -95,12 +98,13 @@ export function DistrictPicker({
       }
       setStatus("saved");
       setSaved(pair);
+      onSaved?.(pair);
       setPicking(false);
       setOpen(null);
       setListKey((k) => k + 1);
       void readReps();
     },
-    [readReps],
+    [readReps, onSaved],
   );
 
   const onState = useCallback(
@@ -119,7 +123,9 @@ export function DistrictPicker({
   function onListSaved(state: string | null, district: number | null) {
     setStatus("idle");
     setOpen(null);
-    setSaved(state ? { home_state: state, home_district: district } : null);
+    const pair = state ? { home_state: state, home_district: district } : null;
+    setSaved(pair);
+    onSaved?.(pair);
     setPicking(!state);
     if (state) void readReps();
     else setReps([]);

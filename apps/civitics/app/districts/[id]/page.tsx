@@ -9,7 +9,9 @@ import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
 import { canonicalForEntity } from "@/lib/canonical";
+import { cardDistrictLine, headerNumber, nobodyLine } from "@/lib/district-maps/district-words";
 import { chamberLayer } from "@/lib/district-maps/jurisdiction-shape";
+import { readHoldersForRender, type HolderSourceRow, type SeatHolder } from "@/lib/district-maps/read-holders";
 import { serializeView } from "@/lib/district-maps/url-state";
 import { isMapPlace } from "@/lib/district-maps/layers-2024";
 
@@ -32,14 +34,7 @@ const PARTY_BADGE: Record<string, string> = {
   independent: "bg-viz-7/10 text-viz-7",
 };
 
-interface DistrictRow {
-  id:         string;
-  name:       string | null;
-  short_name: string | null;
-  parent_id:  string | null;
-  census_geoid: string | null;
-  metadata:   Record<string, unknown> | null;
-}
+type DistrictRow = HolderSourceRow & { name: string | null };
 
 interface ParentRow { name: string | null }
 
@@ -50,27 +45,21 @@ interface DistrictMetaRow {
   parent:   ParentRow | null;
 }
 
-interface OfficialRow {
-  id:           string;
-  full_name:    string;
-  role_title:   string | null;
-  party:        string | null;
-  district_name: string | null;
-}
-
 // cc-455: no geometry read. The outline is a baked file the browser fetches,
 // and the street map's GeoJSON is GET /api/districts?id=, read on its button.
+// cc-458 (FIX-1530): who holds the seat is `readHolders`, the panel's reader on
+// /districts. `holders` is null when that read failed, never an empty list.
 const loadDistrict = cache(async (id: string): Promise<{
   district: DistrictRow;
   parent: ParentRow | null;
-  officials: OfficialRow[];
+  holders: SeatHolder[] | null;
 } | null> => {
   const supabase = createPublicClient();
 
   const { data: district } = await withDbTimeout(
     supabase
       .from("jurisdictions")
-      .select("id, name, short_name, parent_id, census_geoid, metadata")
+      .select("id, type, name, short_name, parent_id, census_geoid, metadata")
       .eq("id", id)
       .eq("type", "district")
       .single<DistrictRow>(),
@@ -79,7 +68,7 @@ const loadDistrict = cache(async (id: string): Promise<{
   );
   if (!district) return null;
 
-  const [parentRes, officialsRes] = await Promise.all([
+  const [parentRes, holders] = await Promise.all([
     district.parent_id
       ? withDbTimeout(
           supabase.from("jurisdictions").select("name").eq("id", district.parent_id).single<ParentRow>(),
@@ -87,22 +76,13 @@ const loadDistrict = cache(async (id: string): Promise<{
           "district:parent",
         )
       : Promise.resolve({ data: null }),
-    withDbTimeout(
-      supabase
-        .from("officials")
-        .select("id, full_name, role_title, party, district_name")
-        .filter("metadata->>district_jurisdiction_id", "eq", id)
-        .eq("is_active", true)
-        .order("full_name"),
-      3000,
-      "district:officials",
-    ),
+    readHoldersForRender(supabase, district, "district:holders"),
   ]);
 
   return {
     district,
     parent: (parentRes.data as ParentRow | null) ?? null,
-    officials: ((officialsRes.data as OfficialRow[] | null) ?? []),
+    holders,
   };
 });
 
@@ -157,11 +137,11 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
   assertRenderNotDegraded();
   if (!data) notFound();
 
-  const { district, parent, officials } = data;
+  const { district, parent, holders } = data;
   const meta = district.metadata ?? {};
   const chamber = (meta["chamber"] as string | undefined) ?? null;
   const stateAbbr = (meta["state_abbr"] as string | undefined) ?? null;
-  const districtNum = (meta["district_id"] as string | undefined) ?? null;
+  const numberLine = headerNumber(chamber, (meta["district_id"] as string | undefined) ?? null);
 
   const chamberLabel =
     chamber === "congressional" ? "Congressional district"
@@ -200,7 +180,7 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
       <header className="mb-6">
         <h1 className="text-2xl font-bold text-ink">{district.name}</h1>
         <p className="mt-1 text-sm text-ink-soft">
-          {chamberLabel}{districtNum ? ` · District ${districtNum}` : ""}
+          {chamberLabel}{numberLine ? ` · ${numberLine}` : ""}
           {stateAbbr ? ` · ${stateAbbr}` : ""}
         </p>
       </header>
@@ -220,17 +200,16 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
 
       <section>
         <h2 className="text-lg font-semibold text-ink mb-3">
-          Representatives ({officials.length})
+          Representatives{holders ? ` (${holders.length})` : ""}
         </h2>
-        {officials.length === 0 ? (
-          <p className="text-sm text-ink-soft">
-            No active officials are currently linked to this district. The cross-link is built
-            from OpenStates district names and may miss states with non-numeric district
-            conventions (e.g. Massachusetts, Vermont, New Hampshire multi-member districts).
-          </p>
+        {holders === null ? (
+          <p className="text-sm text-ink-soft">Who holds this seat could not be read just now.</p>
+        ) : holders.length === 0 ? (
+          <p className="text-sm text-ink-soft">{nobodyLine(chamber)}</p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
-            {officials.map((o) => {
+            {holders.map((o) => {
+              const districtLine = cardDistrictLine(chamber, o.district_name);
               const badge = PARTY_BADGE[(o.party ?? "").toLowerCase()] ?? "bg-rule/40 text-ink-soft";
               return (
                 <li key={o.id}>
@@ -247,7 +226,7 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
                       )}
                     </div>
                     {o.role_title && <p className="mt-0.5 text-xs text-ink-soft">{o.role_title}</p>}
-                    {o.district_name && <p className="mt-0.5 text-xs text-ink-soft/70">District {o.district_name}</p>}
+                    {districtLine && <p className="mt-0.5 text-xs text-ink-soft/70">{districtLine}</p>}
                     <p className="mt-2 text-xs font-medium text-accent">View profile →</p>
                   </Link>
                 </li>

@@ -1,6 +1,6 @@
 import { VerifyConstituentForm } from "../../profile/VerifyConstituentForm";
 import { DeskDistricts } from "./DeskDistricts";
-import { DistrictPicker } from "./DistrictPicker";
+import { DeskDistrictPicker } from "./HomePair";
 import { MovedVerify } from "./MovedVerify";
 
 export type VerifiedJurisdiction = { id: string; name: string };
@@ -127,7 +127,7 @@ export function VerificationModule({
         <>
           <VerifyConstituentForm />
           {/* District picker — sets home_state/home_district for the USER graph node */}
-          <DistrictPicker initialState={initialState} initialDistrict={initialDistrict} />
+          <DeskDistrictPicker initialState={initialState} initialDistrict={initialDistrict} />
           <p className="mt-3 text-sm text-ink-soft">Verify your address to add your state legislators.</p>
         </>
       )}
