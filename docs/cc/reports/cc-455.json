@@ -1,0 +1,50 @@
+{
+  "cc": "455",
+  "prompt": "cc-prompt-455-the-desk-and-the-district-page-draw-from-the-baked-files-outline-first-street-map-on-a-button-your-districts-with-thumbnails-a-map-pick-saves-one-fix-code-only.md",
+  "started_at": "2026-12-23T01:38:49Z",
+  "finished_at": "2026-12-23T02:05:01Z",
+  "head_before": "62b5ab7e",
+  "head_after": "d381a282",
+  "commits": [
+    {
+      "sha": "db9d547f",
+      "subject": "[skip vercel] chore(fixes): file FIX-1528 — the district page loads a street map on every view and the Desk shows no picture of a user's districts (cc-455)"
+    },
+    {
+      "sha": "8757b62b",
+      "subject": "[skip vercel] feat(districts): the helpers that find, frame and save a drawn district; MapCanvas marks yours; GET /api/districts takes an id (cc-455 item 1)"
+    },
+    {
+      "sha": "a41d655f",
+      "subject": "feat(districts): the district page draws its outline first and the street map waits on a button; the Desk draws a user's districts and takes a pick on a map (FIX-1528, cc-455 item 2)"
+    },
+    {
+      "sha": "8b4a0929",
+      "subject": "[skip vercel] docs(districts): the district page and the Desk in OPERATIONS, the district-maps plan and the maps CLAUDE.md (cc-455 item 3)"
+    },
+    {
+      "sha": "d381a282",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-455 — FIX-1528 filed and closed local-only on a41d655f (the district page draws its outline first, the street map on a button; the Desk draws a user's districts and takes a pick on a map); delta 0, 36 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1528"
+  ],
+  "fixes_filed": [
+    "FIX-1528"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "district-maps",
+  "owed": [
+    {
+      "fix": "FIX-1528",
+      "what": "Craig's look on prod after the deploy: /districts/d5cad923-7ef7-4014-853d-0c0b189b9ebb shows Washington's 6th filled among its neighbours at once, headed Congressional district, and Show street map loads the street map; a click on a neighbour opens that district; signed in, /desk shows Washington with the 6th marked and a thumbnail on each of his five districts; the page works on his phone",
+      "after": "2026-12-23T02:13:19Z"
+    }
+  ]
+}
