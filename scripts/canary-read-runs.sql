@@ -54,7 +54,7 @@
 -- =============================================================================
 
 -- C1 every canary_check row in the window --------------------------------------
-WITH w AS (SELECT '2026-12-20T23:30:00Z'::timestamptz AS lo, '2026-12-22T03:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-21T12:30:00Z'::timestamptz AS lo, '2026-12-23T14:30:00Z'::timestamptz AS hi),
 r AS (
   SELECT l.id, l.started_at, l.completed_at, l.status, l.metadata
     FROM public.data_sync_log l, w
@@ -92,7 +92,7 @@ SELECT jsonb_pretty(jsonb_build_object(
 )) AS c1_canary_runs;
 
 -- C2 the crs entry, its row and the walker ---------------------------------------
-WITH w AS (SELECT '2026-12-20T23:30:00Z'::timestamptz AS lo, '2026-12-22T03:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-21T12:30:00Z'::timestamptz AS lo, '2026-12-23T14:30:00Z'::timestamptz AS hi),
 f AS MATERIALIZED (SELECT public.list_scheduled_rollup_pipelines() AS a)
 SELECT jsonb_pretty(jsonb_build_object(
   'read_at', clock_timestamp(),

@@ -45,7 +45,7 @@
 -- Rehearse with --local first: an empty result is a pass, an error is not.
 -- =============================================================================
 
-WITH w AS (SELECT '2026-12-09T01:00:00Z'::timestamptz AS lo, '2026-12-16T03:00:00Z'::timestamptz AS hi),
+WITH w AS (SELECT '2026-12-16T02:00:00Z'::timestamptz AS lo, '2026-12-23T14:30:00Z'::timestamptz AS hi),
 j AS (
   SELECT a.* FROM public.cron_job_budget_action a, w
    WHERE a.acted_at >= w.lo AND a.acted_at < w.hi
