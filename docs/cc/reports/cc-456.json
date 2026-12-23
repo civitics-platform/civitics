@@ -1,0 +1,33 @@
+{
+  "cc": "456",
+  "prompt": "cc-prompt-456-the-fec-landing-read-four-drop-sundays-logs-by-stage-rows-sent-against-rows-written-who-owns-the-reads-and-the-wal-which-files-move-the-boxs-premises-files-one-fix-prod-reads.md",
+  "started_at": "2026-12-23T01:14:33Z",
+  "finished_at": "2026-12-23T01:28:26Z",
+  "head_before": "fb5389f5",
+  "head_after": "90d77840",
+  "commits": [
+    {
+      "sha": "78c9121a",
+      "subject": "[skip vercel] docs(ops): scripts/fec-landing-read.sql — four read-only statements on who owns a FEC landing's bytes: the statement classes (a floor, and why), the four tables, the emit ledger with the three state keys, and every fec_bulk run since 10-25 (cc-456 Item 2)"
+    },
+    {
+      "sha": "578506ae",
+      "subject": "[skip vercel] docs(audits): the FEC landing, read before anything is built — four drop Sundays by stage (3.85 % of 16.7 M rows sent were written), the loader's 684.7 GB read and 85.0 GB of WAL since 10-25 by statement class, the files' Last-Modified, and a nightly box's premises with their lines (cc-456 Item 4)"
+    },
+    {
+      "sha": "90d77840",
+      "subject": "[skip vercel] docs(fixes): file FIX-1526 — land Sunday's FEC drop in a nightly box on FIX-754's resume, 35 minutes of writers a night (cc-456 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1526"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
