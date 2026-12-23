@@ -1,6 +1,6 @@
 /**
  * Who holds a mapped place: the read to make for one `jurisdictions` row
- * (cc-411, P9). `GET /api/districts/holders` runs the plan; this decides it.
+ * (cc-411, P9). `readHolders` (read-holders.ts) runs the plan; this decides it.
  *
  *   congressional district → the state's sitting Representative for that
  *       number (`readSittingMembersOfState` + `pickRepresentatives`); an

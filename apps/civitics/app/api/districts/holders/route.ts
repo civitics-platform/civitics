@@ -4,7 +4,8 @@
  * Who holds a place drawn on /districts: a congressional district's sitting
  * Representative, a state or legislative district's members, a state's two
  * Senators, DC's or a territory's delegate; a county holds no seat. The plan
- * per row is src/lib/district-maps/holders.ts.
+ * per row is src/lib/district-maps/holders.ts, and the reads behind it are
+ * src/lib/district-maps/read-holders.ts, which the district page calls too.
  *
  *   200 {id, name, kind, holders: [{id, full_name, role_title, party}]}
  *   400 a malformed id · 404 no such row · 500 a failed read
@@ -21,20 +22,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { unstable_noStore as noStore } from "next/cache";
 import { createPublicClient } from "@civitics/db";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
-import { readSittingMembersOfState, pickRepresentatives } from "@/lib/official-state";
-import {
-  holderPlan,
-  needsParentState,
-  type Holder,
-  type HolderJurisdictionRow,
-  type HoldersPayload,
-} from "@/lib/district-maps/holders";
+import type { Holder, HoldersPayload } from "@/lib/district-maps/holders";
+import { readHolders, type HolderSourceRow } from "@/lib/district-maps/read-holders";
 
 export const dynamic = "force-dynamic";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-type Row = HolderJurisdictionRow & { name: string | null; parent_id: string | null };
+type Row = HolderSourceRow & { name: string | null };
 
 function toHolder(r: { id: string; full_name: string; role_title: string | null; party: string | null }): Holder {
   return { id: r.id, full_name: r.full_name, role_title: r.role_title, party: r.party };
@@ -63,39 +58,9 @@ export async function GET(request: NextRequest) {
   if (!row) return NextResponse.json({ error: "No such jurisdiction" }, { status: 404 });
   const j = row as Row;
 
-  let parentState: string | null = null;
-  if (needsParentState(j) && j.parent_id) {
-    const { data: parent, error: parentError } = await db
-      .from("jurisdictions")
-      .select("short_name")
-      .eq("id", j.parent_id)
-      .maybeSingle();
-    if (parentError) return failed("the parent jurisdiction");
-    parentState = (parent as { short_name: string | null } | null)?.short_name ?? null;
-  }
+  const read = await readHolders(db, j);
+  if (read.failed !== null) return failed(read.failed);
 
-  const plan = holderPlan(j, parentState);
-  let holders: Holder[] = [];
-
-  if (plan.read === "senators") {
-    const { rows, error: e } = await readSittingMembersOfState(db, plan.state, "Senator");
-    if (e) return failed("the senators");
-    holders = rows.map(toHolder);
-  } else if (plan.read === "representative") {
-    const { rows, error: e } = await readSittingMembersOfState(db, plan.state, "Representative");
-    if (e) return failed("the representatives");
-    holders = pickRepresentatives(rows, plan.number).map(toHolder);
-  } else if (plan.read === "district_officials") {
-    const { data, error: e } = await db
-      .from("officials")
-      .select("id, full_name, role_title, party")
-      .filter("metadata->>district_jurisdiction_id", "eq", j.id)
-      .eq("is_active", true)
-      .order("full_name");
-    if (e) return failed("the officials");
-    holders = ((data ?? []) as Holder[]).map(toHolder);
-  }
-
-  const body: HoldersPayload = { id: j.id, name: j.name, kind: plan.kind, holders };
+  const body: HoldersPayload = { id: j.id, name: j.name, kind: read.kind, holders: read.holders.map(toHolder) };
   return withPublicCdnCache(NextResponse.json(body), 300, 600);
 }
