@@ -12,6 +12,7 @@ import {
   auditText, evidenceFrom, normalizeName, o1Holder, parseDate, reproduction, samePerson, score, titleIsHeads,
   type Binding, type Scored, type Store, type StoreNomination, type Verdict, type WikidataRequest,
 } from "./agency-heads-evidence";
+import * as rule from "../pipelines/agency-leadership/rule";
 
 const TODAY = "2026-12-23";
 const ENTITY = "http://www.wikidata.org/entity/";
@@ -184,13 +185,12 @@ test("G names both sides, and more than 3 apart scores no rule", () => {
   assert.match(auditText(audit), /no rule is scored/);
 });
 
-test("the two copied helpers are the pipeline's, to the letter", () => {
-  const file = (p: string) => readFileSync(join(__dirname, p), "utf8").replace(/\r\n/g, "\n");
-  const body = (src: string, name: string) => src.match(new RegExp(`function ${name}\\([^]*?\\n}\\n`))?.[0];
-  const pipeline = file("../pipelines/agency-leadership/index.ts"), script = file("agency-heads-evidence.ts");
-  for (const name of ["normalizeName", "parseDate"]) {
-    assert.ok(body(pipeline, name));
-    assert.equal(body(script, name), body(pipeline, name));
+test("the two helpers are the pipeline's: one text, imported by both", () => {
+  const file = (p: string) => readFileSync(join(__dirname, p), "utf8");
+  assert.equal(normalizeName, rule.normalizeName);
+  assert.equal(parseDate, rule.parseDate);
+  for (const p of ["../pipelines/agency-leadership/index.ts", "agency-heads-evidence.ts"]) {
+    assert.doesNotMatch(file(p), /function (normalizeName|parseDate)\(/, p);
   }
   assert.equal(normalizeName("Lee M. Zeldin"), "leemzeldin");
   assert.equal(parseDate("2025-01-29T00:00:00Z"), "2025-01-29");

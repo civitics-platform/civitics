@@ -20,6 +20,7 @@ import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civi
 import { resolveByKey, resolveByName, type LookupResult } from "../../lib/lookup-outcome";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { sleep } from "../utils";
+import { normalizeName, parseDate } from "./rule";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -56,25 +57,6 @@ const POSITION_PROP_LABELS: Record<string, string> = {
   P6774: "Director General",
   P7628: "Executive Director",
 };
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function normalizeName(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function parseDate(raw: string | undefined): string | null {
-  if (!raw) return null;
-  try {
-    const d = new Date(raw);
-    if (isNaN(d.getTime())) return null;
-    return d.toISOString().slice(0, 10);
-  } catch {
-    return null;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Wikidata SPARQL — extended to include sub-Cabinet position properties

@@ -13,28 +13,30 @@
  * It opens no database connection and writes nothing but the two files. It
  * repairs nothing and chooses no rule: Craig rules on the table it prints.
  *
- * Wikidata is asked one request at a time, 1.2 s or more apart, with the
- * pipeline's User-Agent. A miss (429, 5xx, a network error) waits its
- * Retry-After, 120 s at most, and is asked once more; a second miss on a batch
- * asks its agencies one by one, and a second miss on one agency skips it by
- * name.
+ * Wikidata is asked as the pipeline asks it, by the pipeline's own asker
+ * (pipelines/agency-leadership/wikidata.ts), one request at a time.
  *
  * The rules (R0 to R4, O1) are pure functions of the bindings and the store's
- * nomination edges. None reads is_active.
+ * nomination edges, in pipelines/agency-leadership/rule.ts since cc-459. None
+ * reads is_active. R0 is the rule the pipeline ran until cc-459.
  */
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fetchAgencyLeaders } from "../pipelines/agency-leadership/index";
+import {
+  evidenceFrom, normalizeName, o1Holder, parseDate, r0Pick, samePerson, score, titleIsHeads, looksLikeHead, qidOf,
+  type Binding, type Office, type Scored, type Statement, type StoreAgency, type StoreNomination, type Verdict,
+  type WikidataRequest,
+} from "../pipelines/agency-leadership/rule";
+import { WikidataAsker, type Skip } from "../pipelines/agency-leadership/wikidata";
+
+export { evidenceFrom, normalizeName, o1Holder, parseDate, r0Pick, samePerson, score, titleIsHeads };
+export type { Binding, Scored, StoreNomination, Verdict, WikidataRequest };
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-type Term = { value: string; "xml:lang"?: string };
-export type Binding = Record<string, Term | undefined>;
-
-export interface StoreAgency { id: string; acronym: string | null; name: string; wikidata_id: string }
 export interface StoreEdge {
   agency: string | null; agency_id: string; occurred_at: string | null; ended_at: string | null;
   is_current: boolean | null; strength: number | null; position_property: string | null; derived_at: string | null;
@@ -42,11 +44,6 @@ export interface StoreEdge {
 export interface StoreHead {
   id: string; full_name: string; role_title: string | null; is_active: boolean; updated_at: string;
   qid: string | null; linked: boolean; person_page: string | null; edges: StoreEdge[];
-}
-export interface StoreNomination {
-  agency: string | null; agency_id: string; official_id: string; name: string | null;
-  position_title: string | null; occurred_at: string | null; ended_at: string | null;
-  is_current: boolean | null; strength: number | null; derived_at: string | null;
 }
 interface EdgeCounts {
   edges: number; open: number; is_current_true: number; is_current_true_and_ended: number;
@@ -61,213 +58,7 @@ export interface Store {
   edge_counts: Record<string, EdgeCounts>; runs: RunRow[];
 }
 
-type Kind = "pass" | "page" | "office" | "holders" | "properties" | "item";
-export interface WikidataRequest {
-  kind: Kind;
-  /** the agencies' Q ids the request asked about; empty for properties and item */
-  agencies: string[];
-  at: string; ms: number; bindings: Binding[];
-}
-export interface Skip { kind: Kind; agency: string; why: string }
-
-/** One statement naming a person: on the agency's page (P488 …) or on the person's own (P39). */
-export interface Statement {
-  prop: string; qid: string;
-  /** English label, or null. The label service prints the Q id when there is none; that reads null here. */
-  label: string | null;
-  /** The label Wikidata keeps for every language ("mul"), or null. Printed, never scored. */
-  mulLabel: string | null;
-  human: boolean | null; start: string | null; startPrecision: number | null; end: string | null; rank: string | null;
-}
-export interface Office { qid: string; label: string | null; rank: string | null }
-export interface Evidence {
-  agency: StoreAgency;
-  /** B1, in the order it returned; null when the pass's question was skipped. */
-  pass: Statement[] | null;
-  page: Statement[] | null;
-  offices: Office[] | null;
-  /** B4, prop "P39"; empty when the agency names no office. */
-  holders: Statement[] | null;
-}
 export interface NameRow { norm: string; id: string; full_name: string; role_title: string | null; is_active: boolean; source: string | null }
-
-// ---------------------------------------------------------------------------
-// The pipeline's own helpers. Decision A allows one edit to its file, so these
-// two are copied; the test pins both texts to the pipeline's.
-// ---------------------------------------------------------------------------
-
-export function normalizeName(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-export function parseDate(raw: string | undefined): string | null {
-  if (!raw) return null;
-  try {
-    const d = new Date(raw);
-    if (isNaN(d.getTime())) return null;
-    return d.toISOString().slice(0, 10);
-  } catch {
-    return null;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Bindings → evidence
-// ---------------------------------------------------------------------------
-
-const ENTITY = "http://www.wikidata.org/entity/";
-const qidOf = (t: Term | undefined): string => (t?.value ?? "").replace(ENTITY, "");
-
-function statementOf(b: Binding, prop: string): Statement {
-  const qid = qidOf(b.person);
-  const label = b.personLabel?.value ?? null;
-  return {
-    prop, qid,
-    label: label === null || label === qid || label.startsWith(ENTITY) ? null : label,
-    mulLabel: b.personMul?.value ?? null,
-    human: b.human === undefined ? null : b.human.value === "true",
-    start: parseDate(b.start?.value),
-    startPrecision: b.startPrec === undefined ? null : Number(b.startPrec.value),
-    end: parseDate(b.end?.value),
-    rank: b.rank === undefined ? null : b.rank.value.replace(/^.*#/, "").replace(/Rank$/, "").toLowerCase(),
-  };
-}
-
-export function evidenceFrom(store: Store, requests: WikidataRequest[]): Evidence[] {
-  return store.agencies.map((agency) => {
-    const q = agency.wikidata_id;
-    const asked = (kind: Kind) => requests.filter((r) => r.kind === kind && r.agencies.includes(q));
-    const rows = (kind: Kind): Binding[] | null => {
-      const rs = asked(kind);
-      if (rs.length === 0) return null;
-      return rs.flatMap((r) => r.bindings).filter((b) => b.agency === undefined || qidOf(b.agency) === q);
-    };
-    const offices = rows("office")?.map((b): Office => ({
-      qid: qidOf(b.office), label: b.officeLabel?.value ?? null,
-      rank: b.rank === undefined ? null : b.rank.value.replace(/^.*#/, "").replace(/Rank$/, "").toLowerCase(),
-    })) ?? null;
-    const holders = offices !== null && offices.length === 0
-      ? []
-      : rows("holders")?.map((b) => statementOf(b, "P39")) ?? null;
-    return {
-      agency,
-      pass: rows("pass")?.map((b) => statementOf(b, b.posProperty?.value ?? "P488")) ?? null,
-      page: rows("page")?.map((b) => statementOf(b, b.prop?.value ?? "")) ?? null,
-      offices, holders,
-    };
-  });
-}
-
-// ---------------------------------------------------------------------------
-// The rules
-// ---------------------------------------------------------------------------
-
-const NO_START = "1900-01-01";
-const open = (end: string | null, today: string): boolean => end === null || end >= today;
-
-/** The pass's own filter: a statement is dropped only on an end date over 15 years old. */
-function recent(s: Statement, today: string): boolean {
-  return s.end === null || Number(s.end.slice(0, 4)) >= Number(today.slice(0, 4)) - 15;
-}
-
-/** Newest-starting first; ties keep the order given (Array.prototype.sort is stable). */
-function byNewestStart(a: Statement, b: Statement): number {
-  return (b.start ?? NO_START).localeCompare(a.start ?? NO_START);
-}
-
-/** R0, today's rule: the statement the pass would mark current, or null. */
-export function r0Pick(ev: Evidence, today: string): Statement | null {
-  const top = (ev.pass ?? []).filter((s) => s.prop === "P488" && recent(s, today)).sort(byNewestStart)[0];
-  return top !== undefined && open(top.end, today) ? top : null;
-}
-
-/** O1, the office page's own answer: the newest-starting P39 statement with a start and no past end. */
-export function o1Holder(ev: Evidence, today: string): Statement | null {
-  return (ev.holders ?? []).filter((s) => s.start !== null && open(s.end, today)).sort(byNewestStart)[0] ?? null;
-}
-
-export type SamePerson = "same" | "other" | "same_last_name";
-
-/** D: equality of normalizeName; the same last word with unequal names is not decided here. */
-export function samePerson(a: string, b: string): SamePerson {
-  if (normalizeName(a) === normalizeName(b)) return "same";
-  const last = (s: string) => normalizeName(s.trim().split(/\s+/).at(-1) ?? "");
-  return last(a) !== "" && last(a) === last(b) ? "same_last_name" : "other";
-}
-
-const HEAD_TITLES = /^(secretary of|attorney general|administrator of|chair|director of|commissioner of)/i;
-
-/** E's list: every confirmed title that begins like a head's, so one T missed is visible. */
-export function looksLikeHead(title: string | null): boolean {
-  return HEAD_TITLES.test((title ?? "").trim());
-}
-
-/** E, the hypothesis T: the title equals the English label of an office the agency names. */
-export function titleIsHeads(title: string | null, offices: Office[]): boolean {
-  const t = (title ?? "").trim().replace(/\.$/, "").trim().toLowerCase();
-  if (t === "") return false;
-  return offices.some((o) => o.label !== null && o.label.trim().toLowerCase().replace(/^united states /, "") === t);
-}
-
-/** A verdict printed both ways where it turns on a same_last_name pair. */
-export interface Verdict {
-  /** reading every same_last_name pair as one person */
-  ifSame: boolean;
-  /** reading every same_last_name pair as two people */
-  ifOther: boolean;
-}
-const both = (v: boolean): Verdict => ({ ifSame: v, ifOther: v });
-
-export interface Scored {
-  evidence: Evidence;
-  pick: Statement | null;
-  pickHuman: boolean | null;
-  /** the person's own P39 statements for the agency's offices */
-  pickHolds: Statement[];
-  confirmed: Array<StoreNomination & { headTitle: boolean; person: SamePerson | null }>;
-  o1: Statement | null;
-  /** null when there is no pick, or a binding the rule reads was skipped */
-  rules: Record<"R0" | "R1" | "R2a" | "R2b" | "R3" | "R4", Verdict | null>;
-}
-
-export function score(ev: Evidence, nominations: StoreNomination[], today: string): Scored {
-  const pick = r0Pick(ev, today);
-  const offices = ev.offices ?? [];
-  const human = pick === null ? null : ev.page?.find((s) => s.qid === pick.qid)?.human ?? null;
-  const holds = pick === null ? [] : (ev.holders ?? []).filter((s) => s.qid === pick.qid);
-  const confirmed = nominations.filter((n) => n.agency_id === ev.agency.id).map((n) => ({
-    ...n,
-    headTitle: titleIsHeads(n.position_title, offices),
-    person: pick === null || n.name === null ? null : samePerson(n.name, pick.label ?? pick.qid),
-  }));
-
-  const rules: Scored["rules"] = { R0: null, R1: null, R2a: null, R2b: null, R3: null, R4: null };
-  if (pick !== null) {
-    rules.R0 = both(true);
-    if (ev.page !== null) {
-      const r1 = pick.start !== null && pick.label !== null && human === true;
-      rules.R1 = both(r1);
-      if (ev.offices !== null) {
-        const against = confirmed.filter((n) =>
-          n.headTitle && pick.start !== null && n.occurred_at !== null && n.occurred_at > pick.start);
-        rules.R3 = {
-          ifSame: r1 && !against.some((n) => n.person === "other"),
-          ifOther: r1 && !against.some((n) => n.person !== "same"),
-        };
-        if (ev.holders !== null) {
-          const serves = holds.some((s) => open(s.end, today));
-          rules.R2a = both(r1 && (holds.length === 0 || serves));
-          rules.R2b = both(r1 && serves);
-          rules.R4 = {
-            ifSame: rules.R2a.ifSame && rules.R3.ifSame,
-            ifOther: rules.R2a.ifOther && rules.R3.ifOther,
-          };
-        }
-      }
-    }
-  }
-  return { evidence: ev, pick, pickHuman: human, pickHolds: holds, confirmed, o1: o1Holder(ev, today), rules };
-}
 
 // ---------------------------------------------------------------------------
 // G: R0 beside prod's rows
@@ -298,84 +89,29 @@ export function reproduction(store: Store, scored: Scored[]): Reproduction {
 // Asking Wikidata (C)
 // ---------------------------------------------------------------------------
 
-const ENDPOINT = "https://query.wikidata.org/sparql";
-const USER_AGENT = "Civitics/1.0 (civic data platform; contact@civitics.com)";
-const GAP_MS = 1200;
-const RETRY_CAP_S = 120;
-const REQUEST_TIMEOUT_MS = 70_000;
-const BATCH = 12;
 const PAGE_PROPS = ["P488", "P1037", "P457", "P3764", "P6774", "P7628"];
 const NAMED_PROPS = ["P488", "P457", "P3764", "P6774", "P7628", "P1037", "P2388", "P39"];
 const ASKED_ITEM = "Q109146906";
 
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-/** What the last response said, so a miss inside fetchAgencyLeaders (which keeps only the status) has its Retry-After. */
-let lastResponse: { status: number; retryAfter: string | null } | null = null;
-
-function watchFetch(): void {
-  const real = globalThis.fetch;
-  globalThis.fetch = async (input, init) => {
-    lastResponse = null;
-    const resp = await real(input, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-    lastResponse = { status: resp.status, retryAfter: resp.headers.get("retry-after") };
-    return resp;
-  };
-}
-
-function retryWaitMs(): number {
-  const raw = lastResponse?.retryAfter ?? null;
-  if (raw === null) return 5_000;
-  const secs = /^\d+$/.test(raw) ? Number(raw) : (Date.parse(raw) - Date.now()) / 1000;
-  return Math.min(Math.max(Number.isFinite(secs) ? secs : 5, 1), RETRY_CAP_S) * 1000;
-}
-
-async function sparql(query: string): Promise<Binding[]> {
-  const qs = new URLSearchParams({ query, format: "json" });
-  const resp = await fetch(`${ENDPOINT}?${qs.toString()}`, {
-    headers: { accept: "application/sparql-results+json", "User-Agent": USER_AGENT },
-  });
-  if (!resp.ok) throw new Error(`Wikidata SPARQL ${resp.status}`);
-  const body = (await resp.json()) as { results?: { bindings?: Binding[] } };
-  return body.results?.bindings ?? [];
-}
-
-const wd = (qids: string[]): string => qids.map((q) => `wd:${q}`).join(" ");
-const LABELS = `
-  OPTIONAL { ?person rdfs:label ?personLabel FILTER(LANG(?personLabel) = "en") }
-  OPTIONAL { ?person rdfs:label ?personMul FILTER(LANG(?personMul) = "mul") }`;
-const DATES = `
+/** R0's question: what the pipeline asked of one agency until cc-459, every rank and no office. */
+const r0Query = (agency: string): string => `
+SELECT DISTINCT ?person ?personLabel ?posProperty ?start ?end ?posLabel WHERE {
+  ${["P488", "P457", "P3764", "P6774", "P7628"].map((p) => `
+  {
+    wd:${agency} p:${p} ?stmt .
+    ?stmt ps:${p} ?person .
+    BIND("${p}" AS ?posProperty)
+  }`).join(" UNION ")}
   OPTIONAL { ?stmt pq:P580 ?start }
-  OPTIONAL { ?stmt pqv:P580/wikibase:timePrecision ?startPrec }
-  OPTIONAL { ?stmt pq:P582 ?end }`;
-
-const pageQuery = (agencies: string[]): string => `
-SELECT ?agency ?prop ?stmt ?person ?personLabel ?personMul ?human ?start ?startPrec ?end ?rank WHERE {
-  VALUES ?agency { ${wd(agencies)} }
-  VALUES (?prop ?p ?ps) { ${PAGE_PROPS.map((p) => `("${p}" p:${p} ps:${p})`).join(" ")} }
-  ?agency ?p ?stmt .
-  ?stmt ?ps ?person ; wikibase:rank ?rank .${LABELS}${DATES}
-  BIND(EXISTS { ?person wdt:P31 wd:Q5 } AS ?human)
+  OPTIONAL { ?stmt pq:P582 ?end }
+  OPTIONAL {
+    ?stmt pq:P794 ?pos .
+    ?pos rdfs:label ?posLabel FILTER(LANG(?posLabel) = "en")
+  }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en" }
 }
-ORDER BY ?agency ?prop DESC(?start) ?stmt`.trim();
-
-const officeQuery = (agencies: string[]): string => `
-SELECT ?agency ?office ?officeLabel ?rank WHERE {
-  VALUES ?agency { ${wd(agencies)} }
-  ?agency p:P2388 ?stmt .
-  ?stmt ps:P2388 ?office ; wikibase:rank ?rank .
-  OPTIONAL { ?office rdfs:label ?officeLabel FILTER(LANG(?officeLabel) = "en") }
-}
-ORDER BY ?agency ?office`.trim();
-
-const holdersQuery = (agencies: string[]): string => `
-SELECT ?agency ?office ?stmt ?person ?personLabel ?personMul ?start ?startPrec ?end ?rank WHERE {
-  VALUES ?agency { ${wd(agencies)} }
-  ?agency p:P2388/ps:P2388 ?office .
-  ?stmt ps:P39 ?office ; wikibase:rank ?rank .
-  ?person p:P39 ?stmt .${LABELS}${DATES}
-}
-ORDER BY ?agency ?office DESC(?start) ?stmt`.trim();
+ORDER BY ?posProperty DESC(?start)
+LIMIT 50`.trim();
 
 const propertiesQuery = `
 SELECT ?property ?propertyLabel ?propertyDescription WHERE {
@@ -394,60 +130,17 @@ SELECT ?what ?value ?valueLabel WHERE {
 }`.trim();
 
 async function askWikidata(store: Store): Promise<{ requests: WikidataRequest[]; skipped: Skip[] }> {
-  watchFetch();
-  const requests: WikidataRequest[] = [];
-  const skipped: Skip[] = [];
-  let nextAt = 0;
-
-  const once = async (kind: Kind, agencies: string[], run: () => Promise<Binding[]>): Promise<string | null> => {
-    const wait = nextAt - Date.now();
-    if (wait > 0) await sleep(wait);
-    const t0 = Date.now();
-    nextAt = t0 + GAP_MS;
-    try {
-      const bindings = await run();
-      requests.push({ kind, agencies, at: new Date(t0).toISOString(), ms: Date.now() - t0, bindings });
-      return null;
-    } catch (err) {
-      return err instanceof Error ? err.message : String(err);
-    }
-  };
-
-  const ask = async (kind: Kind, agencies: string[], run: () => Promise<Binding[]>): Promise<string | null> => {
-    const miss = await once(kind, agencies, run);
-    if (miss === null) return null;
-    const wait = retryWaitMs();
-    console.warn(`  ${kind} ${agencies.join(",")}: ${miss}; once more in ${wait / 1000} s`);
-    await sleep(wait);
-    return once(kind, agencies, run);
-  };
-
-  const askBatches = async (kind: Kind, qids: string[], query: (a: string[]) => string): Promise<void> => {
-    for (let i = 0; i < qids.length; i += BATCH) {
-      const batch = qids.slice(i, i + BATCH);
-      if ((await ask(kind, batch, () => sparql(query(batch)))) === null) continue;
-      for (const q of batch) {
-        const why = await ask(kind, [q], () => sparql(query([q])));
-        if (why !== null) skipped.push({ kind, agency: q, why });
-      }
-    }
-  };
-
+  const asker = new WikidataAsker();
   const qids = [...new Set(store.agencies.map((a) => a.wikidata_id))];
-  for (const q of qids) {
-    const why = await ask("pass", [q], async () => (await fetchAgencyLeaders(q)) as unknown as Binding[]);
-    if (why !== null) skipped.push({ kind: "pass", agency: q, why });
-  }
-  await askBatches("page", qids, pageQuery);
-  await askBatches("office", qids, officeQuery);
-  const withOffice = qids.filter((q) =>
-    requests.some((r) => r.kind === "office" && r.bindings.some((b) => qidOf(b.agency) === q)));
-  await askBatches("holders", withOffice, holdersQuery);
-  for (const [kind, query] of [["properties", propertiesQuery], ["item", itemQuery]] as const) {
-    const why = await ask(kind, [], () => sparql(query));
-    if (why !== null) skipped.push({ kind, agency: "", why });
-  }
-  return { requests, skipped };
+  const alone = async (kind: "pass" | "properties" | "item", agency: string, query: string): Promise<void> => {
+    const why = await asker.ask(kind, agency === "" ? [] : [agency], query);
+    if (why !== null) asker.skipped.push({ kind, agency, why });
+  };
+  for (const q of qids) await alone("pass", q, r0Query(q));
+  await asker.askHeads(qids, PAGE_PROPS);
+  await alone("properties", "", propertiesQuery);
+  await alone("item", "", itemQuery);
+  return { requests: asker.requests, skipped: asker.skipped };
 }
 
 // ---------------------------------------------------------------------------
