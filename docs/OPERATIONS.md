@@ -7749,7 +7749,28 @@ every stats window (cc-334, cc-356).
         and no run has read.
       - By cc-444's ticks, the next three ticks after it were `box:
         io_saturated`, `box: io_saturated` and the first `hold: landing`.
-      - FIX-1484's waiver line is carried.
+      - FIX-1484's waiver line is carried. cc-453 read that close (below).
+  - **The waived close of 12-19 (cc-453).** Read at 03:49:28Z 12-23 with
+    `scripts/fix1484-read-waived-close.sql`, which takes every bound from the
+    key and so reads the next waived close unchanged. **A landing's hold stands
+    above the waiver:** the hold is the dispatcher's own, and the waiver removes
+    only `crawl_gate`'s `cycle_cooldown` refusal. So the crawl's three ticks are
+    counted from the later of the close and `landing_until` (Craig, 12-21).
+    - **The close:** 21:35:00 → 21:36:08.506Z 12-19, stats windows 11–16, 68.4
+      s, `complete`, with no `next_due_at`. Its `completed_at` equals
+      `ec_crawl.cooldown_waived_close`. The row does not carry the source instant
+      the unit's NOTICE names.
+    - **The span to the next arm, 175 ticks:** `box: io_saturated` 2 (21:37 and
+      21:39Z), `hold: landing (provisional)` 30 (21:41 → 22:39Z), `hold: landing`
+      142 (22:41 → 03:23:00Z), then the arm. A held tick reads no job, so none
+      could name the cooldown. No row or held-off entry reads `cycle_cooldown`,
+      and no crawl CALL was refused.
+    - **The next arm:** 03:25:01.801Z 12-20, the first tick after
+      `landing_until` (03:23:24Z), 97.8 s past it. Its unit started at
+      03:27:00Z, inside the 6 h, and `crawl_gate` let it run: it took the
+      landing's donations (target 21:10:14Z 12-19).
+    - **What the waiver gained: 11.1 minutes.** A 6 h rest from the close would
+      have ended at 03:36:08Z. The landing's hold covered the rest of it.
 
 **The cosponsor arm's ANALYZE (FIX-1458, cc-446).**
 
@@ -7828,7 +7849,7 @@ every stats window (cc-334, cc-356).
   the ACL as it was.
   - **Before the push:** the last eight cosponsor units that merged took
     43–46.5 s each.
-  - **What is owed (FIX-1458 stays open for it):** the first cosponsor unit
+  - **What was owed (read by cc-453, below):** the first cosponsor unit
     that writes a row on the new body, its wall and rows beside those
     (`scripts/fix1456-read-cosponsor-units.sql`), and that the arm ran no
     ANALYZE.
@@ -7840,6 +7861,25 @@ every stats window (cc-334, cc-356).
     every `VACUUM (ANALYZE)`.
   - **The revert's run line,** from the primary checkout:
     `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1458-revert-ec-cosponsors-analyze.sql`
+  - **The first units on the new body (cc-453, read 03:49Z 12-23): each clause
+    met.**
+    - **(a)** Both functions read the pushed md5s, head `20261222002000`.
+    - **(b)** Two cosponsor units have merged since the push, each 8 to 11 s
+      under the old 43.0–46.5 s, and each unit's rows equal the non-withdrawn
+      rows created before it:
+
+      | start (UTC) | seconds | rows | inserted |
+      |---|---:|---:|---:|
+      | 12-22 13:33:00 | **35.3** | 105,880 | 2 |
+      | 12-23 02:19:00 | **35.4** | 105,898 | 18 |
+
+    - **(c) The count closes.** `analyze_count` read **116**, one more than the
+      115 of 02:21:41Z 12-22. The other seven arms (appointments, oversight,
+      holds, gifts, lobbying, contracts, external) analyze whenever their body
+      runs, and none ran: every one of their units since the push is `(gated)`.
+      The one is `ec-vacuum-analyze`'s `VACUUM (ANALYZE)` of 12:57:00Z 12-22,
+      and `last_analyze` still reads its 12:57:08.963Z, before both cosponsor
+      units. So neither unit analyzed the table.
 
   `scripts/fix1458-measure-analyze.sql` refuses any body but `675d2a68…`. It
   measures the body that was live before the push.

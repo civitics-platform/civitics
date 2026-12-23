@@ -1889,3 +1889,121 @@ line is computed at the reap.
   - Its 7-day floor falls due first, at **03:13:00Z 12-23**
     (`last_reaped_succeeded` 03:13:00.116Z 12-16), so its next arm is the
     floor.
+
+## `votes`' floor arm and the keys (cc-453, 2026-12-23)
+
+Read 03:46–03:50Z Wed 12-23 (Tuesday evening PST), read-only. The pins read as
+listed (P1, 03:46:55.820Z: `dispatch_one_unit` `e5fa4a40…`).
+
+**The loop is not back and the guard held.** No two `armed` rows of one
+`dead_tuples` job stand under 10 minutes apart since 23:36Z 12-21, no key reads
+`over` true, and there is no `error` row.
+
+### `votes`' first arm on the guard
+
+- **It came on its floor.** Armed 03:15:00.910Z 12-23, `dead_tuples > 60% of
+  trigger + floor 7 days → -00:02:00`, so due 03:13:00Z, as cc-448 worked out.
+- `VACUUM (ANALYZE) public.votes;` took **3.2 s** (`last_vacuum` 03:17:00.370Z)
+  and was reaped `succeeded: VACUUM` at 03:19:00.129Z.
+- **Its key, the first `votes` has had:** `n_dead_tup` **28,462** on a line of
+  40,973.01, `over` **false**. The three checks agree.
+- **The vacuum left the count where it was.** `votes` read 27,973 at 23:31:57Z
+  12-21, before it, and 28,462 after it.
+  - The 12-16 vacuum did the same: 15,733 dead right after it, on 886 pages not
+    all-visible (cc-427's X3 above).
+  - It fits the index-vacuum bypass quoted above ("What the reads point at"): a
+    `VACUUM` with `INDEX_CLEANUP` AUTO skips the index pass when the pages
+    holding dead items number under 2 % of the table. `votes` has 73,085 pages,
+    so the bar is 1,461.7. After this vacuum **1,450** are not all-visible
+    (1.98 %), 12 under it.
+  - That is a reading of the page counts, not of the vacuum's own output, which
+    no committed read holds.
+- **What follows from it, worked out and not read:** if the pages holding dead
+  items pass 1,461.7 before the next vacuum, that one runs the index pass and
+  the count falls. If they do not, the count stays again.
+- **Its next arm** is its floor, about 03:19Z 12-30, unless the count reaches
+  the line first. It has 12,511 to go. It gained 489 in the 28.3 h since cc-448's
+  X3 and 2,689 in the 95.0 h since cc-438's, which puts the line 18 to 30 days
+  out.
+
+### Every arm since 23:36Z 12-21 (`scripts/dead-tuples-read-arms.sql`, 03:46:56.845Z)
+
+| job | armed (Z) | reason's term | wall | reaped (Z) |
+|---|---|---|---:|---|
+| `fr-vacuum-analyze` | 12-22 07:49:00 | floor, `→ -00:01:59` | 9.5 s | 07:53:00 |
+| `donor-rollup-refresh` | 12-22 07:57:00 | `stale_after 12 hours → -00:01:59` | 0.06 s | 08:01:00 |
+| `odt-vacuum-analyze` | 12-22 08:33:02 | floor, `→ -00:01:26` | 0.1 s | 08:37:00 |
+| `odbt-vacuum-analyze` | 12-22 08:37:00 | floor, `→ -00:05:26` | 0.2 s | 08:41:00 |
+| `odr-mv-vacuum-analyze` | 12-22 08:41:00 | floor, `→ -00:09:21` | 1.4 s | 08:45:00 |
+| `treemap-individuals-vacuum-analyze` | 12-22 08:45:00 | floor, `→ -00:13:12` | 0.5 s | 08:49:00 |
+| `osar-vacuum-analyze` | 12-22 08:49:00 | floor, `→ -00:17:11` | 0.2 s | 08:53:00 |
+| `osdr-vacuum-analyze` | 12-22 08:53:01 | floor, `→ -00:21:11` | 0.2 s | 08:57:00 |
+| `entity-tags-vacuum-analyze` | 12-22 08:59:00 | floor, `→ -00:21:59` | 55.9 s | 09:03:00 |
+| `ecs-vacuum-analyze` | 12-22 09:03:03 | floor, `→ -00:07:59` | 14.3 s | 09:07:00 |
+| `ec-vacuum-analyze` | 12-22 12:55:02 | floor, `→ -00:01:58` | 8.9 s | 12:59:00 |
+| `donor-rollup-refresh` | 12-22 19:57:00 | `stale_after 12 hours → -00:01:59` | 0.1 s | 20:01:00 |
+| `officials-vacuum-analyze` | 12-22 21:07:01 | **`pct`**, `→ -00:00:01` | 1.2 s | 21:11:07 |
+| `fe-vacuum-analyze` | 12-22 23:19:00 | floor, `→ -00:07:59` | 10.4 s | 23:23:00 |
+| **`votes-vacuum-analyze`** | **12-23 03:15:01** | **floor, `→ -00:02:00`** | **3.2 s** | **03:19:00** |
+
+- **Every reason reads `succeeded: VACUUM`** (or `CALL`) with no `; left` suffix.
+- **odr armed once,** on its floor. Neither `donor-rollup-refresh` run had
+  anything to write (62 and 115 ms).
+- **`officials`** armed on its `pct` term after a key that read `over` false, so
+  the guard has nothing to hold. An autovacuum took the table at 21:08:05Z,
+  before its one-shot at 21:09:00Z, as on 12-21.
+- **`dpr`** did not arm at its floor (15:25Z 12-22): an autovacuum at 15:10:25Z
+  moved it to 12-29.
+- **Held off, by the entries read:** odr `queued` 2 and `io` 2 (08:33–08:39Z);
+  fe `queued` 1, `group busy` 2 and `live` 1 (23:13–23:21Z).
+
+### Every key (`scripts/fix1521-read-keys.sql`, 03:49:35.811Z)
+
+14 keys, one more than cc-448's 13 (`votes`). All 14 agree with their reaps,
+none reads `over` true, and there have been 54 succeeded reaps and no `error` row
+since the push. All but `xsr`'s were written since 23:36Z 12-21.
+
+| key | `at` | dead after | line | `over` |
+|---|---|---:|---:|---|
+| xsr | 12-20 14:45:00Z | 0 | 18,713.04 | false |
+| fr | 12-22 07:53:00Z | 0 | 194,171.86 | false |
+| odt | 12-22 08:37:00Z | 0 | 255.57 | false |
+| odbt | 12-22 08:41:00Z | 0 | 648 | false |
+| odr | 12-22 08:45:00Z | 0 | 20,132.52 | false |
+| treemap-individuals | 12-22 08:49:00Z | 0 | 38,674.02 | false |
+| osar | 12-22 08:53:00Z | 0 | 801.09 | false |
+| osdr | 12-22 08:57:00Z | 0 | 255.90 | false |
+| entity-tags | 12-22 09:03:00Z | 0 | 174,240.42 | false |
+| ecs | 12-22 09:07:00Z | 0 | 151,633.11 | false |
+| ec | 12-22 12:59:00Z | 0 | 340,014.54 | false |
+| officials | 12-22 21:11:06Z | 0 | 600 | false |
+| fe | 12-22 23:23:00Z | 0 | 162,864.36 | false |
+| **votes** | **12-23 03:19:00Z** | **28,462** | **40,973.01** | **false** |
+
+The canary's two runs since read `vacuum_left` 13 keys, `over []`, none
+malformed or superseded (C1); `votes`' key came after both.
+
+### X3: every `dead_tuples` row against its line (03:49:36.904Z)
+
+Fifteen rows, none over its line, sorted by share of the line.
+
+| # | row | table | `n_dead_tup` | line | of the line | `last_vacuum` | `last_autovacuum` | arms 24 h | all-visible |
+|---:|---|---|---:|---:|---:|---|---|---:|---:|
+| 1 | `votes-vacuum-analyze` | votes | 28,462 | 40,973.1 | **69.5 %** | 12-23 03:17:00Z | 11-25 02:55:46Z | 1 | 0.980 |
+| 2 | `entity-tags-vacuum-analyze` | entity_tags | 104,391 | 174,746.4 | **59.7 %** | 12-22 09:01:15Z | 11-05 21:17:16Z | 1 | 0.370 |
+| 3 | `xsr-vacuum-analyze` | external_source_refs | 1,965 | 18,713 | 10.5 % | 12-20 14:43:00Z | — | 0 | 1.000 |
+| 4 | `treemap-individuals-vacuum-analyze` | treemap_individuals_rollup | 3,072 | 38,673.9 | 7.9 % | 12-22 08:47:00Z | 12-21 08:31:47Z | 1 | 1.000 |
+| 5 | `ecs-vacuum-analyze` | entity_connection_stats_mv | 221 | 151,633.2 | 0.1 % | 12-22 09:05:12Z | — | 1 | 1.000 |
+| 6 | `ec-vacuum-analyze` | entity_connections | 385 | 340,014 | 0.1 % | 12-22 12:57:00Z | 12-20 04:24:23Z | 1 | 1.000 |
+| 7 | `dpr-vacuum-analyze` | donor_party_rollup_mv | 0 | 37,315.1 | 0.0 % | 12-15 15:23:10Z | 12-22 15:10:25Z | 0 | 1.000 |
+| 8 | `fe-vacuum-analyze` | financial_entities | 0 | 162,864.3 | 0.0 % | 12-22 23:21:02Z | — | 1 | 1.000 |
+| 9 | `fr-vacuum-analyze` | financial_relationships | 0 | 194,172 | 0.0 % | 12-22 07:51:00Z | — | 1 | 1.000 |
+| 10 | `odbt-vacuum-analyze` | official_donor_bracket_totals | 0 | 648 | 0.0 % | 12-22 08:39:00Z | 12-21 08:31:33Z | 1 | 1.000 |
+| 11 | `odr-mv-vacuum-analyze` | official_donor_rollup_mv | 0 | 20,132.5 | 0.0 % | 12-22 08:43:00Z | 12-21 08:31:38Z | 1 | 1.000 |
+| 12 | `odt-vacuum-analyze` | official_donor_totals | 0 | 255.6 | 0.0 % | 12-22 08:35:00Z | 12-21 08:31:33Z | 1 | 1.000 |
+| 13 | `officials-vacuum-analyze` | officials | 0 | 600 | 0.0 % | 12-22 21:09:00Z | 12-22 21:08:05Z | 1 | 1.000 |
+| 14 | `osar-vacuum-analyze` | official_sector_affinity_rollup | 0 | 801.1 | 0.0 % | 12-22 08:51:00Z | 12-21 08:31:48Z | 1 | 1.000 |
+| 15 | `osdr-vacuum-analyze` | official_small_dollar_rollup | 0 | 255.9 | 0.0 % | 12-22 08:55:00Z | 12-21 08:31:48Z | 1 | 1.000 |
+
+`entity_tags` went from 0 to 59.7 % of its line in 18.8 h. Its floor, about
+09:03Z 12-23, comes before the line at that pace.
