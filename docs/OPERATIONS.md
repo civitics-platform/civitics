@@ -6031,7 +6031,8 @@ If a new pipeline crashes with this exit code, apply the same pattern.
 |---|---|---|---|
 | `/api/cron/nightly-sync` | `0 2 * * *` | Canary marker + grant-expiry sweep; the real nightly is GHA | yes |
 | `/api/cron/notify-followers` | `0 3 * * *` | Follower notification fan-out | yes |
-| `/api/cron/platform-snapshot` | `*/30 * * * *` | Platform counts snapshot (FIX-1127, off GHA). FIX-1292 R7 split it for a day (2026-10-10 → 10-11, cc-213 → cc-216); the `/usage` and `/status` half routes remain but no cron fires them | no |
+| `/api/cron/platform-snapshot` | `0 * * * *` | Platform snapshot, both halves in order (FIX-1127, off GHA). Hourly since FIX-1411's retry (cc-454): the status half's firing lights the swap-in sample after it. FIX-1292 R7 split it for a day (2026-10-10 → 10-11, cc-213 → cc-216) | no |
+| `/api/cron/platform-snapshot/usage` | `30 * * * *` | The usage half alone (the usage write and every alert pass), between the parent's firings, so it keeps 30 minutes (FIX-1411). `/status` has no cron | no |
 | `/api/cron/front-door-watch` | `*/15 * * * *` | Front-door wedge detector (FIX-1130) | no |
 | `/api/cron/cron-watchdog` | `*/2 * * * *` | Fires **both** budget watchdogs (FIX-1194) | yes |
 | `/api/cron/gha-dispatch/irs990` | `0 15 * * 2` | STARTS `irs990.yml` (FIX-1424); no `schedule:` fallback | yes |
@@ -8196,7 +8197,9 @@ All of the below rides the existing `platform-snapshot` cron — no new workflow
 no new substrate. That cron is a **Vercel cron at `*/30`** since FIX-1127
 (`apps/civitics/vercel.json`); it was a GHA `*/10` that actually fired about
 every 6 hours before that, which is the number every "detects in" figure below
-was really operating under.
+was really operating under. Since FIX-1411's retry (cc-454) the 30 minutes are
+two entries: the parent at `0 * * * *` runs both halves, `/usage` alone at
+`30 * * * *`. Every alert pass rides the usage half, so its cadence did not move.
 
 **R7 split (2026-10-10 → 10-11, FIX-1292), now reverted.** For one day the
 route's two halves fired on separate crons, so the off-box ring could show
@@ -8205,8 +8208,8 @@ at `7,37` (the usage write and every alert pass below) and
 `/api/cron/platform-snapshot/status` at `22,52` (the status write alone).
 cc-216 read verdict **(B), the status half**, and restored the single `*/30`
 parent entry. The half routes and the shared runner,
-`platform-snapshot/_lib/run-platform-snapshot.ts`, stay in the tree with no
-cron. Detection latency was the same throughout.
+`platform-snapshot/_lib/run-platform-snapshot.ts`, stayed in the tree.
+Detection latency was the same throughout.
 
 **The hourly status half was tried and reverted (cc-381 → cc-385, FIX-1411).**
 For two ticks the parent fired at `0 * * * *` and `/usage` alone at
@@ -8247,10 +8250,30 @@ lands just past second 2 from waiting a whole minute. The longest wait is
 The usage half and its place first in the run did not move, nor did the alert
 passes after the status write, the `*/30` line in `vercel.json` or
 `maxDuration` (the project's `functionDefaultTimeout` reads 300 under fluid
-compute). To revert, make a new commit reverting `59e35a9a`. The hourly line
-waits on the owed read: 24 h of ticks after the deploy, through
-`scripts/fix1411-read-status-ticks.sql` T1, with every start at second 2 to 12
-and no `job startup timeout` at a boundary inside a status run.
+compute). To revert, make a new commit reverting `59e35a9a`, and only after the
+retry below is reverted: the hourly line rests on this wait. The owed read came
+back clean (T1 of `scripts/fix1411-read-status-ticks.sql`: 138 runs to 05:01Z
+12-17, every start at second 2.2–9.2 of `:01` or `:31`, the longest 47,425 ms,
+no `job startup timeout`).
+
+**The retry (cc-454, FIX-1411).** The status half runs hourly again. Two lines
+in `apps/civitics/vercel.json`: the parent `/api/cron/platform-snapshot` at
+`0 * * * *` (both halves) and `/api/cron/platform-snapshot/usage` at
+`30 * * * *` (the usage write and every alert pass, which keep 30 minutes). The
+status tiles are up to 60 minutes old instead of 30, and the status snapshot's
+freshness pair is 150 min amber / 4 h stale (`STATUS_SNAPSHOT_*` in
+`apps/civitics/src/lib/snapshot-freshness.ts`); the usage pair stays 75 min /
+2 h. What changed between the tries is FIX-1518's start second, above. The
+first try's runs began at about `:00:42` and ran 27–40 s across `:01:00`; the
+same run begun at `:01:02` ends before `:01:50`, ahead of the next launch at
+`:02:00`. **The watch's rule:** a tick is clean when the status row started at
+second 1–12 of `:01` and ended before `:02:00`, and no `job startup timeout`
+starts inside a status run. A timeout inside a run, or a start outside those
+seconds, reverts the retry; a run that only ends late is reported. Read it with
+T1 and T2 of `scripts/fix1411-read-status-ticks.sql`. **Revert:** one new commit
+reverting cc-454 Item 1's (`feat(app): FIX-1411 the status half of the platform
+snapshot runs hourly again …`), which puts back the single `*/30 * * * *` entry
+and the one 75 min / 2 h pair.
 
 **Four layers, fastest first:**
 
