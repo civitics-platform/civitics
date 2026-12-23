@@ -234,7 +234,7 @@ async function readPlatformCounts(db: Db): Promise<PlatformCounts> {
 // corpus by a third is worse than one that takes an extra three seconds to
 // build, and the constraint FIX-206 was written under no longer applies: since
 // FIX-297 this runs inside /api/cron/platform-snapshot on a scheduled tick
-// (30 min on Vercel cron since FIX-1127), not on the request path, where the
+// (hourly on Vercel cron since FIX-1411), not on the request path, where the
 // whole payload already takes 30+ s. Exact costs (prod, same session): votes
 // 3.38 s, proposals 2.35 s, officials 0.18 s.
 //
@@ -679,7 +679,7 @@ export async function getAiCosts(
 // FIX-1146: that one RPC is now read from platform_counts instead of executed.
 // The four numbers are identical — refresh_platform_counts() runs
 // get_quality_counts()'s query bodies verbatim — they are just a day old rather
-// than 30 minutes old, which is what makes them affordable. The Congress-members
+// than an hour old, which is what makes them affordable. The Congress-members
 // SELECT is unchanged and still live: it is a 535-row JSONB read, not a count.
 export async function getQuality(db: Db) {
   const [congressMembers, counts] = await Promise.all([
@@ -692,7 +692,7 @@ export async function getQuality(db: Db) {
     // statement on the snapshot path — 240 calls x 15.1 s = 3,636 s of prod
     // execution in 7 days. The RPC still exists and still computes exactly
     // these four numbers; refresh_platform_counts() runs its bodies verbatim,
-    // once a day, and nothing on the 30-minute path calls it any more.
+    // once a day, and nothing on the hourly snapshot path calls it any more.
     readPlatformCounts(db),
   ]);
 
@@ -1058,11 +1058,12 @@ export async function getSelfTests(
 
     // FIX-1094: pg_cron escalations. See the migration header for why this is a
     // function and not a PostgREST read (the `cron` schema is not exposed, and
-    // check_cron_job_health()'s 222 kB response on every tick would be ~320 MB
-    // of egress per month at the current */30 cadence — and was ~960 MB when
-    // this comment was written against a nominal 10-min tick — against the 5 GB
-    // budget this same payload reports on. Cadence moved (FIX-1127); the reason
-    // to keep this a narrow escalations function did not.
+    // check_cron_job_health()'s 222 kB response on every tick would be ~160 MB
+    // of egress per month at the hourly cadence (FIX-1411; ~320 MB at the */30
+    // one before it, ~960 MB when this comment was written against a nominal
+    // 10-min tick) against the 5 GB budget this same payload reports on.
+    // Cadence moved (FIX-1127, FIX-1411); the reason to keep this a narrow
+    // escalations function did not.
     timed("self_tests:cron_escalations", () =>
       db.rpc("check_cron_job_escalations", {
         p_lookback_hours: CRON_STREAK_LOOKBACK_HOURS,

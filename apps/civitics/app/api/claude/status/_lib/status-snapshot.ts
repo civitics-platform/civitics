@@ -8,9 +8,9 @@
  *   FIX-1121 — running all 13 at once was starving the sections' own queries.
  *
  * writeStatusSnapshot — compute then INSERT one row into status_snapshot.
- *   Called by /api/cron/platform-snapshot every 30 min (Vercel cron since
- *   FIX-1127; a nominally ten-minute GHA schedule before that, which really
- *   fired about every 6 h). Never throws;
+ *   Called by /api/cron/platform-snapshot hourly at :00 (FIX-1411; every
+ *   30 min from FIX-1127, on a Vercel cron; a nominally ten-minute GHA
+ *   schedule before that, which really fired about every 6 h). Never throws;
  *   per-section failures produce a payload field with `{error, partial:true}`
  *   and an aggregate `error` field on the snapshot row.
  *
@@ -48,14 +48,16 @@ import {
 // Hoisted here so /dashboard SSR, /api/claude/status/{core,quality}, and
 // /api/platform/usage all read the same numbers.
 //
-// FIX-1094 moved SNAPSHOT_STALE_MS itself (and its tuning history) to
+// FIX-1094 moved the staleness constant itself (and its tuning history) to
 // @/lib/snapshot-freshness, which has no imports and is therefore safe for the
-// client bundle — DashboardClient's staleness cue needs the same number. This
-// re-export keeps every existing server-side importer unchanged.
+// client bundle — DashboardClient's staleness cue needs the same number.
+// FIX-1411 split it by table when the status half went hourly: this module
+// re-exports the STATUS pair's stale point for /core and /quality, and
+// /api/platform/usage imports USAGE_SNAPSHOT_STALE_MS from there directly.
 //
 // The fallback cap was unbounded — any cold-cache stale-snapshot hit blocked
 // SSR for whatever computeStatusPayload actually took (30+ s on prod).
-export { SNAPSHOT_STALE_MS } from "@/lib/snapshot-freshness";
+export { STATUS_SNAPSHOT_STALE_MS } from "@/lib/snapshot-freshness";
 export const SNAPSHOT_FALLBACK_TIMEOUT_MS = 5000;
 
 /**
@@ -92,8 +94,9 @@ export const SNAPSHOT_COLD_COMPUTE_TIMEOUT_MS = 30_000;
  * while still packing the cheap eight into the gaps.
  *
  * This is a write-path change: computeStatusPayload runs from a scheduled cron
- * (30 min since FIX-1127), which is latency-tolerant. Since FIX-1120 the
- * request path recomputes only when there is no snapshot row at all.
+ * (hourly since FIX-1411, 30 min from FIX-1127), which is latency-tolerant.
+ * Since FIX-1120 the request path recomputes only when there is no snapshot
+ * row at all.
  *
  * FIX-1126 added a second bound one level down — getDatabase's own eleven
  * counts, see DATABASE_COUNT_CONCURRENCY in sections.ts. The two compose: this
@@ -306,7 +309,7 @@ export async function computeStatusPayload(
 /**
  * FIX-090 — persist today's point of the stat-card daily series.
  *
- * Runs from the same 30-min cron path that writes status_snapshot, and takes its
+ * Runs from the same hourly cron path that writes status_snapshot, and takes its
  * numbers from the payload that was JUST computed rather than re-querying: three
  * of the four metrics are already in hand, so the daily series costs one upsert
  * plus one small count, not a second pass over the database.

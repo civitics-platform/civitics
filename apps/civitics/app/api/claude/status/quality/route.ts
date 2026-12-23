@@ -6,10 +6,10 @@
  * pg_cron health, comment-period count sanity, search-index freshness), and
  * chord top flows. Holds the graph RPCs and semantic checks.
  *
- * Reads from status_snapshot with a SNAPSHOT_STALE_MS staleness fallback to a
- * live computeStatusPayload recompute — same shape as /core (FIX-297). That
- * threshold is 4 h and has been since FIX-327; this comment said 30 min until
- * FIX-1094. Response envelope is unchanged.
+ * Reads from status_snapshot, written hourly at :00 (FIX-1411), the same way
+ * as /core (FIX-297): a row older than STATUS_SNAPSHOT_STALE_MS (4 h, three
+ * missed hourly ticks plus margin) is served flagged `served_stale`, and only a
+ * missing row recomputes live (FIX-1120). Response envelope is unchanged.
  *
  * Rate limit shared with /api/claude/status and /core (60 req/hour/IP).
  *
@@ -28,7 +28,7 @@ import { withDbTimeoutValue } from "@/lib/supabase-check";
 import {
   computeStatusPayload,
   readStatusSnapshot,
-  SNAPSHOT_STALE_MS,
+  STATUS_SNAPSHOT_STALE_MS,
   SNAPSHOT_COLD_COMPUTE_TIMEOUT_MS,
 } from "../_lib/status-snapshot";
 
@@ -56,7 +56,7 @@ export async function GET(request: Request) {
 
   const fresh =
     snapshot &&
-    Date.now() - new Date(snapshot.fetched_at).getTime() < SNAPSHOT_STALE_MS;
+    Date.now() - new Date(snapshot.fetched_at).getTime() < STATUS_SNAPSHOT_STALE_MS;
 
   let payload;
   let snapshotQueryTimeMs: number | null = null;
