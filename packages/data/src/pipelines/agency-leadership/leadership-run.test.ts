@@ -1,0 +1,430 @@
+/**
+ * cc-459 — the whole run over an in-memory client: what it reads, what it
+ * writes, and that a second run writes nothing. Each test names its decision.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { applySwitch, fetchConfirmed, runLeadership, type Confirmed, type Sources } from "./index";
+import type { Binding, WikidataRequest } from "./rule";
+import { WikidataAsker } from "./wikidata";
+
+const TODAY = "2026-12-23";
+type Row = Record<string, unknown>;
+interface Op { table: string; kind: "read" | "update" | "insert"; filters: string[]; values?: Row }
+
+// ── the client ──────────────────────────────────────────────────────────────
+
+const at = (r: Row, path: string): unknown => {
+  const [column = "", key] = path.split("->>");
+  return key === undefined ? r[column] ?? null : (r[column] as Row | null)?.[key] ?? null;
+};
+
+/** Tables as arrays, and the PostgREST calls the pipeline makes. */
+function client(tables: Record<string, Row[]>, fail: (op: Op) => string | null = () => null) {
+  const ops: Op[] = [];
+  let made = 0;
+  const from = (table: string) => {
+    const rows = (tables[table] ??= []);
+    const tests: Array<(r: Row) => boolean> = [];
+    const op: Op = { table, kind: "read", filters: [] };
+    let cap = Infinity;
+    const where = (text: string, f: (r: Row) => boolean) => { op.filters.push(text); tests.push(f); return q; };
+    const run = () => {
+      ops.push(op);
+      const message = fail(op);
+      if (message !== null) return { data: null, error: { message } };
+      const hit = rows.filter((r) => tests.every((f) => f(r)));
+      if (op.kind === "update") for (const r of hit) Object.assign(r, structuredClone(op.values));
+      return { data: structuredClone(hit.slice(0, cap)), error: null };
+    };
+    const one = () => { const r = run(); return Promise.resolve(r.error ? r : { data: r.data?.[0] ?? null, error: null }); };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const q: any = {
+      select: () => q,
+      eq: (c: string, v: unknown) => where(`${c}=${String(v)}`, (r) => at(r, c) === v),
+      filter: (c: string, _op: string, v: unknown) => where(`${c}=${String(v)}`, (r) => at(r, c) === v),
+      in: (c: string, vs: unknown[]) => where(`${c} in`, (r) => vs.includes(at(r, c))),
+      not: (c: string) => where(`${c} not null`, (r) => at(r, c) !== null),
+      gt: (c: string, v: string) => where(`${c}>`, (r) => String(at(r, c)) > v),
+      ilike: (c: string, v: string) => where(`${c}~${v}`, (r) => String(at(r, c)).toLowerCase() === v.toLowerCase()),
+      order: () => q,
+      limit: (n: number) => ((cap = n), q),
+      maybeSingle: one, single: one,
+      update: (values: Row) => { op.kind = "update"; op.values = values; return q; },
+      insert: (values: Row) => {
+        const row: Row = { id: `made-${++made}`, created_at: "2026-12-23T00:00:00Z", is_active: true, ...values };
+        op.kind = "insert"; op.values = values;
+        const done = () => { const r = run(); if (!r.error) rows.push(structuredClone(row)); return r.error ? r : { data: { id: row["id"] }, error: null }; };
+        return { select: () => ({ single: () => Promise.resolve(done()) }), then: (ok: (v: unknown) => unknown) => Promise.resolve(done()).then(ok) };
+      },
+      then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve().then(run).then(ok, bad),
+    };
+    return q;
+  };
+  const calls: string[] = [];
+  return {
+    db: { from, rpc: (name: string, args: Row) => { calls.push(`${name} ${String(args["p_entity_id"])}`); return Promise.resolve({ data: null, error: null }); } },
+    ops, calls, tables,
+    writes: () => ops.filter((o) => o.kind !== "read" && ["officials", "entity_connections"].includes(o.table)),
+  };
+}
+
+// ── the planted world ───────────────────────────────────────────────────────
+
+const X = "United States Secretary of X";
+interface Person { q: string; name?: string | null; mul?: string; start?: string; end?: string; rank?: string; office?: string }
+interface World { page?: Record<string, Person[]>; offices?: Record<string, Array<{ q: string; label: string; rank?: string }>>; holders?: Record<string, Person[]> }
+const AGENCIES = [
+  { id: "a", name: "Department of X", acronym: "DOX", short_name: null, wikidata_id: "QA", agency_type: "federal" },
+  { id: "b", name: "Department of Y", acronym: "DOY", short_name: null, wikidata_id: "QB", agency_type: "federal" },
+];
+const WD = "http://www.wikidata.org/entity/";
+const term = (value: string) => ({ value });
+const binding = (agency: string, p: Person): Binding => ({
+  agency: term(WD + agency), person: term(WD + p.q), prop: term("P488"), human: term("true"),
+  rank: term(`http://wikiba.se/ontology#${p.rank ?? "Normal"}Rank`),
+  ...(p.office === undefined ? {} : { office: term(WD + p.office) }),
+  ...(p.name === null ? {} : { personLabel: term(p.name ?? `Name ${p.q}`) }),
+  ...(p.mul === undefined ? {} : { personMul: term(p.mul) }),
+  ...(p.start === undefined ? {} : { start: term(`${p.start}T00:00:00Z`) }),
+  ...(p.end === undefined ? {} : { end: term(`${p.end}T00:00:00Z`) }),
+});
+
+/** DOY always has a head in office, so no question comes back wholly empty. */
+const Y_HEAD: Person = { q: "Q90", name: "Yara Yes", start: "2025-02-01" };
+const Y_ROW = { id: "o90", full_name: "Yara Yes", role_title: "Secretary of Y", is_active: true, term_start: "2025-02-01", term_end: null,
+  source_ids: { wikidata_id: "Q90" }, metadata: { source: "wikidata_agency_leadership" } };
+const Y_EDGE = { id: "e90", from_id: "o90", to_id: "b", from_type: "official", to_type: "agency", connection_type: "appointment",
+  evidence_source: "wikidata", strength: 1, occurred_at: "2025-02-01", ended_at: null,
+  metadata: { start_date: "2025-02-01", end_date: null, position_title: "Secretary of Y", position_property: "P488", is_current: true, is_head: true, wikidata_source: "Q90" } };
+
+function sources(w: World, confirmed?: Partial<Confirmed> & { at?: Record<string, Array<[string, string, string, string?]>> }, unanswered: string[] = []): Sources {
+  const page: Record<string, Person[]> = { QB: [Y_HEAD], ...w.page };
+  const offices: NonNullable<World["offices"]> = { QA: [{ q: "O1", label: X }], QB: [{ q: "O2", label: "United States Secretary of Y" }], ...w.offices };
+  const holders: Record<string, Person[]> = { QB: [{ ...Y_HEAD, office: "O2" }], ...w.holders };
+  const req = (kind: WikidataRequest["kind"], agency: string, bindings: Binding[]): WikidataRequest => ({ kind, agencies: [agency], at: "", ms: 0, bindings });
+  return {
+    askHeads: async (qids) => ({
+      skipped: [],
+      requests: qids.filter((q) => !unanswered.includes(q)).flatMap((q) => [
+        req("page", q, (page[q] ?? []).map((p) => binding(q, p))),
+        req("office", q, (offices[q] ?? []).map((o) => ({ agency: term(WD + q), office: term(WD + o.q), officeLabel: term(o.label),
+          rank: term(`http://wikiba.se/ontology#${o.rank ?? "Normal"}Rank`) }))),
+        req("holders", q, (holders[q] ?? []).map((p) => binding(q, { office: "O1", ...p }))),
+      ]),
+    }),
+    confirmed: confirmed === undefined ? null : async () => ({
+      scanned: 1, stopped: confirmed.stopped ?? null,
+      byAgency: new Map(Object.entries(confirmed.at ?? {}).map(([agency, list]) => [agency, list.map(([name, on, positionTitle, id], i) =>
+        ({ name, confirmedDate: on, positionTitle, nominationId: id ?? `119-${i + 1}-00` }))])),
+    }),
+  };
+}
+
+const official = (id: string, q: string | null, over: Row = {}): Row => ({
+  id, full_name: `Name ${q ?? id}`, role_title: "Head of DOX", is_active: true, term_start: null, term_end: null, created_at: "2026-01-01T00:00:00Z",
+  source_ids: q === null ? {} : { wikidata_id: q }, metadata: { source: q === null ? "congress_nominations" : "wikidata_agency_leadership" }, ...over,
+});
+const edge = (id: string, from: string, over: Row = {}, meta: Row = {}): Row => ({
+  id, from_id: from, to_id: "a", from_type: "official", to_type: "agency", connection_type: "appointment",
+  evidence_source: "wikidata", strength: 1, occurred_at: null, ended_at: null, ...over,
+  metadata: { start_date: null, end_date: null, position_title: "Head of DOX", position_property: "P488", is_current: true, ...meta },
+});
+const nomEdge = (id: string, from: string, on: string, title: string, over: Row = {}, meta: Row = {}): Row => edge(id, from,
+  { evidence_source: "congress_nominations", occurred_at: on, ...over },
+  { start_date: on, position_title: title, position_property: "congress_confirmed", congress_nomination_id: `119-${id}-00`, ...meta });
+
+const world = (officials: Row[], edges: Row[]) => ({
+  agencies: structuredClone(AGENCIES) as Row[], jurisdictions: [{ id: "fed", fips_code: "00" }],
+  officials: [structuredClone(Y_ROW) as Row, ...officials], entity_connections: [structuredClone(Y_EDGE) as Row, ...edges],
+});
+const go = (c: ReturnType<typeof client>, s: Sources, apply = true) => runLeadership(c.db, { apply, today: TODAY }, s);
+const rowOf = (c: ReturnType<typeof client>, id: string) => c.tables["officials"]?.find((r) => r["id"] === id) as Row;
+const edgeOf = (c: ReturnType<typeof client>, id: string) => c.tables["entity_connections"]?.find((r) => r["id"] === id) as Row & { metadata: Row };
+
+// ── the Wikidata pass ───────────────────────────────────────────────────────
+
+test("F: a second run over the same answers issues no update and no insert", async () => {
+  const c = client(world(
+    [official("o1", "Q1"), official("o2", "Q2"), official("o3", "Q3"), official("n1", null, { source_ids: { congress_nomination_id: "119-1-00" } })],
+    [edge("e1", "o1", { ended_at: "2026-12-19" }), edge("e2", "o2"), edge("e3", "o3"), nomEdge("n1", "n1", "2025-03-01", "Deputy Secretary of X", { ended_at: "2026-10-24" })],
+  ));
+  const s = () => sources(
+    { page: { QA: [{ q: "Q1", start: "2025-01-25" }, { q: "Q2", start: "2021-01-20" }, { q: "Q4", name: "New One", start: "2017-01-20", end: "2021-01-20" }] },
+      holders: { QA: [{ q: "Q1", start: "2025-01-25" }] } },
+    { at: { a: [["Name n1", "2025-03-01", "Deputy Secretary of X", "119-1-00"], ["Fresh Nominee", "2025-04-01", "Under Secretary of X", "119-2-00"]] } });
+  const first = await go(c, s());
+  assert.ok(c.writes().length > 0);
+  assert.deepEqual(first.result.metadata?.["written"], { rows_inserted: 1, rows_updated: 3, edges_inserted: 2, edges_updated: 4, failed: undefined });
+  assert.equal(first.result.inserted, 2);
+  c.ops.length = 0;
+  const second = await go(c, s());
+  assert.deepEqual(c.writes(), []);
+  assert.deepEqual([second.result.inserted, second.result.updated, second.result.failed], [0, 0, 0]);
+  assert.deepEqual([second.plan.rows, second.plan.edges], [[], []]);
+});
+
+test("G: the role is the office's name, the dates the office statement's; a deprecated office is not read", async () => {
+  const c = client(world([official("o1", "Q1"), official("o2", "Q2")], [edge("e1", "o1"), edge("e2", "o2")]));
+  await go(c, sources({
+    page: { QA: [{ q: "Q1", start: "2025-01-25" }, { q: "Q2", start: "2021-02-02", end: "2025-01-01" }] },
+    offices: { QA: [{ q: "O9", label: "United States Secretary of War", rank: "Deprecated" }, { q: "O1", label: X }] },
+    holders: { QA: [{ q: "Q1", start: "2025-09-05", office: "O1" }, { q: "Q1", start: "2025-10-05", office: "O9" }, { q: "Q2", start: "2021-01-22", end: "2025-01-20", office: "O1" }] },
+  }));
+  const pick = (id: string) => ["role_title", "is_active", "term_start", "term_end"].map((k) => rowOf(c, id)[k]);
+  assert.deepEqual(pick("o1"), ["Secretary of X", true, "2025-09-05", null]);
+  assert.deepEqual(pick("o2"), ["Secretary of X", false, "2021-01-22", "2025-01-20"]);
+  assert.equal(edgeOf(c, "e1")["occurred_at"], "2025-09-05");
+});
+
+test("G: Head of <acronym> with no office, and for a person with no statement for it; then the agency's dates", async () => {
+  const c = client(world([official("o1", "Q1"), official("o2", "Q2")], [edge("e1", "o1"), edge("e2", "o2", { to_id: "b" })]));
+  await go(c, sources({ page: { QA: [{ q: "Q1", start: "1995-01-01" }], QB: [Y_HEAD, { q: "Q2", start: "2019-01-01", end: "2021-01-01" }] }, offices: { QA: [] } }));
+  assert.deepEqual(["role_title", "is_active", "term_start", "term_end"].map((k) => rowOf(c, "o1")[k]), ["Head of DOX", false, "1995-01-01", null]);
+  assert.deepEqual(["role_title", "is_active", "term_start", "term_end"].map((k) => rowOf(c, "o2")[k]), ["Head of DOY", false, "2019-01-01", "2021-01-01"]);
+});
+
+test("G: one person at two agencies is one row, from the statement that is current", async () => {
+  const c = client(world([], []));
+  await go(c, sources({ page: { QA: [{ q: "Q90", name: "Yara Yes", start: "2026-01-01", end: "2026-06-01" }] } }));
+  assert.equal(rowOf(c, "o90")["role_title"], "Secretary of Y");
+  assert.equal(rowOf(c, "o90")["is_active"], true);
+  assert.equal(c.tables["entity_connections"]?.length, 2, "and an edge each");
+});
+
+test("C: a name kept for every language is taken, a bare Q id is replaced, no other stored name is touched, and no name is not written", async () => {
+  const c = client(world([official("o1", "Q1", { full_name: "Q1" }), official("o2", "Q2", { full_name: "Stored Spelling" })], [edge("e1", "o1"), edge("e2", "o2")]));
+  const { result } = await go(c, sources({ page: { QA: [
+    { q: "Q1", name: null, mul: "Charlotte Burrows", start: "2021-01-20" }, { q: "Q2", start: "2019-01-01" }, { q: "Q3", name: null, start: "2018-01-01" },
+  ] } }));
+  assert.equal(rowOf(c, "o1")["full_name"], "Charlotte Burrows");
+  assert.equal(rowOf(c, "o2")["full_name"], "Stored Spelling");
+  assert.equal(c.tables["officials"]?.length, 3);
+  assert.deepEqual(result.metadata?.["unnamed"], ["DOX Q3"]);
+});
+
+test("H: the four ends in order, and an end is never the run's day", async () => {
+  const c = client(world(["1", "2", "3", "4", "5"].map((n) => official(`o${n}`, `Q${n}`)), [
+    edge("e1", "o1"), edge("e2", "o2"), edge("e3", "o3"), edge("e4", "o4", { ended_at: "2026-12-19" }), edge("e5", "o5"),
+  ]));
+  await go(c, sources({
+    page: { QA: [
+      { q: "Q1", start: "2025-01-01", end: "2025-06-01" }, { q: "Q2", start: "2021-01-01", end: "2025-01-01" },
+      { q: "Q3", start: "2017-01-01" }, { q: "Q4" }, { q: "Q5" },
+    ] },
+    holders: { QA: [{ q: "Q1", start: "2025-01-02", end: "2025-05-05" }, { q: "Q8", name: "Next Holder", start: "2020-07-07" }, { q: "Q9", name: "Later", start: "2022-01-01" }] },
+  }));
+  const ends = (id: string) => { const e = edgeOf(c, id); return [e["ended_at"], e.metadata["end_date"], e.metadata["end_inferred"] ?? null, e.metadata["end_known"] ?? null, e.metadata["is_current"]]; };
+  assert.deepEqual(ends("e1"), ["2025-05-05", "2025-05-05", null, null, false], "the office statement's");
+  assert.deepEqual(ends("e2"), ["2025-01-01", "2025-01-01", null, null, false], "the agency statement's");
+  assert.deepEqual(ends("e3"), ["2020-07-07", "2020-07-07", true, null, false], "the next holder's start, the office page first");
+  assert.deepEqual(ends("e4"), ["2026-12-19", null, null, false, false], "unknown: the column keeps the value it has");
+  assert.deepEqual(ends("e5"), [TODAY, null, null, false, false], "unknown and open: the column takes the run's day");
+  for (const e of c.tables["entity_connections"] ?? []) assert.notEqual((e["metadata"] as Row)["end_date"], TODAY);
+});
+
+test("H: with no later holder on the office page, the agency page's next start is the end", async () => {
+  const c = client(world([official("o1", "Q1")], [edge("e1", "o1")]));
+  await go(c, sources({ page: { QA: [{ q: "Q1", start: "2017-01-01" }, { q: "Q2", start: "2021-03-03", end: "2025-01-01" }] } }));
+  assert.equal(edgeOf(c, "e1").metadata["end_date"], "2021-03-03");
+  assert.equal(edgeOf(c, "e1").metadata["end_inferred"], true);
+});
+
+test("I: is_head is on every P488 edge and on a nomination to the head's title, and on no other", async () => {
+  const c = client(world([official("o1", "Q1"), official("n1", null, { source_ids: { congress_nomination_id: "119-1-00" } }), official("n2", null, { source_ids: { congress_nomination_id: "119-2-00" } })],
+    [edge("e1", "o1", { ended_at: "2026-12-19" }), nomEdge("n1", "n1", "2025-02-01", "Secretary of X."), nomEdge("n2", "n2", "2025-02-01", "Deputy Secretary of X")]));
+  await go(c, sources({}, { at: { a: [["Name n1", "2025-02-01", "Secretary of X.", "119-1-00"], ["Name n2", "2025-02-01", "Deputy Secretary of X", "119-2-00"]] } }));
+  assert.equal(edgeOf(c, "e1").metadata["is_head"], true, "one Wikidata no longer states, already ended");
+  assert.equal(edgeOf(c, "e1").metadata["end_known"], false);
+  assert.equal(edgeOf(c, "n1").metadata["is_head"], true);
+  assert.equal("is_head" in edgeOf(c, "n2").metadata, false);
+});
+
+test("F2 and L: a withdrawn statement's row goes inactive with its role and dates untouched, and its open edge ends unknown", async () => {
+  const c = client(world(
+    [official("o1", "Q1", { term_start: "2013-06-26" }), official("law", "Q7", { full_name: "Judiciary Act of 1789", role_title: "Deputy Head of DOX" })],
+    [edge("e1", "o1", {}, { wikidata_source: "Q1" }), edge("e7", "law", {}, { position_property: "P457" })]));
+  const law = structuredClone([rowOf(c, "law"), edgeOf(c, "e7")]);
+  await go(c, sources({ page: { QA: [{ q: "Q1", rank: "Deprecated" }] } }));
+  assert.deepEqual(["role_title", "is_active", "term_start"].map((k) => rowOf(c, "o1")[k]), ["Head of DOX", false, "2013-06-26"]);
+  const e = edgeOf(c, "e1");
+  assert.deepEqual([e["ended_at"], e.metadata["end_date"], e.metadata["end_known"], e.metadata["is_current"]], [TODAY, null, false, false]);
+  assert.deepEqual([rowOf(c, "law"), edgeOf(c, "e7")], law, "N: the statute's row and edge are not written");
+});
+
+test("L: the Wikidata pass's reads for the sweep name its own source and P488, and no confirmation ends by it", async () => {
+  const c = client(world([official("o1", "Q1"), official("n1", null)],
+    [edge("e1", "o1"), nomEdge("n1", "n1", "2025-02-01", "Deputy Secretary of X")]));
+  const before = structuredClone(edgeOf(c, "n1"));
+  await go(c, sources({ page: { QA: [{ q: "Q1", start: "2025-01-01" }] }, holders: { QA: [{ q: "Q1", start: "2025-01-01" }] } }));
+  assert.deepEqual(edgeOf(c, "n1"), before);
+  const sweep = c.ops.filter((o) => o.kind === "read" && o.filters.some((f) => f.includes("position_property")));
+  assert.deepEqual(sweep.map((o) => o.filters.slice(0, 5)), [
+    ["evidence_source=wikidata", "connection_type=appointment", "from_type=official", "to_type=agency", "metadata->>position_property=P488"]]);
+  assert.deepEqual(c.writes().filter((o) => o.filters.includes("id=n1")), []);
+});
+
+test("L: the nominations pass ends no Wikidata edge: the head stays open beside the nominees", async () => {
+  const c = client(world([official("o1", "Q1")], [edge("e1", "o1")]));
+  await go(c, sources({ page: { QA: [{ q: "Q1", start: "2025-01-01" }] }, holders: { QA: [{ q: "Q1", start: "2025-01-01" }] } },
+    { at: { a: [["Some Nominee", "2025-06-01", "Deputy Secretary of X"]] } }));
+  assert.equal(edgeOf(c, "e1")["ended_at"], null);
+  assert.equal(edgeOf(c, "e1").metadata["is_current"], true);
+});
+
+test("one edge a pair: another source's is taken only to open it for the head, and a confirmation's never", async () => {
+  const s = (end?: string) => sources({ page: { QA: [{ q: "Q1", start: "2025-01-01", ...(end ? { end } : {}) }] }, holders: { QA: [{ q: "Q1", start: "2025-01-01", ...(end ? { end } : {}) }] } });
+  const run = async (source: string, end?: string) => {
+    const c = client(world([official("o1", "Q1")], [edge("e1", "o1", { evidence_source: source }, { position_property: source })]));
+    const { result } = await go(c, s(end));
+    return [edgeOf(c, "e1")["evidence_source"], edgeOf(c, "e1")["ended_at"], (result.metadata?.["held_by_other_source"] as string[]).length];
+  };
+  assert.deepEqual(await run("plum_book"), ["wikidata", null, 0]);
+  assert.deepEqual(await run("plum_book", "2026-01-01"), ["plum_book", null, 1]);
+  assert.deepEqual(await run("congress_nominations"), ["congress_nominations", null, 1]);
+});
+
+// ── the nominations pass ────────────────────────────────────────────────────
+
+const nominee = (id: string) => official(id, null, { source_ids: { congress_nomination_id: `119-${id}-00` } });
+
+test("J: a confirmed nominee's edge an earlier sweep closed reopens", async () => {
+  const c = client(world([nominee("n1")], [nomEdge("n1", "n1", "2025-03-01", "Deputy Secretary of X", { ended_at: "2026-10-24" })]));
+  const { plan } = await go(c, sources({}, { at: { a: [["Name n1", "2025-03-01", "Deputy Secretary of X", "119-n1-00"]] } }));
+  const e = edgeOf(c, "n1");
+  assert.deepEqual([e["ended_at"], e.metadata["end_date"], e.metadata["is_current"]], [null, null, true]);
+  assert.deepEqual((plan.counts["edges"] as Record<string, unknown>)["nominations"], { open: 0, end: 0, reopen: 1, restate: 0 });
+});
+
+test("K: a later confirmation of another person to the head's title ends the earlier one on its day, and its own nominee row", async () => {
+  const c = client(world([nominee("n1"), nominee("n2"), official("n3", null, { source_ids: { congress_nomination_id: "119-n3-00" }, metadata: { source: "plum_book" } })], [
+    nomEdge("n1", "n1", "2025-01-25", "Secretary of X"), nomEdge("n2", "n2", "2026-03-23", "Secretary of X"), nomEdge("n3", "n3", "2025-06-01", "Secretary of X.")]));
+  const s = () => sources({}, { at: { a: [["Name n1", "2025-01-25", "Secretary of X", "119-n1-00"], ["Second Person", "2026-03-23", "Secretary of X", "119-n2-00"], ["Third Woman", "2025-06-01", "Secretary of X.", "119-n3-00"]] } });
+  const { result } = await go(c, s());
+  const ends = (id: string) => { const e = edgeOf(c, id); return [e["ended_at"], e.metadata["end_date"], e.metadata["is_current"]]; };
+  assert.deepEqual(ends("n1"), ["2025-06-01", "2025-06-01", false], "the next confirmation's day, not the last's");
+  assert.deepEqual(ends("n3"), ["2026-03-23", "2026-03-23", false]);
+  assert.deepEqual(ends("n2"), [null, null, true]);
+  assert.deepEqual(["n1", "n2", "n3"].map((id) => rowOf(c, id)["is_active"]), [false, true, true], "a row of another source is left active");
+  assert.equal((result.metadata?.["ended_by_confirmation"] as string[]).length, 2);
+  c.ops.length = 0;
+  await go(c, s());
+  assert.deepEqual(c.writes(), [], "and the second run writes nothing");
+});
+
+test("K: a confirmation of an earlier Congress, stored and no longer fetched, still ends", async () => {
+  const c = client(world([nominee("n1")], [nomEdge("n1", "n1", "2025-01-25", "Secretary of X")]));
+  await go(c, sources({}, { at: { a: [["Second Person", "2027-03-23", "Secretary of X", "120-1-00"]] } }));
+  assert.equal(edgeOf(c, "n1")["ended_at"], "2027-03-23");
+});
+
+test("K: two members under one title that is not the head's both stay open, and so do two rows of one person", async () => {
+  const c = client(world([nominee("n1"), nominee("n2"), nominee("n3"), nominee("n4")], []));
+  await go(c, sources({}, { at: { a: [
+    ["Member One", "2025-02-01", "a Member of the Board of X", "119-n1-00"], ["Member Two", "2026-02-01", "a Member of the Board of X", "119-n2-00"],
+    ["Kevin Warsh", "2025-02-01", "Secretary of X", "119-n3-00"], ["KEVIN WARSH", "2026-02-01", "Secretary of X", "119-n4-00"]] } }));
+  assert.deepEqual((c.tables["entity_connections"] ?? []).map((e) => e["ended_at"]), [null, null, null, null, null]);
+});
+
+test("K: a nominee's row stays active while another confirmed post of theirs is open", async () => {
+  const c = client(world([nominee("n1")], [nomEdge("n1", "n1", "2025-01-25", "Secretary of X"), nomEdge("n9", "n1", "2025-08-01", "Deputy Secretary of Y", { to_id: "b" })]));
+  await go(c, sources({}, { at: { a: [["Name n1", "2025-01-25", "Secretary of X", "119-n1-00"], ["Second Person", "2026-03-23", "Secretary of X", "119-7-00"]] } }));
+  assert.equal(edgeOf(c, "n1")["ended_at"], "2026-03-23");
+  assert.equal(rowOf(c, "n1")["is_active"], true);
+});
+
+test("M: a paging error ends nobody and says so, and leaves an end an earlier run gave", async () => {
+  const c = client(world([nominee("n1"), nominee("n2"), nominee("n3")], [
+    nomEdge("n1", "n1", "2025-01-25", "Secretary of X"),
+    nomEdge("n3", "n3", "2025-01-02", "Secretary of X", { ended_at: "2025-01-25" }, { is_current: false, end_date: "2025-01-25", is_head: true })]));
+  const { result } = await go(c, sources({}, { stopped: "HTTP 500 at offset 250", at: { a: [
+    ["Name n1", "2025-01-25", "Secretary of X", "119-n1-00"], ["Second Person", "2026-03-23", "Secretary of X", "119-n2-00"], ["Name Third", "2025-01-02", "Secretary of X", "119-n3-00"]] } }));
+  assert.equal(edgeOf(c, "n1")["ended_at"], null);
+  assert.equal(edgeOf(c, "n3")["ended_at"], "2025-01-25");
+  assert.equal(c.tables["entity_connections"]?.length, 4, "the nominee read is written");
+  const said = result.metadata?.["congress_nominations"] as Row;
+  assert.deepEqual([said["complete"], said["stopped"], said["later_confirmations_applied"]], [false, "HTTP 500 at offset 250", false]);
+});
+
+test("M: fetchConfirmed says why the paging stopped, keeps the pages read, and never prints the key", async () => {
+  const page = Array.from({ length: 250 }, (_, i) => ({
+    number: i, partNumber: "00", receivedDate: "2025-02-01", nominationType: { isCivilian: true }, organization: "Department of X",
+    description: `Person ${i}, of Ohio, to be Deputy Secretary of X, vice Somebody.`, latestAction: { text: "Confirmed by the Senate", actionDate: "2025-03-01" },
+  }));
+  const agencies = AGENCIES as unknown as Parameters<typeof fetchConfirmed>[0];
+  const answers = (second: () => Promise<unknown>) => { let n = 0; return (() => (n++ === 0 ? Promise.resolve({ ok: true, status: 200, json: async () => ({ nominations: page }) }) : second())) as Parameters<typeof fetchConfirmed>[3]; };
+  const bad = await fetchConfirmed(agencies, "secret", TODAY, answers(() => Promise.resolve({ ok: false, status: 500, json: async () => ({}) })), async () => undefined);
+  assert.deepEqual([bad.stopped, bad.scanned, bad.byAgency.get("a")?.length], ["HTTP 500 at offset 250", 250, 250]);
+  const threw = await fetchConfirmed(agencies, "secret", TODAY, answers(() => Promise.reject(new TypeError("fetch failed"))), async () => undefined);
+  assert.equal(threw.stopped, "TypeError at offset 250");
+  const whole = await fetchConfirmed(agencies, "secret", TODAY, answers(() => Promise.resolve({ ok: true, status: 200, json: async () => ({ nominations: [] }) })), async () => undefined);
+  assert.equal(whole.stopped, null);
+});
+
+test("M: an agency Wikidata did not answer for is not written, and the others are", async () => {
+  const c = client(world([official("o1", "Q1"), nominee("n1")], [edge("e1", "o1"), nomEdge("n1", "n1", "2025-01-25", "Secretary of X", { ended_at: "2026-10-24" })]));
+  rowOf(c, "o90")["role_title"] = "Head of DOY";
+  const { result } = await go(c, sources({}, { at: { a: [["Name n1", "2025-01-25", "Secretary of X", "119-n1-00"]] } }, ["QA"]));
+  assert.deepEqual(c.writes().map((o) => o.filters), [["id=o90"]]);
+  assert.deepEqual([result.failed, result.metadata?.["agencies_failed"]], [1, ["DOX"]]);
+});
+
+test("M: Wikidata answering with no statement at any agency decides nothing", async () => {
+  const c = client(world([official("o1", "Q1")], [edge("e1", "o1")]));
+  await assert.rejects(go(c, sources({ page: { QB: [] } })), /no page at any of 2 agencies/);
+  assert.deepEqual(c.writes(), []);
+});
+
+test("M: the asker asks twice, then one by one, and gives up after three agencies in a row", async () => {
+  const seen: string[] = [];
+  const down = new WikidataAsker(async (q) => { seen.push(q); throw new Error("502"); }, async () => undefined);
+  await down.askBatches("page", ["Q1", "Q2", "Q3", "Q4", "Q5"], (a) => a.join(","));
+  assert.deepEqual(seen, ["Q1,Q2,Q3,Q4,Q5", "Q1,Q2,Q3,Q4,Q5", "Q1", "Q1", "Q2", "Q2", "Q3", "Q3"]);
+  assert.deepEqual(down.skipped.map((s) => s.agency), ["Q1", "Q2", "Q3", "Q4", "Q5"]);
+  const one = new WikidataAsker(async (q) => { if (q.includes("Q2")) throw new Error("502"); return []; }, async () => undefined);
+  await one.askBatches("page", ["Q1", "Q2", "Q3"], (a) => a.join(","));
+  assert.deepEqual([one.skipped.map((s) => s.agency), one.requests.map((r) => r.agencies)], [["Q2"], [["Q1"], ["Q3"]]]);
+});
+
+// ── the switch ──────────────────────────────────────────────────────────────
+
+test("O: dry, nothing is written to officials or entity_connections, nothing is enqueued, and the sync row carries the plan", async () => {
+  const s = () => sources({ page: { QA: [{ q: "Q1", start: "2025-01-01" }] }, holders: { QA: [{ q: "Q1", start: "2025-01-01" }] } }, { at: { a: [
+    ["Name n1", "2025-03-01", "Deputy Secretary of X", "119-n1-00"], ["Twice Named", "2025-04-01", "Under Secretary of X", "119-8-00"], ["TWICE NAMED", "2025-05-01", "Secretary of X", "119-9-00"]] } });
+  const tables = () => world([official("o1", "Q1", { is_active: false }), nominee("n1")], [edge("e1", "o1", { ended_at: "2026-12-19" }), nomEdge("n1", "n1", "2025-03-01", "Deputy Secretary of X", { ended_at: "2026-10-24" })]);
+  const dry = client(tables());
+  const before = structuredClone(dry.tables);
+  const { result, plan } = await go(dry, s(), false);
+  assert.deepEqual(dry.writes(), []);
+  assert.deepEqual(dry.calls, []);
+  assert.deepEqual(dry.tables, before);
+  assert.deepEqual([result.inserted, result.updated, result.failed, result.metadata?.["dry_run"]], [0, 0, 0, true]);
+  assert.deepEqual(result.metadata?.["plan"], {
+    rows: { insert: 0, update: 1, activate: 1, deactivate: 0, rename: 0 },
+    edges: { wikidata: { open: 0, end: 0, reopen: 1, restate: 0 }, nominations: { open: 1, end: 0, reopen: 1, restate: 0 } },
+    nominee_rows_to_insert: 1, nominee_rows_to_adopt: 0, agencies_to_enqueue: 0,
+  });
+  assert.equal(plan.edges.length, 3);
+
+  // The plan is what the applied run writes: one row for the person named twice, and the same edges.
+  const wet = client(tables());
+  const applied = await go(wet, s());
+  assert.deepEqual(applied.plan.edges.map((e) => [e.agency, e.name, e.after]), plan.edges.map((e) => [e.agency, e.name, e.after]));
+  assert.equal(applied.result.inserted, 1);
+});
+
+test("O: only {enabled: true} is on; no row, another value or a failed read is off", async () => {
+  const on = async (rows: Row[], fail?: () => string) => (await applySwitch(client({ pipeline_state: rows }, fail).db)).on;
+  const row = (value: unknown) => [{ key: "agency_leadership_apply", value }];
+  assert.equal(await on(row({ enabled: true })), true);
+  assert.equal(await on([]), false);
+  for (const v of [{ enabled: false }, { enabled: "true" }, {}, null, true]) assert.equal(await on(row(v)), false, JSON.stringify(v));
+  assert.equal(await on(row({ enabled: true }), () => "statement timeout"), false);
+});
+
+test("P: an agency with no statement is enqueued for a summary when the run applies", async () => {
+  const c = client(world([], []));
+  await go(c, sources({}));
+  assert.deepEqual(c.calls, ["enqueue_enrichment a"]);
+});

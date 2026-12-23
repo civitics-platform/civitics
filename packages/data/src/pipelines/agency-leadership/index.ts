@@ -1,168 +1,53 @@
 /**
- * Agency leadership pipeline — FIX-209 (extended).
+ * Agency leadership pipeline: who heads each federal agency, and whom the
+ * Senate has confirmed there. Runs in the nightly's weekly block.
  *
- * Pass 1: Wikidata SPARQL — fetches agency heads (P488) plus sub-Cabinet
- *   positions: deputy heads (P457), administrators (P3764), director generals
- *   (P6774), executive directors (P7628).
- *   Determines correct current holder per position group by sorting start dates
- *   DESC and inferring end dates for past holders who lack explicit P582, fixing
- *   the stale is_current bug (e.g. FCC showing Ajit Pai after Brendan Carr's
- *   start).
+ * Pass 1, Wikidata: for each agency, its chairperson statements (P488), the
+ *   office it names (P2388) and that office's holders on their own pages (P39).
+ *   `headOf` (rule.ts) says who, if anyone, heads the agency now.
+ * Pass 2, Congress.gov: the current Congress's confirmed civilian nominations.
+ *   A nominee's edge stays open until another person is confirmed to the head's
+ *   title at that agency.
  *
- * Pass 2: Congress.gov nominations (current Congress) — Senate-confirmed
- *   officials. Authoritative for current-holder status.
+ * Both gather, decide (plan.ts), then write only what differs from what is
+ * stored. Each pass ends only its own source's edges (FIX-1529).
  *
- * Stale-fix sweep: after each agency, any entity_connections still flagged
- *   is_current=true for officials not in the current-holder set are closed.
+ * THE SWITCH. The run writes only when `pipeline_state` `agency_leadership_apply`
+ * reads {"enabled": true}. Otherwise it is dry: it reads and decides everything,
+ * writes only its own data_sync_log row, and that row carries
+ * `metadata.dry_run` and `metadata.plan`. OPERATIONS §Who heads an agency.
+ *
+ *   tsx src/pipelines/agency-leadership/index.ts [--dry-run] [--plan <file>]
  */
 
+import { writeFileSync } from "node:fs";
 import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civitics/db";
 import { resolveByKey, resolveByName, type LookupResult } from "../../lib/lookup-outcome";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { sleep } from "../utils";
-import { normalizeName, parseDate } from "./rule";
+import {
+  HEAD_PROP, countEdges, countRows, decideHeads, decideNominees, edgeKey,
+  type EdgeWrite, type HeadsPlan, type NomineesPlan, type ResolvedNominee, type StoredEdge, type StoredOfficial, type Writes,
+} from "./plan";
+import { evidenceFrom, normalizeName, standing, type Confirmation, type Evidence } from "./rule";
+import { WikidataAsker, type Asked } from "./wikidata";
 
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = any;
 
 interface AgencyRow {
   id: string;
   name: string;
   acronym: string | null;
   short_name: string | null;
-  wikidata_id: string | null;
+  wikidata_id: string;
 }
 
-interface LeaderBinding {
-  person: { value: string };
-  personLabel: { value: string };
-  posProperty: { value: string };
-  start?: { value: string };
-  end?: { value: string };
-  posLabel?: { value: string };
-}
+/** `pipeline_state` key: {"enabled": true} lets the run write; no row, or any other value, is a dry run. */
+export const APPLY_SWITCH_KEY = "agency_leadership_apply";
 
 // ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const SPARQL_ENDPOINT = "https://query.wikidata.org/sparql";
-const CUTOFF_YEAR = new Date().getFullYear() - 15;
-
-const POSITION_PROP_LABELS: Record<string, string> = {
-  P488: "Head",
-  P457: "Deputy Head",
-  P3764: "Administrator",
-  P6774: "Director General",
-  P7628: "Executive Director",
-};
-
-// ---------------------------------------------------------------------------
-// Wikidata SPARQL — extended to include sub-Cabinet position properties
-// ---------------------------------------------------------------------------
-
-export async function fetchAgencyLeaders(wikidataId: string): Promise<LeaderBinding[]> {
-  const props = Object.keys(POSITION_PROP_LABELS);
-  const unionBlocks = props
-    .map(
-      (prop) => `
-  {
-    wd:${wikidataId} p:${prop} ?stmt .
-    ?stmt ps:${prop} ?person .
-    BIND("${prop}" AS ?posProperty)
-  }`
-    )
-    .join(" UNION ");
-
-  const sparql = `
-SELECT DISTINCT ?person ?personLabel ?posProperty ?start ?end ?posLabel WHERE {
-  ${unionBlocks}
-  OPTIONAL { ?stmt pq:P580 ?start }
-  OPTIONAL { ?stmt pq:P582 ?end }
-  OPTIONAL {
-    ?stmt pq:P794 ?pos .
-    ?pos rdfs:label ?posLabel FILTER(LANG(?posLabel) = "en")
-  }
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en" }
-}
-ORDER BY ?posProperty DESC(?start)
-LIMIT 50`.trim();
-
-  const qs = new URLSearchParams({ query: sparql, format: "json" });
-  const resp = await fetch(`${SPARQL_ENDPOINT}?${qs.toString()}`, {
-    headers: {
-      accept: "application/sparql-results+json",
-      "User-Agent": "Civitics/1.0 (civic data platform; contact@civitics.com)",
-    },
-  });
-  if (!resp.ok) throw new Error(`Wikidata SPARQL ${resp.status}`);
-  const body = (await resp.json()) as { results?: { bindings?: LeaderBinding[] } };
-  return body.results?.bindings ?? [];
-}
-
-// ---------------------------------------------------------------------------
-// Stale is_current cleanup
-// ---------------------------------------------------------------------------
-
-async function closeStaleConnections(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db: any,
-  agencyId: string,
-  currentOfficialIds: Set<string>,
-  today: string
-): Promise<number> {
-  if (currentOfficialIds.size === 0) return 0;
-
-  // FIX-545: silent-zero here made a gateway blip read as "no stale
-  // connections", skipping the is_current cleanup while the run looked clean.
-  // FIX-692 (two parts):
-  //  (1) filter on the real current-ness column (ended_at IS NULL), not
-  //      metadata->>is_current — ended_at is what both this pipeline and the
-  //      rebuild's career_history derivation write; the metadata JSON was
-  //      fragile (empty across rebuild-written rows).
-  //  (2) exclude the current holders IN MEMORY. The old
-  //      `.not("from_id","in",(<list>))` inlined every current official id into
-  //      the request URI, which overflowed Kong's URI limit (`URI too long`)
-  //      once an agency had a few hundred current holders. Per-agency open
-  //      appointment edges are bounded, so an in-memory anti-join is cheap and
-  //      URI-safe.
-  //  (3) scope to THIS pipeline's own evidence sources (wikidata +
-  //      congress_nominations). Its current-holder set is only the Wikidata
-  //      heads + Senate-confirmed cabinet, so an unscoped close clobbered the
-  //      plum-book roster (deputies / Schedule C / SES) that plum-book had
-  //      correctly marked current — 4,272 plum_book edges wrongly closed in one
-  //      local run. plum-book already scopes to its own source; this mirrors it.
-  const openConns = rowsOrThrow(
-    await db
-      .from("entity_connections")
-      .select("id, from_id, metadata")
-      .eq("to_type", "agency")
-      .eq("to_id", agencyId)
-      .eq("from_type", "official")
-      .eq("connection_type", "appointment")
-      .in("evidence_source", ["wikidata", "congress_nominations"])
-      .is("ended_at", null),
-    "agency-leadership stale-connections",
-  ) as Array<{ id: string; from_id: string; metadata: Record<string, unknown> | null }>;
-
-  const staleConns = openConns.filter((c) => !currentOfficialIds.has(c.from_id));
-  if (!staleConns.length) return 0;
-
-  let closed = 0;
-  for (const conn of staleConns) {
-    const updatedMeta = { ...(conn.metadata ?? {}), is_current: false };
-    const { error } = await db
-      .from("entity_connections")
-      .update({ metadata: updatedMeta, ended_at: today, derived_at: new Date().toISOString() })
-      .eq("id", conn.id);
-    if (!error) closed++;
-  }
-  return closed;
-}
-
-// ---------------------------------------------------------------------------
-// Congress.gov nominations pass
+// Congress.gov nominations
 // ---------------------------------------------------------------------------
 
 function parseNomineeDescription(description: string): { name: string; positionTitle: string } | null {
@@ -298,20 +183,23 @@ export async function resolveNominee(
   return inserted.id as string;
 }
 
-async function runCongressNominationsPass(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db: any,
-  agencies: AgencyRow[],
-  federalJurisdictionId: string | null,
-  result: PipelineResult,
-  today: string
-): Promise<void> {
-  const apiKey = process.env["CONGRESS_API_KEY"];
-  if (!apiKey) {
-    console.info("\n  Pass 2: Congress.gov nominations — SKIPPED (CONGRESS_API_KEY not set)");
-    return;
-  }
+type Nominee = NomineeInput & { confirmedDate: string };
 
+export interface Confirmed {
+  byAgency: Map<string, Nominee[]>;
+  scanned: number;
+  /** null when the paging ran to its end; else why it stopped, and then nothing is ended. */
+  stopped: string | null;
+}
+
+/** The current Congress's confirmed civilian nominations at `agencies`. */
+export async function fetchConfirmed(
+  agencies: AgencyRow[],
+  apiKey: string,
+  today: string,
+  get: (url: string) => Promise<Pick<Response, "ok" | "status" | "json">> = (url) => fetch(url, { headers: { accept: "application/json" } }),
+  pause: (ms: number) => Promise<unknown> = sleep,
+): Promise<Confirmed> {
   // 119th Congress started 2025-01-03. Only nominations received after this date
   // represent current-term appointments. Older nominations may still appear in
   // API results despite the congress= filter, so we use receivedDate as a hard
@@ -333,26 +221,27 @@ async function runCongressNominationsPass(
   const pageSize = 250;
   let hasMore = true;
   let totalFetched = 0;
+  let stopped: string | null = null;
 
   // Collect confirmed nominations per agency
-  const confirmedByAgency = new Map<
-    string,
-    Array<{ name: string; nominationId: string; confirmedDate: string; positionTitle: string }>
-  >();
+  const confirmedByAgency = new Map<string, Nominee[]>();
 
   while (hasMore) {
     let nominations: unknown[] = [];
     try {
       const url = `https://api.congress.gov/v3/nomination?congress=${CURRENT_CONGRESS}&format=json&limit=${pageSize}&offset=${offset}&api_key=${apiKey}`;
-      const resp = await fetch(url, { headers: { accept: "application/json" } });
+      const resp = await get(url);
       if (!resp.ok) {
-        console.warn(`  Congress.gov: HTTP ${resp.status} at offset ${offset} — stopping`);
+        stopped = `HTTP ${resp.status} at offset ${offset}`;
+        console.warn(`  Congress.gov: ${stopped} — stopping`);
         break;
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const body = (await resp.json()) as any;
       nominations = body.nominations ?? [];
     } catch (err) {
+      // The key is in the URL, so only the error's name and offset are kept.
+      stopped = `${err instanceof Error ? err.name : "error"} at offset ${offset}`;
       console.warn("  Congress.gov fetch error:", err instanceof Error ? err.message : err);
       break;
     }
@@ -408,315 +297,366 @@ async function runCongressNominationsPass(
       hasMore = nominations.length === pageSize;
     }
     offset += pageSize;
-    await sleep(300);
+    await pause(300);
   }
 
   console.info(
     `  Congress.gov: ${totalFetched} nominations scanned → confirmed matches for ${confirmedByAgency.size} agencies`
   );
-
-  // Upsert officials and connections, then close stale
-  const counts: NominationCounts = { inserted: 0, failed: 0, duplicates: 0, ambiguous_name: 0 };
-  for (const [agencyId, nominees] of confirmedByAgency) {
-    const currentOfficialIds = new Set<string>();
-    const failedBefore = counts.failed;
-
-    for (const nominee of nominees) {
-      const { nominationId, confirmedDate, positionTitle } = nominee;
-      const officialId = await resolveNominee(db, nominee, federalJurisdictionId, counts);
-      if (!officialId) continue;
-      currentOfficialIds.add(officialId);
-
-      // Upsert connection (Congress confirmation is authoritative — is_current=true)
-      await db.from("entity_connections").upsert(
-        {
-          from_type: "official",
-          from_id: officialId,
-          to_type: "agency",
-          to_id: agencyId,
-          connection_type: "appointment",
-          strength: 1.0,
-          occurred_at: confirmedDate,
-          evidence_source: "congress_nominations",
-          metadata: {
-            start_date: confirmedDate,
-            end_date: null,
-            position_title: positionTitle,
-            position_property: "congress_confirmed",
-            is_current: true,
-            congress_nomination_id: nominationId,
-          },
-        },
-        { onConflict: "from_type,from_id,to_type,to_id,connection_type", ignoreDuplicates: false }
-      );
-      result.updated++;
-    }
-
-    // Congress confirmations are authoritative — close stale connections. Not
-    // after a nominee here failed (FIX-1436): that nominee is missing from the
-    // current set, so the sweep would close their open edge on a failed read.
-    const failedHere = counts.failed - failedBefore;
-    if (failedHere > 0) {
-      console.warn(`  agency ${agencyId}: ${failedHere} nominee(s) failed — stale-connection close skipped tonight`);
-    } else if (currentOfficialIds.size > 0) {
-      await closeStaleConnections(db, agencyId, currentOfficialIds, today);
-    }
-  }
-
-  result.inserted += counts.inserted;
-  result.failed += counts.failed;
-  result.metadata = { ...(result.metadata ?? {}), congress_nominations: { ...counts } };
-  console.info(
-    `  Congress.gov nominations: inserted=${counts.inserted} failed=${counts.failed} duplicates=${counts.duplicates} ambiguous_name=${counts.ambiguous_name}`,
-  );
+  return { byAgency: confirmedByAgency, scanned: totalFetched, stopped };
 }
 
 // ---------------------------------------------------------------------------
-// Main pipeline
+// Reading the store
 // ---------------------------------------------------------------------------
 
-export async function runAgencyLeadershipPipeline(): Promise<PipelineResult> {
+const EDGE_COLUMNS = "id, from_id, to_id, evidence_source, strength, occurred_at, ended_at, metadata";
+const asEdge = (r: Record<string, unknown>): StoredEdge => ({
+  ...(r as unknown as StoredEdge), strength: Number(r["strength"]), metadata: (r["metadata"] ?? {}) as Record<string, unknown>,
+});
+
+/** Every official → agency appointment edge of one source. */
+async function edgesOf(db: Db, source: "wikidata" | "congress_nominations", property?: string): Promise<StoredEdge[]> {
+  const rows = await selectAllKeyset<Record<string, unknown>, string>(
+    `agency-leadership ${source} edges`,
+    (after, limit) => {
+      const q = db.from("entity_connections").select(EDGE_COLUMNS)
+        .eq("evidence_source", source).eq("connection_type", "appointment")
+        .eq("from_type", "official").eq("to_type", "agency");
+      return afterKey((property ? q.eq("metadata->>position_property", property) : q).order("id").limit(limit), "id", after);
+    },
+    { key: (r) => r["id"] as string },
+  );
+  return rows.map(asEdge);
+}
+
+const ID_CHUNK = 100;
+async function byIds<T>(ids: string[], label: string, read: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const out: T[] = [];
+  const real = [...new Set(ids)].filter((id) => !id.startsWith(PLANNED));
+  for (let i = 0; i < real.length; i += ID_CHUNK) out.push(...rowsOrThrow(await read(real.slice(i, i + ID_CHUNK)), label));
+  return out;
+}
+
+/** The appointment edges those officials hold, whatever their source: the table keeps one a pair. */
+async function edgesHeldBy(db: Db, ids: string[]): Promise<Map<string, StoredEdge>> {
+  const rows = await byIds<Record<string, unknown>>(ids, "agency-leadership held edges", (chunk) =>
+    db.from("entity_connections").select(EDGE_COLUMNS)
+      .in("from_id", chunk).eq("connection_type", "appointment").eq("from_type", "official").eq("to_type", "agency"));
+  return new Map(rows.map(asEdge).map((e) => [edgeKey(e.from_id, e.to_id), e]));
+}
+
+type NamedRow = Pick<StoredOfficial, "id" | "full_name" | "is_active" | "source">;
+async function officialsByIds(db: Db, ids: string[]): Promise<Map<string, NamedRow>> {
+  const rows = await byIds<{ id: string; full_name: string; is_active: boolean; metadata: { source?: string } | null }>(
+    ids, "agency-leadership officials by id", (chunk) => db.from("officials").select("id, full_name, is_active, metadata").in("id", chunk));
+  return new Map(rows.map((r) => [r.id, { id: r.id, full_name: r.full_name, is_active: r.is_active, source: r.metadata?.source ?? null }]));
+}
+
+/** FIX-545: a failed preload would re-insert every leader, so this read throws rather than come back short. */
+async function officialsByQid(db: Db): Promise<Map<string, StoredOfficial>> {
+  const rows = await selectAllKeyset<Record<string, unknown>, string>(
+    "agency-leadership wikidata officials preload",
+    (after, limit) => afterKey(db
+      .from("officials")
+      .select("id, full_name, role_title, is_active, term_start, term_end, source_ids, metadata")
+      .not("source_ids->>wikidata_id", "is", null)
+      .order("id")
+      .limit(limit), "id", after),
+    { key: (r) => r["id"] as string },
+  );
+  const out = new Map<string, StoredOfficial>();
+  for (const { source_ids, metadata, ...r } of rows) {
+    const qid = (source_ids as Record<string, string> | null)?.["wikidata_id"];
+    if (qid) out.set(qid, { ...(r as unknown as StoredOfficial), qid, source: (metadata as { source?: string } | null)?.source ?? null });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
+
+/** A row a dry run would insert has no id yet; it goes by this prefix. */
+const PLANNED = "planned:";
+
+interface Written { rows_inserted: number; rows_updated: number; edges_inserted: number; edges_updated: number; failed: number }
+
+/** `inserted` maps a Q id to the row this run made for it. */
+async function writeAll(db: Db, w: Writes, federalJurisdictionId: string | null, done: Written): Promise<void> {
+  const inserted = new Map<string, string>();
+  for (const r of w.rows) {
+    if (r.id !== null) {
+      const { error } = await db.from("officials").update({ ...r.after, updated_at: new Date().toISOString() }).eq("id", r.id);
+      if (error) { console.warn(`  ${r.name}: update failed: ${error.message}`); done.failed++; } else done.rows_updated++;
+      continue;
+    }
+    if (!federalJurisdictionId || r.qid === null) continue;
+    const { data, error } = await db.from("officials")
+      .insert({ ...r.after, jurisdiction_id: federalJurisdictionId, source_ids: { wikidata_id: r.qid }, metadata: { source: "wikidata_agency_leadership" } })
+      .select("id")
+      .single();
+    if (!error && data?.id) { inserted.set(r.qid, data.id as string); done.rows_inserted++; continue; }
+    // Case-insensitive recovery lookup — same FIX-325 hardening as resolveNominee's.
+    const { data: found } = await db.from("officials").select("id").ilike("full_name", r.name).maybeSingle();
+    if (found?.id) inserted.set(r.qid, found.id as string);
+    else { console.warn(`  ${r.name}: insert failed: ${error?.message}`); done.failed++; }
+  }
+  for (const e of w.edges) {
+    const from = e.from_id ?? (e.qid === null ? undefined : inserted.get(e.qid));
+    if (from === undefined) continue; // its row was not inserted, and that was counted above
+    const values = { ...e.after, derived_at: new Date().toISOString() };
+    const { error } = e.id !== null
+      ? await db.from("entity_connections").update(values).eq("id", e.id)
+      : await db.from("entity_connections")
+        .insert({ from_type: "official", from_id: from, to_type: "agency", to_id: e.to_id, connection_type: "appointment", ...values });
+    if (error) { console.warn(`  ${e.name}→${e.agency}: edge write failed: ${error.message}`); done.failed++; }
+    else if (e.id !== null) done.edges_updated++;
+    else done.edges_inserted++;
+  }
+}
+
+interface PlannedRow { id: string; created_at: string; full_name: string; source_ids: Record<string, unknown> }
+export interface PlannedNominees { inserts: PlannedRow[]; adopts: Array<{ id: string; source_ids: Record<string, unknown> }> }
+
+/**
+ * A dry run's client for `resolveNominee`: its lookups reach the store, its
+ * writes are kept in `planned` and seen by the lookups after them, so two
+ * nominations of one new person plan one row, as a real run would write.
+ */
+export function recordingClient(db: Db, planned: PlannedNominees): Db {
+  return {
+    from: (table: string) => ({
+      select: (columns: string) => {
+        let q = db.from(table).select(columns);
+        let extra: PlannedRow[] = [];
+        const self = {
+          filter: (column: string, op: string, value: string) => {
+            q = q.filter(column, op, value);
+            const has = (r: { source_ids: Record<string, unknown> }) => r.source_ids["congress_nomination_id"] === value;
+            extra = [...planned.inserts.filter(has), ...planned.adopts.filter(has).map((a) => ({ ...a, created_at: "", full_name: "" }))];
+            return self;
+          },
+          ilike: (column: string, value: string) => {
+            q = q.ilike(column, value);
+            extra = planned.inserts.filter((r) => r.full_name.toLowerCase() === value.toLowerCase());
+            return self;
+          },
+          order: (column: string, how: { ascending: boolean }) => { q = q.order(column, how); return self; },
+          then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => q.then(
+            (res: { data: Array<{ id: string }> | null; error: unknown }) => {
+              const ids = new Set((res.data ?? []).map((r) => r.id));
+              return ok(res.error ? res : { ...res, data: [...(res.data ?? []), ...extra.filter((r) => !ids.has(r.id))] });
+            }, bad),
+        };
+        return self;
+      },
+      update: (values: { source_ids: Record<string, unknown> }) => ({
+        eq: async (_column: string, id: string) => {
+          const own = planned.inserts.find((r) => r.id === id);
+          if (own) own.source_ids = values.source_ids;
+          else planned.adopts.push({ id, source_ids: values.source_ids });
+          return { error: null };
+        },
+      }),
+      insert: (values: { full_name: string; source_ids: Record<string, unknown> }) => ({
+        select: () => ({
+          single: async () => {
+            const id = `${PLANNED}${String(values.source_ids["congress_nomination_id"])}`;
+            planned.inserts.push({ id, created_at: new Date().toISOString(), full_name: values.full_name, source_ids: values.source_ids });
+            return { data: { id }, error: null };
+          },
+        }),
+      }),
+    }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The run
+// ---------------------------------------------------------------------------
+
+/** The two sources, so a test can answer for them. */
+export interface Sources {
+  askHeads: (qids: string[]) => Promise<Asked>;
+  /** null when CONGRESS_API_KEY is not set: the pass is skipped, as before. */
+  confirmed: ((agencies: AgencyRow[], today: string) => Promise<Confirmed>) | null;
+}
+
+function liveSources(): Sources {
+  const apiKey = process.env["CONGRESS_API_KEY"];
+  return {
+    askHeads: async (qids) => { const a = new WikidataAsker(); await a.askHeads(qids, [HEAD_PROP]); return a; },
+    confirmed: apiKey ? (agencies, today) => fetchConfirmed(agencies, apiKey, today) : null,
+  };
+}
+
+export interface LeadershipPlan {
+  dry_run: boolean; today: string; counts: Record<string, unknown>;
+  heads: HeadsPlan["heads"]; notes: Record<string, unknown>;
+  nominee_rows: PlannedNominees; rows: Writes["rows"]; edges: Writes["edges"];
+}
+
+/** Gather, decide, and write when `apply`. Its result's metadata is the sync row's. */
+export async function runLeadership(
+  db: Db,
+  opts: { apply: boolean; today: string },
+  sources: Sources,
+): Promise<{ result: PipelineResult; plan: LeadershipPlan }> {
+  const { apply, today } = opts;
+
+  const { data: agencyData, error: agErr } = await db
+    .from("agencies")
+    .select("id, name, acronym, short_name, wikidata_id")
+    .eq("agency_type", "federal")
+    .not("wikidata_id", "is", null);
+  if (agErr) throw new Error(agErr.message);
+  const agencies = (agencyData ?? []) as AgencyRow[];
+  const label = (a: { acronym: string | null; name: string }): string => a.acronym ?? a.name;
+  console.info(`  ${agencies.length} federal agencies with wikidata_id`);
+
+  const { data: jurData } = await db.from("jurisdictions").select("id").eq("fips_code", "00").maybeSingle();
+  const federalJurisdictionId = (jurData?.id as string | undefined) ?? null;
+  if (!federalJurisdictionId) {
+    console.warn("  WARNING: federal jurisdiction (fips_code=00) not found — official inserts will be skipped");
+  }
+
+  // ── What is stored, before anything is written ────────────────────────────
+  const officials = await officialsByQid(db);
+  const headEdges = await edgesOf(db, "wikidata", HEAD_PROP);
+  const confirmedEdges = await edgesOf(db, "congress_nominations");
+  const held = await edgesHeldBy(db, [...officials.values()].map((o) => o.id));
+  const confirmedRows = await officialsByIds(db, confirmedEdges.map((e) => e.from_id));
+  const confirmations: Confirmation[] = confirmedEdges.map((e) => ({
+    agency_id: e.to_id, name: confirmedRows.get(e.from_id)?.full_name ?? null, occurred_at: e.occurred_at,
+    position_title: typeof e.metadata["position_title"] === "string" ? e.metadata["position_title"] : null,
+  }));
+  console.info(`  ${officials.size} officials with wikidata_id; ${headEdges.length} head edges and ${confirmedEdges.length} confirmation edges stored`);
+
+  // ── Pass 1: Wikidata ──────────────────────────────────────────────────────
+  console.info("\n  Pass 1: Wikidata (the agency's page, its office, the office's holders)");
+  const asked = await sources.askHeads(agencies.map((a) => a.wikidata_id));
+  const all = evidenceFrom({ agencies }, asked.requests);
+  const answered = (ev: Evidence) => ev.page !== null && ev.offices !== null && ev.holders !== null;
+  const evidence = all.filter(answered);
+  const failed = all.filter((ev) => !answered(ev)).map((ev) => ev.agency);
+  for (const a of failed) console.warn(`  ${label(a)}: Wikidata did not answer — its rows and edges are left as they are`);
+
+  // An empty answer over every agency is a bad answer, not 46 people leaving office: the sweep would end them all.
+  for (const part of ["page", "offices", "holders"] as const) {
+    if (headEdges.length > 0 && evidence.length > 0 && evidence.every((ev) => ev[part]?.length === 0)) {
+      throw new Error(`Wikidata answered with no ${part} at any of ${evidence.length} agencies — nothing is decided`);
+    }
+  }
+
+  const heads = decideHeads({ today, evidence, failed: new Set(failed.map((a) => a.id)), officials, headEdges, held, confirmations });
+  for (const h of heads.heads) {
+    if (h.judged !== null) console.info(`  ${h.agency}: ${h.current ?? `nobody (${h.judged}: ${h.fails.join(", ")})`}`);
+  }
+  const done: Written = { rows_inserted: 0, rows_updated: 0, edges_inserted: 0, edges_updated: 0, failed: failed.length };
+  if (apply) {
+    await writeAll(db, heads, federalJurisdictionId, done);
+    if (federalJurisdictionId) {
+      for (const a of agencies.filter((x) => heads.empty.includes(x.id))) {
+        await db.rpc("enqueue_enrichment", {
+          p_entity_id: a.id,
+          p_entity_type: "agency",
+          p_task_type: "summary",
+          p_context: { name: a.name, acronym: a.acronym, wikidata_id: a.wikidata_id },
+        });
+      }
+    }
+  }
+
+  // ── Pass 2: Congress.gov nominations ──────────────────────────────────────
+  const counts: NominationCounts = { inserted: 0, failed: 0, duplicates: 0, ambiguous_name: 0 };
+  const planned: PlannedNominees = { inserts: [], adopts: [] };
+  let nominees: NomineesPlan = { rows: [], edges: [], overruled: [] };
+  let paging: Record<string, unknown> = { skipped: "CONGRESS_API_KEY not set" };
+  if (sources.confirmed === null) {
+    console.info("\n  Pass 2: Congress.gov nominations — SKIPPED (CONGRESS_API_KEY not set)");
+  } else {
+    const confirmed = await sources.confirmed(agencies, today);
+    const complete = confirmed.stopped === null;
+    paging = { scanned: confirmed.scanned, complete, ...(complete ? {} : { stopped: confirmed.stopped, later_confirmations_applied: false }) };
+    if (!complete) console.warn(`  Congress.gov: ${confirmed.stopped} — the nominees read are written, and no confirmation ends another this run`);
+
+    const known = new Map(evidence.map((ev) => [ev.agency.id, { label: label(ev.agency), offices: standing(ev.offices) }]));
+    const client = apply ? db : recordingClient(db, planned);
+    const resolved: ResolvedNominee[] = [];
+    for (const [agencyId, list] of confirmed.byAgency) {
+      if (!known.has(agencyId)) continue; // no offices read, so no head's title to compare: next run
+      for (const nominee of list) {
+        const officialId = await resolveNominee(client, nominee, federalJurisdictionId, counts);
+        if (officialId) resolved.push({ ...nominee, official_id: officialId, agency_id: agencyId });
+      }
+    }
+
+    const ids = resolved.map((n) => n.official_id);
+    const rows = await officialsByIds(db, [...ids, ...confirmedEdges.map((e) => e.from_id)]);
+    for (const p of planned.inserts) rows.set(p.id, { id: p.id, full_name: p.full_name, is_active: true, source: "congress_nominations" });
+    nominees = decideNominees({
+      nominees: resolved, agencies: known, complete, officials: rows, held: await edgesHeldBy(db, ids),
+      stored: confirmedEdges.map((e) => ({ ...e, name: rows.get(e.from_id)?.full_name ?? null })),
+    });
+    for (const o of nominees.overruled) console.info(`  ${o}`);
+    if (apply) await writeAll(db, nominees, federalJurisdictionId, done);
+    console.info(
+      `  Congress.gov nominations: inserted=${counts.inserted} failed=${counts.failed} duplicates=${counts.duplicates} ambiguous_name=${counts.ambiguous_name}`,
+    );
+  }
+
+  // ── What the run says of itself ───────────────────────────────────────────
+  const rows = [...heads.rows, ...nominees.rows];
+  const edges: EdgeWrite[] = [...heads.edges, ...nominees.edges];
+  const planCounts = {
+    rows: countRows(rows),
+    edges: { wikidata: countEdges(edges, "wikidata"), nominations: countEdges(edges, "nominations") },
+    ...(apply ? {} : { nominee_rows_to_insert: planned.inserts.length, nominee_rows_to_adopt: planned.adopts.length, agencies_to_enqueue: heads.empty.length }),
+  };
+  const notes = {
+    current_heads: Object.fromEntries(heads.heads.flatMap((h) => (h.current === null ? [] : [[h.agency, h.current]]))),
+    agencies_failed: failed.map(label), unnamed: heads.unnamed, held_by_other_source: heads.heldByOther,
+    ended_by_confirmation: nominees.overruled,
+  };
+  const result: PipelineResult = {
+    inserted: apply ? done.rows_inserted + counts.inserted : 0,
+    updated: apply ? done.rows_updated + done.edges_inserted + done.edges_updated : 0,
+    failed: done.failed + counts.failed,
+    estimatedMb: 0,
+    metadata: {
+      dry_run: !apply, plan: planCounts, ...notes,
+      congress_nominations: { ...(apply ? counts : { ...counts, inserted: 0 }), ...paging },
+      ...(apply ? { written: { ...done, failed: undefined } } : {}),
+    },
+  };
+  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominee_rows: planned, rows, edges } };
+}
+
+/** Fails closed: a switch that cannot be read is off. */
+export async function applySwitch(db: Db): Promise<{ on: boolean; why: string }> {
+  const { data, error } = await db.from("pipeline_state").select("value").eq("key", APPLY_SWITCH_KEY).maybeSingle();
+  if (error) return { on: false, why: `pipeline_state.${APPLY_SWITCH_KEY} could not be read: ${error.message}` };
+  const on = (data?.value as { enabled?: unknown } | null | undefined)?.enabled === true;
+  return { on, why: `pipeline_state.${APPLY_SWITCH_KEY} is ${data ? (on ? "on" : "not enabled") : "absent"}` };
+}
+
+export async function runAgencyLeadershipPipeline(opts: { dryRun?: boolean; planFile?: string } = {}): Promise<PipelineResult> {
   console.info("\n=== Agency leadership pipeline ===");
 
   const logId = await startSync("agency_leadership");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const db = createAdminClient() as any;
-  const result: PipelineResult = { inserted: 0, updated: 0, failed: 0, estimatedMb: 0 };
-  const today = new Date().toISOString().slice(0, 10);
-
+  const db = createAdminClient() as Db;
   try {
-    // Load all federal agencies that have a wikidata_id
-    const { data: agencyData, error: agErr } = await db
-      .from("agencies")
-      .select("id, name, acronym, short_name, wikidata_id")
-      .eq("agency_type", "federal")
-      .not("wikidata_id", "is", null);
-    if (agErr) throw new Error(agErr.message);
+    const { on, why } = await applySwitch(db);
+    const apply = on && opts.dryRun !== true;
+    console.info(`  ${apply ? "APPLY" : "DRY RUN"}: ${opts.dryRun ? "--dry-run" : why}`);
 
-    const agencies = (agencyData ?? []) as AgencyRow[];
-    console.info(`  ${agencies.length} federal agencies with wikidata_id`);
-
-    // Federal jurisdiction (fips_code='00')
-    const { data: jurData } = await db
-      .from("jurisdictions")
-      .select("id")
-      .eq("fips_code", "00")
-      .maybeSingle();
-    const federalJurisdictionId = jurData?.id as string | null;
-    if (!federalJurisdictionId) {
-      console.warn("  WARNING: federal jurisdiction (fips_code=00) not found — official inserts will be skipped");
-    }
-
-    // Build wikidata_id → official UUID map. FIX-545: silent-zero here meant
-    // a failed preload re-inserted every leader as a new official; paginate
-    // too — the wikidata-bound set grows with each agency pass.
-    const existingOfficials = await selectAllKeyset<{ id: string; source_ids: unknown }, string>(
-      "agency-leadership wikidata officials preload",
-      (after, limit) => afterKey(db
-        .from("officials")
-        .select("id, source_ids")
-        .not("source_ids->>wikidata_id", "is", null)
-        .order("id")
-        .limit(limit), "id", after),
-      { key: (r) => r.id },
-    );
-    const officialByWdId = new Map<string, string>();
-    for (const o of existingOfficials) {
-      const wdId = (o.source_ids as Record<string, string> | null)?.wikidata_id;
-      if (wdId) officialByWdId.set(wdId, o.id as string);
-    }
-    console.info(`  ${officialByWdId.size} officials with wikidata_id already in DB`);
-
-    let noLeadersCount = 0;
-    let totalStaleClosed = 0;
-
-    // ── Pass 1: Wikidata ────────────────────────────────────────────────────
-    console.info("\n  Pass 1: Wikidata SPARQL (P488 head + sub-Cabinet positions)");
-
-    for (const agency of agencies) {
-      if (!agency.wikidata_id) continue;
-
-      let leaders: LeaderBinding[] = [];
-      try {
-        leaders = await fetchAgencyLeaders(agency.wikidata_id);
-        await sleep(1200); // Wikidata rate limit: ~1 req/sec
-      } catch (err) {
-        console.warn(
-          `  ${agency.acronym ?? agency.name}: SPARQL error:`,
-          err instanceof Error ? err.message : err
-        );
-        result.failed++;
-        await sleep(2000);
-        continue;
-      }
-
-      // Filter to last 15 years
-      const recent = leaders.filter((l) => {
-        const endDate = parseDate(l.end?.value);
-        if (!endDate) return true;
-        return new Date(endDate).getFullYear() >= CUTOFF_YEAR;
-      });
-
-      if (recent.length === 0) {
-        noLeadersCount++;
-        if (federalJurisdictionId) {
-          await db.rpc("enqueue_enrichment", {
-            p_entity_id: agency.id,
-            p_entity_type: "agency",
-            p_task_type: "summary",
-            p_context: { name: agency.name, acronym: agency.acronym, wikidata_id: agency.wikidata_id },
-          });
-        }
-        continue;
-      }
-
-      // Group by position property; determine current holder per group
-      const byProp = new Map<string, LeaderBinding[]>();
-      for (const l of recent) {
-        const prop = l.posProperty?.value ?? "P488";
-        const arr = byProp.get(prop) ?? [];
-        arr.push(l);
-        byProp.set(prop, arr);
-      }
-
-      const currentOfficialIds = new Set<string>();
-
-      for (const [positionProp, groupLeaders] of byProp) {
-        // Sort most-recent start first (undefined start → treated as oldest)
-        const sorted = [...groupLeaders].sort((a, b) => {
-          const aStart = parseDate(a.start?.value) ?? "1900-01-01";
-          const bStart = parseDate(b.start?.value) ?? "1900-01-01";
-          return bStart.localeCompare(aStart);
-        });
-
-        // Current holder: only sorted[0] (most-recent start) can be current.
-        // If they already have an explicit past end date the position's current
-        // holder is not in this dataset — mark nobody current rather than
-        // falling back to an older no-end-date entry (the Ajit Pai bug).
-        let currentIdx = -1;
-        const end0 = parseDate(sorted[0].end?.value);
-        if (!end0 || new Date(end0) >= new Date()) {
-          currentIdx = 0;
-        }
-
-        for (let i = 0; i < sorted.length; i++) {
-          const leader = sorted[i];
-          const explicitEnd = parseDate(leader.end?.value);
-          const isCurrent = i === currentIdx;
-
-          // For past holders with no explicit end date, infer end from the
-          // more-recent holder's start date (sorted[i-1] is more recent).
-          let effectiveEnd = explicitEnd;
-          if (!explicitEnd && !isCurrent) {
-            effectiveEnd = i > 0 ? (parseDate(sorted[i - 1].start?.value) ?? today) : today;
-          }
-
-          const personQid = leader.person.value.replace("http://www.wikidata.org/entity/", "");
-          const fullName = leader.personLabel?.value ?? "Unknown";
-          const propLabel = POSITION_PROP_LABELS[positionProp] ?? "Leader";
-          const posTitle =
-            leader.posLabel?.value ?? `${propLabel} of ${agency.acronym ?? agency.name}`;
-
-          // ── Upsert official ────────────────────────────────────────────────
-          let officialId = officialByWdId.get(personQid);
-
-          if (!officialId) {
-            if (!federalJurisdictionId) continue;
-
-            const { data: insertedOfficial, error: insErr } = await db
-              .from("officials")
-              .insert({
-                full_name: fullName,
-                role_title: posTitle,
-                is_active: isCurrent,
-                jurisdiction_id: federalJurisdictionId,
-                source_ids: { wikidata_id: personQid },
-                metadata: { source: "wikidata_agency_leadership" },
-              })
-              .select("id")
-              .single();
-
-            if (insErr) {
-              // Case-insensitive recovery lookup — same FIX-325 hardening as
-              // the Congress-nominations branch above.
-              const { data: found } = await db
-                .from("officials")
-                .select("id")
-                .ilike("full_name", fullName)
-                .maybeSingle();
-              if (found?.id) {
-                officialId = found.id as string;
-                officialByWdId.set(personQid, officialId);
-              } else {
-                console.warn(`  ${fullName}: insert failed: ${insErr.message}`);
-                result.failed++;
-                continue;
-              }
-            } else if (insertedOfficial?.id) {
-              officialId = insertedOfficial.id as string;
-              officialByWdId.set(personQid, officialId);
-              result.inserted++;
-            }
-          } else {
-            await db
-              .from("officials")
-              .update({ is_active: isCurrent, role_title: posTitle, updated_at: new Date().toISOString() })
-              .eq("id", officialId);
-            result.updated++;
-          }
-
-          if (!officialId) continue;
-          if (isCurrent) currentOfficialIds.add(officialId);
-
-          // ── Upsert entity_connection ──────────────────────────────────────
-          const { error: connErr } = await db.from("entity_connections").upsert(
-            {
-              from_type: "official",
-              from_id: officialId,
-              to_type: "agency",
-              to_id: agency.id,
-              connection_type: "appointment",
-              strength: isCurrent ? 1.0 : 0.5,
-              occurred_at: parseDate(leader.start?.value),
-              ended_at: effectiveEnd,
-              evidence_source: "wikidata",
-              metadata: {
-                start_date: parseDate(leader.start?.value),
-                end_date: effectiveEnd,
-                position_title: posTitle,
-                position_property: positionProp,
-                is_current: isCurrent,
-                wikidata_source: personQid,
-              },
-            },
-            { onConflict: "from_type,from_id,to_type,to_id,connection_type", ignoreDuplicates: false }
-          );
-          if (connErr) {
-            console.warn(
-              `  Connection upsert failed (${fullName}→${agency.acronym ?? agency.name}): ${connErr.message}`
-            );
-          }
-        }
-      }
-
-      // Close any stale is_current=true connections for officials no longer current
-      const staleClosed = await closeStaleConnections(db, agency.id, currentOfficialIds, today);
-      totalStaleClosed += staleClosed;
-
-      const staleNote = staleClosed > 0 ? `, ${staleClosed} stale closed` : "";
-      console.info(`  ${agency.acronym ?? agency.name}: ${recent.length} leader(s) processed${staleNote}`);
-    }
-
-    console.info(`\n  ${noLeadersCount} agencies with no Wikidata leaders → enqueued for AI enrichment`);
-    if (totalStaleClosed > 0) {
-      console.info(`  ${totalStaleClosed} stale is_current connections corrected`);
-    }
-
-    // ── Pass 2: Congress.gov nominations ───────────────────────────────────
-    await runCongressNominationsPass(db, agencies, federalJurisdictionId, result, today);
+    const { result, plan } = await runLeadership(db, { apply, today: new Date().toISOString().slice(0, 10) }, liveSources());
+    if (opts.planFile) writeFileSync(opts.planFile, JSON.stringify(plan, null, 1) + "\n");
 
     await completeSync(logId, result);
-    console.info(`\n  ✓ Done. Inserted: ${result.inserted}, updated: ${result.updated}, failed: ${result.failed}`);
+    console.info(`  plan: ${JSON.stringify(plan.counts)}`);
+    console.info(`\n  ✓ Done${apply ? "" : " (dry: nothing written)"}. Inserted: ${result.inserted}, updated: ${result.updated}, failed: ${result.failed}`);
     return result;
   } catch (err) {
     await failSync(logId, err instanceof Error ? err.message : String(err));
@@ -725,7 +665,14 @@ export async function runAgencyLeadershipPipeline(): Promise<PipelineResult> {
 }
 
 if (require.main === module) {
-  runAgencyLeadershipPipeline()
+  const argv = process.argv.slice(2);
+  const at = argv.indexOf("--plan");
+  const planFile = at < 0 ? undefined : argv[at + 1];
+  if (at >= 0 && !planFile) {
+    console.error("--plan needs a file");
+    process.exit(2);
+  }
+  runAgencyLeadershipPipeline({ dryRun: argv.includes("--dry-run"), planFile })
     .then(() => process.exit(0))
     .catch((err) => {
       console.error(err);
