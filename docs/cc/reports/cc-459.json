@@ -1,0 +1,56 @@
+{
+  "cc": "459",
+  "prompt": "cc-prompt-459-agency-heads-the-build-current-only-on-the-office-statement-a-later-confirmation-overrules-each-pass-ends-only-its-own-edges-nominee-edges-reopen-p488-only-behind-a-switch-dry-until-craigs-go-clone-proof-code-only.md",
+  "started_at": "2026-12-23T05:52:58Z",
+  "finished_at": "2026-12-23T06:22:30Z",
+  "head_before": "b56ae471",
+  "head_after": "9d9a13a2",
+  "commits": [
+    {
+      "sha": "94067030",
+      "subject": "[skip vercel] refactor(data): the agency heads' rule moves into the pipeline's folder — rule.ts holds the evidence, the audit's six rules and headOf, the ratified one (R2b and R3 together); wikidata.ts holds the questions and the asker; the evidence script imports both and re-scores the saved audit byte for byte (cc-459 Item 1)"
+    },
+    {
+      "sha": "863d3d37",
+      "subject": "[skip vercel] feat(data): agency-leadership gathers, decides, then writes only what changed, and only behind a switch — a head reads current on the person's own office statement and no later confirmation of another; each pass ends only its own source's edges; a confirmed nominee's edge reopens and ends only on a later confirmation to the head's title (cc-459 Item 2)"
+    },
+    {
+      "sha": "39cfb75f",
+      "subject": "[skip vercel] fix(data): agency-leadership writes a nominee's row once — a person confirmed twice was adopted anew by each nomination every run, 6 rows rewritten on the clone's second run and none of it counted; a row that carries one of the run's nomination ids keeps it, and adoptions are counted (cc-459 Item 2)"
+    },
+    {
+      "sha": "2e36b838",
+      "subject": "[skip vercel] docs: FIX-1529 — OPERATIONS §Who heads an agency (the rule, the four ends, what each pass may end, the switch and how to read a plan), playbook E17 (a sweep ends only what its own pass writes), record-pages s5zg; the repair is in the two commits before this one, behind a switch prod does not have yet (cc-459 Item 4)"
+    },
+    {
+      "sha": "9b7a14a1",
+      "subject": "[skip vercel] docs(fixes): file FIX-1531 — agency-leadership never fetches 256 of the 119th Congress's 521 confirmations, the 2025 cabinet's among them: the list endpoint ignores congress= and the pass stops at the first page received before 2025 (cc-459 Item 5)"
+    },
+    {
+      "sha": "9d9a13a2",
+      "subject": "[skip vercel] chore(fixes): sync after cc-459 — FIX-1529 closed local-only"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1529"
+  ],
+  "fixes_filed": [
+    "FIX-1531"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "the deliberate-break check of the new tests (ten broken copies of the pipeline folder, each expected to fail): the permission check refused the command, bash mutate.sh from the temp folder. Not run, and nothing else needed it"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1529",
+      "what": "on prod after the switch row and the first applied run: nominee edges open, the heads' edges not ended on the run's day, each pass ending only its own source's edges",
+      "after": "2026-12-24"
+    }
+  ]
+}
