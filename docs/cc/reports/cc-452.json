@@ -1,0 +1,64 @@
+{
+  "cc": "452",
+  "prompt": "cc-prompt-452-tue-records-fix1488-closes-on-the-first-switched-on-daily-and-craigs-look-fix1524-day-on-fix1464-six-senators-fix1523-fix1475-recorded-agency-heads-read-and-filed-prod-reads.md",
+  "started_at": "2026-12-23T01:17:41Z",
+  "finished_at": "2026-12-23T01:34:27Z",
+  "head_before": "fb5389f5",
+  "head_after": "becc7f8d",
+  "commits": [
+    {
+      "sha": "b2ece97b",
+      "subject": "[skip vercel] chore(scripts): read-agency-heads-active.sql — the agency-leadership Wikidata pass's officials that read active: each row with its start, its source ids and the person it is linked to, the counts, the role titles by how many active rows each has, and the pipeline's last five runs (cc-452 Item 1)"
+    },
+    {
+      "sha": "cb7e24ac",
+      "subject": "[skip vercel] docs(ops): the first daily after FIX-1488's switch, FIX-1524 a day on and FIX-1464's six senators, read on prod 01:18Z 12-23 (cc-452) — OPERATIONS §One result a person (33,454 officials in the index, 52 results gone, 287 also lines, the search unit 130.1 s, the nine named rows as printed, Craig's look all as expected), §Jurisdiction names in the row (0 / 0 / 0 out of line; the All search 1,053 ms cold, 55 ms warm), §Former members' rows (no roll still holds one of the six) (cc-452 Item 4)"
+    },
+    {
+      "sha": "28a8674a",
+      "subject": "[skip vercel] docs(fixes): file FIX-1527 — agency heads who left office still read active: 19 of the Wikidata source's 46 Head rows on prod, none with a start date (cc-452 Item 5)"
+    },
+    {
+      "sha": "f30f45d7",
+      "subject": "[skip vercel] chore(fixes): record FIX-1488 — one search result a person on prod: the first daily after the switch (06:03:00Z 12-22, complete, search unit 130.1 s) left 33,454 officials and 287 also lines in the index, 0 still to leave, \"adam schiff\" is Schiff's one row, and Craig's look read all as expected (cc-452 A, B)"
+    },
+    {
+      "sha": "0d8c044b",
+      "subject": "[skip vercel] chore(fixes): record FIX-1524 on prod two days on — names, short names and metadata out of line 0 / 0 / 0 at storage m / m / m, and the All list q=Mayag as anon 1,053.1 ms on its first run with 1,786 buffers hit and 1,769 read (54.7 ms on the second), under 3,000 ms (cc-452 D)"
+    },
+    {
+      "sha": "d8012b15",
+      "subject": "[skip vercel] chore(fixes): record FIX-1464 on prod — 0 Senate vote_rolls rows still hold any of the six senators unresolved; Senate votes created after the apply: Inhofe 693, Menendez 1,194, Mullin 1,319, Romney 1,298, Sinema 1,298 (cc-452 D)"
+    },
+    {
+      "sha": "5ad29cfd",
+      "subject": "[skip vercel] chore(fixes): record FIX-1523 on prod — Craig, 16:03 PST 12-20 (00:03Z 12-21): \"the sitemap look was good\" (sitemap.xml holds /officials/91755869-7989-4306-9639-cfaa41a0df8b) (cc-452 D)"
+    },
+    {
+      "sha": "6f3fa64b",
+      "subject": "[skip vercel] chore(fixes): record FIX-1475 on prod — the first weekly receipts §12 after the apply (docs/receipts/2026-12-20.md): people 287, links 605, Drift 0, 23 holds with 0 new and 0 gone against manifest 5 (cc-452 D)"
+    },
+    {
+      "sha": "becc7f8d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-452 — FIX-1488 closes prod-only on f30f45d7 (one search result a person, on prod); FIX-1524, FIX-1464, FIX-1523 and FIX-1475 recorded prod-only; FIX-1527 filed (agency heads read active after they left); 36 → 36 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1488",
+    "FIX-1524",
+    "FIX-1464",
+    "FIX-1523",
+    "FIX-1475"
+  ],
+  "fixes_filed": [
+    "FIX-1527"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
