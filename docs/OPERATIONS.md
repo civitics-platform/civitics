@@ -3508,6 +3508,27 @@ and the boundary backfill (`backfill_jurisdiction_boundary`,
 `upsert_county_jurisdiction`). Prod's last write before the push was at
 05:17:38Z 12-15.
 
+**A day on (cc-452).** Read on prod at 01:18:42–01:19:21Z 2026-12-23, two days
+after the push; R2 ran before anything else in the run read the table.
+FIX-1524's day-on line is recorded on it.
+
+- **R1.** Storage `m` / `m` / `m`. Names, short names and `metadata` out of
+  line 0 / 0 / 0, and `rows_to_rewrite` 0. The heap is 1,774 pages, with
+  `n_tup_upd` 7,308 and `max(updated_at)` 05:17:38Z 12-15, all as R1c left
+  them. So no row has been updated since the push: this shows the
+  rewrite held, not what a write does to it.
+- **R2, as `anon`**, buffers as hit + read from disk:
+
+  | read | first run | second run |
+  |---|---|---|
+  | All, q=Mayag | **1,053.1 ms**, 1,786 + 1,769 | 54.7 ms, 3,548 + 0 |
+  | All, no search | 12.7 ms, 3,552 + 0 | 12.4 ms, 3,548 + 0 |
+  | Civic set, q=Mayag | 24.9 ms, 433 + 9 | 16.9 ms, 434 + 8 |
+
+  The first run read nearly the whole heap from disk (1,769 of 1,774 pages)
+  and stayed under the page's 3,000 ms bound. Before the push the same search
+  took 6,909 ms.
+
 ### The Senate roll walk (FIX-1324, FIX-1372, FIX-1407, FIX-1408)
 
 `data:congress`'s votes step (Step 4 of `packages/data/src/pipelines/congress/votes.ts`,
@@ -3880,6 +3901,26 @@ misses.
   names `L000594`.
 - **Craig's look** at Bishop's, Long's and Haaland's pages: "all three as
   expected".
+
+**The six senators (cc-452).** Read on prod at 01:18:48Z 2026-12-23 with
+`fix1464-read-day-after.sql`. No Senate `vote_rolls` row holds any of the six
+unresolved, so FIX-1464's day-after line is recorded.
+
+| member | Senate `votes` rows, all created after the apply | span | rolls still holding | cc-437 |
+|---|---|---|---|---|
+| Inhofe | 693 | 2021-01-20 → 2022-12-22 | 0 | 693 |
+| Loeffler | 0 | none | 0 | 0 |
+| Menendez | 1,194 | 2021-01-20 → 2024-08-01 | 0 | 1,194 |
+| Mullin | 1,319 | 2023-01-23 → 2026-03-23 | 0 | 513, 806 held |
+| Romney | 1,298 | 2021-01-20 → 2024-12-21 | 0 | 1,200, 98 held |
+| Sinema | 1,298 | 2021-01-20 → 2024-12-21 | 0 | 1,200, 98 held |
+
+- The rows that came in equal the rolls that were held: 806, 98 and 98.
+- Loeffler's 0 rows are her term's. The stored span begins 2021-01-20, the last
+  day of her term.
+- The rest of the read is as cc-437 left it: 735 bioguide rows (538 elected and
+  active, 197 former and inactive), 0 on two rows, 0 candidates carrying one,
+  and Sherrod Brown alone in `promoted_not_former_inactive`.
 
 **The manifest's header.**
 
@@ -5005,6 +5046,35 @@ is `refresh-derived-mvs-daily`'s next run (`by 0 6 * * *`, due 06:00Z 12-22).
   `pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 6 --reason "…" --then "node ../../scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file ../../scripts/fix1488-switch-off.sql"`.
   Before the rebuild has run, that leaves nothing changed. After it, the next
   rebuild writes every row back.
+
+**The first daily (cc-452).** Read on prod at 01:18:43–01:18:46Z 2026-12-23 with
+`fix1488-read-switch-premises.sql` and `fix1488-read-person-search-rows.sql`.
+Every line held, Craig's look read "all as expected", and FIX-1488 closed.
+
+| read | expected | read |
+|---|---|---|
+| the five md5s | `fix1488-switch-on.sql`'s pins | equal |
+| the switch | `{"enabled": true}`, 01:17:28.072588Z 12-22 | the same |
+| the daily after it | started after the switch, `complete` | 06:03:00.079 → 06:06:00.495Z 12-22, `complete`; none running |
+| its search unit | beside 126.3 / 131.2 / 133.2 / 135.1 / 130.4 s | **130.1 s** |
+| the stamp | after the switch | 06:03:12Z 12-22, 399,004 rows |
+| rows with `also_records` | 287, the people | 287 (244 with `alt_names`) |
+| still to leave / to enter | 0 / 0 | 0 / 0 |
+| officials in the index | within 150 of what a rebuild would write now | 33,454 against 33,487: 33 written since |
+| `adam schiff` | Schiff's page row alone | 1 row, `26876d52…` |
+| the nine named rows | each as `search_prints` | nine of nine equal in label, status and also line |
+| anomalies | none | every list empty |
+| the person read | `would_leave` 0, page rows missing 0 | 0, 0 |
+
+- The index went from 33,437 officials to 33,454. The 52 results left, and 69
+  officials rows that had changed since the 12-21 rebuild came in. cc-450's
+  `from_officials_now` had read exactly 33,454.
+- **Craig's look**, about 01:30Z 12-23, at the search box (`adam schiff`,
+  `vance`, `mullin`, `haaland`), `/search?q=schiff`, `/officials` and the
+  graph's picker: "all as expected".
+- Haaland's row reads "Head of DOI" because it takes its linked record's label.
+  That record is one of 19 agency heads of the Wikidata source that read active
+  on prod, none with a start date (`scripts/read-agency-heads-active.sql`).
 
 **Reverts, in order.**
 
