@@ -1338,8 +1338,9 @@ manifest's before the page shipped.
   number, so it is the state's only Representative. A legislative district is
   the active officials whose `metadata->>district_jurisdiction_id` is the id.
   A state is its sitting Senators; DC or a territory is its delegate; a county
-  holds nobody. The plan per row is `src/lib/district-maps/holders.ts`. The
-  GET 200 carries `CDN-Cache-Control: public, s-maxage=300,
+  holds nobody. The plan per row is `src/lib/district-maps/holders.ts` and its
+  reads are `readHolders` (`read-holders.ts`), which the district page calls
+  too. The GET 200 carries `CDN-Cache-Control: public, s-maxage=300,
   stale-while-revalidate=600`; a 400 (malformed id), 404 (no row) or 500
   carries none. `noStore()` keeps Next's Data Cache out (FIX-1214's mechanism).
 - **The files' cache:** `next.config` stamps `/maps/:path*` with
@@ -1357,8 +1358,24 @@ manifest's before the page shipped.
 ### District maps — the district page and the Desk (cc-455, FIX-1528)
 
 **`/districts/[id]` draws its outline first.** ISR 300 s; the render makes
-three small reads (the row, its parent's name, its officials) and no geometry
+three small reads (the row, its parent's name, who holds it) and no geometry
 read.
+
+- **Who it lists:** what `readHolders` names, the reader behind
+  `GET /api/districts/holders`, so the page and the panel on `/districts` name
+  the same people (cc-458, FIX-1530). A congressional member is found by state
+  and number, never by `metadata.district_jurisdiction_id`: that key is missing
+  at 82 of 436 congressional districts on the clone (2026-12-23), DC and
+  Arizona 3 among them. Legislators are read by the key. With nobody on record
+  a congressional page says "No sitting member is on record for this seat."
+  (4 seats on the clone: CA-14, FL-20, GA-13, TX-23). A read that fails or
+  passes 3 s is a degraded render (`readHoldersForRender`): that render is not
+  cached, and it is never shown as an empty list.
+- **Its header** (`district-words.ts`): a congressional number has no leading
+  zero ("District 6"), `00` reads "At-large" and `98` "Delegate". A legislative
+  number is as stored ("District 026"). A legislator's card prints the stored
+  `district_name` with "District" once; a congressional card has no district
+  line.
 
 - **What it fetches, and when.** On a view: the one baked file for its chamber
   (`congressional` → `<st>.json`, `upper` → `<st>-sldu.json`, `lower` →
@@ -1396,6 +1413,11 @@ read.
   six at-large states, DC, the territories) saves on the state's click, with no
   district. The view is component state, never the URL.
 
+**The line under the user's name** follows a saved pick without a reload. The
+page puts the stored pair in `HomePairProvider` and the picker hands each saved
+pair to it (`HomePair.tsx`); nothing is fetched for it. A verified user's line
+names their granted jurisdictions, as before.
+
 **A map pick is a preference, never a grant.** It is one
 `PUT /api/profile/preferences` with `home_state` and `home_district`, the pair
 the two dropdowns under "Pick from a list" save; a save from either moves the
@@ -1407,6 +1429,10 @@ verification writes grants, and live grants win over the pair.
 `civic-blue` are the party badges and amber is a search's. Selected wins over
 yours, yours over lit and dim (`shape-status.ts`). `/districts` passes no
 `yours`.
+
+**The zoom buttons** sit over the drawing's top right corner from 640 px up,
+and in a row under the drawing on a narrower screen (cc-458), on every
+`MapCanvas`.
 
 ### The bill-details walker (FIX-1452)
 

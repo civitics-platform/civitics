@@ -12,6 +12,7 @@ steps:
   - {id: s2b, kind: cc, ref: "cc-421", title: "FIX-1510 on prod (class P, after cc-405's B8 reads prod's rows): the held file into supabase/migrations/ above prod's head, with the 17 short names added; prod's census first, Craig's go, the push, the census again; the FIX closes on that read", done: 2026-12-15}
   - {id: s3, kind: cc, ref: "cc-411", title: "/districts and the homepage link (design §6, 2) — its first read is the B8 id digest on prod (scripts/district-maps-read-id-digest.sql) against manifest.json", done: 2026-12-13}
   - {id: s4, kind: cc, ref: "cc-455", title: "the Desk and the district page draw from the baked files (FIX-1528)", done: 2026-12-22}
+  - {id: s4a, kind: cc, ref: "cc-458", title: "the district page names its member through the holders' plan; the leftovers of cc-455", done: 2026-12-22}
   - {id: s5, kind: decision, ref: "", title: "the first painted layer (M8: nothing is painted until this is decided)"}
 ---
 
