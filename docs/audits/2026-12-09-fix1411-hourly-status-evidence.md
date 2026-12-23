@@ -2211,3 +2211,113 @@ Every run started in `:01` / `:31`, so its boundary is `:02:00` / `:32:00`.
 **None.** T1's `startup_timeouts` is `[]`. T2 carries no timeouts; it reads
 the usage rows. The last remains 22:31:00Z 12-13 (cc-419), about 78.8 h before
 this read.
+
+## The retry's first two hourly ticks (cc-454)
+
+The status half went back to hourly on 12-23, this time on FIX-1518's start
+second. **Both watched ticks are clean, and no job hit `job startup timeout`
+since the deploy.** The change stays live. FIX-1411 is closed on `44aaae8b`
+(`local`); its prod receipt is owed after 04:51Z 12-24.
+
+### The deploy
+
+| instant (12-23) | what |
+|---|---|
+| 04:48:35Z | the gate read (`scripts/prod-gate-read.sql`): no landing, no hold, 0 startup timeouts in 3 h |
+| 04:49:01Z | `ee041e6f` on `main`, carrying the code commit `44aaae8b` |
+| **04:50:21Z** | **Ready**, `dpl_8KCBk6f9ZvLdVVrhGbu5qpz6DDRA`: the parent at `0 * * * *`, `/usage` alone at `30 * * * *` |
+| 05:02:11Z | Ready again on `b56ae471` (cc-457) |
+| 06:26:42Z | Ready again on `f472f15c` (cc-459) |
+
+The two later builds changed nothing under `apps/` or `packages/db`. So the
+06:00Z tick ran on cc-457's build and the 07:00Z tick on cc-459's, with the
+same snapshot code and the same two cron lines.
+
+### The ticks
+
+The two watched ticks are the first two `:00` ticks after a `:30` with no
+status row. The rows above them are the `*/30` line, and 05:00Z is the first
+tick after the deploy, still on a 30-minute gap. Every probe and tick run
+listed `succeeded`.
+
+| tick (Z) | gap min | start → end | `query_time_ms` | probe at `:02` / `:32`, ms | `dispatcher-tick` at `:03` / `:33`, ms |
+|---|---:|---|---:|---:|---:|
+| 02:00 | 30.0 | 02:01:02.9 → 02:01:23.9 | 20,974 | not read | not read |
+| 02:30 | 29.9 | 02:31:02.4 → 02:31:20.8 | 18,422 | 1,571.3 | 974.6 |
+| 03:00 | 29.9 | 03:01:02.2 → 03:01:15.2 | 12,950 | 82.8 | 359.1 |
+| 03:30 | 29.9 | 03:31:03.3 → 03:31:11.8 | 8,519 | 95.2 | 834.9 |
+| 04:00 | 30.1 | 04:01:02.4 → 04:01:15.7 | 13,319 | 245.1 | 924.9 |
+| 04:30 | 30.0 | 04:31:02.4 → 04:31:15.2 | 12,730 | 89.3 | 1,029.4 |
+| 05:00 | 30.3 | 05:01:04.9 → 05:01:31.1 | 26,167 | 2,434.1 | 2,530.3 |
+| **06:00** | **59.7** | **06:01:02.3 → 06:01:11.2** | **8,939** | 87.4 | 2,046.6 |
+| **07:00** | **60.2** | **07:01:02.3 → 07:01:21.2** | **18,906** | 86.0 | 2,669.9 |
+
+- **No launch falls inside either run.** The `:01:00` launches came 2.3 s
+  before each start, and the `:02:00` ones 48.8 s and 38.8 s after each end.
+- **Neither run was longer than a 30-minute-gap run.** On the first try the
+  three runs after a 60-minute gap took 27–40 s. Two ticks do not settle that;
+  the day's read does.
+- **`startup_timeouts` is `[]`.** T1's cron side starts at runid 380817, which
+  is after the 02:02Z and 02:03Z launches (hence "not read") and before
+  02:32Z. It is whole from the deploy on.
+- **`:30` is the usage half alone:** usage rows at 05:30:49Z and 06:30:47Z,
+  with no status row beside either. No usage row in the window has an error.
+
+### The usage half moved later, and it takes most of the margin before `:01:10`
+
+T2's first inner stamp and the row's insert, in seconds past the half hour:
+
+| ticks | first inner stamp | usage row | span |
+|---|---|---|---|
+| 02:00Z → 04:30Z, the `*/30` line (6 rows) | +12.4 to +12.8 | +29.4 to +44.1 | 16.7–31.6 s |
+| 05:00Z, 06:00Z, 07:00Z, the parent | +35.4 to +35.6 | +53.6 to +56.2 | 18.1–20.8 s |
+| 05:30Z, 06:30Z, `/usage` alone | +30.6, +30.8 | +49.3, +47.2 | 18.6, 16.4 s |
+
+The start moved at this deploy, as it did at cc-381's and at cc-385's
+(cc-387's table above), and it then held through the two later builds. What
+moves it is still not read.
+
+- **What it changes.** The status half starts at second 2 of the next minute
+  only if the usage half is done by second 10 of it. On the hourly line that
+  leaves a usage half about **34 s** from its first stamp; the three so far
+  took 18–21 s. A slower one makes the status half wait for **`:02:02`**.
+- **A `:02:02` start is not a collision.** It comes after `:02:00`'s launches
+  and has 58 s before `:03:00`'s, the same room as `:01:02`. FIX-1518 aims for
+  second 2 of any minute. But cc-454's rule and its owed line both say
+  "second 1–12 of `:01`", so read literally they would call it a failure.
+- **How often, as an estimate.** Of the 92 ticks tabled above from 05:00Z 12-09
+  to 01:30Z 12-11, 9 started later than +48.3 s, which is what a usage half
+  over 34 s looks like from a +12.9 s first stamp. At that rate, two or three
+  of a day's 24 hourly ticks would start at `:02:02`.
+
+### The before, for the ring
+
+`node scripts/box-health-minute-profile-lit.mjs` on `ring-20261223T0342Z.json`:
+900 samples, 21:42:22Z 12-21 → 03:40:22Z 12-23, all on the `*/30` line.
+Swap-in in pages/s; LIT is a median over 240.
+
+| bank | `:02` median, over 240 | `:32` median, over 240 | the two slots' share of swap-in |
+|---|---|---|---:|
+| **cc-454** | **417.3**, 28 of 30, LIT | **403.9**, 28 of 30, LIT | **33.0 %** (17.2 + 15.8) |
+| cc-381 (12-07 → 12-09) | 555.7, 30 of 30 | 582.2, 30 of 30 | 24.3 % |
+| cc-281 | 491.9, 30 of 30 | 485.5, 30 of 30 | 38.2 % |
+
+Every other minute: 839 samples, median 41.1, 18 over 240. The slots are
+quieter than cc-381 read them and their share is higher, because the other
+minutes fell further (cc-381's median there was 83.7).
+
+### T1 and T2 as run
+
+The statements are T1 and T2 of `scripts/fix1411-read-status-ticks.sql` as
+committed in `ee041e6f` (`w.lo` 02:00Z 12-23, `w.hi` 05:00Z 12-25), each
+through `node scripts/db-query.mjs --prod --timeout 15s --file <the statement>`.
+
+| read | `read_at` |
+|---|---|
+| T1, after the 06:00Z tick | 2026-12-23T06:03:11.039Z |
+| T2, after the 06:00Z tick | 2026-12-23T06:03:11.834Z |
+| T1, after the 07:00Z tick | 2026-12-23T07:03:10.167Z |
+| T2, after the 07:00Z tick | 2026-12-23T07:03:11.595Z |
+
+The tables above are the 07:03Z reads; the 06:03Z reads carry the same rows up
+to their own instant.
