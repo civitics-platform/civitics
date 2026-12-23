@@ -465,6 +465,7 @@ function when(s: { start: string | null; startPrecision: number | null }): strin
   if (s.startPrecision === 10) return `${s.start.slice(0, 7)} (month only)`;
   return s.start;
 }
+const officeName = (o: Office): string => `${o.label ?? o.qid}${o.rank === "deprecated" ? " (deprecated by Wikidata)" : ""}`;
 const nameOf = (s: Statement): string => s.label ?? (s.mulLabel === null ? s.qid : `${s.mulLabel} (${s.qid}, no English label)`);
 const keeps = (v: Verdict | null): string =>
   v === null ? "unread" : v.ifSame === v.ifOther ? (v.ifSame ? "yes" : "no") : "yes if the same person, no if another";
@@ -493,7 +494,11 @@ export function auditText(a: Audit): string {
     const h = activeAt(s);
     const edge = h?.edges.find((e) => e.agency_id === s.evidence.agency.id) ?? null;
     const isPick = h !== null && s.pick !== null && s.pick.qid === h.qid;
-    const row0 = h === null ? "none active" : `${h.full_name}, ${isPick && s.pick !== null ? when(s.pick) : edge?.occurred_at ?? "no start"}`;
+    // The pass reads every rank; the agency page's rank says which statement Wikidata itself has withdrawn.
+    const withdrawn = isPick && s.evidence.page?.some((x) =>
+      x.prop === "P488" && x.qid === s.pick?.qid && x.start === s.pick.start && x.rank === "deprecated") === true;
+    const row0 = h === null ? "none active"
+      : `${h.full_name}, ${isPick && s.pick !== null ? when(s.pick) : edge?.occurred_at ?? "no start"}${withdrawn ? " (a statement deprecated by Wikidata)" : ""}`;
     const o1 = s.evidence.offices === null || s.evidence.holders === null ? "unread"
       : s.evidence.offices.length === 0 ? "no office named"
       : s.o1 === null ? "no holder read as serving" : `${nameOf(s.o1)}, ${when(s.o1)}`;
@@ -582,7 +587,7 @@ export function auditText(a: Audit): string {
   p(...table(["agency", "office", "holder, start", "row by Q id", "rows by name"], o1s.map((s) => {
     const o = s.o1 as Statement;
     const q = byQid(o.qid), n = nameRows(o);
-    return [label(s.evidence.agency), (s.evidence.offices ?? []).map((x) => x.label ?? x.qid).join("; "),
+    return [label(s.evidence.agency), (s.evidence.offices ?? []).map(officeName).join("; "),
       `${nameOf(o)}, ${when(o)}`, q === null ? "none" : `${q.role_title}, ${q.is_active ? "active" : "not active"}`,
       n === null ? "unread" : `${n.length}${n.length === 0 ? "" : `: ${n.map((r) => `${r.role_title ?? "no title"} (${r.source ?? "no source"}, ${r.is_active ? "active" : "not active"})`).join("; ")}`}`];
   })));
@@ -591,7 +596,7 @@ export function auditText(a: Audit): string {
   p("T compares the title with the English label of the office the agency names.");
   p(...table(["agency", "nominee", "title", "confirmed", "T", "the office's label"], headLike.map(({ s, n }) =>
     [label(s.evidence.agency), n.name ?? "", n.position_title ?? "", n.occurred_at ?? "", n.headTitle ? "match" : "no",
-      (s.evidence.offices ?? []).map((o) => o.label ?? o.qid).join("; ")])));
+      (s.evidence.offices ?? []).map(officeName).join("; ")])));
 
   p(`## ${ASKED_ITEM}`);
   const item = a.requests.find((r) => r.kind === "item")?.bindings ?? [];
