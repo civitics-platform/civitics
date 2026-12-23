@@ -156,13 +156,28 @@ test("F: a second run over the same answers issues no update and no insert", asy
     { at: { a: [["Name n1", "2025-03-01", "Deputy Secretary of X", "119-1-00"], ["Fresh Nominee", "2025-04-01", "Under Secretary of X", "119-2-00"]] } });
   const first = await go(c, s());
   assert.ok(c.writes().length > 0);
-  assert.deepEqual(first.result.metadata?.["written"], { rows_inserted: 1, rows_updated: 3, edges_inserted: 2, edges_updated: 4, failed: undefined });
+  assert.deepEqual(first.result.metadata?.["written"], { rows_inserted: 2, rows_updated: 3, edges_inserted: 2, edges_updated: 4, failed: undefined });
   assert.equal(first.result.inserted, 2);
   c.ops.length = 0;
   const second = await go(c, s());
   assert.deepEqual(c.writes(), []);
   assert.deepEqual([second.result.inserted, second.result.updated, second.result.failed], [0, 0, 0]);
   assert.deepEqual([second.plan.rows, second.plan.edges], [[], []]);
+});
+
+test("F: one person with two confirmed nominations is written once: a row carries one nomination id, and keeps it", async () => {
+  const c = client(world([official("plum", null, { full_name: "Todd Twice", role_title: "DEPUTY", is_active: false, source_ids: { plum_id: "p1" }, metadata: { source: "plum_book" } })], []));
+  const s = () => sources({}, { at: { a: [
+    ["Todd Twice", "2026-08-08", "Secretary of X", "119-2-00"], ["Todd Twice", "2025-03-05", "Deputy Secretary of X", "119-1-00"],
+    ["New Twice", "2026-08-08", "Under Secretary of X", "119-4-00"], ["New Twice", "2025-03-05", "an Assistant Secretary of X", "119-3-00"]] } });
+  const first = await go(c, s());
+  assert.deepEqual([rowOf(c, "plum")["source_ids"], rowOf(c, "plum")["is_active"]], [{ plum_id: "p1", congress_nomination_id: "119-1-00" }, true]);
+  assert.deepEqual([first.result.inserted, first.result.updated], [1, 3], "one row in, one adopted, an edge each");
+  assert.deepEqual((c.tables["entity_connections"] ?? []).slice(1).map((e) => e["occurred_at"]), ["2026-08-08", "2026-08-08"], "the later confirmation is the edge");
+  c.ops.length = 0;
+  const second = await go(c, s());
+  assert.deepEqual(c.writes(), []);
+  assert.deepEqual([second.result.inserted, second.result.updated], [0, 0]);
 });
 
 test("G: the role is the office's name, the dates the office statement's; a deprecated office is not read", async () => {
@@ -403,7 +418,7 @@ test("O: dry, nothing is written to officials or entity_connections, nothing is 
   assert.deepEqual(result.metadata?.["plan"], {
     rows: { insert: 0, update: 1, activate: 1, deactivate: 0, rename: 0 },
     edges: { wikidata: { open: 0, end: 0, reopen: 1, restate: 0 }, nominations: { open: 1, end: 0, reopen: 1, restate: 0 } },
-    nominee_rows_to_insert: 1, nominee_rows_to_adopt: 0, agencies_to_enqueue: 0,
+    nominee_rows_to_insert: 1, nominee_rows_to_adopt: 0, agencies_with_no_statement: 0,
   });
   assert.equal(plan.edges.length, 3);
 

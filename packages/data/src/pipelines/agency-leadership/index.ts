@@ -346,11 +346,13 @@ async function edgesHeldBy(db: Db, ids: string[]): Promise<Map<string, StoredEdg
   return new Map(rows.map(asEdge).map((e) => [edgeKey(e.from_id, e.to_id), e]));
 }
 
-type NamedRow = Pick<StoredOfficial, "id" | "full_name" | "is_active" | "source">;
+type NamedRow = Pick<StoredOfficial, "id" | "full_name" | "is_active" | "source"> & { nominationId: string | null };
 async function officialsByIds(db: Db, ids: string[]): Promise<Map<string, NamedRow>> {
-  const rows = await byIds<{ id: string; full_name: string; is_active: boolean; metadata: { source?: string } | null }>(
-    ids, "agency-leadership officials by id", (chunk) => db.from("officials").select("id, full_name, is_active, metadata").in("id", chunk));
-  return new Map(rows.map((r) => [r.id, { id: r.id, full_name: r.full_name, is_active: r.is_active, source: r.metadata?.source ?? null }]));
+  const rows = await byIds<{ id: string; full_name: string; is_active: boolean; metadata: { source?: string } | null; source_ids: { congress_nomination_id?: string } | null }>(
+    ids, "agency-leadership officials by id", (chunk) => db.from("officials").select("id, full_name, is_active, metadata, source_ids").in("id", chunk));
+  return new Map(rows.map((r) => [r.id, {
+    id: r.id, full_name: r.full_name, is_active: r.is_active, source: r.metadata?.source ?? null, nominationId: r.source_ids?.congress_nomination_id ?? null,
+  }]));
 }
 
 /** FIX-545: a failed preload would re-insert every leader, so this read throws rather than come back short. */
@@ -377,17 +379,19 @@ async function officialsByQid(db: Db): Promise<Map<string, StoredOfficial>> {
 // Writing
 // ---------------------------------------------------------------------------
 
-/** A row a dry run would insert has no id yet; it goes by this prefix. */
+/** A nominee's row not yet inserted has no id; until then it goes by this prefix. */
 const PLANNED = "planned:";
 
 interface Written { rows_inserted: number; rows_updated: number; edges_inserted: number; edges_updated: number; failed: number }
 
-/** `inserted` maps a Q id to the row this run made for it. */
-async function writeAll(db: Db, w: Writes, federalJurisdictionId: string | null, done: Written): Promise<void> {
-  const inserted = new Map<string, string>();
+/** `made` maps a Q id, or a planned nominee's id, to the row this run inserted for it. */
+async function writeAll(db: Db, w: Writes, federalJurisdictionId: string | null, done: Written, made = new Map<string, string>()): Promise<void> {
+  const real = (id: string): string | undefined => (id.startsWith(PLANNED) ? made.get(id) : id);
   for (const r of w.rows) {
     if (r.id !== null) {
-      const { error } = await db.from("officials").update({ ...r.after, updated_at: new Date().toISOString() }).eq("id", r.id);
+      const id = real(r.id);
+      if (id === undefined) continue; // its insert failed, and that was counted
+      const { error } = await db.from("officials").update({ ...r.after, updated_at: new Date().toISOString() }).eq("id", id);
       if (error) { console.warn(`  ${r.name}: update failed: ${error.message}`); done.failed++; } else done.rows_updated++;
       continue;
     }
@@ -396,14 +400,14 @@ async function writeAll(db: Db, w: Writes, federalJurisdictionId: string | null,
       .insert({ ...r.after, jurisdiction_id: federalJurisdictionId, source_ids: { wikidata_id: r.qid }, metadata: { source: "wikidata_agency_leadership" } })
       .select("id")
       .single();
-    if (!error && data?.id) { inserted.set(r.qid, data.id as string); done.rows_inserted++; continue; }
+    if (!error && data?.id) { made.set(r.qid, data.id as string); done.rows_inserted++; continue; }
     // Case-insensitive recovery lookup — same FIX-325 hardening as resolveNominee's.
     const { data: found } = await db.from("officials").select("id").ilike("full_name", r.name).maybeSingle();
-    if (found?.id) inserted.set(r.qid, found.id as string);
+    if (found?.id) made.set(r.qid, found.id as string);
     else { console.warn(`  ${r.name}: insert failed: ${error?.message}`); done.failed++; }
   }
   for (const e of w.edges) {
-    const from = e.from_id ?? (e.qid === null ? undefined : inserted.get(e.qid));
+    const from = e.from_id !== null ? real(e.from_id) : e.qid === null ? undefined : made.get(e.qid);
     if (from === undefined) continue; // its row was not inserted, and that was counted above
     const values = { ...e.after, derived_at: new Date().toISOString() };
     const { error } = e.id !== null
@@ -416,13 +420,43 @@ async function writeAll(db: Db, w: Writes, federalJurisdictionId: string | null,
   }
 }
 
-interface PlannedRow { id: string; created_at: string; full_name: string; source_ids: Record<string, unknown> }
-export interface PlannedNominees { inserts: PlannedRow[]; adopts: Array<{ id: string; source_ids: Record<string, unknown> }> }
+interface PlannedRow { id: string; created_at: string; full_name: string; source_ids: Record<string, unknown>; values: Record<string, unknown> }
+export interface PlannedNominees { inserts: PlannedRow[]; adopts: Array<{ id: string; source_ids: Record<string, unknown>; values: Record<string, unknown> }> }
+
+/** Insert the planned rows and adopt the matched ones. Each adoption is one write a row, whatever the nominations. */
+async function writeNominees(db: Db, planned: PlannedNominees, done: Written, made: Map<string, string>): Promise<void> {
+  for (const p of planned.inserts) {
+    const { data, error } = await db.from("officials").insert({ ...p.values, source_ids: p.source_ids }).select("id").single();
+    if (error || !data?.id) { console.warn(`  ${p.full_name}: insert failed: ${error?.message}`); done.failed++; continue; }
+    made.set(p.id, data.id as string);
+    done.rows_inserted++;
+  }
+  for (const a of planned.adopts) {
+    const { error } = await db.from("officials").update(a.values).eq("id", a.id);
+    if (error) { console.warn(`  ${a.id}: adoption failed: ${error.message}`); done.failed++; } else done.rows_updated++;
+  }
+}
 
 /**
- * A dry run's client for `resolveNominee`: its lookups reach the store, its
- * writes are kept in `planned` and seen by the lookups after them, so two
- * nominations of one new person plan one row, as a real run would write.
+ * A row stores one nomination id, so a person confirmed twice matched by key
+ * for one nomination and by name for the other, and every run each adopted the
+ * row from the other (6 rows on the clone, cc-459). A row that already carries
+ * one of this run's ids keeps it; otherwise the last adoption stands, as before.
+ */
+function settleAdoptions(planned: PlannedNominees, resolved: ResolvedNominee[], stored: Map<string, NamedRow>): void {
+  const last = new Map(planned.adopts.map((a) => [a.id, a]));
+  for (const id of last.keys()) {
+    const has = stored.get(id)?.nominationId;
+    if (has && resolved.some((n) => n.official_id === id && n.nominationId === has)) last.delete(id);
+  }
+  planned.adopts = [...last.values()];
+}
+
+/**
+ * The client `resolveNominee` is given: its lookups reach the store, its writes
+ * are kept in `planned` and seen by the lookups after them, so two nominations
+ * of one new person plan one row. A dry run stops there; a real one then
+ * writes the plan.
  */
 export function recordingClient(db: Db, planned: PlannedNominees): Db {
   return {
@@ -455,7 +489,7 @@ export function recordingClient(db: Db, planned: PlannedNominees): Db {
         eq: async (_column: string, id: string) => {
           const own = planned.inserts.find((r) => r.id === id);
           if (own) own.source_ids = values.source_ids;
-          else planned.adopts.push({ id, source_ids: values.source_ids });
+          else planned.adopts.push({ id, source_ids: values.source_ids, values });
           return { error: null };
         },
       }),
@@ -463,7 +497,7 @@ export function recordingClient(db: Db, planned: PlannedNominees): Db {
         select: () => ({
           single: async () => {
             const id = `${PLANNED}${String(values.source_ids["congress_nomination_id"])}`;
-            planned.inserts.push({ id, created_at: new Date().toISOString(), full_name: values.full_name, source_ids: values.source_ids });
+            planned.inserts.push({ id, created_at: new Date().toISOString(), full_name: values.full_name, source_ids: values.source_ids, values });
             return { data: { id }, error: null };
           },
         }),
@@ -582,7 +616,7 @@ export async function runLeadership(
     if (!complete) console.warn(`  Congress.gov: ${confirmed.stopped} — the nominees read are written, and no confirmation ends another this run`);
 
     const known = new Map(evidence.map((ev) => [ev.agency.id, { label: label(ev.agency), offices: standing(ev.offices) }]));
-    const client = apply ? db : recordingClient(db, planned);
+    const client = recordingClient(db, planned);
     const resolved: ResolvedNominee[] = [];
     for (const [agencyId, list] of confirmed.byAgency) {
       if (!known.has(agencyId)) continue; // no offices read, so no head's title to compare: next run
@@ -594,15 +628,21 @@ export async function runLeadership(
 
     const ids = resolved.map((n) => n.official_id);
     const rows = await officialsByIds(db, [...ids, ...confirmedEdges.map((e) => e.from_id)]);
-    for (const p of planned.inserts) rows.set(p.id, { id: p.id, full_name: p.full_name, is_active: true, source: "congress_nominations" });
+    settleAdoptions(planned, resolved, rows);
+    for (const p of planned.inserts) rows.set(p.id, { id: p.id, full_name: p.full_name, is_active: true, source: "congress_nominations", nominationId: null });
+    for (const a of planned.adopts) { const r = rows.get(a.id); if (r) r.is_active = true; }
     nominees = decideNominees({
       nominees: resolved, agencies: known, complete, officials: rows, held: await edgesHeldBy(db, ids),
       stored: confirmedEdges.map((e) => ({ ...e, name: rows.get(e.from_id)?.full_name ?? null })),
     });
     for (const o of nominees.overruled) console.info(`  ${o}`);
-    if (apply) await writeAll(db, nominees, federalJurisdictionId, done);
+    if (apply) {
+      const made = new Map<string, string>();
+      await writeNominees(db, planned, done, made);
+      await writeAll(db, nominees, federalJurisdictionId, done, made);
+    }
     console.info(
-      `  Congress.gov nominations: inserted=${counts.inserted} failed=${counts.failed} duplicates=${counts.duplicates} ambiguous_name=${counts.ambiguous_name}`,
+      `  Congress.gov nominations: inserted=${planned.inserts.length} adopted=${planned.adopts.length} failed=${counts.failed} duplicates=${counts.duplicates} ambiguous_name=${counts.ambiguous_name}`,
     );
   }
 
@@ -612,7 +652,7 @@ export async function runLeadership(
   const planCounts = {
     rows: countRows(rows),
     edges: { wikidata: countEdges(edges, "wikidata"), nominations: countEdges(edges, "nominations") },
-    ...(apply ? {} : { nominee_rows_to_insert: planned.inserts.length, nominee_rows_to_adopt: planned.adopts.length, agencies_to_enqueue: heads.empty.length }),
+    nominee_rows_to_insert: planned.inserts.length, nominee_rows_to_adopt: planned.adopts.length, agencies_with_no_statement: heads.empty.length,
   };
   const notes = {
     current_heads: Object.fromEntries(heads.heads.flatMap((h) => (h.current === null ? [] : [[h.agency, h.current]]))),
@@ -620,13 +660,13 @@ export async function runLeadership(
     ended_by_confirmation: nominees.overruled,
   };
   const result: PipelineResult = {
-    inserted: apply ? done.rows_inserted + counts.inserted : 0,
+    inserted: apply ? done.rows_inserted : 0,
     updated: apply ? done.rows_updated + done.edges_inserted + done.edges_updated : 0,
     failed: done.failed + counts.failed,
     estimatedMb: 0,
     metadata: {
       dry_run: !apply, plan: planCounts, ...notes,
-      congress_nominations: { ...(apply ? counts : { ...counts, inserted: 0 }), ...paging },
+      congress_nominations: { ...counts, ...(apply ? {} : { inserted: 0 }), ...paging },
       ...(apply ? { written: { ...done, failed: undefined } } : {}),
     },
   };
