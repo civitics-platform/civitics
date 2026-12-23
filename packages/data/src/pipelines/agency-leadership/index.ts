@@ -80,7 +80,7 @@ function parseDate(raw: string | undefined): string | null {
 // Wikidata SPARQL — extended to include sub-Cabinet position properties
 // ---------------------------------------------------------------------------
 
-async function fetchAgencyLeaders(wikidataId: string): Promise<LeaderBinding[]> {
+export async function fetchAgencyLeaders(wikidataId: string): Promise<LeaderBinding[]> {
   const props = Object.keys(POSITION_PROP_LABELS);
   const unionBlocks = props
     .map(
