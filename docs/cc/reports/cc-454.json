@@ -1,0 +1,43 @@
+{
+  "cc": "454",
+  "prompt": "cc-prompt-454-fix1411-retry-status-half-hourly-on-fix1518s-start-second-by-reverting-the-revert-first-two-hourly-ticks-watched-in-the-run-a-startup-timeout-reverts-it-closes-one-fix.md",
+  "started_at": "2026-12-23T04:44:06Z",
+  "finished_at": "2026-12-23T07:06:56Z",
+  "head_before": "275f9bb2",
+  "head_after": "cb8292e0",
+  "commits": [
+    {
+      "sha": "44aaae8b",
+      "subject": "feat(app): FIX-1411 the status half of the platform snapshot runs hourly again, on FIX-1518's start second — the parent cron at :00, the usage half alone at :30; the status snapshot's freshness reads 150 min / 4 h (cc-454)"
+    },
+    {
+      "sha": "ee041e6f",
+      "subject": "[skip vercel] docs: OPERATIONS and packages/db/CLAUDE.md say the platform snapshot's status half runs hourly again, with the retry's rule and its revert; the status ticks' read window set to 02:00Z 12-23 → 05:00Z 12-25 (cc-454 Item 2)"
+    },
+    {
+      "sha": "c0465a6d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-454 — FIX-1411 closed local-only on 44aaae8b, the hourly status half on FIX-1518's start second; its prod receipt is owed 24 h after Ready; delta −1, 35 → 34 open"
+    },
+    {
+      "sha": "cb8292e0",
+      "subject": "[skip vercel] docs(audits): cc-454 — the hourly status half's first two watched ticks are clean: 06:01:02.3Z for 8.9 s and 07:01:02.3Z for 18.9 s, no job startup timeout since Ready 04:50:21Z 12-23; the usage half now starts at +35 s, so one over 34 s puts the status half at :02:02 (cc-454 Item 5)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1411"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1411",
+      "what": "a day on the hourly status half (not owed after Item R): status_snapshot rows since Ready started at second 1-12 of :01 only, their lengths (median, p95, max) beside 16.0 s and 47.4 s, none ending at or past :02:00; platform_usage_snapshot rows at :00 and :30; no job startup timeout on any job in the span (scripts/fix1411-read-status-ticks.sql T1, T2); the ring since Ready folded by minute (box-health-minute-profile-lit.mjs --after <Ready>): the :32 slot no longer LIT, the :02 slot's median and the two slots' share of swap-in beside cc-454's before; each day's swap peak and its instant",
+      "after": "2026-12-24T04:51Z"
+    }
+  ]
+}
