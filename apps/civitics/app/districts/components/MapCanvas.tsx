@@ -9,12 +9,15 @@
  * list beside every map is the keyboard and screen-reader path.
  *
  * Nothing is painted (M8): one neutral fill, one hover, one selected, one
- * "lit by search", one dimmed, all from the app's tokens — no data colour,
- * no red against blue.
+ * "lit by search", one dimmed, one "yours" (cc-455: the viewer's own district
+ * on their Desk), all from the app's tokens — no data colour, no red against
+ * blue. "Yours" is teal: `accent` and `civic-blue` are the party badges and
+ * amber is the search's.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Shape } from "@/lib/district-maps/decode";
+import { shapeStatus, type ShapeStatus } from "@/lib/district-maps/shape-status";
 import {
   clientDeltaToFrame,
   clientToFrame,
@@ -27,12 +30,11 @@ import {
   type ViewBox,
 } from "@/lib/district-maps/viewbox";
 
-type Status = "base" | "lit" | "dim" | "selected";
-
-const FILL: Record<Status, string> = {
+const FILL: Record<ShapeStatus, string> = {
   base: "fill-paper-2 stroke-ink-soft/50",
   lit: "fill-amber/60 stroke-ink-soft/80",
   dim: "fill-paper-2/40 stroke-ink-soft/25",
+  yours: "fill-viz-2/50 stroke-viz-2",
   selected: "fill-ink-soft stroke-ink",
 };
 
@@ -44,6 +46,8 @@ export interface MapCanvasProps {
   selected?: string | null;
   /** the GEOIDs a search lit; null when no search narrows the map */
   lit?: ReadonlySet<string> | null;
+  /** the GEOIDs of the viewer's own district(s), marked in their own paint */
+  yours?: ReadonlySet<string> | null;
   /** a path drawn under the shapes (a state's outline) */
   underlay?: string | null;
   /** a path drawn over the shapes, unfilled (a searched county's outline) */
@@ -56,6 +60,10 @@ export interface MapCanvasProps {
   /** changing it resets the zoom */
   resetKey?: string;
   error?: boolean;
+  /** what the box says when the file could not be read */
+  errorText?: string;
+  /** what the box says with script off */
+  noScriptText?: string;
   /** nothing has been asked for yet (before the URL is read): no loading line, so script-off reads only the noscript line */
   idle?: boolean;
 }
@@ -66,6 +74,7 @@ export function MapCanvas({
   label,
   selected = null,
   lit = null,
+  yours = null,
   underlay = null,
   overlay = null,
   onPick,
@@ -73,6 +82,8 @@ export function MapCanvas({
   hint,
   resetKey,
   error = false,
+  errorText = "The map could not be read. The list still names every place.",
+  noScriptText = "The map needs JavaScript. Every state, DC and territory is listed with it.",
   idle = false,
 }: MapCanvasProps) {
   const [vb, setVb] = useState<ViewBox>(base);
@@ -184,8 +195,7 @@ export function MapCanvas({
   const paths = useMemo(
     () =>
       (shapes ?? []).map((s) => {
-        const status: Status =
-          s.g === selected ? "selected" : lit ? (lit.has(s.g) ? "lit" : "dim") : "base";
+        const status = shapeStatus(s.g, { selected, yours, lit });
         return (
           <path
             key={s.g}
@@ -193,13 +203,13 @@ export function MapCanvas({
             data-g={s.g}
             data-status={status}
             className={`${FILL[status]} cursor-pointer`}
-            strokeWidth={status === "selected" ? 1.5 : 0.75}
+            strokeWidth={status === "selected" || status === "yours" ? 1.5 : 0.75}
             strokeLinejoin="round"
             vectorEffect="non-scaling-stroke"
           />
         );
       }),
-    [shapes, selected, lit],
+    [shapes, selected, yours, lit],
   );
 
   const selectedShape = selected ? shapes?.find((s) => s.g === selected) ?? null : null;
@@ -278,13 +288,13 @@ export function MapCanvas({
         ) : (
           <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-ink-soft">
             {error ? (
-              "The map could not be read. The list still names every place."
+              errorText
             ) : (
               <>
                 {idle ? null : (
                   <span className="animate-pulse" aria-hidden="true">Loading the map…</span>
                 )}
-                <noscript>The map needs JavaScript. Every state, DC and territory is listed with it.</noscript>
+                <noscript>{noScriptText}</noscript>
               </>
             )}
           </div>
