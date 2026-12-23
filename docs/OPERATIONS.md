@@ -1352,7 +1352,61 @@ manifest's before the page shipped.
   current layer and dims the rest. Nothing is selected. Only a click, the
   list, or a district picked by its own name from the box selects one. The
   page never says which district is the viewer's. Saving a pick is the Desk's
-  (the next step in `docs/cc/projects/district-maps.md`).
+  (below).
+
+### District maps — the district page and the Desk (cc-455, FIX-1528)
+
+**`/districts/[id]` draws its outline first.** ISR 300 s; the render makes
+three small reads (the row, its parent's name, its officials) and no geometry
+read.
+
+- **What it fetches, and when.** On a view: the one baked file for its chamber
+  (`congressional` → `<st>.json`, `upper` → `<st>-sldu.json`, `lower` →
+  `<st>-sldl.json`), and the shape in it whose `id` is the row's
+  (`src/lib/district-maps/jurisdiction-shape.ts`). `DistrictOutline` draws the
+  layer with that shape filled, in a frame three times the shape's size
+  (`frame.ts`: kept inside 960 × 600, never under 60 units wide), and the
+  whole state small beside it. A click on a neighbour opens its page.
+- **"Show street map"** is the only thing that loads Mapbox. The press imports
+  `SingleDistrictMap` (mapbox-gl, about 450 kB) and reads
+  `GET /api/districts?id=<uuid>`. So `service_usage`'s `mapbox` / `map_load`
+  self-count is presses from this deploy on, and was page views before it.
+- **`GET /api/districts?id=`** is one district by `query_districts(p_id, 0.0005,
+  1)`, through `createPublicClient`, and reads no other parameter. The 200
+  carries the holders route's edge policy (`s-maxage=300`); a 400 (malformed
+  id), 404 (no boundary) or 500 carries none. `noStore()` keeps Next's Data
+  Cache out. The other parameters keep their cookie client and their own
+  `Cache-Control`.
+- **A district no file draws** (New Hampshire's 39 `derived` floterials) shows
+  its state's outline and "This district is listed, not drawn." Its street map
+  still draws the stored boundary.
+
+**The Desk (`/desk`) has three states**, under "Verification & identity".
+
+- **A user with live constituent grants:** `<st>.json` with their congressional
+  district marked, and one row a granted jurisdiction, each with a picture of
+  its shape (`DeskDistricts`). The senate, house and county files load after
+  the first. A row whose shape is not in a file keeps its link and has no
+  picture. The server passes the rows `readUserDistricts()` already gives.
+- **A user with a saved pair and no grants:** the same map with the saved
+  district marked, one line naming it ("WA-6"), and Change.
+- **A user with neither:** the nation's map, then a state's congressional
+  districts, on the map or from the list (`DistrictPicker`). A click on a
+  district saves at once. A place with one congressional district or none (the
+  six at-large states, DC, the territories) saves on the state's click, with no
+  district. The view is component state, never the URL.
+
+**A map pick is a preference, never a grant.** It is one
+`PUT /api/profile/preferences` with `home_state` and `home_district`, the pair
+the two dropdowns under "Pick from a list" save; a save from either moves the
+other. It writes no grant, no coordinate and no jurisdiction id
+(`picker-writes.test.ts` reads the module for that). Only an address
+verification writes grants, and live grants win over the pair.
+
+**"Yours" is teal** (`viz-2`), a `yours` set on `MapCanvas`: `accent` and
+`civic-blue` are the party badges and amber is a search's. Selected wins over
+yours, yours over lit and dim (`shape-status.ts`). `/districts` passes no
+`yours`.
 
 ### The bill-details walker (FIX-1452)
 

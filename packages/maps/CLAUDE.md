@@ -43,11 +43,14 @@ Principle: `docs/ONBOARDING.md` §Core Principles.
 - `/districts` (cc-411, FIX-1514; the homepage's "Find your representatives")
   draws the baked files in the browser and asks who holds a seat through
   `GET /api/districts/holders`; it reads no geometry from PostGIS and calls no
-  map service. `GET /api/districts` and `GET /api/representatives` still work,
-  but nothing in the app calls them since the homepage `DistrictMap` was
-  removed (FIX-554, FIX-1119). The detail page `/districts/[id]` uses
-  `SingleDistrictMap`. Runbook: `docs/OPERATIONS.md` §District maps — the
-  /districts page.
+  map service. `/districts/[id]` and the Desk draw the same files (cc-455,
+  FIX-1528). **Mapbox loads in one place, on a press:** "Show street map" on
+  `/districts/[id]` imports `SingleDistrictMap` and reads
+  `GET /api/districts?id=`. Import it nowhere else, and never on a page view.
+  `GET /api/districts`' other parameters and `GET /api/representatives` still
+  work, but nothing in the app calls them since the homepage `DistrictMap` was
+  removed (FIX-554, FIX-1119). Runbook: `docs/OPERATIONS.md` §District maps —
+  the /districts page, and the district page and the Desk.
 
 ## Visual principles
 
