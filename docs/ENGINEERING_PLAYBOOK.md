@@ -2289,3 +2289,30 @@ stand, ask what retires the key a row used to have, and what a delete leaves.
 If only a full pass does, capture the old key in the write's own transaction,
 with no handler. A table's triggers cover every writer, and a list of writers
 misses the next one. *FIX-1422 · `20261126006000` · cc-319 A1–A2 and Item 3*
+
+### E17. A sweep ends only what its own pass writes. Two passes with one sweep undo each other.
+
+`agency-leadership` had two passes and one sweep. The Wikidata pass closed every
+open edge at an agency but its own head's, over both sources, so it closed the
+Senate's confirmed nominees. The nominations pass upserted those nominees
+without `ended_at`, so a closed edge stayed closed while its `is_current` was
+written true again. Then it ran the same sweep with the nominees as the ids to
+keep, and closed the head. Every run read `complete`, 0 failed. On prod on
+2026-12-23, **174 of 187** nominees' edges read ended and current at once, and
+**14 of the 19** active heads' edges had ended on the last run's day (cc-457).
+
+FIX-692 had already scoped that sweep, to the pipeline's two sources. The scope
+that mattered was the pass: each held half of the list of who is current, and
+each read the other's half as stale.
+
+A second loop hid in the same file. A row stores one nomination id, so a person
+confirmed twice matched by id for one nomination and by name for the other, and
+each run each nomination took the row from the other. The run's own counts never
+saw it. A hash of the table around a second run did: 6 rows (cc-459).
+
+**Apply:** a sweep takes its scope from the pass that owns the rows, never from
+the pipeline. An upsert that means "open" sends the closing column as null. When
+two writers can reach one row, decide the final value first and write it once.
+Prove it with a second run over the same input: hash the target before and
+after, because a run cannot count a write it does not know it made.
+*FIX-1529 · `pipelines/agency-leadership/plan.ts` · cc-457, cc-459*

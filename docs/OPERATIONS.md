@@ -5984,6 +5984,89 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
+### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, cc-459)
+
+`pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
+as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
+`plan.ts` decides what to write, `wikidata.ts` asks, `index.ts` runs both passes.
+
+**The rule** (`headOf`). One person an agency, or nobody. The newest-starting
+chairperson statement (P488) that Wikidata has not deprecated is current only
+when all hold:
+
+- it has a start, and no end or an end after today;
+- it names a human with a name: the English label, else the `mul` one;
+- the agency names an office (P2388), and the person holds a statement for that
+  office (P39), not deprecated, with no end or an end after today;
+- the store holds no confirmation of another person to the head's title after
+  the start. The head's title is the office's English name without a leading
+  "United States ". A pair that shares only a last name is not decided, so it
+  overrules nobody.
+
+**What a person's row takes.** `is_active` is the rule's verdict. `role_title`,
+`term_start` and `term_end` come from the person's office statement ("Secretary
+of the Interior"); without one, `Head of <acronym>` and the agency statement's
+dates. A head cannot be found by `role_title LIKE 'Head of %'`: read
+`metadata.is_head` on the appointment edge.
+
+**The end of a Wikidata edge** is the first of these that is known:
+
+| the end | `metadata` |
+|---|---|
+| the office statement's | `end_date` |
+| the agency statement's | `end_date` |
+| the start of the office's next holder (office page, then agency page) | `end_date`, `end_inferred: true` |
+| unknown | `end_date: null`, `end_known: false` |
+
+`metadata.end_date` is never the run's day. With an unknown end the column
+`ended_at` keeps the value it has, or takes the run's day once: read it as "not
+open", never as a date someone left.
+
+**What each pass may end** (playbook E17).
+
+- The Wikidata pass ends `wikidata` edges with `position_property` `P488`, and
+  nothing else. Its sweep, `closeStaleConnections`, takes the open ones whose
+  statement is gone or deprecated.
+- The nominations pass ends a `congress_nominations` edge in one case: another
+  person was confirmed to the head's title at that agency on a later day. The
+  edge ends that day. Any other confirmed nominee's edge stays open.
+- When the Congress.gov paging stops early, that pass ends nobody, and
+  `metadata.congress_nominations` says `complete: false` and why. An agency
+  Wikidata did not answer for is not written: `metadata.agencies_failed`.
+- The table keeps one edge an official and agency, whatever its source. The
+  Wikidata pass takes another source's edge only to open it for the current
+  head, and never a confirmation's (`metadata.held_by_other_source`).
+
+**The switch.** The run writes only while `pipeline_state`
+`agency_leadership_apply` reads `{"enabled": true}`. With no row, any other
+value or a failed read, it is dry: it asks, decides, and writes only its own
+`data_sync_log` row. That row reads `complete`, 0 inserted, 0 updated,
+`metadata.dry_run: true`, and carries the counts in `metadata.plan` and the
+heads in `metadata.current_heads`. The canary reads it as fresh:
+`check_rollup_freshness` asks only for `status = 'complete'`.
+
+- **To read a plan:** `--dry-run --plan <file>` writes it whole, and `--dry-run`
+  holds whatever the switch says. `heads` gives each agency's verdict and every
+  condition it failed; `rows` and `edges` give each write `before` and `after`,
+  and an edge's `why` names its end. In the counts, `open` is a new open edge,
+  `end` closes one, `reopen` opens an ended one, and `restate` changes only its
+  other values. `nominee_rows` lists the officials rows Pass 2 inserts or adopts.
+- **A run that changes nothing** plans 0 rows and 0 edges. Two runs over the
+  same answers must read so: the second write nothing.
+- **To revert:** delete the switch row, and the next run is dry. What an
+  applied run wrote stays.
+
+**On the clone (cc-459, 12-23 06:13Z).** The first applied run left six current
+heads: Hegseth (DOD), Wright (DOE), Rubio (DOS), Zeldin (EPA), Warsh (FRS) and
+Rollins (USDA). It wrote 46 officials rows and 46 Wikidata edges, reopened 172
+nominee edges and gave the 72 people confirmed on 12-20 one each. The 18 statute
+rows did not change. Prod has no switch row.
+
+**Known gap.** `/v3/nomination?congress=119` ignores its filter: it lists every
+Congress by update date, and the pass stops at the first page received before
+2025. It sees 265 of the 119th's 521 usable confirmations. Rubio's, Noem's and
+Bondi's are among the 256 it never fetches.
+
 ### Windows-Specific: Exit Code Fix
 
 On Windows, Node.js pipelines may crash with **exit code 3221226505** (Windows/Node libuv issue). This is fixed in the codebase by appending:

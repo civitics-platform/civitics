@@ -7,10 +7,13 @@
 --
 -- The rows are packages/data/src/pipelines/agency-leadership/index.ts's
 -- Wikidata pass: officials whose metadata.source is
--- 'wikidata_agency_leadership'. The pass marks the newest-starting holder of a
--- position current when the statement carries no end date, and it writes no
--- term_start to officials (the start goes to the appointment edge's
--- occurred_at). This file reads which rows are active; it does not read why.
+-- 'wikidata_agency_leadership'. Until cc-459's switch
+-- (pipeline_state.agency_leadership_apply) is on, the rows are the old rule's:
+-- the newest-starting holder with no end date, role 'Head of <acronym>', no
+-- term_start. After an applied run the role is the office's name, so the
+-- head_of_* counts below cover only the agencies that name no office or whose
+-- person holds no statement for it; "active" lists every one. OPERATIONS §Who
+-- heads an agency. This file reads which rows are active; it does not read why.
 --
 -- The keys:
 --   active   every row of that source with is_active, by role_title: id,

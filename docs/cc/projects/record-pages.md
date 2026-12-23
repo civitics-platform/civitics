@@ -45,6 +45,7 @@ steps:
   - {id: s5zd, kind: cc, ref: "cc-428", title: "the held members' supervised prod apply (FIX-1464, FIX-1480), on format 4: Craig's eight verdicts (each with its evidence page) committed to former-members-reviewed.tsv, the manifest built on prod and committed, his go, --apply, --verify, then the House re-read pass on his go", done: 2026-12-17}
   - {id: s5ze, kind: cc, ref: "cc-439", title: "the person linker joins the four sibling stubs on prod (FIX-1475): Inhofe's, Mullin's, Romney's and Sinema's earlier candidacies become records on their member's page; a manifest built on prod, Craig's go (everything: the four and Haaland's K4 pair), --apply (5 people, 10 links, 0 refused), --verify, his look", done: 2026-12-19}
   - {id: s5zf, kind: cc, ref: "cc-457", title: "the agency heads' evidence read (FIX-1527): Wikidata's agency and office pages beside the Senate's confirmations, six rules scored on prod's rows; no repair", done: 2026-12-23}
+  - {id: s5zg, kind: cc, ref: "cc-459", title: "the agency heads' rule built behind a switch, dry until Craig's go (FIX-1527, FIX-1529)", done: 2026-12-23}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -458,6 +459,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
 - **cc-457** (s5zf) read the evidence for the agency heads (FIX-1527) and scored
   six rules on prod's 19 active heads: `docs/audits/2026-12-23-agency-heads-evidence.md`.
   Nothing was repaired; the rule is Craig's to choose.
+- **cc-459** (s5zg) built the rule Craig chose into agency-leadership, and ended
+  the two passes' closing of each other's edges (FIX-1529). It is proved on the
+  clone: six current heads, and a repeat run writes nothing. On prod the pass
+  runs dry until its switch row is written (OPERATIONS §Who heads an agency).
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
