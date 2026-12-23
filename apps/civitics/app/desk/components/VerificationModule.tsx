@@ -1,5 +1,6 @@
-import { DistrictPickerForm } from "../../profile/DistrictPickerForm";
 import { VerifyConstituentForm } from "../../profile/VerifyConstituentForm";
+import { DeskDistricts } from "./DeskDistricts";
+import { DistrictPicker } from "./DistrictPicker";
 import { MovedVerify } from "./MovedVerify";
 
 export type VerifiedJurisdiction = { id: string; name: string };
@@ -10,8 +11,14 @@ export type OfficialClaim = {
   expires_at: string | null;
   name: string;
 };
-/** One granted jurisdiction, linked to its page. */
-export type DeskDistrict = { id: string; name: string; href: string };
+/** One granted jurisdiction, linked to its page; `type` and `chamber` find its shape. */
+export type DeskDistrict = {
+  id: string;
+  name: string;
+  href: string;
+  type: string | null;
+  chamber: string | null;
+};
 /** One representative, as readUserRepresentatives() gives it. */
 export type DeskRepresentative = {
   id: string;
@@ -25,10 +32,12 @@ export type DeskRepresentative = {
  *
  * cc-407 (FIX-1508): a verified constituent's districts are read from their
  * grants (src/lib/user-districts.ts), so a verified user gets no dropdowns:
- * the verified card, "Your districts", "Your representatives" (federal, then
- * state) and an "I moved" link that opens the verify form in place. A user
- * who has not verified gets the verify form, then the picker (their state and
- * congressional district), then one line on what verification adds.
+ * the verified card, "Your districts" (cc-455: their state's map and a
+ * picture a row), "Your representatives" (federal, then state) and an "I
+ * moved" link that opens the verify form in place. A user who has not
+ * verified gets the verify form, then the picker (their state and
+ * congressional district, on a map or from two dropdowns), then one line on
+ * what verification adds.
  */
 export function VerificationModule({
   verifiedJurisdictions,
@@ -37,6 +46,7 @@ export function VerificationModule({
   initialState,
   initialDistrict,
   districts,
+  districtsState,
   representatives,
 }: {
   verifiedJurisdictions: VerifiedJurisdiction[];
@@ -46,6 +56,8 @@ export function VerificationModule({
   initialDistrict: number | null;
   /** The granted jurisdictions, for a verified user. */
   districts: DeskDistrict[];
+  /** Their state's postal code, or null when the grants give none. */
+  districtsState: string | null;
   /** The verified user's representatives; null when the read failed. */
   representatives: DeskRepresentative[] | null;
 }) {
@@ -85,18 +97,10 @@ export function VerificationModule({
             </p>
           </div>
 
-          {/* Your districts — one line per granted jurisdiction */}
+          {/* Your districts — the state's map, then one line per granted jurisdiction */}
           <div className="mt-6 border border-rule bg-paper p-5">
             <h3 className="font-serif text-base font-semibold text-ink">Your districts</h3>
-            <ul className="mt-3 divide-y divide-rule">
-              {districts.map((d) => (
-                <li key={d.id} className="py-2">
-                  <a href={d.href} className="text-sm font-medium text-ink hover:text-accent">
-                    {d.name}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <DeskDistricts state={districtsState} districts={districts} />
           </div>
 
           {/* Your representatives — federal, then state */}
@@ -123,7 +127,7 @@ export function VerificationModule({
         <>
           <VerifyConstituentForm />
           {/* District picker — sets home_state/home_district for the USER graph node */}
-          <DistrictPickerForm initialState={initialState} initialDistrict={initialDistrict} />
+          <DistrictPicker initialState={initialState} initialDistrict={initialDistrict} />
           <p className="mt-3 text-sm text-ink-soft">Verify your address to add your state legislators.</p>
         </>
       )}

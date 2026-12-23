@@ -11,8 +11,8 @@
  * about 0.1 at 960 wide, so nothing a viewer can see moves, and a path string
  * is about half the length it would be at full precision.
  */
-import { feature, merge } from "topojson-client";
-import type { GeometryCollection, MultiPolygon, Polygon, Topology } from "topojson-specification";
+import { feature } from "topojson-client";
+import type { GeometryCollection, Topology } from "topojson-specification";
 
 /** The properties every baked shape carries (manifest `properties`). */
 export interface ShapeProps {
@@ -107,17 +107,6 @@ export function decodeObject(topology: Topology, objectName: string): Shape[] {
     out.push({ ...props, path, bbox });
   }
   return out;
-}
-
-/**
- * The outer edge of one object's shapes, as a path: a layer that tiles its
- * state gives the state's outline without a second file (cc-455).
- */
-export function outlineOf(topology: Topology, objectName: string): string {
-  const object = topology.objects[objectName] as GeometryCollection<ShapeProps> | undefined;
-  if (!object || !Array.isArray(object.geometries) || object.geometries.length === 0) return "";
-  const polygons = object.geometries.filter((g) => g.type === "Polygon" || g.type === "MultiPolygon");
-  return geometryToPath(merge(topology, polygons as Array<Polygon | MultiPolygon>)).path;
 }
 
 const LABEL_ORDER = new Intl.Collator("en", { numeric: true, sensitivity: "base" });

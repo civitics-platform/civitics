@@ -38,6 +38,11 @@ const FILL: Record<ShapeStatus, string> = {
   selected: "fill-ink-soft stroke-ink",
 };
 
+/** The key to "yours", for the line that names it: the mark is never colour alone. */
+export function YoursSwatch() {
+  return <span aria-hidden="true" className="inline-block h-3 w-3 shrink-0 border border-viz-2 bg-viz-2/50" />;
+}
+
 export interface MapCanvasProps {
   base: ViewBox;
   shapes: readonly Shape[] | null;

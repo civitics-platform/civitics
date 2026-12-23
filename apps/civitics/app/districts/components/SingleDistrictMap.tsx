@@ -23,7 +23,8 @@ function tokenRgb(varName: string): string {
  * FIX-1090 — the BEST-EFFORT half of the Mapbox self-count.
  *
  * This is the only live map mount on the site: `/districts/[id]` renders it
- * through DeferredDistrictMap. The other component that instantiates a
+ * through DeferredDistrictMap, once a visitor presses "Show street map"
+ * (cc-455), so the count is presses, no longer page views. The other component that instantiates a
  * `mapboxgl.Map`, `app/components/DistrictMap.tsx`, already had a tracker and
  * is ORPHANED — nothing imports it — which is why `service_usage` is empty on
  * prod despite the table existing since Phase 1 and the increment RPC existing

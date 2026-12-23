@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { createPublicClient } from "@civitics/db";
-import type { MultiPolygon, Polygon } from "geojson";
 import { DeferredDistrictMap } from "../components/DeferredDistrictMap";
+import { DistrictOutline } from "../components/DistrictOutline";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
 import { canonicalForEntity } from "@/lib/canonical";
+import { chamberLayer } from "@/lib/district-maps/jurisdiction-shape";
+import { serializeView } from "@/lib/district-maps/url-state";
+import { isMapPlace } from "@/lib/district-maps/layers-2024";
 
 // FIX-645: this page reads only public (RLS USING(true)) data and emits no
 // per-user content, so force-dynamic was pure overhead — every hit fully
@@ -34,6 +37,7 @@ interface DistrictRow {
   name:       string | null;
   short_name: string | null;
   parent_id:  string | null;
+  census_geoid: string | null;
   metadata:   Record<string, unknown> | null;
 }
 
@@ -54,21 +58,19 @@ interface OfficialRow {
   district_name: string | null;
 }
 
-// FIX-684: request-cached, so the page's one call is the one geometry read per
-// render. The boundary map stays on every district, empty leaves included
-// (Craig, 2026-10-03) — only generateMetadata stopped calling this.
+// cc-455: no geometry read. The outline is a baked file the browser fetches,
+// and the street map's GeoJSON is GET /api/districts?id=, read on its button.
 const loadDistrict = cache(async (id: string): Promise<{
   district: DistrictRow;
   parent: ParentRow | null;
   officials: OfficialRow[];
-  geometry: Polygon | MultiPolygon | null;
 } | null> => {
   const supabase = createPublicClient();
 
   const { data: district } = await withDbTimeout(
     supabase
       .from("jurisdictions")
-      .select("id, name, short_name, parent_id, metadata")
+      .select("id, name, short_name, parent_id, census_geoid, metadata")
       .eq("id", id)
       .eq("type", "district")
       .single<DistrictRow>(),
@@ -77,7 +79,7 @@ const loadDistrict = cache(async (id: string): Promise<{
   );
   if (!district) return null;
 
-  const [parentRes, officialsRes, geomRes] = await Promise.all([
+  const [parentRes, officialsRes] = await Promise.all([
     district.parent_id
       ? withDbTimeout(
           supabase.from("jurisdictions").select("name").eq("id", district.parent_id).single<ParentRow>(),
@@ -95,30 +97,12 @@ const loadDistrict = cache(async (id: string): Promise<{
       3000,
       "district:officials",
     ),
-    withDbTimeout(
-      supabase.rpc("query_districts" as never, {
-        p_id: id,
-        p_simplify_tolerance: 0.0005,
-        p_limit: 1,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any),
-      3000,
-      "district:geometry",
-    ),
   ]);
-
-  type Row = { id: string; geom_geojson: string | null };
-  const matched = (geomRes.data as Row[] | null)?.[0] ?? null;
-  let geometry: Polygon | MultiPolygon | null = null;
-  if (matched?.geom_geojson) {
-    try { geometry = JSON.parse(matched.geom_geojson) as Polygon | MultiPolygon; } catch { /* skip */ }
-  }
 
   return {
     district,
     parent: (parentRes.data as ParentRow | null) ?? null,
     officials: ((officialsRes.data as OfficialRow[] | null) ?? []),
-    geometry,
   };
 });
 
@@ -173,24 +157,42 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
   assertRenderNotDegraded();
   if (!data) notFound();
 
-  const { district, parent, officials, geometry } = data;
+  const { district, parent, officials } = data;
   const meta = district.metadata ?? {};
   const chamber = (meta["chamber"] as string | undefined) ?? null;
   const stateAbbr = (meta["state_abbr"] as string | undefined) ?? null;
   const districtNum = (meta["district_id"] as string | undefined) ?? null;
 
-  const chamberLabel = chamber === "upper" ? "State Senate" : chamber === "lower" ? "State House" : "Legislative";
+  const chamberLabel =
+    chamber === "congressional" ? "Congressional district"
+    : chamber === "upper" ? "State Senate"
+    : chamber === "lower" ? "State House"
+    : "Legislative";
+
+  // The state on /districts with this district selected; a floterial has no
+  // GEOID, so its link opens the layer with nothing selected.
+  const layer = chamberLayer(chamber);
+  const stateViewHref = stateAbbr && isMapPlace(stateAbbr)
+    ? `/districts${serializeView({
+        state: stateAbbr.toLowerCase(),
+        layer,
+        d: layer ? district.census_geoid : null,
+        county: null,
+      })}`
+    : null;
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
       <nav className="text-xs text-ink-soft/70 mb-3">
         <Link href="/" className="hover:text-accent">Home</Link>
         <span className="mx-2">/</span>
-        <span>Districts</span>
+        <Link href="/districts" className="hover:text-accent">Districts</Link>
         {parent?.name && (
           <>
             <span className="mx-2">/</span>
-            <span>{parent.name}</span>
+            {stateViewHref
+              ? <Link href={stateViewHref} className="hover:text-accent">{parent.name}</Link>
+              : <span>{parent.name}</span>}
           </>
         )}
       </nav>
@@ -203,8 +205,17 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
         </p>
       </header>
 
-      <section className="mb-8">
-        <DeferredDistrictMap geometry={geometry} />
+      <section className="mb-8 space-y-4" aria-label="Map">
+        <DistrictOutline
+          key={district.id}
+          id={district.id}
+          name={district.name ?? "this district"}
+          state={stateAbbr}
+          stateName={parent?.name ?? stateAbbr ?? "its state"}
+          chamber={chamber}
+          listedOnly={meta["source"] === "derived"}
+        />
+        <DeferredDistrictMap key={`street:${district.id}`} id={district.id} />
       </section>
 
       <section>

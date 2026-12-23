@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Topology } from "topojson-specification";
-import { decodeObject, geometryToPath, outlineOf, polygonsToPath, sortByLabel } from "./decode";
+import { decodeObject, geometryToPath, polygonsToPath, sortByLabel } from "./decode";
 
 const MAPS = join(__dirname, "..", "..", "..", "public", "maps", "2024");
 const read = (f: string) => JSON.parse(readFileSync(join(MAPS, f), "utf8")) as Topology;
@@ -87,25 +87,6 @@ describe("decodeObject on the baked files", () => {
     for (const s of states) {
       for (const [x, y] of points(s.path)) assert.ok(x >= 0 && x <= 975 && y >= 0 && y <= 610, `${s.n}: ${x},${y}`);
     }
-  });
-});
-
-describe("outlineOf", () => {
-  it("a layer that tiles its state gives one edge spanning the same box as the state's", () => {
-    const [wa] = decodeObject(read("wa.json"), "state");
-    const pts = points(outlineOf(read("wa-sldu.json"), "sldu"));
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-    box.forEach((v, i) => assert.ok(Math.abs(v - wa!.bbox[i]!) < 2, `${box} vs ${wa!.bbox}`));
-    // the 49 districts' inner borders are gone
-    const all = decodeObject(read("wa-sldu.json"), "sldu").reduce((n, s) => n + points(s.path).length, 0);
-    assert.ok(pts.length < all / 2, `${pts.length} of ${all} points`);
-  });
-
-  it("is empty for an empty or missing object", () => {
-    assert.equal(outlineOf(read("pr.json"), "cd"), "");
-    assert.equal(outlineOf(read("wa.json"), "sldu"), "");
   });
 });
 

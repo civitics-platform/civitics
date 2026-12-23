@@ -7,38 +7,36 @@ import { US_PLACES } from "@/lib/us-places-list";
 // and /api/profile/districts answers at_large: true for them. cc-411 moved the
 // list to src/lib/us-places-list.ts, shared with /districts.
 
-interface Rep {
-  id: string;
-  name: string;
-  role: string;
-  party?: string;
-}
-
 interface Props {
   initialState: string | null;
   initialDistrict: number | null;
+  /** told of each pair this form saved, so the map above it can follow (cc-455) */
+  onSaved?: (state: string | null, district: number | null) => void;
 }
 
 type SaveStatus = "idle" | "saving" | "saved" | "error";
 
 /**
- * The Desk's picker for a user who has not verified an address: their state
- * and congressional district, saved to user_preferences. State legislators
- * come with verification (Craig, 2026-12-11), so this picks nothing below the
- * congressional district.
+ * The Desk's picker for a user who has not verified an address, as two
+ * dropdowns: their state and congressional district, saved to
+ * user_preferences. State legislators come with verification (Craig,
+ * 2026-12-11), so this picks nothing below the congressional district.
+ *
+ * cc-455: it sits under "Pick from a list" in the Desk's DistrictPicker, whose
+ * map saves the same pair; that component holds the heading and lists the
+ * representatives, and mounts this form again after a save from the map.
  *
  * cc-407: a pick saves at once (one PUT, a "Saved" mark, no button); the
  * district resets only when the state changes after mount, so a saved pair
  * shows on a reload.
  */
-export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
+export function DistrictPickerForm({ initialState, initialDistrict, onSaved }: Props) {
   const [homeState, setHomeState] = useState(initialState ?? "");
   const [homeDistrict, setHomeDistrict] = useState<number | "">(initialDistrict ?? "");
   const [districts, setDistricts] = useState<number[]>([]);
   // cc-396 — the state's seat carries no number (the single-seat states and the
   // delegates): one disabled "At-large" entry, and the state saves with no district.
   const [atLarge, setAtLarge] = useState(false);
-  const [reps, setReps] = useState<Rep[]>([]);
   const [status, setStatus] = useState<SaveStatus>("idle");
   // The state the district list was last loaded for. The mount run matches
   // it, so the saved district survives; a later state change does not.
@@ -57,18 +55,6 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
       .catch(() => { setDistricts([]); setAtLarge(false); });
   }, [homeState]);
 
-  // Load representatives if we already have a configured district on mount
-  useEffect(() => {
-    if (!initialState) return;
-    fetch("/api/graph/my-representatives", { credentials: "include" })
-      .then(r => r.json())
-      .then(d => {
-        if (d.configured) setReps(d.reps ?? []);
-      })
-      .catch(() => {});
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   async function save(state: string, district: number | "") {
     setStatus("saving");
     try {
@@ -83,10 +69,7 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
       });
       if (!res.ok) { setStatus("error"); return; }
       setStatus("saved");
-      // Refresh representatives preview
-      const repsRes = await fetch("/api/graph/my-representatives", { credentials: "include" });
-      const d = await repsRes.json();
-      setReps(d.configured ? (d.reps ?? []) : []);
+      onSaved?.(state || null, district !== "" ? district : null);
     } catch {
       setStatus("error");
     }
@@ -103,20 +86,9 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
     void save(homeState, district);
   }
 
-  const partyColor = (party?: string) => {
-    if (party === "democrat") return "text-civic-blue";
-    if (party === "republican") return "text-accent";
-    return "text-viz-7";
-  };
-
   return (
-    <div className="mt-6 border border-rule bg-paper p-6">
-      <h3 className="font-serif text-base font-semibold text-ink">Your Congressional District</h3>
-      <p className="mt-1 text-sm text-ink-soft">
-        Set your home district to see your representatives in the connection graph.
-      </p>
-
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+    <div>
+      <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end">
         {/* State picker */}
         <div className="flex-1">
           <label htmlFor="dp-state" className="block text-xs font-medium text-ink-soft mb-1">State</label>
@@ -159,26 +131,6 @@ export function DistrictPickerForm({ initialState, initialDistrict }: Props) {
           {status === "saving" ? "Saving…" : status === "saved" ? <span className="text-accent">Saved</span> : status === "error" ? <span className="text-red-700">Not saved</span> : null}
         </p>
       </div>
-
-      {/* Representatives preview */}
-      {reps.length > 0 && (
-        <div className="mt-4 border-t border-rule pt-4">
-          <p className="text-xs font-medium text-ink-soft mb-2">Your federal representatives</p>
-          <ul className="space-y-1.5">
-            {reps.map(rep => (
-              <li key={rep.id} className="flex items-center gap-2 text-sm">
-                <span className={`font-medium ${partyColor(rep.party)}`}>
-                  {rep.name}
-                </span>
-                <span className="text-ink-soft/60">&middot; {rep.role}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-ink-soft/60">
-            Your alignment with these representatives will appear on the connection graph.
-          </p>
-        </div>
-      )}
     </div>
   );
 }

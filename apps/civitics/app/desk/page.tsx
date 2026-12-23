@@ -302,11 +302,19 @@ export default async function DeskPage() {
   const deskDistricts: DeskDistrict[] = !isVerified
     ? []
     : userDistricts?.source === "grants"
-      ? userDistricts.jurisdictions.map((j) => ({ id: j.id, name: j.name, href: userJurisdictionHref(j) }))
+      ? userDistricts.jurisdictions.map((j) => ({
+          id: j.id,
+          name: j.name,
+          href: userJurisdictionHref(j),
+          type: j.type,
+          chamber: j.chamber,
+        }))
       : constituentGrants.map((g) => ({
           id: g.target_id,
           name: labels.get(`jurisdiction:${g.target_id}`)?.label ?? "your jurisdiction",
           href: `/jurisdictions/${g.target_id}`,
+          type: null,
+          chamber: null,
         }));
 
   let deskRepresentatives: DeskRepresentative[] | null = [];
@@ -414,6 +422,7 @@ export default async function DeskPage() {
             initialState={prefs?.home_state ?? null}
             initialDistrict={prefs?.home_district ?? null}
             districts={deskDistricts}
+            districtsState={userDistricts?.source === "grants" ? userDistricts.state : null}
             representatives={deskRepresentatives}
           />
         </div>
