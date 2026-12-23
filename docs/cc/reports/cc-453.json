@@ -1,0 +1,67 @@
+{
+  "cc": "453",
+  "prompt": "cc-prompt-453-tue-records-fix1458-first-cosponsor-unit-without-its-analyze-event-lines-fix1439-after-irs990-the-12-19-waived-close-votes-floor-arm-backup-hour-spike-over-33-banks-prod-reads.md",
+  "started_at": "2026-12-23T03:42:06Z",
+  "finished_at": "2026-12-23T03:57:01Z",
+  "head_before": "0c761993",
+  "head_after": "cb5f200b",
+  "commits": [
+    {
+      "sha": "f9cbb7fd",
+      "subject": "[skip vercel] chore(scripts): cc-453 Item 2 — the backup hour over every banked ring file, the waived close read from its own key, the dead_tuples arms as a file, and Tuesday's windows, committed before they run"
+    },
+    {
+      "sha": "fca3b5ba",
+      "subject": "[skip vercel] docs(audits): cc-453 — Tuesday on uptime day 9: swap peaks at 696 MB in the weekly refresh, the backup hour over 34 banks, votes' floor vacuum left 28,462 dead, the cosponsor arm's first units without their ANALYZE, the waived close of 12-19 read whole (cc-453 Item 4)"
+    },
+    {
+      "sha": "a2f670eb",
+      "subject": "[skip vercel] chore(fixes): FIX-1458 — closed on prod: the first cosponsor units without their ANALYZE took 35.3 s (13:33:00Z 12-22, 105,880 rows) and 35.4 s (02:19:00Z 12-23, 105,898 rows) against 43.0-46.5 s before; entity_connections' analyze_count 115 to 116, the one VACUUM (ANALYZE) of 12:57:00Z 12-22 (cc-453 A1)"
+    },
+    {
+      "sha": "16232ca3",
+      "subject": "[skip vercel] chore(fixes): record FIX-1484 on prod — the waived close of 21:36:08Z 12-19: complete with no next_due_at, named by ec_crawl.cooldown_waived_close, no cycle_cooldown row before the next arm, that arm at 03:25:01Z 12-20 on the first tick after landing_until (03:23:24Z), 11.1 minutes before a 6 h rest would have ended (cc-453 V1)"
+    },
+    {
+      "sha": "5cc0180d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-453 — FIX-1458 closes prod-only on a2f670eb (the cosponsor arm without its ANALYZE, 35.3 and 35.4 s against 43.0-46.5); FIX-1484's waiver line recorded prod-only on 16232ca3 (the waived close of 12-19); 36 → 35 open"
+    },
+    {
+      "sha": "cb5f200b",
+      "subject": "[skip vercel] docs(audits): cc-453 — the swap audit's statement table gains statement 18, spare 2: each walker's clock, with its SQL (cc-453 Item 4)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1458",
+    "FIX-1484"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1425",
+      "what": "the first watchdog call that finds a job budget and a window budget due on one backend: one cancel sent, one deferred_sibling_cancel row (none 02:00Z 12-16 → 03:49Z 12-23)",
+      "after": "2026-12-29T16:00Z"
+    },
+    {
+      "fix": "FIX-1392",
+      "what": "a box: io_throttled skip with mirror_age_s > 180 and throttle_until later than its tick (none 02:00Z 12-16 → 03:49Z 12-23)",
+      "after": "2026-12-29T16:00Z"
+    },
+    {
+      "fix": "FIX-1421",
+      "what": "a reap reading '; closed N running row(s)', N > 0, on a failed unit, its row's completed_at = the run's end (none 02:00Z 12-16 → 03:49Z 12-23)",
+      "after": "2026-12-29T16:00Z"
+    },
+    {
+      "fix": "FIX-1439",
+      "what": "the contracts arm's first run on the merge body after the fingerprint moves, as cc-356's line (four clauses), read with scripts/fix1439-read-contracts-arm.sql; irs990's next run is 15:00Z 12-29",
+      "after": "2026-12-30T16:00Z"
+    }
+  ]
+}
