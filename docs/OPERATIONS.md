@@ -4875,7 +4875,7 @@ DELETE FROM public.official_person_links WHERE official_id = '<record id>';
 - The redirect is temporary (307) because a link can be undone and a person's
   primary can change.
 
-#### One result a person (FIX-1488), pushed and inert (cc-386, cc-391)
+#### One result a person (FIX-1488), on since 2026-12-22 (cc-386, cc-391, cc-450)
 
 **On prod since 02:18:17Z 12-11. The readers shipped 12-11 (cc-393, below).
 The switch is on since 01:17:28Z 12-22 (cc-450, "The switch on prod", below).**

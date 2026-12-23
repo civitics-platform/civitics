@@ -44,6 +44,7 @@ steps:
   - {id: s5zc1, kind: cc, ref: "cc-426", title: "FIX-1464's last code and prod's dry run: a stub held on its role alone adopts on a guarded role line (H4, Billy Long), manifest format 4; a plum_id PLUM no longer holds gets <the appointee's own official page> for its evidence (H5); prod's dry run read twice (13: adopt 4, adopt_after_release 1, hold_not_stub 8; on eight scratch same_person lines all 13 write, Long on his role line); FIX-1498's owed look retired with a record", done: 2026-12-16}
   - {id: s5zd, kind: cc, ref: "cc-428", title: "the held members' supervised prod apply (FIX-1464, FIX-1480), on format 4: Craig's eight verdicts (each with its evidence page) committed to former-members-reviewed.tsv, the manifest built on prod and committed, his go, --apply, --verify, then the House re-read pass on his go", done: 2026-12-17}
   - {id: s5ze, kind: cc, ref: "cc-439", title: "the person linker joins the four sibling stubs on prod (FIX-1475): Inhofe's, Mullin's, Romney's and Sinema's earlier candidacies become records on their member's page; a manifest built on prod, Craig's go (everything: the four and Haaland's K4 pair), --apply (5 people, 10 links, 0 refused), --verify, his look", done: 2026-12-19}
+  - {id: s5zf, kind: cc, ref: "cc-457", title: "the agency heads' evidence read (FIX-1527): Wikidata's agency and office pages beside the Senate's confirmations, six rules scored on prod's rows; no repair", done: 2026-12-23}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -450,11 +451,13 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   - Prod's premises read first: 287 people and 605 links, all 287 person
     rows qualify, and there are no anomalies.
   - With the switch on, 52 results leave search (other records of 49
-    people) and 0 rows enter. The index's officials go from 33,437 to
-    33,385.
-  - The index changes at the 06:00Z 12-22 daily. FIX-1488 closes on that
-    rebuild's read and Craig's look (OPERATIONS §One result a person, "The
-    switch on prod").
+    people) and 0 rows enter. The 06:03Z 12-22 daily wrote 33,454
+    officials; the index held 33,437 before it.
+  - FIX-1488 closed on cc-452: that rebuild's read, and Craig's look, "all as
+    expected" (OPERATIONS §One result a person, "The switch on prod").
+- **cc-457** (s5zf) read the evidence for the agency heads (FIX-1527) and scored
+  six rules on prod's 19 active heads: `docs/audits/2026-12-23-agency-heads-evidence.md`.
+  Nothing was repaired; the rule is Craig's to choose.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
