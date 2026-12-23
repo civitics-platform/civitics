@@ -1,0 +1,55 @@
+{
+  "cc": "458",
+  "prompt": "cc-prompt-458-district-leftovers-the-district-page-names-its-member-through-the-holders-plan-82-pages-read-none-the-header-number-the-cards-doubled-word-the-desks-header-line-zoom-buttons-on-a-phone-fix1528-recorded-code-only.md",
+  "started_at": "2026-12-23T05:52:04Z",
+  "finished_at": "2026-12-23T07:14:05Z",
+  "head_before": "b56ae471",
+  "head_after": "cf5d2141",
+  "commits": [
+    {
+      "sha": "4bf50aaf",
+      "subject": "[skip vercel] docs(fixes): file FIX-1530 — a congressional district's page lists nobody when its member does not carry the district key, 82 of 436 on the clone (cc-458 L8)"
+    },
+    {
+      "sha": "8ca1d4b1",
+      "subject": "[skip vercel] feat(districts): one reader of who holds a district; GET /api/districts/holders runs on it (cc-458 item 1)"
+    },
+    {
+      "sha": "d5d813b3",
+      "subject": "feat(districts): a district's page names who holds it through the reader /districts uses; the header's number, the card's line, the Desk's header line after a pick, and the zoom buttons off the map on a phone (FIX-1530, cc-458 item 2)"
+    },
+    {
+      "sha": "1ed40ade",
+      "subject": "[skip vercel] docs(districts): who the district page lists and through what, its header's forms, the Desk's line and the zoom buttons in OPERATIONS; district-maps gains s4a (cc-458 item 4)"
+    },
+    {
+      "sha": "811c74c6",
+      "subject": "[skip vercel] chore(fixes): record FIX-1528 on prod — Craig, 21:32 PST 12-22 (05:32Z 12-23): \"look is good on the /districts\" and then \"and desk\" (cc-458 item 5)"
+    },
+    {
+      "sha": "cf5d2141",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-458 — FIX-1530 filed and closed local-only on d5d813b3 (the district page names its member through the holders' plan); FIX-1528 recorded prod-only on 811c74c6 (Craig's look); delta 0, 35 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1530",
+    "FIX-1528"
+  ],
+  "fixes_filed": [
+    "FIX-1530"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "district-maps",
+  "owed": [
+    {
+      "fix": "FIX-1530",
+      "what": "Craig's look on prod after the deploy: /districts/6145e924-257a-4ddf-9c42-175e5de27665 (DC) names its delegate and is headed Delegate; /districts/23f0693b-6b88-472c-ab80-6812e9c18c35 (Arizona 3) names its member; Washington 6's header reads District 6 and its card has no doubled District; on his phone the zoom buttons sit clear of the map",
+      "after": "2026-12-23T07:13:06Z"
+    }
+  ]
+}
