@@ -60,6 +60,7 @@ Ask the question with **`pnpm fixes:status FIX-NNN`** (or `pnpm fixes:status` fo
 
 ## HOMEPAGE
 - 🟡 L — **Find your representatives opens the officials directory and no page finds a district** — Find your representatives opens the officials directory and no page finds a district: the homepage link goes to /officials, a list of 33,000 people, and /districts has no index page (out of the sitemap since cc-404), so a visitor who does not know their district's name cannot get to it or to who holds it without signing in and verifying an address. cc-410 baked the Census cartographic shapes as static files joined to our rows; nothing reads them. Design: Craig, 2026-12-11. <!--id:FIX-1514--> <!--lane:app-->
+- 🟡 M — **The district page loads a street map on every view and the Desk shows no picture of a user's districts** — The district page loads a 450 kB street map on every view and reads its GeoJSON on every render, a congressional district's page is headed Legislative, and the Desk shows a verified user's districts as five links with no picture while a user who has not verified picks theirs from two dropdowns; the baked files of cc-410 draw none of it. Design: M6, M8 to M12 of the district maps note, ratified 2026-12-11 (cc-455). <!--id:FIX-1528--> <!--lane:app-->
 
 
 ---
