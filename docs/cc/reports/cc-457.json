@@ -1,0 +1,42 @@
+{
+  "cc": "457",
+  "prompt": "cc-prompt-457-agency-heads-evidence-read-wikidatas-agency-page-and-office-page-beside-the-senates-confirmations-six-rules-scored-on-prods-19-the-two-passes-close-each-others-edges-files-one-fix-prod-reads.md",
+  "started_at": "2026-12-23T04:44:03Z",
+  "finished_at": "2026-12-23T04:59:46Z",
+  "head_before": "275f9bb2",
+  "head_after": "cac7dfe9",
+  "commits": [
+    {
+      "sha": "94060610",
+      "subject": "[skip vercel] chore(scripts): read-agency-leadership-evidence.sql — what the store holds about who heads each agency: the agencies with a wikidata_id, the Wikidata pass's 64 rows with their edges, the Senate's confirmations at those agencies, the edge counts a source and the pipeline's last five runs (cc-457 Item 1)"
+    },
+    {
+      "sha": "4d10e83f",
+      "subject": "[skip vercel] feat(data): agency-heads-evidence.ts — for every agency with a wikidata_id, the pass's own Wikidata answer, the agency's page, its office and the office's holders beside the Senate's confirmations, and six rules scored as pure functions; asks Wikidata one request at a time, opens no database connection; the word export on fetchAgencyLeaders is the pipeline's one edit (cc-457 Item 2)"
+    },
+    {
+      "sha": "ee381197",
+      "subject": "[skip vercel] docs(audits): 2026-12-23-agency-heads-evidence — prod's 19 active agency heads beside Wikidata's agency page, its office page and the Senate's confirmations, with six rules scored: R0 reproduces all 19, R1 keeps 12, R2a 8, R2b 6, R3 9, R4 7; the script names a statement Wikidata has deprecated (cc-457 Item 4)"
+    },
+    {
+      "sha": "76593ee8",
+      "subject": "[skip vercel] docs: record-pages s5zf, the agency heads' evidence read (FIX-1527); two lines cc-452 named as behind — OPERATIONS §One result a person no longer says inert, and the cc-450 entry gives the 33,454 officials the rebuild wrote and FIX-1488's close (cc-457 Item 5)"
+    },
+    {
+      "sha": "cac7dfe9",
+      "subject": "[skip vercel] docs(fixes): file FIX-1529 — agency-leadership's two passes close each other's appointment edges: on prod 174 of 187 confirmed nominees' edges read ended with is_current true, and 14 of the 19 active heads' edges ended on the last run's day (cc-457 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1529"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
