@@ -2321,3 +2321,243 @@ through `node scripts/db-query.mjs --prod --timeout 15s --file <the statement>`.
 
 The tables above are the 07:03Z reads; the 06:03Z reads carry the same rows up
 to their own instant.
+
+## The first day on the hourly line (cc-460)
+
+Read 04:54Z (the ring bank) and 04:56Z (prod, read-only) Thu 12-24; nothing
+here wrote anything on prod. **All four of S1's clauses read true, so FIX-1411
+is recorded on prod.** S1 is the line Craig ruled on 12-23 (ruling 11): a start
+at second 1–12 of `:01` or `:02` is FIX-1518 working.
+
+| S1 clause | read |
+|---|---|
+| (a) every status row since Ready started at second 1–12 of `:01` or `:02` | true: 24 of 24, all at `:01`, second 2.3–7.4 |
+| (b) none ended at or past the next second-0 launch after its start | true: the closest ended 25.3 s before `:02:00` |
+| (c) no `job startup timeout` starts inside a status run | true: none on any job, inside a run or outside |
+| (d) the ring's `:32` slot is not LIT over at least 20 samples | true: 23 samples, median 76.2 pages/s, none over 240 |
+| at least 20 `:00` ticks in the read | 24 |
+
+### The ticks (D1)
+
+Ready 04:50:21Z 12-23 → the read, 04:56:18.949Z 12-24. "Left" is the seconds
+from the run's end to `:02:00`, the next second-0 launch after every one of these
+starts. The probe is `box-health-probe` at `:02:00` and the tick
+`dispatcher-tick` at `:03:00`; every one listed `succeeded`. The usage column is
+T2's first inner stamp → the row's insert, in seconds past the hour, and the span.
+
+| tick (Z) | gap min | start → end | `query_time_ms` | left, s | probe ms | tick ms | usage half |
+|---|---:|---|---:|---:|---:|---:|---|
+| 12-23 05:00 | 30.3 | 05:01:04.9 → 05:01:31.1 | 26167 | 28.9 | 2434.1 | 2530.3 | +35.4 → +56.2 (20.8) |
+| 12-23 06:00 | 59.7 | 06:01:02.3 → 06:01:11.2 | 8939 | 48.8 | 87.4 | 2046.6 | +35.4 → +54.6 (19.2) |
+| 12-23 07:00 | 60.2 | 07:01:02.3 → 07:01:21.2 | 18906 | 38.8 | 86 | 2669.9 | +35.6 → +53.6 (18.1) |
+| 12-23 08:00 | 60 | 08:01:02.5 → 08:01:21.9 | 19365 | 38.1 | 852.8 | 846.5 | +35.7 → +55.0 (19.3) |
+| 12-23 09:00 | 60.2 | 09:01:02.4 → 09:01:34.7 | 32311 | 25.3 | 402.5 | 2063.9 | +35.6 → +55.3 (19.7) |
+| 12-23 10:00 | 59.8 | 10:01:02.4 → 10:01:22.0 | 19567 | 38.0 | 433.9 | 588.6 | +35.4 → +51.8 (16.4) |
+| 12-23 11:00 | 60.1 | 11:01:02.3 → 11:01:30.2 | 27928 | 29.8 | 87.9 | 1012.7 | +35.6 → +52.3 (16.6) |
+| 12-23 12:00 | 59.7 | 12:01:03.3 → 12:01:13.2 | 9892 | 46.8 | 217.4 | 1288.2 | +35.7 → +56.4 (20.7) |
+| 12-23 13:00 | 60 | 13:01:02.9 → 13:01:14.1 | 11190 | 45.9 | 469.1 | 3618.9 | +35.8 → +61.8 (26.1) |
+| 12-23 14:00 | 60.1 | 14:01:02.3 → 14:01:22.7 | 20419 | 37.3 | 1562.9 | 1072.5 | +36.2 → +55.9 (19.7) |
+| 12-23 15:00 | 60 | 15:01:02.3 → 15:01:22.6 | 20255 | 37.4 | 1345.1 | 932.8 | +35.4 → +55.2 (19.8) |
+| 12-23 16:00 | 59.9 | 16:01:02.4 → 16:01:19.1 | 16775 | 40.9 | 147 | 414.5 | +35.4 → +56.9 (21.6) |
+| 12-23 17:00 | 60.3 | 17:01:07.4 → 17:01:34.5 | 27027 | 25.5 | 121.1 | 681.3 | +35.4 → +66.8 (31.4) |
+| 12-23 18:00 | 59.7 | 18:01:02.4 → 18:01:14.3 | 11871 | 45.7 | 234.8 | 1295.1 | +36.0 → +55.6 (19.6) |
+| 12-23 19:00 | 60.1 | 19:01:05.2 → 19:01:19.0 | 13774 | 41.0 | 2052.1 | 3379.1 | +35.4 → +52.1 (16.7) |
+| 12-23 20:00 | 60 | 20:01:02.9 → 20:01:16.8 | 13868 | 43.2 | 120.7 | 1385.2 | +35.7 → +57.7 (21.9) |
+| 12-23 21:00 | 60.1 | 21:01:02.4 → 21:01:24.7 | 22355 | 35.3 | 1063.6 | 1130.3 | +35.6 → +55.0 (19.3) |
+| 12-23 22:00 | 59.8 | 22:01:02.9 → 22:01:12.1 | 9241 | 47.9 | 675.6 | 1340.4 | +35.6 → +57.1 (21.4) |
+| 12-23 23:00 | 60 | 23:01:02.9 → 23:01:14.7 | 11808 | 45.3 | 100.3 | 1724.9 | +35.5 → +52.7 (17.2) |
+| 12-24 00:00 | 60.2 | 00:01:03.1 → 00:01:26.4 | 23300 | 33.6 | 875.1 | 640.7 | +36.1 → +54.5 (18.4) |
+| 12-24 01:00 | 59.9 | 01:01:02.4 → 01:01:17.7 | 15317 | 42.3 | 904.2 | 3045.9 | +35.4 → +52.7 (17.4) |
+| 12-24 02:00 | 60 | 02:01:02.4 → 02:01:19.4 | 16941 | 40.6 | 423.2 | 668.4 | +35.7 → +57.1 (21.4) |
+| 12-24 03:00 | 59.9 | 03:01:02.3 → 03:01:13.0 | 10700 | 47.0 | 80.9 | 2308.1 | +35.4 → +55.9 (20.5) |
+| 12-24 04:00 | 60.1 | 04:01:02.5 → 04:01:18.6 | 16047 | 41.4 | 91.3 | 1191.4 | +35.5 → +52.7 (17.2) |
+
+- **Starts:** 24 at second 1–12 of `:01`, 0 at `:02`, 0 anywhere else. The
+  median is second 2.4 and the latest 7.4 (17:01:07.4Z 12-23).
+- **Lengths:** median **16.9 s**, p95 (nearest rank) **27.9 s**, max **32.3 s**
+  (09:01:02.4Z 12-23), min 8.9 s.
+
+| reading | n | median | p95 | max |
+|---|---:|---:|---:|---:|
+| **the hourly line (cc-460)** | 24 | **16.9 s** | 27.9 s | **32.3 s** |
+| the half-hourly line on FIX-1518's second (cc-430, `all`) | 94 | 16.5 s | 29.6 s | 47.4 s |
+| the half-hourly line before it (cc-419, `all`): the owed line's "16.0 s" | 85 | 16.0 s | 33.9 s | 60.1 s |
+
+- **Gaps:** 05:00Z follows a 04:30Z status row by 30.3 minutes. The other 23 are
+  59.7–60.3 minutes, so no tick was missed.
+- **Startup timeouts:** `startup_timeouts` is `[]` over T1's whole window.
+- **Usage rows since Ready:** 48, of which 24 at `:00` and 24 at `:30`. No `:30`
+  has a status row beside it. **One carries an error: 18:00:55.589Z 12-23.** T1
+  prints only that it has one, so its text is not read; the status half after
+  it ran 11.9 s with no error.
+- **No start reached `:02:02`.** cc-454 estimated two or three a day. The
+  slowest usage half took 31.4 s (17:00Z 12-23) against the 34 s or so it has, and
+  the status half after it started at `:01:07.4`, 2.6 s inside the window. The
+  median usage half took 19.6 s.
+
+**The deployments in the span** (GitHub's production deployments, the instant
+each reached `success`):
+
+| Ready (Z) | sha | under `apps/` or `packages/db` since the one before |
+|---|---|---|
+| 04:50:21 12-23 | `ee041e6f` | the retry |
+| 05:02:12 12-23 | `b56ae471` | nothing |
+| 06:26:42 12-23 | `f472f15c` | nothing |
+| 07:13:06 12-23 | `811c74c6` | 16 files, all the desk and the district pages |
+| 01:41:07 12-24 | `d4827610` | nothing |
+| 01:41:33 12-24 | `2fb9d117` | nothing |
+| 01:56:25 12-24 | `b7d1e971` | nothing |
+| 02:56:01 12-24 | `38da6423` | nothing |
+| 04:53:17 12-24 | `00fbdd0d` | nothing (after the last tick) |
+
+None touched the snapshot's files, so the day is one span. **The usage half's
+first stamp did not move at any of them:** +35.4 to +36.2 s on the parent, +30.3
+to +31.0 s on `/usage` alone.
+
+### The ring since Ready (D2)
+
+`node scripts/box-health-minute-profile-lit.mjs <bank> --after
+2026-12-23T04:50:21Z`: 722 samples, 04:50:22Z 12-23 → 04:54:22Z 12-24. Swap-in in
+pages/s. LIT is a median over 240 with at least 80 % of the slot over it.
+
+| slot | before (cc-454: `ring-20261223T0342Z`) | since Ready |
+|---|---|---|
+| `:02` | 417.3, 28 of 30 over 240, LIT | **475.9**, 24 of 24, LIT |
+| `:04` | 123.8, 4 of 30 | 110.4, 3 of 24 |
+| **`:32`** | 403.9, 28 of 30, LIT | **76.2, 0 of 23, not LIT** |
+| `:34` | 129.7, 3 of 30 | 67.7, 1 of 24 |
+| every minute but `:02` and `:32` | 41.1, 18 of 839 | 34.0, 12 of 675 |
+| mean over every sample | 88.2 | 69.7 |
+| `:02` + `:32`, share of swap-in | 33.0 % (17.2 + 15.8) | **26.4 %** (22.6 + 3.8) |
+| `:02` + `:04`, share of swap-in | 22.8 % (17.2 + 5.7) | 30.5 % (22.6 + 7.8) |
+
+- **The `:32` burst is gone and `:02`'s is about 14 % higher by median.** The two
+  slots' means together fell from 872 to 558 pages/s.
+- **The two spans are not the same day.** The before holds a Tuesday, with its
+  weekly refresh; the after holds a Wednesday. The slots are the comparison; the
+  mean over every sample carries the days' own difference too.
+- The 11:32:22Z sample is missing, so `:32` has 23. The one `:34` over 240 is
+  11:34:22Z 12-23, below.
+
+`--list`'s two slots, each `instant swap-in`:
+
+- **`:02`:** 05:02:22 936.3, 06:02:22 333.9, 07:02:22 491.7, 08:02:22 644.6,
+  09:02:22 475.9, 10:02:22 527.9, 11:02:22 710.9, 12:02:22 305.1, 13:02:22
+  383.3, 14:02:22 568, 15:02:22 610.8, 16:02:22 322.7, 17:02:22 674.3, 18:02:22
+  289.4, 19:02:22 502.2, 20:02:22 473.7, 21:02:22 513.1, 22:02:22 479.7,
+  23:02:22 286.2, 00:02:22 435.7, 01:02:22 331.8, 02:02:22 498.7, 03:02:22
+  247.3, 04:02:22 360.1.
+- **`:32`:** 05:32:22 24, 06:32:22 130.9, 07:32:22 41.6, 08:32:22 87,
+  09:32:22 107.9, 10:32:22 76.2, 12:32:22 93.4, 13:32:22 155.9, 14:32:22 21.2,
+  15:32:22 138.2, 16:32:22 124.6, 17:32:22 48.6, 18:32:22 202.4, 19:32:22 51,
+  20:32:22 87.2, 21:32:22 47.4, 22:32:22 37.3, 23:32:22 65.4, 00:32:22 92.8,
+  01:32:22 40.8, 02:32:22 67.2, 03:32:22 60.4, 04:32:22 112.9.
+
+### The bank (B1)
+
+`data:box-health:series --hours 30 --json`, from the worktree's
+`packages/data`, to `../Claude/civitics/ring/ring-20261224T0454Z.raw`, copied
+to `.json`, with an empty `.err`. It was the run's first read. `read_at`
+04:54:48.582Z 12-24.
+
+- **899 samples** (the ring held 900, none unparseable), 22:56:22Z 12-22 →
+  04:54:22Z 12-24. Ready is inside it by 29.9 h.
+- **The largest gap is 240 s,** the missing 11:32:22Z sample of 12-23. No other
+  is over 130 s.
+- **The join:** 143 samples shared with `ring-20261223T0342Z` (22:56:22Z 12-22 →
+  03:40:22Z 12-23). All 143 agree on swap, `MemAvailable` and the raw counters.
+- **The hole: none.** The banks overlap by 4.73 h.
+
+### Swap since 03:40:22Z 12-23 (B2)
+
+Printed, not judged, but for the prompt's STOP rows. 756 samples, 03:42:22Z 12-23
+→ 04:54:22Z 12-24, uptime days 9.1 to 10.1.
+
+- **The newest sample, 04:54:22Z 12-24:** swap **463 MB**, `MemAvailable` **381**,
+  load1 0.10.
+- **The peak is 1,024 MB at 11:34:22Z 12-23: swap was full.** It is the highest of
+  all 22,814 banked samples (the next is 947, 12-13) and over `swap_ceiling_mb`'s
+  1,018. `MemAvailable` read 315 and all-disk 151.88 MB/s.
+  - The samples either side: 490 (11:28:22), 541 (11:30:22), 11:32:22 missing,
+    **1,024**, 469 (11:36:22), 449 (11:38:22).
+  - It is inside the backup hour, and one sample wide as far as the ring shows.
+    Whether 11:32:22Z was also over 900 cannot be read.
+  - **What was live:** nothing of ours but `front_door_watch` (11:30:28 →
+    11:30:31Z). The dispatcher was in the backup blackout (`gated: blackout
+    (fe-crawl)`), and its 11:35:01Z tick was skipped `box: memory`.
+- **A 30-minute trailing minimum reached 650 twice on 12-23.** Neither is
+  standing now: the newest reads 425 on both windows.
+
+| step | windows at 650 or over, open | highest, open (at) | windows at 650 or over, closed | highest, closed (at) |
+|---|---|---|---|---|
+| the morning's | 10:32:22 → 11:00:22 (15) | 658 (10:32:22) | 10:34:22 → 11:00:22 (14) | 658 (10:34:22) |
+| the afternoon's | 16:32:22 → 17:00:22 (15) | **695 (16:32:22)** | 16:34:22 → 17:00:22 (14) | **687 (16:34:22)** |
+
+  - **In raw samples:** 29 in a row at 650 or over, 10:04:22 → 11:00:22Z (658–790),
+    and 29 more, 16:04:22 → 17:00:22Z (679–761). Between them, eight at
+    15:02:22 → 15:16:22Z (705–787).
+  - **What was live inside them:** no unit over 1 s. Only `front_door_watch` every
+    15 minutes (1.7–3.2 s) and `fe-crawl` (under 0.2 s). The heavy hour before the
+    first step was the crawl's: four `ec-crawl` units (13.4, 60.4, 62.9, 23.5 s) and
+    `entity-tags-vacuum-analyze` (65.1 s), 08:51 → 09:29Z.
+  - **Both begin and end at an hourly status tick.** Swap went 583 → 610 → 790
+    over 10:00–10:04Z and 677 → 413 at 11:02Z; 507 → 787 at 15:02Z; 575 → 636 → 695 →
+    761 over 16:00–16:06Z and 702 → 439 at 17:02Z.
+  - **A reading of that, not tested:** the status half pushes pages out, and what
+    it leaves stands until the next one. On the half-hourly line one open window
+    (15 samples, `:02` → `:30`) fitted between two status runs and no closed one
+    did; on the hourly line about 15 of each fit. If that holds, the 650 line may be
+    met more often without more pressure behind it. The line was met on the
+    half-hourly schedule too (12-10 → 12-13, and 12-16 on the open window).
+- **Each day's highest trailing minimum,** as `scripts/ring-backup-hour.mjs` prints
+  it over 35 banks: 12-22 492 open and closed (12:30:22Z); 12-23 695 open, 687 closed;
+  12-24 to 04:54Z 425 both.
+- **`MemAvailable`'s minimum is 231 MB, at 02:02:22Z 12-24** (swap 486), at the
+  02:00Z status tick. The next are 279 (06:34:22Z 12-23, the rule taggers) and 297
+  (20:02:22Z 12-23).
+- **12-23's backup hour (11:10–12:10Z):** peak **1,024** (11:34:22Z), the median of
+  10:40–11:10Z **687**, difference **337**, over 29 samples. The script now reads 28
+  hours: min 40, median 211.5, max 476. The 687 is the highest base of the
+  28 and is the morning's step, which had ended by 11:02Z. From the sample before
+  (541 at 11:30:22Z) the rise was 483, so 337 understates the jump.
+
+### The statements, as run
+
+T1 and T2 of `scripts/fix1411-read-status-ticks.sql` as committed (`w.lo` 02:00Z
+12-23, `w.hi` 05:00Z 12-25; no edit), each extracted alone. Each statement ran as
+`node scripts/db-query.mjs --prod --timeout 15s --file <the statement>` with the
+primary's script, and answered at its first try.
+
+| # | statement | `read_at` (Z, 12-24) |
+|---:|---|---|
+| 1 | `scripts/prod-gate-read.sql` | 04:56:08.290 |
+| 2 | T1 | 04:56:18.949 |
+| 3 | T2 | 04:56:22.276 |
+| 4 | Z2, the spare, below (`EXPLAIN` total on the clone 211.32) | 04:56:26.780 |
+
+The gate read showed no nightly running, no unit live, no hold with its instant
+ahead and 0 startup timeouts in 3 h. `session:held` read `held=false`,
+`live_writers=0` before it.
+
+```sql
+-- cc-460 Z2 (the spare; cc-453 Z1's shape): what was live 07:50-17:15Z 12-23. Read-only, printed, nothing judged.
+WITH w AS (SELECT '2026-12-23T07:50:00Z'::timestamptz AS lo, '2026-12-23T17:15:00Z'::timestamptz AS hi),
+l AS MATERIALIZED (
+  SELECT d.id, d.ticked_at, d.decision, d.job, d.reason, d.unit_ms
+    FROM public.dispatch_log d, w
+   WHERE d.ticked_at >= w.lo AND d.ticked_at < w.hi)
+SELECT jsonb_pretty(jsonb_build_object(
+  'read_at', clock_timestamp(),
+  'reaped', (SELECT jsonb_agg(concat_ws(' ', to_char(l.ticked_at AT TIME ZONE 'UTC', 'HH24:MI:SS'), l.job, l.unit_ms || ' ms', left(l.reason, 80)) ORDER BY l.ticked_at, l.id)
+               FROM l WHERE l.decision IN ('reaped', 'missed', 'error') AND (l.job <> 'fe-crawl' OR l.unit_ms > 1000)),
+  'ticks', (SELECT jsonb_agg(jsonb_build_object('decision', q.decision, 'reason', q.r, 'n', q.n, 'first', q.f, 'last', q.la) ORDER BY q.f)
+              FROM (SELECT l.decision, left(l.reason, 60) AS r, count(*) AS n, min(l.ticked_at) AS f, max(l.ticked_at) AS la
+                      FROM l WHERE l.decision NOT IN ('armed', 'reaped', 'missed', 'error') GROUP BY 1, 2) q),
+  'sync', (SELECT jsonb_agg(concat_ws(' ', to_char(s.started_at AT TIME ZONE 'UTC', 'HH24:MI:SS'), to_char(s.completed_at AT TIME ZONE 'UTC', 'HH24:MI:SS'), s.pipeline, s.status,
+                                      round(EXTRACT(epoch FROM s.completed_at - s.started_at)::numeric, 1) || ' s', s.metadata->>'phase') ORDER BY s.started_at)
+             FROM public.data_sync_log s, w
+            WHERE s.started_at >= w.lo - interval '6 hours' AND s.started_at < w.hi
+              AND COALESCE(s.completed_at, w.hi) >= w.lo
+              AND (s.completed_at IS NULL OR s.completed_at - s.started_at > interval '1 second'))
+)) AS z2_live;
+```
