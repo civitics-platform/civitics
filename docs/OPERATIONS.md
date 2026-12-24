@@ -6080,6 +6080,10 @@ incomplete.
 - `metadata.congress_nominations` says what was read: `congresses`, `listed`
   (Congress.gov's own count), `scanned`, and `left_out` by filter. `unparsed`
   there should read 0: a description with no name the parser can take is lost.
+- `left_out.privileged` always reads 0. The pass means to leave out privileged
+  nominations (chief financial officers' are), but the list does not carry
+  `isPrivileged`. Only a nomination's own record does, one request each. So those
+  confirmations are read and stored, as they always were.
 - `left_out.repeated` counts nominations the paging gave twice. The list has no
   fixed order inside one update time, so a page edge there repeats one and skips
   another: as many were skipped. On 12-24 it read 3, and the 3 skipped were

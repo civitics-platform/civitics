@@ -265,7 +265,11 @@ export function congressesToRead(today: string): number[] {
   return days < BOTH_FOR_DAYS ? [congress, congress - 1] : [congress];
 }
 
-/** The fields read of an item of /v3/nomination/<congress>. `isPrivileged` is documented but served on no item (cc-461). */
+/**
+ * The fields read of an item of /v3/nomination/<congress>. No item of the list
+ * carries `isPrivileged`: only a nomination's own record does, and only when
+ * true. So the filter on it drops nobody, and never has (cc-461).
+ */
 interface ListedNomination {
   congress?: number; number?: number; partNumber?: string; description?: string; organization?: string; receivedDate?: string;
   nominationType?: { isCivilian?: boolean }; isPrivileged?: boolean; latestAction?: { actionDate?: string; text?: string };
