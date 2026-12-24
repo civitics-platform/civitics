@@ -6,7 +6,8 @@
  *
  * Each pass ends only its own source's edges (FIX-1529). A Wikidata edge ends
  * when its person is not the head `headOf` names; a confirmed nominee's ends
- * only on a later confirmation of another person to the head's title.
+ * only on a later confirmation of another person to the head's title. The
+ * nominations pass writes no Wikidata edge and takes no Wikidata head's row.
  */
 
 import {
@@ -130,11 +131,14 @@ function endOf(ev: Evidence, s: Statement, office: Statement | null): NonNullabl
 function claimOf(ev: Evidence, s: Statement, name: string, current: boolean, today: string): Claim {
   const own = officeStatements(ev, s.qid);
   const office = (current ? own.find((o) => inForce(o, today)) : own[0]) ?? null;
+  // A current head's two statements are both in force: they have served since the earlier one (cc-461).
+  const start = office === null ? s.start
+    : current && s.start !== null && (office.start === null || s.start < office.start) ? s.start : office.start;
   const named = office === null ? undefined : standing(ev.offices).find((o) => office.office === null || o.qid === office.office);
   return {
     ev, qid: s.qid, name, statement: s, current,
     title: (named && officeTitle(named)) ?? `Head of ${labelOf(ev)}`,
-    start: office === null ? s.start : office.start,
+    start,
     end: current ? null : office === null ? s.end : office.end,
     ended: current ? null : endOf(ev, s, office),
   };
@@ -288,6 +292,8 @@ export interface NomineesInput {
 export interface NomineesPlan extends Writes {
   /** Who a later confirmation ended, on which day, and by whom. */
   overruled: string[];
+  /** Confirmations whose pair already has a Wikidata edge: that edge is the other pass's, and is not written. */
+  heldByWikidata: string[];
 }
 
 /** An end a later confirmation wrote, not one a sweep left behind (FIX-1529: those carry no end_date). */
@@ -295,7 +301,7 @@ const endedByConfirmation = (e: StoredEdge): boolean =>
   e.evidence_source === "congress_nominations" && e.metadata["is_current"] === false && typeof e.metadata["end_date"] === "string";
 
 export function decideNominees(g: NomineesInput): NomineesPlan {
-  const plan: NomineesPlan = { rows: [], edges: [], overruled: [] };
+  const plan: NomineesPlan = { rows: [], edges: [], overruled: [], heldByWikidata: [] };
   const headTitle = (agencyId: string, title: string | null) => titleIsHeads(title, g.agencies.get(agencyId)?.offices ?? []);
 
   // One edge a pair, so one confirmation a pair: the latest, then the head's title, then the higher nomination id.
@@ -333,6 +339,10 @@ export function decideNominees(g: NomineesInput): NomineesPlan {
     const row = g.officials.get(h.official_id);
     if (h.nominee !== null && row?.source === "congress_nominations" && row.role_title === `${h.title}.`) change(h, { role_title: row.role_title }, { role_title: h.title });
     if (!g.complete && h.stored !== null && endedByConfirmation(h.stored)) continue;
+    if (h.stored?.evidence_source === "wikidata") {
+      plan.heldByWikidata.push(`${g.agencies.get(h.agency_id)?.label ?? h.agency_id} ${h.name}, confirmed ${h.on}`);
+      continue;
+    }
     const later = !g.complete || !isHead ? undefined
       : heads.filter((x) => x.agency_id === h.agency_id && x.on > h.on && x.name !== "" && samePerson(x.name, h.name) === "other")
         .sort((a, b) => a.on.localeCompare(b.on))[0];

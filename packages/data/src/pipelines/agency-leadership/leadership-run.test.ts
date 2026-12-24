@@ -138,6 +138,8 @@ const nomEdge = (id: string, from: string, on: string, title: string, over: Row 
   { evidence_source: "congress_nominations", occurred_at: on, ...over },
   { start_date: on, position_title: title, position_property: "congress_confirmed", congress_nomination_id: `119-${id}-00`, ...meta });
 
+const plumEdge = (id: string, from: string, over: Row = {}): Row => edge(id, from, { evidence_source: "plum_book", ...over }, { position_property: "plum_book" });
+
 const world = (officials: Row[], edges: Row[]) => ({
   agencies: structuredClone(AGENCIES) as Row[], jurisdictions: [{ id: "fed", fips_code: "00" }],
   officials: [structuredClone(Y_ROW) as Row, ...officials], entity_connections: [structuredClone(Y_EDGE) as Row, ...edges],
@@ -169,7 +171,7 @@ test("F: a second run over the same answers issues no update and no insert", asy
 });
 
 test("F: one person with two confirmed nominations is written once: a row carries one nomination id, and keeps it", async () => {
-  const c = client(world([official("plum", null, { full_name: "Todd Twice", role_title: "DEPUTY", is_active: false, source_ids: { plum_id: "p1" }, metadata: { source: "plum_book" } })], []));
+  const c = client(world([official("plum", null, { full_name: "Todd Twice", role_title: "DEPUTY", is_active: false, source_ids: { plum_id: "p1" }, metadata: { source: "plum_book" } })], [plumEdge("ep", "plum")]));
   const s = () => sources({}, { at: { a: [
     ["Todd Twice", "2026-08-08", "Secretary of X", "119-2-00"], ["Todd Twice", "2025-03-05", "Deputy Secretary of X", "119-1-00"],
     ["New Twice", "2026-08-08", "Under Secretary of X", "119-4-00"], ["New Twice", "2025-03-05", "an Assistant Secretary of X", "119-3-00"]] } });
@@ -183,7 +185,7 @@ test("F: one person with two confirmed nominations is written once: a row carrie
   assert.deepEqual([second.result.inserted, second.result.updated], [0, 0]);
 });
 
-test("G: the role is the office's name, the dates the office statement's; a deprecated office is not read", async () => {
+test("G: the role is the office's name, a former head's dates the office statement's; a deprecated office is not read", async () => {
   const c = client(world([official("o1", "Q1"), official("o2", "Q2")], [edge("e1", "o1"), edge("e2", "o2")]));
   await go(c, sources({
     page: { QA: [{ q: "Q1", start: "2025-01-25" }, { q: "Q2", start: "2021-02-02", end: "2025-01-01" }] },
@@ -191,9 +193,9 @@ test("G: the role is the office's name, the dates the office statement's; a depr
     holders: { QA: [{ q: "Q1", start: "2025-09-05", office: "O1" }, { q: "Q1", start: "2025-10-05", office: "O9" }, { q: "Q2", start: "2021-01-22", end: "2025-01-20", office: "O1" }] },
   }));
   const pick = (id: string) => ["role_title", "is_active", "term_start", "term_end"].map((k) => rowOf(c, id)[k]);
-  assert.deepEqual(pick("o1"), ["Secretary of X", true, "2025-09-05", null]);
+  assert.deepEqual(pick("o1"), ["Secretary of X", true, "2025-01-25", null]);
   assert.deepEqual(pick("o2"), ["Secretary of X", false, "2021-01-22", "2025-01-20"]);
-  assert.equal(edgeOf(c, "e1")["occurred_at"], "2025-09-05");
+  assert.equal(edgeOf(c, "e1")["occurred_at"], "2025-01-25", "a current head's: the earlier of the two statements (cc-461 J)");
 });
 
 test("G: Head of <acronym> with no office, and for a person with no statement for it; then the agency's dates", async () => {
@@ -511,6 +513,108 @@ test("M: the asker asks twice, then one by one, and gives up after three agencie
   assert.deepEqual([one.skipped.map((s) => s.agency), one.requests.map((r) => r.agencies)], [["Q2"], [["Q1"], ["Q3"]]]);
 });
 
+// ── whose row, and since when (cc-461) ──────────────────────────────────────
+
+const named = (id: string, source: string | null, over: Row = {}): Row =>
+  official(id, null, { full_name: "Same Name", role_title: "Some Post", metadata: source === null ? {} : { source }, ...over });
+const SAME = (id = "119-7-00"): Sources => sources({}, { at: { a: [["Same Name", "2025-03-01", "Deputy Secretary of X", id]] } });
+const nominationOf = (c: ReturnType<typeof client>, id: string) => (rowOf(c, id)["source_ids"] as Row)["congress_nomination_id"] ?? null;
+
+test("cc-461 F: a state legislator's or a candidate's row of the same name is not taken: a row is inserted", async () => {
+  for (const [source, role] of [[null, "State Senator"], ["fec_bulk_cn", "Candidate for Representative"]] as const) {
+    const c = client(world([named("s1", source, { role_title: role, is_active: false })], []));
+    const before = structuredClone(rowOf(c, "s1"));
+    const { result } = await go(c, SAME());
+    assert.deepEqual(rowOf(c, "s1"), before, role);
+    assert.deepEqual([result.inserted, c.tables["officials"]?.length], [1, 3]);
+    c.ops.length = 0;
+    await go(c, SAME());
+    assert.deepEqual(c.writes(), [], "and the second run writes nothing");
+  }
+});
+
+test("cc-461 F: a PLUM row appointed at the agency is taken; one appointed at another agency is not", async () => {
+  const here = client(world([named("p1", "plum_book")], [plumEdge("e1", "p1", { ended_at: "2026-01-01" })]));
+  await go(here, SAME());
+  assert.equal(nominationOf(here, "p1"), "119-7-00", "an ended edge counts: they served there");
+  assert.equal(edgeOf(here, "e1")["evidence_source"], "congress_nominations");
+  const there = client(world([named("p1", "plum_book")], [plumEdge("e1", "p1", { to_id: "b" })]));
+  await go(there, SAME());
+  assert.equal(nominationOf(there, "p1"), null);
+  assert.equal(there.tables["officials"]?.length, 3);
+});
+
+test("cc-461 F: of a nominations row and a PLUM row both appointed there, the nominations row", async () => {
+  const c = client(world([named("p1", "plum_book"), named("n1", "congress_nominations", { source_ids: { congress_nomination_id: "118-1-00" } })], [plumEdge("e1", "p1"), nomEdge("e2", "n1", "2024-02-01", "Under Secretary of X")]));
+  const { result } = await go(c, SAME());
+  assert.deepEqual([nominationOf(c, "n1"), nominationOf(c, "p1")], ["119-7-00", null]);
+  assert.equal((result.metadata?.["congress_nominations"] as Row)["ambiguous_name"], 1);
+});
+
+test("cc-461 F: one new person confirmed at two agencies is a row at each: a name is taken only where it is appointed", async () => {
+  const c = client(world([], []));
+  const s = () => sources({}, { at: { a: [["Same Name", "2025-03-01", "Deputy Secretary of X", "119-7-00"]], b: [["Same Name", "2026-03-01", "Deputy Secretary of Y", "119-8-00"]] } });
+  const { plan } = await go(c, s());
+  assert.equal(c.tables["officials"]?.length, 3);
+  assert.deepEqual(plan.nominees.map((l) => [l.agency, l.took, l.old_rule]), [["DOX", null, null], ["DOY", null, "planned:119-7-00"]]);
+  c.ops.length = 0;
+  await go(c, s());
+  assert.deepEqual(c.writes(), []);
+});
+
+test("cc-461 G: a Wikidata head's row appointed at the agency is not taken, and the nominations pass writes no Wikidata edge", async () => {
+  const w: World = { page: { QA: [{ q: "Q1", name: "Same Name", start: "2025-02-13" }] }, holders: { QA: [{ q: "Q1", name: "Same Name", start: "2025-02-13" }] } };
+  const c = client(world([official("o1", "Q1", { full_name: "Same Name" })], [edge("e1", "o1")]));
+  const s = () => sources(w, { at: { a: [["Same Name", "2025-02-13", "Secretary of X", "119-7-00"]] } });
+  const { plan } = await go(c, s());
+  assert.equal(nominationOf(c, "o1"), null);
+  assert.deepEqual([edgeOf(c, "e1")["evidence_source"], edgeOf(c, "e1").metadata["is_head"]], ["wikidata", true]);
+  assert.deepEqual(plan.edges.filter((e) => e.pass === "nominations").map((e) => [e.id, e.after.evidence_source]), [[null, "congress_nominations"]]);
+  c.ops.length = 0;
+  await go(c, s());
+  assert.deepEqual(c.writes(), []);
+});
+
+test("cc-461 G: a row of another source whose edge there is Wikidata's keeps it, and the plan says so", async () => {
+  const c = client(world([named("p1", "plum_book", { source_ids: { congress_nomination_id: "119-7-00" } })], [edge("e1", "p1", {}, { position_property: "P457" })]));
+  const before = structuredClone(edgeOf(c, "e1"));
+  const { result } = await go(c, SAME());
+  assert.deepEqual(edgeOf(c, "e1"), before);
+  assert.deepEqual(result.metadata?.["held_by_wikidata"], ["DOX Same Name, confirmed 2025-03-01"]);
+});
+
+test("cc-461 H: the plan names every same-name row, the one taken and the one the old rule would have taken", async () => {
+  const c = client(world([named("s1", null, { role_title: "State Senator", is_active: false })], []));
+  const { plan, result } = await go(c, SAME(), false);
+  assert.deepEqual(plan.nominees, [{
+    nomination: "119-7-00", agency_id: "a", agency: "DOX", name: "Same Name", took: null, old_rule: "s1",
+    same_name: [{ id: "s1", source: null, role_title: "State Senator", is_active: false, appointed_here: false }],
+  }]);
+  const said = result.metadata?.["congress_nominations"] as Row;
+  assert.deepEqual([said["same_name_elsewhere"], said["ambiguous_name"]], [1, 0]);
+  assert.deepEqual((plan.counts["nominees"] as Row)["by_name"], { inserted: 1 });
+});
+
+test("cc-461 I: a candidate's row that already carries the nomination id still resolves by it", async () => {
+  const c = client(world([named("f1", "fec_bulk_cn", { role_title: "Candidate for Representative", source_ids: { congress_nomination_id: "119-7-00" } })], [nomEdge("e1", "f1", "2025-03-01", "Deputy Secretary of X")]));
+  const { plan } = await go(c, SAME());
+  assert.deepEqual([c.tables["officials"]?.length, plan.nominees], [2, []]);
+  assert.equal(rowOf(c, "f1")["role_title"], "Candidate for Representative");
+});
+
+test("cc-461 J: a current head serves since the earlier of the two statements; a former head's dates are the office's", async () => {
+  const c = client(world([official("o1", "Q1"), official("o2", "Q2")], [edge("e1", "o1"), edge("e2", "o2")]));
+  await go(c, sources({
+    page: { QA: [{ q: "Q1", start: "2025-01-25" }, { q: "Q2", start: "2021-01-02", end: "2025-01-01" }] },
+    holders: { QA: [{ q: "Q1", start: "2025-09-05" }, { q: "Q2", start: "2021-01-22", end: "2025-01-20" }] },
+  }));
+  assert.deepEqual([rowOf(c, "o1")["term_start"], edgeOf(c, "e1")["occurred_at"], edgeOf(c, "e1").metadata["start_date"]], ["2025-01-25", "2025-01-25", "2025-01-25"]);
+  assert.deepEqual([rowOf(c, "o2")["term_start"], edgeOf(c, "e2")["occurred_at"]], ["2021-01-22", "2021-01-22"]);
+  const later = client(world([official("o1", "Q1")], [edge("e1", "o1")]));
+  await go(later, sources({ page: { QA: [{ q: "Q1", start: "2025-02-25" }] }, holders: { QA: [{ q: "Q1", start: "2025-02-13" }] } }));
+  assert.equal(rowOf(later, "o1")["term_start"], "2025-02-13", "whichever is earlier");
+});
+
 // ── the switch ──────────────────────────────────────────────────────────────
 
 test("O: dry, nothing is written to officials or entity_connections, nothing is enqueued, and the sync row carries the plan", async () => {
@@ -525,6 +629,7 @@ test("O: dry, nothing is written to officials or entity_connections, nothing is 
   assert.deepEqual(dry.tables, before);
   assert.deepEqual([result.inserted, result.updated, result.failed, result.metadata?.["dry_run"]], [0, 0, 0, true]);
   assert.deepEqual(result.metadata?.["plan"], {
+    nominees: { by_nomination_id: 1, by_name: { inserted: 1, inserted_this_run: 1 } },
     rows: { insert: 0, update: 1, activate: 1, deactivate: 0, rename: 0 },
     edges: { wikidata: { open: 0, end: 0, reopen: 1, restate: 0 }, nominations: { open: 1, end: 0, reopen: 1, restate: 0 } },
     nominee_rows_to_insert: 1, nominee_rows_to_adopt: 0, agencies_with_no_statement: 0,

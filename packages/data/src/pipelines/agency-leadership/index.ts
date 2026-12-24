@@ -22,11 +22,11 @@
 
 import { writeFileSync } from "node:fs";
 import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civitics/db";
-import { resolveByKey, resolveByName, type LookupResult } from "../../lib/lookup-outcome";
+import { resolveByKey, resolveByName, type LookupResult, type LookupRow } from "../../lib/lookup-outcome";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { sleep } from "../utils";
 import {
-  HEAD_PROP, countEdges, countRows, decideHeads, decideNominees, edgeKey,
+  HEAD_PROP, OWN_SOURCE, countEdges, countRows, decideHeads, decideNominees, edgeKey,
   type EdgeWrite, type HeadsPlan, type NomineesPlan, type ResolvedNominee, type StoredEdge, type StoredOfficial, type Writes,
 } from "./plan";
 import { evidenceFrom, normalizeName, standing, type Confirmation, type Evidence } from "./rule";
@@ -83,48 +83,90 @@ export interface NominationCounts {
   inserted: number;
   failed: number;
   duplicates: number;
+  /** Nominees with two or more same-name rows appointed at the agency. */
   ambiguous_name: number;
+  /** Nominees with a same-name row the name rule refuses: not appointed at the agency, or a Wikidata head's. */
+  same_name_elsewhere: number;
+}
+export const noCounts = (): NominationCounts => ({ inserted: 0, failed: 0, duplicates: 0, ambiguous_name: 0, same_name_elsewhere: 0 });
+
+/** What the plan prints of a nominee no row carries the nomination id of. */
+export interface NomineeLine {
+  nomination: string; agency_id: string; name: string;
+  /** Every officials row of that name. A person is not read from it: the list is for the reader. */
+  same_name: Array<{ id: string; source: string | null; role_title: string | null; is_active: boolean | null; appointed_here: boolean }>;
+  /** The row taken, or null: a row is inserted. */
+  took: string | null;
+  /** The row the rule before cc-461 would have taken: the only one of the name, wherever it serves. */
+  old_rule: string | null;
+}
+
+/** What a run's resolutions share. */
+export interface Resolving {
+  counts: NominationCounts;
+  lines: NomineeLine[];
+  /** edgeKey of every pair this run gives an appointment edge: a row it inserted is not in the store yet. */
+  appointed: Set<string>;
+}
+
+interface SameName extends LookupRow {
+  source_ids: Record<string, unknown> | null; role_title: string | null; is_active: boolean | null; metadata: { source?: string } | null;
+}
+const sourceOf = (r: { metadata?: { source?: string } | null }): string | null => r.metadata?.source ?? null;
+/** Which kind of row a nominee takes first. */
+const kindOf = (r: SameName): number => (sourceOf(r) === "congress_nominations" ? 0 : sourceOf(r) === "plum_book" ? 1 : 2);
+
+/** Which of these rows hold an appointment edge to the agency, from any source, open or ended. */
+async function appointedAt(db: Db, ids: string[], agencyId: string, inRun: Set<string>): Promise<{ at: Set<string> } | { error: string }> {
+  const at = new Set(ids.filter((id) => inRun.has(edgeKey(id, agencyId))));
+  const ask = ids.filter((id) => !at.has(id) && !id.startsWith(PLANNED));
+  if (ask.length === 0) return { at };
+  const { data, error } = await db.from("entity_connections").select("from_id")
+    .in("from_id", ask).eq("to_id", agencyId).eq("connection_type", "appointment").eq("from_type", "official").eq("to_type", "agency");
+  if (error) return { error: error.message };
+  for (const e of (data ?? []) as Array<{ from_id: string }>) at.add(e.from_id);
+  return { at };
 }
 
 /**
- * FIX-1436: find or create a confirmed nominee's officials row. `null` means
- * nothing was resolved and nothing was written for this nominee: its lookup
- * failed (counted `failed`), or its insert did, or there is no federal
+ * FIX-1436, FIX-1440: find or create a confirmed nominee's officials row.
+ * `null` means nothing was resolved and nothing was written for this nominee:
+ * a lookup failed (counted `failed`), or its insert did, or there is no federal
  * jurisdiction to insert under.
  *
  *   1. By `source_ids->>congress_nomination_id`, every match: the oldest wins,
  *      the rest are counted `duplicates` and left for a supervised cleanup.
- *   2. Else by `ilike full_name` (case-insensitive equality, FIX-325): one
- *      match is adopted and gets the nomination id, as before. Two or more is
- *      not a match: nothing is adopted, `ambiguous_name` is counted, and the
- *      nomination-keyed row is inserted as before.
+ *   2. Else by `ilike full_name` (case-insensitive equality, FIX-325), among
+ *      the rows already appointed at the nomination's agency: a name alone is
+ *      not a person. This pass's own row first, then a PLUM Book row, then any
+ *      other, the oldest within a kind. It gets the nomination id.
  *   3. Else insert.
  *
- * A lookup error at 1 or 2 writes nothing — it used to read as "not found" and
- * insert.
+ * A Wikidata head's row is the Wikidata pass's alone and is taken at neither
+ * step. A lookup error writes nothing: it is not "not found".
  */
 export async function resolveNominee(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db: any,
-  nominee: NomineeInput,
+  db: Db,
+  nominee: NomineeInput & { agency_id: string },
   federalJurisdictionId: string | null,
-  counts: NominationCounts,
+  run: Resolving,
 ): Promise<string | null> {
-  const { name, nominationId, positionTitle } = nominee;
-
-  const byKey = resolveByKey(
-    (await db
-      .from("officials")
-      .select("id, created_at")
-      .filter("source_ids->>congress_nomination_id", "eq", nominationId)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })) as LookupResult<{ id: string; created_at: string | null }>,
-  );
-  if (byKey.kind === "failed") {
-    console.error(`  nominee ${nominationId} (${name}): lookup by nomination id failed: ${byKey.error} — skipped, no insert and no update`);
+  const { name, nominationId, positionTitle, agency_id } = nominee;
+  const { counts } = run;
+  const lookupFailed = (by: string, why: string): null => {
+    console.error(`  nominee ${nominationId} (${name}): lookup by ${by} failed: ${why} — skipped, no insert and no update`);
     counts.failed++;
     return null;
-  }
+  };
+
+  const keyed = (await db
+    .from("officials")
+    .select("id, created_at, metadata")
+    .filter("source_ids->>congress_nomination_id", "eq", nominationId)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })) as LookupResult<LookupRow & { metadata: { source?: string } | null }>;
+  const byKey = resolveByKey({ ...keyed, data: keyed.data?.filter((r) => sourceOf(r) !== OWN_SOURCE) ?? null });
+  if (byKey.kind === "failed") return lookupFailed("nomination id", byKey.error);
   if (byKey.kind === "found") {
     if (byKey.duplicates.length > 0) {
       counts.duplicates += byKey.duplicates.length;
@@ -135,37 +177,35 @@ export async function resolveNominee(
     return byKey.row.id;
   }
 
-  const byName = resolveByName(
-    (await db
-      .from("officials")
-      .select("id, created_at, source_ids")
-      .ilike("full_name", name)
-      .order("created_at", { ascending: true })
-      .order("id", { ascending: true })) as LookupResult<{
-      id: string;
-      created_at: string | null;
-      source_ids: Record<string, unknown> | null;
-    }>,
-  );
-  if (byName.kind === "failed") {
-    console.error(`  nominee ${nominationId} (${name}): lookup by name failed: ${byName.error} — skipped, no insert and no update`);
-    counts.failed++;
-    return null;
-  }
-  if (byName.kind === "found") {
-    const officialId = byName.row.id;
-    const updatedSourceIds = { ...(byName.row.source_ids ?? {}), congress_nomination_id: nominationId };
+  const named = (await db
+    .from("officials")
+    .select("id, created_at, source_ids, role_title, is_active, metadata")
+    .ilike("full_name", name)
+    .order("created_at", { ascending: true })
+    .order("id", { ascending: true })) as LookupResult<SameName>;
+  const oldRule = resolveByName(named);
+  if (oldRule.kind === "failed") return lookupFailed("name", oldRule.error);
+  const rows = named.data ?? [];
+  const appointed = await appointedAt(db, rows.map((r) => r.id), agency_id, run.appointed);
+  if ("error" in appointed) return lookupFailed("appointment at the agency", appointed.error);
+
+  const here = rows.filter((r) => appointed.at.has(r.id));
+  const mayTake = here.filter((r) => sourceOf(r) !== OWN_SOURCE);
+  const first = Math.min(...mayTake.map(kindOf));
+  const taken = resolveByKey({ data: mayTake.filter((r) => kindOf(r) === first), error: null });
+  run.lines.push({
+    nomination: nominationId, agency_id, name,
+    same_name: rows.map((r) => ({ id: r.id, source: sourceOf(r), role_title: r.role_title, is_active: r.is_active, appointed_here: appointed.at.has(r.id) })),
+    took: taken.kind === "found" ? taken.row.id : null, old_rule: oldRule.kind === "found" ? oldRule.row.id : null,
+  });
+  if (here.length > 1) counts.ambiguous_name++;
+  if (rows.length > mayTake.length) counts.same_name_elsewhere++;
+  if (taken.kind === "found") {
     await db
       .from("officials")
-      .update({ source_ids: updatedSourceIds, is_active: true, updated_at: new Date().toISOString() })
-      .eq("id", officialId);
-    return officialId;
-  }
-  if (byName.ambiguous.length > 1) {
-    counts.ambiguous_name++;
-    console.warn(
-      `  nominee ${nominationId} (${name}): name matches ${byName.ambiguous.length} officials rows (${byName.ambiguous.join(", ")}) — none adopted; inserting the nomination-keyed row`,
-    );
+      .update({ source_ids: { ...(taken.row.source_ids ?? {}), congress_nomination_id: nominationId }, is_active: true, updated_at: new Date().toISOString() })
+      .eq("id", taken.row.id);
+    return taken.row.id;
   }
 
   if (!federalJurisdictionId) return null;
@@ -469,25 +509,27 @@ function settleAdoptions(planned: PlannedNominees, resolved: ResolvedNominee[], 
 /**
  * The client `resolveNominee` is given: its lookups reach the store, its writes
  * are kept in `planned` and seen by the lookups after them, so two nominations
- * of one new person plan one row. A dry run stops there; a real one then
+ * of one new person at one agency plan one row. A dry run stops there; a real one then
  * writes the plan.
  */
 export function recordingClient(db: Db, planned: PlannedNominees): Db {
+  type Seen = { id: string; created_at: string; source_ids: Record<string, unknown> };
+  const seen = ({ values, ...r }: PlannedRow): Seen => ({ ...values, ...r });
   return {
-    from: (table: string) => ({
+    from: (table: string) => (table !== "officials" ? db.from(table) : {
       select: (columns: string) => {
         let q = db.from(table).select(columns);
-        let extra: PlannedRow[] = [];
+        let extra: Seen[] = [];
         const self = {
           filter: (column: string, op: string, value: string) => {
             q = q.filter(column, op, value);
             const has = (r: { source_ids: Record<string, unknown> }) => r.source_ids["congress_nomination_id"] === value;
-            extra = [...planned.inserts.filter(has), ...planned.adopts.filter(has).map((a) => ({ ...a, created_at: "", full_name: "" }))];
+            extra = [...planned.inserts.filter(has).map(seen), ...planned.adopts.filter(has).map((a) => ({ id: a.id, created_at: "", source_ids: a.source_ids }))];
             return self;
           },
           ilike: (column: string, value: string) => {
             q = q.ilike(column, value);
-            extra = planned.inserts.filter((r) => r.full_name.toLowerCase() === value.toLowerCase());
+            extra = planned.inserts.filter((r) => r.full_name.toLowerCase() === value.toLowerCase()).map(seen);
             return self;
           },
           order: (column: string, how: { ascending: boolean }) => { q = q.order(column, how); return self; },
@@ -542,6 +584,8 @@ function liveSources(): Sources {
 export interface LeadershipPlan {
   dry_run: boolean; today: string; counts: Record<string, unknown>;
   heads: HeadsPlan["heads"]; notes: Record<string, unknown>;
+  /** Every nominee resolved by name or inserted, with the same-name rows it met. */
+  nominees: Array<NomineeLine & { agency: string }>;
   nominee_rows: PlannedNominees; rows: Writes["rows"]; edges: Writes["edges"];
 }
 
@@ -617,9 +661,11 @@ export async function runLeadership(
   }
 
   // ── Pass 2: Congress.gov nominations ──────────────────────────────────────
-  const counts: NominationCounts = { inserted: 0, failed: 0, duplicates: 0, ambiguous_name: 0 };
+  const run: Resolving = { counts: noCounts(), lines: [], appointed: new Set() };
+  const { counts } = run;
+  let byId = 0;
   const planned: PlannedNominees = { inserts: [], adopts: [] };
-  let nominees: NomineesPlan = { rows: [], edges: [], overruled: [] };
+  let nominees: NomineesPlan = { rows: [], edges: [], overruled: [], heldByWikidata: [] };
   let paging: Record<string, unknown> = { skipped: "CONGRESS_API_KEY not set" };
   if (sources.confirmed === null) {
     console.info("\n  Pass 2: Congress.gov nominations — SKIPPED (CONGRESS_API_KEY not set)");
@@ -637,8 +683,12 @@ export async function runLeadership(
     for (const [agencyId, list] of confirmed.byAgency) {
       if (!known.has(agencyId)) continue; // no offices read, so no head's title to compare: next run
       for (const nominee of list) {
-        const officialId = await resolveNominee(client, nominee, federalJurisdictionId, counts);
-        if (officialId) resolved.push({ ...nominee, official_id: officialId, agency_id: agencyId });
+        const asked = run.lines.length;
+        const officialId = await resolveNominee(client, { ...nominee, agency_id: agencyId }, federalJurisdictionId, run);
+        if (!officialId) continue;
+        if (run.lines.length === asked) byId++;
+        run.appointed.add(edgeKey(officialId, agencyId));
+        resolved.push({ ...nominee, official_id: officialId, agency_id: agencyId });
       }
     }
 
@@ -658,14 +708,20 @@ export async function runLeadership(
       await writeAll(db, nominees, federalJurisdictionId, done, made);
     }
     console.info(
-      `  Congress.gov nominations: inserted=${planned.inserts.length} adopted=${planned.adopts.length} failed=${counts.failed} duplicates=${counts.duplicates} ambiguous_name=${counts.ambiguous_name}`,
+      `  Congress.gov nominations: inserted=${planned.inserts.length} adopted=${planned.adopts.length} failed=${counts.failed} duplicates=${counts.duplicates} ambiguous_name=${counts.ambiguous_name} same_name_elsewhere=${counts.same_name_elsewhere}`,
     );
   }
 
   // ── What the run says of itself ───────────────────────────────────────────
   const rows = [...heads.rows, ...nominees.rows];
   const edges: EdgeWrite[] = [...heads.edges, ...nominees.edges];
+  const nameOfAgency = new Map(agencies.map((a) => [a.id, label(a)]));
+  const lines = run.lines.map((l) => ({ ...l, agency: nameOfAgency.get(l.agency_id) ?? l.agency_id }));
+  const tookFrom = (l: NomineeLine): string =>
+    l.took === null ? "inserted" : l.took.startsWith(PLANNED) ? "inserted_this_run" : l.same_name.find((r) => r.id === l.took)?.source ?? "no_source";
   const planCounts = {
+    // Nominees, not rows: one person confirmed twice is two.
+    nominees: { by_nomination_id: byId, by_name: lines.reduce<Record<string, number>>((n, l) => ({ ...n, [tookFrom(l)]: (n[tookFrom(l)] ?? 0) + 1 }), {}) },
     rows: countRows(rows),
     edges: { wikidata: countEdges(edges, "wikidata"), nominations: countEdges(edges, "nominations") },
     nominee_rows_to_insert: planned.inserts.length, nominee_rows_to_adopt: planned.adopts.length, agencies_with_no_statement: heads.empty.length,
@@ -673,7 +729,7 @@ export async function runLeadership(
   const notes = {
     current_heads: Object.fromEntries(heads.heads.flatMap((h) => (h.current === null ? [] : [[h.agency, h.current]]))),
     agencies_failed: failed.map(label), unnamed: heads.unnamed, held_by_other_source: heads.heldByOther,
-    ended_by_confirmation: nominees.overruled,
+    ended_by_confirmation: nominees.overruled, held_by_wikidata: nominees.heldByWikidata,
   };
   const result: PipelineResult = {
     inserted: apply ? done.rows_inserted : 0,
@@ -686,7 +742,7 @@ export async function runLeadership(
       ...(apply ? { written: { ...done, failed: undefined } } : {}),
     },
   };
-  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominee_rows: planned, rows, edges } };
+  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominees: lines, nominee_rows: planned, rows, edges } };
 }
 
 /** Fails closed: a switch that cannot be read is off. */
