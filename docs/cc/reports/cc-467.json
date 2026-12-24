@@ -1,0 +1,39 @@
+{
+  "cc": "467",
+  "prompt": "cc-prompt-467-the-latest-gift-dates-right-rule-gets-its-bound-a-resumed-night-keeps-its-landings-rule-2024s-pac-rows-measured-still-off-code-only.md",
+  "started_at": "2026-12-24T06:34:09Z",
+  "finished_at": "2026-12-24T07:05:09Z",
+  "head_before": "9b315626",
+  "head_after": "b9bab172",
+  "commits": [
+    {
+      "sha": "6c3abb29",
+      "subject": "[skip vercel] feat(data): under the right latest-gift rule a date after FEC's file's own day is refused; the rule stays off, and unset the bytes are the same (cc-467 Item 1)"
+    },
+    {
+      "sha": "91d41405",
+      "subject": "[skip vercel] feat(data): a resumed FEC night keeps the latest-gift date rule its landing began on (cc-467 Item 2)"
+    },
+    {
+      "sha": "cd054204",
+      "subject": "[skip vercel] feat(data): data:fec:latest-date measures the bounded rule, and takes the PAC file alone (cc-467 Item 3)"
+    },
+    {
+      "sha": "ecc68316",
+      "subject": "[skip vercel] docs(audits): the bound refuses six dates on 2026's real file and none on either PAC file; 2024's PAC rows would move 24,053 (cc-467 Item 4)"
+    },
+    {
+      "sha": "b9bab172",
+      "subject": "[skip vercel] docs(audits): the six refused pairs' first column is what the text rule keeps on FEC's file, not a read of prod's rows (cc-467 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
