@@ -6068,7 +6068,7 @@ It is there so that a landing can one day send only what changed since the last.
   rows). No database, about 20 s at full size. `ordinal only` is a donor whose
   one difference is the line it was first seen on in FEC's file: no writer sends
   it, and it moves for nearly every donor every week. The first line names the
-  rule each side's dates were chosen by.
+  rule each side's dates were chosen by and, under `date`, the last day it took.
 
 #### The latest-gift date's rule (FIX-1535)
 
@@ -6080,16 +6080,24 @@ the loader keeps the largest as text, so December 2025 beats June 2026. On
 - **The setting:** `FEC_LATEST_DATE_RULE`, read once a run. Unset or `text` is
   today's comparison; `date` compares year, month and day. Any other word is
   `text` with a warning. The run prints a line only under `date`.
-- **It is off, and no workflow sets it.** Turning it on rewrites every one of
-  those rows and starts the work that follows a rewrite. The day is Craig's.
-- **Before that day:** `date` takes any year FEC prints, and three rows would
-  move to 3312. Do not turn it on while a resume is pending
-  (`pipeline_state.fec_bulk_run_state`): the rows already passed keep the old
-  date until the next drop.
+- **It is off, and no workflow sets it.** It turns on for the drop of Sunday
+  2027-01-10, by a later prompt. That rewrites every one of those rows and starts
+  the work that follows a rewrite.
+- **The bound:** under `date`, a gift dated after the file's own day is refused.
+  The file's day is the UTC day of its FEC `Last-Modified`, the indiv file's for
+  individual gifts and the pas2 file's for PAC gifts; where the HEAD failed it is
+  the run's own day. A pair with no other date stores January 1 of the cycle
+  year, as a pair with no date does. There is no lower bound.
+- **A landing keeps the rule it began with.** `pipeline_state.fec_bulk_run_state`
+  carries `latest_date_rule`, and a resumed night takes the rule from there; a
+  state without the field is `text`. The log says so: `latest-gift date by the
+  "text" rule, from the run state this landing began with; FEC_LATEST_DATE_RULE
+  says "date", which waits for the next drop`.
 - **What moves when:** PAC rows on the first `fec` phase after the setting, in
-  every listed cycle; individual rows at the next drop.
-- **The kept aggregate says which rule made it:** `latest_date_rule` in the
-  manifest.
+  every listed cycle, a pending resume or not (that arm has no cursor);
+  individual rows at the next drop.
+- **The kept aggregate says how it was made:** `latest_date_rule` and
+  `latest_date_bound` in the manifest, the bound null under `text`.
 - **Counts, readers and what a landing sets off:**
   `docs/audits/2026-12-24-fec-latest-date.md`. To count again:
   `pnpm --filter @civitics/data data:fec:latest-date`.

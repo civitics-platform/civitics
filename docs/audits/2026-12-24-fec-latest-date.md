@@ -14,8 +14,9 @@ or to R2.
   nine months. Amounts and counts are right.
 - **The right rule is built and off** (`FEC_LATEST_DATE_RULE=date`). Turning it
   on rewrites those rows at once. A Sunday changes 96,064 to 234,587 today.
-- **One thing to settle before it is turned on:** it takes any year FEC prints.
-  Three donations to one candidate would move to the year 3312.
+- **It took any year FEC prints,** and would have moved three donations to one
+  candidate to the year 3312. Since cc-467 it refuses a date after the file's own
+  day: see [The bound](#the-bound-cc-467).
 
 ## The fault
 
@@ -170,7 +171,8 @@ today puts the movers at 638,605.
 - **Individual rows move at the next drop.** The stage is skipped while FEC's
   file is no newer than our watermark.
 - **Not while a resume is pending.** A resumed night skips the rows its cursor
-  has passed, and those would keep the old date until the next drop.
+  has passed, and those would keep the old date until the next drop. (Since
+  cc-467 a resumed night keeps the rule its landing began with.)
 
 **How many.** 638,605 rows of cycle 2026, against 96,064 to 234,587 changed on a
 Sunday now (`2026-12-22-fec-landing-read.md`, G1). Some of them would have been
@@ -230,6 +232,96 @@ use under `apps/` and `packages/`:
 - How many pre-vote tags would be added and removed.
 - How long the landing or the work after it would take.
 
+## The bound (cc-467)
+
+Added 2026-12-24. The rule is still off. It turns on for the drop of Sunday
+2027-01-10, by a later prompt.
+
+### What was built
+
+- **A date after the file's own day is refused under `date`.** The file's day is
+  the UTC day of its FEC `Last-Modified`: the indiv file's for individual gifts,
+  the pas2 file's for PAC gifts, and the run's own day where the HEAD failed.
+- **It is refused as the row is read** (`admitFecDate`), not where two gifts are
+  combined. A pair with one gift is never combined.
+- **A pair left with no date stores January 1 of the cycle year,** by the same
+  line of each writer that the 24 dateless pairs take.
+- **There is no lower bound.** A gift dated before the cycle's first day is kept,
+  as it is today.
+- **A landing keeps the rule it began with.** The run state carries
+  `latest_date_rule`. A resumed night reads it there, and a state without the
+  field is `text`. The PAC rows have no cursor and are all sent every run, so
+  they follow the setting.
+- **The kept aggregate names the bound** (`latest_date_bound`, null under
+  `text`), and `fec-aggregate-diff.mjs` prints it.
+- **Under `text` nothing changed.** The records pinned at `99f0da0a` are the same
+  with a bound handed in.
+
+### What it refuses on the real files
+
+The individual stage ran once more over the same extracted file, under `date`
+with the bound of 2026-12-20.
+
+**Six pairs, all at $200 and all gifts to candidates.** Between the rule without a
+bound and the rule with it, `fec-aggregate-diff.mjs` read those six dates and
+nothing else: 0 new, 0 gone, 0 with cents moved, 0 with count moved, over
+3,824,497 groups.
+
+| giver | recipient | dollars | gifts | stored today | `date`, no bound | `date` with it |
+|---|---|---|---|---|---|---|
+| `BREWER J` | H8TX21307 | 1,078 | 28 | 2025-08-04 | 3312-01-01 | 2025-08-04 |
+| `COLEMANO` | H8TX21307 | 550 | 3 | 2025-03-03 | 3312-01-01 | 2025-03-03 |
+| `WHITE ST` | H8TX21307 | 764 | 33 | 2025-08-07 | 3312-01-01 | 2025-08-07 |
+| `SMITH SH` | H6GA01166 | 3,000 | 2 | 2026-12-31 | 2026-12-31 | 2025-12-19 |
+| `ROSNER R` | H6IL09228 | 500 | 1 | 2027-08-21 | 2027-08-21 | none: stores 2026-01-01 |
+| `PATEL PR` | H8TN02119 | 1,000 | 1 | 2036-03-05 | 2036-03-05 | none: stores 2026-01-01 |
+
+**A near-future typing error is refused only until its day comes.** The bound moves
+with each file, so `SMITH SH`'s 2026-12-31 is accepted from the first file
+published on or after that day.
+
+Against today's rule the bounded one moves the same totals as cc-463 measured,
+**209,829** candidate pairs and **406,609** committee pairs at $200. Three are not
+the same pairs: the three dated 3312 no longer move, and the last three above now
+do.
+
+Pairs at $200 dated before the cycle's first day, which nothing refuses:
+
+| route | first day | text (today) | bounded |
+|---|---|---|---|
+| individual → candidate, 2026 | 2025-01-01 | 1,392 | 862 |
+| individual → committee, 2026 | 2025-01-01 | 769 | 169 |
+| PAC → candidate, 2026 | 2025-01-01 | 24 | 4 |
+| PAC → candidate, 2024 | 2023-01-01 | 13 | 3 |
+
+Every date the 2026 individual run kept is a day on the calendar.
+
+### 2024's PAC file
+
+`pas224.zip`, `Last-Modified` Sun 20 Dec 2026 21:55:34, 24,733,914 bytes, from
+fec.gov: R2's copy was older. The candidate ids are the clone's, 19,437.
+
+| PAC → candidate | pairs | wrong | share | pairs at $200 | wrong | share | refused |
+|---|---|---|---|---|---|---|---|
+| 2026 | 128,522 | 22,170 | 17.25 % | 128,163 | **22,167** | **17.30 %** | 0 |
+| 2024 | 137,566 | 24,057 | 17.49 % | 136,929 | **24,053** | **17.57 %** | 0 |
+
+Of 2024's, 24,043 say 2023 and should say 2024. The median error is 275 days.
+
+### What turning it on would move
+
+On the 12-20 files:
+
+| when | rows |
+|---|---|
+| the first `fec` phase after the setting | 46,220 PAC rows: 22,167 of 2026 and 24,053 of 2024 |
+| the drop | 616,438 individual rows: 209,829 to candidates and 406,609 to committees |
+
+### Not re-read
+
+- Prod's own rows, and 2020's and 2022's PAC files. The nightly lists neither.
+- 2024's individual file. The nightly does not load it, so those rows would stay.
+
 ## To repeat it
 
 ```bash
@@ -237,10 +329,13 @@ pnpm --filter @civitics/data data:fec:latest-date -- --step fetch  --work <dir> 
 pnpm --filter @civitics/data data:fec:latest-date -- --step inputs --work <dir>
 pnpm --filter @civitics/data data:fec:latest-date -- --step stage  --work <dir> --rule text
 pnpm --filter @civitics/data data:fec:latest-date -- --step stage  --work <dir> --rule date
-pnpm --filter @civitics/data data:fec:latest-date -- --step moved  --work <dir>
+pnpm --filter @civitics/data data:fec:latest-date -- --step stage  --work <dir> --rule bounded
+pnpm --filter @civitics/data data:fec:latest-date -- --step moved  --work <dir> [--older date --newer bounded]
 pnpm --filter @civitics/data data:fec:latest-date -- --step pac    --work <dir>
-node scripts/fec-aggregate-diff.mjs <dir>/text <dir>/date
+node scripts/fec-aggregate-diff.mjs <dir>/text <dir>/bounded
 ```
 
-The two `stage` runs can go side by side: 5.5 minutes, 2 GB of memory each and
-10 GB of disk for 2026's file.
+`date` has no bound; `bounded` is what the pipeline runs under
+`FEC_LATEST_DATE_RULE=date`. The `stage` runs can go side by side: 5.5 to 6
+minutes, 2 GB of memory each and 10 GB of disk for 2026's file. For a PAC file
+alone, give `fetch` and `inputs` `--only pas2` and run `pac`: ten seconds.
