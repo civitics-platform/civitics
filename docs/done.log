@@ -2112,3 +2112,4 @@
 2026-12-24 | FIX-1411 | 1fa470ab | prod-only | [skip vercel] chore(fixes): record FIX-1411 on prod — a day on the hourly status half: 24 ticks from 05:00Z 12-23 to 04:00Z 12-24, every start at second 2.3–7.4 of :01, the longest 32.3 s, no job startup timeout
 2026-12-24 | FIX-1538 | bc4ddf3b | local-only | feat(districts): a district has one page and the map is in the menu (FIX-1538); the Desk shows the saved pick after Back (FIX-1539) (cc-465 item 2)
 2026-12-24 | FIX-1539 | bc4ddf3b | local-only | feat(districts): a district has one page and the map is in the menu (FIX-1538); the Desk shows the saved pick after Back (FIX-1539) (cc-465 item 2)
+2026-12-24 | FIX-1540 | abd15cd4 | local-only | [skip vercel] feat(data): FIX-1540 — the box-health ring banks itself: the receipts job and the canary upload it to R2, and data:ring:pull fills the folder (cc-468 Item 2)
