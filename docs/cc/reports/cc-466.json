@@ -1,0 +1,80 @@
+{
+  "cc": "466",
+  "prompt": "cc-prompt-466-fix1527-the-agency-heads-on-prod-the-dry-runs-plan-read-craigs-go-the-switch-row-one-applied-run-under-the-gate-the-read-after-a-second-dry-run-closes-fix1527-records-three.md",
+  "started_at": "2026-12-24T06:22:16Z",
+  "finished_at": "2026-12-24T07:58:00Z",
+  "head_before": "bda572ce",
+  "head_after": "fcb052f7",
+  "commits": [
+    {
+      "sha": "9b315626",
+      "subject": "[skip vercel] chore(data): FIX-1527's files for prod — the agency-leadership switch on and off, the read before and after, and data:agency-leadership:prod, which runs the pass under the supervised session's claim (cc-466 Item 1)"
+    },
+    {
+      "sha": "49f9aeb9",
+      "subject": "[skip vercel] fix(data): data:agency-leadership:prod carries --allow-prod, as the other prod keys do — createAdminClient refused the first dry run without it, before any row was written (cc-466 Item 1)"
+    },
+    {
+      "sha": "d0fae840",
+      "subject": "[skip vercel] docs(audits): the agency heads on prod, the first run's plan — 983 writes, the six heads, thirteen who stop; 44 inactive PLUM Book rows would be switched on and 21 edges PLUM records as ended would reopen (cc-466 Item 2)"
+    },
+    {
+      "sha": "0a887394",
+      "subject": "[skip vercel] chore(scripts): fix1527-read-claims.sql — the skipped rows and dispatcher ticks inside cc-466's two claims, for the receipt (cc-466 Item 6)"
+    },
+    {
+      "sha": "d38f9090",
+      "subject": "[skip vercel] docs: the agency heads on prod — the switch written 07:47:42Z 12-24 and one applied run of 983 writes, 0 failed; the read before and after, a second dry run that planned nothing, and how to switch off (cc-466 Item 7)"
+    },
+    {
+      "sha": "25cd78e2",
+      "subject": "[skip vercel] docs(fixes): file FIX-1541 — a confirmed nominee who takes a PLUM Book row switches it active and writes over the end PLUM recorded (cc-466)"
+    },
+    {
+      "sha": "053a0455",
+      "subject": "[skip vercel] chore(fixes): record FIX-1529 on prod — nominee edges ended and current went from 174 to 0, and the six heads' edges are open"
+    },
+    {
+      "sha": "dfc1e668",
+      "subject": "[skip vercel] chore(fixes): record FIX-1531 on prod — the 119th Congress's list was read whole, and the January 2025 cabinet is stored"
+    },
+    {
+      "sha": "799ae864",
+      "subject": "[skip vercel] chore(fixes): record FIX-1537 on prod — Agriculture's confirmations are stored, the Secretary's among them"
+    },
+    {
+      "sha": "cfd2c8b7",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-466 — FIX-1529, FIX-1531 and FIX-1537 recorded prod-only on 053a0455, dfc1e668 and 799ae864; FIX-1541 filed; 37 open"
+    },
+    {
+      "sha": "fcb052f7",
+      "subject": "[skip vercel] docs(audits): the clone's first applied run also ended Burrows's and Gruenberg's edges on its own day, 12-23 (cc-466)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1529",
+    "FIX-1531",
+    "FIX-1537"
+  ],
+  "fixes_filed": [
+    "FIX-1541"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "on Craig's go: (1) one pipeline_state row, agency_leadership_apply = {enabled: true}, inserted 07:47:42Z 12-24 by scripts/fix1527-agency-leadership-switch-on.sql under the claim 07:47:37.688Z to 07:47:43.626Z; (2) one applied agency-leadership run, log row 07:47:55Z, claim 07:47:53.629Z to 07:50:06.687Z, 983 writes to officials and entity_connections, 0 failed. Before and after them, two dry runs that wrote only their own data_sync_log rows (06:34:34Z and about 07:50:20Z)",
+  "ci": "green",
+  "stopped_items": [
+    "FIX-1527's close: the read after the run shows two heads' edges ended on the run's day with the end unknown, Burrows (EEOC) and Gruenberg (FDIC), where the STOP table expects none. Craig was told before the run and chose the option that leaves it open",
+    "Item 1: the permission check refused git checkout packages/data/package.json, in one command with the guard test and two reads. I meant to drop the new package key and run the pass without it. Not repeated: the key now runs a script that takes the prod claim, as the repo's guard asks",
+    "Item 4, first try: the gate stayed shut from 06:47:11Z to 06:52:11Z (exit 7), nothing written. The one retry the STOP table allows opened at once, at 07:47:32Z"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1527",
+      "what": "Craig's look on prod after the 06:00Z daily rebuild that follows the run: searching haaland gives one result headed Former Secretary of the Interior; Pete Hegseth's page reads Secretary of Defense; Kristi Noem's Wikidata-sourced page reads as a former head; searching pritzker no longer returns the Head of DOC row",
+      "after": "2026-12-25T06:15Z"
+    }
+  ]
+}
