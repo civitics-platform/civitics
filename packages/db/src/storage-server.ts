@@ -9,7 +9,7 @@
  * All helpers degrade gracefully (return null/false) when R2 credentials are
  * unavailable, so call sites can treat the cache as best-effort.
  */
-import { S3Client, HeadObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, HeadObjectCommand, GetObjectCommand, ListObjectsV2Command, type ListObjectsV2CommandOutput } from "@aws-sdk/client-s3";
 import { Upload } from "@aws-sdk/lib-storage";
 import * as fs from "fs";
 import { pipeline as streamPipeline } from "stream/promises";
@@ -127,5 +127,43 @@ export async function uploadCacheObjectFromDisk(
     const msg = err instanceof Error ? err.message : String(err);
     console.warn(`    R2 cache upload failed for ${key}: ${msg}`);
     return false;
+  }
+}
+
+export interface CacheObjectEntry {
+  key: string;
+  bytes: number | null;
+}
+
+/** The one call the lister makes, so a test can stand in for R2. */
+export type CacheObjectLister = { send(command: ListObjectsV2Command): Promise<ListObjectsV2CommandOutput> };
+
+/**
+ * Every object in the cache bucket whose key starts with `prefix`, all pages, in
+ * key order (FIX-1540). Null when R2 is unavailable or a page fails: a partial
+ * list would read as "the rest is not there".
+ */
+export async function listCacheObjects(
+  prefix: string,
+  client: CacheObjectLister | null = tryGetR2Client(),
+): Promise<CacheObjectEntry[] | null> {
+  if (!client) return null;
+  const out: CacheObjectEntry[] = [];
+  let token: string | undefined;
+  try {
+    do {
+      const page: ListObjectsV2CommandOutput = await client.send(
+        new ListObjectsV2Command({ Bucket: getCacheBucketName(), Prefix: prefix, ContinuationToken: token }),
+      );
+      for (const o of page.Contents ?? []) {
+        if (o.Key !== undefined) out.push({ key: o.Key, bytes: o.Size ?? null });
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token !== undefined);
+    return out;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`    R2 cache list failed for ${prefix}: ${msg}`);
+    return null;
   }
 }

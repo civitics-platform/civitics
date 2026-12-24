@@ -46,6 +46,7 @@ import { Q_CRON_JOB_PIPELINES } from "../lib/cron-job-pipelines";
 import { DISPATCH_ONE_SHOT_PATTERN, Q_CRON_JOB_BUDGET_STATIC, cronJobBudgetStatic } from "../lib/cron-job-budget-static";
 import { readBoxHealthRing, upstashCredsFromEnv } from "@civitics/db";
 import { type MemoryDay } from "../lib/box-health-series";
+import { type HeldRing, runThenBank } from "../lib/ring-bank";
 import { type DispatchStamp, type NightlyRunRow, isAlreadyRanRun, personLinksWanted } from "./receipts-format";
 import type { PersonLinksReceipt } from "./receipts-person-links";
 import {
@@ -883,7 +884,12 @@ ORDER BY c.started_at`;
  * it, and when it already banked this window that day is kept and nothing is
  * read from the ring. Otherwise the ring (900 samples = 30 h) must reach back
  * to the window's start, or the day is refused rather than banked short.
+ *
+ * FIX-1540 — a ring read here is kept in `heldRing`, so the upload after the
+ * files are written sends these samples and costs no second LRANGE.
  */
+let heldRing: HeldRing | null = null;
+
 async function readMemDay(
   now: Date,
   window: MemoryWindow,
@@ -905,6 +911,7 @@ async function readMemDay(
     };
   }
   const ring = await readBoxHealthRing(creds, fetch);
+  heldRing = { ring, readAt: new Date() };
   if (!ring.ok) {
     return { day: { available: false, reason: "ring read failed: " + ring.error }, memory_day: null, banked_by: null };
   }
@@ -1714,7 +1721,20 @@ function loadBands(outDir: string): Bands {
   }
 }
 
-main().catch((err: unknown) => {
-  console.error("[receipts] FAILED: " + (err instanceof Error ? err.stack : String(err)));
-  process.exit(1);
+// FIX-1540 — the whole ring goes to R2 once the files are written, or once the
+// run has failed: a night the database did not answer is a night the ring is
+// wanted. A day kept from an earlier run read no ring, so it is read then.
+runThenBank(
+  async () => {
+    await main();
+    return 0;
+  },
+  (err) => {
+    console.error("[receipts] FAILED: " + (err instanceof Error ? err.stack : String(err)));
+  },
+  () => heldRing,
+).then((code) => {
+  // On the runner an upload that never answered holds a socket open, and the
+  // commit step waits for this process to end.
+  if (code !== 0 || process.env["GITHUB_ACTIONS"] === "true") process.exit(code);
 });

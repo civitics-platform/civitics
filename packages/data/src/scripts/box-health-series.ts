@@ -10,7 +10,9 @@
  * is down or the snapshot route has stopped writing, as it had 15:30–22:00 on
  * 09-22, this still answers. The ring holds 30 h (900 samples, FIX-1289), so
  * run it inside a day of the event. `--json` rows carry the raw counters too
- * (FIX-1386); the printed table does not.
+ * (FIX-1386); the printed table does not. The nightly's receipts job and the
+ * canary bank the same JSON in R2 (FIX-1540, lib/ring-bank.ts); `data:ring:pull`
+ * fetches it, and `--hours 30 --json > ring-<stamp>Z.json` by hand is the fallback.
  *
  * Needs UPSTASH_REDIS_REST_URL / _TOKEN. All three .env.local files carry them,
  * and there is one Upstash database, so the ring is the same whichever file
@@ -18,7 +20,7 @@
  */
 
 import { readBoxHealthRing, upstashCredsFromEnv, BOX_HEALTH_RING_LEN } from "@civitics/db";
-import { formatSeries, parseSeriesArgs, seriesRows, seriesStats } from "../lib/box-health-series";
+import { formatSeries, parseSeriesArgs, seriesJson, seriesRows, seriesStats } from "../lib/box-health-series";
 
 async function main(): Promise<void> {
   const args = parseSeriesArgs(process.argv.slice(2));
@@ -43,12 +45,12 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   const now = new Date();
-  const rows = seriesRows(ring.samples, { hours, now });
-  const stats = seriesStats(rows, ring.samples);
   if (json) {
-    console.info(JSON.stringify({ read_at: now.toISOString(), hours, ring_len: ring.samples.length, unparseable: ring.unparseable, stats, rows }, null, 2));
+    console.info(seriesJson(ring, { hours, now }));
     return;
   }
+  const rows = seriesRows(ring.samples, { hours, now });
+  const stats = seriesStats(rows, ring.samples);
   console.info(formatSeries(rows, stats, hours));
   console.info(`[box-health] ring holds ${ring.samples.length} sample(s)${ring.unparseable > 0 ? `, ${ring.unparseable} unparseable` : ""}; read at ${now.toISOString()}`);
 }

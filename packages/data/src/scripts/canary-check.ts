@@ -84,6 +84,7 @@ import {
   readRollupRegistry,
 } from "./canary-rollup-registry";
 import { buildDbUrl } from "../lib/heavy-rebuild";
+import { runThenBank } from "../lib/ring-bank";
 
 /** FIX-1224 — a direct-pg read's status, with the error text when it threw. */
 type DirectRead<T> = { value: T | null; error: string | null };
@@ -2358,14 +2359,18 @@ async function main(): Promise<number> {
 }
 
 
-main()
-  // FIX-885 — propagate main's exit code instead of hardcoding 0, so a stranded
-  // autovacuum flag or a collapsed visibility map turns the workflow run red.
-  .then((code) => process.exit(code))
-  .catch((err) => {
+// FIX-1540 — the ring is banked after main() has answered and its code is fixed:
+// no condition, row or exit code can see the upload.
+runThenBank(
+  main,
+  (err) => {
     console.error(
       "[canary-check] failed:",
       err instanceof Error ? err.message : err
     );
-    process.exit(1);
-  });
+  },
+  () => null,
+)
+  // FIX-885 — propagate main's exit code instead of hardcoding 0, so a stranded
+  // autovacuum flag or a collapsed visibility map turns the workflow run red.
+  .then((code) => process.exit(code));

@@ -444,6 +444,33 @@ export function rootDay(rows: SeriesRow[]): RootDay {
   };
 }
 
+/** What `data:box-health:series --json` prints, and every file in the ring folder holds. */
+export type SeriesJson = {
+  read_at: string;
+  hours: number;
+  ring_len: number;
+  unparseable: number;
+  stats: SeriesStats;
+  rows: SeriesRow[];
+};
+
+/** FIX-1540 — one maker of that text, so a banked file and a hand-taken one are the same bytes. Pure. */
+export function seriesJson(
+  ring: { samples: BoxHealthSample[]; unparseable: number },
+  opts: { hours: number; now: Date },
+): string {
+  const rows = seriesRows(ring.samples, opts);
+  const body: SeriesJson = {
+    read_at: opts.now.toISOString(),
+    hours: opts.hours,
+    ring_len: ring.samples.length,
+    unparseable: ring.unparseable,
+    stats: seriesStats(rows, ring.samples),
+    rows,
+  };
+  return JSON.stringify(body, null, 2);
+}
+
 export const SERIES_RING_NOTE = "the ring holds ~30 h (900 samples at ~2 min); a larger value reads what is there";
 export const SERIES_USAGE = `usage: data:box-health:series [--hours N (default 24; ${SERIES_RING_NOTE})] [--json]`;
 

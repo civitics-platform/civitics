@@ -713,6 +713,13 @@ jobs:
       # them as absent, and the file says so — the job does not fail.
       UPSTASH_REDIS_REST_URL:   ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+      # FIX-1540 (cc-468) — the script's last act is to send that whole ring to
+      # R2 as ring/ring-<stamp>Z.json (~645 KB). Best effort, at most 60 s, after
+      # the two files are written; a failure is one warning line.
+      CLOUDFLARE_ACCOUNT_ID:           ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_R2_ACCESS_KEY_ID:     ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
+      CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
+      CLOUDFLARE_R2_BUCKET_CACHE:      civitics-cache
 
     steps:
       - name: Checkout
