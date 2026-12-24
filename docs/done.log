@@ -2113,3 +2113,6 @@
 2026-12-24 | FIX-1538 | bc4ddf3b | local-only | feat(districts): a district has one page and the map is in the menu (FIX-1538); the Desk shows the saved pick after Back (FIX-1539) (cc-465 item 2)
 2026-12-24 | FIX-1539 | bc4ddf3b | local-only | feat(districts): a district has one page and the map is in the menu (FIX-1538); the Desk shows the saved pick after Back (FIX-1539) (cc-465 item 2)
 2026-12-24 | FIX-1540 | abd15cd4 | local-only | [skip vercel] feat(data): FIX-1540 — the box-health ring banks itself: the receipts job and the canary upload it to R2, and data:ring:pull fills the folder (cc-468 Item 2)
+2026-12-24 | FIX-1529 | 053a0455 | prod-only | [skip vercel] chore(fixes): record FIX-1529 on prod — nominee edges ended and current went from 174 to 0, and the six heads' edges are open
+2026-12-24 | FIX-1531 | dfc1e668 | prod-only | [skip vercel] chore(fixes): record FIX-1531 on prod — the 119th Congress's list was read whole, and the January 2025 cabinet is stored
+2026-12-24 | FIX-1537 | 799ae864 | prod-only | [skip vercel] chore(fixes): record FIX-1537 on prod — Agriculture's confirmations are stored, the Secretary's among them
