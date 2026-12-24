@@ -822,13 +822,15 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
       // changes.
       //
       // FIX-193: separate knob for the giant indiv stage. By default, only
-      // the active cycle's indiv file is reprocessed — closed cycles' indiv
-      // files don't move week-to-week (last FEC quarterly drop for 2024 was
-      // 2026-01-31), so re-streaming 80M+ rows weekly burned bandwidth and
-      // Pro write IO for ~zero new data. The Last-Modified watermark in
-      // fec-bulk/index.ts is a second, finer-grained guard inside the
-      // pipeline, so closed cycles still skip even if a manual override
-      // re-adds them here.
+      // the cycles `nightlyFecCycles` lists are reprocessed (FIX-1532).
+      // Leaving the older ones out is a choice about 80M+ rows of bandwidth
+      // and Pro write IO, not a fact about the files: a closed cycle's indiv
+      // file does still move. FEC re-published 2022's and 2024's on the same
+      // Sunday as 2026's, 2026-12-20, and nothing collects them (cc-456,
+      // docs/audits/2026-12-22-fec-landing-read.md G3). The Last-Modified
+      // watermark in fec-bulk/index.ts is a second, finer-grained guard inside
+      // the pipeline: a cycle a manual override re-adds here still skips while
+      // its file has not moved.
       const prevFecCycles      = process.env["FEC_CYCLES"];
       const prevFecIndivCycles = process.env["FEC_INDIV_CYCLES"];
       if (fecResumeState && !isWeekly) {

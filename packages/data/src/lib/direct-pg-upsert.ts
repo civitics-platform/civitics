@@ -156,9 +156,16 @@ export interface BulkUpsertSpec {
    *     tbl.c1 IS DISTINCT FROM EXCLUDED.c1 OR tbl.c2 IS DISTINCT FROM EXCLUDED.c2 ...
    *   )
    *
-   * so a row whose every listed column already matches is left completely
-   * alone: no heap write, no index maintenance, no dead tuple, no WAL, and no
-   * `updated_at` bump.
+   * so a row whose every listed column already matches is not rewritten: no
+   * new heap version, no index maintenance, no dead tuple, and no `updated_at`
+   * bump.
+   *
+   * It is NOT free. ON CONFLICT DO UPDATE locks every conflicting row, whatever
+   * the predicate then says, and a row lock is written in the row's header: the
+   * page is dirtied and a WAL record goes out. On prod the FEC relationship
+   * INSERTs wrote 49.6 M WAL records for 1.3 M changed rows (cc-456,
+   * docs/audits/2026-12-22-fec-landing-read.md F1). Not sending the row is the
+   * only thing that costs nothing.
    *
    * WHY (measured on prod 2026-08-09, pg_stat_statements, 4,000-row chunks):
    * the FEC weekly re-ingest rewrites the FULL cycle every Sunday, but only

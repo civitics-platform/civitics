@@ -5937,6 +5937,85 @@ body back byte for byte.
 - **The revert's run line,** from the primary checkout:
   `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1525-revert-ec-donation-edges-tie-break.sql`
 
+### The FEC loader (FIX-1532, FIX-1533, cc-462)
+
+`runFecBulkPipeline()` in `packages/data/src/pipelines/fec-bulk/`, in the
+nightly's fec phase: every Saturday, any night with a resume pending, and any
+night FEC's individual-contributions file is newer than ours. What a landing
+costs: `docs/audits/2026-12-22-fec-landing-read.md`.
+
+#### Which cycles the nightly loads (FIX-1532)
+
+The lists follow the file, not the calendar. `nightlyFecCycles` (`drop-check.ts`)
+owns both; the run's defaults, the drop trigger and the recorded probe read it.
+
+| the run's date | the next cycle's `indiv` file | `indiv` | PAC and expenditures |
+|---|---|---|---|
+| 2026 | not asked about | 2026 | 2024, 2026 |
+| 2027 | `indiv28.zip` is a 404, or unreadable | 2026 | 2024, 2026 |
+| 2027 | `indiv28.zip` exists | 2026, 2028 | 2026, 2028 |
+| 2028 | not asked about | 2028 | 2026, 2028 |
+
+- **The question is one HEAD, in an odd year only,** bounded at 30 s. The fec job
+  and the enrichment-light job are two processes, so a night makes up to two. It
+  prints one line, with `published`, `not published` or `unreadable`:
+  `[fec-cycles] next cycle 2028: indiv28.zip not published (HEAD 404) → cycles=2024,2026 indiv=2026 (FIX-1532)`.
+  An even year prints none.
+- **What the run took** is on its claim: `nightly fec_bulk drop run <id>
+  cycles=2024,2026 indiv=2026`.
+- **A drop is pending when any listed `indiv` cycle is ahead of its own
+  watermark.** Each cycle has its own `[fec-drop-check]` line.
+  `pipeline_state.fec_drop_probe` holds one: the first pending in list order,
+  else the last listed. With two cycles listed, an unreadable HEAD on the other
+  one is in the log only.
+- **The override still wins:** `FEC_CYCLES`, `FEC_INDIV_CYCLES`, each on its own.
+  Set, it never costs the HEAD. A resume narrows to its one pending cycle, and a
+  hand run of `data:fec-bulk` keeps its own four-cycle default.
+- **A listed cycle whose other files are not out yet does not fail the run.** A
+  404 on `weball`, `cm` or `pas2` skips the whole cycle with a line; on `cn` the
+  cycle goes on without new candidates; on `ccl` or `indiv` it skips the
+  individual stage; on the expenditure file, that stage.
+- **Two things a second `indiv` cycle meets, neither changed here.** If
+  `indiv28.zip` is out while `weball28`, `cm28` or `pas228` is not, 2028 is
+  skipped, its watermark never moves, and the loader runs every night until they
+  are. And when both cycles stream in one run, only the first has the FIX-754
+  checkpoint: a kill during the second starts that one over, and its emit sets
+  are never stamped complete, so the residue audit refuses that slice.
+
+#### The kept aggregate (FIX-1533, first step)
+
+Each drop's merged aggregate goes to R2 after the sort. **Nothing reads it yet.**
+It is there so that a landing can one day send only what changed since the last.
+
+- **Where:** bucket `civitics-cache`, `fec/<cycle>/aggregate/<stamp>/`, the stamp
+  being the zip's FEC `Last-Modified` (`20261227T191823Z`). `agg.sorted.gz` has
+  one record a donor, route and recipient; `meta.sorted.gz` one a donor; both
+  hold the groups under $200 too. `manifest.json` goes last, so its presence
+  means both files are whole: the zip's three headers, the stage's counts, the
+  floor, the key layout and the record format with their versions, each file's
+  bytes and sha256, and the GitHub run.
+- **Best effort** (`keep-aggregate.ts`). It uploads beside the writers. The
+  stage's cleanup waits for it, never past five minutes from its start. The log
+  reads `aggregate kept at <key> — agg … MB, meta … MB`, or one warning,
+  `aggregate NOT kept at <key>: <reason>`, and the run goes on.
+- **On the sync row:** `metadata->'aggregate_kept'` is `{ok, cycles: {"2026":
+  {ok, key, agg_bytes, meta_bytes}}}`, with a `reason` in place of the sizes when
+  it failed. No key at all means no cycle was streamed whole.
+- **Not kept:** a scoped run (its aggregate is a subset), a night the watermark
+  skipped, a resume with every individual stage done, and any run whose database
+  is local. The candidate route holds only the candidates that database knows,
+  and `.env.local` carries the R2 credentials, so a hand run on the clone would
+  otherwise overwrite prod's. A resumed night that streams again keeps again
+  under the same key.
+- **Size:** about 140 MB a drop, 7 GB a year of weekly drops (a synthetic file at
+  12-20's counts; the first real sizes are on the first sync row). Nothing
+  deletes old ones.
+- **Sizing a difference:** put two drops' three files in two directories and run
+  `node scripts/fec-aggregate-diff.mjs <older dir> <newer dir>` (`--json` for the
+  rows). No database, about 20 s at full size. `ordinal only` is a donor whose
+  one difference is the line it was first seen on in FEC's file: no writer sends
+  it, and it moves for nearly every donor every week.
+
 ### The EDGAR daily 13D/G scan (FIX-1394, FIX-1410)
 
 `edgar_daily` (`runEdgarDailyPipeline()` in `packages/data/src/pipelines/edgar/`,
