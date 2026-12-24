@@ -1,0 +1,52 @@
+{
+  "cc": "463",
+  "prompt": "cc-prompt-463-the-latest-gift-date-is-compared-as-text-month-first-measured-on-the-real-2026-files-the-right-rule-built-and-off-2028-listed-only-when-loadable-code-only.md",
+  "started_at": "2026-12-24T02:51:49Z",
+  "finished_at": "2026-12-24T03:19:34Z",
+  "head_before": "99f0da0a",
+  "head_after": "8692f45b",
+  "commits": [
+    {
+      "sha": "e93f1e7d",
+      "subject": "[skip vercel] docs(fixes): file FIX-1535 — a donation's latest-gift date is chosen by comparing FEC's dates as text, month first (cc-463 Item 1)"
+    },
+    {
+      "sha": "38da6423",
+      "subject": "[skip vercel] docs(fixes): file FIX-1536 — in 2027 a next cycle that is only partly published would run the FEC loader every night (cc-463 Item 1)"
+    },
+    {
+      "sha": "ab500ede",
+      "subject": "[skip vercel] feat(data): FEC's latest-gift date can be chosen by year, month and day, switched off — unset, both aggregations compare it as text as they do today (cc-463 Item 2)"
+    },
+    {
+      "sha": "836663f0",
+      "subject": "[skip vercel] fix(data): FIX-1536 in an odd year the next FEC cycle is listed only when it can be loaded — its indiv, weball, cm and pas2 files must all answer 200 (cc-463 Item 3)"
+    },
+    {
+      "sha": "76d4f6d7",
+      "subject": "[skip vercel] feat(data): data:fec:latest-date counts the donations whose latest-gift date the text comparison gets wrong, on FEC's real files (cc-463 Item 4)"
+    },
+    {
+      "sha": "2f5c412a",
+      "subject": "[skip vercel] docs(audits): 638,605 of cycle 2026's donation rows, 23 %, carry the wrong latest-gift date — the measure, who reads the date, and what correcting it would set off; OPERATIONS gains the rule and 2028's four files (cc-463 Item 5)"
+    },
+    {
+      "sha": "8692f45b",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-463 — FIX-1536 closed local-only on 836663f0 (2028 is listed only when it can be loaded); FIX-1535 stays open, its right rule built and off"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1536"
+  ],
+  "fixes_filed": [
+    "FIX-1535",
+    "FIX-1536"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
