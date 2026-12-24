@@ -6521,6 +6521,56 @@ work because the box is short of memory. Both read the on-box mirror
   100 % for 11-23 (read 01:58Z). Craig restarted the project from the
   dashboard; `pg_postmaster_start_time()` reads
   `2026-11-23 02:03:20.499412+00`. The cause is unread; cc-313 reads it.
+  **Since 2026-12-20 the restart has two triggers instead of a weekday:** the
+  next block.
+
+**When to restart (Micro).** Craig's rulings of 12-20, 12-21 and 12-23. Either
+line calls for one:
+
+- **The 900 line:** a sample of swap at 900 MB or over outside the daily
+  backup's hour (11:10–12:10Z), or two samples running inside it. **One sample
+  inside the hour, alone, is printed and not acted on.**
+- **The 650 line, a step:** the lowest swap over 90 minutes, both ends in, is
+  650 MB or over. The day's highest such floor is the number to compare. A
+  90-minute span counts when it holds at least 36 samples.
+
+A restart for a standing step is taken inside a landing's hold, not on its own.
+
+*Where to read them.* The receipts print both lines each day in §9's box-health
+block, with the backup hour's peak, the day's swap without that hour, and what
+swap did in the four minutes after each `:00`. `forker.memory_day.restart_lines`
+holds the same numbers (`packages/data/src/lib/restart-lines.ts`). They judge
+the receipts' window, 21:00Z to 21:00Z, so a step at 23:30Z is in the file dated
+two days later. Nothing pages on them, and no dial or canary condition reads
+them.
+
+*Why 90 minutes.* A shorter window reads an ordinary hour as a step. Swap can
+stay 100 MB or more up from one hourly status run to the next: by +113 MB from
+10Z and +141 MB from 16Z on 12-23, two of the 87 hours from 12-20 13:22Z on (the
+hour's median against the ten minutes before it). Over the banks of 11-19 →
+12-24, a 30-minute floor reached 650 MB on four days (12-10, 12-11, 12-13,
+12-23) and a 60-minute one on three. The 90-minute floor reached it on two,
+12-10 (666) and 12-13 (663), the days a step stood
+([the swap audit](audits/2026-12-11-swap-step.md)).
+
+**The ring banks itself (FIX-1540).** The ring holds 30 hours. The nightly's
+receipts job and the canary's run each send all of it to R2 as
+`ring/ring-<read_at>Z.json`, about 645 KB, after their own work is done.
+
+- **Fill the folder:** `pnpm --filter @civitics/data data:ring:pull`. It takes
+  the files `../Claude/civitics/ring/` lacks, then prints the folder's banks
+  joined: samples, largest gap, shared samples that disagree, and every span no
+  bank holds. `--dir <folder>` names another folder; `--join-only` leaves R2
+  alone.
+- **A bank that failed** is one line in that run's log, `[ring] NOT banked at
+  <key>: <reason>`. It changes nothing else, and the next run's bank covers it
+  unless 30 hours pass without one.
+- **By hand, the fallback:** `data:box-health:series --hours 30 --json` into
+  `ring-<read_at minute>Z.json` in the same folder. A hand run of the receipts or
+  the canary uploads nothing: `.env.local` carries prod's keys, so the upload
+  runs only on GitHub's runner.
+- **Nothing deletes them.** Each workflow runs up to twice a day (the dispatch
+  and its `schedule:` fallback), so up to four files a day, about 0.9 GB a year.
 
 ### The login roles' memory GUCs (FIX-1356) and the caps rule (FIX-1357)
 

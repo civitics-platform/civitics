@@ -59,12 +59,12 @@ never a claim without its instrument.
 | 1 | The nightly | slot, `createdAt`, offset, nominal day, `isWeekly`; the run's per-**job** conclusions; per-**phase** status / duration / `peak_rss_mb` / `skip_reason`; **Rule taggers** (FIX-1273): the window's `tag_rules` row — rows upserted, and the FIX-1259 kept-as-another-writer's count per tagger (proposals / financial entities / officials) from its `metadata.kept_*`; `missing` when the window has no row, `(no kept metadata)` on a row written before FIX-1273 |
 | 2 | pg_cron jobs vs their bands | every job in `cron.job`: last firing, duration, cron status, band, verdict |
 | 3 | The 06:00 UTC daily | `units_ok`/`units`, wall, `rebuild_entity_search_index` vs its band (FIX-1152), the run's own `vm_before`, the visibility map now, and when the weekly last ran |
-| 4 | Hour-04 vacuums | `ec-`/`fe-vacuum-analyze` durations — FIX-1169's series |
+| 4 | Hour-04 vacuums | `ec-`/`fe-vacuum-analyze` durations — FIX-1169's series; **What each vacuum left** (cc-468): the `pipeline_state` `vacuum_left:<job>` keys (FIX-1521) as key / at / dead after / line / over, an `over` key in bold. JSON: `vacuum_left` |
 | 5 | FEC | `fec_drop_probe`, `fec_indiv_watermark`, `fec_bulk_run_state`, `fec_emit_runs` latest per cycle, the emit-key population |
 | 6 | Interlock footprint | `prod_session_state()` now, and every `skipped` row in the last 24 h with its reason (FIX-950) |
 | 7 | Canary conditions | the last `canary_check` run's keyed conditions, tier and unchanged-run counter (FIX-1036) |
 | 8 | SLD linkage | total / linked / residual, and the residual by state and chamber (FIX-913 / FIX-859 / FIX-914) |
-| 9 | The forker (FIX-1194) | startup timeouts by hour and by day, who was running in each burst hour, budget cancels and which path acted, box health; **Peers** (FIX-1124): both crawls' skip counters as a 24 h delta, and crawl↔daily overlaps; the unit dispatcher line (FIX-1308); **Dispatched (24 h)** (FIX-1318): one line per reaped one-shot — registry job, armed-for time, `unit_ms` in seconds, verdict, band — plus the `missed` count, carried in the JSON as top-level `dispatched` (never in `cron_jobs[]`) |
+| 9 | The forker (FIX-1194) | startup timeouts by hour and by day, who was running in each burst hour, budget cancels and which path acted, box health with the restart rule's two lines (cc-468, below); **Peers** (FIX-1124): both crawls' skip counters as a 24 h delta, and crawl↔daily overlaps; the unit dispatcher line (FIX-1308); **Dispatched (24 h)** (FIX-1318): one line per reaped one-shot — registry job, armed-for time, `unit_ms` in seconds, verdict, band — plus the `missed` count, carried in the JSON as top-level `dispatched` (never in `cron_jobs[]`) |
 | 10 | FEC id divergence (FIX-1189 O2) | the latest `congress_legislator_ids_report` row: counts per class (reconciled to the population), the `double_claim` split, the top 20 `bindable` / `prior_office_live` (O1's targets), one line each for `unlisted_live_id` / `double_claim` / `cross_bioguide_claim`; **missing** when no row in 48 h |
 | 11 | Not capturable here | the named reads with **no SQL surface**, listed so their absence is never read as a clean check |
 | 12 | Person links (FIX-1475), **weekly only** | the person linker's dry run, `buildPlan` on this session (cc-365, ruling Z2): the three feeds' `Last-Modified`; rows, people and links as read, by kind and retired; the plan's classes, `already_linked`, `# single_row`, `# mixed_claims`; **drift**, the rows the linker would write (expected 0); holds by class, **new** and **gone** against the newest committed `docs/audits/*-person-links-manifest*.tsv`; primaries `--apply` would refuse (expected none). Gathered when §1's `isWeekly` is true (a null one: a Sunday nominal day) or with `--person-links`. A weekday file has no §12 and no JSON key. A failure is one line and the file is written whole. JSON: `person_links`. Its cost is one line under Instrument cost, outside the DB total. → `docs/OPERATIONS.md` §Person links, The weekly read |
@@ -141,9 +141,31 @@ How to read `root`:
   reads/s at 7.9 MB/s, mean 36.4 KiB; /data 3.6 reads/s, 15.0 KiB. §9 prints
   `root mean read **N KiB** (M reads)` on the Root budget line, or `n/a`.
 
+**Section 9 prints the restart rule's two lines** (cc-468), banked as
+`forker.memory_day.restart_lines` and judged on the same window, with the 90
+minutes before it read from the same ring:
+
+- **`line_900`** `{fired, n, samples[]}`: every sample at 900 MB or over, whether
+  it is inside the backup hour (11:10–12:10Z), and, inside it, whether a
+  neighbour is missing from the ring. `fired` is one outside the hour, or two
+  running inside it. `samples` stops at 90; `n` counts them all.
+- **`line_650`** `{fired, floor_mb, at}`: the day's highest 90-minute floor and
+  the instant its 90 minutes end. `floor_mb` null means no span held 36 samples.
+- **`backup_hour`**: the peak, `MemAvailable` at it, the 10:40–11:10Z median and
+  the difference. Null when the hour is not whole (under 25 of its 30 samples).
+- **`level`**: the day without that hour, mean / p50 / p90, the samples at 650 or
+  over and their longest run.
+- **`status_ticks`**: each `:00` sample against the one four minutes later.
+
+They are printed and nothing reads them. The rule and what to do about a line:
+[OPERATIONS](../OPERATIONS.md) §The dispatcher's memory dials, "When to restart
+(Micro)". The whole ring also goes to R2 after the file is written (FIX-1540,
+same section).
+
 A day banked before cc-265 has none of these keys, and FIX-1289 keeps it that
 way. §9 prints `n/a (banked before cc-265)` for it. A day banked before cc-267
-has no read count, and the Root budget line prints `root mean read n/a`.
+has no read count, and the Root budget line prints `root mean read n/a`. A day
+banked before cc-468 has no `restart_lines`, and §9 says so.
 
 **Section 9's crawl skip counters are banked here too** (FIX-1124, cc-189).
 `ec-crawl` and `fe-crawl` record every skip in
