@@ -71,6 +71,7 @@
     "data:agencies-hierarchy": "tsx --env-file=../../.env.local src/pipelines/agencies-hierarchy/index.ts",
     "data:agency-enrichment": "tsx --env-file=../../.env.local src/pipelines/agency-enrichment/index.ts",
     "data:agency-leadership": "tsx --env-file=../../.env.local src/pipelines/agency-leadership/index.ts",
+    "data:agency-leadership:prod": "tsx --env-file=../../.env.local.prod src/scripts/agency-leadership-prod.ts",
     "data:opm-fte": "tsx --env-file=../../.env.local src/pipelines/opm-fte/index.ts",
     "data:plum-book": "tsx --env-file=../../.env.local src/pipelines/plum-book/index.ts",
     "data:votes-backfill": "tsx --env-file=../../.env.local src/pipelines/congress/votes-backfill.ts",
