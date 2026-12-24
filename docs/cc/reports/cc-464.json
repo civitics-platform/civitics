@@ -1,0 +1,42 @@
+{
+  "cc": "464",
+  "prompt": "cc-prompt-464-agency-leadership-leftovers-agricultures-14-confirmations-matched-a-leading-us-is-not-part-of-an-agencys-name-the-dead-privileged-line-goes-a-titles-trailing-comma.md",
+  "started_at": "2026-12-24T04:39:47Z",
+  "finished_at": "2026-12-24T04:51:36Z",
+  "head_before": "91440004",
+  "head_after": "336cd737",
+  "commits": [
+    {
+      "sha": "7917fa05",
+      "subject": "[skip vercel] feat(data): agency-leadership matches an organization without a leading U.S. or United States, prints every organization it does not match, stores privileged nominees by design, and drops a title's trailing comma (cc-464 Item 1)"
+    },
+    {
+      "sha": "1a0b8fa6",
+      "subject": "[skip vercel] docs: FIX-1537 — OPERATIONS §Who heads an agency (how an organization is matched, that privileged nominees are stored, where the unmatched are printed), record-pages s5zi; the repair is in the commit before this one (cc-464 Item 3)"
+    },
+    {
+      "sha": "336cd737",
+      "subject": "[skip vercel] chore(fixes): sync after cc-464 — FIX-1537 filed and closed local-only on 1a0b8fa6"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1537"
+  ],
+  "fixes_filed": [
+    "FIX-1537"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1531",
+      "what": "on prod after the first applied run: a Department of Agriculture confirmation stored (Rollins's) beside cc-461's three reads",
+      "after": "2026-12-24"
+    }
+  ]
+}
