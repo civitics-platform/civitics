@@ -5,7 +5,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applySwitch, fetchConfirmed, runLeadership, type Confirmed, type Sources } from "./index";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { applySwitch, congressOn, fetchConfirmed, parseNomineeDescription, runLeadership, type Confirmed, type Sources } from "./index";
 import type { Binding, WikidataRequest } from "./rule";
 import { WikidataAsker } from "./wikidata";
 
@@ -115,7 +117,8 @@ function sources(w: World, confirmed?: Partial<Confirmed> & { at?: Record<string
       ]),
     }),
     confirmed: confirmed === undefined ? null : async () => ({
-      scanned: 1, stopped: confirmed.stopped ?? null,
+      congresses: [119], listed: 1, scanned: 1, stopped: confirmed.stopped ?? null,
+      dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, privileged: 0, not_confirmed: 0, not_our_agency: 0, unparsed: 0 },
       byAgency: new Map(Object.entries(confirmed.at ?? {}).map(([agency, list]) => [agency, list.map(([name, on, positionTitle, id], i) =>
         ({ name, confirmedDate: on, positionTitle, nominationId: id ?? `119-${i + 1}-00` }))])),
     }),
@@ -362,19 +365,125 @@ test("M: a paging error ends nobody and says so, and leaves an end an earlier ru
   assert.deepEqual([said["complete"], said["stopped"], said["later_confirmations_applied"]], [false, "HTTP 500 at offset 250", false]);
 });
 
+// ── the fetch (cc-461) ──────────────────────────────────────────────────────
+
+const agencyRows = AGENCIES as unknown as Parameters<typeof fetchConfirmed>[0];
+const listed = (number: number, over: Row = {}): Row => ({
+  congress: 119, number, partNumber: "00", receivedDate: "2025-02-01", nominationType: { isCivilian: true }, organization: "Department of X",
+  description: `Person ${number}, of Ohio, to be Deputy Secretary of X, vice Somebody.`, latestAction: { text: "Confirmed by the Senate", actionDate: "2025-03-01" }, ...over,
+});
+const full = (from: number, over: Row = {}) => Array.from({ length: 250 }, (_, i) => listed(from + i, over));
+
+/** Congress.gov, answering each Congress's pages in order; what it was asked is kept without the key. */
+async function fetched(lists: Record<number, Array<Row[] | (() => never) | number>>, today = TODAY, count?: number) {
+  const asked: string[] = [];
+  const get = (async (url: string) => {
+    const [, congress, offset] = /nomination\/(\d+)\?.*offset=(\d+)/.exec(url) ?? [];
+    asked.push(`${congress}@${offset}`);
+    const page = lists[Number(congress)]?.[Number(offset) / 250] ?? [];
+    if (typeof page === "function") page();
+    if (typeof page === "number") return { ok: false, status: page, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ nominations: page, ...(count === undefined ? {} : { pagination: { count } }) }) };
+  }) as unknown as Parameters<typeof fetchConfirmed>[3];
+  const got = await fetchConfirmed(agencyRows, "secret", today, get, async () => undefined);
+  return { ...got, asked, ids: [...got.byAgency.values()].flat().map((n) => n.nominationId) };
+}
+
 test("M: fetchConfirmed says why the paging stopped, keeps the pages read, and never prints the key", async () => {
-  const page = Array.from({ length: 250 }, (_, i) => ({
-    number: i, partNumber: "00", receivedDate: "2025-02-01", nominationType: { isCivilian: true }, organization: "Department of X",
-    description: `Person ${i}, of Ohio, to be Deputy Secretary of X, vice Somebody.`, latestAction: { text: "Confirmed by the Senate", actionDate: "2025-03-01" },
-  }));
-  const agencies = AGENCIES as unknown as Parameters<typeof fetchConfirmed>[0];
-  const answers = (second: () => Promise<unknown>) => { let n = 0; return (() => (n++ === 0 ? Promise.resolve({ ok: true, status: 200, json: async () => ({ nominations: page }) }) : second())) as Parameters<typeof fetchConfirmed>[3]; };
-  const bad = await fetchConfirmed(agencies, "secret", TODAY, answers(() => Promise.resolve({ ok: false, status: 500, json: async () => ({}) })), async () => undefined);
-  assert.deepEqual([bad.stopped, bad.scanned, bad.byAgency.get("a")?.length], ["HTTP 500 at offset 250", 250, 250]);
-  const threw = await fetchConfirmed(agencies, "secret", TODAY, answers(() => Promise.reject(new TypeError("fetch failed"))), async () => undefined);
-  assert.equal(threw.stopped, "TypeError at offset 250");
-  const whole = await fetchConfirmed(agencies, "secret", TODAY, answers(() => Promise.resolve({ ok: true, status: 200, json: async () => ({ nominations: [] }) })), async () => undefined);
-  assert.equal(whole.stopped, null);
+  const bad = await fetched({ 119: [full(0), 500] });
+  assert.deepEqual([bad.stopped, bad.scanned, bad.byAgency.get("a")?.length], ["HTTP 500 at offset 250 of Congress 119", 250, 250]);
+  const threw = await fetched({ 119: [full(0), () => { throw new TypeError("fetch failed"); }] });
+  assert.equal(threw.stopped, "TypeError at offset 250 of Congress 119");
+  assert.equal(threw.byAgency.get("a")?.length, 250);
+  assert.equal((await fetched({ 119: [full(0), []] })).stopped, null);
+});
+
+test("cc-461 A: the Congress is in the path, a full page asks for the next, and a short page or the count ends it", async () => {
+  const short = await fetched({ 119: [full(0), [listed(900)]] });
+  assert.deepEqual([short.asked, short.scanned, short.stopped], [["119@0", "119@250"], 251, null]);
+  const counted = await fetched({ 119: [full(0), full(250)] }, TODAY, 500);
+  assert.deepEqual([counted.asked, counted.scanned, counted.listed], [["119@0", "119@250"], 500, 500], "a full last page asks for no third");
+});
+
+test("cc-461 A: a page received wholly in 2024 does not stop the paging", async () => {
+  const got = await fetched({ 119: [full(0, { receivedDate: "2024-06-01" }), [listed(900)]] });
+  assert.deepEqual(got.asked, ["119@0", "119@250"]);
+  assert.ok(got.ids.includes("119-900-00"));
+});
+
+test("cc-461 A: a nomination listed twice is read once and counted", async () => {
+  const got = await fetched({ 119: [full(0), [listed(249), listed(900)]] });
+  assert.deepEqual([got.scanned, got.ids.length, got.dropped.repeated], [252, 251, 1]);
+});
+
+test("cc-461 B: the Congress sitting on a day", () => {
+  const days = ["2025-01-02", "2025-01-03", "2026-12-23", "2027-01-02", "2027-01-03", "2029-01-03"];
+  assert.deepEqual(days.map(congressOn), [118, 119, 119, 119, 120, 121]);
+});
+
+test("cc-461 B: a Congress's first 60 days read the one before it too, and either list stopping is incomplete", async () => {
+  const lists = { 119: [[listed(1)]], 120: [[listed(1, { congress: 120 })]] };
+  const january = await fetched(lists, "2027-01-09");
+  assert.deepEqual([january.asked, january.ids], [["120@0", "119@0"], ["120-1-00", "119-1-00"]]);
+  assert.deepEqual([(await fetched(lists, "2027-03-03")).congresses, (await fetched(lists, "2027-03-04")).congresses], [[120, 119], [120]]);
+  assert.deepEqual((await fetched(lists, "2027-03-10")).asked, ["120@0"]);
+  assert.equal((await fetched({ ...lists, 119: [500] }, "2027-01-09")).stopped, "HTTP 500 at offset 0 of Congress 119");
+  assert.equal((await fetched({ ...lists, 120: [500] }, "2027-01-09")).stopped, "HTTP 500 at offset 0 of Congress 120");
+});
+
+test("cc-461 C: the id is made of the item's own Congress; one with none, or another's, is counted and not read", async () => {
+  const got = await fetched({ 119: [[listed(11, { partNumber: "10" }), listed(12, { congress: 118 }), listed(13, { congress: undefined }), listed(14, { partNumber: undefined })]] });
+  assert.deepEqual([got.ids, got.dropped.foreign_congress], [["119-11-10", "119-14-00"], 2]);
+});
+
+test("cc-461 C: the 120th's PN11 is not resolved onto the 119th's row", async () => {
+  const c = client(world([nominee("n1")], []));
+  rowOf(c, "n1")["source_ids"] = { congress_nomination_id: "119-11-10" };
+  const s = sources({});
+  s.confirmed = async (agencies, today) => {
+    const page = [listed(11, { congress: 120, partNumber: "10", description: "Someone Else, of Iowa, to be Deputy Secretary of X." }), listed(11, { congress: 120 })];
+    return fetchConfirmed(agencies, "k", today, (async () => ({ ok: true, status: 200, json: async () => ({ nominations: page }) })) as unknown as Parameters<typeof fetchConfirmed>[3], async () => undefined);
+  };
+  await runLeadership(c.db, { apply: true, today: "2027-06-01" }, s);
+  assert.deepEqual(rowOf(c, "n1")["source_ids"], { congress_nomination_id: "119-11-10" });
+  assert.deepEqual(c.tables["officials"]?.slice(2).map((r) => (r["source_ids"] as Row)["congress_nomination_id"]), ["120-11-10", "120-11-00"]);
+});
+
+test("cc-461 D: every description the parser used to miss parses, to a name with no comma", () => {
+  const missed = JSON.parse(readFileSync(join(__dirname, "unparsed-descriptions.fixture.json"), "utf8")) as string[];
+  assert.equal(missed.length, 17);
+  const names = missed.map((d) => parseNomineeDescription(d)?.name ?? d);
+  assert.deepEqual(names.filter((n) => n.includes(",")), []);
+  assert.ok(names.includes("Robert F. Kennedy Jr."));
+  assert.deepEqual(parseNomineeDescription("A B III, of Ohio, to be Under Secretary of X, vice C D, Jr., resigned."), { name: "A B III", positionTitle: "Under Secretary of X" });
+});
+
+test("cc-461 D: a title loses its trailing full stop, and the plain description reads as before", () => {
+  assert.deepEqual(parseNomineeDescription("Linda McMahon, of Connecticut, to be Secretary of Education."), { name: "Linda McMahon", positionTitle: "Secretary of Education" });
+  assert.deepEqual(parseNomineeDescription("Person 1, of Ohio, to be Deputy Secretary of X, vice Somebody."), { name: "Person 1", positionTitle: "Deputy Secretary of X" });
+  assert.equal(parseNomineeDescription("The following named officers for appointment"), null);
+});
+
+test("cc-461 D: a stored role that is its edge's title plus a full stop loses it, on this pass's own rows only", async () => {
+  const row = (id: string, role: string, source: string) => official(id, null, { role_title: role, source_ids: { congress_nomination_id: `119-${id}-00` }, metadata: { source } });
+  const c = client(world(
+    [row("n1", "Under Secretary of X.", "congress_nominations"), row("n2", "Deputy Secretary of X.", "plum_book"), row("n3", "Another Post.", "congress_nominations")],
+    [nomEdge("n1", "n1", "2025-02-01", "Under Secretary of X."), nomEdge("n2", "n2", "2025-02-01", "Deputy Secretary of X."), nomEdge("n3", "n3", "2025-02-01", "Chief of X.")]));
+  const s = () => sources({}, { at: { a: [["Name n1", "2025-02-01", "Under Secretary of X", "119-n1-00"], ["Name n2", "2025-02-01", "Deputy Secretary of X", "119-n2-00"], ["Name n3", "2025-02-01", "Chief of X", "119-n3-00"]] } });
+  await go(c, s());
+  assert.deepEqual(["n1", "n2", "n3"].map((id) => rowOf(c, id)["role_title"]), ["Under Secretary of X", "Deputy Secretary of X.", "Another Post."]);
+  assert.deepEqual(["n1", "n2", "n3"].map((id) => edgeOf(c, id).metadata["position_title"]), ["Under Secretary of X", "Deputy Secretary of X", "Chief of X"]);
+  c.ops.length = 0;
+  await go(c, s());
+  assert.deepEqual(c.writes(), []);
+});
+
+test("cc-461 D: a row that loses its full stop and its post in one run is written once", async () => {
+  const c = client(world([nominee("n1")], [nomEdge("n1", "n1", "2025-01-25", "Secretary of X.")]));
+  rowOf(c, "n1")["role_title"] = "Secretary of X.";
+  await go(c, sources({}, { at: { a: [["Name n1", "2025-01-25", "Secretary of X", "119-n1-00"], ["Second Person", "2026-03-23", "Secretary of X", "119-7-00"]] } }));
+  assert.deepEqual(["role_title", "is_active"].map((k) => rowOf(c, "n1")[k]), ["Secretary of X", false]);
+  assert.equal(c.ops.filter((o) => o.kind === "update" && o.filters.includes("id=n1") && o.table === "officials").length, 1);
 });
 
 test("M: an agency Wikidata did not answer for is not written, and the others are", async () => {

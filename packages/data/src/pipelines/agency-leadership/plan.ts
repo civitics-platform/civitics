@@ -279,7 +279,7 @@ export interface NomineesInput {
   /** The appointment edges, of any source, of the resolved officials, by edgeKey. */
   held: Map<string, StoredEdge>;
   /** The officials rows of every nominee above and of every stored edge that names a head. */
-  officials: Map<string, Pick<StoredOfficial, "id" | "full_name" | "is_active" | "source">>;
+  officials: Map<string, Pick<StoredOfficial, "id" | "full_name" | "role_title" | "is_active" | "source">>;
   /** The offices of each agency Wikidata answered for; an agency not here is not written. */
   agencies: Map<string, { label: string; offices: Office[] }>;
   /** False when the paging stopped early: then nothing is ended. */
@@ -321,8 +321,17 @@ export function decideNominees(g: NomineesInput): NomineesPlan {
   const heads = holdings.filter((h) => headTitle(h.agency_id, h.title));
   const openAfter = new Map<string, number>();
   const ended: Holding[] = [];
+  /** One write a row, whatever it changes. */
+  const change = (h: Holding, before: Partial<RowValues>, after: Partial<RowValues>) => {
+    const planned = plan.rows.find((r) => r.id === h.official_id);
+    if (planned) { planned.before = { ...planned.before, ...before }; planned.after = { ...planned.after, ...after }; return; }
+    plan.rows.push({ pass: "nominations", agency: g.agencies.get(h.agency_id)?.label ?? h.agency_id, name: h.name, id: h.official_id, qid: null, before, after });
+  };
   for (const h of holdings) {
     const isHead = heads.includes(h);
+    // A role this pass wrote from the same title while titles kept their full stop.
+    const row = g.officials.get(h.official_id);
+    if (h.nominee !== null && row?.source === "congress_nominations" && row.role_title === `${h.title}.`) change(h, { role_title: row.role_title }, { role_title: h.title });
     if (!g.complete && h.stored !== null && endedByConfirmation(h.stored)) continue;
     const later = !g.complete || !isHead ? undefined
       : heads.filter((x) => x.agency_id === h.agency_id && x.on > h.on && x.name !== "" && samePerson(x.name, h.name) === "other")
@@ -360,9 +369,7 @@ export function decideNominees(g: NomineesInput): NomineesPlan {
   for (const h of ended) {
     const row = g.officials.get(h.official_id);
     if (!row || row.source !== "congress_nominations" || !row.is_active || (openAfter.get(row.id) ?? 0) > 0) continue;
-    if (plan.rows.some((r) => r.id === row.id)) continue;
-    plan.rows.push({ pass: "nominations", agency: g.agencies.get(h.agency_id)?.label ?? h.agency_id, name: h.name, id: row.id, qid: null,
-      before: { is_active: true }, after: { is_active: false } });
+    change(h, { is_active: true }, { is_active: false });
   }
   return plan;
 }

@@ -5,9 +5,9 @@
  * Pass 1, Wikidata: for each agency, its chairperson statements (P488), the
  *   office it names (P2388) and that office's holders on their own pages (P39).
  *   `headOf` (rule.ts) says who, if anyone, heads the agency now.
- * Pass 2, Congress.gov: the current Congress's confirmed civilian nominations.
- *   A nominee's edge stays open until another person is confirmed to the head's
- *   title at that agency.
+ * Pass 2, Congress.gov: the sitting Congress's confirmed civilian nominations,
+ *   its whole list. A nominee's edge stays open until another person is
+ *   confirmed to the head's title at that agency.
  *
  * Both gather, decide (plan.ts), then write only what differs from what is
  * stored. Each pass ends only its own source's edges (FIX-1529).
@@ -50,11 +50,16 @@ export const APPLY_SWITCH_KEY = "agency_leadership_apply";
 // Congress.gov nominations
 // ---------------------------------------------------------------------------
 
-function parseNomineeDescription(description: string): { name: string; positionTitle: string } | null {
-  // Format: "First Last, of State, to be Title [, vice Predecessor]"
-  const nameMatch = description.match(/^([^,]+),\s+of\s+/);
+/**
+ * A nominee's name and post, from "First Last, of State, to be Title[, vice
+ * Predecessor]". A suffix can stand behind a comma of its own ("Robert F.
+ * Kennedy, Jr., of California"): the name is kept without it. A title's
+ * trailing full stop is dropped.
+ */
+export function parseNomineeDescription(description: string): { name: string; positionTitle: string } | null {
+  const nameMatch = description.match(/^([^,]+)(?:,\s*(Jr\.?|Sr\.?|II|III|IV))?,\s+of\s+/);
   if (!nameMatch) return null;
-  const name = nameMatch[1].trim();
+  const name = [nameMatch[1].trim(), nameMatch[2]].filter(Boolean).join(" ");
 
   const posMatch = description.match(/\bto be\s+(.+?)(?:,\s+vice\s+|$)/i);
   if (!posMatch) return null;
@@ -62,6 +67,7 @@ function parseNomineeDescription(description: string): { name: string; positionT
     .trim()
     .replace(/,$/, "")
     .replace(/\s+for\s+a\s+term.*$/i, "")
+    .replace(/\.$/, "")
     .trim();
 
   return { name, positionTitle };
@@ -185,14 +191,54 @@ export async function resolveNominee(
 
 type Nominee = NomineeInput & { confirmedDate: string };
 
+/** What the fetch leaves out, in the order it asks. */
+export interface Dropped {
+  /** Listed twice. The list has no fixed order inside one update time, so a page edge there repeats one item and skips another. */
+  repeated: number;
+  foreign_congress: number; not_civilian: number; privileged: number; not_confirmed: number; not_our_agency: number; unparsed: number;
+}
+
 export interface Confirmed {
   byAgency: Map<string, Nominee[]>;
+  congresses: number[];
+  /** How many nominations Congress.gov says the lists hold. */
+  listed: number;
   scanned: number;
+  dropped: Dropped;
   /** null when the paging ran to its end; else why it stopped, and then nothing is ended. */
   stopped: string | null;
 }
 
-/** The current Congress's confirmed civilian nominations at `agencies`. */
+/** The Congress sitting on a day: the 119th from 2025-01-03, one more from 3 January of each odd year. */
+export function congressOn(day: string): number {
+  const year = Number(day.slice(0, 4));
+  const since = year % 2 === 0 ? year - 1 : day.slice(5) < "01-03" ? year - 2 : year;
+  return (since - 1787) / 2;
+}
+
+const BOTH_FOR_DAYS = 60;
+
+/** The Congress of the run's day and, for its first 60 days, the one before it: the last confirmations of a Congress are read too. */
+export function congressesToRead(today: string): number[] {
+  const congress = congressOn(today);
+  const days = (Date.parse(today) - Date.parse(`${1787 + 2 * congress}-01-03`)) / 86_400_000;
+  return days < BOTH_FOR_DAYS ? [congress, congress - 1] : [congress];
+}
+
+/** The fields read of an item of /v3/nomination/<congress>. `isPrivileged` is documented but served on no item (cc-461). */
+interface ListedNomination {
+  congress?: number; number?: number; partNumber?: string; description?: string; organization?: string; receivedDate?: string;
+  nominationType?: { isCivilian?: boolean }; isPrivileged?: boolean; latestAction?: { actionDate?: string; text?: string };
+}
+
+const PAGE_SIZE = 250;
+
+/**
+ * The confirmed civilian nominations at `agencies`, from each Congress's whole
+ * list. The Congress goes in the path: `/v3/nomination?congress=119` ignores the
+ * parameter and lists every Congress (FIX-1531). A nomination's id is made of
+ * its own `congress`, so the 120th's PN11 is not the 119th's.
+ */
 export async function fetchConfirmed(
   agencies: AgencyRow[],
   apiKey: string,
@@ -200,13 +246,8 @@ export async function fetchConfirmed(
   get: (url: string) => Promise<Pick<Response, "ok" | "status" | "json">> = (url) => fetch(url, { headers: { accept: "application/json" } }),
   pause: (ms: number) => Promise<unknown> = sleep,
 ): Promise<Confirmed> {
-  // 119th Congress started 2025-01-03. Only nominations received after this date
-  // represent current-term appointments. Older nominations may still appear in
-  // API results despite the congress= filter, so we use receivedDate as a hard
-  // cutoff to avoid treating historical commissioners as currently serving.
-  const CURRENT_CONGRESS = 119;
-  const CONGRESS_START_DATE = "2025-01-03";
-  console.info(`\n  Pass 2: Congress.gov nominations (${CURRENT_CONGRESS}th Congress, on/after ${CONGRESS_START_DATE})`);
+  const congresses = congressesToRead(today);
+  console.info(`\n  Pass 2: Congress.gov nominations (Congress ${congresses.join(" and ")})`);
 
   // Agency lookup by normalized name
   const agencyByNormName = new Map<string, AgencyRow>();
@@ -216,94 +257,67 @@ export async function fetchConfirmed(
     if (agency.short_name) agencyByNormName.set(normalizeName(agency.short_name), agency);
   }
 
-  // Paginate all civilian nominations
-  let offset = 0;
-  const pageSize = 250;
-  let hasMore = true;
-  let totalFetched = 0;
-  let stopped: string | null = null;
+  const out: Confirmed = {
+    byAgency: new Map(), congresses, listed: 0, scanned: 0, stopped: null,
+    dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, privileged: 0, not_confirmed: 0, not_our_agency: 0, unparsed: 0 },
+  };
+  const seen = new Set<string>();
 
-  // Collect confirmed nominations per agency
-  const confirmedByAgency = new Map<string, Nominee[]>();
+  const keep = (n: ListedNomination, congress: number): keyof Dropped | null => {
+    if (n.congress !== congress) return "foreign_congress";
+    const nominationId = `${n.congress}-${n.number}-${n.partNumber ?? "00"}`;
+    if (seen.has(nominationId)) return "repeated";
+    seen.add(nominationId);
+    if (!n.nominationType?.isCivilian) return "not_civilian";
+    if (n.isPrivileged) return "privileged";
+    if (!(n.latestAction?.text ?? "").toLowerCase().includes("confirmed")) return "not_confirmed";
+    const agency = agencyByNormName.get(normalizeName(n.organization ?? ""));
+    if (!agency) return "not_our_agency";
+    const parsed = parseNomineeDescription(n.description ?? "");
+    if (!parsed) return "unparsed";
+    const list = out.byAgency.get(agency.id) ?? [];
+    list.push({
+      name: parsed.name, nominationId, positionTitle: parsed.positionTitle.slice(0, 200),
+      confirmedDate: n.latestAction?.actionDate ?? n.receivedDate ?? today,
+    });
+    out.byAgency.set(agency.id, list);
+    return null;
+  };
 
-  while (hasMore) {
-    let nominations: unknown[] = [];
-    try {
-      const url = `https://api.congress.gov/v3/nomination?congress=${CURRENT_CONGRESS}&format=json&limit=${pageSize}&offset=${offset}&api_key=${apiKey}`;
-      const resp = await get(url);
-      if (!resp.ok) {
-        stopped = `HTTP ${resp.status} at offset ${offset}`;
-        console.warn(`  Congress.gov: ${stopped} — stopping`);
+  for (const congress of congresses) {
+    for (let offset = 0, more = true; more; offset += PAGE_SIZE) {
+      let page: ListedNomination[];
+      let count: number | null;
+      try {
+        const resp = await get(`https://api.congress.gov/v3/nomination/${congress}?format=json&limit=${PAGE_SIZE}&offset=${offset}&api_key=${apiKey}`);
+        if (!resp.ok) {
+          out.stopped = `HTTP ${resp.status} at offset ${offset} of Congress ${congress}`;
+          console.warn(`  Congress.gov: ${out.stopped} — stopping`);
+          break;
+        }
+        const body = (await resp.json()) as { nominations?: ListedNomination[]; pagination?: { count?: number } };
+        page = body.nominations ?? [];
+        count = body.pagination?.count ?? null;
+      } catch (err) {
+        // The key is in the URL, so only the error's name and offset are kept.
+        out.stopped = `${err instanceof Error ? err.name : "error"} at offset ${offset} of Congress ${congress}`;
+        console.warn("  Congress.gov fetch error:", err instanceof Error ? err.message : err);
         break;
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const body = (await resp.json()) as any;
-      nominations = body.nominations ?? [];
-    } catch (err) {
-      // The key is in the URL, so only the error's name and offset are kept.
-      stopped = `${err instanceof Error ? err.name : "error"} at offset ${offset}`;
-      console.warn("  Congress.gov fetch error:", err instanceof Error ? err.message : err);
-      break;
+      if (offset === 0) out.listed += count ?? 0;
+      out.scanned += page.length;
+      for (const n of page) {
+        const why = keep(n, congress);
+        if (why !== null) out.dropped[why]++;
+      }
+      more = page.length === PAGE_SIZE && (count === null || offset + PAGE_SIZE < count);
+      await pause(300);
     }
-
-    let pageHadRecentNominations = false;
-
-    for (const nom of nominations) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const n = nom as any;
-
-      // Skip nominations predating the 119th Congress — the congress= filter
-      // is unreliable; use receivedDate as a hard client-side cutoff.
-      const receivedDate = (n.receivedDate ?? "") as string;
-      if (receivedDate && receivedDate < CONGRESS_START_DATE) continue;
-      pageHadRecentNominations = true;
-
-      // Only civilian, non-privileged nominations
-      if (!n.nominationType?.isCivilian) continue;
-      if (n.isPrivileged) continue;
-
-      // Only confirmed (Senate confirmed text in latest action)
-      const actionText = ((n.latestAction?.text ?? "") as string).toLowerCase();
-      if (!actionText.includes("confirmed")) continue;
-
-      // Match to one of our agencies
-      const orgNorm = normalizeName(n.organization ?? "");
-      const matchedAgency = agencyByNormName.get(orgNorm);
-      if (!matchedAgency) continue;
-
-      // Parse nominee name and position from description
-      const parsed = parseNomineeDescription(n.description ?? "");
-      if (!parsed) continue;
-
-      const nominationId = `${CURRENT_CONGRESS}-${n.number}-${n.partNumber ?? "00"}`;
-      const confirmedDate = (n.latestAction?.actionDate ?? n.receivedDate ?? today) as string;
-
-      const arr = confirmedByAgency.get(matchedAgency.id) ?? [];
-      arr.push({
-        name: parsed.name,
-        nominationId,
-        confirmedDate,
-        positionTitle: parsed.positionTitle.slice(0, 200),
-      });
-      confirmedByAgency.set(matchedAgency.id, arr);
-    }
-
-    totalFetched += nominations.length;
-    // If the entire page predated CONGRESS_START_DATE, all further pages will too
-    if (nominations.length > 0 && !pageHadRecentNominations) {
-      console.info(`    Reached nominations older than ${CONGRESS_START_DATE} — stopping pagination`);
-      hasMore = false;
-    } else {
-      hasMore = nominations.length === pageSize;
-    }
-    offset += pageSize;
-    await pause(300);
+    if (out.stopped !== null) break;
   }
 
-  console.info(
-    `  Congress.gov: ${totalFetched} nominations scanned → confirmed matches for ${confirmedByAgency.size} agencies`
-  );
-  return { byAgency: confirmedByAgency, scanned: totalFetched, stopped };
+  console.info(`  Congress.gov: ${out.scanned} of ${out.listed} nominations scanned → confirmed matches for ${out.byAgency.size} agencies; left out: ${JSON.stringify(out.dropped)}`);
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -346,12 +360,12 @@ async function edgesHeldBy(db: Db, ids: string[]): Promise<Map<string, StoredEdg
   return new Map(rows.map(asEdge).map((e) => [edgeKey(e.from_id, e.to_id), e]));
 }
 
-type NamedRow = Pick<StoredOfficial, "id" | "full_name" | "is_active" | "source"> & { nominationId: string | null };
+type NamedRow = Pick<StoredOfficial, "id" | "full_name" | "role_title" | "is_active" | "source"> & { nominationId: string | null };
 async function officialsByIds(db: Db, ids: string[]): Promise<Map<string, NamedRow>> {
-  const rows = await byIds<{ id: string; full_name: string; is_active: boolean; metadata: { source?: string } | null; source_ids: { congress_nomination_id?: string } | null }>(
-    ids, "agency-leadership officials by id", (chunk) => db.from("officials").select("id, full_name, is_active, metadata, source_ids").in("id", chunk));
+  const rows = await byIds<{ id: string; full_name: string; role_title: string; is_active: boolean; metadata: { source?: string } | null; source_ids: { congress_nomination_id?: string } | null }>(
+    ids, "agency-leadership officials by id", (chunk) => db.from("officials").select("id, full_name, role_title, is_active, metadata, source_ids").in("id", chunk));
   return new Map(rows.map((r) => [r.id, {
-    id: r.id, full_name: r.full_name, is_active: r.is_active, source: r.metadata?.source ?? null, nominationId: r.source_ids?.congress_nomination_id ?? null,
+    id: r.id, full_name: r.full_name, role_title: r.role_title, is_active: r.is_active, source: r.metadata?.source ?? null, nominationId: r.source_ids?.congress_nomination_id ?? null,
   }]));
 }
 
@@ -612,7 +626,9 @@ export async function runLeadership(
   } else {
     const confirmed = await sources.confirmed(agencies, today);
     const complete = confirmed.stopped === null;
-    paging = { scanned: confirmed.scanned, complete, ...(complete ? {} : { stopped: confirmed.stopped, later_confirmations_applied: false }) };
+    paging = {
+      congresses: confirmed.congresses, listed: confirmed.listed, scanned: confirmed.scanned, left_out: confirmed.dropped, complete, ...(complete ? {} : { stopped: confirmed.stopped, later_confirmations_applied: false }),
+    };
     if (!complete) console.warn(`  Congress.gov: ${confirmed.stopped} — the nominees read are written, and no confirmation ends another this run`);
 
     const known = new Map(evidence.map((ev) => [ev.agency.id, { label: label(ev.agency), offices: standing(ev.offices) }]));
@@ -629,7 +645,7 @@ export async function runLeadership(
     const ids = resolved.map((n) => n.official_id);
     const rows = await officialsByIds(db, [...ids, ...confirmedEdges.map((e) => e.from_id)]);
     settleAdoptions(planned, resolved, rows);
-    for (const p of planned.inserts) rows.set(p.id, { id: p.id, full_name: p.full_name, is_active: true, source: "congress_nominations", nominationId: null });
+    for (const p of planned.inserts) rows.set(p.id, { id: p.id, full_name: p.full_name, role_title: String(p.values["role_title"]), is_active: true, source: "congress_nominations", nominationId: null });
     for (const a of planned.adopts) { const r = rows.get(a.id); if (r) r.is_active = true; }
     nominees = decideNominees({
       nominees: resolved, agencies: known, complete, officials: rows, held: await edgesHeldBy(db, ids),
