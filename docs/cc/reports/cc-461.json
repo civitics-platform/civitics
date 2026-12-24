@@ -1,0 +1,56 @@
+{
+  "cc": "461",
+  "prompt": "cc-prompt-461-fix1531-agency-leadership-reads-the-whole-congress-by-its-path-keys-by-the-items-own-congress-a-nominee-takes-by-name-only-a-row-appointed-at-that-agency-clone-proof.md",
+  "started_at": "2026-12-24T00:20:48Z",
+  "finished_at": "2026-12-24T01:44:17Z",
+  "head_before": "26eb8010",
+  "head_after": "b43e1f87",
+  "commits": [
+    {
+      "sha": "e8750932",
+      "subject": "[skip vercel] feat(data): agency-leadership asks Congress.gov for a Congress by its path and reads its whole list, keys a nomination by the item's own congress, and parses a name that carries a comma (cc-461 Item 1)"
+    },
+    {
+      "sha": "16e91d06",
+      "subject": "[skip vercel] feat(data): a confirmed nominee takes by name only a row already appointed at that agency, never a Wikidata head's; the plan names every same-name row and what the old rule would have taken; a sitting head serves since the earlier of the two statements (cc-461 Item 2)"
+    },
+    {
+      "sha": "a29b6c43",
+      "subject": "[skip vercel] docs: FIX-1531 — OPERATIONS §Who heads an agency (which Congress a run reads and how a nomination is keyed, whose row a nominee takes, what the plan prints of same-name rows, a head's start), playbook E18 (a list filter is believed only after its answer is read back) and E6 (one match by name is a guess too), record-pages s5zh; the repair is in the two commits before this one (cc-461 Item 4)"
+    },
+    {
+      "sha": "d4827610",
+      "subject": "[skip vercel] docs(fixes): file FIX-1534 — eight officials rows of a state legislator, a member or a candidate were taken for a confirmed nominee by name alone on the clone; prod unread (cc-461 Item 5)"
+    },
+    {
+      "sha": "2fb9d117",
+      "subject": "[skip vercel] chore(fixes): sync after cc-461 — FIX-1531 closed local-only; FIX-1534 filed"
+    },
+    {
+      "sha": "b43e1f87",
+      "subject": "[skip vercel] docs(data): the privileged filter drops nobody — a nomination's own record carries isPrivileged, the list never does; the comment e8750932 left said no record carried it (cc-461)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1531"
+  ],
+  "fixes_filed": [
+    "FIX-1534"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 1 stopped at Phase 0 read 2, whose STOP row fired: no item of the path form carries isPrivileged, a field the pass filters on. Craig lifted the stop when asked, and Item 1 was built. One sentence of the evidence he was given was wrong; see the top of the report"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1531",
+      "what": "on prod after the first applied run: the paging complete, a January 2025 cabinet confirmation stored (Rubio's at State), and no stored nomination id whose Congress is not its item's",
+      "after": "2026-12-24"
+    }
+  ]
+}
