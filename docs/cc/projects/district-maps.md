@@ -13,6 +13,7 @@ steps:
   - {id: s3, kind: cc, ref: "cc-411", title: "/districts and the homepage link (design §6, 2) — its first read is the B8 id digest on prod (scripts/district-maps-read-id-digest.sql) against manifest.json", done: 2026-12-13}
   - {id: s4, kind: cc, ref: "cc-455", title: "the Desk and the district page draw from the baked files (FIX-1528)", done: 2026-12-22}
   - {id: s4a, kind: cc, ref: "cc-458", title: "the district page names its member through the holders' plan; the leftovers of cc-455", done: 2026-12-22}
+  - {id: s4b, kind: cc, ref: "cc-465", title: "a district has one page; the nav and the jurisdictions pages reach the map; the Desk's Back button", done: 2026-12-23}
   - {id: s5, kind: decision, ref: "", title: "the first painted layer (M8: nothing is painted until this is decided)"}
 ---
 

@@ -1357,6 +1357,42 @@ manifest's before the page shipped.
 
 ### District maps — the district page and the Desk (cc-455, FIX-1528)
 
+**A district has one page, `/districts/<id>`** (cc-465, FIX-1538). It is a
+`jurisdictions` row like a state or a county, so its id also fits
+`/jurisdictions/<id>`; that address answers 308 to the district page, comment
+anchor kept. The other way round, `/districts/<id>` of a state, a county or a
+city answers 307 to `/jurisdictions/<id>`, by one read made only after the
+district read found nothing, and an id nothing has is a 404.
+
+- **Both decisions are in the segment's `layout.tsx`, not its page.** Each
+  route has a `loading.tsx`, which puts the page inside a Suspense boundary: a
+  redirect or a `notFound()` thrown there is answered 200 (an unknown id under
+  `/jurisdictions/` still is). The layout is outside it. Layout and page share
+  one read a request (`load.ts`, React `cache`), so no other jurisdiction pays
+  for the check.
+- **Read a redirect's `Location` on a first request.** Next 14.2 keeps a cached
+  render's status and not its `Location`, so under `next start` the second
+  request for one address is a 308 that names nowhere (a browser with scripts
+  still arrives: the client carries the redirect out). Vercel's functions run
+  Next in minimal mode, which never replays that entry: every answer carries
+  `Location` (three in a row, this build run in minimal mode, cc-465), and
+  Vercel's cache holds the whole response.
+- **A read that did not complete decides nothing.** `load.ts` records it as
+  degraded and that render is not kept (a 500, `no-store`), neither as a
+  redirect nor as a 404.
+- **A link to a jurisdiction is made by `jurisdictionHref({ id, type })`**
+  (`src/lib/jurisdiction-href.ts`) wherever the row's type is in hand: the
+  index's cards, a state's own list, the nav search, the search explorer's
+  places, `api/search/entity` and the Desk's granted rows
+  (`userJurisdictionHref` is the same function). A link that holds only an id
+  writes `/jurisdictions/<id>` and the redirect catches it.
+- **Ways to the map:** the nav's Government menu ("Districts"), the
+  jurisdictions index's header, and "Districts and counties on the map" on a
+  state's, DC's, a territory's and a county's page (`jurisdictionMapHref`,
+  `src/lib/district-maps/map-link.ts`: a county opens its state's Counties
+  layer with itself selected, its state read from its GEOID's first two
+  digits). A place the bake did not draw has no link.
+
 **`/districts/[id]` draws its outline first.** ISR 300 s; the render makes
 three small reads (the row, its parent's name, who holds it) and no geometry
 read.
@@ -1394,6 +1430,11 @@ read.
   id), 404 (no boundary) or 500 carries none. `noStore()` keeps Next's Data
   Cache out. The other parameters keep their cookie client and their own
   `Cache-Control`.
+- **Under the representatives: your status, the questions and the comments**
+  (cc-465, `DistrictCommunity`), the sections its `/jurisdictions` twin showed,
+  keyed as they were (`jurisdiction` + the district's id), so no stored row
+  moved. Their code is an `import()` made once the page is up, so it is not in
+  the page's First Load JS; each section then reads its own rows.
 - **A district no file draws** (New Hampshire's 39 `derived` floterials) shows
   its state's outline and "This district is listed, not drawn." Its street map
   still draws the stored boundary.
@@ -1417,6 +1458,14 @@ read.
 page puts the stored pair in `HomePairProvider` and the picker hands each saved
 pair to it (`HomePair.tsx`); nothing is fetched for it. A verified user's line
 names their granted jurisdictions, as before.
+
+**After Back it shows the pick too** (cc-465, FIX-1539). Leaving the Desk by a
+client navigation and pressing Back brings back the copy of the page the
+client router kept, with the props it was rendered with and no request for
+`/desk`. So each save marks that copy: the page hands the provider one
+`stored` object per render, and `stored-pair.ts` holds the pair that replaced
+it, keyed by the object. A page rendered anew brings a new object and is never
+covered by an old pick.
 
 **A map pick is a preference, never a grant.** It is one
 `PUT /api/profile/preferences` with `home_state` and `home_district`, the pair
