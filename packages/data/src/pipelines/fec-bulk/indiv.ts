@@ -66,7 +66,7 @@
 import * as fs       from "fs";
 import * as path     from "path";
 import * as readline from "readline";
-import { extractZipEntryToDisk, latestFecDate, type LatestDateRule } from "./util";
+import { admitFecDate, extractZipEntryToDisk, latestFecDate, type LatestDateRule } from "./util";
 import {
   ExternalGroupSorter,
   mergeJoinGrouped,
@@ -400,6 +400,8 @@ export interface IndivStreamResult {
   readonly mergedFiles: { agg: MergedFile; meta: MergedFile };
   /** The rule every `latestDate` here was chosen by (FIX-1535). */
   readonly latestDateRule: LatestDateRule;
+  /** The last day `date` accepted. Null under `text`, which refuses none. */
+  readonly latestDateBound: string | null;
   dispose(): Promise<void>;
   stats: IndivStreamStats;
 }
@@ -721,6 +723,7 @@ export async function streamIndiv(
   // index.ts passes the already-resolved set so the parse + warning run once.
   keepTxTypes:    Set<string> = parseKeepTxTypes(),
   latestDateRule: LatestDateRule = "text",   // FIX-1535, resolved once by index.ts
+  latestDateBound: string | null = null,     // the file's own day (fecFileDay)
 ): Promise<IndivStreamResult> {
   const txtPath = path.join(tempDir, "indiv-extracted.txt");
   const found = await extractZipEntryToDisk(
@@ -735,6 +738,7 @@ export async function streamIndiv(
   return streamIndivText(txtPath, cmteToCandId, candidateSet, nonCandCmtes, tempDir, keepTxTypes, {
     deleteInputAfterStream: true,
     latestDateRule,
+    latestDateBound,
   });
 }
 
@@ -750,6 +754,8 @@ export interface StreamIndivTextOptions {
   sortDirName?: string;
   /** How a group's latest date is chosen. Default `text`, today's (FIX-1535). */
   latestDateRule?: LatestDateRule;
+  /** The last day `date` accepts, YYYY-MM-DD. Default null: it accepts any. */
+  latestDateBound?: string | null;
 }
 
 /**
@@ -774,6 +780,10 @@ export async function streamIndivText(
 
   const sortDir = path.join(tempDir, opts.sortDirName ?? "indiv-sort");
   const latestDateRule = opts.latestDateRule ?? "text";
+  const latestDateBound = latestDateRule === "date" ? opts.latestDateBound ?? null : null;
+  if (latestDateRule === "date") {
+    console.info(`    Latest-gift date: by the "date" rule, ${latestDateBound ? `none after ${latestDateBound}` : "any year"} (FIX-1535)`);
+  }
   const bufferEntries = opts.sortBufferEntries ?? resolveSortBuffer();
   fs.mkdirSync(sortDir, { recursive: true });
   const aggSorter = new ExternalGroupSorter<AggValue>({
@@ -886,7 +896,7 @@ export async function streamIndivText(
     const route     = candId ? ROUTE_CAND : ROUTE_CMTE;
     const recipient = candId ?? cmteId;
     if (aggSorter.add(compositeKey(fp, route, recipient), {
-      cents: amtCents, count: 1, maxDt: dt || null,
+      cents: amtCents, count: 1, maxDt: admitFecDate(dt, latestDateRule, latestDateBound),
     })) await aggSorter.spill();
   }
 
@@ -958,7 +968,7 @@ export async function streamIndivText(
 
   const uniqueDonors = metaSorted.groupCount;
   const bracketRows  = [...brackets.values()];
-  const result = makeExternalResult(aggSorted, metaSorted, bracketRows, sortDir, latestDateRule);
+  const result = makeExternalResult(aggSorted, metaSorted, bracketRows, sortDir, latestDateRule, latestDateBound);
 
   console.info(`    Lines read:                ${linesRead.toLocaleString()}`);
   console.info(`    Passed tx-type filter [${[...keepTxTypes].join(",")}]: ${passedTxType.toLocaleString()}`);
@@ -1013,10 +1023,12 @@ function makeExternalResult(
   bracketRows: SmallDollarBracketRow[],
   sortDir:     string,
   latestDateRule: LatestDateRule,
+  latestDateBound: string | null,
 ): IndivStreamResult {
   return {
     stats: { ...EMPTY_STATS },
     latestDateRule,
+    latestDateBound,
 
     mergedFiles: {
       agg:  { path: aggSorted.outputPath,  bytes: aggSorted.outputBytes },

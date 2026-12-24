@@ -23,7 +23,8 @@
 // group by its own cents, a donor by having any such group. Below it on both
 // sides, a record reaches no writer.
 //
-// The first line names each side's `latest_date_rule` (FIX-1535). Two rules still
+// The first line names each side's `latest_date_rule` and, under `date`, the last
+// day it accepted, `latest_date_bound` (FIX-1535). Two rules or two bounds still
 // compare: a date that moved between them may be the rule and not the drop.
 //
 // A missing or empty dir prints no rows and exits 0: there is nothing to compare
@@ -187,11 +188,13 @@ if (missing.length > 0) {
   const rows = await diffAggregates(older, newer, floor);
   // A manifest without the field was kept before it existed, under `text`.
   const rule = (k) => k.manifest.latest_date_rule ?? "text";
+  const bound = (k) => k.manifest.latest_date_bound ?? null;
+  const chosenBy = (k) => (rule(k) === "text" ? "text" : `${rule(k)} (${bound(k) ? `none after ${bound(k)}` : "no bound"})`);
   const name = (k) => `cycle ${k.manifest.cycle}, ${k.manifest.source.last_modified}`;
   if (json) {
-    console.log(JSON.stringify({ older: older.manifest.source, newer: newer.manifest.source, latest_date_rule: { older: rule(older), newer: rule(newer) }, rows }, null, 2));
+    console.log(JSON.stringify({ older: older.manifest.source, newer: newer.manifest.source, latest_date_rule: { older: rule(older), newer: rule(newer) }, latest_date_bound: { older: bound(older), newer: bound(newer) }, rows }, null, 2));
   } else {
-    console.log(`latest-date rule: older ${rule(older)}, newer ${rule(newer)}`);
+    console.log(`latest-date rule: older ${chosenBy(older)}, newer ${chosenBy(newer)}`);
     console.log(`older: ${name(older)}\nnewer: ${name(newer)}\n`);
     const n = (v) => v.toLocaleString("en-US").padStart(12);
     console.log(`${"".padEnd(46)}${"records".padStart(12)}${"at floor".padStart(12)}`);

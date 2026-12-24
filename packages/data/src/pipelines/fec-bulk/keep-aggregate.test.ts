@@ -224,13 +224,15 @@ test("FIX-1535 with no rule given, both files hold the bytes they held before th
     agg:  "61f7c733879b44647482c50f8c56bf6998480fa69228a7cdff2c38eb08bcace9",
     meta: "03c4e1ad11fd73f7ac0bd06990f71eb04fad9c320fdbb0799f4616f0d648ae57",
   };
-  for (const rule of [undefined, "text"] as const) {
+  // The bound here is before every gift in ROWS: `text` must not look at it.
+  for (const [rule, bound] of [[undefined, undefined], ["text", undefined], ["text", "2020-01-01"]] as const) {
     const dir = tmp();
     try {
-      const r = await streamFixture(dir, ROWS, undefined, rule);
+      const r = await streamFixture(dir, ROWS, undefined, rule, bound);
       assert.equal(r.latestDateRule, "text");
+      assert.equal(r.latestDateBound, null);
       for (const which of ["agg", "meta"] as const) {
-        assert.equal(sha256(zlib.gunzipSync(fs.readFileSync(r.mergedFiles[which].path))), before[which], `${which}, rule ${rule}`);
+        assert.equal(sha256(zlib.gunzipSync(fs.readFileSync(r.mergedFiles[which].path))), before[which], `${which}, rule ${rule}, bound ${bound}`);
       }
       await r.dispose();
     } finally { removeTmp(dir); }
@@ -258,20 +260,59 @@ test("FIX-1535 a donor in both years: text keeps the first year's gift, date the
   }
 });
 
-test("FIX-1535 the manifest names the rule its dates were chosen by, and the format's version does not move", async () => {
-  const dir = tmp(), bucket = tmp();
-  try {
-    const result = await streamFixture(dir, BOTH_YEARS, undefined, "date");
-    const { upload } = copyTo(bucket);
-    await quietly(() =>
-      keepAggregate(result, { cycle: "2026", fecHead: FEC_HEAD, isScoped: false }, { upload, env: PROD_ENV }).kept!,
-    );
-    const m = JSON.parse(fs.readFileSync(path.join(bucket, "manifest.json"), "utf8"));
-    assert.equal(m.latest_date_rule, "date");
-    assert.equal(m.record_format.version, 1);
-    assert.match(m.record_format.agg[2], /latest_date_rule/);
-    await result.dispose();
-  } finally { removeTmp(dir); removeTmp(bucket); }
+test("FIX-1535 under date a gift dated after the file's day is refused: it loses, and alone it leaves no date", async () => {
+  const rows: FixtureRow[] = [
+    { cmte: "C00000001", name: "BOTH, BEA", amt: 200, dt: "01013312" },
+    { cmte: "C00000001", name: "BOTH, BEA", amt: 200, dt: "03032025" },
+    { cmte: "C00000001", name: "EDGE, ED",  amt: 200, dt: "12212026" },   // the day after
+    { cmte: "C00000001", name: "EDGE, ED",  amt: 200, dt: "12202026" },   // the file's own day
+    { cmte: "C00000002", name: "LONE, LIZ", amt: 300, dt: "01013312" },   // one gift: never folded
+    { cmte: "C00000002", name: "PAIR, PAM", amt: 300, dt: "01013312" },
+    { cmte: "C00000002", name: "PAIR, PAM", amt: 300, dt: "12212026" },
+    { cmte: "C00000002", name: "TYPO, TIM", amt: 300, dt: "01013312" },
+    { cmte: "C00000002", name: "TYPO, TIM", amt: 300, dt: "9312026" },
+  ];
+  const expected = [
+    "BOTH BEA|45402\x1fC\x1fH6OH00001\t40000\t2\t03032025",
+    "EDGE ED|45402\x1fC\x1fH6OH00001\t40000\t2\t12202026",
+    "LONE LIZ|45402\x1fM\x1fC00000002\t30000\t1\t",
+    "PAIR PAM|45402\x1fM\x1fC00000002\t60000\t2\t",
+    "TYPO TIM|45402\x1fM\x1fC00000002\t60000\t2\t9312026",
+  ];
+  for (const order of [rows, [...rows].reverse()]) {
+    for (const buffer of [undefined, 1]) {
+      const dir = tmp();
+      try {
+        const r = await streamFixture(dir, order, buffer, "date", "2026-12-20");
+        assert.deepEqual(lines(r.mergedFiles.agg.path), expected);
+        // What a writer is handed for the pairs left without a date: null, or a
+        // string its parseDate refuses. Both become the cycle's January 1.
+        const handed = (await collect(r.readCommitteeAggregations())).map((a) => a.latestDate);
+        assert.deepEqual(handed, [null, null, "9312026"]);
+        await r.dispose();
+      } finally { removeTmp(dir); }
+    }
+  }
+});
+
+test("FIX-1535 the manifest names the rule and the bound its dates were chosen by, and the format's version does not move", async () => {
+  // `text` refuses nothing, so its bound is null even when it was handed one.
+  for (const [rule, bound] of [["date", "2026-12-20"], ["text", null]] as const) {
+    const dir = tmp(), bucket = tmp();
+    try {
+      const result = await streamFixture(dir, BOTH_YEARS, undefined, rule, "2026-12-20");
+      const { upload } = copyTo(bucket);
+      await quietly(() =>
+        keepAggregate(result, { cycle: "2026", fecHead: FEC_HEAD, isScoped: false }, { upload, env: PROD_ENV }).kept!,
+      );
+      const m = JSON.parse(fs.readFileSync(path.join(bucket, "manifest.json"), "utf8"));
+      assert.equal(m.latest_date_rule, rule);
+      assert.equal(m.latest_date_bound, bound);
+      assert.equal(m.record_format.version, 1);
+      assert.match(m.record_format.agg[2], /latest_date_rule/);
+      await result.dispose();
+    } finally { removeTmp(dir); removeTmp(bucket); }
+  }
 });
 
 /** Keep with `upload`, read every writer input meanwhile, then dispose. */

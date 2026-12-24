@@ -138,6 +138,8 @@ import {
 } from "./run-state";
 import {
   extractZipEntryToDisk,
+  admitFecDate,
+  fecFileDay,
   latestFecDate,
   parseFecDate,
   parseFecName,
@@ -1045,9 +1047,10 @@ export function buildNonCandRecipientSet(
  * Returns aggregated totals keyed by "CMTE_ID|CAND_ID", floor applied.
  */
 async function streamPas224(
-  zipPath:        string,
-  candidateSet:   Set<string>,
-  latestDateRule: LatestDateRule,
+  zipPath:         string,
+  candidateSet:    Set<string>,
+  latestDateRule:  LatestDateRule,
+  latestDateBound: string | null,
 ): Promise<Map<string, PacAggregation>> {
   const txtPath = path.join(TMP_DIR, "pas224.txt");
   const found   = await extractZipEntryToDisk(
@@ -1065,7 +1068,7 @@ async function streamPas224(
   console.info(`    Extracted pas224.txt (${txtMb} MB) — streaming line by line...`);
 
   const { aggregated, linesRead, passedTxType, passedCand, passedAmt } =
-    await aggregatePas2Text(txtPath, candidateSet, latestDateRule);
+    await aggregatePas2Text(txtPath, candidateSet, latestDateRule, latestDateBound);
 
   // PR 3b — the emit floor, applied once per (committee × candidate × cycle)
   // aggregate. Deleting in place keeps the caller's iteration shape unchanged.
@@ -1097,11 +1100,13 @@ async function streamPas224(
  * The aggregation itself, over an extracted pas2 text file: every (committee ×
  * candidate) pair, the ones under the floor included. Split out so that
  * scripts/fec-latest-date-measure.ts runs this and not a copy of it (FIX-1535).
+ * `latestDateBound` is the last day `date` accepts; null accepts any.
  */
 export async function aggregatePas2Text(
-  txtPath:        string,
-  candidateSet:   Set<string>,
-  latestDateRule: LatestDateRule,
+  txtPath:         string,
+  candidateSet:    Set<string>,
+  latestDateRule:  LatestDateRule,
+  latestDateBound: string | null,
 ): Promise<{
   aggregated:   Map<string, PacAggregation>;
   linesRead:    number;
@@ -1141,18 +1146,19 @@ export async function aggregatePas2Text(
 
     const key      = `${cmteId}|${candId}`;
     const amtCents = Math.round(amt * 100);
+    const giftDate = admitFecDate(dtStr, latestDateRule, latestDateBound);
     const existing = aggregated.get(key);
     if (existing) {
       existing.totalCents += amtCents;
       existing.txCount++;
-      existing.latestDate = latestFecDate(existing.latestDate, dtStr || null, latestDateRule);
+      existing.latestDate = latestFecDate(existing.latestDate, giftDate, latestDateRule);
     } else {
       aggregated.set(key, {
         cmteId,
         candId,
         totalCents: amtCents,
         txCount:    1,
-        latestDate: dtStr || null,
+        latestDate: giftDate,
       });
     }
   }
@@ -1260,7 +1266,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
   // when it is today's rule.
   const latestDateRule = readLatestDateRule();
   if (latestDateRule !== "text") {
-    console.info(`  Latest-gift date:  by the "${latestDateRule}" rule (FEC_LATEST_DATE_RULE, FIX-1535)`);
+    console.info(`  Latest-gift date:  by the "${latestDateRule}" rule, none after its file's own day (FEC_LATEST_DATE_RULE, FIX-1535)`);
   }
   // FIX-701: recipient-committee allow-list (FEC_INDIV_RECIPIENT_CMTES). Empty ⇒
   // no filter. Parsed once so the log line runs a single time; applied per-cycle
@@ -1405,10 +1411,9 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
       emitSinks.set(k, sink);
       return sink;
     };
-    // The pas2 arm has no Last-Modified probe on this path and — unlike the two
-    // indiv stages — is a SINGLE un-cursored batch with no resume, so "a resumed
-    // run continues the same set" is vacuous for it. A per-process identity is
-    // therefore sound where the indiv arms need the file's.
+    // The pas2 arm — unlike the two indiv stages — is a SINGLE un-cursored batch
+    // with no resume, so "a resumed run continues the same set" is vacuous for it.
+    // A per-process identity is therefore sound where the indiv arms need the file's.
     const pacRunIdentity = new Date().toISOString();
 
     // FIX-246: seed jurisdictions + governing bodies for the cn{yy} stage's
@@ -1463,6 +1468,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
       ];
 
       let downloadFailed = false;
+      let pas2LastModified: string | null = null;   // the bound of pas2's latest-gift dates (FIX-1535)
       for (const f of bulkFiles) {
         const destPath = path.join(TMP_DIR, f.name);
         console.info(`    Downloading ${f.name}...`);
@@ -1471,6 +1477,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
           const res = await downloadWithR2Cache(f.url, r2Key, destPath, downloadFile);
           const sizeMb = (fs.statSync(destPath).size / 1024 / 1024).toFixed(1);
           console.info(`    ✓ ${f.name} (${sizeMb} MB, source=${res.source})`);
+          if (f.name.startsWith("pas2")) pas2LastModified = res.fecHead?.lastModified ?? null;
           if (res.r2UploadPromise) cycleR2Uploads.push(res.r2UploadPromise);
         } catch (err) {
           const msg = errMsg(err);
@@ -1618,7 +1625,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
 
       console.info(`    Streaming pas2 (filtering to ${candidateSet.size} known fec_ids)...`);
       const pasZip  = path.join(TMP_DIR, `pas2${CYCLE.slice(2)}.zip`);
-      const pacAggs = await streamPas224(pasZip, candidateSet, latestDateRule);
+      const pacAggs = await streamPas224(pasZip, candidateSet, latestDateRule, fecFileDay(pas2LastModified));
       console.info(`    PAC pairs matched (committee × candidate): ${pacAggs.size.toLocaleString()}`);
 
       // Step 5: Upsert entities + relationships for this cycle
@@ -1924,7 +1931,10 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
               if (cmteToCand.size === 0 && nonCandCmtes.size === 0) {
                 console.warn("    No committees mapped to candidates or non-cand recipients — skipping indiv stage");
               } else {
-                const indivResult = await streamIndiv(indivPath, cmteToCand, candidateSet, nonCandCmtes, TMP_DIR, keepTxTypes, latestDateRule);
+                const indivResult = await streamIndiv(
+                  indivPath, cmteToCand, candidateSet, nonCandCmtes, TMP_DIR, keepTxTypes,
+                  latestDateRule, fecFileDay(indivFecHead?.lastModified),
+                );
 
                 // FIX-1533, first step: the two merged files go to R2, beside the
                 // writers and read by none of them. Best effort; the finally's

@@ -53,10 +53,10 @@ const HEAD = (lastModified: string) => ({ lastModified, etag: null, contentLengt
 
 /** Stream `rows` and keep the aggregate into `dest`, as a drop night would into R2. */
 async function keepInto(
-  dest: string, work: string, rows: FixtureRow[], lastModified: string, rule?: LatestDateRule,
+  dest: string, work: string, rows: FixtureRow[], lastModified: string, rule?: LatestDateRule, bound?: string,
 ): Promise<void> {
   fs.mkdirSync(dest, { recursive: true });
-  const result = await streamFixture(work, rows, undefined, rule);
+  const result = await streamFixture(work, rows, undefined, rule, bound);
   const { info } = console;
   console.info = () => undefined;
   try {
@@ -148,9 +148,10 @@ test("FIX-1535 the first line names both rules, and two rules over one drop diff
     await keepInto(text, path.join(dir, "w1"), rows, "Sun, 20 Dec 2026 19:18:23 GMT", "text");
     await keepInto(date, path.join(dir, "w2"), rows, "Sun, 20 Dec 2026 19:18:23 GMT", "date");
 
-    assert.equal(run(text, date).stdout.split("\n")[0], "latest-date rule: older text, newer date");
-    const out = JSON.parse(run(text, date, "--json").stdout) as { rows: Row[]; latest_date_rule: unknown };
+    assert.equal(run(text, date).stdout.split("\n")[0], "latest-date rule: older text, newer date (no bound)");
+    const out = JSON.parse(run(text, date, "--json").stdout) as { rows: Row[]; latest_date_rule: unknown; latest_date_bound: unknown };
     assert.deepEqual(out.latest_date_rule, { older: "text", newer: "date" });
+    assert.deepEqual(out.latest_date_bound, { older: null, newer: null });
     assert.deepEqual(
       out.rows.filter((r) => r.records > 0).map((r) => [r.file, r.route, r.class, r.moved, r.records, r.at_floor]),
       [["agg", "C", "changed", null, 1, 1], ["agg", "C", "changed", "date", 1, 1],
@@ -162,7 +163,31 @@ test("FIX-1535 the first line names both rules, and two rules over one drop diff
     const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
     delete manifest.latest_date_rule;
     fs.writeFileSync(file, JSON.stringify(manifest));
-    assert.equal(run(text, date).stdout.split("\n")[0], "latest-date rule: older text, newer date");
+    assert.equal(run(text, date).stdout.split("\n")[0], "latest-date rule: older text, newer date (no bound)");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("FIX-1535 the first line names the bound, and only the pair dated after it differs from no bound", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "civitics-agg-diff-"));
+  try {
+    const rows: FixtureRow[] = [
+      { cmte: CAND, name: "DUAL, DEE", amt: 200, dt: "12152025" },
+      { cmte: CAND, name: "DUAL, DEE", amt: 200, dt: "06012026" },
+      { cmte: CAND, name: "LATE, LOU", amt: 200, dt: "08072025" },
+      { cmte: CAND, name: "LATE, LOU", amt: 200, dt: "01013312" },
+    ];
+    const open = path.join(dir, "open"), bounded = path.join(dir, "bounded");
+    await keepInto(open,    path.join(dir, "w1"), rows, "Sun, 20 Dec 2026 19:18:23 GMT", "date");
+    await keepInto(bounded, path.join(dir, "w2"), rows, "Sun, 20 Dec 2026 19:18:23 GMT", "date", "2026-12-20");
+
+    assert.equal(run(open, bounded).stdout.split("\n")[0], "latest-date rule: older date (no bound), newer date (none after 2026-12-20)");
+    const out = JSON.parse(run(open, bounded, "--json").stdout) as { rows: Row[]; latest_date_bound: unknown };
+    assert.deepEqual(out.latest_date_bound, { older: null, newer: "2026-12-20" });
+    assert.deepEqual(
+      out.rows.filter((r) => r.records > 0).map((r) => [r.file, r.route, r.class, r.moved, r.records, r.at_floor]),
+      [["agg", "C", "changed", null, 1, 1], ["agg", "C", "unchanged", null, 1, 1],
+       ["agg", "C", "changed", "date", 1, 1], ["meta", null, "unchanged", null, 2, 2]],
+    );
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -116,6 +116,10 @@ export function parseFecDate(mmddyyyy: string): string | null {
 // years of a cycle can keep the first year's date. `date` is the right rule and
 // is OFF: turning it on rewrites every row it moves in one landing, and that
 // day is Craig's (docs/audits/2026-12-24-fec-latest-date.md).
+//
+// By year the largest wins, and FEC prints years like 3312. So `date` has a
+// bound, the file's own day (`fecFileDay`), and `admitFecDate` refuses a later
+// date before it reaches a group.
 // ---------------------------------------------------------------------------
 
 export type LatestDateRule = "text" | "date";
@@ -130,6 +134,31 @@ export function laterFecDate(a: string | null, b: string | null): string | null 
   if (isoA === null) return b;
   if (isoB === null) return a;
   return isoB > isoA ? b : a;
+}
+
+/**
+ * The last day a gift in one of FEC's files can carry: the UTC day of the file's
+ * `Last-Modified`. With none (the HEAD failed) it is the run's own day.
+ */
+export function fecFileDay(lastModified: string | null | undefined, now: Date = new Date()): string {
+  return (parseLastModified(lastModified) ?? now).toISOString().slice(0, 10);
+}
+
+/**
+ * One row's raw date, as its group may keep it: null when it is empty and, under
+ * `date`, when its day is after `bound`. A string `parseFecDate` refuses is let
+ * through: it loses to every date, and the writers store January 1 of the cycle
+ * year for it as they do for null. Under `text`, or with no bound, no date is
+ * refused.
+ *
+ * Asked of every row and not in the fold, because a group of one gift is never
+ * folded.
+ */
+export function admitFecDate(raw: string, rule: LatestDateRule, bound: string | null): string | null {
+  if (!raw) return null;
+  if (rule !== "date" || bound === null) return raw;
+  const iso = parseFecDate(raw);
+  return iso !== null && iso > bound ? null : raw;
 }
 
 /** The date a group keeps when `next` joins `held`, under `rule`. */

@@ -42,6 +42,7 @@ export async function streamFixture(
   rows: FixtureRow[],
   sortBufferEntries?: number,
   latestDateRule?: LatestDateRule,
+  latestDateBound?: string | null,
 ): Promise<IndivStreamResult> {
   fs.mkdirSync(dir, { recursive: true });
   const txt = path.join(dir, "itcont.txt");
@@ -51,7 +52,7 @@ export async function streamFixture(
   try {
     return await streamIndivText(
       txt, CMTE_TO_CAND, new Set(CMTE_TO_CAND.values()), NON_CAND_CMTES, dir,
-      new Set(["15", "15E", "10"]), { sortBufferEntries, latestDateRule },
+      new Set(["15", "15E", "10"]), { sortBufferEntries, latestDateRule, latestDateBound },
     );
   } finally {
     console.info = info;

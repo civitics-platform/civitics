@@ -252,7 +252,7 @@ async function movedIndiv(): Promise<void> {
 async function pac(): Promise<void> {
   const inp    = readInputs();
   const byRule = async (rule: LatestDateRule) =>
-    (await aggregatePas2Text(at("pas2.txt"), new Set(inp.candidateSet), rule)).aggregated;
+    (await aggregatePas2Text(at("pas2.txt"), new Set(inp.candidateSet), rule, null)).aggregated;
   const [text, date] = await Promise.all([byRule("text"), byRule("date")]);
   const all = { PAC: newRoute() };
   const lastDay = fileDay(`pas2${YY}.zip`);
