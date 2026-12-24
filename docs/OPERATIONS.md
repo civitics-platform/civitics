@@ -6118,7 +6118,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, cc-459, cc-461)
+### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, FIX-1537, cc-459, cc-461, cc-464)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6188,17 +6188,33 @@ incomplete.
 - `metadata.congress_nominations` says what was read: `congresses`, `listed`
   (Congress.gov's own count), `scanned`, and `left_out` by filter. `unparsed`
   there should read 0: a description with no name the parser can take is lost.
-- `left_out.privileged` always reads 0. The pass means to leave out privileged
-  nominations (chief financial officers' are), but the list does not carry
-  `isPrivileged`. Only a nomination's own record does, one request each. So those
-  confirmations are read and stored, as they always were.
+- Privileged nominees, chief financial officers among them, are stored like any
+  other. The Senate's privileged calendar is a procedure, not a kind of office.
+  The list never carries `isPrivileged`; only a nomination's own record does.
+  A log row from before cc-464 has `left_out.privileged`, always 0.
 - `left_out.repeated` counts nominations the paging gave twice. The list has no
   fixed order inside one update time, so a page edge there repeats one and skips
   another: as many were skipped. On 12-24 it read 3, and the 3 skipped were
   military.
-- `left_out.not_our_agency` hides one of ours: Congress.gov writes "Department of
-  Agriculture" and our row is "U.S. Department of Agriculture" with no short
-  name, so its 14 confirmations, Rollins's among them, are not read.
+- A title is kept without the full stop or the comma at its end. A term cut off a
+  title used to leave its comma ("…, Department of Labor, for a term of …").
+
+**Which agency a nomination is at.** The item's `organization` is compared with
+each agency's name and short name, letters and digits only, any case, and with a
+leading "U.S." or "United States" left off both sides: Congress.gov writes
+"Department of Agriculture", our row "U.S. Department of Agriculture". An acronym
+is compared as it is. Only the agencies the pass reads are candidates: federal,
+with a `wikidata_id`.
+
+- An organization that fits two agencies goes to neither, and is counted in
+  `left_out.ambiguous_agency`. It read 0 on 12-24.
+- An organization that fits none is counted in `left_out.not_our_agency`. Nothing
+  is guessed. `unmatched_organizations` in the log row is how many distinct ones
+  there were, of either kind; the plan file's `unmatched_organizations` lists
+  each with its confirmed civilian nominations, and in `could_be` the agencies an
+  ambiguous one fits. On 12-24 it read 38, with 203 confirmations, 100 of them
+  the Judiciary's. An agency of ours whose name Congress.gov writes another way
+  shows up there.
 
 **Whose row a confirmed nominee takes.** A name alone is not a person.
 
@@ -6253,6 +6269,12 @@ candidates' rows the PLUM Book import had already placed at the agency.
 Later confirmations ended Noem (DHS, 2026-03-23), Bondi (DOJ, 2026-08-08) and
 Chavez-DeRemer (DOL, 2026-09-30). The six heads are the same. Four of them now
 stand on two rows: DOD, DOE, DOS and EPA. A repeat run wrote nothing.
+
+**On the clone (cc-464, 12-24 04:45Z).** The pass keeps 546 confirmations: the 532
+and Agriculture's 14, each on a new row. Rollins's stands beside her Wikidata
+row, so USDA is the fifth agency whose head is on two. Five titles lost a
+trailing comma. The six heads and the three endings are the same, and a repeat
+run wrote nothing.
 
 ### Windows-Specific: Exit Code Fix
 
