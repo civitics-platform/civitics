@@ -1,0 +1,37 @@
+{
+  "cc": "460",
+  "prompt": "cc-prompt-460-wed-records-the-ring-banked-first-fix1411-day-on-the-hourly-status-half-recorded-on-the-ruled-line-the-fold-since-ready-prod-reads.md",
+  "started_at": "2026-12-24T04:54:37Z",
+  "finished_at": "2026-12-24T05:01:28Z",
+  "head_before": "00fbdd0d",
+  "head_after": "13336158",
+  "commits": [
+    {
+      "sha": "6beaa47c",
+      "subject": "[skip vercel] docs(audits): cc-460 — the hourly status half's first day: 24 ticks, 24 at :01 and 0 at :02, the longest 32.3 s, 0 startup timeouts inside a run; the :32 slot not LIT, :02 at 475.9"
+    },
+    {
+      "sha": "1fa470ab",
+      "subject": "[skip vercel] chore(fixes): record FIX-1411 on prod — a day on the hourly status half: 24 ticks from 05:00Z 12-23 to 04:00Z 12-24, every start at second 2.3–7.4 of :01, the longest 32.3 s, no job startup timeout"
+    },
+    {
+      "sha": "804a45db",
+      "subject": "[skip vercel] docs(ops): the hourly status half's watch rule takes the ruled words — a start at second 1–12 of :01 or :02 is clean, one at :02 has until :03:00 (cc-460 Item 4)"
+    },
+    {
+      "sha": "13336158",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-460 — FIX-1411 recorded prod-only on 1fa470ab (24 hourly status ticks, all at :01, the longest 32.3 s); the count stays 36 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1411"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
