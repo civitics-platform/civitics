@@ -392,9 +392,17 @@ export interface IndivStreamResult {
    * and bounded (recipients × 3), so it is materialized rather than streamed.
    */
   readSmallDollarBrackets(): SmallDollarBracketRow[];
+  /**
+   * The two merged sort files themselves, sub-floor groups included — for
+   * keeping a copy (keep-aggregate.ts), never for a writer: what gets written
+   * comes through the accessors above. Gone after `dispose()`.
+   */
+  readonly mergedFiles: { agg: MergedFile; meta: MergedFile };
   dispose(): Promise<void>;
   stats: IndivStreamStats;
 }
+
+export interface MergedFile { path: string; bytes: number }
 
 // ---------------------------------------------------------------------------
 // PR 3b — the FEC_INDIV_AGG_MODE flag and its `memory` accumulator are GONE.
@@ -621,6 +629,27 @@ interface MetaValue {
   employer:    string;
   occupation:  string;
 }
+
+/**
+ * What a kept aggregate's manifest says about its bytes (FIX-1533). The two
+ * codecs below, `escapeField` and the sort keys ARE this description: change
+ * any of them and bump the version, or a drop kept before the change is read
+ * as if it were kept after it. keep-aggregate.test.ts pins both files' lines.
+ */
+export const INDIV_KEY_LAYOUT = {
+  version: 1,
+  separator: "0x1F",
+  agg:  ["donor_fingerprint", "route (C = candidate, M = committee)", "recipient (CAND_ID or CMTE_ID)"],
+  meta: ["donor_fingerprint"],
+} as const;
+export const INDIV_RECORD_FORMAT = {
+  version: 1,
+  encoding: "gzip, utf-8, one record a line, sorted by key",
+  line: "key TAB value fields, TAB between them",
+  agg:  ["cents", "count", "max_date (MMDDYYYY, the largest as text)"],
+  meta: ["ordinal (the line in FEC's file)", "name", "city", "state", "zip5", "employer", "occupation"],
+  escaped: "name, city, employer, occupation: backslash, TAB, LF, CR as \\\\ \\t \\n \\r",
+} as const;
 
 const AGG_CODEC = {
   encode: (v: AggValue) => `${v.cents}\t${v.count}\t${v.maxDt ?? ""}`,
@@ -980,6 +1009,11 @@ function makeExternalResult(
 ): IndivStreamResult {
   return {
     stats: { ...EMPTY_STATS },
+
+    mergedFiles: {
+      agg:  { path: aggSorted.outputPath,  bytes: aggSorted.outputBytes },
+      meta: { path: metaSorted.outputPath, bytes: metaSorted.outputBytes },
+    },
 
     async *readAggregations() {
       for await (const { key, value } of aggSorted) {

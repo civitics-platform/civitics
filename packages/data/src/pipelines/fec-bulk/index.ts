@@ -156,6 +156,7 @@ import {
   applyRecipientCmteScope,
   MIN_AGGREGATE_CENTS,
 } from "./indiv";
+import { keepAggregate, aggregateKeptMetadata, type AggregateKept } from "./keep-aggregate";
 import {
   parseIndivStages,
   stageEnabled,
@@ -1303,6 +1304,9 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
   // tmpdir cleanup, since R2 multipart uploads stream from disk and would
   // fail if their source files were unlinked mid-stream.
   let cycleR2Uploads: Array<Promise<boolean>> = [];
+  // FIX-1533, first step: what became of each streamed cycle's aggregate. Goes
+  // into the sync row's metadata; empty when no cycle was streamed whole.
+  const aggregateKept: Record<string, AggregateKept> = {};
   let totalR2UploadsOk = 0;
   let totalR2UploadsAttempted = 0;
 
@@ -1886,7 +1890,14 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                 console.warn("    No committees mapped to candidates or non-cand recipients — skipping indiv stage");
               } else {
                 const indivResult = await streamIndiv(indivPath, cmteToCand, candidateSet, nonCandCmtes, TMP_DIR, keepTxTypes);
-                indivDisposable = indivResult;
+
+                // FIX-1533, first step: the two merged files go to R2, beside the
+                // writers and read by none of them. Best effort; the finally's
+                // dispose() waits for it (five minutes at most from here) before
+                // it deletes the files.
+                const keeping = keepAggregate(indivResult, { cycle: CYCLE, fecHead: indivFecHead, isScoped });
+                indivDisposable = keeping;
+                void keeping.kept?.then((k) => { aggregateKept[CYCLE] = k; });
 
                 // FIX-754: establish fresh checkpoint state (resume runs arrive
                 // here with cycleActiveState already set). Requires a verifiable
@@ -2757,7 +2768,10 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
       failed:   totalFailed,
       estimatedMb: totalFileMb,
       seed_warnings: seedWarnings.length > 0 ? seedWarnings : undefined,
-      metadata: { inactive_claimants_indexed: inactiveClaimantsIndexed }, // FIX-1472
+      metadata: {
+        inactive_claimants_indexed: inactiveClaimantsIndexed, // FIX-1472
+        ...aggregateKeptMetadata(aggregateKept),              // FIX-1533
+      },
     };
     await completeSync(logId, result);
     return result;

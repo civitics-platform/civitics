@@ -168,6 +168,8 @@ export interface SortedGroups<T> extends AsyncIterable<{ key: string; value: T }
   readonly groupCount: number;
   /** Bytes on disk of the merged output file. */
   readonly outputBytes: number;
+  /** Where the merged output file is. For reading only; `dispose()` deletes it. */
+  readonly outputPath: string;
   /** Delete the merged output file. Safe to call twice. */
   dispose(): Promise<void>;
 }
@@ -515,6 +517,7 @@ function makeSortedGroups<T>(
   return {
     groupCount:  groups,
     outputBytes: bytes,
+    outputPath:  outPath,
     async dispose() { try { fs.unlinkSync(outPath); } catch { /* ignore */ } },
     async *[Symbol.asyncIterator]() {
       const rl = readLines(outPath, compress);
