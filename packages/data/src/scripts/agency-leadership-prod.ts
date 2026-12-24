@@ -27,7 +27,7 @@ export function parseArgs(argv: readonly string[]): Args | { error: string } {
   const out: Args = { dryRun: false, planFile: undefined };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--") continue; // pnpm passes it through
+    if (a === "--" || a === "--allow-prod") continue; // pnpm's own, and createAdminClient's guard, which the package key carries
     if (a === "--dry-run") out.dryRun = true;
     else if (a === "--plan") {
       const file = argv[++i];

@@ -13,8 +13,8 @@ test("the gate's claim is ours only when the held session's reason is the one th
   assert.equal(underGatesClaim({ held: true, reason: "" }, ""), false);
 });
 
-test("the arguments: --dry-run and --plan, pnpm's bare --, and nothing else", () => {
-  assert.deepEqual(parseArgs(["--", "--dry-run", "--plan", "p.json"]), { dryRun: true, planFile: "p.json" });
+test("the arguments: --dry-run and --plan, the key's --allow-prod, pnpm's bare --, and nothing else", () => {
+  assert.deepEqual(parseArgs(["--allow-prod", "--", "--dry-run", "--plan", "p.json"]), { dryRun: true, planFile: "p.json" });
   assert.deepEqual(parseArgs([]), { dryRun: false, planFile: undefined });
   assert.deepEqual(parseArgs(["--plan"]), { error: "--plan needs a file" });
   assert.deepEqual(parseArgs(["--plan", "--dry-run"]), { error: "--plan needs a file" });
