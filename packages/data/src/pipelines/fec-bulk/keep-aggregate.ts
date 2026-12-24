@@ -136,6 +136,7 @@ async function uploadAll(
     floor_cents:   MIN_AGGREGATE_CENTS,
     key_layout:    INDIV_KEY_LAYOUT,
     record_format: INDIV_RECORD_FORMAT,
+    latest_date_rule: result.latestDateRule,
     files: {
       agg:  { name: AGG_FILE_NAME,  bytes: agg.bytes,  sha256: await sha256OfFile(agg.path) },
       meta: { name: META_FILE_NAME, bytes: meta.bytes, sha256: await sha256OfFile(meta.path) },

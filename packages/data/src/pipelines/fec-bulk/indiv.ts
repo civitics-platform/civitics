@@ -66,7 +66,7 @@
 import * as fs       from "fs";
 import * as path     from "path";
 import * as readline from "readline";
-import { extractZipEntryToDisk } from "./util";
+import { extractZipEntryToDisk, latestFecDate, type LatestDateRule } from "./util";
 import {
   ExternalGroupSorter,
   mergeJoinGrouped,
@@ -398,6 +398,8 @@ export interface IndivStreamResult {
    * comes through the accessors above. Gone after `dispose()`.
    */
   readonly mergedFiles: { agg: MergedFile; meta: MergedFile };
+  /** The rule every `latestDate` here was chosen by (FIX-1535). */
+  readonly latestDateRule: LatestDateRule;
   dispose(): Promise<void>;
   stats: IndivStreamStats;
 }
@@ -646,12 +648,12 @@ export const INDIV_RECORD_FORMAT = {
   version: 1,
   encoding: "gzip, utf-8, one record a line, sorted by key",
   line: "key TAB value fields, TAB between them",
-  agg:  ["cents", "count", "max_date (MMDDYYYY, the largest as text)"],
+  agg:  ["cents", "count", "max_date (MMDDYYYY, the latest by the manifest's latest_date_rule)"],
   meta: ["ordinal (the line in FEC's file)", "name", "city", "state", "zip5", "employer", "occupation"],
   escaped: "name, city, employer, occupation: backslash, TAB, LF, CR as \\\\ \\t \\n \\r",
 } as const;
 
-const AGG_CODEC = {
+const aggCodec = (rule: LatestDateRule) => ({
   encode: (v: AggValue) => `${v.cents}\t${v.count}\t${v.maxDt ?? ""}`,
   decode: (s: string): AggValue => {
     const t1 = s.indexOf("\t");
@@ -659,13 +661,12 @@ const AGG_CODEC = {
     const dt = s.slice(t2 + 1);
     return { cents: +s.slice(0, t1), count: +s.slice(t1 + 1, t2), maxDt: dt === "" ? null : dt };
   },
-  // Mirrors the map path exactly: sum, count, and `dt > (latest ?? "")`.
   combine: (a: AggValue, b: AggValue): AggValue => ({
     cents: a.cents + b.cents,
     count: a.count + b.count,
-    maxDt: (b.maxDt ?? "") > (a.maxDt ?? "") ? b.maxDt : a.maxDt,
+    maxDt: latestFecDate(a.maxDt, b.maxDt, rule),
   }),
-};
+});
 
 const META_CODEC = {
   encode: (v: MetaValue) =>
@@ -719,6 +720,7 @@ export async function streamIndiv(
   // FIX-700: active tx-type filter. Defaults to FEC_INDIV_TX_TYPES / 15,15E,10.
   // index.ts passes the already-resolved set so the parse + warning run once.
   keepTxTypes:    Set<string> = parseKeepTxTypes(),
+  latestDateRule: LatestDateRule = "text",   // FIX-1535, resolved once by index.ts
 ): Promise<IndivStreamResult> {
   const txtPath = path.join(tempDir, "indiv-extracted.txt");
   const found = await extractZipEntryToDisk(
@@ -732,6 +734,7 @@ export async function streamIndiv(
 
   return streamIndivText(txtPath, cmteToCandId, candidateSet, nonCandCmtes, tempDir, keepTxTypes, {
     deleteInputAfterStream: true,
+    latestDateRule,
   });
 }
 
@@ -745,6 +748,8 @@ export interface StreamIndivTextOptions {
   sortBufferEntries?: number;
   /** Name the sort scratch dir, so two runs can work side by side. */
   sortDirName?: string;
+  /** How a group's latest date is chosen. Default `text`, today's (FIX-1535). */
+  latestDateRule?: LatestDateRule;
 }
 
 /**
@@ -768,10 +773,11 @@ export async function streamIndivText(
   console.info(`    Floor: $${(MIN_AGGREGATE_CENTS / 100).toFixed(0)} per (donor × recipient × cycle) AGGREGATE, applied at EMIT (PR 3b)`);
 
   const sortDir = path.join(tempDir, opts.sortDirName ?? "indiv-sort");
+  const latestDateRule = opts.latestDateRule ?? "text";
   const bufferEntries = opts.sortBufferEntries ?? resolveSortBuffer();
   fs.mkdirSync(sortDir, { recursive: true });
   const aggSorter = new ExternalGroupSorter<AggValue>({
-    tempDir: sortDir, name: "agg",  maxBufferEntries: bufferEntries, ...AGG_CODEC,
+    tempDir: sortDir, name: "agg",  maxBufferEntries: bufferEntries, ...aggCodec(latestDateRule),
   });
   const metaSorter = new ExternalGroupSorter<MetaValue>({
     // Meta collapses to one record per donor inside the buffer, so it holds
@@ -952,7 +958,7 @@ export async function streamIndivText(
 
   const uniqueDonors = metaSorted.groupCount;
   const bracketRows  = [...brackets.values()];
-  const result = makeExternalResult(aggSorted, metaSorted, bracketRows, sortDir);
+  const result = makeExternalResult(aggSorted, metaSorted, bracketRows, sortDir, latestDateRule);
 
   console.info(`    Lines read:                ${linesRead.toLocaleString()}`);
   console.info(`    Passed tx-type filter [${[...keepTxTypes].join(",")}]: ${passedTxType.toLocaleString()}`);
@@ -1006,9 +1012,11 @@ function makeExternalResult(
   metaSorted:  SortedGroups<MetaValue>,
   bracketRows: SmallDollarBracketRow[],
   sortDir:     string,
+  latestDateRule: LatestDateRule,
 ): IndivStreamResult {
   return {
     stats: { ...EMPTY_STATS },
+    latestDateRule,
 
     mergedFiles: {
       agg:  { path: aggSorted.outputPath,  bytes: aggSorted.outputBytes },

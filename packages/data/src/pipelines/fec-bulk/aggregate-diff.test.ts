@@ -18,6 +18,7 @@ import * as path from "node:path";
 import { repoRoot } from "../../lib/repo-root";
 import { streamFixture, type FixtureRow } from "../../__tests__/lib/indiv-fixture";
 import { keepAggregate } from "./keep-aggregate";
+import type { LatestDateRule } from "./util";
 
 const SCRIPT = path.join(repoRoot("aggregate-diff.test"), "scripts", "fec-aggregate-diff.mjs");
 const CAND = "C00000001"; // → candidate H6OH00001, route C
@@ -51,9 +52,11 @@ const NEWER: FixtureRow[] = [
 const HEAD = (lastModified: string) => ({ lastModified, etag: null, contentLength: 1 });
 
 /** Stream `rows` and keep the aggregate into `dest`, as a drop night would into R2. */
-async function keepInto(dest: string, work: string, rows: FixtureRow[], lastModified: string): Promise<void> {
+async function keepInto(
+  dest: string, work: string, rows: FixtureRow[], lastModified: string, rule?: LatestDateRule,
+): Promise<void> {
   fs.mkdirSync(dest, { recursive: true });
-  const result = await streamFixture(work, rows);
+  const result = await streamFixture(work, rows, undefined, rule);
   const { info } = console;
   console.info = () => undefined;
   try {
@@ -130,6 +133,36 @@ test("two kept aggregates: every known difference is counted once, by route, fie
     const table = run(older, newer);
     assert.equal(table.status, 0);
     assert.match(table.stdout, /agg C\s+changed\s+2\s+2/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("FIX-1535 the first line names both rules, and two rules over one drop differ by the date alone", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "civitics-agg-diff-"));
+  try {
+    const rows: FixtureRow[] = [
+      { cmte: CAND, name: "DUAL, DEE", amt: 200, dt: "12152025" },
+      { cmte: CAND, name: "DUAL, DEE", amt: 200, dt: "06012026" },
+      { cmte: CMTE, name: "SOLO, SAM", amt: 300, dt: "04012026" },
+    ];
+    const text = path.join(dir, "text"), date = path.join(dir, "date");
+    await keepInto(text, path.join(dir, "w1"), rows, "Sun, 20 Dec 2026 19:18:23 GMT", "text");
+    await keepInto(date, path.join(dir, "w2"), rows, "Sun, 20 Dec 2026 19:18:23 GMT", "date");
+
+    assert.equal(run(text, date).stdout.split("\n")[0], "latest-date rule: older text, newer date");
+    const out = JSON.parse(run(text, date, "--json").stdout) as { rows: Row[]; latest_date_rule: unknown };
+    assert.deepEqual(out.latest_date_rule, { older: "text", newer: "date" });
+    assert.deepEqual(
+      out.rows.filter((r) => r.records > 0).map((r) => [r.file, r.route, r.class, r.moved, r.records, r.at_floor]),
+      [["agg", "C", "changed", null, 1, 1], ["agg", "C", "changed", "date", 1, 1],
+       ["agg", "M", "unchanged", null, 1, 1], ["meta", null, "unchanged", null, 2, 2]],
+    );
+
+    // A manifest kept before the field existed was made by the text rule.
+    const file = path.join(text, "manifest.json");
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    delete manifest.latest_date_rule;
+    fs.writeFileSync(file, JSON.stringify(manifest));
+    assert.equal(run(text, date).stdout.split("\n")[0], "latest-date rule: older text, newer date");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

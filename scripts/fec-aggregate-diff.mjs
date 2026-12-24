@@ -23,6 +23,9 @@
 // group by its own cents, a donor by having any such group. Below it on both
 // sides, a record reaches no writer.
 //
+// The first line names each side's `latest_date_rule` (FIX-1535). Two rules still
+// compare: a date that moved between them may be the rule and not the drop.
+//
 // A missing or empty dir prints no rows and exits 0: there is nothing to compare
 // with yet. A manifest in a format this script does not know exits 1.
 
@@ -182,10 +185,13 @@ if (missing.length > 0) {
   const floor = newer.manifest.floor_cents;
   if (older.manifest.floor_cents !== floor) die(`the floors differ: ${older.manifest.floor_cents} and ${floor} cents`);
   const rows = await diffAggregates(older, newer, floor);
+  // A manifest without the field was kept before it existed, under `text`.
+  const rule = (k) => k.manifest.latest_date_rule ?? "text";
   const name = (k) => `cycle ${k.manifest.cycle}, ${k.manifest.source.last_modified}`;
   if (json) {
-    console.log(JSON.stringify({ older: older.manifest.source, newer: newer.manifest.source, rows }, null, 2));
+    console.log(JSON.stringify({ older: older.manifest.source, newer: newer.manifest.source, latest_date_rule: { older: rule(older), newer: rule(newer) }, rows }, null, 2));
   } else {
+    console.log(`latest-date rule: older ${rule(older)}, newer ${rule(newer)}`);
     console.log(`older: ${name(older)}\nnewer: ${name(newer)}\n`);
     const n = (v) => v.toLocaleString("en-US").padStart(12);
     console.log(`${"".padEnd(46)}${"records".padStart(12)}${"at floor".padStart(12)}`);

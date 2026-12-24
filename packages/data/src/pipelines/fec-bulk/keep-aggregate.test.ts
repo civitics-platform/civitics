@@ -130,6 +130,7 @@ test("both files and a manifest are kept under the drop's key, the manifest last
     assert.equal(m.floor_cents, MIN_AGGREGATE_CENTS);
     assert.deepEqual(m.key_layout, JSON.parse(JSON.stringify(INDIV_KEY_LAYOUT)));
     assert.deepEqual(m.record_format, JSON.parse(JSON.stringify(INDIV_RECORD_FORMAT)));
+    assert.equal(m.latest_date_rule, "text");
     assert.equal(m.github_sha, "abc123");
     assert.equal(m.github_run_id, "50679832665");
     for (const [which, name] of [["agg", "agg.sorted.gz"], ["meta", "meta.sorted.gz"]] as const) {
@@ -202,6 +203,75 @@ test("the same input gives the same bytes twice, whatever the sort buffer", asyn
   }
   assert.equal(digests[1], digests[0]);
   assert.equal(digests[2], digests[0]);
+});
+
+// ---------------------------------------------------------------------------
+// FIX-1535 — the latest-gift date's rule
+// ---------------------------------------------------------------------------
+
+/** A donor in both years of the cycle, and one whose only dates are in one. */
+const BOTH_YEARS: FixtureRow[] = [
+  { cmte: "C00000001", name: "DUAL, DEE", amt: 200, dt: "12152025" },
+  { cmte: "C00000001", name: "DUAL, DEE", amt: 200, dt: "06012026" },
+  { cmte: "C00000002", name: "SOLO, SAM", amt: 300, dt: "03012026" },
+  { cmte: "C00000002", name: "SOLO, SAM", amt: 300, dt: "04012026" },
+];
+
+test("FIX-1535 with no rule given, both files hold the bytes they held before the rule existed", async () => {
+  // Taken at 99f0da0a, over the records and not the gzip: a gzip header names
+  // the operating system, so the same records hash differently here and in CI.
+  const before = {
+    agg:  "61f7c733879b44647482c50f8c56bf6998480fa69228a7cdff2c38eb08bcace9",
+    meta: "03c4e1ad11fd73f7ac0bd06990f71eb04fad9c320fdbb0799f4616f0d648ae57",
+  };
+  for (const rule of [undefined, "text"] as const) {
+    const dir = tmp();
+    try {
+      const r = await streamFixture(dir, ROWS, undefined, rule);
+      assert.equal(r.latestDateRule, "text");
+      for (const which of ["agg", "meta"] as const) {
+        assert.equal(sha256(zlib.gunzipSync(fs.readFileSync(r.mergedFiles[which].path))), before[which], `${which}, rule ${rule}`);
+      }
+      await r.dispose();
+    } finally { removeTmp(dir); }
+  }
+});
+
+test("FIX-1535 a donor in both years: text keeps the first year's gift, date the second's, and nothing else moves", async () => {
+  // Every buffer size and either file order: the fold is associative, so where
+  // the runs split must not decide the date.
+  const kept = async (rule: "text" | "date", rows: FixtureRow[], buffer?: number) => {
+    const dir = tmp();
+    try {
+      const r = await streamFixture(dir, rows, buffer, rule);
+      const out = lines(r.mergedFiles.agg.path);
+      await r.dispose();
+      return out;
+    } finally { removeTmp(dir); }
+  };
+  const solo = "SOLO SAM|45402\x1fM\x1fC00000002\t60000\t2\t04012026";
+  for (const rows of [BOTH_YEARS, [...BOTH_YEARS].reverse()]) {
+    for (const buffer of [undefined, 1]) {
+      assert.deepEqual(await kept("text", rows, buffer), ["DUAL DEE|45402\x1fC\x1fH6OH00001\t40000\t2\t12152025", solo]);
+      assert.deepEqual(await kept("date", rows, buffer), ["DUAL DEE|45402\x1fC\x1fH6OH00001\t40000\t2\t06012026", solo]);
+    }
+  }
+});
+
+test("FIX-1535 the manifest names the rule its dates were chosen by, and the format's version does not move", async () => {
+  const dir = tmp(), bucket = tmp();
+  try {
+    const result = await streamFixture(dir, BOTH_YEARS, undefined, "date");
+    const { upload } = copyTo(bucket);
+    await quietly(() =>
+      keepAggregate(result, { cycle: "2026", fecHead: FEC_HEAD, isScoped: false }, { upload, env: PROD_ENV }).kept!,
+    );
+    const m = JSON.parse(fs.readFileSync(path.join(bucket, "manifest.json"), "utf8"));
+    assert.equal(m.latest_date_rule, "date");
+    assert.equal(m.record_format.version, 1);
+    assert.match(m.record_format.agg[2], /latest_date_rule/);
+    await result.dispose();
+  } finally { removeTmp(dir); removeTmp(bucket); }
 });
 
 /** Keep with `upload`, read every writer input meanwhile, then dispose. */

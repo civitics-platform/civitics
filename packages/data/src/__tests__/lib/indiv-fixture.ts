@@ -7,6 +7,7 @@
 import * as fs   from "node:fs";
 import * as path from "node:path";
 import { streamIndivText, type IndivStreamResult } from "../../pipelines/fec-bulk/indiv";
+import type { LatestDateRule } from "../../pipelines/fec-bulk/util";
 
 export interface FixtureRow {
   cmte: string;
@@ -40,6 +41,7 @@ export async function streamFixture(
   dir: string,
   rows: FixtureRow[],
   sortBufferEntries?: number,
+  latestDateRule?: LatestDateRule,
 ): Promise<IndivStreamResult> {
   fs.mkdirSync(dir, { recursive: true });
   const txt = path.join(dir, "itcont.txt");
@@ -49,7 +51,7 @@ export async function streamFixture(
   try {
     return await streamIndivText(
       txt, CMTE_TO_CAND, new Set(CMTE_TO_CAND.values()), NON_CAND_CMTES, dir,
-      new Set(["15", "15E", "10"]), sortBufferEntries ? { sortBufferEntries } : {},
+      new Set(["15", "15E", "10"]), { sortBufferEntries, latestDateRule },
     );
   } finally {
     console.info = info;

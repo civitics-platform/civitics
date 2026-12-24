@@ -138,13 +138,16 @@ import {
 } from "./run-state";
 import {
   extractZipEntryToDisk,
+  latestFecDate,
   parseFecDate,
   parseFecName,
   candMasterUrl,
   downloadWithR2Cache,
   headFecFile,
   parseLastModified,
+  readLatestDateRule,
   type FecHead,
+  type LatestDateRule,
 } from "./util";
 import {
   parseCcl,
@@ -246,7 +249,7 @@ interface PacAggregation {
   candId:     string;
   totalCents: number;
   txCount:    number;
-  latestDate: string | null; // raw MMDDYYYY from FEC
+  latestDate: string | null; // raw MMDDYYYY from FEC, the latest by the run's LatestDateRule
 }
 
 // ---------------------------------------------------------------------------
@@ -1042,11 +1045,10 @@ export function buildNonCandRecipientSet(
  * Returns aggregated totals keyed by "CMTE_ID|CAND_ID", floor applied.
  */
 async function streamPas224(
-  zipPath:      string,
-  candidateSet: Set<string>,
+  zipPath:        string,
+  candidateSet:   Set<string>,
+  latestDateRule: LatestDateRule,
 ): Promise<Map<string, PacAggregation>> {
-  const aggregated = new Map<string, PacAggregation>();
-
   const txtPath = path.join(TMP_DIR, "pas224.txt");
   const found   = await extractZipEntryToDisk(
     zipPath,
@@ -1056,12 +1058,58 @@ async function streamPas224(
 
   if (!found) {
     console.error("    pas224.txt not found inside zip — skipping PAC step");
-    return aggregated;
+    return new Map();
   }
 
   const txtMb = (fs.statSync(txtPath).size / 1024 / 1024).toFixed(0);
   console.info(`    Extracted pas224.txt (${txtMb} MB) — streaming line by line...`);
 
+  const { aggregated, linesRead, passedTxType, passedCand, passedAmt } =
+    await aggregatePas2Text(txtPath, candidateSet, latestDateRule);
+
+  // PR 3b — the emit floor, applied once per (committee × candidate × cycle)
+  // aggregate. Deleting in place keeps the caller's iteration shape unchanged.
+  let residualPairs = 0, residualCents = 0;
+  for (const [key, agg] of aggregated) {
+    if (agg.totalCents >= MIN_AGGREGATE_CENTS) continue;
+    residualPairs++;
+    residualCents += agg.totalCents;
+    aggregated.delete(key);
+  }
+
+  console.info(`    Lines read: ${linesRead.toLocaleString()}`);
+  console.info(`    Passed 24K/24Z filter:    ${passedTxType.toLocaleString()}`);
+  console.info(`    Passed candidateSet filter: ${passedCand.toLocaleString()}`);
+  console.info(`    Admitted (amount > 0):    ${passedAmt.toLocaleString()}`);
+  console.info(`    PAC × candidate pairs:    ${aggregated.size.toLocaleString()}  (aggregate ≥ $200)`);
+  console.info(
+    `    Sub-floor residual:       ${residualPairs.toLocaleString()} pair(s) · ` +
+    `$${(residualCents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })} ` +
+    `— not emitted, not bracketed (PR 3b; brackets are the individual-donor substrate)`,
+  );
+
+  try { fs.unlinkSync(txtPath); } catch { /* best effort */ }
+
+  return aggregated;
+}
+
+/**
+ * The aggregation itself, over an extracted pas2 text file: every (committee ×
+ * candidate) pair, the ones under the floor included. Split out so that
+ * scripts/fec-latest-date-measure.ts runs this and not a copy of it (FIX-1535).
+ */
+export async function aggregatePas2Text(
+  txtPath:        string,
+  candidateSet:   Set<string>,
+  latestDateRule: LatestDateRule,
+): Promise<{
+  aggregated:   Map<string, PacAggregation>;
+  linesRead:    number;
+  passedTxType: number;
+  passedCand:   number;
+  passedAmt:    number;
+}> {
+  const aggregated = new Map<string, PacAggregation>();
   let linesRead = 0, passedTxType = 0, passedCand = 0, passedAmt = 0;
 
   const rl = readline.createInterface({
@@ -1097,7 +1145,7 @@ async function streamPas224(
     if (existing) {
       existing.totalCents += amtCents;
       existing.txCount++;
-      if (dtStr && dtStr > (existing.latestDate ?? "")) existing.latestDate = dtStr;
+      existing.latestDate = latestFecDate(existing.latestDate, dtStr || null, latestDateRule);
     } else {
       aggregated.set(key, {
         cmteId,
@@ -1109,30 +1157,7 @@ async function streamPas224(
     }
   }
 
-  // PR 3b — the emit floor, applied once per (committee × candidate × cycle)
-  // aggregate. Deleting in place keeps the caller's iteration shape unchanged.
-  let residualPairs = 0, residualCents = 0;
-  for (const [key, agg] of aggregated) {
-    if (agg.totalCents >= MIN_AGGREGATE_CENTS) continue;
-    residualPairs++;
-    residualCents += agg.totalCents;
-    aggregated.delete(key);
-  }
-
-  console.info(`    Lines read: ${linesRead.toLocaleString()}`);
-  console.info(`    Passed 24K/24Z filter:    ${passedTxType.toLocaleString()}`);
-  console.info(`    Passed candidateSet filter: ${passedCand.toLocaleString()}`);
-  console.info(`    Admitted (amount > 0):    ${passedAmt.toLocaleString()}`);
-  console.info(`    PAC × candidate pairs:    ${aggregated.size.toLocaleString()}  (aggregate ≥ $200)`);
-  console.info(
-    `    Sub-floor residual:       ${residualPairs.toLocaleString()} pair(s) · ` +
-    `$${(residualCents / 100).toLocaleString("en-US", { maximumFractionDigits: 0 })} ` +
-    `— not emitted, not bracketed (PR 3b; brackets are the individual-donor substrate)`,
-  );
-
-  try { fs.unlinkSync(txtPath); } catch { /* best effort */ }
-
-  return aggregated;
+  return { aggregated, linesRead, passedTxType, passedCand, passedAmt };
 }
 
 // ---------------------------------------------------------------------------
@@ -1229,6 +1254,12 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
   //   FEC_INDIV_STAGES   — allow-list of indiv sub-stages (default = all)
   // Only the indiv stage is scoped; cn/weball/pas2 always run in full.
   const keepTxTypes = parseKeepTxTypes();
+  // FIX-1535: how both aggregations choose a group's latest gift date. Silent
+  // when it is today's rule.
+  const latestDateRule = readLatestDateRule();
+  if (latestDateRule !== "text") {
+    console.info(`  Latest-gift date:  by the "${latestDateRule}" rule (FEC_LATEST_DATE_RULE, FIX-1535)`);
+  }
   // FIX-701: recipient-committee allow-list (FEC_INDIV_RECIPIENT_CMTES). Empty ⇒
   // no filter. Parsed once so the log line runs a single time; applied per-cycle
   // to both recipient maps just before streamIndiv.
@@ -1585,7 +1616,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
 
       console.info(`    Streaming pas2 (filtering to ${candidateSet.size} known fec_ids)...`);
       const pasZip  = path.join(TMP_DIR, `pas2${CYCLE.slice(2)}.zip`);
-      const pacAggs = await streamPas224(pasZip, candidateSet);
+      const pacAggs = await streamPas224(pasZip, candidateSet, latestDateRule);
       console.info(`    PAC pairs matched (committee × candidate): ${pacAggs.size.toLocaleString()}`);
 
       // Step 5: Upsert entities + relationships for this cycle
@@ -1889,7 +1920,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
               if (cmteToCand.size === 0 && nonCandCmtes.size === 0) {
                 console.warn("    No committees mapped to candidates or non-cand recipients — skipping indiv stage");
               } else {
-                const indivResult = await streamIndiv(indivPath, cmteToCand, candidateSet, nonCandCmtes, TMP_DIR, keepTxTypes);
+                const indivResult = await streamIndiv(indivPath, cmteToCand, candidateSet, nonCandCmtes, TMP_DIR, keepTxTypes, latestDateRule);
 
                 // FIX-1533, first step: the two merged files go to R2, beside the
                 // writers and read by none of them. Best effort; the finally's

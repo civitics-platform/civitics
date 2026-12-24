@@ -109,6 +109,50 @@ export function parseFecDate(mmddyyyy: string): string | null {
 }
 
 // ---------------------------------------------------------------------------
+// The latest of a group's gift dates (FIX-1535)
+//
+// Both aggregations keep one raw MMDDYYYY a group. Compared as text the month
+// comes first, so 12/15/2025 beats 06/01/2026 and a donor who gave in both
+// years of a cycle can keep the first year's date. `date` is the right rule and
+// is OFF: turning it on rewrites every row it moves in one landing, and that
+// day is Craig's (docs/audits/2026-12-24-fec-latest-date.md).
+// ---------------------------------------------------------------------------
+
+export type LatestDateRule = "text" | "date";
+
+/** Of two raw FEC dates, the later by year, month and day. Null or empty loses,
+ *  and so does a string `parseFecDate` refuses; between two of those, text. */
+export function laterFecDate(a: string | null, b: string | null): string | null {
+  if (!b) return a || null;
+  if (!a) return b;
+  const isoA = parseFecDate(a), isoB = parseFecDate(b);
+  if (isoA === null && isoB === null) return b > a ? b : a;
+  if (isoA === null) return b;
+  if (isoB === null) return a;
+  return isoB > isoA ? b : a;
+}
+
+/** The date a group keeps when `next` joins `held`, under `rule`. */
+export function latestFecDate(held: string | null, next: string | null, rule: LatestDateRule): string | null {
+  if (rule === "date") return laterFecDate(held, next);
+  return (next ?? "") > (held ?? "") ? next : held;
+}
+
+/**
+ * `FEC_LATEST_DATE_RULE`, read once a run and passed down. Unset is `text`. So
+ * is a word this does not know, with a warning: `date` rewrites rows, and a
+ * misspelling must not.
+ */
+export function readLatestDateRule(raw: string | undefined = process.env.FEC_LATEST_DATE_RULE): LatestDateRule {
+  const word = (raw ?? "").trim().toLowerCase();
+  if (word === "date") return "date";
+  if (word !== "" && word !== "text") {
+    console.warn(`  FEC_LATEST_DATE_RULE="${raw}" is neither text nor date — using text (FIX-1535)`);
+  }
+  return "text";
+}
+
+// ---------------------------------------------------------------------------
 // HEAD + download helpers (FIX-192 + FIX-193)
 //
 // FEC bulk URLs at fec.gov/files/bulk-downloads/{cycle}/X.zip 302-redirect to a
