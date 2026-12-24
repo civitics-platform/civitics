@@ -5,12 +5,11 @@
  *
  * FEC publishes indiv{yy}.zip on Sundays ~15:20 UTC, hours after the nightly's
  * Sunday heavy run has already finished, so a weekday nightly needs its own
- * reason to invoke fec_bulk. indivDropIsAhead is that reason; currentFecCycle
- * decides which cycle both the probe and the run it triggers operate on.
+ * reason to invoke fec_bulk. indivDropIsAhead is that reason; nightlyFecCycles
+ * decides which cycles both the probe and the run it triggers operate on
+ * (FIX-1532).
  *
- * These are the pure halves only — no network, no DB. indivDropPending (the
- * HEAD + pipeline_state wrapper) is deliberately untested here: exercising it
- * would mean real I/O against fec.gov.
+ * No network and no DB: every HEAD is injected, every `db` is a stub.
  *
  * Timestamps below are the real measured values from the 2026-07-26
  * investigation that surfaced this bug.
@@ -21,10 +20,17 @@ import assert from "node:assert/strict";
 import {
   currentFecCycle,
   indivDropIsAhead,
-  resolveProbeCycle,
+  indivFileUrl,
+  nightlyFecCycles,
+  readNightlyFecCycles,
+  resolveProbeCycles,
   probeIndivDrop,
+  probeIndivDrops,
+  pickRecordedProbe,
   recordDropProbe,
   FEC_DROP_PROBE_KEY,
+  type IndivDropProbe,
+  type NightlyFecCycles,
 } from "./drop-check";
 import { shouldRunFecBulk, type FecBulkTriggerInputs } from "../fec-hold";
 
@@ -96,41 +102,210 @@ test("currentFecCycle: an odd year files into the following even year", () => {
 });
 
 // ---------------------------------------------------------------------------
-// resolveProbeCycle
+// FIX-1532 — nightlyFecCycles: the lists follow the file, not the calendar
 // ---------------------------------------------------------------------------
 
-test("resolveProbeCycle: no override → the calendar-derived active cycle", () => {
-  assert.equal(resolveProbeCycle(new Date(2026, 6, 26), undefined), "2026");
-  assert.equal(resolveProbeCycle(new Date(2027, 6, 26), ""), "2028");
+/** An injected HEAD: answers one status (or throws) and records what it was asked. */
+function headStub(answer: number | null | Error) {
+  const asked: string[] = [];
+  const head = async (url: string): Promise<{ status: number | null }> => {
+    asked.push(url);
+    if (answer instanceof Error) throw answer;
+    return { status: answer };
+  };
+  return { head, asked };
+}
+
+/** Run `fn` with console.info captured, and return its lines beside its result. */
+async function withInfoLines<T>(fn: () => Promise<T>): Promise<{ value: T; lines: string[] }> {
+  const lines: string[] = [];
+  const real = console.info;
+  console.info = (...args: unknown[]) => { lines.push(args.map(String).join(" ")); };
+  try {
+    return { value: await fn(), lines };
+  } finally {
+    console.info = real;
+  }
+}
+
+const CLOSED_2026: NightlyFecCycles = { indiv: ["2026"], pac: ["2024", "2026"] };
+const BOTH_2027: NightlyFecCycles = { indiv: ["2026", "2028"], pac: ["2026", "2028"] };
+
+test("FIX-1532 2026-12-27: today's lists byte for byte, and no HEAD is made", async () => {
+  const { head, asked } = headStub(new Error("an even year must not ask"));
+  const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2026, 11, 27), head));
+  assert.deepEqual(value, CLOSED_2026);
+  assert.equal(value.pac.join(","), "2024,2026");
+  assert.equal(value.indiv.join(","), "2026");
+  assert.deepEqual(asked, []);
+  assert.deepEqual(lines, []);
 });
 
-test("resolveProbeCycle: an explicit FEC_INDIV_CYCLES override wins", () => {
-  assert.equal(resolveProbeCycle(new Date(2026, 6, 26), "2024"), "2024");
+test("FIX-1532 2027-01-02, indiv28.zip a 404: 2026 stays loaded, one HEAD, one line", async () => {
+  const { head, asked } = headStub(404);
+  const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 0, 2), head));
+  assert.deepEqual(value, CLOSED_2026);
+  assert.deepEqual(asked, [indivFileUrl("2028")]);
+  assert.deepEqual(lines, [
+    "  [fec-cycles] next cycle 2028: indiv28.zip not published (HEAD 404) → cycles=2024,2026 indiv=2026 (FIX-1532)",
+  ]);
 });
 
-test("resolveProbeCycle: a multi-cycle override probes the highest listed cycle", () => {
-  assert.equal(resolveProbeCycle(new Date(2026, 6, 26), "2020,2022,2024"), "2024");
-  assert.equal(resolveProbeCycle(new Date(2026, 6, 26), " 2024 , 2020 "),  "2024");
+test("FIX-1532 2027-01-02, the HEAD unreadable: the same lists, and the word in the line", async () => {
+  for (const [answer, said] of [
+    [null, "got no answer"],
+    [new Error("socket hang up"), "got no answer"],
+    [503, "503"],
+    [403, "403"],
+  ] as const) {
+    const { head, asked } = headStub(answer);
+    const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 0, 2), head));
+    assert.deepEqual(value, CLOSED_2026, `answer=${String(answer)}`);
+    assert.equal(asked.length, 1);
+    assert.equal(lines.length, 1);
+    assert.ok(lines[0]!.includes(`indiv28.zip unreadable (HEAD ${said})`), lines[0]);
+  }
 });
 
-test("resolveProbeCycle: a malformed override falls back to the active cycle", () => {
+test("FIX-1532 2027-03-07, published: both cycles in both lists", async () => {
+  const { head, asked } = headStub(200);
+  const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 2, 7), head));
+  assert.deepEqual(value, BOTH_2027);
+  assert.equal(asked.length, 1);
+  assert.ok(lines[0]!.includes("indiv28.zip published (HEAD 200) → cycles=2026,2028 indiv=2026,2028"), lines[0]);
+});
+
+test("FIX-1532 2027-12-31, published: still both", async () => {
+  const { head } = headStub(200);
+  const { value } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 11, 31), head));
+  assert.deepEqual(value, BOTH_2027);
+});
+
+test("FIX-1532 2028-01-01: the new cycle alone, 2026 back in the pac pair only, no HEAD", async () => {
+  const { head, asked } = headStub(new Error("an even year must not ask"));
+  const { value } = await withInfoLines(() => readNightlyFecCycles(new Date(2028, 0, 1), head));
+  assert.deepEqual(value, { indiv: ["2028"], pac: ["2026", "2028"] });
+  assert.deepEqual(asked, []);
+});
+
+test("FIX-1532 an even year ignores what is said about the next file", () => {
+  for (const published of [true, false, "unreadable"] as const) {
+    assert.deepEqual(nightlyFecCycles(new Date(2026, 6, 26), published), CLOSED_2026);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// resolveProbeCycles
+// ---------------------------------------------------------------------------
+
+/** The lists on a date with the next file unpublished; `asked` counts the reads. */
+function listsOn(now: Date, published: boolean = false) {
+  const calls = { n: 0 };
+  return { calls, lists: async () => { calls.n++; return nightlyFecCycles(now, published); } };
+}
+
+test('resolveProbeCycles: no override, July 2026 → ["2026"] (the calendar rule said "2026")', async () => {
+  assert.deepEqual(await resolveProbeCycles(undefined, listsOn(new Date(2026, 6, 26)).lists), ["2026"]);
+});
+
+test('resolveProbeCycles: no override, July 2027 → ["2026"] until the next file exists, then both (the calendar rule said "2028")', async () => {
+  assert.deepEqual(await resolveProbeCycles("", listsOn(new Date(2027, 6, 26)).lists), ["2026"]);
+  assert.deepEqual(await resolveProbeCycles("", listsOn(new Date(2027, 6, 26), true).lists), ["2026", "2028"]);
+});
+
+test("resolveProbeCycles: an explicit FEC_INDIV_CYCLES override wins, and the lists are never read", async () => {
+  const { lists, calls } = listsOn(new Date(2027, 6, 26));
+  assert.deepEqual(await resolveProbeCycles("2024", lists), ["2024"]);
+  assert.equal(calls.n, 0);
+});
+
+test("resolveProbeCycles: a multi-cycle override probes the highest listed cycle", async () => {
+  const { lists } = listsOn(new Date(2026, 6, 26));
+  assert.deepEqual(await resolveProbeCycles("2020,2022,2024", lists), ["2024"]);
+  assert.deepEqual(await resolveProbeCycles(" 2024 , 2020 ", lists), ["2024"]);
+});
+
+test("resolveProbeCycles: a malformed override falls back to the nightly's list", async () => {
   for (const v of [",", "abc", "24", "2024x"]) {
-    assert.equal(
-      resolveProbeCycle(new Date(2026, 6, 26), v),
-      "2026",
+    assert.deepEqual(
+      await resolveProbeCycles(v, listsOn(new Date(2026, 6, 26)).lists),
+      ["2026"],
       `override=${JSON.stringify(v)} should fall back`,
     );
   }
 });
 
 // ---------------------------------------------------------------------------
+// FIX-1532 — the drop trigger over two cycles, and which probe is recorded
+// ---------------------------------------------------------------------------
+
+const LIVE_28 = "Sun, 07 Mar 2027 16:02:11 GMT";
+
+/** Probe 2026 and 2028 with each file's Last-Modified injected (null = the HEAD failed). */
+async function probeTwo(remote: { "2026": string | null; "2028": string | null }): Promise<IndivDropProbe[]> {
+  const { db } = stubDb({
+    "2026": { last_modified: LIVE_JUL_26 },
+    "2028": { last_modified: LIVE_JUL_26 },
+  });
+  const { value, lines } = await withInfoLines(() =>
+    probeIndivDrops(db, ["2026", "2028"], async (url) => {
+      const lm = remote[url === indivFileUrl("2026") ? "2026" : "2028"];
+      return lm === null ? null : { lastModified: lm, etag: null, contentLength: null };
+    }),
+  );
+  // Each cycle has its own line, in list order, whatever the verdict.
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0]!.includes("[fec-drop-check] cycle=2026"), lines[0]);
+  assert.ok(lines[1]!.includes("[fec-drop-check] cycle=2028"), lines[1]);
+  return value;
+}
+
+test("FIX-1532 the drop trigger: pending when either cycle is ahead of its own watermark", async () => {
+  const first = await probeTwo({ "2026": LIVE_28, "2028": LIVE_JUL_26 });
+  assert.deepEqual(first.map((p) => p.pending), [true, false]);
+  assert.equal(pickRecordedProbe(first).cycle, "2026");
+
+  const second = await probeTwo({ "2026": LIVE_JUL_26, "2028": LIVE_28 });
+  assert.deepEqual(second.map((p) => p.pending), [false, true]);
+  assert.equal(pickRecordedProbe(second).cycle, "2028");
+
+  const both = await probeTwo({ "2026": LIVE_28, "2028": LIVE_28 });
+  assert.deepEqual(both.map((p) => p.pending), [true, true]);
+  assert.equal(pickRecordedProbe(both).cycle, "2026");
+});
+
+test("FIX-1532 the drop trigger: neither ahead → not pending, and the last listed cycle is recorded", async () => {
+  const probes = await probeTwo({ "2026": LIVE_JUL_26, "2028": LIVE_JUL_26 });
+  assert.equal(probes.some((p) => p.pending), false);
+  assert.equal(pickRecordedProbe(probes).cycle, "2028");
+});
+
+test("FIX-1532 the drop trigger: an unreadable HEAD fails closed for its own cycle only", async () => {
+  const none = await probeTwo({ "2026": null, "2028": null });
+  assert.equal(none.some((p) => p.pending), false);
+  assert.equal(pickRecordedProbe(none).remote_last_modified, null);
+
+  const one = await probeTwo({ "2026": null, "2028": LIVE_28 });
+  assert.deepEqual(one.map((p) => p.pending), [false, true]);
+  assert.equal(pickRecordedProbe(one).cycle, "2028");
+});
+
+test("FIX-1532 a cycle with no watermark yet is pending as soon as its file is readable", async () => {
+  const { db } = stubDb({ "2026": { last_modified: LIVE_JUL_26 } });
+  const { value } = await withInfoLines(() =>
+    probeIndivDrops(db, ["2026", "2028"], async () => ({ lastModified: LIVE_JUL_26, etag: null, contentLength: null })),
+  );
+  assert.deepEqual(value.map((p) => p.pending), [false, true]);
+});
+
+// ---------------------------------------------------------------------------
 // FIX-1163 — probeIndivDrop / recordDropProbe
 //
-// These DO touch the module's DB wrapper, but only through a stub `db`; the
-// HEAD is stubbed out via a network failure (headFecFile against an
-// unresolvable host is what the fail-closed path is FOR), so there is still no
-// real I/O against fec.gov. What is asserted is the two properties FIX-1163
-// actually depends on: the probe records, and it cannot start an ingest.
+// These DO touch the module's DB wrapper, but only through a stub `db` and an
+// injected HEAD. (Until cc-462 the first test below made a real HEAD of
+// indiv26.zip on every run, under a comment saying it did not.) What is
+// asserted is the two properties FIX-1163 actually depends on: the probe
+// records, and it cannot start an ingest.
 // ---------------------------------------------------------------------------
 
 /** Minimal pipeline_state stub: one row, recorded upserts. */
@@ -155,10 +330,12 @@ function stubDb(watermarkValue: unknown) {
 
 test("probeIndivDrop fails closed and still reports both timestamps", async () => {
   const { db } = stubDb({ "2026": { last_modified: WATERMARK_JUL_12 } });
-  const probe = await probeIndivDrop(db, "2026");
+  const { value: probe } = await withInfoLines(() => probeIndivDrop(db, "2026", async () => null));
 
   assert.equal(probe.cycle, "2026");
-  assert.equal(typeof probe.pending, "boolean");
+  assert.equal(probe.pending, false);
+  assert.equal(probe.remote_last_modified, null);
+  assert.equal(probe.watermark_last_modified, WATERMARK_JUL_12);
   assert.equal(typeof probe.probed_at, "string");
   // The shape is always complete, whatever the HEAD did.
   assert.ok("remote_last_modified" in probe);

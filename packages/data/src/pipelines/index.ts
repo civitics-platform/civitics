@@ -19,11 +19,12 @@ import {
   type FecBulkRunState,
 } from "./fec-bulk/run-state";
 import {
-  currentFecCycle,
-  resolveProbeCycle,
-  indivDropPending,
-  probeIndivDrop,
+  readNightlyFecCycles,
+  resolveProbeCycles,
+  probeIndivDrops,
+  pickRecordedProbe,
   recordDropProbe,
+  type NightlyFecCycles,
 } from "./fec-bulk/drop-check";
 // FIX-1100 — the compensating vacuum a SIGTERM'd fec_bulk never got to run.
 import { vacuumAfterKilledFecWriter } from "../lib/heavy-rebuild";
@@ -758,6 +759,14 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
     console.warn(`  [nightly] ⏸  ${fecHoldReason}`);
   }
 
+  // FIX-1532: which cycles the nightly loads, read once a run by whichever step
+  // asks first — the drop trigger, the run's defaults, the recorded probe. In an
+  // odd year the read is one HEAD of the next cycle's indiv file; a resume or an
+  // explicit env override never asks, and an even year sends nothing.
+  let fecCyclesRead: Promise<NightlyFecCycles> | null = null;
+  const fecCyclesThisRun = (): Promise<NightlyFecCycles> =>
+    (fecCyclesRead ??= readNightlyFecCycles(new Date()));
+
   let fecResumeState: FecBulkRunState | null = null;
   if (shouldLoadResumeState(fecTrigger)) {
     fecResumeState = await loadFecRunState(db);
@@ -771,17 +780,21 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
   // the Sunday run always probes LAST week's file and the FIX-193 watermark
   // skips the cycle. On those weeks no resume state is left behind either, so
   // the FIX-754 branch above never fires and Sunday's fresh file sat uningested
-  // for a full week. HEAD the active cycle here and run fec_bulk when FEC is
-  // ahead of our watermark. Fails closed: a failed probe returns false rather
-  // than launching a ~2.5h writer run on an unreadable signal. See
-  // ./fec-bulk/drop-check.ts.
+  // for a full week. HEAD every listed cycle's file here and run fec_bulk when
+  // FEC is ahead of our watermark on any of them. Fails closed: a failed probe
+  // returns false rather than launching a ~2.5h writer run on an unreadable
+  // signal. See ./fec-bulk/drop-check.ts.
   let fecDropPending = false;
   if (shouldProbeDrop(fecTrigger, fecResumeState !== null)) {
-    const probeCycle = resolveProbeCycle(new Date(), process.env["FEC_INDIV_CYCLES"]);
-    fecDropPending = await indivDropPending(db, probeCycle);
+    const probes = await probeIndivDrops(
+      db,
+      await resolveProbeCycles(process.env["FEC_INDIV_CYCLES"], fecCyclesThisRun),
+    );
+    const pendingCycles = probes.filter((p) => p.pending).map((p) => p.cycle);
+    fecDropPending = pendingCycles.length > 0;
     if (fecDropPending) {
       console.info(
-        `[nightly] NEW FEC DROP — triggering off-Sunday fec_bulk for cycle ${probeCycle} (FIX-903); ` +
+        `[nightly] NEW FEC DROP — triggering off-Sunday fec_bulk for cycle ${pendingCycles.join(",")} (FIX-903); ` +
           `see the [fec-drop-check] line above for the FEC Last-Modified vs stored watermark`,
       );
     }
@@ -825,14 +838,14 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
         if (!prevFecIndivCycles) process.env["FEC_INDIV_CYCLES"] = fecResumeState.cycle;
         console.info(`[nightly] fec_bulk resume: cycles narrowed to pending cycle ${fecResumeState.cycle} (FIX-754)`);
       } else if (!prevFecCycles || !prevFecIndivCycles) {
-        // FIX-903: currentFecCycle() is the SAME helper the drop probe above
-        // used, so the probe and the run it triggers can never disagree about
-        // which cycle is active. A FIX-903-triggered weekday run lands here
-        // (fecResumeState is null by construction) and so takes the normal
-        // 2-cycle / 1-indiv-cycle nightly defaults, not resume-mode narrowing.
-        const currentCycle = parseInt(currentFecCycle(new Date()), 10);
-        if (!prevFecCycles)      process.env["FEC_CYCLES"]       = `${currentCycle - 2},${currentCycle}`;
-        if (!prevFecIndivCycles) process.env["FEC_INDIV_CYCLES"] = `${currentCycle}`;
+        // FIX-903 / FIX-1532: the SAME lists the drop probe above read, so the
+        // probe and the run it triggers can never disagree about which cycles
+        // are loaded. A FIX-903-triggered weekday run lands here (fecResumeState
+        // is null by construction) and so takes both lists whole, not
+        // resume-mode narrowing.
+        const lists = await fecCyclesThisRun();
+        if (!prevFecCycles)      process.env["FEC_CYCLES"]       = lists.pac.join(",");
+        if (!prevFecIndivCycles) process.env["FEC_INDIV_CYCLES"] = lists.indiv.join(",");
       }
       // FIX-1310 (D6) — the writer block runs under the FIX-950 claim, so the
       // box sees a drop night the way it sees a supervised landing: the 17
@@ -932,8 +945,12 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
   // so a probe placed inside that block would record on Sundays only — the one
   // day the drop is guaranteed to be stale.
   if (probeRecords(runEnrichmentLight, hold)) {
-    const probeCycle = resolveProbeCycle(new Date(), process.env["FEC_INDIV_CYCLES"]);
-    const probe = await probeIndivDrop(db, probeCycle);
+    const probe = pickRecordedProbe(
+      await probeIndivDrops(
+        db,
+        await resolveProbeCycles(process.env["FEC_INDIV_CYCLES"], fecCyclesThisRun),
+      ),
+    );
     await recordDropProbe(db, probe, "enrichment-light");
     console.info(
       `[nightly] FEC drop probe (phase=enrichment-light): pending=${probe.pending} ` +

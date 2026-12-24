@@ -28,8 +28,8 @@
  * 1-2 weeks behind FEC.
  *
  * The fix is a third trigger condition for the nightly gate: on a non-weekly
- * night with NO pending resume state, HEAD the active cycle's indiv file and
- * run fec_bulk when it is ahead of the stored watermark. The FIX-193 watermark
+ * night with NO pending resume state, HEAD each listed cycle's indiv file and
+ * run fec_bulk when one is ahead of its stored watermark. The FIX-193 watermark
  * inside the pipeline stays the authoritative guard — this probe only decides
  * whether it is worth invoking the pipeline at all.
  *
@@ -42,7 +42,7 @@
  * bottom.
  */
 
-import { headFecFile, parseLastModified } from "./util";
+import { headFecFile, headFecFileStatus, parseLastModified, type FecHead } from "./util";
 import { pushRing, type DropProbeRingEntry, type StoredDropProbe } from "../../scripts/canary-fec-drop";
 
 /** pipeline_state row holding the FIX-193 per-cycle indiv watermark. */
@@ -56,9 +56,9 @@ export const FEC_INDIV_WATERMARK_KEY = "fec_indiv_watermark";
  * The FEC cycle currently being filed into, as a 4-digit string.
  *
  * FEC cycles are even-numbered (2024, 2026, ...); an odd year files into the
- * following even year. Extracted from the inline `yr % 2 === 0 ? yr : yr + 1`
- * expression in ../index.ts and shared with it deliberately: the drop probe and
- * the run it triggers MUST NOT be able to disagree about which cycle is active.
+ * following even year. A calendar fact, and NOT what the nightly loads: on
+ * 2027-01-01 this turns to 2028 while FEC still publishes 2026's indiv file and
+ * no `indiv28.zip`. The nightly's lists are `nightlyFecCycles` (FIX-1532).
  */
 export function currentFecCycle(now: Date): string {
   const yr = now.getFullYear();
@@ -66,25 +66,112 @@ export function currentFecCycle(now: Date): string {
 }
 
 /**
- * Which cycle should the drop probe HEAD?
+ * Is the NEXT cycle's indiv file on FEC's server? `true` is a 200, `false` a
+ * 404. Everything else — a 403, a 5xx, no answer — is `"unreadable"`, which
+ * decides the same lists as `false` and is logged under its own word.
+ */
+export type NextIndivPublished = boolean | "unreadable";
+
+export interface NightlyFecCycles {
+  /** Cycles whose indiv file the nightly probes and loads, oldest first. */
+  indiv: string[];
+  /** Cycles whose PAC and expenditure files the nightly loads, oldest first. */
+  pac: string[];
+}
+
+/**
+ * FIX-1532 — the nightly's two cycle lists. The ONE owner: the run's defaults,
+ * the drop trigger and the recorded probe all read it, so a probe and the run
+ * it triggers cannot disagree about which cycles are loaded.
+ *
+ * The lists follow the FILE, not the calendar (Craig, 2026-12-23). In an odd
+ * year the cycle just closed stays loaded until the next one's indiv file
+ * exists; from then both are loaded through that year.
+ *
+ *   even year Y                          indiv [Y]             pac [Y-2, Y]
+ *   odd year, next file not published    indiv [Y-1]           pac [Y-3, Y-1]
+ *   odd year, next file published        indiv [Y-1, Y+1]      pac [Y-1, Y+1]
+ *
+ * An even year ignores `nextIndivPublished`: nothing is asked about another
+ * cycle then (`nextIndivCycle` is null).
+ */
+export function nightlyFecCycles(
+  now: Date,
+  nextIndivPublished: NextIndivPublished,
+): NightlyFecCycles {
+  const yr = now.getFullYear();
+  if (yr % 2 === 0) return { indiv: [String(yr)], pac: [String(yr - 2), String(yr)] };
+
+  const closed = yr - 1;
+  if (nextIndivPublished === true) {
+    const both = [String(closed), String(yr + 1)];
+    return { indiv: both, pac: [...both] };
+  }
+  return { indiv: [String(closed)], pac: [String(closed - 2), String(closed)] };
+}
+
+/** The cycle whose indiv file has to be asked about first, or null in an even year. */
+export function nextIndivCycle(now: Date): string | null {
+  const yr = now.getFullYear();
+  return yr % 2 === 0 ? null : String(yr + 1);
+}
+
+/** How long the one odd-year HEAD may take before it reads as unreadable. */
+export const NEXT_INDIV_HEAD_TIMEOUT_MS = 30_000;
+
+/**
+ * `nightlyFecCycles` with its HEAD made: one request, in an odd year only. Call
+ * it once a run and keep the answer. Never throws — a HEAD that throws is
+ * unreadable. Silent in an even year, one line in an odd one.
+ */
+export async function readNightlyFecCycles(
+  now: Date,
+  headStatus: (url: string) => Promise<{ status: number | null }> = (url) =>
+    headFecFileStatus(url, { timeoutMs: NEXT_INDIV_HEAD_TIMEOUT_MS }),
+): Promise<NightlyFecCycles> {
+  const next = nextIndivCycle(now);
+  if (next === null) return nightlyFecCycles(now, false);
+
+  let status: number | null = null;
+  try {
+    status = (await headStatus(indivFileUrl(next))).status;
+  } catch {
+    status = null;
+  }
+  const published: NextIndivPublished =
+    status === 200 ? true : status === 404 ? false : "unreadable";
+  const lists = nightlyFecCycles(now, published);
+  const word = published === true ? "published" : published === false ? "not published" : "unreadable";
+  console.info(
+    `  [fec-cycles] next cycle ${next}: indiv${next.slice(2)}.zip ${word} ` +
+      `(HEAD ${status ?? "got no answer"}) → cycles=${lists.pac.join(",")} ` +
+      `indiv=${lists.indiv.join(",")} (FIX-1532)`,
+  );
+  return lists;
+}
+
+/**
+ * Which cycles should the drop probe HEAD?
  *
  * An explicit FEC_INDIV_CYCLES override wins (a cron-time or dispatch-time
- * knob must not be second-guessed) — the highest listed cycle is probed, since
- * that is the one FEC still republishes weekly. Anything unset/malformed falls
- * back to the calendar-derived active cycle.
+ * knob must not be second-guessed) — the highest listed cycle is probed, as it
+ * always was. Anything unset or malformed takes the nightly's own indiv list.
+ * `lists` is a thunk so an override never costs the odd-year HEAD.
  *
- * NOTE: this only chooses what to PROBE. It deliberately does not narrow what
- * the triggered run processes — the drop-pending path takes the pipeline's
- * normal 2-cycle / 1-indiv-cycle nightly defaults, unlike FIX-754 resume mode
- * which narrows to the single pending cycle.
+ * NOTE: this only chooses what to PROBE. It does not narrow what the triggered
+ * run processes: the drop-pending path takes `nightlyFecCycles` whole, unlike
+ * FIX-754 resume mode, which narrows to the single pending cycle.
  */
-export function resolveProbeCycle(now: Date, envIndivCycles: string | undefined): string {
+export async function resolveProbeCycles(
+  envIndivCycles: string | undefined,
+  lists: () => Promise<NightlyFecCycles>,
+): Promise<string[]> {
   const listed = (envIndivCycles ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter((s) => /^\d{4}$/.test(s));
-  if (listed.length === 0) return currentFecCycle(now);
-  return listed.reduce((a, b) => (parseInt(b, 10) > parseInt(a, 10) ? b : a));
+  if (listed.length === 0) return (await lists()).indiv;
+  return [listed.reduce((a, b) => (parseInt(b, 10) > parseInt(a, 10) ? b : a))];
 }
 
 /**
@@ -158,12 +245,15 @@ export interface IndivDropProbe {
  * on every weekday nightly. Logs both timestamps on every outcome so a nightly
  * transcript always shows why fec_bulk did or did not fire.
  *
- * FAIL CLOSED, as `indivDropPending` always has: any throw yields
- * `pending: false` with null timestamps. A caller cannot distinguish "FEC is
+ * FAIL CLOSED: any throw yields `pending: false` with null timestamps. A caller cannot distinguish "FEC is
  * level with us" from "we could not read FEC" by the boolean alone — that is
  * what the null `remote_last_modified` is for.
  */
-export async function probeIndivDrop(db: Db, cycle: string): Promise<IndivDropProbe> {
+export async function probeIndivDrop(
+  db: Db,
+  cycle: string,
+  headFile: (url: string) => Promise<FecHead | null> = headFecFile,
+): Promise<IndivDropProbe> {
   const probed_at = new Date().toISOString();
   try {
     const { data, error } = await db
@@ -179,7 +269,7 @@ export async function probeIndivDrop(db: Db, cycle: string): Promise<IndivDropPr
         ? raw[cycle]?.last_modified ?? null
         : null;
 
-    const head  = await headFecFile(indivFileUrl(cycle));
+    const head  = await headFile(indivFileUrl(cycle));
     const probe = head?.lastModified ?? null;
     const ahead = indivDropIsAhead(stored, probe);
 
@@ -216,11 +306,30 @@ export async function probeIndivDrop(db: Db, cycle: string): Promise<IndivDropPr
 }
 
 /**
- * The FIX-903 verdict alone. Unchanged contract, unchanged call site: the
- * nightly's fec-phase trigger still takes a boolean and still fails closed.
+ * Probe every listed cycle against its OWN watermark, one after the other, each
+ * on its own log line. The nightly's trigger is pending when any of them is
+ * (FIX-1532): in an odd year two cycles' files can both be moving.
  */
-export async function indivDropPending(db: Db, cycle: string): Promise<boolean> {
-  return (await probeIndivDrop(db, cycle)).pending;
+export async function probeIndivDrops(
+  db: Db,
+  cycles: string[],
+  headFile: (url: string) => Promise<FecHead | null> = headFecFile,
+): Promise<IndivDropProbe[]> {
+  const probes: IndivDropProbe[] = [];
+  for (const cycle of cycles) probes.push(await probeIndivDrop(db, cycle, headFile));
+  return probes;
+}
+
+/**
+ * The one probe `pipeline_state.fec_drop_probe` records: the first pending
+ * cycle in list order, else the last listed. The row keeps its one-cycle shape
+ * (FIX-1163) because the canary and the receipts read it as one; the other
+ * cycle's verdict is its `[fec-drop-check]` line.
+ */
+export function pickRecordedProbe(probes: IndivDropProbe[]): IndivDropProbe {
+  const picked = probes.find((p) => p.pending) ?? probes[probes.length - 1];
+  if (!picked) throw new Error("pickRecordedProbe: no cycle was probed");
+  return picked;
 }
 
 /** pipeline_state row holding the most recent drop probe (FIX-1163). */

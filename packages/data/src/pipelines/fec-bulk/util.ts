@@ -126,34 +126,63 @@ export interface FecHead {
   contentLength: number | null;
 }
 
-/** HEAD a URL, following 302 redirects. Returns null on any network error. */
-export async function headFecFile(url: string, maxRedirects = 5): Promise<FecHead | null> {
+/**
+ * A HEAD with its status kept (FIX-1532). `head` is what `headFecFile` returns:
+ * null on everything but a 200. `status` is the last response's code, or null
+ * when nothing answered (a network error, or the timeout).
+ */
+export interface FecHeadResult {
+  status: number | null;
+  head:   FecHead | null;
+}
+
+/**
+ * HEAD a URL, following 302 redirects, and say HOW it failed. A 404 is an
+ * answer ("not published"); a refused connection is not. Without `timeoutMs`
+ * the request waits as long as the socket does, as `headFecFile` always has.
+ */
+export async function headFecFileStatus(
+  url:  string,
+  opts: { maxRedirects?: number; timeoutMs?: number } = {},
+): Promise<FecHeadResult> {
   return new Promise((resolve) => {
     const visit = (targetUrl: string, hopsLeft: number): void => {
       const req = https.request(targetUrl, { method: "HEAD" }, (res) => {
         const { statusCode, headers } = res;
+        const status = statusCode ?? null;
         res.resume();
         if ((statusCode === 301 || statusCode === 302 || statusCode === 307 || statusCode === 308) && headers.location) {
-          if (hopsLeft <= 0) { resolve(null); return; }
+          if (hopsLeft <= 0) { resolve({ status, head: null }); return; }
           visit(headers.location, hopsLeft - 1);
           return;
         }
-        if (statusCode !== 200) { resolve(null); return; }
+        if (statusCode !== 200) { resolve({ status, head: null }); return; }
         const lm  = (headers["last-modified"] as string | undefined) ?? null;
         const et  = (headers["etag"]          as string | undefined) ?? null;
         const cl  = headers["content-length"] as string | undefined;
         const len = cl ? parseInt(cl, 10) : NaN;
         resolve({
-          lastModified: lm,
-          etag:         et,
-          contentLength: isNaN(len) ? null : len,
+          status,
+          head: {
+            lastModified: lm,
+            etag:         et,
+            contentLength: isNaN(len) ? null : len,
+          },
         });
       });
-      req.on("error", () => resolve(null));
+      req.on("error", () => resolve({ status: null, head: null }));
+      if (opts.timeoutMs !== undefined) {
+        req.setTimeout(opts.timeoutMs, () => req.destroy(new Error("HEAD timed out")));
+      }
       req.end();
     };
-    visit(url, maxRedirects);
+    visit(url, opts.maxRedirects ?? 5);
   });
+}
+
+/** HEAD a URL, following 302 redirects. Returns null on any network error. */
+export async function headFecFile(url: string, maxRedirects = 5): Promise<FecHead | null> {
+  return (await headFecFileStatus(url, { maxRedirects })).head;
 }
 
 /** Parse an HTTP Last-Modified string to a Date. Returns null on failure. */
