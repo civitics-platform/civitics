@@ -131,6 +131,7 @@ import {
   newCheckpointThrottle,
   shouldPersistCheckpoint,
   describeCheckpointStats,
+  landingDateRule,
   type CheckpointThrottle,
   type FecBulkRunState,
   type TrackedStage,
@@ -1931,9 +1932,13 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
               if (cmteToCand.size === 0 && nonCandCmtes.size === 0) {
                 console.warn("    No committees mapped to candidates or non-cand recipients — skipping indiv stage");
               } else {
+                // FIX-1535: a landing keeps the date rule it began with. The PAC arm
+                // above has no cursor and sends every row, so it takes the run's.
+                const landing = landingDateRule(runState, CYCLE, latestDateRule);
+                if (landing.log) console.info(landing.log);
                 const indivResult = await streamIndiv(
                   indivPath, cmteToCand, candidateSet, nonCandCmtes, TMP_DIR, keepTxTypes,
-                  latestDateRule, fecFileDay(indivFecHead?.lastModified),
+                  landing.rule, fecFileDay(indivFecHead?.lastModified),
                 );
 
                 // FIX-1533, first step: the two merged files go to R2, beside the
@@ -1950,7 +1955,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                 // !runState guard keeps another cycle's pending state (and the
                 // "unverifiable" mode) from being clobbered.
                 if (!isScoped && !cycleActiveState && !runState && indivFecHead?.lastModified) {
-                  cycleActiveState = createRunState(CYCLE, indivFecHead.lastModified, indivFecHead.etag ?? null);
+                  cycleActiveState = createRunState(CYCLE, indivFecHead.lastModified, indivFecHead.etag ?? null, landing.rule);
                   runState = cycleActiveState;
                   await saveRunState(db, cycleActiveState);
                   console.info(

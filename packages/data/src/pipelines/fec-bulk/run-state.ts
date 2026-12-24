@@ -42,7 +42,7 @@
  */
 
 import type { Client } from "pg";
-import { parseLastModified } from "./util";
+import { parseLastModified, type LatestDateRule } from "./util";
 import type { IndivStageName } from "./scope";
 
 export const FEC_RUN_STATE_KEY = "fec_bulk_run_state";
@@ -93,6 +93,9 @@ export interface FecBulkRunState {
   fec_etag: string | null;
   started_at: string;
   updated_at: string;
+  /** How this landing chooses a pair's latest-gift date (FIX-1535). A state
+   *  written before the field existed has none, and was landed under `text`. */
+  latest_date_rule?: LatestDateRule;
   stages: Partial<Record<TrackedStage, StageProgress>>;
 }
 
@@ -100,6 +103,7 @@ export function createRunState(
   cycle: string,
   fecLastModified: string,
   fecEtag: string | null,
+  latestDateRule: LatestDateRule,
   nowIso: string = new Date().toISOString(),
 ): FecBulkRunState {
   return {
@@ -109,6 +113,7 @@ export function createRunState(
     fec_etag: fecEtag,
     started_at: nowIso,
     updated_at: nowIso,
+    latest_date_rule: latestDateRule,
     stages: {},
   };
 }
@@ -163,6 +168,29 @@ export function planCycleResume(
   if (!parseLastModified(probeLastModified)) return "unverifiable";
   if (!sameLastModified(state.fec_last_modified, probeLastModified)) return "stale";
   return allIndivWriterStagesComplete(state) ? "skip-indiv" : "resume";
+}
+
+/**
+ * The latest-gift date rule a cycle's individual stage runs by, and the log line
+ * when a state decided it (FIX-1535). One landing, one rule: a resumed night
+ * skips the rows its cursor has passed, so a rule that changed since the first
+ * night would leave those on the old one until the next drop. While a state is
+ * pending for the cycle its rule holds, and `envRule` waits for the next drop.
+ *
+ * Ask with the state as it stands when the stage starts: a stale one has been
+ * discarded by then. One FEC's HEAD could not verify is still held, and still
+ * decides, because a later night resumes it.
+ */
+export function landingDateRule(
+  state: FecBulkRunState | null,
+  cycle: string,
+  envRule: LatestDateRule,
+): { rule: LatestDateRule; log: string | null } {
+  if (state?.cycle !== cycle) return { rule: envRule, log: null };
+  const rule: LatestDateRule = state.latest_date_rule === "date" ? "date" : "text";
+  const named = state.latest_date_rule === undefined ? ", which names none" : "";
+  const waits = rule === envRule ? "" : `; FEC_LATEST_DATE_RULE says "${envRule}", which waits for the next drop`;
+  return { rule, log: `    ⟳ latest-gift date by the "${rule}" rule, from the run state this landing began with${named}${waits} (FIX-1535)` };
 }
 
 export function stageIsComplete(state: FecBulkRunState, stage: TrackedStage): boolean {

@@ -19,6 +19,7 @@ import {
   parseRunState,
   sameLastModified,
   planCycleResume,
+  landingDateRule,
   stageIsComplete,
   allIndivWriterStagesComplete,
   markStageComplete,
@@ -39,14 +40,75 @@ import {
   type FecBulkRunState,
   type FecCycleWatermarks,
 } from "./run-state";
+import { readLatestDateRule, type LatestDateRule } from "./util";
 import type { Client } from "pg";
 
 const LM_A = "Sun, 05 Jul 2026 11:04:33 GMT";
 const LM_B = "Sun, 12 Jul 2026 11:02:10 GMT";
 
 function freshState(): FecBulkRunState {
-  return createRunState("2026", LM_A, '"etag-a"', "2026-07-05T21:50:00.000Z");
+  return createRunState("2026", LM_A, '"etag-a"', "text", "2026-07-05T21:50:00.000Z");
 }
+
+// ---------------------------------------------------------------------------
+// FIX-1535 — one landing, one latest-gift date rule
+// ---------------------------------------------------------------------------
+
+/** What the next night reads: the state as the database hands it back. */
+function reload(state: unknown): FecBulkRunState {
+  const parsed = parseRunState(JSON.parse(JSON.stringify(state)));
+  assert.ok(parsed);
+  return parsed;
+}
+const begunUnder = (rule: LatestDateRule) => reload(createRunState("2026", LM_A, null, rule));
+
+test("FIX-1535 a resumed night runs the rule its landing began on, whatever the variable says now", () => {
+  assert.deepEqual(landingDateRule(begunUnder("text"), "2026", readLatestDateRule("date")), {
+    rule: "text",
+    log: '    ⟳ latest-gift date by the "text" rule, from the run state this landing began with; ' +
+      'FEC_LATEST_DATE_RULE says "date", which waits for the next drop (FIX-1535)',
+  });
+  assert.deepEqual(landingDateRule(begunUnder("date"), "2026", readLatestDateRule("")), {
+    rule: "date",
+    log: '    ⟳ latest-gift date by the "date" rule, from the run state this landing began with; ' +
+      'FEC_LATEST_DATE_RULE says "text", which waits for the next drop (FIX-1535)',
+  });
+  for (const rule of ["text", "date"] as const) {
+    assert.deepEqual(landingDateRule(begunUnder(rule), "2026", rule), {
+      rule,
+      log: `    ⟳ latest-gift date by the "${rule}" rule, from the run state this landing began with (FIX-1535)`,
+    });
+  }
+});
+
+test("FIX-1535 a state written before the field existed was landed under text, and still parses", () => {
+  const { latest_date_rule: _, ...before } = createRunState("2026", LM_A, null, "date");
+  const landing = landingDateRule(reload(before), "2026", "date");
+  assert.equal(landing.rule, "text");
+  assert.match(landing.log!, /by the "text" rule, from the run state this landing began with, which names none; /);
+  // A word this does not know is not a licence to rewrite rows either.
+  assert.equal(landingDateRule(reload({ ...before, latest_date_rule: "newest" }), "2026", "date").rule, "text");
+});
+
+test("FIX-1535 with no state for the cycle the variable decides, and nothing is logged", () => {
+  for (const rule of ["text", "date"] as const) {
+    assert.deepEqual(landingDateRule(null, "2026", rule), { rule, log: null });
+    assert.deepEqual(landingDateRule(begunUnder("text"), "2028", rule), { rule, log: null });
+  }
+});
+
+test("FIX-1535 the rule in the state changes no resume decision", () => {
+  for (const rule of ["text", "date"] as const) {
+    const state = begunUnder(rule);
+    assert.equal(planCycleResume(state, "2026", LM_A), "resume");
+    assert.equal(planCycleResume(state, "2026", LM_B), "stale");
+    assert.equal(planCycleResume(state, "2026", null), "unverifiable");
+    assert.equal(planCycleResume(state, "2028", LM_A), "other-cycle");
+    for (const s of INDIV_WRITER_STAGES) markStageComplete(state, s);
+    assert.equal(planCycleResume(state, "2026", LM_A), "skip-indiv");
+    assert.equal(reload(state).latest_date_rule, rule, "and no checkpoint drops it");
+  }
+});
 
 // ---------------------------------------------------------------------------
 // createRunState / parseRunState
