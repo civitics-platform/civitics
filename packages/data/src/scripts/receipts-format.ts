@@ -25,6 +25,7 @@ import { BINDING_ACTIONS } from "../pipelines/congress/legislator-ids";
 import { nextCronOccurrence, restrictsDayOfMonthOrMonth } from "../lib/cron-next";
 import type { BoxHealthSample } from "@civitics/db";
 import { memoryDay, seriesStats, windowRows, type IoDay, type MemoryDay, type RootDay } from "../lib/box-health-series";
+import { restartLines, SWAP_LINE_MB, STEP_LINE_MB, type OverSample, type RestartLines } from "../lib/restart-lines";
 // Type-only: erased at runtime, so this formatter stays pure (no pg, no linker).
 import type { PersonLinksReceipt } from "./receipts-person-links";
 import type { CronJobBudgetStatic } from "../lib/cron-job-budget-static";
@@ -912,6 +913,68 @@ function rootBudgetText(root: RootDay | undefined): string {
   );
 }
 
+/** cc-468 — how many samples at 900 or over §9 prints; the JSON lists more. */
+const OVER_INLINE = 8;
+
+/** One sample at 900 or over, and what the ring cannot say about it. */
+function overText(s: OverSample): string {
+  const gap = s.missing_neighbour;
+  return (
+    s.swap_mb + " MB at " + hhmm(s.at) + " (MemAvailable " + s.mem_avail_mb + " MB" +
+    (s.in_backup_hour ? ", inside the backup hour" : "") + ")" +
+    (gap === null
+      ? ""
+      : gap === "both"
+        ? "; the samples before and after it are missing from the ring, so two running cannot be ruled out"
+        : "; the sample " + gap + " it is missing from the ring, so two running cannot be ruled out")
+  );
+}
+
+/**
+ * cc-468 — the restart rule's two lines (Craig's rulings 8 and 18) and the day
+ * around them, one paragraph each. Printed only: nothing reads `fired`.
+ */
+export function restartLinesText(r: RestartLines | undefined): string[] {
+  if (r === undefined) return ["Restart lines: n/a (banked before cc-468)."];
+  const mb = (v: number | null) => (v === null ? "—" : (v > 0 ? "+" : "") + v + " MB");
+  const over = r.line_900;
+  const more = over.n - Math.min(over.n, OVER_INLINE);
+  const listed = over.samples.slice(0, OVER_INLINE).map(overText).join(" · ") + (more > 0 ? " · + " + more + " more" : "");
+  const step = r.line_650;
+  const h = r.backup_hour;
+  const l = r.level;
+  const run = l?.longest_run_650 ?? null;
+  const t = r.status_ticks;
+  return [
+    "Restart rule, the " + SWAP_LINE_MB + " line (swap at " + SWAP_LINE_MB + " MB or over outside 11:10–12:10Z, or two samples running inside it): " +
+      (over.fired ? "**REACHED**. " : "not reached. ") +
+      (over.n === 0
+        ? "No sample at " + SWAP_LINE_MB + " or over."
+        : over.n + (over.n === 1 ? " sample" : " samples") + " at " + SWAP_LINE_MB + " or over: " + listed + "." +
+          (over.fired ? "" : " Listed, not acted on.")),
+    "Restart rule, the " + STEP_LINE_MB + " line (a step: the lowest swap over 90 minutes at " + STEP_LINE_MB + " MB or over): " +
+      (step.floor_mb === null
+        ? "**not judged** — no 90 minutes in the window hold 36 samples."
+        : (step.fired ? "**REACHED**" : "not reached") + ". The day's highest 90-minute floor is **" + step.floor_mb +
+          " MB**, over the 90 minutes to " + hhmm(step.at) + "."),
+    "Backup hour (11:10–12:10Z): " +
+      (h === null
+        ? "not whole in the window."
+        : "swap peaked at **" + h.peak_mb + " MB** at " + hhmm(h.peak_at) + " with MemAvailable " + h.mem_avail_at_peak_mb +
+          " MB, " + mb(h.difference_mb) + " against the " + h.base_median_mb + " MB median of 10:40–11:10Z (" + h.samples + " of 30 samples)."),
+    "Swap over the day, the backup hour left out: " +
+      (l === null
+        ? "no samples."
+        : "mean / p50 / p90 **" + l.mean_mb + " / " + l.p50_mb + " / " + l.p90_mb + " MB**; " + l.over_650 + " of " + l.samples +
+          " samples at " + STEP_LINE_MB + " or over" +
+          (run === null ? "." : ", the longest run " + run.samples + " (" + hhmm(run.from) + " → " + hhmm(run.to) + ").")),
+    "Status ticks (swap at each `:00` sample against the one four minutes later): " +
+      (t.n === 0
+        ? "none in the window."
+        : t.n + " ticks, median " + mb(t.median_change_mb) + "; " + t.up_100 + " rose 100 MB or more, " + t.down_100 + " fell 100 MB or more."),
+  ];
+}
+
 /**
  * FIX-1194 P1-B / FIX-1125 — the §9 "Box health" lines. Pure, so the section is
  * testable without a database or Upstash.
@@ -1026,6 +1089,8 @@ export function boxHealthLines(f: ForkerSection, asOf: string): string[] {
       out.push("");
       out.push(rootBudgetText(io.root));
     }
+    // cc-468 — banked inside memory_day as `restart_lines`.
+    for (const line of restartLinesText(md.restart_lines)) out.push("", line);
   }
   // FIX-1289 — which window, and who banked it.
   const w = f.window ?? null;
@@ -1038,7 +1103,7 @@ export function boxHealthLines(f: ForkerSection, asOf: string): string[] {
           ? "**not banked**."
           : "banked by " + (by === null ? "an unrecorded run" : by.run_id === null ? "a hand run" : "run " + by.run_id) +
             (by === null ? "" : " at " + by.at) +
-            (by !== null && by.at !== asOf ? " — kept: this run did not re-read the ring." : ".")),
+            (by !== null && by.at !== asOf ? " — kept: this run did not bank it again." : ".")),
     );
   }
   return out;
@@ -1093,7 +1158,12 @@ export function bankMemoryWindow(
   }
   const rows = windowRows(newestFirst, window);
   const st = seriesStats(rows, newestFirst);
-  return { day: { available: true, ...st }, memory_day: memoryDay(rows, st) };
+  // cc-468 — over the whole ring: the window's first 90 minutes look back past `from`.
+  const whole = windowRows(newestFirst, { from: oldest, to: new Date(Date.parse(newest) + 1).toISOString() });
+  return {
+    day: { available: true, ...st },
+    memory_day: { ...memoryDay(rows, st), restart_lines: restartLines(whole, window) },
+  };
 }
 
 /**
@@ -1844,6 +1914,54 @@ export function legislatorIdsLines(
   return out;
 }
 
+/**
+ * cc-468 — one `pipeline_state` `vacuum_left:<job>` key (FIX-1521): what the
+ * job's last dispatched vacuum left dead, and the line it is held against. A
+ * field is null when the key does not carry it in the expected type.
+ */
+export interface VacuumLeftKey {
+  key: string;
+  at: string | null;
+  n_dead_tup: number | null;
+  line: number | null;
+  over: boolean | null;
+}
+
+export type VacuumLeftReceipt = { keys: VacuumLeftKey[] } | { not_capturable: string };
+
+/** `pipeline_state` rows → the table's rows. A value of the wrong shape keeps its key and reads as dashes. */
+export function vacuumLeftKeys(rows: readonly { key: unknown; value: unknown }[]): VacuumLeftKey[] {
+  return rows.map((r) => {
+    const v = (typeof r.value === "object" && r.value !== null ? r.value : {}) as Record<string, unknown>;
+    const number = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) ? x : null);
+    return {
+      key: String(r.key),
+      at: typeof v["at"] === "string" ? v["at"] : null,
+      n_dead_tup: number(v["n_dead_tup"]),
+      line: number(v["line"]),
+      over: typeof v["over"] === "boolean" ? v["over"] : null,
+    };
+  });
+}
+
+/** §4's small table. A failed read says so; it is never "no keys". */
+export function vacuumLeftLines(v: VacuumLeftReceipt | undefined): string[] {
+  if (v === undefined) return ["Not read by this file."];
+  if ("not_capturable" in v) return ["**not capturable** — " + v.not_capturable];
+  if (v.keys.length === 0) return ["_No `vacuum_left:` keys._"];
+  const over = v.keys.filter((k) => k.over === true).length;
+  return [
+    table(
+      ["key", "at", "dead after", "line", "over"],
+      v.keys.map((k) => {
+        const cells = [k.key, k.at, k.n_dead_tup, k.line, k.over === null ? null : k.over ? "yes" : "no"];
+        return k.over === true ? cells.map((c) => "**" + (c ?? "—") + "**") : cells;
+      }),
+    ),
+    v.keys.length + (v.keys.length === 1 ? " key, " : " keys, ") + (over === 0 ? "none over its line." : "**" + over + " over its line**."),
+  ];
+}
+
 export interface ReceiptsData {
   nominal_date: string;
   generated_at: string;
@@ -1855,6 +1973,8 @@ export interface ReceiptsData {
   vacuums: VacuumRow[];
   /** FIX-1169 — the pre-vacuum visibility-map readings, one row per relation. */
   vm_probes: VmProbeRow[];
+  /** cc-468 — the `vacuum_left:<job>` keys (FIX-1521). Absent in older files. */
+  vacuum_left?: VacuumLeftReceipt;
   fec: FecSection;
   interlock: InterlockSection;
   canary: { run_started_at: string | null; conditions: CanaryCondition[] };
@@ -2358,7 +2478,16 @@ export function renderMarkdown(d: ReceiptsData): string {
           ]),
         ),
   );
-  p(queryBlock(d.queries, ["vacuums", "vm_probes"]));
+  p("### What each vacuum left — `vacuum_left:<job>` (FIX-1521)");
+  p("");
+  p(
+    "The dispatcher stamps one key per dead-tuple vacuum row each time its vacuum succeeds. " +
+      "`over` means the table still held its line's worth of dead tuples after its own vacuum, so its row waits for its floor.",
+  );
+  p("");
+  for (const line of vacuumLeftLines(d.vacuum_left)) p(line);
+  p("");
+  p(queryBlock(d.queries, ["vacuums", "vm_probes", "vacuum_left"]));
 
   // 5 -------------------------------------------------------------------
   p("## 5. FEC — drop probe, watermarks, emit set");

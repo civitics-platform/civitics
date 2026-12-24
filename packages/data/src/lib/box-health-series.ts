@@ -41,6 +41,7 @@
  */
 
 import type { BoxHealthSample } from "@civitics/db";
+import type { RestartLines } from "./restart-lines";
 
 const MB = 1024 * 1024;
 /** The same 10^n scale as the route's MB/s: 1 GB here is 1,000 of those MB. */
@@ -213,6 +214,8 @@ export type MemoryDay = {
   gaps: number;
   /** FIX-1375 — the day's disk rates. Optional so a pre-FIX-1375 banked day still parses. */
   io?: IoDay;
+  /** cc-468 — the restart rule's two lines over the same window. Absent on a day banked before it. */
+  restart_lines?: RestartLines;
 };
 
 /**

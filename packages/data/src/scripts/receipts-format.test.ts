@@ -61,6 +61,9 @@ import {
   memoryWindow,
   bankMemoryWindow,
   keptMemoryDay,
+  restartLinesText,
+  vacuumLeftKeys,
+  vacuumLeftLines,
   jobRegistrySnapshot,
   PERSON_LINKS_HEADING,
   personLinksCostLine,
@@ -68,6 +71,7 @@ import {
   personLinksWanted,
 } from "./receipts-format";
 import type { BoxHealthSample } from "@civitics/db";
+import type { RestartLines } from "../lib/restart-lines";
 import type { PersonLinksRead } from "./receipts-person-links";
 import { cronJobBudgetStatic } from "../lib/cron-job-budget-static";
 
@@ -1586,6 +1590,107 @@ test("FIX-1289 (a): a 30 h ring read at 21:12Z banks exactly the window — noth
   assert.equal(r.memory_day!.last_at, "2026-10-12T20:58:22.000Z", "the 21:00:22 sample is the NEXT day's");
 });
 
+test("cc-468: the banked day carries the restart lines, judged on the window with the 90 minutes before it", () => {
+  const w = memoryWindow("2026-10-13", 21);
+  const now = new Date("2026-10-12T21:12:40.000Z");
+  const MB = 1024 * 1024;
+  // Swap 700 from 19:40 to 21:20 the evening before: a step whose first whole 90
+  // minutes end at 21:10, inside the window, on samples from before it.
+  const samples = ring("2026-10-11T15:14:22.000Z", "2026-10-12T21:12:22.000Z").map((x) => {
+    const at = Date.parse(x.route_at);
+    const step = at > Date.parse("2026-10-11T19:40:00Z") && at < Date.parse("2026-10-11T21:21:00Z");
+    return { ...x, swap_total_bytes: 1024 * MB, swap_free_bytes: (step ? 324 : 574) * MB };
+  });
+  const md = bankMemoryWindow(samples, w, now).memory_day!;
+  assert.deepEqual(md.restart_lines!.line_650, { fired: true, floor_mb: 700, at: "2026-10-11T21:10:22.000Z" });
+  assert.equal(md.restart_lines!.line_900.n, 0);
+  assert.equal(md.restart_lines!.level!.samples, 690, "the window's samples less the backup hour's 30");
+  assert.equal(md.samples, 720, "the day itself is the window alone, as before");
+  // It is kept with the day, and it is in the file a later run reads.
+  const file = JSON.stringify({ forker: { window: w, memory_day: md, mem_day: { available: false, reason: "r" } } });
+  assert.deepEqual(keptMemoryDay(file, w)!.memory_day.restart_lines, md.restart_lines);
+});
+
+/** 12-23's day as the folder's banks give it, on the UTC day. */
+const LINES_1223: RestartLines = {
+  line_900: {
+    fired: false, n: 1,
+    samples: [{ at: "2026-12-23T11:34:22.309Z", swap_mb: 1024, mem_avail_mb: 315, in_backup_hour: true, missing_neighbour: "before" }],
+  },
+  line_650: { fired: false, floor_mb: 552, at: "2026-12-23T16:32:22.379Z" },
+  backup_hour: {
+    samples: 29, peak_mb: 1024, peak_at: "2026-12-23T11:34:22.309Z", mem_avail_at_peak_mb: 315, base_median_mb: 687, difference_mb: 337,
+  },
+  level: {
+    samples: 690, mean_mb: 506, p50_mb: 491, p90_mb: 659, over_650: 75,
+    longest_run_650: { samples: 29, from: "2026-12-23T10:04:22.297Z", to: "2026-12-23T11:00:22.224Z" },
+  },
+  status_ticks: { n: 24, median_change_mb: 97.5, up_100: 12, down_100: 3 },
+};
+
+test("cc-468: §9 prints a paragraph a line — 12-23, neither reached, the missing neighbour said in words", () => {
+  assert.deepEqual(restartLinesText(LINES_1223), [
+    "Restart rule, the 900 line (swap at 900 MB or over outside 11:10–12:10Z, or two samples running inside it): not reached. " +
+      "1 sample at 900 or over: 1024 MB at 11:34Z (MemAvailable 315 MB, inside the backup hour); the sample before it is missing " +
+      "from the ring, so two running cannot be ruled out. Listed, not acted on.",
+    "Restart rule, the 650 line (a step: the lowest swap over 90 minutes at 650 MB or over): not reached. " +
+      "The day's highest 90-minute floor is **552 MB**, over the 90 minutes to 16:32Z.",
+    "Backup hour (11:10–12:10Z): swap peaked at **1024 MB** at 11:34Z with MemAvailable 315 MB, +337 MB against the 687 MB median of " +
+      "10:40–11:10Z (29 of 30 samples).",
+    "Swap over the day, the backup hour left out: mean / p50 / p90 **506 / 491 / 659 MB**; 75 of 690 samples at 650 or over, the longest " +
+      "run 29 (10:04Z → 11:00Z).",
+    "Status ticks (swap at each `:00` sample against the one four minutes later): 24 ticks, median +97.5 MB; 12 rose 100 MB or more, " +
+      "3 fell 100 MB or more.",
+  ]);
+  const text = boxHealthLines({ ...quiet, memory_day: { ...MEMORY_DAY, restart_lines: LINES_1223 } }, AS_OF);
+  for (const line of restartLinesText(LINES_1223)) assert.equal(text[text.indexOf(line) - 1], "", "each its own paragraph");
+});
+
+test("cc-468: §9 — reached, not judged, and a day banked before the lines", () => {
+  const outside = (at: string, swap_mb: number) => ({ at, swap_mb, mem_avail_mb: 436, in_backup_hour: false, missing_neighbour: null });
+  const [nine, six] = restartLinesText({
+    ...LINES_1223,
+    line_900: { fired: true, n: 12, samples: Array.from({ length: 12 }, () => outside("2026-12-13T05:14:22.000Z", 947)) },
+    line_650: { fired: true, floor_mb: 663, at: "2026-12-13T06:12:22.315Z" },
+  });
+  assert.match(nine!, /: \*\*REACHED\*\*\. 12 samples at 900 or over: 947 MB at 05:14Z \(MemAvailable 436 MB\) · .* · \+ 4 more\.$/);
+  assert.match(six!, /: \*\*REACHED\*\*\. The day's highest 90-minute floor is \*\*663 MB\*\*, over the 90 minutes to 06:12Z\.$/);
+  const none = restartLinesText({
+    line_900: { fired: false, n: 0, samples: [] },
+    line_650: { fired: false, floor_mb: null, at: null },
+    backup_hour: null, level: null,
+    status_ticks: { n: 0, median_change_mb: null, up_100: 0, down_100: 0 },
+  });
+  assert.match(none[0]!, /not reached\. No sample at 900 or over\.$/);
+  assert.match(none[1]!, /\*\*not judged\*\*/);
+  assert.match(none[2]!, /not whole in the window\.$/);
+  assert.match(none[3]!, /no samples\.$/);
+  assert.match(none[4]!, /none in the window\.$/);
+  assert.deepEqual(restartLinesText(undefined), ["Restart lines: n/a (banked before cc-468)."]);
+});
+
+test("cc-468: §4 — the vacuum_left keys, an over key in bold, a failed read never read as no keys", () => {
+  const keys = vacuumLeftKeys([
+    { key: "vacuum_left:ec-vacuum-analyze", value: { at: "2026-12-23T04:31:00Z", n_dead_tup: 0, line: 250000, over: false, rel: "public.entity_connections" } },
+    { key: "vacuum_left:odr-vacuum-analyze", value: { at: "2026-12-23T05:01:00Z", n_dead_tup: 9000, line: 8000.5, over: true } },
+    { key: "vacuum_left:broken", value: "not an object" },
+  ]);
+  const text = vacuumLeftLines({ keys }).join("\n");
+  assert.ok(text.includes("| vacuum_left:ec-vacuum-analyze | 2026-12-23T04:31:00Z | 0 | 250000 | no |"), text);
+  assert.ok(text.includes("| **vacuum_left:odr-vacuum-analyze** | **2026-12-23T05:01:00Z** | **9000** | **8000.5** | **yes** |"), text);
+  assert.ok(text.includes("| vacuum_left:broken | — | — | — | — |"), text);
+  assert.match(text, /3 keys, \*\*1 over its line\*\*\.$/);
+  assert.match(vacuumLeftLines({ keys: keys.slice(0, 1) }).join("\n"), /1 key, none over its line\.$/);
+  assert.deepEqual(vacuumLeftLines({ keys: [] }), ["_No `vacuum_left:` keys._"]);
+  assert.deepEqual(vacuumLeftLines({ not_capturable: "pipeline_state read failed: timeout" }), [
+    "**not capturable** — pipeline_state read failed: timeout",
+  ]);
+  const md = renderMarkdown({ ...fixture(), vacuum_left: { keys } });
+  const four = md.slice(md.indexOf("## 4. "), md.indexOf("## 5. "));
+  assert.ok(four.includes("### What each vacuum left — `vacuum_left:<job>` (FIX-1521)"));
+  assert.ok(four.includes("**vacuum_left:odr-vacuum-analyze**"));
+});
+
 test("FIX-1289 (b): a ring that starts after `from` is refused — no short day is banked", () => {
   const w = memoryWindow("2026-10-13", 21);
   const now = new Date("2026-10-12T21:12:40.000Z");
@@ -1637,7 +1742,7 @@ test("FIX-1289: §9 names the window and who banked it; a kept day says so", () 
   const own = boxHealthLines({ ...base, memory_day_banked_by: { run_id: 18300000001, at: AS_OF } }, AS_OF).join("\n");
   assert.match(own, /Memory window \(FIX-1289\): 2026-10-11T21:00:00\.000Z → 2026-10-12T21:00:00\.000Z, banked by run 18300000001 at 2026-09-12T06:30:00\.000Z\./);
   const kept = boxHealthLines({ ...base, memory_day_banked_by: { run_id: null, at: "2026-09-12T05:00:00.000Z" } }, AS_OF).join("\n");
-  assert.match(kept, /banked by a hand run at 2026-09-12T05:00:00\.000Z — kept: this run did not re-read the ring\./);
+  assert.match(kept, /banked by a hand run at 2026-09-12T05:00:00\.000Z — kept: this run did not bank it again\./);
   const refused = boxHealthLines({ ...quiet, window: w, mem_day: { available: false, reason: "ring holds x → y; window a → b not held" }, memory_day: null }, AS_OF).join("\n");
   assert.match(refused, /Memory window \(FIX-1289\): 2026-10-11T21:00:00\.000Z → 2026-10-12T21:00:00\.000Z, \*\*not banked\*\*\./);
 });

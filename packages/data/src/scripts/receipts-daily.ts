@@ -63,6 +63,7 @@ import {
   type SldRow,
   type UnitTiming,
   type VacuumRow,
+  type VacuumLeftReceipt,
   type VmRow,
   type VmProbeRow,
   type VotesSkips,
@@ -94,6 +95,7 @@ import {
   renderJson,
   renderMarkdown,
   unitDispatcherFromStatus,
+  vacuumLeftKeys,
   verdictsFor,
 } from "./receipts-format";
 
@@ -777,6 +779,13 @@ SELECT value->>'at' AS at
 FROM public.pipeline_state
 WHERE key = 'cron_watchdog_vercel'`;
 
+/** cc-468 — what each dispatched vacuum left (FIX-1521): the keys scripts/fix1521-read-keys.sql reads. */
+const Q_VACUUM_LEFT = `
+SELECT key, value
+FROM public.pipeline_state
+WHERE key LIKE 'vacuum\\_left:%'
+ORDER BY key`;
+
 /**
  * FIX-1194 P1-B / FIX-1125 — the two box-health stamps, in one read. Both are
  * single pipeline_state rows rewritten in place, so this is a two-row lookup by
@@ -867,6 +876,12 @@ WHERE c.pipeline IN ('entity_connections_rebuild', 'financial_entity_totals_refr
 ORDER BY c.started_at`;
 
 /**
+ * FIX-1540 — the ring as readMemDay read it, so the upload after the files are
+ * written sends those samples and costs no second LRANGE. Null: not read.
+ */
+let heldRing: HeldRing | null = null;
+
+/**
  * FIX-1125 — the day's memory series, from the OFF-box ring. Not SQL: one
  * Upstash LRANGE (one command). Absent credentials are a stated reason, not a
  * failure.
@@ -884,12 +899,7 @@ ORDER BY c.started_at`;
  * it, and when it already banked this window that day is kept and nothing is
  * read from the ring. Otherwise the ring (900 samples = 30 h) must reach back
  * to the window's start, or the day is refused rather than banked short.
- *
- * FIX-1540 — a ring read here is kept in `heldRing`, so the upload after the
- * files are written sends these samples and costs no second LRANGE.
  */
-let heldRing: HeldRing | null = null;
-
 async function readMemDay(
   now: Date,
   window: MemoryWindow,
@@ -1271,6 +1281,12 @@ async function main(): Promise<void> {
       }));
     });
 
+    // cc-468 — a failed read says so; it is never "no keys".
+    const leftRows = await r.run<{ key: unknown; value: unknown }>("vacuum_left", Q_VACUUM_LEFT);
+    const leftErr = r.queries.at(-1)?.error ?? null;
+    const vacuumLeft: VacuumLeftReceipt =
+      leftErr !== null ? { not_capturable: "pipeline_state read failed: " + leftErr } : { keys: vacuumLeftKeys(leftRows) };
+
     const stateRows = await r.run<Record<string, unknown>>("fec_state", Q_FEC_STATE);
     const stateByKey = new Map<string, Record<string, unknown>>();
     for (const row of stateRows) {
@@ -1528,6 +1544,7 @@ async function main(): Promise<void> {
       },
       vacuums,
       vm_probes: vmProbes,
+      vacuum_left: vacuumLeft,
       fec: {
         drop_probe: flatten(stateByKey.get("fec_drop_probe")),
         indiv_watermark: flattenWatermark(stateByKey.get("fec_indiv_watermark")),
