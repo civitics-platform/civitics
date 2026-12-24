@@ -46,6 +46,7 @@ steps:
   - {id: s5ze, kind: cc, ref: "cc-439", title: "the person linker joins the four sibling stubs on prod (FIX-1475): Inhofe's, Mullin's, Romney's and Sinema's earlier candidacies become records on their member's page; a manifest built on prod, Craig's go (everything: the four and Haaland's K4 pair), --apply (5 people, 10 links, 0 refused), --verify, his look", done: 2026-12-19}
   - {id: s5zf, kind: cc, ref: "cc-457", title: "the agency heads' evidence read (FIX-1527): Wikidata's agency and office pages beside the Senate's confirmations, six rules scored on prod's rows; no repair", done: 2026-12-23}
   - {id: s5zg, kind: cc, ref: "cc-459", title: "the agency heads' rule built behind a switch, dry until Craig's go (FIX-1527, FIX-1529)", done: 2026-12-23}
+  - {id: s5zh, kind: cc, ref: "cc-461", title: "the Senate's confirmations read whole and keyed by their own Congress; a nominee takes by name only a row appointed at that agency (FIX-1531, FIX-1440's rule)", done: 2026-12-24}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -463,6 +464,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   the two passes' closing of each other's edges (FIX-1529). It is proved on the
   clone: six current heads, and a repeat run writes nothing. On prod the pass
   runs dry until its switch row is written (OPERATIONS §Who heads an agency).
+- **cc-461** (s5zh) made that pass read the whole Congress (FIX-1531): 532
+  confirmations against 265 on the clone, the January 2025 cabinet's among them.
+  A nominee now takes by name only a row already appointed at the agency, which
+  is the rule FIX-1440 asked for. The rows already split are not merged.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

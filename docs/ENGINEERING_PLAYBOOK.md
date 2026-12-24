@@ -1964,6 +1964,18 @@ another person's donors under their name. When identity is uncertain, skip and l
 current key never retires the key it used to have.
 *FIX-929, FIX-933*
 
+**One match by name is a guess too.** agency-leadership adopted a row when
+exactly one officials row had the nominee's name, and refused only on two. On the
+clone that had put **eight** confirmed nominees on the rows of three state
+legislators, two members of the House and three House candidates: a State
+Senator's row holds an Assistant Secretary of Defense's appointment, and a
+candidate's holds an ambassador's. Whether any pair is one person was never
+asked, and each adoption set the row active. Uniqueness says how many rows hold
+the name, not whose it is. Ask for a second fact the two sides share: here, that
+the row is already appointed at that agency. Print the same-name rows you refuse,
+so a reader can find the ones that are the person.
+*FIX-1440, FIX-1531 · `pipelines/agency-leadership/index.ts` `resolveNominee` · cc-461*
+
 ### E7. Timestamps humans read must be true, or must not exist.
 
 A cursor UPDATE wrote `updated_at = NOW()`, which is `transaction_timestamp()`.
@@ -2162,7 +2174,7 @@ expected value samples its rows. Once the data allows it, give the natural key
 a unique index, so the next duplicate fails loudly instead of piling up.
 *FIX-1428, FIX-1429 · `pipelines/executive/seed.ts` · cc-297 reads 3 and 4*
 
-The nominee and court lookups take the same rule through `lib/lookup-outcome.ts`; a name matching two rows is counted `ambiguous_name`, not adopted (§E6).
+The nominee and court lookups take the same rule through `lib/lookup-outcome.ts`; a court name matching two rows is counted `ambiguous_name`, not adopted (§E6). From cc-461 a nominee's name is matched only among the rows appointed at the agency, and a failed read of those appointments is a failed lookup too.
 *FIX-1436, FIX-1440 · `pipelines/agency-leadership/index.ts`, `pipelines/courtlistener/writer.ts` · cc-304*
 
 ### E14. A manifest that carries row ids is built on the database it will be applied to. A clone-built one is a draft.
@@ -2316,3 +2328,28 @@ two writers can reach one row, decide the final value first and write it once.
 Prove it with a second run over the same input: hash the target before and
 after, because a run cannot count a write it does not know it made.
 *FIX-1529 · `pipelines/agency-leadership/plan.ts` · cc-457, cc-459*
+
+### E18. A list endpoint's filter is believed only after its answer is read back.
+
+`agency-leadership` asked Congress.gov for `/v3/nomination?congress=119`. The
+endpoint ignores the parameter. It answered 200 with well-formed nominations of
+every Congress: a count of **45,741**, where the 119th has **2,468**
+(`/v3/nomination/119`). The code had noticed older nominations in the answer, so
+it dropped them by date and stopped at the first page received wholly before
+2025. The list is ordered by update, not by receipt, so that page came seventh,
+after 1,247 of the 2,468. The pass kept **265** confirmations of 521, read
+`complete` every week, and never fetched the January 2025 cabinet: Rubio, Noem,
+Bondi and eleven others.
+
+The same line stamped `119-` on every id, because the filter was supposed to have
+made that true. When the 120th Congress starts its numbers again, its PN11 would
+have been written onto the 119th's.
+
+**Apply:** the first time you use a list filter, read the answer's own fields and
+its count: every item must carry the value you asked for, and the count must be
+the size of that set. Keep that check in the code, counted, not only in your
+notes. Build a key from the item's fields, never from the request's. A guard
+added because "the filter is unreliable" is the finding: fix the request, do not
+filter around it. And a page edge is not safe where the order has ties: count
+what the paging repeats, because it skipped as many.
+*FIX-1531 · `pipelines/agency-leadership/index.ts` `fetchConfirmed` · cc-459 read 4, cc-461*

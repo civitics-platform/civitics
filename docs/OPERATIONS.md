@@ -6010,7 +6010,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, cc-459)
+### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, cc-459, cc-461)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6032,7 +6032,9 @@ when all hold:
 **What a person's row takes.** `is_active` is the rule's verdict. `role_title`,
 `term_start` and `term_end` come from the person's office statement ("Secretary
 of the Interior"); without one, `Head of <acronym>` and the agency statement's
-dates. A head cannot be found by `role_title LIKE 'Head of %'`: read
+dates. A current head's start is the earlier of the office statement's and the
+agency statement's, on the row (`term_start`) and on the edge: Hegseth's read
+2025-09-05 and 2025-01-25. A head cannot be found by `role_title LIKE 'Head of %'`: read
 `metadata.is_head` on the appointment edge.
 
 **The end of a Wikidata edge** is the first of these that is known:
@@ -6063,6 +6065,44 @@ open", never as a date someone left.
   Wikidata pass takes another source's edge only to open it for the current
   head, and never a confirmation's (`metadata.held_by_other_source`).
 
+- It never writes a `wikidata` edge. A confirmation whose pair already has one
+  is named in `metadata.held_by_wikidata`.
+
+**Which confirmations are read.** The run asks `/v3/nomination/<congress>` for
+the Congress sitting on its own day (`congressOn`) and pages to the end. For a
+Congress's first 60 days it reads the one before it too, so the last
+confirmations are not missed. If either list stops early, the paging is
+incomplete.
+
+- A nomination's id is `<congress>-<number>-<part>` from the item's own fields,
+  because each Congress starts its numbers again: `119-11-13` and `120-11-13`
+  are two people. An item that names another Congress, or none, is not written.
+- `metadata.congress_nominations` says what was read: `congresses`, `listed`
+  (Congress.gov's own count), `scanned`, and `left_out` by filter. `unparsed`
+  there should read 0: a description with no name the parser can take is lost.
+- `left_out.repeated` counts nominations the paging gave twice. The list has no
+  fixed order inside one update time, so a page edge there repeats one and skips
+  another: as many were skipped. On 12-24 it read 3, and the 3 skipped were
+  military.
+- `left_out.not_our_agency` hides one of ours: Congress.gov writes "Department of
+  Agriculture" and our row is "U.S. Department of Agriculture" with no short
+  name, so its 14 confirmations, Rollins's among them, are not read.
+
+**Whose row a confirmed nominee takes.** A name alone is not a person.
+
+1. The row that carries the nomination's id, whatever its source.
+2. Else a row of that name that already holds an appointment edge to that
+   agency, open or ended: one of this pass's own first, then a PLUM Book row,
+   then any other, the oldest within a kind.
+3. Else a new row.
+
+A Wikidata head's row (`wikidata_agency_leadership`) is never taken: it and its
+edge are the Wikidata pass's. So one head can stand on two rows, a Wikidata one
+and a confirmed one. A person confirmed at a second agency also gets a second
+row, unless a row of theirs is already appointed there. Nothing merges them
+(FIX-1440). A row taken gets the nomination's id and `is_active`, never a new
+name or role.
+
 **The switch.** The run writes only while `pipeline_state`
 `agency_leadership_apply` reads `{"enabled": true}`. With no row, any other
 value or a failed read, it is dry: it asks, decides, and writes only its own
@@ -6077,6 +6117,13 @@ heads in `metadata.current_heads`. The canary reads it as fresh:
   and an edge's `why` names its end. In the counts, `open` is a new open edge,
   `end` closes one, `reopen` opens an ended one, and `restate` changes only its
   other values. `nominee_rows` lists the officials rows Pass 2 inserts or adopts.
+- **To read who a nominee was taken for:** `nominees` in the plan file has a line
+  for each nominee no row carried the id of. `same_name` is every row of that
+  name, with its source, role, `is_active` and `appointed_here`; `took` is the
+  row taken, or null when one is inserted; `old_rule` is the row the rule before
+  cc-461 would have taken. The log row carries the counts: `plan.nominees`,
+  `same_name_elsewhere` (nominees with a same-name row the rule refuses) and
+  `ambiguous_name` (two or more same-name rows appointed at the agency).
 - **A run that changes nothing** plans 0 rows and 0 edges. Two runs over the
   same answers must read so: the second write nothing.
 - **To revert:** delete the switch row, and the next run is dry. What an
@@ -6088,10 +6135,12 @@ Rollins (USDA). It wrote 46 officials rows and 46 Wikidata edges, reopened 172
 nominee edges and gave the 72 people confirmed on 12-20 one each. The 18 statute
 rows did not change. Prod has no switch row.
 
-**Known gap.** `/v3/nomination?congress=119` ignores its filter: it lists every
-Congress by update date, and the pass stops at the first page received before
-2025. It sees 265 of the 119th's 521 usable confirmations. Rubio's, Noem's and
-Bondi's are among the 256 it never fetches.
+**On the clone (cc-461, 12-24 01:34Z).** The pass read 532 confirmations against
+265. It inserted 72 people and took 186 rows by name: 181 PLUM Book rows, and 5
+candidates' rows the PLUM Book import had already placed at the agency.
+Later confirmations ended Noem (DHS, 2026-03-23), Bondi (DOJ, 2026-08-08) and
+Chavez-DeRemer (DOL, 2026-09-30). The six heads are the same. Four of them now
+stand on two rows: DOD, DOE, DOS and EPA. A repeat run wrote nothing.
 
 ### Windows-Specific: Exit Code Fix
 
