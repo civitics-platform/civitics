@@ -5937,7 +5937,7 @@ body back byte for byte.
 - **The revert's run line,** from the primary checkout:
   `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1525-revert-ec-donation-edges-tie-break.sql`
 
-### The FEC loader (FIX-1532, FIX-1533, cc-462)
+### The FEC loader (FIX-1532, FIX-1533, FIX-1535, FIX-1536)
 
 `runFecBulkPipeline()` in `packages/data/src/pipelines/fec-bulk/`, in the
 nightly's fec phase: every Saturday, any night with a resume pending, and any
@@ -5946,20 +5946,25 @@ costs: `docs/audits/2026-12-22-fec-landing-read.md`.
 
 #### Which cycles the nightly loads (FIX-1532)
 
-The lists follow the file, not the calendar. `nightlyFecCycles` (`drop-check.ts`)
+The lists follow the files, not the calendar. `nightlyFecCycles` (`drop-check.ts`)
 owns both; the run's defaults, the drop trigger and the recorded probe read it.
 
-| the run's date | the next cycle's `indiv` file | `indiv` | PAC and expenditures |
+| the run's date | the next cycle's four files | `indiv` | PAC and expenditures |
 |---|---|---|---|
 | 2026 | not asked about | 2026 | 2024, 2026 |
-| 2027 | `indiv28.zip` is a 404, or unreadable | 2026 | 2024, 2026 |
-| 2027 | `indiv28.zip` exists | 2026, 2028 | 2026, 2028 |
+| 2027 | any one is a 404, or unreadable | 2026 | 2024, 2026 |
+| 2027 | all four exist | 2026, 2028 | 2026, 2028 |
 | 2028 | not asked about | 2028 | 2026, 2028 |
 
-- **The question is one HEAD, in an odd year only,** bounded at 30 s. The fec job
-  and the enrichment-light job are two processes, so a night makes up to two. It
-  prints one line, with `published`, `not published` or `unreadable`:
-  `[fec-cycles] next cycle 2028: indiv28.zip not published (HEAD 404) → cycles=2024,2026 indiv=2026 (FIX-1532)`.
+- **The four are `indiv28.zip`, `weball28.zip`, `cm28.zip` and `pas228.zip`**
+  (FIX-1536): the drop trigger reads the first, and the loader skips the whole
+  cycle without any of the others. Listed on `indiv` alone, 2028 would be
+  skipped, stay pending, and run the loader every night.
+- **The question is four HEADs at once, in an odd year only,** bounded at 30 s.
+  The fec job and the enrichment-light job are two processes, so a night asks up
+  to twice. Each prints one line, with `published`, `not published` or
+  `unreadable`, naming the files that decided it. A 404 outranks an unreadable:
+  `[fec-cycles] next cycle 2028: weball28.zip not published (HEAD 404) → cycles=2024,2026 indiv=2026 (FIX-1532, FIX-1536)`.
   An even year prints none.
 - **What the run took:** the fec job's log prints `Cycles to process: 2024, 2026`
   and `Indiv cycles: 2026`. The claim says the same (`nightly fec_bulk drop run
@@ -5977,12 +5982,10 @@ owns both; the run's defaults, the drop trigger and the recorded probe read it.
   404 on `weball`, `cm` or `pas2` skips the whole cycle with a line; on `cn` the
   cycle goes on without new candidates; on `ccl` or `indiv` it skips the
   individual stage; on the expenditure file, that stage.
-- **Two things a second `indiv` cycle meets, neither changed here.** If
-  `indiv28.zip` is out while `weball28`, `cm28` or `pas228` is not, 2028 is
-  skipped, its watermark never moves, and the loader runs every night until they
-  are. And when both cycles stream in one run, only the first has the FIX-754
-  checkpoint: a kill during the second starts that one over, and its emit sets
-  are never stamped complete, so the residue audit refuses that slice.
+- **One thing a second `indiv` cycle still meets.** When both cycles stream in
+  one run, only the first has the FIX-754 checkpoint: a kill during the second
+  starts that one over, and its emit sets are never stamped complete, so the
+  residue audit refuses that slice.
 
 #### The kept aggregate (FIX-1533, first step)
 
@@ -6009,14 +6012,38 @@ It is there so that a landing can one day send only what changed since the last.
   and `.env.local` carries the R2 credentials, so a hand run on the clone would
   otherwise overwrite prod's. A resumed night that streams again keeps again
   under the same key.
-- **Size:** about 140 MB a drop, 7 GB a year of weekly drops (a synthetic file at
-  12-20's counts; the first real sizes are on the first sync row). Nothing
-  deletes old ones.
+- **Size:** about 132 MB a drop, 7 GB a year of weekly drops (12-20's file run on
+  a workstation: `agg` 58.9 MB, `meta` 73.5 MB). Nothing deletes old ones.
 - **Sizing a difference:** put two drops' three files in two directories and run
   `node scripts/fec-aggregate-diff.mjs <older dir> <newer dir>` (`--json` for the
   rows). No database, about 20 s at full size. `ordinal only` is a donor whose
   one difference is the line it was first seen on in FEC's file: no writer sends
-  it, and it moves for nearly every donor every week.
+  it, and it moves for nearly every donor every week. The first line names the
+  rule each side's dates were chosen by.
+
+#### The latest-gift date's rule (FIX-1535)
+
+A donation row is one giver, one recipient and one cycle, and its `occurred_at`
+is the latest gift. **Today that date is often wrong.** FEC writes `MMDDYYYY` and
+the loader keeps the largest as text, so December 2025 beats June 2026. On
+12-20's file that is 638,605 of cycle 2026's rows, 23 %. Amounts are right.
+
+- **The setting:** `FEC_LATEST_DATE_RULE`, read once a run. Unset or `text` is
+  today's comparison; `date` compares year, month and day. Any other word is
+  `text` with a warning. The run prints a line only under `date`.
+- **It is off, and no workflow sets it.** Turning it on rewrites every one of
+  those rows and starts the work that follows a rewrite. The day is Craig's.
+- **Before that day:** `date` takes any year FEC prints, and three rows would
+  move to 3312. Do not turn it on while a resume is pending
+  (`pipeline_state.fec_bulk_run_state`): the rows already passed keep the old
+  date until the next drop.
+- **What moves when:** PAC rows on the first `fec` phase after the setting, in
+  every listed cycle; individual rows at the next drop.
+- **The kept aggregate says which rule made it:** `latest_date_rule` in the
+  manifest.
+- **Counts, readers and what a landing sets off:**
+  `docs/audits/2026-12-24-fec-latest-date.md`. To count again:
+  `pnpm --filter @civitics/data data:fec:latest-date`.
 
 ### The EDGAR daily 13D/G scan (FIX-1394, FIX-1410)
 
