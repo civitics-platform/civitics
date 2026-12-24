@@ -1,0 +1,49 @@
+{
+  "cc": "468",
+  "prompt": "cc-prompt-468-the-ring-banks-itself-the-receipts-job-and-the-canary-upload-it-to-r2-a-pull-fills-the-folder-the-receipts-print-the-restart-rules-two-lines-and-the-vacuum-keys-code-only.md",
+  "started_at": "2026-12-24T06:44:35Z",
+  "finished_at": "2026-12-24T07:06:34Z",
+  "head_before": "49f9aeb9",
+  "head_after": "1668aebc",
+  "commits": [
+    {
+      "sha": "e5a1b019",
+      "subject": "[skip vercel] docs(fixes): file FIX-1540 — the box-health ring holds 30 hours and is banked only by hand (cc-468 Item 1)"
+    },
+    {
+      "sha": "abd15cd4",
+      "subject": "[skip vercel] feat(data): FIX-1540 — the box-health ring banks itself: the receipts job and the canary upload it to R2, and data:ring:pull fills the folder (cc-468 Item 2)"
+    },
+    {
+      "sha": "9b13100f",
+      "subject": "[skip vercel] feat(receipts): the restart rule's two lines, the backup hour, the day's swap and what each vacuum left are printed every night (cc-468 Item 3)"
+    },
+    {
+      "sha": "7f2e5ba0",
+      "subject": "[skip vercel] docs(ops): when to restart the Micro, as ruled, and where the receipts print it; the ring banks itself and one command fills the folder (cc-468 Item 4)"
+    },
+    {
+      "sha": "1668aebc",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-468 — FIX-1540 filed and closed local-only on abd15cd4 (the box-health ring banks itself); delta 0"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1540"
+  ],
+  "fixes_filed": [
+    "FIX-1540"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1540",
+      "what": "the first nightly and the first canary run after the landing: one ring/ring-<stamp>Z.json each in R2 with its bytes, the receipts' restart lines and vacuum keys printed; data:ring:pull takes both into the folder and the join reads no disagreeing sample and no hole after 06:28Z 12-24 (seven older holes are always printed)",
+      "after": "2026-12-25T06:00Z"
+    }
+  ]
+}
