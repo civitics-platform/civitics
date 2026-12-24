@@ -5961,8 +5961,10 @@ owns both; the run's defaults, the drop trigger and the recorded probe read it.
   prints one line, with `published`, `not published` or `unreadable`:
   `[fec-cycles] next cycle 2028: indiv28.zip not published (HEAD 404) → cycles=2024,2026 indiv=2026 (FIX-1532)`.
   An even year prints none.
-- **What the run took** is on its claim: `nightly fec_bulk drop run <id>
-  cycles=2024,2026 indiv=2026`.
+- **What the run took:** the fec job's log prints `Cycles to process: 2024, 2026`
+  and `Indiv cycles: 2026`. The claim says the same (`nightly fec_bulk drop run
+  <id> cycles=2024,2026 indiv=2026`), but only the jobs it held off print it, in
+  their `skip_reason`.
 - **A drop is pending when any listed `indiv` cycle is ahead of its own
   watermark.** Each cycle has its own `[fec-drop-check]` line.
   `pipeline_state.fec_drop_probe` holds one: the first pending in list order,
