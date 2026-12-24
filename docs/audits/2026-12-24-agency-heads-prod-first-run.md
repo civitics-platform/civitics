@@ -73,8 +73,8 @@ These are the six the clone has. Thirteen more read active today and stop:
 
 **2 edges would end on the run's own day with the end unknown:** Charlotte Burrows (EEOC), Martin J. Gruenberg (FDIC).
 Both are open today and no source has an end, so the rule writes the run's day once
-and marks it `end_known: false`. On the clone neither did. The prompt's read after the
-run expects none.
+and marks it `end_known: false`. The clone's first applied run did the same on 12-23.
+The prompt's read after the run expects none.
 
 ## The Senate's confirmations
 
