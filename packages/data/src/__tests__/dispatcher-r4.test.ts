@@ -395,6 +395,9 @@ test("clone: the tick — headroom excludes the 256-cap row and arms the 64-cap 
     await c.query("BEGIN");
     await c.query("LOCK TABLE public.job_registry IN SHARE ROW EXCLUSIVE MODE"); // r9's lesson: 40P01 on job_registry
     try {
+      // A tick between 01:45 and 01:59 UTC deletes rows over 14 days old and says
+      // so in its reason, and the clone's rows are that old (cc-462).
+      await c.query("DELETE FROM public.dispatch_log");
       await c.query("UPDATE public.job_registry SET deadline_rule = 'at 0 0 1 1 *' WHERE deadline_rule NOT LIKE 'at %'");
       await c.query(
         `INSERT INTO public.job_registry (job, runner, pipeline, unit_shape, unit_call, priority, deadline_rule, cost_class, cap_mb, note)

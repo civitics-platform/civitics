@@ -293,8 +293,13 @@ async function begin(c: Client): Promise<void> {
 const MB = 1048576;
 const MEM = { mem_available_bytes: 450 * MB, mem_total_bytes: 948191232, swap_total_bytes: 1073737728, swap_free_bytes: 1073737728 - 490 * MB };
 
-/** A fresh probe and no mirror, with the dials at their DEFAULTs. */
+/**
+ * A fresh probe and no mirror, with the dials at their DEFAULTs. The log goes
+ * too: a tick between 01:45 and 01:59 UTC deletes rows over 14 days old and says
+ * so in its reason, and the clone's rows are that old (cc-462).
+ */
 async function freshBox(c: Client): Promise<void> {
+  await c.query("DELETE FROM public.dispatch_log");
   await c.query("UPDATE public.platform_dials SET io_time_pct_ceiling = 90, io_samples = 3, io_mbps_floor = 12, io_throttle_hold_min = 60, pause = false");
   await c.query("DELETE FROM public.pipeline_state WHERE key IN ('box_health_mem', 'prod_session')");
   await c.query(
