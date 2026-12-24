@@ -11,7 +11,7 @@
  */
 
 import {
-  byNewestStart, headOf, inForce, officeStatements, officeTitle, personName, recent, samePerson, standing, titleIsHeads,
+  bareTitle, byNewestStart, headOf, inForce, officeStatements, officeTitle, personName, recent, samePerson, standing, titleIsHeads,
   type Confirmation, type Evidence, type HeadVerdict, type Office, type Statement,
 } from "./rule";
 
@@ -335,9 +335,9 @@ export function decideNominees(g: NomineesInput): NomineesPlan {
   };
   for (const h of holdings) {
     const isHead = heads.includes(h);
-    // A role this pass wrote from the same title while titles kept their full stop.
+    // A role this pass wrote from the same title while titles kept their full stop, or their comma.
     const row = g.officials.get(h.official_id);
-    if (h.nominee !== null && row?.source === "congress_nominations" && row.role_title === `${h.title}.`) change(h, { role_title: row.role_title }, { role_title: h.title });
+    if (h.nominee !== null && row?.source === "congress_nominations" && row.role_title !== h.title && bareTitle(row.role_title) === h.title) change(h, { role_title: row.role_title }, { role_title: h.title });
     if (!g.complete && h.stored !== null && endedByConfirmation(h.stored)) continue;
     if (h.stored?.evidence_source === "wikidata") {
       plan.heldByWikidata.push(`${g.agencies.get(h.agency_id)?.label ?? h.agency_id} ${h.name}, confirmed ${h.on}`);

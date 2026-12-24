@@ -29,7 +29,7 @@ import {
   HEAD_PROP, OWN_SOURCE, countEdges, countRows, decideHeads, decideNominees, edgeKey,
   type EdgeWrite, type HeadsPlan, type NomineesPlan, type ResolvedNominee, type StoredEdge, type StoredOfficial, type Writes,
 } from "./plan";
-import { evidenceFrom, normalizeName, standing, type Confirmation, type Evidence } from "./rule";
+import { bareTitle, evidenceFrom, normalizeName, standing, type Confirmation, type Evidence } from "./rule";
 import { WikidataAsker, type Asked } from "./wikidata";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,7 +54,8 @@ export const APPLY_SWITCH_KEY = "agency_leadership_apply";
  * A nominee's name and post, from "First Last, of State, to be Title[, vice
  * Predecessor]". A suffix can stand behind a comma of its own ("Robert F.
  * Kennedy, Jr., of California"): the name is kept without it. A title's
- * trailing full stop is dropped.
+ * trailing full stop and comma are dropped, a term's own comma included ("…,
+ * Department of Labor, for a term of four years").
  */
 export function parseNomineeDescription(description: string): { name: string; positionTitle: string } | null {
   const nameMatch = description.match(/^([^,]+)(?:,\s*(Jr\.?|Sr\.?|II|III|IV))?,\s+of\s+/);
@@ -63,12 +64,7 @@ export function parseNomineeDescription(description: string): { name: string; po
 
   const posMatch = description.match(/\bto be\s+(.+?)(?:,\s+vice\s+|$)/i);
   if (!posMatch) return null;
-  const positionTitle = posMatch[1]
-    .trim()
-    .replace(/,$/, "")
-    .replace(/\s+for\s+a\s+term.*$/i, "")
-    .replace(/\.$/, "")
-    .trim();
+  const positionTitle = bareTitle(posMatch[1].replace(/\s+for\s+a\s+term.*$/i, ""));
 
   return { name, positionTitle };
 }
@@ -235,7 +231,19 @@ type Nominee = NomineeInput & { confirmedDate: string };
 export interface Dropped {
   /** Listed twice. The list has no fixed order inside one update time, so a page edge there repeats one item and skips another. */
   repeated: number;
-  foreign_congress: number; not_civilian: number; privileged: number; not_confirmed: number; not_our_agency: number; unparsed: number;
+  foreign_congress: number; not_civilian: number; not_confirmed: number; not_our_agency: number;
+  /** The organization's name, read without its "U.S.", is two agencies': it is given to neither. */
+  ambiguous_agency: number;
+  unparsed: number;
+}
+
+/** An organization the match gave to no agency, as Congress.gov writes it. */
+export interface UnmatchedOrganization {
+  organization: string;
+  /** Its confirmed civilian nominations. */
+  confirmed: number;
+  /** The agencies it could be, when they are two or more; else empty. */
+  could_be: string[];
 }
 
 export interface Confirmed {
@@ -245,6 +253,8 @@ export interface Confirmed {
   listed: number;
   scanned: number;
   dropped: Dropped;
+  /** Most confirmations first. Printed for a reader, never guessed at. */
+  unmatched: UnmatchedOrganization[];
   /** null when the paging ran to its end; else why it stopped, and then nothing is ended. */
   stopped: string | null;
 }
@@ -266,16 +276,36 @@ export function congressesToRead(today: string): number[] {
 }
 
 /**
- * The fields read of an item of /v3/nomination/<congress>. No item of the list
- * carries `isPrivileged`: only a nomination's own record does, and only when
- * true. So the filter on it drops nobody, and never has (cc-461).
+ * The fields read of an item of /v3/nomination/<congress>. Privileged nominees
+ * (chief financial officers among them) are stored like any other: the Senate's
+ * privileged calendar is a procedure, not a kind of office, and the list never
+ * carries `isPrivileged`. Only a nomination's own record does (cc-464).
  */
 interface ListedNomination {
   congress?: number; number?: number; partNumber?: string; description?: string; organization?: string; receivedDate?: string;
-  nominationType?: { isCivilian?: boolean }; isPrivileged?: boolean; latestAction?: { actionDate?: string; text?: string };
+  nominationType?: { isCivilian?: boolean }; latestAction?: { actionDate?: string; text?: string };
 }
 
 const PAGE_SIZE = 250;
+
+/** An organization's name for the match: a leading "U.S." or "United States" is not part of it. */
+const orgKey = (name: string): string => normalizeName(name.trim().replace(/^(?:u\.?\s?s\.?|united\s+states)\s+/i, ""));
+
+/**
+ * The agencies an organization's name could be. Names and short names are
+ * compared by `orgKey`: Congress.gov writes "Department of Agriculture", our row
+ * "U.S. Department of Agriculture". An acronym is compared as it is.
+ */
+function agencyMatcher(agencies: AgencyRow[]): (organization: string) => AgencyRow[] {
+  const byName = new Map<string, Set<AgencyRow>>(), byAcronym = new Map<string, Set<AgencyRow>>();
+  const add = (m: Map<string, Set<AgencyRow>>, key: string, a: AgencyRow) => { if (key !== "") m.set(key, (m.get(key) ?? new Set()).add(a)); };
+  for (const a of agencies) {
+    add(byName, orgKey(a.name), a);
+    if (a.short_name) add(byName, orgKey(a.short_name), a);
+    if (a.acronym) add(byAcronym, normalizeName(a.acronym), a);
+  }
+  return (organization) => [...new Set([...(byName.get(orgKey(organization)) ?? []), ...(byAcronym.get(normalizeName(organization)) ?? [])])];
+}
 
 /**
  * The confirmed civilian nominations at `agencies`, from each Congress's whole
@@ -293,17 +323,11 @@ export async function fetchConfirmed(
   const congresses = congressesToRead(today);
   console.info(`\n  Pass 2: Congress.gov nominations (Congress ${congresses.join(" and ")})`);
 
-  // Agency lookup by normalized name
-  const agencyByNormName = new Map<string, AgencyRow>();
-  for (const agency of agencies) {
-    agencyByNormName.set(normalizeName(agency.name), agency);
-    if (agency.acronym) agencyByNormName.set(normalizeName(agency.acronym), agency);
-    if (agency.short_name) agencyByNormName.set(normalizeName(agency.short_name), agency);
-  }
-
+  const agenciesNamed = agencyMatcher(agencies);
+  const unmatched = new Map<string, UnmatchedOrganization>();
   const out: Confirmed = {
-    byAgency: new Map(), congresses, listed: 0, scanned: 0, stopped: null,
-    dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, privileged: 0, not_confirmed: 0, not_our_agency: 0, unparsed: 0 },
+    byAgency: new Map(), congresses, listed: 0, scanned: 0, unmatched: [], stopped: null,
+    dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, not_confirmed: 0, not_our_agency: 0, ambiguous_agency: 0, unparsed: 0 },
   };
   const seen = new Set<string>();
 
@@ -313,10 +337,15 @@ export async function fetchConfirmed(
     if (seen.has(nominationId)) return "repeated";
     seen.add(nominationId);
     if (!n.nominationType?.isCivilian) return "not_civilian";
-    if (n.isPrivileged) return "privileged";
     if (!(n.latestAction?.text ?? "").toLowerCase().includes("confirmed")) return "not_confirmed";
-    const agency = agencyByNormName.get(normalizeName(n.organization ?? ""));
-    if (!agency) return "not_our_agency";
+    const [agency, ...others] = agenciesNamed(n.organization ?? "");
+    if (agency === undefined || others.length > 0) {
+      const organization = n.organization ?? "(none named)";
+      const line = unmatched.get(organization) ?? { organization, confirmed: 0, could_be: agency === undefined ? [] : [agency, ...others].map((a) => a.name) };
+      line.confirmed++;
+      unmatched.set(organization, line);
+      return agency === undefined ? "not_our_agency" : "ambiguous_agency";
+    }
     const parsed = parseNomineeDescription(n.description ?? "");
     if (!parsed) return "unparsed";
     const list = out.byAgency.get(agency.id) ?? [];
@@ -360,7 +389,8 @@ export async function fetchConfirmed(
     if (out.stopped !== null) break;
   }
 
-  console.info(`  Congress.gov: ${out.scanned} of ${out.listed} nominations scanned → confirmed matches for ${out.byAgency.size} agencies; left out: ${JSON.stringify(out.dropped)}`);
+  out.unmatched = [...unmatched.values()].sort((a, b) => b.confirmed - a.confirmed || a.organization.localeCompare(b.organization));
+  console.info(`  Congress.gov: ${out.scanned} of ${out.listed} nominations scanned → confirmed matches for ${out.byAgency.size} agencies; left out: ${JSON.stringify(out.dropped)}; ${out.unmatched.length} organizations not matched`);
   return out;
 }
 
@@ -590,6 +620,8 @@ export interface LeadershipPlan {
   heads: HeadsPlan["heads"]; notes: Record<string, unknown>;
   /** Every nominee resolved by name or inserted, with the same-name rows it met. */
   nominees: Array<NomineeLine & { agency: string }>;
+  /** Every organization with a confirmation the match gave to no agency. */
+  unmatched_organizations: UnmatchedOrganization[];
   nominee_rows: PlannedNominees; rows: Writes["rows"]; edges: Writes["edges"];
 }
 
@@ -670,14 +702,16 @@ export async function runLeadership(
   let byId = 0;
   const planned: PlannedNominees = { inserts: [], adopts: [] };
   let nominees: NomineesPlan = { rows: [], edges: [], overruled: [], heldByWikidata: [] };
+  let unmatched: UnmatchedOrganization[] = [];
   let paging: Record<string, unknown> = { skipped: "CONGRESS_API_KEY not set" };
   if (sources.confirmed === null) {
     console.info("\n  Pass 2: Congress.gov nominations — SKIPPED (CONGRESS_API_KEY not set)");
   } else {
     const confirmed = await sources.confirmed(agencies, today);
     const complete = confirmed.stopped === null;
+    unmatched = confirmed.unmatched;
     paging = {
-      congresses: confirmed.congresses, listed: confirmed.listed, scanned: confirmed.scanned, left_out: confirmed.dropped, complete, ...(complete ? {} : { stopped: confirmed.stopped, later_confirmations_applied: false }),
+      congresses: confirmed.congresses, listed: confirmed.listed, scanned: confirmed.scanned, left_out: confirmed.dropped, unmatched_organizations: unmatched.length, complete, ...(complete ? {} : { stopped: confirmed.stopped, later_confirmations_applied: false }),
     };
     if (!complete) console.warn(`  Congress.gov: ${confirmed.stopped} — the nominees read are written, and no confirmation ends another this run`);
 
@@ -746,7 +780,7 @@ export async function runLeadership(
       ...(apply ? { written: { ...done, failed: undefined } } : {}),
     },
   };
-  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominees: lines, nominee_rows: planned, rows, edges } };
+  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominees: lines, unmatched_organizations: unmatched, nominee_rows: planned, rows, edges } };
 }
 
 /** Fails closed: a switch that cannot be read is off. */

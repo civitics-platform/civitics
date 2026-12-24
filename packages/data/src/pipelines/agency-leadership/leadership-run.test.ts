@@ -117,8 +117,8 @@ function sources(w: World, confirmed?: Partial<Confirmed> & { at?: Record<string
       ]),
     }),
     confirmed: confirmed === undefined ? null : async () => ({
-      congresses: [119], listed: 1, scanned: 1, stopped: confirmed.stopped ?? null,
-      dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, privileged: 0, not_confirmed: 0, not_our_agency: 0, unparsed: 0 },
+      congresses: [119], listed: 1, scanned: 1, stopped: confirmed.stopped ?? null, unmatched: confirmed.unmatched ?? [],
+      dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, not_confirmed: 0, not_our_agency: 0, ambiguous_agency: 0, unparsed: 0 },
       byAgency: new Map(Object.entries(confirmed.at ?? {}).map(([agency, list]) => [agency, list.map(([name, on, positionTitle, id], i) =>
         ({ name, confirmedDate: on, positionTitle, nominationId: id ?? `119-${i + 1}-00` }))])),
     }),
@@ -377,7 +377,7 @@ const listed = (number: number, over: Row = {}): Row => ({
 const full = (from: number, over: Row = {}) => Array.from({ length: 250 }, (_, i) => listed(from + i, over));
 
 /** Congress.gov, answering each Congress's pages in order; what it was asked is kept without the key. */
-async function fetched(lists: Record<number, Array<Row[] | (() => never) | number>>, today = TODAY, count?: number) {
+async function fetched(lists: Record<number, Array<Row[] | (() => never) | number>>, today = TODAY, count?: number, agencies = agencyRows) {
   const asked: string[] = [];
   const get = (async (url: string) => {
     const [, congress, offset] = /nomination\/(\d+)\?.*offset=(\d+)/.exec(url) ?? [];
@@ -387,7 +387,7 @@ async function fetched(lists: Record<number, Array<Row[] | (() => never) | numbe
     if (typeof page === "number") return { ok: false, status: page, json: async () => ({}) };
     return { ok: true, status: 200, json: async () => ({ nominations: page, ...(count === undefined ? {} : { pagination: { count } }) }) };
   }) as unknown as Parameters<typeof fetchConfirmed>[3];
-  const got = await fetchConfirmed(agencyRows, "secret", today, get, async () => undefined);
+  const got = await fetchConfirmed(agencies, "secret", today, get, async () => undefined);
   return { ...got, asked, ids: [...got.byAgency.values()].flat().map((n) => n.nominationId) };
 }
 
@@ -486,6 +486,76 @@ test("cc-461 D: a row that loses its full stop and its post in one run is writte
   await go(c, sources({}, { at: { a: [["Name n1", "2025-01-25", "Secretary of X", "119-n1-00"], ["Second Person", "2026-03-23", "Secretary of X", "119-7-00"]] } }));
   assert.deepEqual(["role_title", "is_active"].map((k) => rowOf(c, "n1")[k]), ["Secretary of X", false]);
   assert.equal(c.ops.filter((o) => o.kind === "update" && o.filters.includes("id=n1") && o.table === "officials").length, 1);
+});
+
+// ── cc-464: how an organization is matched, and what is left out ────────────
+
+const agencyNamed = (id: string, name: string, acronym: string | null = null, short_name: string | null = null) => ({ id, name, acronym, short_name, wikidata_id: `Q${id}` });
+/** Which agency each organization's one confirmation went to, null for none, with what the fetch says of the rest. */
+async function matched(agencies: ReturnType<typeof agencyNamed>[], organizations: string[]) {
+  const got = await fetched({ 119: [organizations.map((organization, i) => listed(i, { organization }))] }, TODAY, undefined, agencies);
+  const to = new Map([...got.byAgency].flatMap(([id, list]) => list.map((n) => [n.nominationId, id])));
+  return { ...got, to: organizations.map((_, i) => to.get(`119-${i}-00`) ?? null) };
+}
+
+test("cc-464 A: a leading U.S. or United States is not part of an agency's name, on either side", async () => {
+  const ours = [agencyNamed("ag", "U.S. Department of Agriculture", "USDA"), agencyNamed("ps", "U.S. Postal Service", "USPS"), agencyNamed("x", "Department of X", "DOX", "United States X Dept.")];
+  const got = await matched(ours, ["Department of Agriculture", "United States Postal Service", "U.S. Department of Agriculture", "US Department of X", "X Dept.", "Department of Agriculture Museum", "Used Cars Board"]);
+  assert.deepEqual(got.to, ["ag", "ps", "ag", "x", "x", null, null]);
+  assert.deepEqual([got.dropped.not_our_agency, got.dropped.ambiguous_agency], [2, 0]);
+});
+
+test("cc-464 A: an organization the stripped form gives to two agencies goes to neither, and is counted", async () => {
+  const ours = [agencyNamed("a1", "U.S. Mint", null), agencyNamed("a2", "Mint", null), agencyNamed("x", "Department of X", "MNT"), agencyNamed("y", "MNT", null)];
+  const got = await matched(ours, ["Mint", "U.S. Mint", "MNT", "Department of X"]);
+  assert.deepEqual(got.to, [null, null, null, "x"]);
+  assert.deepEqual([got.dropped.not_our_agency, got.dropped.ambiguous_agency], [0, 3]);
+  assert.deepEqual(got.unmatched.find((u) => u.organization === "Mint"), { organization: "Mint", confirmed: 1, could_be: ["U.S. Mint", "Mint"] });
+});
+
+test("cc-464 A: an acronym is compared as it is, and a name that is also its own agency's acronym is one agency", async () => {
+  const got = await matched([agencyNamed("m", "Global Media Agency", "US AGM"), agencyNamed("c", "CNCS", "CNCS")], ["US AGM", "AGM", "CNCS"]);
+  assert.deepEqual(got.to, ["m", null, "c"]);
+});
+
+test("cc-464 B: a privileged nomination is read like any other, and no count is kept of them", async () => {
+  const got = await fetched({ 119: [[listed(1, { isPrivileged: true }), listed(2)]] });
+  assert.deepEqual(got.ids, ["119-1-00", "119-2-00"]);
+  assert.equal("privileged" in got.dropped, false);
+});
+
+test("cc-464 C: a title ending in a comma, a full stop or both reads without them, a term's own comma too", () => {
+  const title = (post: string) => parseNomineeDescription(`A B, of Ohio, to be ${post}`)?.positionTitle;
+  const bare = "Commissioner of Labor Statistics, Department of Labor";
+  for (const end of ["", ",", ".", ",.", ".,", ", for a term of four years, vice Erika McEntarfer.", ", for a term of four years.", ", vice Erika McEntarfer."]) assert.equal(title(bare + end), bare, JSON.stringify(end));
+});
+
+test("cc-464 C: a stored role that is its edge's title plus a comma is restated once, and no other role is", async () => {
+  const row = (id: string, role: string, source = "congress_nominations") => official(id, null, { role_title: role, source_ids: { congress_nomination_id: `119-${id}-00` }, metadata: { source } });
+  const c = client(world(
+    [row("n1", "Member of X, X Board,"), row("n2", "Member of X, X Board,", "plum_book"), row("n3", "Another Post,"), row("n4", "Member of X, X Board,.")],
+    ["n1", "n2", "n3", "n4"].map((id) => nomEdge(id, id, "2025-02-01", "Member of X, X Board,"))));
+  const s = () => sources({}, { at: { a: ["n1", "n2", "n3", "n4"].map((id): [string, string, string, string] => [`Name ${id}`, "2025-02-01", "Member of X, X Board", `119-${id}-00`]) } });
+  await go(c, s());
+  assert.deepEqual(["n1", "n2", "n3", "n4"].map((id) => rowOf(c, id)["role_title"]), ["Member of X, X Board", "Member of X, X Board,", "Another Post,", "Member of X, X Board"]);
+  assert.equal(edgeOf(c, "n1").metadata["position_title"], "Member of X, X Board");
+  assert.equal(c.ops.filter((o) => o.kind === "update" && o.table === "officials" && o.filters.includes("id=n1")).length, 1);
+  c.ops.length = 0;
+  await go(c, s());
+  assert.deepEqual(c.writes(), [], "and the second run writes nothing");
+});
+
+test("cc-464 D: the plan lists each organization not matched with its confirmations, the log row how many there are", async () => {
+  const c = client(world([], []));
+  const s = sources({});
+  const page = [listed(1, { organization: "The Judiciary" }), listed(2), listed(3, { organization: "Amtrak Board of Directors" }), listed(4, { organization: "The Judiciary" }),
+    listed(5, { organization: "Air Force", nominationType: { isMilitary: true } }), listed(6, { organization: "Tax Court", latestAction: { text: "Placed on the calendar" } }), listed(7, { organization: undefined })];
+  s.confirmed = (agencies, today) => fetchConfirmed(agencies, "k", today, (async () => ({ ok: true, status: 200, json: async () => ({ nominations: page }) })) as unknown as Parameters<typeof fetchConfirmed>[3], async () => undefined);
+  const { plan, result } = await go(c, s, false);
+  assert.deepEqual(plan.unmatched_organizations, [
+    { organization: "The Judiciary", confirmed: 2, could_be: [] }, { organization: "(none named)", confirmed: 1, could_be: [] }, { organization: "Amtrak Board of Directors", confirmed: 1, could_be: [] }]);
+  const said = result.metadata?.["congress_nominations"] as Row;
+  assert.deepEqual([said["unmatched_organizations"], (said["left_out"] as Row)["not_our_agency"]], [3, 4]);
 });
 
 test("M: an agency Wikidata did not answer for is not written, and the others are", async () => {

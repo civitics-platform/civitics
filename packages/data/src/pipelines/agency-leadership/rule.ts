@@ -171,6 +171,9 @@ export function officeTitle(o: Office): string | null {
   return o.label === null ? null : o.label.trim().replace(/^united states /i, "");
 }
 
+/** A title without the comma, the full stop or both that a description leaves at its end. */
+export const bareTitle = (title: string): string => title.trim().replace(/(?:,\.?|\.,?)$/, "").trim();
+
 /** The title equals the English label of an office the agency names. */
 export function titleIsHeads(title: string | null, offices: Office[]): boolean {
   const t = (title ?? "").trim().replace(/\.$/, "").trim().toLowerCase();
