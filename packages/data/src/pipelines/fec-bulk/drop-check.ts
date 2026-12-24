@@ -66,11 +66,12 @@ export function currentFecCycle(now: Date): string {
 }
 
 /**
- * Is the NEXT cycle's indiv file on FEC's server? `true` is a 200, `false` a
- * 404. Everything else — a 403, a 5xx, no answer — is `"unreadable"`, which
- * decides the same lists as `false` and is logged under its own word.
+ * Can the NEXT cycle be loaded? `true` when all four files a listed cycle cannot
+ * do without answer 200, `false` when any is a 404. Everything else — a 403, a
+ * 5xx, no answer — is `"unreadable"`, which decides the same lists as `false`
+ * and is logged under its own word.
  */
-export type NextIndivPublished = boolean | "unreadable";
+export type NextCyclePublished = boolean | "unreadable";
 
 export interface NightlyFecCycles {
   /** Cycles whose indiv file the nightly probes and loads, oldest first. */
@@ -84,68 +85,84 @@ export interface NightlyFecCycles {
  * the drop trigger and the recorded probe all read it, so a probe and the run
  * it triggers cannot disagree about which cycles are loaded.
  *
- * The lists follow the FILE, not the calendar (Craig, 2026-12-23). In an odd
- * year the cycle just closed stays loaded until the next one's indiv file
- * exists; from then both are loaded through that year.
+ * The lists follow the FILES, not the calendar (Craig, 2026-12-23). In an odd
+ * year the cycle just closed stays loaded until the next one can be loaded;
+ * from then both are, through that year.
  *
  *   even year Y                          indiv [Y]             pac [Y-2, Y]
- *   odd year, next file not published    indiv [Y-1]           pac [Y-3, Y-1]
- *   odd year, next file published        indiv [Y-1, Y+1]      pac [Y-1, Y+1]
+ *   odd year, next cycle not published   indiv [Y-1]           pac [Y-3, Y-1]
+ *   odd year, next cycle published       indiv [Y-1, Y+1]      pac [Y-1, Y+1]
  *
- * An even year ignores `nextIndivPublished`: nothing is asked about another
- * cycle then (`nextIndivCycle` is null).
+ * An even year ignores `nextPublished`: nothing is asked about another cycle
+ * then (`nextIndivCycle` is null).
  */
 export function nightlyFecCycles(
   now: Date,
-  nextIndivPublished: NextIndivPublished,
+  nextPublished: NextCyclePublished,
 ): NightlyFecCycles {
   const yr = now.getFullYear();
   if (yr % 2 === 0) return { indiv: [String(yr)], pac: [String(yr - 2), String(yr)] };
 
   const closed = yr - 1;
-  if (nextIndivPublished === true) {
+  if (nextPublished === true) {
     const both = [String(closed), String(yr + 1)];
     return { indiv: both, pac: [...both] };
   }
   return { indiv: [String(closed)], pac: [String(closed - 2), String(closed)] };
 }
 
-/** The cycle whose indiv file has to be asked about first, or null in an even year. */
+/** The cycle whose files have to be asked about first, or null in an even year. */
 export function nextIndivCycle(now: Date): string | null {
   const yr = now.getFullYear();
   return yr % 2 === 0 ? null : String(yr + 1);
 }
 
-/** How long the one odd-year HEAD may take before it reads as unreadable. */
-export const NEXT_INDIV_HEAD_TIMEOUT_MS = 30_000;
+/**
+ * The files `cycle` cannot be loaded without (FIX-1536). `./index.ts` skips the
+ * whole cycle when `weball`, `cm` or `pas2` is missing, and the drop trigger
+ * reads `indiv` alone: listed on `indiv` by itself, the cycle would be skipped
+ * and stay pending, and the loader would run every night until the last file.
+ */
+export function requiredCycleFiles(cycle: string): string[] {
+  const yy = cycle.slice(2);
+  return [`indiv${yy}.zip`, `weball${yy}.zip`, `cm${yy}.zip`, `pas2${yy}.zip`];
+}
+
+/** How long each odd-year HEAD may take before it reads as unreadable. They go together. */
+export const NEXT_CYCLE_HEAD_TIMEOUT_MS = 30_000;
 
 /**
- * `nightlyFecCycles` with its HEAD made: one request, in an odd year only. Call
- * it once a run and keep the answer. Never throws — a HEAD that throws is
- * unreadable. Silent in an even year, one line in an odd one.
+ * `nightlyFecCycles` with its HEADs made: four at once, in an odd year only.
+ * Call it once a run and keep the answer. Never throws — a HEAD that throws is
+ * unreadable. Silent in an even year, one line in an odd one, naming the files
+ * that decided it.
  */
 export async function readNightlyFecCycles(
   now: Date,
   headStatus: (url: string) => Promise<{ status: number | null }> = (url) =>
-    headFecFileStatus(url, { timeoutMs: NEXT_INDIV_HEAD_TIMEOUT_MS }),
+    headFecFileStatus(url, { timeoutMs: NEXT_CYCLE_HEAD_TIMEOUT_MS }),
 ): Promise<NightlyFecCycles> {
   const next = nextIndivCycle(now);
   if (next === null) return nightlyFecCycles(now, false);
 
-  let status: number | null = null;
-  try {
-    status = (await headStatus(indivFileUrl(next))).status;
-  } catch {
-    status = null;
-  }
-  const published: NextIndivPublished =
-    status === 200 ? true : status === 404 ? false : "unreadable";
+  const heads = await Promise.all(requiredCycleFiles(next).map(async (name) => {
+    try {
+      return { name, status: (await headStatus(cycleFileUrl(next, name))).status };
+    } catch {
+      return { name, status: null };
+    }
+  }));
+  const missing    = heads.filter((h) => h.status === 404);
+  const unreadable = heads.filter((h) => h.status !== 200 && h.status !== 404);
+  const [published, word, decided]: [NextCyclePublished, string, typeof heads] =
+    missing.length > 0    ? [false, "not published", missing] :
+    unreadable.length > 0 ? ["unreadable", "unreadable", unreadable] :
+                            [true, "published", heads];
   const lists = nightlyFecCycles(now, published);
-  const word = published === true ? "published" : published === false ? "not published" : "unreadable";
+  const said  = [...new Set(decided.map((h) => h.status ?? "got no answer"))].join(", ");
   console.info(
-    `  [fec-cycles] next cycle ${next}: indiv${next.slice(2)}.zip ${word} ` +
-      `(HEAD ${status ?? "got no answer"}) → cycles=${lists.pac.join(",")} ` +
-      `indiv=${lists.indiv.join(",")} (FIX-1532)`,
+    `  [fec-cycles] next cycle ${next}: ${decided.map((h) => h.name).join(", ")} ${word} ` +
+      `(HEAD ${said}) → cycles=${lists.pac.join(",")} indiv=${lists.indiv.join(",")} (FIX-1532, FIX-1536)`,
   );
   return lists;
 }
@@ -199,9 +216,14 @@ export function indivDropIsAhead(
   return p.getTime() > s.getTime();
 }
 
+/** FEC bulk URL of one of a cycle's files. */
+export function cycleFileUrl(cycle: string, name: string): string {
+  return `https://www.fec.gov/files/bulk-downloads/${cycle}/${name}`;
+}
+
 /** FEC bulk URL for the itemized individual contributions file (indiv{yy}.zip). */
 export function indivFileUrl(cycle: string): string {
-  return `https://www.fec.gov/files/bulk-downloads/${cycle}/indiv${cycle.slice(2)}.zip`;
+  return cycleFileUrl(cycle, `indiv${cycle.slice(2)}.zip`);
 }
 
 // ---------------------------------------------------------------------------

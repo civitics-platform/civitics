@@ -19,10 +19,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   currentFecCycle,
+  cycleFileUrl,
   indivDropIsAhead,
   indivFileUrl,
   nightlyFecCycles,
   readNightlyFecCycles,
+  requiredCycleFiles,
   resolveProbeCycles,
   probeIndivDrop,
   probeIndivDrops,
@@ -102,19 +104,25 @@ test("currentFecCycle: an odd year files into the following even year", () => {
 });
 
 // ---------------------------------------------------------------------------
-// FIX-1532 — nightlyFecCycles: the lists follow the file, not the calendar
+// FIX-1532, FIX-1536 — nightlyFecCycles: the lists follow the files, not the calendar
 // ---------------------------------------------------------------------------
 
-/** An injected HEAD: answers one status (or throws) and records what it was asked. */
-function headStub(answer: number | null | Error) {
+type HeadAnswer = number | null | Error;
+
+/** An injected HEAD: one answer for every file, but for those named in `but`. Records what it was asked. */
+function headStub(answer: HeadAnswer, but: Record<string, HeadAnswer> = {}) {
   const asked: string[] = [];
   const head = async (url: string): Promise<{ status: number | null }> => {
     asked.push(url);
-    if (answer instanceof Error) throw answer;
-    return { status: answer };
+    const name = url.slice(url.lastIndexOf("/") + 1);
+    const said = name in but ? but[name]! : answer;
+    if (said instanceof Error) throw said;
+    return { status: said };
   };
   return { head, asked };
 }
+
+const FILES_28 = ["indiv28.zip", "weball28.zip", "cm28.zip", "pas228.zip"];
 
 /** Run `fn` with console.info captured, and return its lines beside its result. */
 async function withInfoLines<T>(fn: () => Promise<T>): Promise<{ value: T; lines: string[] }> {
@@ -141,17 +149,20 @@ test("FIX-1532 2026-12-27: today's lists byte for byte, and no HEAD is made", as
   assert.deepEqual(lines, []);
 });
 
-test("FIX-1532 2027-01-02, indiv28.zip a 404: 2026 stays loaded, one HEAD, one line", async () => {
+test("FIX-1532 2027-01-02, nothing of 2028 there: 2026 stays loaded, four HEADs, one line", async () => {
   const { head, asked } = headStub(404);
   const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 0, 2), head));
   assert.deepEqual(value, CLOSED_2026);
-  assert.deepEqual(asked, [indivFileUrl("2028")]);
+  assert.deepEqual(requiredCycleFiles("2028"), FILES_28);
+  assert.deepEqual(asked, FILES_28.map((name) => cycleFileUrl("2028", name)));
+  assert.equal(asked[0], indivFileUrl("2028"));
   assert.deepEqual(lines, [
-    "  [fec-cycles] next cycle 2028: indiv28.zip not published (HEAD 404) → cycles=2024,2026 indiv=2026 (FIX-1532)",
+    "  [fec-cycles] next cycle 2028: indiv28.zip, weball28.zip, cm28.zip, pas228.zip not published (HEAD 404) " +
+      "→ cycles=2024,2026 indiv=2026 (FIX-1532, FIX-1536)",
   ]);
 });
 
-test("FIX-1532 2027-01-02, the HEAD unreadable: the same lists, and the word in the line", async () => {
+test("FIX-1532 2027-01-02, every HEAD unreadable: the same lists, and the word in the line", async () => {
   for (const [answer, said] of [
     [null, "got no answer"],
     [new Error("socket hang up"), "got no answer"],
@@ -161,18 +172,42 @@ test("FIX-1532 2027-01-02, the HEAD unreadable: the same lists, and the word in 
     const { head, asked } = headStub(answer);
     const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 0, 2), head));
     assert.deepEqual(value, CLOSED_2026, `answer=${String(answer)}`);
-    assert.equal(asked.length, 1);
+    assert.equal(asked.length, 4);
     assert.equal(lines.length, 1);
-    assert.ok(lines[0]!.includes(`indiv28.zip unreadable (HEAD ${said})`), lines[0]);
+    assert.ok(lines[0]!.includes(`${FILES_28.join(", ")} unreadable (HEAD ${said})`), lines[0]);
   }
 });
 
-test("FIX-1532 2027-03-07, published: both cycles in both lists", async () => {
+test("FIX-1536 indiv28.zip is out and one of the other three is a 404: not listed, and the line names it", async () => {
+  for (const name of FILES_28.slice(1)) {
+    const { head } = headStub(200, { [name]: 404 });
+    const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 2, 7), head));
+    assert.deepEqual(value, CLOSED_2026, name);
+    assert.deepEqual(lines, [
+      `  [fec-cycles] next cycle 2028: ${name} not published (HEAD 404) → cycles=2024,2026 indiv=2026 (FIX-1532, FIX-1536)`,
+    ]);
+  }
+});
+
+test("FIX-1536 one file unreadable: not listed; beside a 404, the 404 is the answer", async () => {
+  for (const answer of [503, null, new Error("socket hang up")]) {
+    const { head } = headStub(200, { "cm28.zip": answer });
+    const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 2, 7), head));
+    assert.deepEqual(value, CLOSED_2026);
+    assert.ok(lines[0]!.includes(`: cm28.zip unreadable (HEAD ${answer === 503 ? 503 : "got no answer"})`), lines[0]);
+  }
+  const { head } = headStub(200, { "cm28.zip": 503, "pas228.zip": 404 });
+  const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 2, 7), head));
+  assert.deepEqual(value, CLOSED_2026);
+  assert.ok(lines[0]!.includes(": pas228.zip not published (HEAD 404)"), lines[0]);
+});
+
+test("FIX-1532 2027-03-07, all four published: both cycles in both lists", async () => {
   const { head, asked } = headStub(200);
   const { value, lines } = await withInfoLines(() => readNightlyFecCycles(new Date(2027, 2, 7), head));
   assert.deepEqual(value, BOTH_2027);
-  assert.equal(asked.length, 1);
-  assert.ok(lines[0]!.includes("indiv28.zip published (HEAD 200) → cycles=2026,2028 indiv=2026,2028"), lines[0]);
+  assert.equal(asked.length, 4);
+  assert.ok(lines[0]!.includes(`${FILES_28.join(", ")} published (HEAD 200) → cycles=2026,2028 indiv=2026,2028`), lines[0]);
 });
 
 test("FIX-1532 2027-12-31, published: still both", async () => {

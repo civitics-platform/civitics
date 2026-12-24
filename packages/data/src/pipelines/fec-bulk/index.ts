@@ -1239,8 +1239,10 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
 
   // FIX-193: separate knob for the (very expensive) indiv stage. Defaults to
   // FEC_CYCLES so a manual `pnpm data:fec-bulk` still processes indiv for every
-  // cycle. The nightly orchestrator narrows this to the active cycle only —
-  // closed cycles' indiv files don't change between weekly drops.
+  // cycle. The nightly orchestrator passes its own list (nightlyFecCycles). A
+  // closed cycle's file is NOT frozen: 2022's and 2024's both moved on a drop
+  // Sunday, and nothing collects them
+  // (docs/audits/2026-12-22-fec-landing-read.md, G3).
   const INDIV_CYCLES = (process.env.FEC_INDIV_CYCLES ?? process.env.FEC_CYCLES ?? CYCLES.join(","))
     .split(",")
     .map((s) => s.trim())
@@ -1741,12 +1743,14 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
         //
         // FIX-701: a SCOPED run (tx-type / stage / recipient-committee filter)
         // is an EXPLICIT surgical re-ingest — its intent is to re-capture rows
-        // regardless of whether FEC's file moved. A closed cycle's indiv file
-        // never changes again, so the freshness watermark would ALWAYS short-
-        // circuit a scoped re-run into a silent no-op — which is exactly what
-        // defeated the first 2024 D/B re-capture dispatch (the indiv stage was
-        // skipped, so zero D/B rows were restored). Bypass the watermark whenever
-        // isScoped; the un-scoped nightly still short-circuits as before.
+        // regardless of whether FEC's file moved. When it has not since the last
+        // run, the freshness watermark would short-circuit a scoped re-run into a
+        // silent no-op — which is exactly what defeated the first 2024 D/B
+        // re-capture dispatch (the indiv stage was skipped, so zero D/B rows were
+        // restored). (This said a closed cycle's file never changes again. It
+        // does: docs/audits/2026-12-22-fec-landing-read.md, G3.)
+        // Bypass the watermark whenever isScoped; the un-scoped nightly still
+        // short-circuits as before.
         const headProbe = await headFecFile(indivUrl);
         const stored    = indivWatermark[CYCLE];
         const probeLm   = parseLastModified(headProbe?.lastModified);

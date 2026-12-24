@@ -761,8 +761,9 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
 
   // FIX-1532: which cycles the nightly loads, read once a run by whichever step
   // asks first — the drop trigger, the run's defaults, the recorded probe. In an
-  // odd year the read is one HEAD of the next cycle's indiv file; a resume or an
-  // explicit env override never asks, and an even year sends nothing.
+  // odd year the read is four HEADs, the files the next cycle cannot be loaded
+  // without (FIX-1536); a resume or an explicit env override never asks, and an
+  // even year sends nothing.
   let fecCyclesRead: Promise<NightlyFecCycles> | null = null;
   const fecCyclesThisRun = (): Promise<NightlyFecCycles> =>
     (fecCyclesRead ??= readNightlyFecCycles(new Date()));
