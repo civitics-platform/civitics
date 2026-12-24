@@ -1,4 +1,8 @@
-# The agency heads on prod: the first run's plan (cc-466, FIX-1527)
+# The agency heads on prod: the first run (cc-466, FIX-1527)
+
+**Applied once, on Craig's go, at 07:47:55Z 2026-12-24: 983 writes, 0 failed. What it
+left is at the end, under "The applied run".** Everything before that is the plan as it
+stood when he was asked.
 
 The dry run on prod, 06:34:33Z to 06:37:17Z 2026-12-24 (165 s), wrote nothing but
 its own log row. It read 2,468 of 2,468 nominations, 0 failed, and Wikidata
@@ -142,3 +146,34 @@ person_search_rows()'s own order.
 | Rubio at State, Rollins at Agriculture | neither stored |
 | rows with a nomination id | 129 congress_nominations, 50 plum_book, 5 fec_bulk_cn, 2 no_source |
 | the 18 statute rows | 17 active, hash `c670a12b…` |
+
+## The applied run
+
+| | |
+|---|---|
+| the first try for the switch row | 06:47:11Z to 06:52:11Z: the gate stayed shut (7 renders lost to timeouts in 60 min, limit 6), nothing written |
+| the switch row | written 07:47:42Z; claim 07:47:37.688Z to 07:47:43.626Z |
+| the run | claim 07:47:53.629Z to 07:50:06.687Z, 133 s |
+| its own counts | 142 inserted, 841 updated, 0 failed |
+
+**Its plan was the dry run's, write for write:** the same 983, each with the same values
+before and after. So the committed plan file also holds what the run replaced. Craig
+chose "go — switch on and run once", with the two effects at the top in the question.
+
+| | before, 06:33:05Z | after, 07:50:12Z |
+|---|---|---|
+| Wikidata heads that read active | 19 | 6 |
+| nominee edges | 187 | 532 |
+| open | 13 | 529 |
+| ended and current at once | 174 | 0 |
+| marked as the head's | 0 | 20 |
+| ended by a later confirmation | 0 | 3 |
+| heads' edges ended on the last run's day with no end | 14 | 2 (Burrows, Gruenberg) |
+| Rubio at State, Rollins at Agriculture | neither | both, open |
+| ids of another Congress than the 119th | 0 | 0 |
+| rows with a nomination id, active | 169 of 186 | 513 of 531 |
+| the 18 statute rows | hash `c670a12b…` | the same hash |
+
+The four linked people's headers read as the table above computed them.
+
+**A second dry run, 07:50:19Z to 07:51:06Z, planned 0 rows and 0 edges.**

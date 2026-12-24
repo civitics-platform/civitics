@@ -48,6 +48,7 @@ steps:
   - {id: s5zg, kind: cc, ref: "cc-459", title: "the agency heads' rule built behind a switch, dry until Craig's go (FIX-1527, FIX-1529)", done: 2026-12-23}
   - {id: s5zh, kind: cc, ref: "cc-461", title: "the Senate's confirmations read whole and keyed by their own Congress; a nominee takes by name only a row appointed at that agency (FIX-1531, FIX-1440's rule)", done: 2026-12-24}
   - {id: s5zi, kind: cc, ref: "cc-464", title: "agency-leadership's leftovers: Agriculture matched, the dead privileged line gone, a title's trailing comma", done: 2026-12-24}
+  - {id: s5zj, kind: cc, ref: "cc-466", title: "the agency heads' switch on prod and the first applied run (FIX-1527)", done: 2026-12-24}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -472,6 +473,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
 - **cc-464** (s5zi) matched Agriculture's 14 confirmations (FIX-1537): a leading
   "U.S." is not part of an agency's name. The pass keeps 546 on the clone, and
   its plan file lists the 38 organizations it does not match.
+- **cc-466** (s5zj) switched the pass on, on prod, on Craig's go, and ran it once:
+  983 writes, the six heads, 13 people who stopped, and a dry run after it that
+  planned nothing. FIX-1527 stays open: two people's edges read ended with the end
+  unknown. The 18 statute rows were left as they are.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

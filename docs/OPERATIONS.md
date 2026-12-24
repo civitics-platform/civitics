@@ -6175,7 +6175,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, FIX-1537, cc-459, cc-461, cc-464)
+### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, FIX-1537, cc-459, cc-461, cc-464, cc-466)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6311,14 +6311,19 @@ heads in `metadata.current_heads`. The canary reads it as fresh:
   `ambiguous_name` (two or more same-name rows appointed at the agency).
 - **A run that changes nothing** plans 0 rows and 0 edges. Two runs over the
   same answers must read so: the second write nothing.
-- **To revert:** delete the switch row, and the next run is dry. What an
-  applied run wrote stays.
+- **To revert:** delete the switch row (`scripts/fix1527-agency-leadership-switch-off.sql`,
+  the command is in its header), and the next run is dry. What an applied run
+  wrote stays; its plan file holds every value it replaced.
+- **By hand on prod:** `pnpm run data:agency-leadership:prod -- --dry-run --plan <file>`
+  from the primary's `packages/data`. Without `--dry-run` it applies, so run it as
+  the `--then` of `session:wait-for-gate:prod`: it uses that claim, takes its own
+  when there is none, and is refused while somebody else holds the session.
 
 **On the clone (cc-459, 12-23 06:13Z).** The first applied run left six current
 heads: Hegseth (DOD), Wright (DOE), Rubio (DOS), Zeldin (EPA), Warsh (FRS) and
 Rollins (USDA). It wrote 46 officials rows and 46 Wikidata edges, reopened 172
 nominee edges and gave the 72 people confirmed on 12-20 one each. The 18 statute
-rows did not change. Prod has no switch row.
+rows did not change.
 
 **On the clone (cc-461, 12-24 01:34Z).** The pass read 532 confirmations against
 265. It inserted 72 people and took 186 rows by name: 181 PLUM Book rows, and 5
@@ -6332,6 +6337,26 @@ and Agriculture's 14, each on a new row. Rollins's stands beside her Wikidata
 row, so USDA is the fifth agency whose head is on two. Five titles lost a
 trailing comma. The six heads and the three endings are the same, and a repeat
 run wrote nothing.
+
+**On prod (cc-466, 12-24).** The switch row was written at 07:47:42Z, inside the
+claim 07:47:37Z to 07:47:43Z, from `scripts/fix1527-agency-leadership-switch-on.sql`.
+The first applied run held its claim from 07:47:53Z to 07:50:06Z and made 983
+writes, 0 failed: 142 nominee rows inserted, 203 taken by name, 73 other row
+changes, 142 nominee edges added and 377 changed, 46 Wikidata edges changed. The
+six heads are the clone's six, and 13 people stopped reading as head. A dry run
+right after planned nothing. The weekly run (Saturday, about 22:31Z) applies on
+its own from now on. `scripts/fix1527-read-after-apply.sql` reads the state; the
+plan and both readings are in `docs/audits/2026-12-24-agency-heads-prod-first-run.md`.
+
+- **A nominee who takes a row switches it active.** On prod 44 PLUM Book rows went
+  from inactive to active, Pamela Bondi's "ATTORNEY GENERAL" among them although the
+  same run ended her edge.
+- **A nominee's edge replaces a PLUM Book edge, its recorded end included.** 21 edges
+  PLUM had ended now read open; for nine, PLUM's end was in the confirmed post itself
+  (Susan Monarez, CDC, 2025-08-27). A confirmation carries no end, so nothing ends
+  them but a later confirmation to the head's title.
+- **Two edges read ended on 12-24 with the end unknown:** Charlotte Burrows (EEOC) and
+  Martin J. Gruenberg (FDIC). They were open and no source has an end.
 
 ### Windows-Specific: Exit Code Fix
 
