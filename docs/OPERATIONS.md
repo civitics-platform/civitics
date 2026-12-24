@@ -8559,10 +8559,10 @@ freshness pair is 150 min amber / 4 h stale (`STATUS_SNAPSHOT_*` in
 first try's runs began at about `:00:42` and ran 27–40 s across `:01:00`; the
 same run begun at `:01:02` ends before `:01:50`, ahead of the next launch at
 `:02:00`. **The watch's rule:** a tick is clean when the status row started at
-second 1–12 of `:01` and ended before `:02:00`, and no `job startup timeout`
-starts inside a status run. A timeout inside a run, or a start outside those
-seconds, reverts the retry; a run that only ends late is reported. Read it with
-T1 and T2 of `scripts/fix1411-read-status-ticks.sql`. **Revert:** one new commit
+second 1–12 of `:01` or `:02` (one at `:02` has until `:03:00`) and ended before
+`:02:00`, and no `job startup timeout` starts inside a status run. A timeout
+inside a run, or a start outside second 1–12 of `:01` or `:02`, reverts the
+retry; a run that only ends late is reported. Read it with T1 and T2 of `scripts/fix1411-read-status-ticks.sql`. **Revert:** one new commit
 reverting cc-454 Item 1's (`feat(app): FIX-1411 the status half of the platform
 snapshot runs hourly again …`), which puts back the single `*/30 * * * *` entry
 and the one 75 min / 2 h pair.
