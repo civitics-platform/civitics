@@ -267,7 +267,7 @@ bound and the rule with it, `fec-aggregate-diff.mjs` read those six dates and
 nothing else: 0 new, 0 gone, 0 with cents moved, 0 with count moved, over
 3,824,497 groups.
 
-| giver | recipient | dollars | gifts | stored today | `date`, no bound | `date` with it |
+| giver | recipient | dollars | gifts | `text` (today) | `date`, no bound | `date` with it |
 |---|---|---|---|---|---|---|
 | `BREWER J` | H8TX21307 | 1,078 | 28 | 2025-08-04 | 3312-01-01 | 2025-08-04 |
 | `COLEMANO` | H8TX21307 | 550 | 3 | 2025-03-03 | 3312-01-01 | 2025-03-03 |
