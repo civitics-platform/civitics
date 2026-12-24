@@ -1,0 +1,48 @@
+{
+  "cc": "465",
+  "prompt": "cc-prompt-465-a-district-has-one-page-the-jurisdictions-twin-redirects-a-nav-entry-for-the-map-links-both-ways-the-district-page-keeps-status-questions-and-comments-the-desks-back-button.md",
+  "started_at": "2026-12-24T04:42:55Z",
+  "finished_at": "2026-12-24T05:06:57Z",
+  "head_before": "91440004",
+  "head_after": "7a0cea94",
+  "commits": [
+    {
+      "sha": "f9702e16",
+      "subject": "[skip vercel] docs(fixes): file FIX-1538 and FIX-1539 — a district opens as two pages and the map is in no menu; the Desk shows the old district after a pick, the map and Back (cc-465 item 1)"
+    },
+    {
+      "sha": "bc4ddf3b",
+      "subject": "feat(districts): a district has one page and the map is in the menu (FIX-1538); the Desk shows the saved pick after Back (FIX-1539) (cc-465 item 2)"
+    },
+    {
+      "sha": "6287d55a",
+      "subject": "[skip vercel] docs(districts): a district's one page and the two redirects, where a jurisdiction link is made, what the district page carries, and the Desk after Back, in OPERATIONS; district-maps gains s4b (cc-465 item 4)"
+    },
+    {
+      "sha": "7a0cea94",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-465 — FIX-1538 and FIX-1539 filed and closed local-only on bc4ddf3b (a district has one page and the map is in the menu; the Desk shows the saved pick after Back); delta 0, 36 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1538",
+    "FIX-1539"
+  ],
+  "fixes_filed": [
+    "FIX-1538",
+    "FIX-1539"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "district-maps",
+  "owed": [
+    {
+      "fix": "FIX-1538",
+      "what": "Craig's look on prod after the deploy: the menu's Districts entry opens the map; https://www.civitics.com/jurisdictions/d5cad923-7ef7-4014-853d-0c0b189b9ebb lands on Washington 6's district page, which shows Your status, questions and comments under the representatives; a state's jurisdictions page has the map link; on the Desk a pick, the map, then Back shows the pick",
+      "after": "2026-12-24T05:04:27Z"
+    }
+  ]
+}
