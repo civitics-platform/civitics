@@ -72,12 +72,14 @@ describe("readHoldersForRender", () => {
 });
 
 describe("the district page", () => {
-  const page = readFileSync(join(__dirname, "..", "..", "..", "app", "districts", "[id]", "page.tsx"), "utf8")
-    .replace(/^\s*\/\/.*$/gm, "");
+  // cc-465: the read is in load.ts, which the page and its layout share.
+  const [page, load] = ["page.tsx", "load.ts"].map((f) =>
+    readFileSync(join(__dirname, "..", "..", "..", "app", "districts", "[id]", f), "utf8").replace(/^\s*\/\/.*$/gm, ""),
+  ) as [string, string];
 
   it("lists what the shared reader names and reads no officials itself", () => {
-    assert.match(page, /readHoldersForRender\(supabase, district, "district:holders"\)/);
-    assert.doesNotMatch(page, /from\("officials"\)|district_jurisdiction_id/);
+    assert.match(load, /readHoldersForRender\(supabase, district, "district:holders"\)/);
+    for (const src of [page, load]) assert.doesNotMatch(src, /from\("officials"\)|district_jurisdiction_id/);
   });
 
   it("checks for a degraded render after the reads and before it draws", () => {

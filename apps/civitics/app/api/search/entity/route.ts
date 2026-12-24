@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient, noStoreFetch, isMergeStubSourceIds } from "@civitics/db";
 import { OFFICIAL_STATE_EMBED, officialChamber, officialState } from "@/lib/official-state";
 import { meetingsEnabled } from "@/lib/meetings-flag";
+import { jurisdictionHref } from "@/lib/jurisdiction-href";
 
 interface EntityDetail {
   id: string;
@@ -236,7 +237,7 @@ export async function GET(req: NextRequest) {
         name: data.name,
         subtitle: data.short_name ? `${data.short_name} · ${data.type}` : String(data.type),
         connection_count,
-        profile_url: `/jurisdictions/${id}`,
+        profile_url: jurisdictionHref({ id, type: data.type }),
         meta: {
           Type: data.type,
           Population: data.population != null ? Number(data.population).toLocaleString() : null,

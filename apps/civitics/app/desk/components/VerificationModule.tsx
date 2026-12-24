@@ -43,8 +43,6 @@ export function VerificationModule({
   verifiedJurisdictions,
   earliestExpiry,
   officialClaims,
-  initialState,
-  initialDistrict,
   districts,
   districtsState,
   representatives,
@@ -52,8 +50,6 @@ export function VerificationModule({
   verifiedJurisdictions: VerifiedJurisdiction[];
   earliestExpiry: string | null;
   officialClaims: OfficialClaim[];
-  initialState: string | null;
-  initialDistrict: number | null;
   /** The granted jurisdictions, for a verified user. */
   districts: DeskDistrict[];
   /** Their state's postal code, or null when the grants give none. */
@@ -127,7 +123,7 @@ export function VerificationModule({
         <>
           <VerifyConstituentForm />
           {/* District picker — sets home_state/home_district for the USER graph node */}
-          <DeskDistrictPicker initialState={initialState} initialDistrict={initialDistrict} />
+          <DeskDistrictPicker />
           <p className="mt-3 text-sm text-ink-soft">Verify your address to add your state legislators.</p>
         </>
       )}

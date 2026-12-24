@@ -233,10 +233,8 @@ export function reconcileConstituentGrants(
   };
 }
 
-/** A district's page: `/districts/<id>` for a district row, `/jurisdictions/<id>` otherwise. */
-export function userJurisdictionHref(j: Pick<UserJurisdiction, "id" | "type">): string {
-  return j.type === "district" ? `/districts/${j.id}` : `/jurisdictions/${j.id}`;
-}
+/** Where a granted jurisdiction's page is: the one rule, `jurisdiction-href.ts` (cc-465). */
+export { jurisdictionHref as userJurisdictionHref } from "./jurisdiction-href";
 
 // ── Reads ───────────────────────────────────────────────────────────────────
 

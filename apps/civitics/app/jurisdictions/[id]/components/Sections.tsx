@@ -15,6 +15,7 @@ import {
 } from "../../../initiatives/components/InitiativeCard";
 import { JURISDICTION_TYPE_LABELS } from "./JurisdictionHeader";
 import { Icon } from "@civitics/graph";
+import { jurisdictionHref } from "@/lib/jurisdiction-href";
 
 // ─── Shared section wrapper ──────────────────────────────────────────────────
 
@@ -79,7 +80,7 @@ export function ChildJurisdictionsNav({ items }: { items: ChildJurisdiction[] })
         const links = items.map((c) => (
           <Link
             key={c.id}
-            href={`/jurisdictions/${c.id}`}
+            href={jurisdictionHref(c)}
             className="rounded border border-rule bg-card px-2.5 py-0.5 text-xs text-ink-soft hover:border-accent hover:text-accent"
           >
             {c.short_name ?? c.name}

@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { jurisdictionHref } from "@/lib/jurisdiction-href";
 import { formatCountCompact } from "./format";
 
 // ── By Place ─────────────────────────────────────────────────────────────────
@@ -105,7 +106,7 @@ export function PlaceTree() {
               {node.expandable ? (isOpen ? "▾" : "▸") : ""}
             </button>
             <Link
-              href={`/jurisdictions/${node.id}`}
+              href={jurisdictionHref(node)}
               className="min-w-0 flex-1 truncate text-left focus-visible:outline-none focus-visible:text-accent hover:text-amber"
               title={`Open ${node.name}`}
             >

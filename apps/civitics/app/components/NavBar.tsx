@@ -22,6 +22,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Officials",     href: "/officials",     note: "every seat" },
       { label: "Proposals",     href: "/proposals",     note: "bills & rules" },
       { label: "Jurisdictions", href: "/jurisdictions", note: "federal → local" },
+      { label: "Districts",     href: "/districts",     note: "map · who holds each seat" },
       { label: "Institutions",  href: "/institutions",  note: "agencies & bodies" },
       { label: "Donors",        href: "/donors",        note: "campaign finance" },
     ],

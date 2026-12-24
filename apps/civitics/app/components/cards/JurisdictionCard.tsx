@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { jurisdictionHref } from "@/lib/jurisdiction-href";
 import { SyntheticMark } from "../integrity/Synthetic";
 
 // Presentational card for a jurisdiction row. Used by the /jurisdictions index
@@ -41,7 +42,7 @@ function formatPopulation(pop: number): string {
 export function JurisdictionCard({ jurisdiction }: { jurisdiction: JurisdictionCardData }) {
   return (
     <Link
-      href={`/jurisdictions/${jurisdiction.id}`}
+      href={jurisdictionHref(jurisdiction)}
       className="group block border border-rule bg-card p-4 transition-colors hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
       <div className="flex items-start justify-between gap-3">

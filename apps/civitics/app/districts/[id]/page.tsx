@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { createPublicClient } from "@civitics/db";
 import { DeferredDistrictMap } from "../components/DeferredDistrictMap";
+import { DistrictCommunity } from "../components/DistrictCommunity";
 import { DistrictOutline } from "../components/DistrictOutline";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
@@ -11,9 +11,9 @@ import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
 import { canonicalForEntity } from "@/lib/canonical";
 import { cardDistrictLine, headerNumber, nobodyLine } from "@/lib/district-maps/district-words";
 import { chamberLayer } from "@/lib/district-maps/jurisdiction-shape";
-import { readHoldersForRender, type HolderSourceRow, type SeatHolder } from "@/lib/district-maps/read-holders";
 import { serializeView } from "@/lib/district-maps/url-state";
 import { isMapPlace } from "@/lib/district-maps/layers-2024";
+import { loadDistrict, type ParentRow } from "./load";
 
 // FIX-645: this page reads only public (RLS USING(true)) data and emits no
 // per-user content, so force-dynamic was pure overhead — every hit fully
@@ -34,57 +34,12 @@ const PARTY_BADGE: Record<string, string> = {
   independent: "bg-viz-7/10 text-viz-7",
 };
 
-type DistrictRow = HolderSourceRow & { name: string | null };
-
-interface ParentRow { name: string | null }
-
 interface DistrictMetaRow {
   id:       string;
   name:     string | null;
   metadata: Record<string, unknown> | null;
   parent:   ParentRow | null;
 }
-
-// cc-455: no geometry read. The outline is a baked file the browser fetches,
-// and the street map's GeoJSON is GET /api/districts?id=, read on its button.
-// cc-458 (FIX-1530): who holds the seat is `readHolders`, the panel's reader on
-// /districts. `holders` is null when that read failed, never an empty list.
-const loadDistrict = cache(async (id: string): Promise<{
-  district: DistrictRow;
-  parent: ParentRow | null;
-  holders: SeatHolder[] | null;
-} | null> => {
-  const supabase = createPublicClient();
-
-  const { data: district } = await withDbTimeout(
-    supabase
-      .from("jurisdictions")
-      .select("id, type, name, short_name, parent_id, census_geoid, metadata")
-      .eq("id", id)
-      .eq("type", "district")
-      .single<DistrictRow>(),
-    3000,
-    "district:detail",
-  );
-  if (!district) return null;
-
-  const [parentRes, holders] = await Promise.all([
-    district.parent_id
-      ? withDbTimeout(
-          supabase.from("jurisdictions").select("name").eq("id", district.parent_id).single<ParentRow>(),
-          3000,
-          "district:parent",
-        )
-      : Promise.resolve({ data: null }),
-    readHoldersForRender(supabase, district, "district:holders"),
-  ]);
-
-  return {
-    district,
-    parent: (parentRes.data as ParentRow | null) ?? null,
-    holders,
-  };
-});
 
 // FIX-684: the title needs the district's name, its chamber and its parent's
 // name — one jurisdictions read with the parent embedded through the
@@ -132,10 +87,11 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function DistrictPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const data = await loadDistrict(id);
-  // FIX-1227: every read is in loadDistrict — a timed-out one must be cached
-  // neither as this page nor as a 404.
+  // FIX-1227: every read is in loadDistrict (and the layout's one, for an id
+  // that is no district) — a timed-out one must be cached neither as this page
+  // nor as a 404.
   assertRenderNotDegraded();
-  if (!data) notFound();
+  if (data === null || data === "unread") notFound();
 
   const { district, parent, holders } = data;
   const meta = district.metadata ?? {};
@@ -235,6 +191,8 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
           </ul>
         )}
       </section>
+
+      <DistrictCommunity key={`community:${district.id}`} id={district.id} name={district.short_name ?? district.name ?? "this district"} />
     </main>
   );
 }

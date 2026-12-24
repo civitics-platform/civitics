@@ -356,7 +356,7 @@ export default async function DeskPage() {
 
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
-    <HomePairProvider initial={homePair}>
+    <HomePairProvider stored={{ pair: homePair }}>
       <div className="min-h-screen bg-paper">
         <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
           {/* Header */}
@@ -421,8 +421,6 @@ export default async function DeskPage() {
               verifiedJurisdictions={verifiedJurisdictions}
               earliestExpiry={earliestExpiry}
               officialClaims={officialClaims}
-              initialState={prefs?.home_state ?? null}
-              initialDistrict={prefs?.home_district ?? null}
               districts={deskDistricts}
               districtsState={userDistricts?.source === "grants" ? userDistricts.state : null}
               representatives={deskRepresentatives}

@@ -21,14 +21,14 @@ describe("the Desk's header line", () => {
 
   it("is drawn from the shared pair, not from the stored one", () => {
     const page = code("page.tsx");
-    assert.match(page, /<HomePairProvider initial=\{homePair\}>/);
+    assert.match(page, /<HomePairProvider stored=\{\{ pair: homePair \}\}>/);
     assert.match(page, /\{constituentLine \? <p[^>]*>\{constituentLine\}<\/p> : <HomeLine \/>\}/);
     assert.equal((page.match(/prefs\.home_district/g) ?? []).length, 1, "the stored pair is read once, into the provider");
     const pair = code("components", "HomePair.tsx");
     assert.match(pair, /homeLine\(useContext\(HomePair\)\.pair\)/);
-    assert.match(pair, /<DistrictPicker \{\.\.\.props\} onSaved=\{setPair\} \/>/);
+    assert.match(pair, /<DistrictPicker\s[^>]*onSaved=\{setPair\}\s*\/>/);
     assert.doesNotMatch(pair, /fetch\(|router|location/);
-    assert.match(code("components", "VerificationModule.tsx"), /<DeskDistrictPicker initialState/);
+    assert.match(code("components", "VerificationModule.tsx"), /<DeskDistrictPicker \/>/);
   });
 
   it("hears a save from the map only after it succeeded, and one from the list", () => {

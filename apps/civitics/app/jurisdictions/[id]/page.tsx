@@ -8,8 +8,10 @@
 // spending_records table. Initiatives are proposals(type='initiative') joined to
 // initiative_details; spending is financial_relationships sourced from agencies
 // in the jurisdiction.
+//
+// cc-465: a district never renders here. layout.tsx sends it to /districts/<id>.
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@supabase/supabase-js";
 import { JurisdictionHeader } from "./components/JurisdictionHeader";
 import { SyntheticBanner } from "../../components/integrity/Synthetic";
 import { BoundarySvg, type BoundarySvgData } from "./components/BoundarySvg";
@@ -40,19 +42,12 @@ import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
 import { canonicalForEntity } from "@/lib/canonical";
+import { jurisdictionMapHref } from "@/lib/district-maps/map-link";
+import { anonClient, loadJurisdiction, UUID_RE } from "./load";
 
 export const revalidate = 300;
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OFFICIALS_LIMIT = 50;
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function anonClient(): any {
-  return createClient(
-    process.env["NEXT_PUBLIC_SUPABASE_URL"]!,
-    process.env["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]!
-  );
-}
 
 function getFiscalYear(isoDate: string | null): string {
   if (!isoDate) return "Unknown";
@@ -140,66 +135,13 @@ export default async function JurisdictionPage({ params }: { params: Promise<{ i
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
 
-  const supabase = anonClient();
-
-  // FIX-634: ONE consolidating RPC replaces the ~11-query request-path fan-out
-  // (parent, boundary, children, institutions, officials, proposals, meetings,
-  // initiatives, activity, + two spending queries). The 2026-06-21 incident was
-  // a crawl across hundreds of unique ids — every hit a full cache-miss render
-  // firing ~37 Supabase calls, which blew past the connection pool (522 → 504s).
-  // One call = one connection. Each section below mirrors the exact shape the
-  // old per-section queries returned, so the downstream .map() shaping is
-  // unchanged.
-  //
-  // FIX-683 (item 4): the empty district/county leaves (~10k, not in
-  // jurisdiction_page_cache) were the ones a crawl hammered, and on a cache miss
-  // get_jurisdiction_page falls back to _live — which still fires the expensive
-  // boundary PostGIS/geometry read. We now read the cache table BY PK directly:
-  //   * member with cached payload → render from it (skips the RPC wrapper).
-  //   * empty leaf (definite miss)  → leave payload null → the base-row shell
-  //     below renders WITHOUT ever cold-reading the geometry.
-  //   * cache lookup degraded       → fall back to the RPC wrapper (handles a
-  //     cold cache + _live), preserving correctness on a hiccup.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let payload: any = null;
-  {
-    const lookup = await lookupJurisdictionCache(supabase, id, true);
-    if (lookup.payload) {
-      payload = lookup.payload;
-    } else if (lookup.isMember === null) {
-      const { data } = await withDbTimeout(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        supabase.rpc("get_jurisdiction_page", { p_id: id }) as PromiseLike<{ data: any }>,
-        3000,
-        "jurisdiction:page-rpc",
-      );
-      payload = data ?? null;
-    }
-    // else: empty leaf → payload stays null → base-row shell renders below.
-  }
-
-  // Safe fallback: a DB hiccup must not 500 the page. If the RPC errored, still
-  // resolve the base jurisdiction row so the shell renders (sections empty);
-  // only notFound() when the jurisdiction genuinely doesn't exist.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let jurisdiction: any = payload?.jurisdiction ?? null;
-  if (!jurisdiction) {
-    const { data: base } = await withDbTimeout(
-      supabase
-        .from("jurisdictions")
-        .select("id, name, short_name, type, parent_id, population, timezone, fips_code, is_synthetic")
-        .eq("id", id)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .maybeSingle() as PromiseLike<{ data: any }>,
-      3000,
-      "jurisdiction:base-fallback",
-    );
-    jurisdiction = base ?? null;
-  }
+  const { payload, jurisdiction } = await loadJurisdiction(id);
   // FIX-1227: every read has settled — a timed-out one must be cached neither
   // as this page nor as a 404.
   assertRenderNotDegraded();
   if (!jurisdiction) notFound();
+
+  const mapHref = jurisdictionMapHref(jurisdiction);
 
   // ── Shape section data ──────────────────────────────────────────────────────
   const parent = (payload?.parent ?? null) as { id: string; name: string } | null;
@@ -304,6 +246,14 @@ export default async function JurisdictionPage({ params }: { params: Promise<{ i
         {jurisdiction.is_synthetic && <SyntheticBanner className="mb-4" />}
 
         <JurisdictionHeader jurisdiction={jurisdiction} parent={parent} />
+
+        {mapHref && (
+          <p className="mt-3 text-sm">
+            <Link href={mapHref} className="font-medium text-accent hover:underline">
+              Districts and counties on the map →
+            </Link>
+          </p>
+        )}
 
         {boundary && (
           <div className="mt-4">

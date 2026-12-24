@@ -202,6 +202,11 @@ export default async function JurisdictionsIndexPage({
           <p className="mt-1 text-sm text-ink-soft/70">
             States, counties, cities, and districts across the United States.
           </p>
+          <p className="mt-2 text-sm">
+            <Link href="/districts" className="font-medium text-accent hover:underline">
+              Find a district on the map →
+            </Link>
+          </p>
         </header>
 
         {/* Featured shortcuts */}

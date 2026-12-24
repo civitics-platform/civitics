@@ -28,6 +28,7 @@ import type {
   SearchInstitution,
 } from "@/lib/search/types";
 import { Icon } from "@civitics/graph";
+import { jurisdictionHref } from "@/lib/jurisdiction-href";
 import { alsoLine } from "@/lib/person-records";
 import { FormerBadge } from "./FormerBadge";
 
@@ -91,7 +92,7 @@ function flattenResults(results: SearchResults): FlatResult[] {
 function hrefFor(r: FlatResult): string {
   if (r.kind === "official")     return `/officials/${r.data.id}`;
   if (r.kind === "proposal")     return `/proposals/${r.data.id}`;
-  if (r.kind === "jurisdiction") return `/jurisdictions/${r.data.id}`;
+  if (r.kind === "jurisdiction") return jurisdictionHref({ id: r.data.id, type: r.data.jurisdiction_type });
   if (r.kind === "institution")  return `/institutions/${r.data.id}`;
   if (r.kind === "financial")    return `/donors/${r.data.id}`;
   return `/agencies/${r.data.id}`;
@@ -451,7 +452,7 @@ export function GlobalSearch({
                 Jurisdictions
               </p>
               {(results.jurisdictions ?? []).slice(0, 2).map((j, i) => (
-                <a key={j.id} role="option" aria-selected={selectedIdx === offJurisdiction + i} href={`/jurisdictions/${j.id}`} onClick={() => setOpen(false)}>
+                <a key={j.id} role="option" aria-selected={selectedIdx === offJurisdiction + i} href={jurisdictionHref({ id: j.id, type: j.jurisdiction_type })} onClick={() => setOpen(false)}>
                   <JurisdictionResult j={j} selected={selectedIdx === offJurisdiction + i} />
                 </a>
               ))}
