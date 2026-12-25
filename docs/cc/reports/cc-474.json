@@ -1,0 +1,74 @@
+{
+  "cc": "474",
+  "prompt": "cc-prompt-474-fix1541-fix1491-on-prod-supervised-the-plum-restore-the-dry-plan-read-craigs-go-one-applied-run-the-statute-rows-read-and-delete-one-agency-page-refresh-records.md",
+  "started_at": "2026-12-25T05:39:06Z",
+  "finished_at": "2026-12-25T07:18:53Z",
+  "head_before": "b7912595",
+  "head_after": "4455427a",
+  "commits": [
+    {
+      "sha": "05a3ff93",
+      "subject": "[skip vercel] fix(data): the hand run on prod ends by draining, a page view no longer stops the statute rows' delete, and the read after an applied run shows PLUM's ends and the held rows (cc-474 Item 1)"
+    },
+    {
+      "sha": "e06e5f92",
+      "subject": "[skip vercel] docs(audit): prod after the PLUM restore and before the applied run — the dry plan's 40 writes, who it ends and why, the rows it switches on and off, and the 18 rows named after laws with nothing that refuses (cc-474 Item 5)"
+    },
+    {
+      "sha": "307ad430",
+      "subject": "[skip vercel] docs(fixes): file FIX-1550 — the OpenStates writer replaces a row's source_ids whole, so another source's id on a legislator's row is lost at each import (cc-474)"
+    },
+    {
+      "sha": "bfcdd0f4",
+      "subject": "[skip vercel] docs(ops): prod after the PLUM restore, one applied run, the statute rows' delete and one page refresh — each claim, the counts, what a page does not show, and that the restore and the delete are done; the audit's runs and readings; plan step s5zn (cc-474 Item 12)"
+    },
+    {
+      "sha": "23b454de",
+      "subject": "[skip vercel] chore(fixes): close FIX-1491 on prod — the 18 officials rows named after laws are deleted"
+    },
+    {
+      "sha": "4ee582c4",
+      "subject": "[skip vercel] chore(fixes): record FIX-1541 on prod — people the PLUM Book says left read as having left"
+    },
+    {
+      "sha": "bf7d5fe8",
+      "subject": "[skip vercel] chore(fixes): record FIX-1544 on prod — the CFPB's confirmation is stored"
+    },
+    {
+      "sha": "1056d823",
+      "subject": "[skip vercel] chore(fixes): record FIX-1546 on prod — Penny Pritzker's row reads the office's title and dates"
+    },
+    {
+      "sha": "e8fd1ef0",
+      "subject": "[skip vercel] chore(fixes): close FIX-1527 on prod — agency heads who left read as former"
+    },
+    {
+      "sha": "4455427a",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-474 — FIX-1491 and FIX-1527 closed prod-only on 23b454de and e8fd1ef0; FIX-1541, FIX-1544 and FIX-1546 recorded prod-only; FIX-1550 filed; 37 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1491",
+    "FIX-1527",
+    "FIX-1541",
+    "FIX-1544",
+    "FIX-1546"
+  ],
+  "fixes_filed": [
+    "FIX-1550"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "on Craig's go: (1) the PLUM restore, claim 06:37:59.317Z to 06:38:15.130Z 12-25, 203 metadata.plum_book keys; (2) one applied agency-leadership run, claim 06:42:47.584Z to 06:43:39.877Z, 40 writes, and its data_sync_log row; (3) the statute rows' delete, claim 06:44:04.682Z to 06:44:12.792Z, 18 officials, 18 edges, 18 sitemap ids, 17 search rows, 1 queue row; (4) the agency pages' refresh, claim 06:44:36.092Z to 06:44:48.155Z, 140 agency_page_cache rows and its VACUUM (ANALYZE). Before and after them, two dry runs' own data_sync_log rows, 06:38:31Z and about 06:45Z",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1543",
+      "what": "Martin Makary's, Aaron Reitz's and Abigail Slater's confirmations read ended on prod, after a PLUM Book import that writes there",
+      "after": "2026-12-25"
+    }
+  ]
+}
