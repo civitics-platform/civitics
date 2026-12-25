@@ -6099,6 +6099,11 @@ on two shadow Sundays with 0 missed,** and on Craig.
 - **Bounded.** Steps 1 and 2 share five minutes. Past it, or on any error, one
   warning says why, and the landing goes on with the statements it always had.
   With no base the statements are the same too.
+- **A fault in the shadow's own code is one warning, never the landing's**
+  (cc-473): `[landing-shadow] given up for this landing, which goes on as before:
+  <where>: <reason>`, `<where>` being the call it happened in. The shadow is then
+  off for the night. The sync row's report stops where it got to, with `base_ok`
+  false; `shadow.json` and `gone.tsv.gz` are not kept.
 - **Never** for a scoped run or a local database.
 - **To switch it off:** `FEC_LANDING_SHADOW=off`, read once a run. Unset is on;
   any other word is on, with a warning. The recipient maps are still kept. No
@@ -6115,8 +6120,8 @@ on two shadow Sundays with 0 missed,** and on Craig.
 
 | field | what it says |
 |---|---|
-| `version` | the report's shape, 1 |
-| `base`, `base_ok`, `reason` | the base's stamp or `none`; whether it was merged; why not |
+| `version` | the report's shape: 2 from cc-473, which added `failed` and `stage_error` |
+| `base`, `base_ok`, `reason` | the base's stamp or `none`; whether it was merged and the shadow ran to its end; why not |
 | `resumed` | an earlier night landed part of this drop, so the counts are this night's alone |
 | `latest_date`, `writer_version` | each side's date rule and bound, and writers' version. A difference moves many rows at once |
 | `seconds` | `download`, `check`, `merge` |
@@ -6124,7 +6129,18 @@ on two shadow Sundays with 0 missed,** and on Craig.
 | `records`, `gone` | pairs at $200, by route: `C` a candidate, `M` a committee |
 | `would_send` | records of changed donors, by writer. Two that are one stored row count twice here and once in `sent` |
 | `recipients` | FEC ids `moved`, `new` and `left` in each map; `not computable` when the base kept no maps |
-| `stages` | by writer: `sent`, `would_send`, `written`, `changed` (the server's own count of `written`), `missed`, `partial`. Null: did not run to its end this night |
+| `stages` | by writer: `sent`, `would_send`, `written`, `changed` (the server's own count of `written`), `missed`, `partial`, and `failed`, the rows of `sent` in batches the database refused. Null: did not run to its end this night, or no shadow was counting |
+| `stage_error` | the error that stopped the individual stage, or null. The run goes on without the rest of the cycle and its sync row still ends `complete` |
+
+**A landing with `failed` over 0 or a `stage_error` is not a base a changed-only
+landing may trust** (the live step's rule, not built). The watermark moves past a
+failed batch, and the refused rows are no miss. Where the report does not say it:
+
+- a landing that took two nights has a report on each night's row, and the second
+  does not repeat the first's `failed`. Read both;
+- with no base `stages` is null, and the row's `rows_failed` is every writer's sum;
+- a stage that stops before the shadow starts, in the unzip or the sort, leaves no
+  `landing_shadow` at all.
 
 **Reading a miss.** Look the sample up in `shadow.json`. `recipient moved` is
 expected when an official or a committee was merged. `unexplained` is a row that
