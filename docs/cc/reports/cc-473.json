@@ -1,0 +1,37 @@
+{
+  "cc": "473",
+  "prompt": "cc-prompt-473-fix1533-the-landings-shadow-cannot-fail-the-landing-every-call-into-it-is-caught-a-stages-failed-batches-and-a-swallowed-stage-error-go-in-its-report-code-only.md",
+  "started_at": "2026-12-25T03:07:51Z",
+  "finished_at": "2026-12-25T03:40:20Z",
+  "head_before": "8dede095",
+  "head_after": "517905fe",
+  "commits": [
+    {
+      "sha": "4e7aa633",
+      "subject": "[skip vercel] fix(data): a fault in the FEC landing's shadow is one warning and never the landing's — every call the stage makes into it is caught, and the first gives the shadow up for the night (cc-473 Item 1)"
+    },
+    {
+      "sha": "e0c3124f",
+      "subject": "[skip vercel] feat(data): the FEC landing's shadow report says what the landing itself lost — the rows each writer's failed batches held, and the error that stopped the stage (cc-473 Item 2)"
+    },
+    {
+      "sha": "517905fe",
+      "subject": "[skip vercel] docs(ops): a fault in the FEC landing's shadow is one warning, what the report's two new fields say, and that a landing with either set is no base to trust (cc-473 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1533",
+      "what": "Sun 2027-01-03's landing_shadow for 2026 reads version 2, failed 0 in each of the three stages and stage_error null; a value other than those is the read's first line",
+      "after": "2027-01-04T02:00Z"
+    }
+  ]
+}
