@@ -1,6 +1,6 @@
 # The PLUM Book import on prod, forced dry, and what it would write (cc-479, FIX-1548, FIX-1543, FIX-1545, FIX-1549)
 
-What prod held and what the import would write, as read before Craig was asked. How to read a plan: OPERATIONS §Who heads an agency.
+What prod held and what the import would write, as read before Craig was asked. The runs and the readings after are at the end. How to read a plan: OPERATIONS §Who heads an agency.
 The plan file is 3,638,269 bytes, over the 1 MB line, so it is not committed: sha256 `3b215ea56a6e2bf8bec765f9fce35dbb8f224eca87478dcb62c7aa8211a37692`.
 
 ## The plan
@@ -201,3 +201,85 @@ PLUM also has an end for Kramer, Szabo, Turner and Busterud (EPA), Shumate (DOJ)
 | confirmations, open | 533, 521 |
 | confirmations carrying PLUM's record | 203 |
 | dead tuples: officials, entity_connections | 46, 1,786 |
+
+## Craig's answer
+
+"go — switch on, import, then the pass". The question named the 46 rows taken by name alone and the four the pass would end.
+
+## The runs
+
+| | the gate | the claim | result |
+|---|---|---|---|
+| the switch row | ok at 09:26:31Z | 09:26:35.964Z to 09:26:41.864Z, 5.9 s | one row, `{"enabled": true}` |
+| the import | ok at 09:26:48Z | 09:26:51.811Z to 09:30:43.877Z, 232.1 s | 1,080 inserted, 9,068 updated, 0 failed |
+| the pass | ok at 09:33:28Z | 09:33:33.403Z to 09:34:40.491Z, 67.1 s | 0 inserted, 8 updated, 0 failed |
+| the refresh | ok at 09:34:55Z | 09:35:00.866Z to 09:35:12.931Z, 12.1 s | 140 pages, 41 changed, 99 the same |
+
+Each gate opened on its first poll with nothing blocked. The pass's waited 90.7 s, the pacer that keeps a launch off the half hour.
+
+- **The applied import was the dry run's, write for write:** the two plan files differ in the `dry_run` flag alone. The applied one is 3,638,270 bytes, sha256 `fcac077c61ba842d0bae12306df2ba2bdbcfc4923d9cb4fe4ad9f90929c91e6c`.
+- **The time:** 232 s against the 326 s estimated, about 170 s of it writing.
+- **Inside the import's claim** one pipeline logged `skipped`, `financial_entity_totals_refresh` at 09:27:00Z, for the held session, and four dispatcher lines fell: 57785 to 57788, two reaps and two `nothing_due`. The other three claims had neither.
+- **The pass's plan,** dry at 09:30:53Z, 51 s: 4 confirmations ended, 4 rows to inactive, nothing else. It held every condition, so no second question was asked.
+
+| who the pass ended | the post | confirmed | the day |
+|---|---|---|---|
+| Aaron Reitz | an Assistant Attorney General (DOJ) | 2025-03-26 | 2025-06-11 |
+| Abigail Slater | an Assistant Attorney General (DOJ) | 2025-03-11 | 2026-02-12 |
+| James Caggy | an Assistant Secretary of Defense (DOD) | 2025-12-18 | 2026-05-09 |
+| Martin Makary | Commissioner of Food and Drugs (HHS) | 2025-03-25 | 2026-05-12 |
+
+## Prod after
+
+The same two files, at 09:35:13Z and 09:35:15Z.
+
+| | before, 09:12Z | after, 09:35Z |
+|---|---|---|
+| PLUM Book rows | 9,435 | 10,515 |
+| active | 5,444 | 5,629 |
+| with a date | 0 | 8,494 |
+| with neither date, active and inactive | 5,444 and 3,991 | 283 and 1,738 |
+| active with no open appointment | 1,462 | 0 |
+| inactive and holding an open post that reads current: PLUM Book rows | 817 | 0 |
+| the same, rows of other sources | 18 | 19 |
+| EPA, DHS, NRC: open posts on a row that reads Former | 56, 79, 14 | 0, 0, 0 |
+| Defense appointments, open | 0 | 520, 396 |
+| Agriculture | 0 | 520, 365 |
+| OMB | 0 | 80, 54 |
+| Consumer Product Safety | 0 | 33, 16 |
+| National Cyber Director | 0 | 22, 19 |
+| Access Board | 0 | 14, 13 |
+| names on two rows made by the run at one agency | | 0 |
+| Brooke Rollins's rows | 2 | 2 |
+| confirmations, open | 533, 521 | 533, 517 |
+| confirmations carrying PLUM's record | 203 | 335 |
+| confirmations ended by the PLUM Book | 11 | 15 |
+| confirmations written over by another source | 0 | 0 |
+| kept rows whose active mark disagrees with their appointments | 0 | 0 |
+| the six heads | | the same |
+
+**A second dry run of each, ended by 09:36:07Z, planned 0 rows and 0 edges.**
+
+- **The 283 active rows with neither date** are the 236 that carry a nomination id, which the pass keeps, and 47 whose record in PLUM has no start.
+- **The 1,738 inactive ones** read "dates not on record". The clone has 247. Prod holds more PLUM Book rows, 10,515 against 9,188: the older import made them, and the file does not reach an inactive row it no longer lists.
+- **The 19 who serve and read Former on a row of another source:**
+
+| the row | who |
+|---|---|
+| a candidate or a former member, from FEC (10) | Anthony Ramirez, Charles King, Connie Conway, Dan Bishop, James Miller, Michael Waltz, Michelle Steel, Seth Cohen, Jessica Taylor, Kelly Loeffler |
+| a council member (5) | Alex Parker, Jane Kim, John Carroll, John Walker, Patricia Lee |
+| a judge (1) | Samuel Nelson |
+| a former agency head, from Wikidata (3) | Janet Dhillon (EEOC), Kristi Noem (DHS), Linda McMahon (SBA) |
+
+Connie Conway is the one added: her row, a former Representative's, took PLUM's post at Agriculture. The import never writes these rows' active mark.
+
+## The two tables
+
+| | officials | entity_connections |
+|---|---|---|
+| dead before | 46 | 1,786 |
+| dead at 09:35:13Z | 4 | 1,984 |
+| last vacuum | autovacuum, 09:30:49Z 12-25, six seconds after the import | dispatched, 12:57:02Z 12-24 |
+| its dispatched vacuum is due | at 600 dead, or 2027-01-01T09:30Z | at 340,833 dead, or 12:57Z 12-25 |
+
+No vacuum was run by hand.

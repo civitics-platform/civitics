@@ -56,6 +56,7 @@ steps:
   - {id: s5zo, kind: cc, ref: "cc-475", title: "the PLUM Book import: a row reads its current post, a confirmation's edge is left alone, Agriculture and Defense matched, a dry run (FIX-1548, FIX-1543, FIX-1545)", done: 2026-12-25}
   - {id: s5zp, kind: cc, ref: "cc-476", title: "one PLUM person one row; an ambiguous name takes the row appointed there; the import behind a switch with a prod key (FIX-1549); the OpenStates writer merges source_ids (FIX-1550)", done: 2026-12-25}
   - {id: s5zq, kind: cc, ref: "cc-477", title: "the governors' evidence read: two sources beside our states, whose row, where one shows", done: 2026-12-25}
+  - {id: s5zr, kind: cc, ref: "cc-479", title: "the PLUM Book import's first run on prod: a row reads its current post, one person one row, Agriculture and Defense (FIX-1548, FIX-1543, FIX-1545, FIX-1549)", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -509,6 +510,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   The OpenStates writer keeps another source's id on a legislator's row (FIX-1550). Proved
   on the clone; prod's import is the next prompt's: the plan, the switch, the import, the
   pass.
+- **cc-479** (s5zr) ran that import on prod, on Craig's go: the switch row, 10,148 writes,
+  0 failed, the pass, which ended Makary, Reitz, Slater and Caggy, and one refresh of the
+  agency pages. PLUM Book rows that read Former while serving went from 817 to 0. The
+  switch stays on: a week PLUM's file changes is imported unattended.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

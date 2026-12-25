@@ -6303,7 +6303,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476, cc-479)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6726,24 +6726,32 @@ the primary's `packages/data` takes no claim. Without `--dry-run`, run it as the
 refused while somebody else holds the session. `--force` here means "read a file whose
 version is stored"; it does not claim over live writers.
 
-**Prod's first import is by hand,** supervised. Until the switch row is there the weekly run
-is dry, so a new file from PLUM cannot make the import by itself. From the primary's
-`packages/data`, read the plan first:
+**On prod (cc-479, 12-25). The switch is on.** Craig read the forced dry plan first. Then
+four commands, each through the gate with its own claim, 0 failed:
 
-```bash
-pnpm run data:plum-book:prod -- --force --dry-run --plan <file>
-```
+| what | the claim | what it wrote |
+|---|---|---|
+| the switch row | 09:26:35Z to 09:26:41Z | `plum_book_apply` |
+| the import, forced | 09:26:51Z to 09:30:43Z | 10,148 writes: 1,080 people and 1,189 appointments in, 7,664 rows and 77 of its own appointments changed, 134 records beside confirmations, 4 appointments swept |
+| the pass | 09:33:33Z to 09:34:40Z | 8 writes: Reitz, Slater (DOJ), Makary (HHS) and Caggy (DOD) ended on PLUM's day, their rows inactive |
+| the agency pages' refresh | 09:35:00Z to 09:35:12Z | 140 pages, 41 changed |
 
-Then, on Craig's go, the switch, the import and the pass, each through the gate:
+821 rows went from Former to serving and 1,436 the other way, 156 of them people the file
+dropped. PLUM Book rows that read inactive while their person serves went from 817 to 0;
+19 rows of other sources still do. Defense holds 520 PLUM appointments, 396 open, and
+Agriculture 520 and 365. A second dry run of the import and of the pass planned nothing.
+The plan and the readings are in `docs/audits/2026-12-25-plum-book-prod-first-import.md`;
+`scripts/fix1549-read-plum-book.sql` reads the state.
 
-```bash
-pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 6 --reason "…" --then "node ../../scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file ../../scripts/fix1549-plum-book-switch-on.sql"
-pnpm run session:wait-for-gate:prod --expected-minutes 10 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "…" --then "pnpm run data:plum-book:prod -- --force --plan <file>"
-pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "…" --then "pnpm run data:agency-leadership:prod -- --plan <file>"
-```
-
-After them, `VACUUM (ANALYZE)` on `officials` and `entity_connections`, and the agency
-pages' refresh (`scripts/fix1520-refresh-agency-pages.sql`).
+- **The import takes other people's rows by name alone** when the store has one row of that
+  name. 46 on prod gained a PLUM id, 32 candidates and 14 state legislators or judges, and
+  33 of them a post at one of the six agencies. Some may be two people (FIX-1469).
+- **A week PLUM's file changes is now imported unattended** on Saturday, about 22:31Z, and
+  the pass follows it in the same block. Nothing refreshes the agency pages after it.
+- **A forced import by hand takes about 4 minutes there** when there are 10,000 writes, and
+  one minute dry. `--expected-minutes 6` held it.
+- **Neither table needs a hand vacuum.** Autovacuum took `officials` six seconds after the
+  import; `entity_connections` keeps its dispatched row.
 
 **On the clone (cc-475, 12-25 05:53Z to 06:00Z).** The forced import of the file of
 2026-10-12, over the same file: 1,298 people in, at six agencies (DOD 592, USDA 571, OMB
@@ -6782,9 +6790,9 @@ wrote over 278 confirmations and switched 41 nominees' rows off.
 pairs were already confirmations before prod's first run, taken by an older one. Of
 PLUM's record only the end was left, in the `ended_at` column, and that run cleared
 it: its plan file has the three days as `before.ended_at`, and no start to judge them
-by. They read as serving on prod until PLUM's file changes, or the import is run with
-`--force`. Makary's row had been inactive; the run of 12-25 switched it on, because the
-store holds an open confirmation of his and no record of an end. Molinaro's confirmation on prod is on a row of its own, apart from PLUM's.
+by. The import of 12-25 09:26Z brought PLUM's record for each, and the pass after it
+ended all three (cc-479, above). Until then they read as serving. Molinaro's confirmation
+on prod is on a row of its own, apart from PLUM's.
 
 ### Windows-Specific: Exit Code Fix
 
