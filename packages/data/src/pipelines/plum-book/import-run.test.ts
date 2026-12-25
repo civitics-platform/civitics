@@ -56,9 +56,9 @@ function client(tables: Record<string, Row[]>) {
       insert: (values: Row[]) => { ops.push({ table, kind: "insert", values }); act = () => values.map((v) => add(table, v)); return q; },
       upsert: (values: Row[], how: { ignoreDuplicates: boolean }) => {
         ops.push({ table, kind: "upsert", values });
-        act = () => values.map((v) => {
+        act = () => values.flatMap((v) => {
           const has = rows.find((r) => PAIR.every((k) => r[k] === v[k]));
-          return has === undefined ? add(table, v) : how.ignoreDuplicates ? has : Object.assign(has, structuredClone(v));
+          return has === undefined ? [add(table, v)] : how.ignoreDuplicates ? [] : [Object.assign(has, structuredClone(v))];
         });
         return q;
       },
@@ -110,10 +110,10 @@ test("A, B: a known PLUM Book row whose ended post is listed first reads the cur
   const c = world([official("o1", "PAT DOE", "plum_book", { source_ids: { plum_id: "p1" } })]);
   const first = await go(c, TWO_POSTS);
   assert.deepEqual(reads(c.row("o1")), ["NEW POST", true, "2025-02-01", null]);
-  assert.equal(first.updated, 1);
+  assert.equal(first.updated, 3, "the row, and an edge at each agency");
   c.ops.length = 0;
   const second = await go(c, TWO_POSTS);
-  assert.deepEqual(rowWrites(c), []);
+  assert.deepEqual(c.ops, []);
   assert.deepEqual([second.inserted, second.updated, second.failed], [0, 0, 0]);
 });
 
@@ -132,8 +132,7 @@ test("C: a candidate's row and a nominee's, linked by name, get the plum_id and 
     official("cand", "Cam Didate", "fec_bulk_cn", { tier: "candidate", ...kept, source_ids: { fec_candidate_id: "H1" } }),
     official("nom", "Nom Inee", "congress_nominations", { role_title: "Under Secretary of X", is_active: true, source_ids: { congress_nomination_id: "119-1-00" } }),
   ]);
-  const { updated } = await go(c, [["p1", "CAM DIDATE", "AIDE, DEPARTMENT OF X", "2021-02-01", "2024-01-01"], ["p2", "NOM INEE", "ADVISOR, DEPARTMENT OF X", "2025-02-01", "2025-06-01"]]);
-  assert.equal(updated, 2);
+  await go(c, [["p1", "CAM DIDATE", "AIDE, DEPARTMENT OF X", "2021-02-01", "2024-01-01"], ["p2", "NOM INEE", "ADVISOR, DEPARTMENT OF X", "2025-02-01", "2025-06-01"]]);
   assert.deepEqual(reads(c.row("cand")), Object.values(kept));
   assert.deepEqual(c.row("cand")["source_ids"], { fec_candidate_id: "H1", plum_id: "p1" });
   assert.deepEqual(reads(c.row("nom")), ["Under Secretary of X", true, null, null]);
@@ -161,4 +160,83 @@ test("a row whose PLUM id is not in the file any more takes the one that reached
   await go(c, TWO_POSTS);
   assert.deepEqual(c.row("o1")["source_ids"], { plum_id: "p1" });
   assert.equal(rowWrites(c).length, 1, "the id and the values in one write");
+});
+
+// ── the edges ───────────────────────────────────────────────────────────────
+
+const edge = (id: string, from_id: string, source: string, over: Row = {}, metadata: Row = {}): Row => ({
+  id, from_type: "official", from_id, to_type: "agency", to_id: "x", connection_type: "appointment",
+  evidence_source: source, strength: 1, occurred_at: "2025-02-01", ended_at: null, derived_at: "2026-01-01", ...over, metadata,
+});
+const plumRow = (over: Row = {}) => official("o1", "PAT DOE", "plum_book", { source_ids: { plum_id: "p1" }, ...over });
+const edgeWrites = (c: ReturnType<typeof client>) => c.ops.filter((o) => o.table === "entity_connections");
+const edgeOf = (c: ReturnType<typeof client>, id: string) => (c.tables["entity_connections"] ?? []).find((r) => r["id"] === id) as Row & { metadata: Row };
+const SERVING: Line[] = [["p1", "PAT DOE", "CHAIR, DEPARTMENT OF X", "2025-02-01"]];
+const LEFT: Line[] = [["p1", "PAT DOE", "CHAIR, DEPARTMENT OF X", "2025-02-01", "2026-03-01"]];
+const RECORD = {
+  position_title: "CHAIR", start_date: "2025-02-01", end_date: null, is_current: true, source_date: SOURCE_DATE,
+  appointment_type: "SCHEDULE C", plum_person_id: "p1", plum_position_id: "pos CHAIR, DEPARTMENT OF X", ended_at: null,
+};
+
+test("E: a confirmation's edge keeps every column and gains PLUM's record; the same record again writes nothing; a new end changes the record alone", async () => {
+  const theirs = { position_title: "Chair of X", is_current: true, congress_nomination_id: "119-1-00" };
+  const c = world([plumRow({ source_ids: { plum_id: "p1", congress_nomination_id: "119-1-00" } })], [edge("e1", "o1", "congress_nominations", { occurred_at: "2025-03-01" }, theirs)]);
+  const before = structuredClone(edgeOf(c, "e1"));
+  assert.equal((await go(c, SERVING)).updated, 1);
+  assert.deepEqual(edgeOf(c, "e1"), { ...before, metadata: { ...theirs, plum_book: RECORD } });
+  c.ops.length = 0;
+  await go(c, SERVING);
+  assert.deepEqual(c.ops, []);
+  await go(c, LEFT);
+  assert.deepEqual(edgeOf(c, "e1"), { ...before, metadata: { ...theirs, plum_book: { ...RECORD, end_date: "2026-03-01", is_current: false, ended_at: "2026-03-01" } } });
+  assert.deepEqual(edgeWrites(c).map((o) => [o.kind, Object.keys(o.values)]), [["update", ["metadata"]]]);
+});
+
+test("F: a Wikidata head's edge is not written at all, nor is one of a source the import does not know", async () => {
+  for (const source of ["wikidata", "somebody_else"]) {
+    const c = world([plumRow({ metadata: { source: "wikidata_agency_leadership" } })], [edge("e1", "o1", source, {}, { is_head: true })]);
+    const before = structuredClone(edgeOf(c, "e1"));
+    await go(c, LEFT);
+    assert.deepEqual([c.ops, edgeOf(c, "e1")], [[], before], source);
+  }
+});
+
+test("G: an own edge that reads the file already is not written; one whose end changed is, and keeps a key the import does not set", async () => {
+  const c = world([plumRow()]);
+  await go(c, SERVING);
+  const [own] = c.tables["entity_connections"] as [Row & { metadata: Row }];
+  assert.deepEqual([own["evidence_source"], own["strength"], own["occurred_at"], own["ended_at"]], ["plum_book", 1, "2025-02-01", null]);
+  own.metadata["noted"] = "by another";
+  c.ops.length = 0;
+  await go(c, SERVING);
+  assert.deepEqual(c.ops, []);
+  await go(c, LEFT);
+  assert.deepEqual([own["strength"], own["ended_at"], own.metadata["end_date"], own.metadata["is_current"], own.metadata["noted"]], [0.5, "2026-03-01", "2026-03-01", false, "by another"]);
+  assert.equal(edgeWrites(c).length, 1);
+});
+
+test("L: the sweep ends the import's own open edge of someone the file no longer has there, once, and nobody else's", async () => {
+  const c = world(
+    [plumRow(), official("o2", "GONE ONE", "plum_book"), official("o3", "CON FIRMED", "congress_nominations")],
+    [edge("e2", "o2", "plum_book", {}, { is_current: true }), edge("e3", "o3", "congress_nominations", {}, { is_current: true })]);
+  await go(c, SERVING);
+  assert.deepEqual([edgeOf(c, "e2")["ended_at"], edgeOf(c, "e2").metadata["is_current"], edgeOf(c, "e3")["ended_at"]], [TODAY, false, null]);
+  c.ops.length = 0;
+  await go(c, SERVING);
+  assert.deepEqual(c.ops, []);
+});
+
+test("H, I, J: a run gives Agriculture and Defense their people, and says which alias it used and what it left", async () => {
+  const c = world([], [], [
+    { id: "ag", name: "U.S. Department of Agriculture", acronym: "USDA", short_name: null, agency_type: "federal" },
+    { id: "df", name: "Department of Defense", acronym: "DOD", short_name: null, agency_type: "federal" },
+  ]);
+  const { metadata } = await go(c, [
+    ["p1", "AG ONE", "AIDE, DEPARTMENT OF AGRICULTURE", "2025-02-01"], ["p2", "DEF ONE", "AIDE, OFFICE OF THE SECRETARY OF WAR", "2025-02-01"],
+    ["p3", "NAVY ONE", "AIDE, DEPARTMENT OF THE NAVY", "2025-02-01"],
+  ]);
+  assert.deepEqual((c.tables["entity_connections"] ?? []).map((e) => e["to_id"]), ["ag", "df"]);
+  assert.equal(c.tables["officials"]?.length, 2);
+  assert.deepEqual([metadata?.["unmatched_segments"], metadata?.["unmatched_occupancies"]], [1, 1]);
+  assert.deepEqual(metadata?.["aliases_used"], [{ segment: "OFFICE OF THE SECRETARY OF WAR", agency: "DOD", occupancies: 1, current: 1 }]);
 });

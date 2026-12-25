@@ -4,6 +4,8 @@
  * what is stored, so a second import of the same file writes nothing.
  */
 
+import { isDeepStrictEqual } from "node:util";
+import { edgeKey, plumRecord, type EdgeValues, type PlumRecord, type StoredEdge } from "../agency-leadership/plan";
 import type { PlumNameRow } from "./resolve";
 
 /** One occupancy of PLUM's file that the run gave to one of our agencies. */
@@ -64,4 +66,73 @@ export function decideRow(row: StoredPlumRow, lead: PlumOccupancy): RowDiff | nu
   if (changed.length === 0) return null;
   const pick = (from: Partial<PlumRowValues>) => Object.fromEntries(changed.map((k) => [k, from[k]])) as Partial<PlumRowValues>;
   return { before: pick(row as PlumRowValues), after: pick(want) };
+}
+
+// ---------------------------------------------------------------------------
+// The appointment edges
+// ---------------------------------------------------------------------------
+
+/** A PLUM record with the officials row it stands on: its id, or a stand-in until it is inserted. */
+export interface PlacedOccupancy extends PlumOccupancy { official: string }
+/** One official's appointment at one agency, as the import wants it stored. */
+export interface WantedEdge { official: string; name: string; agency_id: string; agency: string; values: EdgeValues }
+
+/**
+ * The edge of each pair. A person can hold several posts at one agency: the
+ * current one when there is one, else the most recent by start day.
+ */
+export function wantedEdges(records: readonly PlacedOccupancy[], sourceDate: string): Map<string, WantedEdge> {
+  const chosen = new Map<string, PlacedOccupancy>();
+  for (const r of records) {
+    const key = edgeKey(r.official, r.agencyId), prior = chosen.get(key);
+    if (!prior || (r.isCurrent !== prior.isCurrent ? r.isCurrent : (r.startDate ?? "") > (prior.startDate ?? ""))) chosen.set(key, r);
+  }
+  return new Map([...chosen].map(([key, r]) => [key, {
+    official: r.official, name: r.personName, agency_id: r.agencyId, agency: r.agency,
+    values: {
+      evidence_source: "plum_book", strength: r.isCurrent ? 1 : 0.5, occurred_at: r.startDate, ended_at: r.endDate,
+      metadata: {
+        start_date: r.startDate, end_date: r.endDate, position_title: r.posTitle.slice(0, 300), position_property: "plum_book",
+        appointment_type: r.appointmentType, is_current: r.isCurrent, source_date: sourceDate, plum_person_id: r.personId, plum_position_id: r.positionId,
+      },
+    },
+  }]));
+}
+
+export interface EdgeWrite { official: string; name: string; agency_id: string; agency: string; before: EdgeValues | null; after: EdgeValues }
+/** PLUM's record put beside a confirmation, under its edge's `metadata.plum_book`. */
+export interface RecordWrite { id: string; name: string; agency: string; before: unknown; after: PlumRecord; metadata: Record<string, unknown> }
+export interface EdgesPlan {
+  insert: EdgeWrite[]; update: EdgeWrite[]; records: RecordWrite[];
+  /** The pairs another source's edge holds, by that source: none of their columns is written. */
+  leftAlone: Record<string, string[]>;
+}
+
+/**
+ * What to write of the wanted edges, given what each pair holds (FIX-1543).
+ *   - nothing stored: insert;
+ *   - the import's own edge: update, when a value it sets differs;
+ *   - a confirmation's: the edge stays the nominations pass's, and PLUM's record
+ *     goes beside it, in the shape that pass keeps, when it differs;
+ *   - any other source's, a Wikidata head's: nothing. That pass rebuilds its
+ *     edge each run and would drop the record.
+ */
+export function decideEdges(wanted: ReadonlyMap<string, WantedEdge>, stored: ReadonlyMap<string, StoredEdge>): EdgesPlan {
+  const plan: EdgesPlan = { insert: [], update: [], records: [], leftAlone: {} };
+  for (const [key, { values, ...who }] of wanted) {
+    const has = stored.get(key);
+    if (has === undefined) { plan.insert.push({ ...who, before: null, after: values }); continue; }
+    const { evidence_source, strength, occurred_at, ended_at, metadata } = has;
+    if (evidence_source === "plum_book") {
+      const differs = strength !== values.strength || occurred_at !== values.occurred_at || ended_at !== values.ended_at ||
+        Object.entries(values.metadata).some(([k, v]) => !isDeepStrictEqual(metadata[k] ?? null, v ?? null));
+      if (differs) plan.update.push({ ...who, before: { evidence_source, strength, occurred_at, ended_at, metadata }, after: { ...values, metadata: { ...metadata, ...values.metadata } } });
+      continue;
+    }
+    (plan.leftAlone[evidence_source] ??= []).push(`${who.agency} ${who.name}`);
+    if (evidence_source !== "congress_nominations") continue;
+    const record = plumRecord(values), before = metadata["plum_book"] ?? null;
+    if (!isDeepStrictEqual(before, record)) plan.records.push({ id: has.id, name: who.name, agency: who.agency, before, after: record, metadata: { ...metadata, plum_book: record } });
+  }
+  return plan;
 }
