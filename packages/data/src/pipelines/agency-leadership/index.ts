@@ -248,6 +248,9 @@ export interface UnmatchedOrganization {
   could_be: string[];
 }
 
+/** An organization matched by `ORGANIZATION_ALIASES`, and by nothing else. */
+export interface AliasUsed { organization: string; agency: string; confirmed: number }
+
 export interface Confirmed {
   byAgency: Map<string, Nominee[]>;
   congresses: number[];
@@ -257,6 +260,7 @@ export interface Confirmed {
   dropped: Dropped;
   /** Most confirmations first. Printed for a reader, never guessed at. */
   unmatched: UnmatchedOrganization[];
+  aliases: AliasUsed[];
   /** null when the paging ran to its end; else why it stopped, and then nothing is ended. */
   stopped: string | null;
 }
@@ -294,11 +298,21 @@ const PAGE_SIZE = 250;
 const orgKey = (name: string): string => normalizeName(name.trim().replace(/^(?:u\.?\s?s\.?|united\s+states)\s+/i, ""));
 
 /**
+ * Organizations Congress.gov names in a way neither comparison reaches, as it
+ * writes them, each with our agency's acronym. One is added when a confirmation
+ * has been read under it, never by likeness.
+ */
+const ORGANIZATION_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["Bureau of Consumer Financial Protection", "CFPB"],
+]);
+
+/**
  * The agencies an organization's name could be. Names and short names are
  * compared by `orgKey`: Congress.gov writes "Department of Agriculture", our row
- * "U.S. Department of Agriculture". An acronym is compared as it is.
+ * "U.S. Department of Agriculture". An acronym is compared as it is. The aliases
+ * are asked only when both find nothing.
  */
-function agencyMatcher(agencies: AgencyRow[]): (organization: string) => AgencyRow[] {
+function agencyMatcher(agencies: AgencyRow[]): (organization: string) => { could: AgencyRow[]; byAlias: boolean } {
   const byName = new Map<string, Set<AgencyRow>>(), byAcronym = new Map<string, Set<AgencyRow>>();
   const add = (m: Map<string, Set<AgencyRow>>, key: string, a: AgencyRow) => { if (key !== "") m.set(key, (m.get(key) ?? new Set()).add(a)); };
   for (const a of agencies) {
@@ -306,7 +320,12 @@ function agencyMatcher(agencies: AgencyRow[]): (organization: string) => AgencyR
     if (a.short_name) add(byName, orgKey(a.short_name), a);
     if (a.acronym) add(byAcronym, normalizeName(a.acronym), a);
   }
-  return (organization) => [...new Set([...(byName.get(orgKey(organization)) ?? []), ...(byAcronym.get(normalizeName(organization)) ?? [])])];
+  return (organization) => {
+    const could = [...new Set([...(byName.get(orgKey(organization)) ?? []), ...(byAcronym.get(normalizeName(organization)) ?? [])])];
+    const alias = could.length > 0 ? undefined : ORGANIZATION_ALIASES.get(organization.trim());
+    const known = alias === undefined ? undefined : byAcronym.get(normalizeName(alias));
+    return known === undefined ? { could, byAlias: false } : { could: [...known], byAlias: true };
+  };
 }
 
 /**
@@ -327,8 +346,9 @@ export async function fetchConfirmed(
 
   const agenciesNamed = agencyMatcher(agencies);
   const unmatched = new Map<string, UnmatchedOrganization>();
+  const aliased = new Map<string, AliasUsed>();
   const out: Confirmed = {
-    byAgency: new Map(), congresses, listed: 0, scanned: 0, unmatched: [], stopped: null,
+    byAgency: new Map(), congresses, listed: 0, scanned: 0, unmatched: [], aliases: [], stopped: null,
     dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, not_confirmed: 0, not_our_agency: 0, ambiguous_agency: 0, unparsed: 0 },
   };
   const seen = new Set<string>();
@@ -340,13 +360,18 @@ export async function fetchConfirmed(
     seen.add(nominationId);
     if (!n.nominationType?.isCivilian) return "not_civilian";
     if (!(n.latestAction?.text ?? "").toLowerCase().includes("confirmed")) return "not_confirmed";
-    const [agency, ...others] = agenciesNamed(n.organization ?? "");
+    const { could: [agency, ...others], byAlias } = agenciesNamed(n.organization ?? "");
     if (agency === undefined || others.length > 0) {
       const organization = n.organization ?? "(none named)";
       const line = unmatched.get(organization) ?? { organization, confirmed: 0, could_be: agency === undefined ? [] : [agency, ...others].map((a) => a.name) };
       line.confirmed++;
       unmatched.set(organization, line);
       return agency === undefined ? "not_our_agency" : "ambiguous_agency";
+    }
+    if (byAlias) {
+      const organization = n.organization ?? "", used = aliased.get(organization) ?? { organization, agency: agency.acronym ?? agency.name, confirmed: 0 };
+      used.confirmed++;
+      aliased.set(organization, used);
     }
     const parsed = parseNomineeDescription(n.description ?? "");
     if (!parsed) return "unparsed";
@@ -392,6 +417,8 @@ export async function fetchConfirmed(
   }
 
   out.unmatched = [...unmatched.values()].sort((a, b) => b.confirmed - a.confirmed || a.organization.localeCompare(b.organization));
+  out.aliases = [...aliased.values()];
+  for (const a of out.aliases) console.info(`  Congress.gov: ${a.organization} read as ${a.agency} by its alias, ${a.confirmed} confirmed`);
   console.info(`  Congress.gov: ${out.scanned} of ${out.listed} nominations scanned → confirmed matches for ${out.byAgency.size} agencies; left out: ${JSON.stringify(out.dropped)}; ${out.unmatched.length} organizations not matched`);
   return out;
 }
@@ -624,6 +651,8 @@ export interface LeadershipPlan {
   nominees: Array<NomineeLine & { agency: string }>;
   /** Every organization with a confirmation the match gave to no agency. */
   unmatched_organizations: UnmatchedOrganization[];
+  /** Every organization matched by an alias, with its confirmations. */
+  aliases_used: AliasUsed[];
   /** Whose confirmation the PLUM Book's own end ended, and whose it did not although PLUM reads them as gone. */
   ended_by_plum: NomineesPlan["endedByPlum"]; plum_ends_not_taken: NomineesPlan["plumEndsNotTaken"];
   nominee_rows: PlannedNominees; rows: Writes["rows"]; edges: Writes["edges"];
@@ -710,6 +739,7 @@ export async function runLeadership(
   const planned: PlannedNominees = { inserts: [], adopts: [] };
   let nominees = noNominees();
   let unmatched: UnmatchedOrganization[] = [];
+  let aliases: AliasUsed[] = [];
   let paging: Record<string, unknown> = { skipped: "CONGRESS_API_KEY not set" };
   if (sources.confirmed === null) {
     console.info("\n  Pass 2: Congress.gov nominations — SKIPPED (CONGRESS_API_KEY not set)");
@@ -717,8 +747,9 @@ export async function runLeadership(
     const confirmed = await sources.confirmed(agencies, today);
     const complete = confirmed.stopped === null;
     unmatched = confirmed.unmatched;
+    aliases = confirmed.aliases;
     paging = {
-      congresses: confirmed.congresses, listed: confirmed.listed, scanned: confirmed.scanned, left_out: confirmed.dropped, unmatched_organizations: unmatched.length, complete, ...(complete ? {} : { stopped: confirmed.stopped, later_confirmations_applied: false }),
+      congresses: confirmed.congresses, listed: confirmed.listed, scanned: confirmed.scanned, left_out: confirmed.dropped, unmatched_organizations: unmatched.length, aliases_used: aliases, complete, ...(complete ? {} : { stopped: confirmed.stopped, later_confirmations_applied: false }),
     };
     if (!complete) console.warn(`  Congress.gov: ${confirmed.stopped} — the nominees read are written, and no confirmation ends another this run`);
 
@@ -797,7 +828,7 @@ export async function runLeadership(
       ...(apply ? { written: { ...done, failed: undefined } } : {}),
     },
   };
-  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominees: lines, unmatched_organizations: unmatched,
+  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominees: lines, unmatched_organizations: unmatched, aliases_used: aliases,
     ended_by_plum: nominees.endedByPlum, plum_ends_not_taken: nominees.plumEndsNotTaken, nominee_rows: planned, rows, edges } };
 }
 

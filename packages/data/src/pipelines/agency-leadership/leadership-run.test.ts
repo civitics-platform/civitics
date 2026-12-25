@@ -117,7 +117,7 @@ function sources(w: World, confirmed?: Partial<Confirmed> & { at?: Record<string
       ]),
     }),
     confirmed: confirmed === undefined ? null : async () => ({
-      congresses: [119], listed: 1, scanned: 1, stopped: confirmed.stopped ?? null, unmatched: confirmed.unmatched ?? [],
+      congresses: [119], listed: 1, scanned: 1, stopped: confirmed.stopped ?? null, unmatched: confirmed.unmatched ?? [], aliases: confirmed.aliases ?? [],
       dropped: { repeated: 0, foreign_congress: 0, not_civilian: 0, not_confirmed: 0, not_our_agency: 0, ambiguous_agency: 0, unparsed: 0 },
       byAgency: new Map(Object.entries(confirmed.at ?? {}).map(([agency, list]) => [agency, list.map(([name, on, positionTitle, id], i) =>
         ({ name, confirmedDate: on, positionTitle, nominationId: id ?? `119-${i + 1}-00` }))])),
@@ -524,6 +524,31 @@ test("cc-464 A: an organization the stripped form gives to two agencies goes to 
 test("cc-464 A: an acronym is compared as it is, and a name that is also its own agency's acronym is one agency", async () => {
   const got = await matched([agencyNamed("m", "Global Media Agency", "US AGM"), agencyNamed("c", "CNCS", "CNCS")], ["US AGM", "AGM", "CNCS"]);
   assert.deepEqual(got.to, ["m", null, "c"]);
+});
+
+const CFPB_NAME = "Bureau of Consumer Financial Protection";
+
+test("cc-470 E: Congress.gov's name for the CFPB is read as the CFPB, and no name like it is", async () => {
+  const ours = [agencyNamed("cf", "Consumer Financial Protection Bureau", "CFPB"), agencyNamed("cp", "Consumer Product Safety Commission", "CPSC")];
+  const got = await matched(ours, [CFPB_NAME, CFPB_NAME, "Consumer Financial Protection Bureau", "CFPB", "Bureau of Consumer Protection", `${CFPB_NAME} Board`]);
+  assert.deepEqual(got.to, ["cf", "cf", "cf", "cf", null, null]);
+  assert.deepEqual(got.aliases, [{ organization: CFPB_NAME, agency: "CFPB", confirmed: 2 }], "the two others matched by name and by acronym");
+  assert.deepEqual(got.unmatched.map((u) => u.organization).sort(), [`${CFPB_NAME} Board`, "Bureau of Consumer Protection"].sort());
+});
+
+test("cc-470 E: a name that already matches an agency is not looked up in the aliases, and an alias with no agency of that acronym matches none", async () => {
+  const both = await matched([agencyNamed("own", CFPB_NAME, "BCFP"), agencyNamed("cf", "Another Bureau", "CFPB")], [CFPB_NAME]);
+  assert.deepEqual([both.to, both.aliases], [["own"], []]);
+  const none = await matched([agencyNamed("cp", "Consumer Product Safety Commission", "CPSC")], [CFPB_NAME]);
+  assert.deepEqual([none.to, none.aliases, none.dropped.not_our_agency], [[null], [], 1]);
+  const two = await matched([agencyNamed("a", "One Bureau", "CFPB"), agencyNamed("b", "Two Bureau", "CFPB")], [CFPB_NAME]);
+  assert.deepEqual([two.to, two.aliases, two.dropped.ambiguous_agency], [[null], [], 1]);
+});
+
+test("cc-470 E: the plan and the log row print each alias used", async () => {
+  const c = client(world([], [])), used = [{ organization: CFPB_NAME, agency: "CFPB", confirmed: 1 }];
+  const { plan, result } = await go(c, sources({}, { aliases: used }), false);
+  assert.deepEqual([plan.aliases_used, (result.metadata?.["congress_nominations"] as Row)["aliases_used"]], [used, used]);
 });
 
 test("cc-464 B: a privileged nomination is read like any other, and no count is kept of them", async () => {
