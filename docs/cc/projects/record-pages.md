@@ -50,6 +50,7 @@ steps:
   - {id: s5zi, kind: cc, ref: "cc-464", title: "agency-leadership's leftovers: Agriculture matched, the dead privileged line gone, a title's trailing comma", done: 2026-12-24}
   - {id: s5zj, kind: cc, ref: "cc-466", title: "the agency heads' switch on prod and the first applied run (FIX-1527)", done: 2026-12-24}
   - {id: s5zk, kind: cc, ref: "cc-469", title: "PLUM's own end ends a confirmation; PLUM's record kept beside it; a held row is active only with an open appointment (FIX-1541)", done: 2026-12-25}
+  - {id: s5zl, kind: cc, ref: "cc-470", title: "the statute rows' delete built and rehearsed (FIX-1491); the CFPB's name matched; a former head keeps the office statement's title and dates; the PLUM Book's agency match read", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -483,6 +484,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   having left, Bondi and Chavez-DeRemer months earlier than before. Prod's code is
   the same from the landing on; prod's records wait for the restore, a supervised
   prompt.
+- **cc-470** (s5zl) built the delete of the 18 rows named after laws (FIX-1491) and
+  ran it on the clone; prod's is a supervised step. It matched the CFPB's one
+  confirmation (FIX-1544) and gave Penny Pritzker's row the office statement's title
+  and dates (FIX-1546). It read why the PLUM Book import holds no post at Agriculture
+  or Defense, and filed it: FIX-1545.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

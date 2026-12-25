@@ -6237,7 +6237,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, cc-459, cc-461, cc-464, cc-466, cc-469)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6263,6 +6263,23 @@ dates. A current head's start is the earlier of the office statement's and the
 agency statement's, on the row (`term_start`) and on the edge: Hegseth's read
 2025-09-05 and 2025-01-25. A head cannot be found by `role_title LIKE 'Head of %'`: read
 `metadata.is_head` on the appointment edge.
+
+**A former head the agency's page no longer names** (FIX-1546, cc-470): the
+statement was removed or deprecated. The row goes inactive, and takes
+`role_title`, `term_start` and `term_end` from that person's own statement for the
+agency's office when that statement has ended and is not deprecated. The edge takes
+the same title and dates and loses `end_known: false`; its `why` in the plan is
+"Wikidata no longer states it; end: office statement". Penny Pritzker read "Head of
+DOC" with no dates and reads "Secretary of Commerce", 2013-06-26 to 2017-01-20.
+
+- With no such statement, or while one of theirs for that office is still in force,
+  the row keeps the title and dates it had and the edge's end is unknown.
+- A person another agency's page names this run is that agency's: neither the row
+  nor the old edge takes anything here.
+- A row that reads `Head of <acronym>` is one with no office statement. On 12-25 the
+  clone held nine: Julie Su (DOL), Burrows, Berrien, Dhillon and Yang (EEOC),
+  Gruenberg (FDIC), Jackson (NRC), Gensler and White (SEC). Wikidata names no office
+  for the NRC; for the other four it does, and none of the eight has a statement for it.
 
 **The end of a Wikidata edge** is the first of these that is known:
 
@@ -6355,6 +6372,13 @@ leading "U.S." or "United States" left off both sides: Congress.gov writes
 is compared as it is. Only the agencies the pass reads are candidates: federal,
 with a `wikidata_id`.
 
+- **The alias list** (FIX-1544, cc-470): `ORGANIZATION_ALIASES` in `index.ts` maps a
+  name as Congress.gov writes it to our agency's acronym. It is asked only when the
+  comparison above finds nothing. It has one entry, "Bureau of Consumer Financial
+  Protection" → `CFPB`. `aliases_used` in the plan file, and in the log row's
+  `metadata.congress_nominations`, names each alias used with its agency and its
+  confirmations, and the run prints a line for it. Add one only for a name a
+  confirmation has been read under.
 - An organization that fits two agencies goes to neither, and is counted in
   `left_out.ambiguous_agency`. It read 0 on 12-24.
 - An organization that fits none is counted in `left_out.not_our_agency`. Nothing
@@ -6362,8 +6386,8 @@ with a `wikidata_id`.
   there were, of either kind; the plan file's `unmatched_organizations` lists
   each with its confirmed civilian nominations, and in `could_be` the agencies an
   ambiguous one fits. On 12-24 it read 38, with 203 confirmations, 100 of them
-  the Judiciary's. An agency of ours whose name Congress.gov writes another way
-  shows up there.
+  the Judiciary's; with the CFPB's alias, 37 and 202. An agency of ours whose name
+  Congress.gov writes another way shows up there.
 
 **Whose row a confirmed nominee takes.** A name alone is not a person.
 
@@ -6387,6 +6411,27 @@ pass keeps this only on a row that carries a nomination's id, whose
 resolved a nominee to it or changed an edge of it. It never writes `is_active` on
 any other row: a member's, a legislator's, a candidate's, a Wikidata head's. So
 Dan Bishop's and Michelle Steel's rows stay as the congress pipelines left them.
+
+**The rows named after laws** (FIX-1491). Until cc-459 the pass read Wikidata's P457,
+"foundational text", as a deputy head, and on 2026-05-09 it wrote 18 laws as
+officials: "Judiciary Act of 1789", Deputy Head of DOJ. Nothing writes them any more:
+the run asks only for P488, and a P457 statement plans nothing. Two files remove what
+is left.
+
+- `scripts/fix1491-read-statute-row-references.sql`, read-only: the victims by their
+  P457 edge, any guard each fails, every store that can hold an official's id with its
+  role and count, and the hash `fix1527-read-after-apply.sql` gives as
+  `statute_rows.hash`.
+- `scripts/fix1491-delete-statute-rows.sql`: one atomic block. A row in a `refuse`
+  store stops it and nothing is deleted. A foreign key to `officials(id)` that the
+  file does not name counts as `refuse`, read from `pg_constraint` when it runs.
+- **Run the delete once a database, under the gate, with the read before and after.**
+  The command is in the file's header. The clone's ran on 12-25: 18 officials, 18
+  edges, 17 search rows, 18 sitemap ids and one queue row. **Prod's has not been run.**
+- **Then refresh the agency pages** when its NOTICE counts any in
+  `agency_page_cache` (9 on the clone): `scripts/fix1520-refresh-agency-pages.sql`.
+  Until then those pages list a law with a link to no page. Nothing schedules that
+  refresh.
 
 **The switch.** The run writes only while `pipeline_state`
 `agency_leadership_apply` reads `{"enabled": true}`. With no row, any other
@@ -6478,6 +6523,12 @@ Monarez (HHS), Cassidy (HUD), Nieh (NRC), Mulligan (SBA), Faulkender and Long
 (TREAS). Bondi's end moved from 2026-08-08 to 2026-04-03 and Chavez-DeRemer's from
 2026-09-30 to 2026-04-20. Nine of the eleven rows went inactive; Griffith and Long
 hold another open post. The six heads are the same, and a second run wrote nothing.
+
+**On the clone (cc-470, 12-25 02:53Z to 02:57Z).** The CFPB's one confirmation, Brian
+Johnson, Director, 2026-12-20, on a new row. It is not marked `is_head`: the Senate's
+title is "Director, Bureau of Consumer Financial Protection" and Wikidata's office is
+"Director of the Consumer Financial Protection Bureau". Then Pritzker's row and edge.
+The six heads are the same, and a second run after each wrote nothing.
 
 **What a PLUM week writes** (cc-469, on the clone, PLUM's file of 2026-10-12 over
 that of 2026-07-30). The PLUM Book import runs before this pass in the weekly block,
