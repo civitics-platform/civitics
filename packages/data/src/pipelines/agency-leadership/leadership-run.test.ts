@@ -273,6 +273,70 @@ test("F2 and L: a withdrawn statement's row goes inactive with its role and date
   assert.deepEqual([rowOf(c, "law"), edgeOf(c, "e7")], law, "N: the statute's row and edge are not written");
 });
 
+// ── cc-470 G: a former head the agency's page no longer names ───────────────
+
+/** Unread at DOX: a row and edge as the sweep left them, and what the office's page says of the person. */
+const unreadHead = (office: Person[], over: Row = {}, edgeOver: Row = {}) => {
+  const c = client(world([official("o1", "Q1", { is_active: false, ...over })],
+    [edge("e1", "o1", { ended_at: "2026-11-21", ...edgeOver }, { wikidata_source: "Q1", is_current: false, is_head: true, end_known: false })]));
+  const s = () => sources({ page: { QA: [{ q: "Q1", rank: "Deprecated" }] }, holders: { QA: office } });
+  return { c, s, stored: () => structuredClone([rowOf(c, "o1"), edgeOf(c, "e1")]) };
+};
+const SERVED: Person = { q: "Q1", start: "2013-06-26", end: "2017-01-20" };
+/** What the run before cc-470 left: neither the row nor the edge written. */
+const untouched = async (office: Person[]) => {
+  const { c, s, stored } = unreadHead(office), before = stored();
+  await go(c, s());
+  return [JSON.stringify(stored()) === JSON.stringify(before), c.writes().length];
+};
+
+test("cc-470 G: an unread row whose person holds an ended office statement takes its title and dates, its edge the end; a second run writes nothing", async () => {
+  const { c, s } = unreadHead([SERVED]);
+  await go(c, s());
+  assert.deepEqual(["role_title", "is_active", "term_start", "term_end"].map((k) => rowOf(c, "o1")[k]), ["Secretary of X", false, "2013-06-26", "2017-01-20"]);
+  const e = edgeOf(c, "e1");
+  assert.deepEqual([e["occurred_at"], e["ended_at"]], ["2013-06-26", "2017-01-20"]);
+  assert.deepEqual(e.metadata, { start_date: "2013-06-26", end_date: "2017-01-20", position_title: "Secretary of X", position_property: "P488", is_current: false, is_head: true, wikidata_source: "Q1" });
+  c.ops.length = 0;
+  await go(c, s());
+  assert.deepEqual(c.writes(), []);
+});
+
+test("cc-470 G: one still open when the statement goes is ended on the office's day, not the run's, and goes inactive", async () => {
+  const { c, s } = unreadHead([SERVED], { is_active: true }, { ended_at: null });
+  const { plan } = await go(c, s());
+  assert.deepEqual([rowOf(c, "o1")["is_active"], edgeOf(c, "e1")["ended_at"], edgeOf(c, "e1")["strength"]], [false, "2017-01-20", 0.5]);
+  assert.deepEqual(plan.edges.map((w) => w.why), ["Wikidata no longer states it; end: office statement"]);
+});
+
+test("cc-470 G: a deprecated, open or absent office statement, or one ending after the run's day, changes no byte", async () => {
+  for (const office of [[{ ...SERVED, rank: "Deprecated" }], [{ q: "Q1", start: "2013-06-26" }], [], [{ ...SERVED, end: "2027-01-01" }], [{ ...SERVED, q: "Q2" }],
+    [SERVED, { q: "Q1", start: "2025-02-01" }]] as Person[][]) {
+    assert.deepEqual(await untouched(office), [true, 0], JSON.stringify(office));
+  }
+  const served = await (async () => { const { c, s } = unreadHead([{ ...SERVED, end: TODAY }]); await go(c, s()); return rowOf(c, "o1")["term_end"]; })();
+  assert.equal(served, TODAY, "an end on the run's day is an end");
+});
+
+test("cc-470 G: a person read at another agency this run is not touched by it, and a row of another source keeps its values", async () => {
+  const c = client(world([official("o1", "Q1", { is_active: true }), official("p1", "Q3", { metadata: { source: "plum_book" } })],
+    [edge("e1", "o1", {}, { wikidata_source: "Q1" }), edge("e3", "p1", { ended_at: "2026-11-21" }, { wikidata_source: "Q3" })]));
+  const mine = { q: "Q1", start: "2026-01-01" };
+  await go(c, sources({ page: { QA: [], QB: [Y_HEAD, mine] }, holders: { QA: [SERVED, { ...SERVED, q: "Q3" }], QB: [{ ...Y_HEAD, office: "O2" }, { ...mine, office: "O2" }] } }));
+  assert.deepEqual(["role_title", "is_active", "term_start", "term_end"].map((k) => rowOf(c, "o1")[k]), ["Secretary of Y", true, "2026-01-01", null], "the row is the other agency's");
+  assert.deepEqual([edgeOf(c, "e1")["ended_at"], edgeOf(c, "e1").metadata["end_known"]], [TODAY, false], "the edge ends as it did before");
+  assert.deepEqual([rowOf(c, "p1")["role_title"], edgeOf(c, "e3")["ended_at"], edgeOf(c, "e3").metadata["end_known"]], ["Head of DOX", "2026-11-21", false]);
+});
+
+test("cc-470 G: unread at two agencies, the row takes the newer office's; is_active is never written true", async () => {
+  const c = client(world([official("o1", "Q1", { is_active: false })],
+    [edge("e1", "o1", {}, { wikidata_source: "Q1" }), edge("e2", "o1", { to_id: "b" }, { wikidata_source: "Q1" })]));
+  await go(c, sources({ page: { QA: [] }, holders: { QA: [SERVED], QB: [{ ...Y_HEAD, office: "O2" }, { q: "Q1", start: "2009-01-01", end: "2011-01-01", office: "O2" }] } }));
+  assert.deepEqual(["role_title", "is_active", "term_start", "term_end"].map((k) => rowOf(c, "o1")[k]), ["Secretary of X", false, "2013-06-26", "2017-01-20"]);
+  assert.deepEqual([edgeOf(c, "e1")["ended_at"], edgeOf(c, "e2")["ended_at"], edgeOf(c, "e2").metadata["position_title"]], ["2017-01-20", "2011-01-01", "Secretary of Y"]);
+  assert.deepEqual(c.writes().filter((o) => o.table === "officials" && o.values?.["is_active"] === true), []);
+});
+
 test("cc-470 D: a P457 statement in Wikidata's answer plans no row and no edge, for a law stored or not", async () => {
   const laws: Person[] = [{ q: "Q7", prop: "P457", name: "Judiciary Act of 1789", start: "2025-01-01" }, { q: "Q8", prop: "P457", name: "Banking Act of 1933" }];
   const c = client(world([official("law", "Q7", { full_name: "Judiciary Act of 1789", role_title: "Deputy Head of DOX" })], [edge("e7", "law", {}, { position_property: "P457" })]));

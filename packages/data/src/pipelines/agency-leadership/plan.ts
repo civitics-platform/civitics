@@ -161,23 +161,51 @@ export function closeStaleConnections(ev: Evidence, unread: StoredEdge[], nameOf
   }));
 }
 
+/**
+ * What the office's own statement says of a former head whose agency statement
+ * the run no longer reads (cc-470): the title and both dates, or null when that
+ * person has no statement for the office Wikidata has not withdrawn, or one
+ * still in force.
+ */
+function officeClaim(ev: Evidence, qid: string | null, name: string, today: string): Claim | null {
+  const own = qid === null ? [] : officeStatements(ev, qid);
+  const [newest] = own;
+  return newest === undefined || own.some((s) => inForce(s, today)) ? null : claimOf(ev, newest, name, false, today);
+}
+
+/** An edge the agency's page no longer states, with that title and those dates; its other values are kept. */
+function officeEnd(e: StoredEdge, c: Claim): EdgeWrite | null {
+  const metadata: Record<string, unknown> = {
+    ...e.metadata, start_date: c.start, end_date: c.end, position_title: c.title, is_current: false, is_head: true,
+  };
+  delete metadata["end_known"];
+  delete metadata["end_inferred"];
+  const after = { ...valuesOf(e), strength: e.ended_at === null ? 0.5 : e.strength, occurred_at: c.start, ended_at: c.end, metadata };
+  return same(valuesOf(e), after) ? null : {
+    pass: "wikidata", agency: labelOf(c.ev), name: c.name, id: e.id, from_id: e.from_id, qid: null, to_id: e.to_id,
+    before: valuesOf(e), after, why: "Wikidata no longer states it; end: office statement",
+  };
+}
+
 export function decideHeads(g: HeadsInput): HeadsPlan {
   const plan: HeadsPlan = { rows: [], edges: [], heads: [], unnamed: [], heldByOther: [], empty: [] };
   const claims = new Map<string, Claim[]>();
-  const readAnywhere = new Set<string>();
+  const statedAt = (ev: Evidence) => standing(ev.page).filter((s) => s.prop === HEAD_PROP);
+  const readAnywhere = new Set(g.evidence.flatMap((ev) => statedAt(ev).map((s) => s.qid)));
   const byId = new Map([...g.officials.values()].map((o) => [o.id, o]));
   const qidOfEdge = (e: StoredEdge): string | null =>
     typeof e.metadata["wikidata_source"] === "string" ? e.metadata["wikidata_source"] : byId.get(e.from_id)?.qid ?? null;
   const nameOfEdge = (e: StoredEdge): string => byId.get(e.from_id)?.full_name ?? e.from_id;
   /** Rows holding a P488 edge whose statement the run did not read. */
   const unread = new Map<string, string>();
+  /** What the office says of those people, by row. */
+  const former = new Map<string, Claim[]>();
 
   for (const ev of g.evidence) {
     const at = labelOf(ev);
     const verdict: HeadVerdict = headOf(ev, g.confirmations, g.today);
-    const stated = standing(ev.page).filter((s) => s.prop === HEAD_PROP).sort(byNewestStart);
+    const stated = statedAt(ev).sort(byNewestStart);
     const read = new Set(stated.map((s) => s.qid));
-    for (const q of read) readAnywhere.add(q);
     const kept = stated.filter((s) => recent(s, g.today));
     if (kept.length === 0) plan.empty.push(ev.agency.id);
     plan.heads.push({
@@ -195,8 +223,16 @@ export function decideHeads(g: HeadsInput): HeadsPlan {
       claims.set(s.qid, [...(claims.get(s.qid) ?? []), claim]);
     }
 
-    const gone = g.headEdges.filter((e) => e.to_id === ev.agency.id && !read.has(qidOfEdge(e) ?? ""));
-    for (const e of gone) unread.set(e.from_id, at);
+    const gone: StoredEdge[] = [];
+    for (const e of g.headEdges.filter((x) => x.to_id === ev.agency.id && !read.has(qidOfEdge(x) ?? ""))) {
+      unread.set(e.from_id, at);
+      const row = byId.get(e.from_id);
+      const mine = row?.source === OWN_SOURCE && !readAnywhere.has(row.qid ?? "") ? officeClaim(ev, row.qid, row.full_name, g.today) : null;
+      if (mine === null) { gone.push(e); continue; }
+      former.set(e.from_id, [...(former.get(e.from_id) ?? []), mine]);
+      const write = officeEnd(e, mine);
+      if (write) plan.edges.push(write);
+    }
     plan.edges.push(...closeStaleConnections(ev, gone, nameOfEdge, g.today));
     // One that already reads ended keeps its end; it is marked a head's, and an end nobody recorded is said to be unknown.
     for (const e of gone.filter((x) => x.ended_at !== null)) {
@@ -229,7 +265,8 @@ export function decideHeads(g: HeadsInput): HeadsPlan {
   for (const [id, at] of unread) {
     const row = byId.get(id);
     if (!row || row.source !== OWN_SOURCE || atFailed.has(id) || (row.qid !== null && readAnywhere.has(row.qid))) continue;
-    const diff = rowDiff(row, { is_active: false });
+    const [office] = [...(former.get(id) ?? [])].sort((a, b) => byNewestStart(a.statement, b.statement));
+    const diff = rowDiff(row, { is_active: false, ...(office ? { role_title: office.title, term_start: office.start, term_end: office.end } : {}) });
     if (diff) plan.rows.push({ pass: "wikidata", agency: at, name: row.full_name, id, qid: row.qid, ...diff });
   }
   return plan;
