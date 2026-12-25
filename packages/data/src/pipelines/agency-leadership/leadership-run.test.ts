@@ -75,7 +75,7 @@ function client(tables: Record<string, Row[]>, fail: (op: Op) => string | null =
 // ── the planted world ───────────────────────────────────────────────────────
 
 const X = "United States Secretary of X";
-interface Person { q: string; name?: string | null; mul?: string; start?: string; end?: string; rank?: string; office?: string }
+interface Person { q: string; prop?: string; name?: string | null; mul?: string; start?: string; end?: string; rank?: string; office?: string }
 interface World { page?: Record<string, Person[]>; offices?: Record<string, Array<{ q: string; label: string; rank?: string }>>; holders?: Record<string, Person[]> }
 const AGENCIES = [
   { id: "a", name: "Department of X", acronym: "DOX", short_name: null, wikidata_id: "QA", agency_type: "federal" },
@@ -84,7 +84,7 @@ const AGENCIES = [
 const WD = "http://www.wikidata.org/entity/";
 const term = (value: string) => ({ value });
 const binding = (agency: string, p: Person): Binding => ({
-  agency: term(WD + agency), person: term(WD + p.q), prop: term("P488"), human: term("true"),
+  agency: term(WD + agency), person: term(WD + p.q), prop: term(p.prop ?? "P488"), human: term("true"),
   rank: term(`http://wikiba.se/ontology#${p.rank ?? "Normal"}Rank`),
   ...(p.office === undefined ? {} : { office: term(WD + p.office) }),
   ...(p.name === null ? {} : { personLabel: term(p.name ?? `Name ${p.q}`) }),
@@ -271,6 +271,14 @@ test("F2 and L: a withdrawn statement's row goes inactive with its role and date
   const e = edgeOf(c, "e1");
   assert.deepEqual([e["ended_at"], e.metadata["end_date"], e.metadata["end_known"], e.metadata["is_current"]], [TODAY, null, false, false]);
   assert.deepEqual([rowOf(c, "law"), edgeOf(c, "e7")], law, "N: the statute's row and edge are not written");
+});
+
+test("cc-470 D: a P457 statement in Wikidata's answer plans no row and no edge, for a law stored or not", async () => {
+  const laws: Person[] = [{ q: "Q7", prop: "P457", name: "Judiciary Act of 1789", start: "2025-01-01" }, { q: "Q8", prop: "P457", name: "Banking Act of 1933" }];
+  const c = client(world([official("law", "Q7", { full_name: "Judiciary Act of 1789", role_title: "Deputy Head of DOX" })], [edge("e7", "law", {}, { position_property: "P457" })]));
+  const { plan } = await go(c, sources({ page: { QA: laws }, holders: { QA: laws } }));
+  assert.deepEqual([plan.rows, plan.edges, c.writes()], [[], [], []]);
+  assert.equal(plan.heads.find((h) => h.agency === "DOX")?.judged, null);
 });
 
 test("L: the Wikidata pass's reads for the sweep name its own source and P488, and no confirmation ends by it", async () => {
