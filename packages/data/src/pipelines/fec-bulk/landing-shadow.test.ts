@@ -170,6 +170,14 @@ test("a base that is wrong, stalled or broken is given up with one warning, and 
   }
 });
 
+/** Every stored row, a donation's donor by fingerprint: our ids are random. */
+function stored() {
+  const donors = pg.rows("financial_entities");
+  const name = new Map(donors.map((r) => [r["id"], r["donor_fingerprint"]]));
+  return [donors.map((r) => ({ ...r, id: null })),
+    pg.rows("financial_relationships").map((r) => ({ ...r, id: null, from_id: name.get(r["from_id"]) }))];
+}
+
 /** The statements that still ask for the written rows, by where the shadow was given up. */
 const FAULTS: Array<[ShadowSite, number]> = [
   ["start", 0], ["after the merge", 0],
@@ -181,13 +189,6 @@ const FAULTS: Array<[ShadowSite, number]> = [
 ];
 
 test("a fault at any site is one warning that names it, and the landing is the one with the shadow off", async () => {
-  /** Every stored row, a donation's donor by fingerprint: our ids are random. */
-  const stored = () => {
-    const donors = pg.rows("financial_entities");
-    const name = new Map(donors.map((r) => [r["id"], r["donor_fingerprint"]]));
-    return [donors.map((r) => ({ ...r, id: null })),
-      pg.rows("financial_relationships").map((r) => ({ ...r, id: null, from_id: name.get(r["from_id"]) }))];
-  };
   /** The first drop, then the second with a fault at `site`; no site is the shadow off. */
   const landing = async (site?: ShadowSite) => {
     pg.restore(); pg = installFakePg();
@@ -225,6 +226,65 @@ test("a fault at any site is one warning that names it, and the landing is the o
       return done < FAULTS.findIndex(([f]) => f === site);
     }), site);
   }
+});
+
+test("rows the database refuses are counted as failed, and are no miss", async () => {
+  await first();
+  let donations = 0;
+  pg.refuse = (sql) => sql.startsWith('INSERT INTO public."financial_relationships"') && ++donations === 1;
+  const { error } = console;
+  console.error = () => undefined; // the writer's own line for the batch
+  const { results, report } = await second().finally(() => { console.error = error; });
+  assert.deepEqual(STAGES.map((s) => report!.stages[s]!.failed), [0, 5, 0]);
+  assert.deepEqual(STAGES.map((s) => results[s].failed), [0, 5, 0]);
+  const c = report!.stages["indiv-to-candidate"]!;
+  assert.deepEqual([c.sent, c.written, c.missed], [5, 0, NONE]);
+  assert.deepEqual([report!.version, report!.base_ok, report!.stage_error], [2, true, null]);
+  assert.ok(shadowLines().includes("[landing-shadow] indiv-to-candidate: sent 5, would send 5, written 0, missed 0 (0 recipient moved, 0 unexplained), failed 5"), shadowLines().join("\n"));
+  assert.ok(shadowLines().some((l) => /^\[landing-shadow\] donor-entities: .*, failed 0$/.test(l)));
+});
+
+test("a stage that throws is in the report, which is kept, with a base, with none, and after the shadow was given up", async () => {
+  /** The second drop, its third writer losing the database at its first read; the first two landed. */
+  const failing = async (o: Partial<LandingOptions> = {}, base = true) => {
+    pg.restore(); pg = installFakePg();
+    fs.rmSync(path.join(dir, "bucket"), { recursive: true, force: true });
+    await first();
+    if (!base) fs.rmSync(bucket.file(PREFIX_1), { recursive: true });
+    let reads = 0;
+    pg.refuse = (sql) => sql.startsWith("SELECT id, donor_fingerprint") && ++reads === 2;
+    infos = []; warnings = []; printed = [];
+    const { results, report } = await second({ mayFail: true, ...o });
+    return { landed: [results, stored()], report: report! };
+  };
+  const throwAt = (site: ShadowSite) => ({ deps: { enter: (at: ShadowSite) => { if (at === site) throw new Error("a bug in the shadow"); } } });
+  const ran = (r: ShadowReport) => STAGES.map((s) => r.stages[s] !== null);
+
+  const off = await failing({ input: { enabled: false } });
+  assert.deepEqual(Object.keys(off.landed[0]!), ["donor-entities", "indiv-to-candidate"]);
+  assert.equal(off.report.stage_error, "fake-pg: refused");
+
+  const whole = await failing();
+  assert.deepEqual(whole.landed, off.landed);
+  assert.deepEqual([whole.report.base_ok, whole.report.reason, whole.report.stage_error], [true, null, "fake-pg: refused"]);
+  assert.deepEqual(ran(whole.report), [true, true, false]);
+  assert.deepEqual(warnings, []);
+  assert.equal(JSON.parse(fs.readFileSync(bucket.file(`${PREFIX_2}shadow.json`), "utf8")).stage_error, "fake-pg: refused");
+
+  const none = await failing({}, false);
+  assert.deepEqual([none.report.base, none.report.stage_error], ["none", "fake-pg: refused"]);
+
+  const givenUp = await failing(throwAt("committees"));
+  assert.deepEqual(givenUp.landed, off.landed);
+  assert.deepEqual([givenUp.report.reason, givenUp.report.stage_error], ["committees: a bug in the shadow", "fake-pg: refused"]);
+  assert.equal(warnings.length, 1);
+
+  // A fault in the method itself: the landing is the same, one warning, no line after it.
+  const own = await failing(throwAt("stageFailed"));
+  assert.deepEqual(own.landed, off.landed);
+  assert.deepEqual([own.report.base_ok, own.report.reason], [false, "stageFailed: a bug in the shadow"]);
+  assert.deepEqual(warnings, ["    ! [landing-shadow] given up for this landing, which goes on as before: stageFailed: a bug in the shadow (FIX-1533)"]);
+  assert.equal(printed.filter((l) => l.includes("[landing-shadow]")).at(-1), warnings[0]);
 });
 
 test("a report that cannot be written is one warning, and finish still gives it", async () => {

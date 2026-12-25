@@ -53,8 +53,8 @@ import { FEC_WRITER_VERSION, type OnWritten, type StreamedUpsertResult } from ".
 /** From the first request to giving up: the download, the check and the merge together. */
 export const SHADOW_TIMEOUT_MS = 5 * 60_000;
 
-/** Bump when the report's shape changes. */
-export const SHADOW_REPORT_VERSION = 1;
+/** Bump when the report's shape changes. 2 added `failed` and `stage_error` (cc-473). */
+export const SHADOW_REPORT_VERSION = 2;
 
 export const GONE_FILE_NAME   = "gone.tsv.gz";
 export const SHADOW_FILE_NAME = "shadow.json";
@@ -80,6 +80,8 @@ export interface StageCounts {
   missed: { recipient_moved: number; unexplained: number };
   /** The counting failed part way, so `written` and `missed` stop short. */
   partial: boolean;
+  /** Of `sent`, the rows in batches the database refused: not stored, and no miss. Absent in version 1. */
+  failed?: number;
 }
 
 export interface StageWatch {
@@ -113,6 +115,7 @@ export function watchStage(changedDonors: ReadonlySet<string>, movedIds: Readonl
       changed: result.changed,
       missed,
       partial: result.hookFailed,
+      failed: result.failed,
     }),
   };
 }
@@ -150,6 +153,8 @@ export interface ShadowReport {
   recipients: { candidates: RecipientMoves; committees: RecipientMoves | null } | "not computable" | null;
   /** Null for a stage that did not run to its end this night. */
   stages: Record<CursoredStage, StageCounts | null>;
+  /** What stopped the cycle's indiv stage, which the run goes on from; else null. Absent in version 1. */
+  stage_error?: string | null;
 }
 
 /** The sync row's one new key, or nothing when no cycle was streamed whole. */
@@ -175,7 +180,7 @@ export interface LandingShadowInput {
 
 /** Where a fault is caught: what the warning and the report's `reason` name. */
 export type ShadowSite =
-  | "start" | "after the merge" | "committees" | "finish"
+  | "start" | "after the merge" | "committees" | "stageFailed" | "finish"
   | `watch ${CursoredStage}` | `stageDone ${CursoredStage}`;
 
 export interface LandingShadowDeps {
@@ -196,6 +201,8 @@ export interface LandingShadow {
   /** The stage's hook, or undefined when there is no base: today's statements. */
   watch(stage: CursoredStage): OnWritten | undefined;
   stageDone(stage: CursoredStage, result: StreamedUpsertResult): void;
+  /** The indiv stage threw and the run goes on without the rest of it. Kept when the shadow was given up too. */
+  stageFailed(message: string): void;
   /** Say it, keep it, return it. Null for a scoped run. Before the sort files go. */
   finish(): Promise<ShadowReport | null>;
 }
@@ -282,6 +289,7 @@ export async function startLandingShadow(
     would_send: null,
     recipients: null,
     stages: { "donor-entities": null, "indiv-to-candidate": null, "indiv-to-committee": null },
+    stage_error: null,
   };
 
   let shadow: UnguardedShadow | null = null; // null: given up
@@ -306,6 +314,10 @@ export async function startLandingShadow(
     committees: (map) => call("committees", (s) => s.committees(map)),
     watch: (stage) => call(`watch ${stage}`, (s) => s.watch(stage)),
     stageDone: (stage, written) => call(`stageDone ${stage}`, (s) => s.stageDone(stage, written)),
+    stageFailed(message) {
+      try { enter("stageFailed"); report.stage_error = message; }
+      catch (err) { giveUp(err); }
+    },
     async finish() {
       try { await call("finish", (s) => s.keep()); }
       catch (err) { giveUp(err); }
@@ -314,7 +326,7 @@ export async function startLandingShadow(
   };
 }
 
-interface UnguardedShadow extends Omit<LandingShadow, "finish"> {
+interface UnguardedShadow extends Omit<LandingShadow, "stageFailed" | "finish"> {
   /** Put the report and the gone pairs beside the drop's aggregate. */
   keep(): Promise<void>;
 }
@@ -446,7 +458,7 @@ async function begin(
       say(
         `${stage}: sent ${n(c.sent)}, would send ${n(c.would_send)}, written ${n(c.written)}, ` +
           `missed ${n(c.missed.recipient_moved + c.missed.unexplained)} ` +
-          `(${n(c.missed.recipient_moved)} recipient moved, ${n(c.missed.unexplained)} unexplained)${c.partial ? " — PARTIAL" : ""}`,
+          `(${n(c.missed.recipient_moved)} recipient moved, ${n(c.missed.unexplained)} unexplained), failed ${n(written.failed)}${c.partial ? " — PARTIAL" : ""}`,
       );
       if (!c.partial && c.written !== c.changed) warn(`${stage}: ${n(c.written)} written rows came back, and the server counted ${n(c.changed)}`);
     },

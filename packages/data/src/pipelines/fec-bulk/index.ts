@@ -2321,6 +2321,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
             const msg = errMsg(err);
             console.warn(`    indiv stage failed: ${msg} — continuing without indiv data for cycle ${CYCLE}`);
             indivCyclesSkipped++;
+            shadow?.stageFailed(msg); // FIX-1533: the sync row still ends complete, so its report says it
           } finally {
             // FIX-1533: before the sort files go, because what it keeps lies beside them.
             const shadowed = await shadow?.finish();

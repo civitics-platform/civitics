@@ -2203,6 +2203,32 @@ test("cc-471: §5 — what the newest landing kept and what its shadow counted, 
   ]);
 });
 
+test("cc-473: §5 — a version-2 report prints the rows the database refused and what stopped the stage; version 1 prints as it did", () => {
+  const v1 = LANDING.landing_shadow!.cycles["2026"]!;
+  const counts = v1.stages["donor-entities"]!;
+  const v2: typeof v1 = {
+    ...v1, version: 2, stage_error: null,
+    stages: { "donor-entities": { ...counts, failed: 0 }, "indiv-to-candidate": { ...counts, partial: true, failed: 4_000 }, "indiv-to-committee": null },
+  };
+  const rows = (s: typeof v1) => fecLandingRows({ ...LANDING, landing_shadow: { cycles: { "2026": s } } });
+  const said = "sent 1,632,960, would send 90,000, written 41,000, missed 0";
+  assert.deepEqual(rows(v2).slice(4, 7), [
+    ["landing_shadow 2026: donor-entities", said + ", failed 0"],
+    ["landing_shadow 2026: indiv-to-candidate", said + ", **partial**, **failed 4,000**"],
+    ["landing_shadow 2026: indiv-to-committee", "not run to its end this night"],
+  ]);
+  assert.equal(rows(v2).length, rows(v1).length, "a null stage_error is no row");
+  assert.ok(!rows(v1).flat().some((cell) => cell.includes("failed")));
+
+  assert.deepEqual(rows({ ...v2, stage_error: "Connection terminated" })[3], ["landing_shadow 2026: the landing's stage", "**failed** — Connection terminated"]);
+  // Both are the landing's own, so a shadow that was given up still says them.
+  assert.deepEqual(rows({ ...v2, base_ok: false, reason: "committees: x", stage_error: "Connection terminated" }).slice(2), [
+    ["landing_shadow 2026: base", "**given up** on 20261227T191823Z — committees: x"],
+    ["landing_shadow 2026: the landing's stage", "**failed** — Connection terminated"],
+    ["landing_shadow 2026: indiv-to-candidate", "**failed 4,000**"],
+  ]);
+});
+
 test("cc-471: §5 — an absent key prints none, a base given up says why, and a failed read is never none", () => {
   const none = { ...LANDING, aggregate_kept: null, landing_shadow: null };
   assert.deepEqual(fecLandingRows(none).slice(1), [["aggregate_kept", "none"], ["landing_shadow", "none"]]);

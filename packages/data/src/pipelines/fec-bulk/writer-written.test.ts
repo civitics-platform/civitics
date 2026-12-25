@@ -125,7 +125,7 @@ test("a miss is a written row whose donor is not in the changed set, classed by 
   ]);
   const result = { upserted: 9, failed: 1, changed: 4, skipped: 0, hookFailed: false };
   assert.deepEqual(watch.counts(result, 1), {
-    sent: 10, would_send: 1, written: 4, changed: 4, missed: { recipient_moved: 1, unexplained: 2 }, partial: false,
+    sent: 10, would_send: 1, written: 4, changed: 4, missed: { recipient_moved: 1, unexplained: 2 }, partial: false, failed: 1,
   });
   assert.deepEqual(watch.samples, [
     { donor: "CHEN CY|45402",  to_id: OFFICIAL, class: "recipient moved" },

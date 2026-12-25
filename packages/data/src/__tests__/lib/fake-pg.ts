@@ -18,6 +18,8 @@ type Row = Record<string, unknown>;
 export interface FakePg {
   /** Every INSERT's text, in order. */
   inserts: string[];
+  /** Set, a statement it answers true to is refused, as a lost connection or a bad batch is. */
+  refuse: ((sql: string) => boolean) | null;
   rows(table: string): Row[];
   /** Digest of the INSERT texts, for pinning them. */
   insertsDigest(): string;
@@ -64,6 +66,7 @@ export function installFakePg(): FakePg {
   proto["connect"] = async () => undefined;
   proto["end"] = async () => undefined;
   proto["query"] = async (sql: string, params: unknown[] = []) => {
+    if (fake.refuse?.(sql)) throw new Error("fake-pg: refused");
     if (sql.startsWith("SET statement_timeout")) return { rows: [], rowCount: 0 };
     if (sql.startsWith("SELECT id, donor_fingerprint FROM public.financial_entities")) {
       const wanted = new Set(params[0] as string[]);
@@ -74,10 +77,12 @@ export function installFakePg(): FakePg {
     return insert(sql, params);
   };
 
-  return {
+  const fake: FakePg = {
     inserts,
+    refuse: null,
     rows: (name) => [...table(name).values()],
     insertsDigest: () => createHash("sha256").update(inserts.join("\n")).digest("hex"),
     restore: () => { Object.assign(proto, real); },
   };
+  return fake;
 }

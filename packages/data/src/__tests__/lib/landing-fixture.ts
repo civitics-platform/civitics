@@ -12,6 +12,7 @@ import { keepAggregate, type AggregateUploader } from "../../pipelines/fec-bulk/
 import {
   startLandingShadow,
   type AggregateDownloader,
+  type LandingShadow,
   type LandingShadowDeps,
   type LandingShadowInput,
   type ShadowReport,
@@ -117,9 +118,11 @@ export interface LandingOptions {
   maps: LandingMaps;
   input?: Partial<LandingShadowInput>;
   deps?: LandingShadowDeps;
+  /** A writer is meant to throw: swallowed as index.ts swallows it. Without it the throw is the test's. */
+  mayFail?: boolean;
 }
 
-/** One landing, in index.ts's order. */
+/** One landing, in index.ts's order. `results` holds the stages that ran to their end. */
 export async function landDrop(
   work: string,
   rows: FixtureRow[],
@@ -130,20 +133,27 @@ export async function landDrop(
   const fecHead = { lastModified: o.lastModified, etag: null, contentLength: 1 };
   const isScoped = o.input?.isScoped ?? false;
   const keeping = keepAggregate(result, { cycle: "2026", fecHead, isScoped }, { upload: bucket.upload, env: PROD_LIKE });
+  const results = {} as Record<CursoredStage, StreamedUpsertResult>;
+  let shadow: LandingShadow | null = null, report: ShadowReport | null = null;
   try {
-    const shadow = await startLandingShadow(
+    const started = shadow = await startLandingShadow(
       result,
       { cycle: "2026", landedLastModified: o.landed, fecHead, candidates: o.maps.candidates, resumed: false, isScoped, enabled: true, ...o.input },
       { ...bucket, env: PROD_LIKE, ...o.deps },
     );
-    const results = await landFixture(result, o.maps, (stage) => shadow.watch(stage), (stage, r) => {
-      shadow.stageDone(stage, r);
+    await landFixture(result, o.maps, (stage) => started.watch(stage), (stage, r) => {
+      results[stage] = r;
+      started.stageDone(stage, r);
       if (stage !== "indiv-to-candidate") return;
       void keeping.keepRecipients(o.maps);
-      shadow.committees(o.maps.committees);
+      started.committees(o.maps.committees);
     });
-    return { results, report: await shadow.finish() };
+  } catch (err) {
+    if (!o.mayFail) throw err;
+    shadow?.stageFailed(err instanceof Error ? err.message : String(err));
   } finally {
+    report = (await shadow?.finish()) ?? null;
     await keeping.dispose();
   }
+  return { results, report };
 }

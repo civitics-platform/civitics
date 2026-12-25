@@ -676,7 +676,12 @@ export function fecLandingRows(row: FecLandingRow): Array<[string, string]> {
       ? s.base + " (download " + s.seconds.download + " s, check " + s.seconds.check + " s, merge " + s.seconds.merge + " s)"
       : s.base === "none" ? "none — " + s.reason : "**given up** on " + s.base + " — " + s.reason;
     out.push([at + ": base", base + (s.resumed ? "; resumed, this night's rows alone" : "")]);
-    if (!s.base_ok) continue;
+    if (s.stage_error) out.push([at + ": the landing's stage", "**failed** — " + s.stage_error]);
+    if (!s.base_ok) {
+      // Given up part way: the counts are not read, and refused rows are the landing's own.
+      for (const [stage, c] of Object.entries(s.stages)) if (c?.failed) out.push([at + ": " + stage, "**failed " + n(c.failed) + "**"]);
+      continue;
+    }
     if (s.changed_donors !== null) out.push([at + ": changed donors", n(s.changed_donors)]);
     for (const [stage, c] of Object.entries(s.stages)) {
       if (c === null) { out.push([at + ": " + stage, "not run to its end this night"]); continue; }
@@ -685,7 +690,8 @@ export function fecLandingRows(row: FecLandingRow): Array<[string, string]> {
         at + ": " + stage,
         "sent " + n(c.sent) + ", would send " + n(c.would_send) + ", written " + n(c.written) +
           (missed === 0 ? ", missed 0" : ", **missed " + n(missed) + "** (" + n(c.missed.recipient_moved) + " recipient moved, " + n(c.missed.unexplained) + " unexplained)") +
-          (c.partial ? ", **partial**" : ""),
+          (c.partial ? ", **partial**" : "") +
+          (c.failed === undefined ? "" : c.failed === 0 ? ", failed 0" : ", **failed " + n(c.failed) + "**"),
       ]);
     }
     if (s.gone) {
