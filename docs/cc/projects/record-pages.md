@@ -54,6 +54,7 @@ steps:
   - {id: s5zm, kind: cc, ref: "cc-472", title: "an official's page says Former in the role line and says when an ended record has no dates; the district page's Follow button and view count; Counties", done: 2026-12-25}
   - {id: s5zn, kind: cc, ref: "cc-474", title: "PLUM's ends, the held rows and the statute rows' delete on prod (FIX-1541, FIX-1491)", done: 2026-12-25}
   - {id: s5zo, kind: cc, ref: "cc-475", title: "the PLUM Book import: a row reads its current post, a confirmation's edge is left alone, Agriculture and Defense matched, a dry run (FIX-1548, FIX-1543, FIX-1545)", done: 2026-12-25}
+  - {id: s5zq, kind: cc, ref: "cc-477", title: "the governors' evidence read: two sources beside our states, whose row, where one shows", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
