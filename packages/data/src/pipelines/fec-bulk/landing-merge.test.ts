@@ -16,49 +16,12 @@ import * as zlib from "node:zlib";
 
 import { repoRoot } from "../../lib/repo-root";
 import { streamFixture, type FixtureRow } from "../../__tests__/lib/indiv-fixture";
+import { BASE_DROP as BASE, NEXT_DROP as NEXT } from "../../__tests__/lib/landing-fixture";
 import { INDIV_KEY_LAYOUT, INDIV_RECORD_FORMAT, MIN_AGGREGATE_CENTS } from "./indiv";
 import { keepAggregate } from "./keep-aggregate";
 import { baseRefusal, hashRefusal, mergeAggregates, type AggregateFiles, type LandingDiff, type MergeOptions } from "./landing-merge";
 
 const SCRIPT = path.join(repoRoot("landing-merge.test"), "scripts", "fec-aggregate-diff.mjs");
-const HOUSE = "C00000001";  // → candidate H6OH00001, route C
-const SENATE = "C00000003"; // → candidate S6OH00003, route C
-const CMTE = "C00000002";   // → itself, route M
-
-const BASE: FixtureRow[] = [
-  { cmte: HOUSE,  name: "ADAMS, ANN",   amt: 500, dt: "01052026" },
-  { cmte: HOUSE,  name: "BAKER, BOB",   amt: 300, dt: "01062026" },
-  { cmte: HOUSE,  name: "CHEN, CY",     amt: 50,  dt: "01072026" },
-  { cmte: CMTE,   name: "DIAZ, DEE",    amt: 900, dt: "01082026" },
-  { cmte: CMTE,   name: "EVANS, EVE",   amt: 20,  dt: "01092026" },
-  { cmte: HOUSE,  name: "FOX, FAY",     amt: 400, dt: "01102026" },
-  { cmte: CMTE,   name: "GRAY, GUS",    amt: 700, dt: "01112026" },
-  { cmte: HOUSE,  name: "HILL, HAL",    amt: 100, dt: "01122026" },
-  { cmte: HOUSE,  name: "HILL, HAL",    amt: 100, dt: "01122026" },
-  { cmte: CMTE,   name: "IVES, IVY",    amt: 250, dt: "01132026" },
-  { cmte: HOUSE,  name: "JONES, JO",    amt: 600, dt: "01142026" },
-  { cmte: HOUSE,  name: "KING, KAY",    amt: 210, dt: "01152026" },
-  { cmte: SENATE, name: "KING, KAY",    amt: 220, dt: "01152026" },
-  { cmte: CMTE,   name: "KING, KAY",    amt: 230, dt: "01152026" },
-];
-
-const NEXT: FixtureRow[] = [
-  { cmte: CMTE,   name: "ZHOU, ZOE",    amt: 1000, dt: "02012026" },                // a new pair; every line below moves by one
-  { cmte: HOUSE,  name: "ADAMS, ANN",   amt: 500, dt: "01052026" },                 // its line number alone moved
-  { cmte: HOUSE,  name: "BAKER, BOB",   amt: 301, dt: "01062026" },                 // cents
-  { cmte: HOUSE,  name: "CHEN, CY",     amt: 250, dt: "01072026" },                 // over the floor now
-  { cmte: CMTE,   name: "DIAZ, DEE",    amt: 900, dt: "01082026", employer: "NEWCO" }, // a donor field
-  { cmte: CMTE,   name: "EVANS, EVE",   amt: 20,  dt: "01092026", employer: "NEWCO" }, // a donor field, nothing at the floor
-  // FOX is gone.
-  { cmte: CMTE,   name: "GRAY, GUS",    amt: 150, dt: "01112026" },                 // under the floor now
-  { cmte: HOUSE,  name: "HILL, HAL",    amt: 200, dt: "01122026" },                 // count, the cents the same
-  { cmte: CMTE,   name: "IVES, IVY",    amt: 250, dt: "01142026" },                 // date
-  { cmte: CMTE,   name: "JONES, JO",    amt: 600, dt: "01142026" },                 // a route changed: gone on C, new on M
-  { cmte: HOUSE,  name: "KING, KAY",    amt: 210, dt: "01152026" },
-  { cmte: SENATE, name: "KING, KAY",    amt: 225, dt: "01152026" },                 // one of the donor's three pairs
-  { cmte: CMTE,   name: "KING, KAY",    amt: 230, dt: "01152026" },
-];
-
 const fp = (...names: string[]): string[] => names.map((n) => `${n}|45402`);
 
 async function withTmp<T>(fn: (dir: string) => Promise<T>): Promise<T> {

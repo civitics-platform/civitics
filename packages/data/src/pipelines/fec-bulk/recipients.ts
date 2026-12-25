@@ -43,6 +43,7 @@ export function encodeRecipients(cycle: string, maps: RecipientMaps): Buffer {
 export function decodeRecipients(bytes: Buffer): RecipientsFile {
   const file = JSON.parse(zlib.gunzipSync(bytes).toString("utf8")) as RecipientsFile;
   if (file.version !== RECIPIENTS_FILE_VERSION) throw new Error(`recipients file version ${file.version}; this run reads ${RECIPIENTS_FILE_VERSION}`);
+  if (typeof file.candidates !== "object" || file.candidates === null) throw new Error("the recipients file has no candidate map");
   return file;
 }
 

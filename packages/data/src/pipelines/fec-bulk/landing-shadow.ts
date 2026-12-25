@@ -1,8 +1,60 @@
 /**
- * FIX-1533, the landing's shadow (cc-471).
+ * FIX-1533, the landing's shadow (cc-471) — beside a whole landing, count what a
+ * landing that sent only the changed donors would have missed.
+ *
+ * On a night the indiv stage streams a whole cycle, before the first writer:
+ *
+ *   1. the last landed drop's kept aggregate comes down from R2. Its name is the
+ *      cycle's watermark, which is written only when a landing finishes, so the
+ *      aggregate being there proves nothing and the watermark does;
+ *   2. it is checked against its manifest and merged with this drop's
+ *      (landing-merge.ts), which gives the changed donors;
+ *   3. each writer then says which rows it really wrote. One whose donor is not
+ *      in the changed set is a miss.
+ *
+ * NOTHING IS SENT LESS AND NOTHING IS DELETED. Every row still goes, and with no
+ * base in hand the writers' statements are what they always were.
+ *
+ * BOUNDED, AND IT CANNOT FAIL THE LANDING. The three steps share
+ * `SHADOW_TIMEOUT_MS` from the first request. Past it, or on any error, the
+ * shadow is given up for the night with one warning. Nothing here throws.
+ *
+ * What it found goes to the log (`[landing-shadow]`, one line a fact), to the
+ * sync row's `metadata.landing_shadow`, and to `shadow.json` and `gone.tsv.gz`
+ * under the drop's own prefix. docs/OPERATIONS.md §The FEC loader reads them.
  */
 
-import type { OnWritten, StreamedUpsertResult } from "./writer";
+import * as fs   from "fs";
+import * as path from "path";
+import { downloadCacheObjectToDisk, uploadCacheObjectFromDisk } from "@civitics/db/server-storage";
+import type { IndivStreamResult } from "./indiv";
+import {
+  AGG_FILE_NAME,
+  MANIFEST_FILE_NAME,
+  META_FILE_NAME,
+  RECIPIENTS_FILE_NAME,
+  aggregateKeyPrefix,
+  aggregateStamp,
+  databaseIsLocal,
+  keepBeside,
+  sha256OfFile,
+  within,
+  type AggregateUploader,
+} from "./keep-aggregate";
+import { baseRefusal, hashRefusal, mergeAggregates, type BaseManifest, type LandingDiff } from "./landing-merge";
+import { compareRecipients, decodeRecipients, type RecipientMoves, type RecipientsFile } from "./recipients";
+import type { CursoredStage } from "./run-state";
+import type { FecHead } from "./util";
+import { FEC_WRITER_VERSION, type OnWritten, type StreamedUpsertResult } from "./writer";
+
+/** From the first request to giving up: the download, the check and the merge together. */
+export const SHADOW_TIMEOUT_MS = 5 * 60_000;
+
+/** Bump when the report's shape changes. */
+export const SHADOW_REPORT_VERSION = 1;
+
+export const GONE_FILE_NAME   = "gone.tsv.gz";
+export const SHADOW_FILE_NAME = "shadow.json";
 
 // ---------------------------------------------------------------------------
 // One stage's count
@@ -59,5 +111,279 @@ export function watchStage(changedDonors: ReadonlySet<string>, movedIds: Readonl
       missed,
       partial: result.hookFailed,
     }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The landing's
+// ---------------------------------------------------------------------------
+
+/** `downloadCacheObjectToDisk`'s shape: false for a missing key and for any failure alike. */
+export type AggregateDownloader = (key: string, destPath: string) => Promise<boolean>;
+
+interface DateChoice { rule: string; bound: string | null }
+
+/** What `metadata.landing_shadow.cycles[<cycle>]` and `shadow.json` carry. */
+export interface ShadowReport {
+  version: number;
+  /** The base's stamp, or "none" when there was nothing to compare with. */
+  base: string;
+  /** A base was merged, so the counts below are there. */
+  base_ok: boolean;
+  /** Why not, when it was not. */
+  reason: string | null;
+  /** An earlier night landed part of this drop: the counts are this night's alone. */
+  resumed: boolean;
+  latest_date: { base: DateChoice | null; now: DateChoice };
+  writer_version: { base: number | null; now: number };
+  seconds: { download: number | null; check: number | null; merge: number | null };
+  changed_donors: number | null;
+  changed_by_reason: LandingDiff["donorsByReason"] | null;
+  /** Records at the floor on either side, by route: C a candidate, M a committee. */
+  records: LandingDiff["records"] | null;
+  gone: LandingDiff["gone"] | null;
+  /** Rows, by writer, if only changed donors were sent. */
+  would_send: LandingDiff["wouldSend"] | null;
+  recipients: { candidates: RecipientMoves; committees: RecipientMoves | null } | "not computable" | null;
+  /** Null for a stage that did not run to its end this night. */
+  stages: Record<CursoredStage, StageCounts | null>;
+}
+
+/** The sync row's one new key, or nothing when no cycle was streamed whole. */
+export function landingShadowMetadata(
+  byCycle: Record<string, ShadowReport>,
+): { landing_shadow?: { cycles: Record<string, ShadowReport> } } {
+  return Object.keys(byCycle).length === 0 ? {} : { landing_shadow: { cycles: byCycle } };
+}
+
+export interface LandingShadowInput {
+  cycle: string;
+  /** The cycle's watermark as loaded at the run's start: the last drop that landed. */
+  landedLastModified: string | null | undefined;
+  /** FEC's HEAD for the zip that was streamed. */
+  fecHead: FecHead | null;
+  /** The candidate map as the writer will be handed it. */
+  candidates: ReadonlyMap<string, string>;
+  resumed: boolean;
+  isScoped: boolean;
+  /** `readLandingShadow()`, read once a run. */
+  enabled: boolean;
+}
+
+export interface LandingShadowDeps {
+  download?: AggregateDownloader;
+  upload?: AggregateUploader;
+  now?: () => number;
+  timeoutMs?: number;
+  smallTimeoutMs?: number;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface LandingShadow {
+  /** The committee map as the writer will be handed it. Before that stage. */
+  committees(map: ReadonlyMap<string, string>): void;
+  /** The stage's hook, or undefined when there is no base: today's statements. */
+  watch(stage: CursoredStage): OnWritten | undefined;
+  stageDone(stage: CursoredStage, result: StreamedUpsertResult): void;
+  /** Say it, keep it, return it. Null for a scoped run. Before the sort files go. */
+  finish(): Promise<ShadowReport | null>;
+}
+
+const n = (v: number): string => v.toLocaleString("en-US");
+const say  = (line: string): void => console.info(`    [landing-shadow] ${line}`);
+const warn = (line: string): void => console.warn(`    ! [landing-shadow] ${line} (FIX-1533)`);
+const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+interface Base { diff: LandingDiff; manifest: BaseManifest; recipients: RecipientsFile | null }
+type Compared = { base: Base } | { none: string } | { failed: string };
+
+/** Steps 1 and 2. Fills `seconds` as each finishes. Rejects on anything but "nothing kept". */
+async function compareWithBase(
+  result: IndivStreamResult,
+  prefix: string,
+  download: AggregateDownloader,
+  seconds: ShadowReport["seconds"],
+  now: () => number,
+  signal: AbortSignal,
+): Promise<Compared> {
+  const { agg, meta } = result.mergedFiles;
+  const work = path.dirname(agg.path); // the stage's dispose() removes it all
+  const dir = path.join(work, "base");
+  await fs.promises.mkdir(dir, { recursive: true });
+  const at = (name: string): string => path.join(dir, name);
+  const get = (name: string): Promise<boolean> => download(prefix + name, at(name));
+  let t = now();
+  const lap = (): number => { const from = t; t = now(); return Math.round((t - from) / 100) / 10; };
+
+  if (!(await get(MANIFEST_FILE_NAME))) return { none: `no aggregate is kept at ${prefix}, or R2 cannot be read` };
+  const manifest = JSON.parse(await fs.promises.readFile(at(MANIFEST_FILE_NAME), "utf8")) as BaseManifest;
+  const refused = baseRefusal(manifest);
+  if (refused) throw new Error(refused);
+  const [aggOk, metaOk, recipientsOk] = await Promise.all([get(AGG_FILE_NAME), get(META_FILE_NAME), get(RECIPIENTS_FILE_NAME)]);
+  if (!aggOk || !metaOk) throw new Error(`${aggOk ? META_FILE_NAME : AGG_FILE_NAME} was not downloaded`);
+  seconds.download = lap();
+  signal.throwIfAborted();
+
+  const wrong = hashRefusal(manifest, { agg: await sha256OfFile(at(AGG_FILE_NAME)), meta: await sha256OfFile(at(META_FILE_NAME)) });
+  if (wrong) throw new Error(wrong);
+  seconds.check = lap();
+
+  const diff = await mergeAggregates(
+    { agg: at(AGG_FILE_NAME), meta: at(META_FILE_NAME) },
+    { agg: agg.path, meta: meta.path },
+    { gonePath: path.join(work, GONE_FILE_NAME), signal },
+  );
+  seconds.merge = lap();
+
+  let recipients: RecipientsFile | null = null;
+  if (recipientsOk) {
+    try { recipients = decodeRecipients(await fs.promises.readFile(at(RECIPIENTS_FILE_NAME))); }
+    catch (err) { warn(`the base's recipient maps cannot be read: ${reasonOf(err)}`); }
+  }
+  return { base: { diff, manifest, recipients } };
+}
+
+/**
+ * Compare this drop with the last one landed. Awaited before the first writer;
+ * settles within the timeout and never rejects.
+ */
+export async function startLandingShadow(
+  result: IndivStreamResult,
+  input:  LandingShadowInput,
+  deps:   LandingShadowDeps = {},
+): Promise<LandingShadow> {
+  const env       = deps.env ?? process.env;
+  const upload    = deps.upload ?? uploadCacheObjectFromDisk;
+  const timeoutMs = deps.timeoutMs ?? SHADOW_TIMEOUT_MS;
+  const landed    = aggregateStamp(input.landedLastModified);
+  const local     = databaseIsLocal(env);
+
+  const seconds: ShadowReport["seconds"] = { download: null, check: null, merge: null };
+  const abort = new AbortController();
+  const compare = async (): Promise<Compared> => {
+    if (input.isScoped)  return { none: "a scoped run" };
+    if (!input.enabled)  return { none: "FEC_LANDING_SHADOW=off" };
+    if (local)           return { none: "the database is local, and the kept aggregates are prod's" };
+    if (landed === null) return { none: `no drop of cycle ${input.cycle} has landed yet` };
+    return within<Compared>(
+      timeoutMs,
+      compareWithBase(
+        result, aggregateKeyPrefix(input.cycle, landed), deps.download ?? downloadCacheObjectToDisk,
+        seconds, deps.now ?? Date.now, abort.signal,
+      ).catch((err: unknown) => ({ failed: reasonOf(err) })),
+      () => {
+        abort.abort(new Error("out of time"));
+        return { failed: `not done in ${timeoutMs / 1000} s` };
+      },
+    );
+  };
+  const compared = await compare();
+  const base = "base" in compared ? compared.base : null;
+
+  const report: ShadowReport = {
+    version: SHADOW_REPORT_VERSION,
+    base: "none" in compared ? "none" : landed!,
+    base_ok: base !== null,
+    reason: "none" in compared ? compared.none : "failed" in compared ? compared.failed : null,
+    resumed: input.resumed,
+    latest_date: {
+      base: base && { rule: base.manifest.latest_date_rule ?? "text", bound: base.manifest.latest_date_bound ?? null },
+      now: { rule: result.latestDateRule, bound: result.latestDateBound },
+    },
+    writer_version: { base: base?.manifest.writer_version ?? null, now: FEC_WRITER_VERSION },
+    seconds: { ...seconds }, // a step given up on may still finish, and must not write here
+    changed_donors: base && base.diff.changedDonors.size,
+    changed_by_reason: base && base.diff.donorsByReason,
+    records: base && base.diff.records,
+    gone: base && base.diff.gone,
+    would_send: base && base.diff.wouldSend,
+    recipients: null,
+    stages: { "donor-entities": null, "indiv-to-candidate": null, "indiv-to-committee": null },
+  };
+
+  const movedIds = new Set<string>();
+  const watches = new Map<CursoredStage, StageWatch>();
+  const moves = (what: string, was: Record<string, string>, now: ReadonlyMap<string, string>): RecipientMoves => {
+    const { counts, movedIds: ids } = compareRecipients(was, now);
+    for (const id of ids) movedIds.add(id);
+    say(`${what} ids: ${n(counts.moved)} moved, ${n(counts.new)} new, ${n(counts.left)} left`);
+    return counts;
+  };
+
+  if (!input.isScoped) {
+    if ("none" in compared) say(`base: none — ${compared.none}`);
+    if ("failed" in compared) warn(`given up for this landing, which goes on as before: base ${landed}: ${compared.failed}`);
+  }
+  if (base) {
+    const { records, wouldSend, donorsByReason: by, gone } = base.diff;
+    const { base: was, now } = report.latest_date;
+    const dates = (d: DateChoice): string => (d.bound ? `${d.rule}, none after ${d.bound}` : d.rule);
+    say(`base: ${landed} — download ${seconds.download}s, check ${seconds.check}s, merge ${seconds.merge}s`);
+    if (input.resumed) say("resumed: an earlier night landed part of this drop; the counts are this night's alone");
+    say(`latest-gift date: base ${dates(was!)}; this drop ${dates(now)}`);
+    say(`writer version: base ${report.writer_version.base ?? "not named"}; this run ${FEC_WRITER_VERSION}`);
+    for (const [route, name] of [["C", "candidate"], ["M", "committee"]] as const) {
+      const r = records[route];
+      say(`${name} records at the floor: ${n(r.new)} new, ${n(r.gone)} gone, ${n(r.changed)} changed, ${n(r.unchanged)} unchanged`);
+    }
+    say(
+      `changed donors: ${n(base.diff.changedDonors.size)} (${n(by.new_record)} with a new record, ${n(by.gone_record)} a gone one, ` +
+        `${n(by.changed_record)} a changed one, ${n(by.donor_field)} a changed name, place or job)`,
+    );
+    say(`would send: ${n(wouldSend.donors)} donor, ${n(wouldSend.C)} candidate and ${n(wouldSend.M)} committee rows`);
+    say(
+      `gone pairs: candidate ${n(gone.C.absent)} absent, ${n(gone.C.under_floor)} under the floor; ` +
+        `committee ${n(gone.M.absent)} absent, ${n(gone.M.under_floor)} under the floor — nothing is deleted`,
+    );
+    report.recipients = base.recipients
+      ? { candidates: moves("candidate", base.recipients.candidates, input.candidates), committees: null }
+      : "not computable";
+    if (!base.recipients) say("recipient ids: not computable, the base keeps no maps");
+  }
+
+  const stamp  = aggregateStamp(input.fecHead?.lastModified);
+  const keeps  = !input.isScoped && input.enabled && !local && stamp !== null;
+  const prefix = aggregateKeyPrefix(input.cycle, stamp ?? "no-last-modified");
+  const keep = async (): Promise<void> => {
+    const work = path.dirname(result.mergedFiles.agg.path);
+    const file = path.join(work, SHADOW_FILE_NAME);
+    const samples = Object.fromEntries([...watches].map(([stage, w]) => [stage, w.samples]));
+    await fs.promises.writeFile(file, `${JSON.stringify({ cycle: input.cycle, drop: stamp, ...report, samples }, null, 2)}\n`);
+    const objects: Array<[string, string]> = [[SHADOW_FILE_NAME, file]];
+    if (base) objects.push([GONE_FILE_NAME, path.join(work, GONE_FILE_NAME)]);
+    const kept = await Promise.all(objects.map(([name, src]) => keepBeside(prefix + name, src, upload, deps.smallTimeoutMs)));
+    const names = objects.filter((_, i) => kept[i]).map(([name]) => name);
+    if (names.length > 0) say(`kept ${names.join(" and ")} at ${prefix}`);
+  };
+
+  return {
+    committees(map) {
+      if (!base?.recipients?.committees || typeof report.recipients !== "object" || !report.recipients) return;
+      report.recipients.committees = moves("committee", base.recipients.committees, map);
+    },
+    watch(stage) {
+      if (!base) return undefined;
+      const watch = watchStage(base.diff.changedDonors, movedIds);
+      watches.set(stage, watch);
+      return watch.onWritten;
+    },
+    stageDone(stage, written) {
+      const watch = watches.get(stage);
+      if (!base || !watch) return;
+      const { wouldSend } = base.diff;
+      const would = { "donor-entities": wouldSend.donors, "indiv-to-candidate": wouldSend.C, "indiv-to-committee": wouldSend.M };
+      const c = (report.stages[stage] = watch.counts(written, would[stage]));
+      say(
+        `${stage}: sent ${n(c.sent)}, would send ${n(c.would_send)}, written ${n(c.written)}, ` +
+          `missed ${n(c.missed.recipient_moved + c.missed.unexplained)} ` +
+          `(${n(c.missed.recipient_moved)} recipient moved, ${n(c.missed.unexplained)} unexplained)${c.partial ? " — PARTIAL" : ""}`,
+      );
+      if (!c.partial && c.written !== c.changed) warn(`${stage}: ${n(c.written)} written rows came back, and the server counted ${n(c.changed)}`);
+    },
+    async finish() {
+      if (input.isScoped) return null;
+      if (keeps) await keep().catch((err: unknown) => warn(`${SHADOW_FILE_NAME} was not kept: ${reasonOf(err)}`));
+      return report;
+    },
   };
 }

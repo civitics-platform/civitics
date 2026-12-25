@@ -181,6 +181,19 @@ export function readLatestDateRule(raw: string | undefined = process.env.FEC_LAT
   return "text";
 }
 
+/**
+ * `FEC_LANDING_SHADOW`: `off` switches the landing's shadow off, unset is on
+ * (FIX-1533, landing-shadow.ts). Any other word is on, with a warning. Read once
+ * a run.
+ */
+export function readLandingShadow(raw: string | undefined = process.env.FEC_LANDING_SHADOW): boolean {
+  const word = (raw ?? "").trim().toLowerCase();
+  if (word !== "" && word !== "on" && word !== "off") {
+    console.warn(`  FEC_LANDING_SHADOW="${raw}" is neither on nor off — the shadow stays on (FIX-1533)`);
+  }
+  return word !== "off";
+}
+
 // ---------------------------------------------------------------------------
 // HEAD + download helpers (FIX-192 + FIX-193)
 //
