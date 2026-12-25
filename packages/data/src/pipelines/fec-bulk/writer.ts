@@ -1172,6 +1172,15 @@ export async function upsertIndividualDonationsBatch(
   );
 }
 
+/**
+ * What the three cursored writers store, as a number (FIX-1533, cc-471): bump it
+ * when a field streamIndividualDonorEntities, streamIndividualDonations or
+ * streamIndividualToCommitteeDonations stores changes. Such a change alters every
+ * row and no aggregate, so a landing that sent only changed donors would miss it.
+ * The kept manifest carries it as `writer_version`.
+ */
+export const FEC_WRITER_VERSION = 1;
+
 // ---------------------------------------------------------------------------
 // FIX-1061 — streamed relationship writers
 //

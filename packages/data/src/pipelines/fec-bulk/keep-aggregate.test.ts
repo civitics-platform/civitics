@@ -25,6 +25,8 @@ import {
   type AggregateKept,
   type AggregateUploader,
 } from "./keep-aggregate";
+import { compareRecipients, decodeRecipients, encodeRecipients } from "./recipients";
+import { FEC_WRITER_VERSION } from "./writer";
 
 const FEC_HEAD = {
   lastModified: "Sun, 20 Dec 2026 19:18:23 GMT",
@@ -118,7 +120,8 @@ test("both files and a manifest are kept under the drop's key, the manifest last
     assert.ok(infos[0]!.includes(`aggregate kept at ${PREFIX}`), infos[0]);
 
     const m = JSON.parse(fs.readFileSync(path.join(bucket, "manifest.json"), "utf8"));
-    assert.equal(m.manifest_version, 1);
+    assert.equal(m.manifest_version, 2);
+    assert.equal(m.writer_version, FEC_WRITER_VERSION);
     assert.equal(m.cycle, "2026");
     assert.deepEqual(m.source, {
       file: "indiv26.zip", last_modified: FEC_HEAD.lastModified, etag: FEC_HEAD.etag, content_length: 2_759_390_982,
@@ -416,4 +419,103 @@ test("the sync row carries one key, per cycle, ok only when every cycle was kept
   assert.deepEqual(aggregateKeptMetadata({ "2026": ok, "2028": no }), {
     aggregate_kept: { ok: false, cycles: { "2026": ok, "2028": no } },
   });
+});
+
+// ---------------------------------------------------------------------------
+// cc-471 — the recipient maps
+// ---------------------------------------------------------------------------
+
+const CANDIDATES = new Map([["S6OH00003", "official-3"], ["H6OH00001", "official-1"]]);
+const COMMITTEES = new Map([["C00000002", "entity-2"]]);
+
+test("the maps go beside the aggregate as they stood when handed over, and dispose waits for them", async () => {
+  const dir = tmp(), bucket = tmp();
+  try {
+    const result = await streamFixture(dir, ROWS);
+    const { upload, keys } = copyTo(bucket);
+    const committees = new Map(COMMITTEES);
+    const { warnings, infos } = await quietly(async () => {
+      const keeping = keepAggregate(result, { cycle: "2026", fecHead: FEC_HEAD, isScoped: false }, { upload, env: PROD_ENV });
+      void keeping.keepRecipients({ candidates: CANDIDATES, committees });
+      committees.set("C99999999", "added by a later stage");
+      await keeping.dispose();
+    });
+    assert.deepEqual(warnings, []);
+    assert.ok(infos.some((l) => /recipient maps kept — 2 candidate id\(s\), 1 committee id\(s\)/.test(l)), infos.join("\n"));
+    assert.ok(keys.includes(`${PREFIX}recipients.json.gz`));
+    assert.deepEqual(decodeRecipients(fs.readFileSync(path.join(bucket, "recipients.json.gz"))), {
+      version: 1, cycle: "2026",
+      candidates: { H6OH00001: "official-1", S6OH00003: "official-3" },
+      committees: { C00000002: "entity-2" },
+    });
+  } finally { removeTmp(dir); removeTmp(bucket); }
+});
+
+test("maps that cannot be uploaded are one warning, and the aggregate is still kept", async () => {
+  const cases: Array<[string, () => Promise<boolean>, RegExp]> = [
+    ["refused",       async () => false,                                  /R2 refused it/],
+    ["throws",        async () => { throw new Error("socket hang up"); }, /socket hang up/],
+    ["never answers", () => new Promise<boolean>(() => undefined),        /no answer from R2 in 0\.05 s/],
+  ];
+  for (const [name, answer, reason] of cases) {
+    const dir = tmp();
+    try {
+      const result = await streamFixture(dir, ROWS);
+      const upload: AggregateUploader = async (key) => (key.endsWith("recipients.json.gz") ? answer() : true);
+      const { value, warnings } = await quietly(async () => {
+        const keeping = keepAggregate(
+          result, { cycle: "2026", fecHead: FEC_HEAD, isScoped: false }, { upload, env: PROD_ENV, smallTimeoutMs: 50 },
+        );
+        const maps = keeping.keepRecipients({ candidates: CANDIDATES, committees: COMMITTEES });
+        await keeping.dispose();
+        return { kept: await keeping.kept!, maps: await maps };
+      });
+      assert.equal(value.maps, false, name);
+      assert.equal(value.kept.ok, true, name);
+      assert.equal(warnings.length, 1, name);
+      assert.match(warnings[0]!, reason, name);
+      assert.equal(fs.existsSync(result.mergedFiles.agg.path), false, name);
+    } finally { removeTmp(dir); }
+  }
+});
+
+test("no committee map is kept as null and said; a run whose aggregate is not kept keeps no maps", async () => {
+  const dir = tmp(), bucket = tmp();
+  try {
+    const result = await streamFixture(dir, ROWS);
+    const { upload, keys } = copyTo(bucket);
+    const maps = { candidates: CANDIDATES, committees: null };
+    const none = await quietly(async () => {
+      const at = (fecHead: typeof FEC_HEAD | null, isScoped: boolean, env = PROD_ENV) =>
+        keepAggregate(result, { cycle: "2026", fecHead, isScoped }, { upload, env }).keepRecipients(maps);
+      return Promise.all([
+        at(FEC_HEAD, true), at(null, false),
+        at(FEC_HEAD, false, { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" } as unknown as NodeJS.ProcessEnv),
+      ]);
+    });
+    assert.deepEqual(none.value, [false, false, false]);
+    assert.deepEqual(keys, []);
+
+    const { infos } = await quietly(async () => {
+      const keeping = keepAggregate(result, { cycle: "2026", fecHead: FEC_HEAD, isScoped: false }, { upload, env: PROD_ENV });
+      assert.equal(await keeping.keepRecipients(maps), true);
+      await keeping.dispose();
+    });
+    assert.ok(infos.some((l) => l.includes("no committee map was built this run")), infos.join("\n"));
+    assert.equal(decodeRecipients(fs.readFileSync(path.join(bucket, "recipients.json.gz"))).committees, null);
+  } finally { removeTmp(dir); removeTmp(bucket); }
+});
+
+test("two maps compared: moved, new and left, and our ids on either side of a moved or left entry", () => {
+  const base = { H1: "a", H2: "b", H3: "c", H4: "d" };
+  assert.deepEqual(compareRecipients(base, new Map([["H1", "a"], ["H2", "z"], ["H4", "d"], ["H5", "e"]])), {
+    counts: { moved: 1, new: 1, left: 1 }, movedIds: ["b", "z", "c"],
+  });
+  assert.deepEqual(compareRecipients(base, new Map(Object.entries(base))), { counts: { moved: 0, new: 0, left: 0 }, movedIds: [] });
+});
+
+test("a recipients file of another version is refused", () => {
+  const bytes = encodeRecipients("2026", { candidates: CANDIDATES, committees: null });
+  const other = { ...decodeRecipients(bytes), version: 2 };
+  assert.throws(() => decodeRecipients(zlib.gzipSync(JSON.stringify(other))), /version 2; this run reads 1/);
 });

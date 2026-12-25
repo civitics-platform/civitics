@@ -2170,6 +2170,11 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                   console.info(`    [recipient-entities] — skipped (not in FEC_INDIV_STAGES)`);
                 }
 
+                // FIX-1533: both maps are now what the two donation writers are
+                // handed. Kept beside the aggregate, best effort, for the next
+                // landing to compare its own with (recipients.ts).
+                void keeping.keepRecipients({ candidates: index.byFecId, committees: entityIdByCmteAcc });
+
                 // FIX-700 stage: indiv-to-committee. This is the path that lands
                 // the FIX-677 super-PAC (type-10) receipts — the finish's target.
                 if (stageOn("indiv-to-committee") && cycleActiveState && stageIsComplete(cycleActiveState, "indiv-to-committee")) {

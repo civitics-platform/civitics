@@ -208,6 +208,22 @@ test("nothing kept yet: a missing or an empty dir prints no rows and exits 0", a
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("a manifest kept before version 2, with no writer_version, is read the same", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "civitics-agg-diff-"));
+  try {
+    const older = path.join(dir, "older"), newer = path.join(dir, "newer");
+    await keepInto(older, path.join(dir, "w1"), OLDER, "Sun, 13 Dec 2026 18:54:43 GMT");
+    await keepInto(newer, path.join(dir, "w2"), NEWER, "Sun, 20 Dec 2026 19:18:23 GMT");
+    const both = run(older, newer, "--json");
+    const file = path.join(older, "manifest.json");
+    const { writer_version, ...v1 } = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual([v1.manifest_version, writer_version], [2, 1]);
+    fs.writeFileSync(file, JSON.stringify({ ...v1, manifest_version: 1 }));
+    assert.deepEqual(run(older, newer, "--json"), both);
+    assert.equal(both.status, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("a format the script does not know is refused, not misread", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "civitics-agg-diff-"));
   try {
