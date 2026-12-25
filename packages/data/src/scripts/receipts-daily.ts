@@ -64,6 +64,8 @@ import {
   type UnitTiming,
   type VacuumRow,
   type VacuumLeftReceipt,
+  type FecLandingReceipt,
+  type FecLandingRow,
   type VmRow,
   type VmProbeRow,
   type VotesSkips,
@@ -618,6 +620,16 @@ ORDER BY cycle_year DESC, source, started_at DESC`;
  */
 const Q_FEC_EMIT_KEYS_EST = `
 SELECT reltuples::bigint AS est FROM pg_class WHERE oid = 'public.fec_emit_keys'::regclass`;
+
+/** The newest `fec_bulk` row's two FIX-1533 keys (cc-471), by data_sync_log's (pipeline, started_at DESC) index. */
+const Q_FEC_LANDING = `
+SELECT started_at, status,
+       metadata->'aggregate_kept'  AS aggregate_kept,
+       metadata->'landing_shadow'  AS landing_shadow
+FROM public.data_sync_log
+WHERE pipeline = 'fec_bulk'
+ORDER BY started_at DESC
+LIMIT 1`;
 
 const Q_PROD_SESSION = `SELECT public.prod_session_state() AS state`;
 
@@ -1294,6 +1306,20 @@ async function main(): Promise<void> {
     }
     const emitRows = await r.run<Record<string, unknown>>("fec_emit", Q_FEC_EMIT);
     const estRows = await r.run<Record<string, unknown>>("fec_emit_keys_est", Q_FEC_EMIT_KEYS_EST);
+    // cc-471 — a failed read says so; it is never "none".
+    const landingRow = (await r.run<Record<string, unknown>>("fec_landing", Q_FEC_LANDING))[0];
+    const landingErr = r.queries.at(-1)?.error ?? null;
+    const fecLanding: FecLandingReceipt =
+      landingErr !== null
+        ? { not_capturable: "data_sync_log read failed: " + landingErr }
+        : {
+            row: landingRow === undefined ? null : {
+              started_at: iso(landingRow["started_at"]) ?? "—",
+              status: str(landingRow["status"]) ?? "—",
+              aggregate_kept: (landingRow["aggregate_kept"] ?? null) as FecLandingRow["aggregate_kept"],
+              landing_shadow: (landingRow["landing_shadow"] ?? null) as FecLandingRow["landing_shadow"],
+            },
+          };
 
     const psRows = await r.run<Record<string, unknown>>("prod_session", Q_PROD_SESSION);
     const skipRows = await r.run<Record<string, unknown>>("skips_24h", Q_SKIPS_24H);
@@ -1566,6 +1592,7 @@ async function main(): Promise<void> {
           (num(estRows[0]?.["est"]) ?? "unknown") +
           "**. An exact `count(*)` is a full scan of that table and is deliberately not taken — " +
           "the per-run key counts above come from `fec_emit_runs.keys`, stamped at completion.",
+        landing: fecLanding,
       },
       interlock: {
         prod_session: flatten((psRows[0]?.["state"] ?? {}) as Record<string, unknown>),

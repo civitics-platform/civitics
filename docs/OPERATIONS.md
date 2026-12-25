@@ -6038,8 +6038,9 @@ owns both; the run's defaults, the drop trigger and the recorded probe read it.
 
 #### The kept aggregate (FIX-1533, first step)
 
-Each drop's merged aggregate goes to R2 after the sort. **Nothing reads it yet.**
-It is there so that a landing can one day send only what changed since the last.
+Each drop's merged aggregate goes to R2 after the sort. The next landing's shadow
+reads it (below). It is there so that a landing can one day send only what
+changed since the last.
 
 - **Where:** bucket `civitics-cache`, `fec/<cycle>/aggregate/<stamp>/`, the stamp
   being the zip's FEC `Last-Modified` (`20261227T191823Z`). `agg.sorted.gz` has
@@ -6047,7 +6048,13 @@ It is there so that a landing can one day send only what changed since the last.
   hold the groups under $200 too. `manifest.json` goes last, so its presence
   means both files are whole: the zip's three headers, the stage's counts, the
   floor, the key layout and the record format with their versions, each file's
-  bytes and sha256, and the GitHub run.
+  bytes and sha256, and the GitHub run. From cc-471 it is version 2 and carries
+  `writer_version`, `FEC_WRITER_VERSION` beside the three writers: bump it when a
+  field they store changes.
+- **The recipient maps** go beside it just before the committee stage, as
+  `recipients.json.gz`: `{version, cycle, candidates, committees}`, FEC id to our
+  id, as the two donation writers are handed them. 60 s at most. A landing that
+  takes two nights keeps the last night's.
 - **Best effort** (`keep-aggregate.ts`). It uploads beside the writers. The
   stage's cleanup waits for it, never past five minutes from its start. The log
   reads `aggregate kept at <key> — agg … MB, meta … MB`, or one warning,
@@ -6069,6 +6076,61 @@ It is there so that a landing can one day send only what changed since the last.
   one difference is the line it was first seen on in FEC's file: no writer sends
   it, and it moves for nearly every donor every week. The first line names the
   rule each side's dates were chosen by and, under `date`, the last day it took.
+
+#### The landing's shadow (FIX-1533)
+
+Every Sunday still lands whole. Beside it, `landing-shadow.ts` counts what a
+landing that sent only the changed donors would have left out. **Going live waits
+on two shadow Sundays with 0 missed,** and on Craig.
+
+1. **The base.** Before the first writer, the last landed drop's kept aggregate
+   comes down from R2 (about 132 MB). The cycle's watermark names it, since that
+   is written only when a landing finishes. It must have this run's key layout,
+   record format and floor, and match its manifest's sha256.
+2. **The merge** (`landing-merge.ts`, about 13 s on a workstation) gives the
+   changed donors: a pair at $200 is new, gone or moved in cents, count or date,
+   or one of the six donor fields moved on a donor with a pair at $200. A changed
+   donor counts whole, because two FEC candidate ids can be one stored row.
+3. **The count.** Each of the three writers' INSERTs gains a `RETURNING` of its
+   arbiter columns. A row written for a donor not in the set is a **miss**:
+   `recipient moved` when our id of its recipient changed since the base,
+   `unexplained` otherwise.
+
+- **Bounded.** Steps 1 and 2 share five minutes. Past it, or on any error, one
+  warning says why, and the landing goes on with the statements it always had.
+  With no base the statements are the same too.
+- **Never** for a scoped run or a local database.
+- **To switch it off:** `FEC_LANDING_SHADOW=off`, read once a run. Unset is on;
+  any other word is on, with a warning. The recipient maps are still kept. No
+  workflow sets it.
+- **In R2, beside the drop's own aggregate:** `recipients.json.gz`;
+  `gone.tsv.gz`, the pairs the file dropped or that fell under $200 (donor
+  fingerprint, route, recipient's FEC id, the base's cents, count and date, and
+  `absent` or `under floor`; no header line); and `shadow.json`, the report below
+  with up to 200 misses a writer. **Nothing is deleted for a gone pair.**
+- **In the log:** every line starts `[landing-shadow]`, one a fact. A night with
+  no base prints one, `base: none — <reason>`.
+- **On the sync row:** `metadata->'landing_shadow'->'cycles'->'2026'`. The
+  receipts' section 5 prints it.
+
+| field | what it says |
+|---|---|
+| `version` | the report's shape, 1 |
+| `base`, `base_ok`, `reason` | the base's stamp or `none`; whether it was merged; why not |
+| `resumed` | an earlier night landed part of this drop, so the counts are this night's alone |
+| `latest_date`, `writer_version` | each side's date rule and bound, and writers' version. A difference moves many rows at once |
+| `seconds` | `download`, `check`, `merge` |
+| `changed_donors`, `changed_by_reason` | a donor counts once under each reason it has |
+| `records`, `gone` | pairs at $200, by route: `C` a candidate, `M` a committee |
+| `would_send` | records of changed donors, by writer. Two that are one stored row count twice here and once in `sent` |
+| `recipients` | FEC ids `moved`, `new` and `left` in each map; `not computable` when the base kept no maps |
+| `stages` | by writer: `sent`, `would_send`, `written`, `changed` (the server's own count of `written`), `missed`, `partial`. Null: did not run to its end this night |
+
+**Reading a miss.** Look the sample up in `shadow.json`. `recipient moved` is
+expected when an official or a committee was merged. `unexplained` is a row that
+someone else changed since the last landing, a recipient we could not resolve
+last time and can now, a drop that landed in part before a newer one replaced
+it, a changed writer (`writer_version`), or a fault in the rule.
 
 #### The latest-gift date's rule (FIX-1535)
 

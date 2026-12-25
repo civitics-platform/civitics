@@ -64,6 +64,9 @@ import {
   restartLinesText,
   vacuumLeftKeys,
   vacuumLeftLines,
+  fecLandingLines,
+  fecLandingRows,
+  type FecLandingRow,
   jobRegistrySnapshot,
   PERSON_LINKS_HEADING,
   personLinksCostLine,
@@ -2156,4 +2159,71 @@ test("cc-365: a drift row, a new and a gone hold, another database's manifest, a
   ]) {
     assert.ok(md.includes(s), "missing: " + s);
   }
+});
+
+// ---------------------------------------------------------------------------
+// cc-471 — §5's landing table
+// ---------------------------------------------------------------------------
+
+const STAGE_COUNTS = { sent: 1_632_960, would_send: 90_000, written: 41_000, changed: 41_000, missed: { recipient_moved: 0, unexplained: 0 }, partial: false };
+const LANDING: FecLandingRow = {
+  started_at: "2027-01-03T21:12:00.000Z",
+  status: "complete",
+  aggregate_kept: { cycles: { "2026": { ok: true, key: "fec/2026/aggregate/20270103T191823Z/", agg_bytes: 61_728_022, meta_bytes: 77_059_731 } } },
+  landing_shadow: { cycles: { "2026": {
+    version: 1, base: "20261227T191823Z", base_ok: true, reason: null, resumed: false,
+    latest_date: { base: { rule: "text", bound: null }, now: { rule: "text", bound: null } },
+    writer_version: { base: 1, now: 1 },
+    seconds: { download: 4.1, check: 0.3, merge: 21.4 },
+    changed_donors: 95_000,
+    changed_by_reason: { new_record: 1, gone_record: 2, changed_record: 3, donor_field: 4 },
+    records: { C: { new: 1, gone: 2, changed: 3, unchanged: 4 }, M: { new: 1, gone: 2, changed: 3, unchanged: 4 } },
+    gone: { C: { absent: 12, under_floor: 3 }, M: { absent: 1_400, under_floor: 0 } },
+    would_send: { donors: 90_000, C: 80_000, M: 70_000 },
+    recipients: { candidates: { moved: 1, new: 2, left: 0 }, committees: null },
+    stages: {
+      "donor-entities": STAGE_COUNTS,
+      "indiv-to-candidate": { ...STAGE_COUNTS, missed: { recipient_moved: 40, unexplained: 2 }, partial: true },
+      "indiv-to-committee": null,
+    },
+  } } },
+};
+
+test("cc-471: §5 — what the newest landing kept and what its shadow counted, a cycle at a time", () => {
+  assert.deepEqual(fecLandingRows(LANDING), [
+    ["`fec_bulk` row", "2027-01-03T21:12:00.000Z, complete"],
+    ["aggregate_kept 2026", "fec/2026/aggregate/20270103T191823Z/ (agg 58.9 MB, meta 73.5 MB)"],
+    ["landing_shadow 2026: base", "20261227T191823Z (download 4.1 s, check 0.3 s, merge 21.4 s)"],
+    ["landing_shadow 2026: changed donors", "95,000"],
+    ["landing_shadow 2026: donor-entities", "sent 1,632,960, would send 90,000, written 41,000, missed 0"],
+    ["landing_shadow 2026: indiv-to-candidate", "sent 1,632,960, would send 90,000, written 41,000, **missed 42** (40 recipient moved, 2 unexplained), **partial**"],
+    ["landing_shadow 2026: indiv-to-committee", "not run to its end this night"],
+    ["landing_shadow 2026: gone pairs", "candidate 12 absent, 3 under the floor; committee 1,400 absent, 0 under the floor"],
+    ["landing_shadow 2026: recipient ids", "candidate 1 moved, 2 new, 0 left; committee not computable"],
+  ]);
+});
+
+test("cc-471: §5 — an absent key prints none, a base given up says why, and a failed read is never none", () => {
+  const none = { ...LANDING, aggregate_kept: null, landing_shadow: null };
+  assert.deepEqual(fecLandingRows(none).slice(1), [["aggregate_kept", "none"], ["landing_shadow", "none"]]);
+
+  const shadow = LANDING.landing_shadow!.cycles["2026"]!;
+  const base = (over: Partial<typeof shadow>) =>
+    fecLandingRows({ ...LANDING, landing_shadow: { cycles: { "2026": { ...shadow, base_ok: false, ...over } } } }).slice(2);
+  assert.deepEqual(base({ base: "none", reason: "no aggregate is kept" }), [["landing_shadow 2026: base", "none — no aggregate is kept"]]);
+  assert.deepEqual(base({ reason: "not done in 300 s", resumed: true }), [
+    ["landing_shadow 2026: base", "**given up** on 20261227T191823Z — not done in 300 s; resumed, this night's rows alone"],
+  ]);
+  const refused = { ok: false as const, key: "fec/2026/aggregate/x/", reason: "R2 refused it" };
+  assert.deepEqual(fecLandingRows({ ...none, aggregate_kept: { cycles: { "2026": refused } } })[1], ["aggregate_kept 2026", "**not kept** — R2 refused it"]);
+
+  assert.deepEqual(fecLandingLines({ not_capturable: "data_sync_log read failed: timeout" }), ["**not capturable** — data_sync_log read failed: timeout"]);
+  assert.deepEqual(fecLandingLines({ row: null }), ["_No `fec_bulk` row._"]);
+  assert.deepEqual(fecLandingLines(undefined), ["Not read by this file."]);
+
+  const f = fixture();
+  const md = renderMarkdown({ ...f, fec: { ...f.fec, landing: { row: LANDING } } });
+  const five = md.slice(md.indexOf("## 5. "), md.indexOf("## 6. "));
+  assert.ok(five.includes("### The newest landing — what it kept, and its shadow (FIX-1533)"));
+  assert.ok(five.includes("| landing_shadow 2026: changed donors | 95,000 |"), five);
 });

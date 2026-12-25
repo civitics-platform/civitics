@@ -28,6 +28,9 @@ import { memoryDay, seriesStats, windowRows, type IoDay, type MemoryDay, type Ro
 import { restartLines, SWAP_LINE_MB, STEP_LINE_MB, type OverSample, type RestartLines } from "../lib/restart-lines";
 // Type-only: erased at runtime, so this formatter stays pure (no pg, no linker).
 import type { PersonLinksReceipt } from "./receipts-person-links";
+import type { AggregateKept } from "../pipelines/fec-bulk/keep-aggregate";
+import type { ShadowReport } from "../pipelines/fec-bulk/landing-shadow";
+import type { RecipientMoves } from "../pipelines/fec-bulk/recipients";
 import type { CronJobBudgetStatic } from "../lib/cron-job-budget-static";
 
 /**
@@ -637,6 +640,75 @@ export interface FecSection {
   bulk_run_state: string | null;
   emit_runs: KeyValueRow[];
   emit_keys_note: string;
+  /** cc-471 — the newest `fec_bulk` row's two FIX-1533 keys. Absent in older files. */
+  landing?: FecLandingReceipt;
+}
+
+/** The sync row as stored; a key the run did not write is null. */
+export interface FecLandingRow {
+  started_at: string;
+  status: string;
+  aggregate_kept: { cycles: Record<string, AggregateKept> } | null;
+  landing_shadow: { cycles: Record<string, ShadowReport> } | null;
+}
+export type FecLandingReceipt = { row: FecLandingRow | null } | { not_capturable: string };
+
+/** §5's landing table (cc-471): the kept aggregate and the landing's shadow, a cycle at a time. */
+export function fecLandingRows(row: FecLandingRow): Array<[string, string]> {
+  const n = (v: number): string => v.toLocaleString("en-US");
+  const mb = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1) + " MB";
+  const out: Array<[string, string]> = [["`fec_bulk` row", row.started_at + ", " + row.status]];
+
+  const kept = Object.entries(row.aggregate_kept?.cycles ?? {});
+  if (kept.length === 0) out.push(["aggregate_kept", "none"]);
+  for (const [cycle, k] of kept) {
+    out.push([
+      "aggregate_kept " + cycle,
+      k.ok ? k.key + " (agg " + mb(k.agg_bytes) + ", meta " + mb(k.meta_bytes) + ")" : "**not kept** — " + k.reason,
+    ]);
+  }
+
+  const shadows = Object.entries(row.landing_shadow?.cycles ?? {});
+  if (shadows.length === 0) out.push(["landing_shadow", "none"]);
+  for (const [cycle, s] of shadows) {
+    const at = "landing_shadow " + cycle;
+    const base = s.base_ok
+      ? s.base + " (download " + s.seconds.download + " s, check " + s.seconds.check + " s, merge " + s.seconds.merge + " s)"
+      : s.base === "none" ? "none — " + s.reason : "**given up** on " + s.base + " — " + s.reason;
+    out.push([at + ": base", base + (s.resumed ? "; resumed, this night's rows alone" : "")]);
+    if (!s.base_ok) continue;
+    if (s.changed_donors !== null) out.push([at + ": changed donors", n(s.changed_donors)]);
+    for (const [stage, c] of Object.entries(s.stages)) {
+      if (c === null) { out.push([at + ": " + stage, "not run to its end this night"]); continue; }
+      const missed = c.missed.recipient_moved + c.missed.unexplained;
+      out.push([
+        at + ": " + stage,
+        "sent " + n(c.sent) + ", would send " + n(c.would_send) + ", written " + n(c.written) +
+          (missed === 0 ? ", missed 0" : ", **missed " + n(missed) + "** (" + n(c.missed.recipient_moved) + " recipient moved, " + n(c.missed.unexplained) + " unexplained)") +
+          (c.partial ? ", **partial**" : ""),
+      ]);
+    }
+    if (s.gone) {
+      const pairs = (g: { absent: number; under_floor: number }): string => n(g.absent) + " absent, " + n(g.under_floor) + " under the floor";
+      out.push([at + ": gone pairs", "candidate " + pairs(s.gone.C) + "; committee " + pairs(s.gone.M)]);
+    }
+    if (s.recipients !== null) {
+      const ids = (m: RecipientMoves | null): string => (m === null ? "not computable" : n(m.moved) + " moved, " + n(m.new) + " new, " + n(m.left) + " left");
+      out.push([
+        at + ": recipient ids",
+        typeof s.recipients === "string" ? s.recipients : "candidate " + ids(s.recipients.candidates) + "; committee " + ids(s.recipients.committees),
+      ]);
+    }
+  }
+  return out;
+}
+
+/** The lines under §5's heading. A failed read says so; it is never "none". */
+export function fecLandingLines(l: FecLandingReceipt | undefined): string[] {
+  if (l === undefined) return ["Not read by this file."];
+  if ("not_capturable" in l) return ["**not capturable** — " + l.not_capturable];
+  if (l.row === null) return ["_No `fec_bulk` row._"];
+  return [table(["key", "value"], fecLandingRows(l.row))];
 }
 
 export interface InterlockSection {
@@ -2511,7 +2583,16 @@ export function renderMarkdown(d: ReceiptsData): string {
   p("");
   p("> " + d.fec.emit_keys_note);
   p("");
-  p(queryBlock(d.queries, ["fec_state", "fec_emit"]));
+  p("### The newest landing — what it kept, and its shadow (FIX-1533)");
+  p("");
+  p(
+    "Every landing still sends every row. `missed` is the rows written whose donor had not changed since the last landing: " +
+      "what a landing that sent only changed donors would have left out.",
+  );
+  p("");
+  for (const line of fecLandingLines(d.fec.landing)) p(line);
+  p("");
+  p(queryBlock(d.queries, ["fec_state", "fec_emit", "fec_landing"]));
 
   // 6 -------------------------------------------------------------------
   p("## 6. Prod-session interlock footprint (FIX-950)");

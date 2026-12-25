@@ -60,7 +60,7 @@ never a claim without its instrument.
 | 2 | pg_cron jobs vs their bands | every job in `cron.job`: last firing, duration, cron status, band, verdict |
 | 3 | The 06:00 UTC daily | `units_ok`/`units`, wall, `rebuild_entity_search_index` vs its band (FIX-1152), the run's own `vm_before`, the visibility map now, and when the weekly last ran |
 | 4 | Hour-04 vacuums | `ec-`/`fe-vacuum-analyze` durations — FIX-1169's series; **What each vacuum left** (cc-468): the `pipeline_state` `vacuum_left:<job>` keys (FIX-1521) as key / at / dead after / line / over, an `over` key in bold. JSON: `vacuum_left` |
-| 5 | FEC | `fec_drop_probe`, `fec_indiv_watermark`, `fec_bulk_run_state`, `fec_emit_runs` latest per cycle, the emit-key population |
+| 5 | FEC | `fec_drop_probe`, `fec_indiv_watermark`, `fec_bulk_run_state`, `fec_emit_runs` latest per cycle, the emit-key population; **The newest landing** (cc-471): the newest `fec_bulk` row's `aggregate_kept` and `landing_shadow` (FIX-1533) as one table: the base and its seconds, changed donors, rows sent / would send / written / missed by writer, gone pairs, recipient ids moved; a key the run did not write prints `none`. JSON: `fec.landing` |
 | 6 | Interlock footprint | `prod_session_state()` now, and every `skipped` row in the last 24 h with its reason (FIX-950) |
 | 7 | Canary conditions | the last `canary_check` run's keyed conditions, tier and unchanged-run counter (FIX-1036) |
 | 8 | SLD linkage | total / linked / residual, and the residual by state and chamber (FIX-913 / FIX-859 / FIX-914) |
