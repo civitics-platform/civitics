@@ -6273,7 +6273,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6465,7 +6465,8 @@ is left.
   file does not name counts as `refuse`, read from `pg_constraint` when it runs.
 - **Run the delete once a database, under the gate, with the read before and after.**
   The command is in the file's header. The clone's ran on 12-25: 18 officials, 18
-  edges, 17 search rows, 18 sitemap ids and one queue row. **Prod's has not been run.**
+  edges, 17 search rows, 18 sitemap ids and one queue row. **Prod's ran the same day,
+  with the same counts (cc-474, below). It is done on both.**
 - **Then refresh the agency pages** when its NOTICE counts any in
   `agency_page_cache` (9 on the clone): `scripts/fix1520-refresh-agency-pages.sql`.
   Until then those pages list a law with a link to no page. Nothing schedules that
@@ -6503,8 +6504,7 @@ heads in `metadata.current_heads`. The canary reads it as fresh:
   without `--apply`, and each pair it skips is named with its reason. It is run
   once a database, before the import next writes: a week when PLUM's file changes
   brings PLUM's records back by itself. The prod key takes the claim as
-  `data:agency-leadership:prod` does. The clone's ran on 12-25; **prod's has not
-  been run.**
+  `data:agency-leadership:prod` does. **Both databases' ran on 12-25: it is done.**
 - **To revert:** delete the switch row (`scripts/fix1527-agency-leadership-switch-off.sql`,
   the command is in its header), and the next run is dry. What an applied run
   wrote stays; its plan file holds every value it replaced.
@@ -6547,8 +6547,8 @@ plan and both readings are in `docs/audits/2026-12-24-agency-heads-prod-first-ru
   same run ended her edge.
 - **A nominee's edge replaced a PLUM Book edge, its recorded end included,** until
   cc-469. 21 edges PLUM had ended read open after that run; for nine, PLUM's end was
-  in the confirmed post itself (Susan Monarez, CDC, 2025-08-27). They read so until
-  the restore is run on prod, or PLUM's file changes.
+  in the confirmed post itself (Susan Monarez, CDC, 2025-08-27). The
+  restore and the run after it ended those nine on 12-25 (cc-474, below).
 - **Two edges read ended on 12-24 with the end unknown:** Charlotte Burrows (EEOC) and
   Martin J. Gruenberg (FDIC). They were open and no source has an end.
 
@@ -6567,6 +6567,30 @@ Johnson, Director, 2026-12-20, on a new row. It is not marked `is_head`: the Sen
 title is "Director, Bureau of Consumer Financial Protection" and Wikidata's office is
 "Director of the Consumer Financial Protection Bureau". Then Pritzker's row and edge.
 The six heads are the same, and a second run after each wrote nothing.
+
+**On prod (cc-474, 12-25).** Four writes on Craig's go, each inside its own claim, 0 failed:
+
+| what | the claim | what it wrote |
+|---|---|---|
+| the restore | 06:37:59Z to 06:38:15Z | 203 records of 203, one key each |
+| the applied run | 06:42:47Z to 06:43:39Z | 40 writes: 1 row in, 26 changed, 1 edge in, 12 changed |
+| the statute rows' delete | 06:44:04Z to 06:44:12Z | 18 officials, 18 edges, 18 sitemap ids, 17 search rows, 1 queue row |
+| the agency pages' refresh | 06:44:36Z to 06:44:48Z | 140 pages, 57 of them changed |
+
+The run ended the clone's eleven people on PLUM's day, stored Johnson at the CFPB and gave
+Pritzker's row and edge their title and dates. It switched 15 rows on and 9 off. Of 533
+confirmations 521 are open, the six heads are the same, and no row it keeps disagrees with
+its appointments (`held_rows` reads 0 and 0). A dry run after it planned nothing. The
+readings and the plan are in `docs/audits/2026-12-25-agency-heads-prod-plum-ends.md`.
+
+- **A person's own page does not show PLUM's end.** The end is on the appointment. A PLUM
+  Book row that carries a nomination's id has no dates, so its page reads "Former" and
+  "dates not on record".
+- **An agency's Leadership list can leave someone out.** `get_agency_page_live` takes 100
+  appointments in no order; on the clone Justice has 872 and HHS 634.
+- **The pass gives Erica Schwartz's row its nomination id again** whenever the state import
+  has dropped it (FIX-1550). It is a state representative's row, taken on 12-24. A plan that
+  names it under `adopts` is not a new take.
 
 **What a PLUM Book row reads** (FIX-1548, cc-475). `pipelines/plum-book/` runs before
 this pass in the weekly block. `plan.ts` decides what it writes, `agencies.ts` matches
@@ -6665,7 +6689,8 @@ pairs were already confirmations before prod's first run, taken by an older one.
 PLUM's record only the end was left, in the `ended_at` column, and that run cleared
 it: its plan file has the three days as `before.ended_at`, and no start to judge them
 by. They read as serving on prod until PLUM's file changes, or the import is run with
-`--force`. Molinaro's confirmation on prod is on a row of its own, apart from PLUM's.
+`--force`. Makary's row had been inactive; the run of 12-25 switched it on, because the
+store holds an open confirmation of his and no record of an end. Molinaro's confirmation on prod is on a row of its own, apart from PLUM's.
 
 ### Windows-Specific: Exit Code Fix
 

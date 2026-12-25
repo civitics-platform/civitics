@@ -111,7 +111,7 @@ Iceland while his IRS post ends.
 - **Erica Schwartz (HHS), not in the prompt:** a State Representative row takes the nomination id 119-932-00 again.
   The run of 12-24 wrote it; the OpenStates import sets `source_ids` whole
   (`packages/data/src/pipelines/openstates/writer.ts:208`) and dropped it. Nothing else of the row changes. Whether
-  she is the nominee is FIX-1534.
+  she is the nominee is FIX-1534; the import is FIX-1550.
 
 ## The rows named after laws
 
@@ -129,3 +129,44 @@ view of any of the 18 is stored. The hash is the one cc-466 read, `c670a12b…`.
 | entity_connection_stats_mv | 18 | its own crawl clears it |
 | official_homepage_stats_mv | 18 | the 06:00Z daily clears it |
 | agency_page_cache | 9 pages | the refresh after the run |
+
+## Craig's answers
+
+1. The restore: "go — put the records back".
+2. The run and the delete: "go — the run and the delete". The question named Makary, Boyle and Schwartz first.
+3. The pages: "good".
+
+## The runs
+
+| | the gate | the claim | result |
+|---|---|---|---|
+| the restore | ok at 06:37:54Z | 06:37:59.317Z to 06:38:15.130Z, 15.8 s | 203 written, 0 failed |
+| the applied run | ok at 06:42:43Z | 06:42:47.584Z to 06:43:39.877Z, 52.3 s | 1 inserted, 39 updated, 0 failed |
+| the delete | ok at 06:44:00Z | 06:44:04.682Z to 06:44:12.792Z, 8.1 s | 18 officials, 18 edges, 18 sitemap ids, 17 search rows, 1 queue row |
+| the refresh | ok at 06:44:31Z | 06:44:36.092Z to 06:44:48.155Z, 12.1 s | 140 pages, 57 changed, 83 the same |
+
+Each gate opened on its first poll with nothing blocked, and no pipeline logged `skipped` inside a claim. One
+dispatcher tick fell inside the applied run's claim, 57688 at 06:43:00Z, `nothing_due`; the other three had none.
+
+**The applied plan was the dry run's, write for write.** The two files differ in the `dry_run` flag and two
+timestamps, so the committed file also holds what the run replaced.
+
+| | before, 05:44:17Z | after, 06:44:58Z |
+|---|---|---|
+| confirmations | 532 | 533 |
+| open | 529 | 521 |
+| ended and current at once | 0 | 0 |
+| marked as the head's | 20 | 20 |
+| carrying PLUM's record | 0 | 203 |
+| ended by a later confirmation | 3 | 1 (Noem) |
+| ended by the PLUM Book | 0 | 11 |
+| kept rows active with no open appointment | 2 | 0 |
+| kept rows inactive with one | 15 | 0 |
+| rows with a nomination id, active | 512 of 530 | 520 of 532 |
+| rows of a state or candidate source, `is_active` moved | | 0 |
+| Wikidata heads that read active | 6 | the same 6 |
+| the rows named after laws | 18, hash `c670a12b…` | 0 |
+| linked people's headers | | unchanged |
+
+**A second dry run, 06:45:02Z to 06:45:54Z, planned 0 rows and 0 edges.** The statute read at 06:44:17Z counts 0
+victims and 0 rows in all 64 lines.
