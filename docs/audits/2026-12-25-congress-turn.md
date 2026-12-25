@@ -8,6 +8,9 @@ contact. Counts marked "clone" are the clone's, whose House rolls end
 **The 120th Congress convenes Sunday 2027-01-03 at 17:00Z. The first nightly
 after it starts at 21:00Z that day.**
 
+Filed from this read: FIX-1552 (the nightly's Congress) and FIX-1553 (the
+graph's district map).
+
 **Verdict**
 
 - **No site writes a wrong row from 01-03 as written.** The votes pipeline goes

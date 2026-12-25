@@ -1232,8 +1232,8 @@ person edits a line or runs a script. The Congress rows are read in full in
 
 | value | turns on | what reads it | turns itself? | FIX |
 |---|---|---|---|---|
-| the Congress the nightly reads, `SITTING_CONGRESS = 119` (`congress/members.ts`) | 3 January of an odd year, noon Eastern | the bills lists, the House and Senate walks, the short-roll guard, the re-read walker's Senate scope | **no** | none yet |
-| the Senate session's close (`closesTail`, `congress/senate-unstored.ts`) | 1 January | the nightly's Senate walk | yes, and in an odd year two days before the Congress ends | none yet |
+| the Congress the nightly reads, `SITTING_CONGRESS = 119` (`congress/members.ts`) | 3 January of an odd year, noon Eastern | the bills lists, the House and Senate walks, the short-roll guard, the re-read walker's Senate scope | **no** | FIX-1552 |
+| the Senate session's close (`closesTail`, `congress/senate-unstored.ts`) | 1 January | the nightly's Senate walk | yes, and in an odd year two days before the Congress ends | FIX-1552 |
 | the Congresses the hand-run scripts name: `[117, 118, 119]` (`votes-backfill.ts`), `SITTING = 119` (`promote-former-members.ts`) | 3 January of an odd year | those scripts | no | none |
 | agency-leadership's Congress (`congressOn`) | 3 January of an odd year; the one before is read too for 60 days | the weekly nominations read | yes | FIX-1531 |
 | the app's Congress (`congressOf`, `currentCongress`; SQL `official_votes_page`) | 3 January of an odd year, 00:00Z | the Votes and Bills tabs | yes | FIX-1482, FIX-1512 |
