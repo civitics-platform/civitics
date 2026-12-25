@@ -32,8 +32,8 @@ export function indivLine(r: FixtureRow): string {
   ].join("|");
 }
 
-/** C1 belongs to candidate H1; C2 is a committee with no candidate. */
-export const CMTE_TO_CAND = new Map([["C00000001", "H6OH00001"]]);
+/** C1 belongs to candidate H1 and C3 to candidate S3; C2 is a committee with no candidate. */
+export const CMTE_TO_CAND = new Map([["C00000001", "H6OH00001"], ["C00000003", "S6OH00003"]]);
 export const NON_CAND_CMTES = new Set(["C00000002"]);
 
 /** Write `rows` as an indiv file under `dir` and stream it. The caller disposes. */
