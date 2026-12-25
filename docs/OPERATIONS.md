@@ -6273,7 +6273,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6351,9 +6351,11 @@ open", never as a date someone left.
 - It never writes a `wikidata` edge. A confirmation whose pair already has one
   is named in `metadata.held_by_wikidata`.
 
-**PLUM's record beside a confirmation** (FIX-1541, cc-469). A confirmation is
-written over the PLUM Book's edge of the same pair. What PLUM had is kept in that
-edge's `metadata.plum_book`: `position_title`, `start_date`, `end_date`,
+**PLUM's record beside a confirmation** (FIX-1541, cc-469; FIX-1543, cc-475). The
+table keeps one edge a pair, and where the Senate confirmed someone it is the
+confirmation. PLUM's record is kept in that edge's `metadata.plum_book`, by this pass
+when it takes PLUM's edge and by the PLUM Book import when the confirmation is there
+first: `position_title`, `start_date`, `end_date`,
 `is_current`, `source_date`, `appointment_type`, `plum_person_id`,
 `plum_position_id`, and `ended_at`, the column. Each run carries it. A pair PLUM
 never had gets none.
@@ -6566,18 +6568,97 @@ title is "Director, Bureau of Consumer Financial Protection" and Wikidata's offi
 "Director of the Consumer Financial Protection Bureau". Then Pritzker's row and edge.
 The six heads are the same, and a second run after each wrote nothing.
 
-**What a PLUM week writes** (cc-469, on the clone, PLUM's file of 2026-10-12 over
-that of 2026-07-30). The PLUM Book import runs before this pass in the weekly block,
-and writes only when PLUM's file has changed. Then it writes PLUM's values over every
-confirmation whose pair PLUM also has, and its name link writes `is_active` on a
-nominee's row. It took 278 of 532 confirmations, 10 of the 20 marked `is_head` among
-them, and switched 41 nominees' rows off. The pass after it wrote 319: the 278 edges
-back, each with PLUM's new record, 39 rows on and 2 off. A second run wrote nothing.
-So a few hundred updates in a PLUM week are not a fault, and a week when the pass
-fails after the import leaves those confirmations reading as PLUM rows until it next
-runs. PLUM's new file also ended four more: Aaron Reitz (DOJ, 2025-06-11), Abigail
-Slater (DOJ, 2026-02-12), Marcus Molinaro (DOT, 2026-02-20) and Martin Makary (HHS,
-2026-05-12).
+**What a PLUM Book row reads** (FIX-1548, cc-475). `pipelines/plum-book/` runs before
+this pass in the weekly block. `plan.ts` decides what it writes, `agencies.ts` matches
+the agency, `resolve.ts` the person, `index.ts` runs it.
+
+- **The lead record.** Of a person's occupancies at agencies of ours: the current one
+  with the newest start, else the one with the newest end; a tie goes to the first in
+  the file. On every import the row takes that record's `role_title`, `is_active`,
+  `term_start` and `term_end`, where one differs. So a page prints "Term: Feb 1, 2025 →
+  present", or both days once PLUM has the end.
+- **The import keeps only its own rows,** `metadata.source` `plum_book`. It never writes
+  these values on a row that carries a nomination's id (this pass keeps it), a
+  `source_ids.congress_gov` or a `metadata.merged_into`. A row of any other source that
+  its name match reaches gets the `plum_id` and nothing else.
+- **PLUM gives some people two ids, most often one a post.** The second id finds the
+  first's row by name, and the row reads the records of both. It stores one id, and keeps
+  the one it has while that id is in the file. People new to us in the same run are not
+  matched with each other, so one person can arrive as two rows (FIX-1549).
+- **A person the file no longer lists** keeps the row as it was, `is_active` included,
+  and the sweep ends their edge. On 12-25 the clone held 173 active PLUM Book rows with no
+  open appointment. None had a date, so none printed "present"; one dropped from a later
+  file would.
+
+**Whose edge the import writes** (FIX-1543, cc-475). It reads the stored edge of every
+pair before it writes one.
+
+| the pair holds | the import |
+|---|---|
+| nothing | inserts its edge |
+| its own edge | updates it when a value it sets differs; a key it does not set stays |
+| a confirmation | writes `metadata.plum_book` when PLUM's record differs, and nothing else |
+| a Wikidata head's edge, or any other source's | writes nothing |
+
+**Which agency a PLUM position is at** (FIX-1545, cc-475). The name behind the title's
+last comma is compared as an organization's is above: "U.S." and "United States" left off
+both sides, an acronym as it is, and a name two agencies fit goes to neither. Four names
+go through `AGENCY_ALIASES` in `agencies.ts`, asked last, and only of a row with that
+acronym and that name:
+
+| the file writes | our row |
+|---|---|
+| OFFICE OF THE SECRETARY OF WAR | DOD |
+| EXECUTIVE OFFICE OF THE PRESIDENT - OFFICE OF MANAGEMENT AND BUDGET | OMB |
+| EXECUTIVE OFFICE OF THE PRESIDENT - OFFICE OF THE NATIONAL CYBER DIRECTOR | ONCD |
+| U.S. ACCESS BOARD (ARCHITECTURAL AND TRANSPORTATION BARRIERS COMPLIANCE BOARD) | ATBCB |
+
+The Army, the Navy, the Air Force and the White House Office match nothing: we have no
+row for them. The plan file's `unmatched_segments` lists every name left, with its
+occupancies; the log row's `metadata` has `unmatched_segments` and
+`unmatched_occupancies`. On 12-25 they read 121 and 1,538.
+
+**The import's dry run.** From `packages/data`:
+`pnpm run data:plum-book --force --dry-run --plan <file>`. It writes its own log row,
+marked `metadata.dry_run`, and nothing else, not even the version that lets a week skip.
+Without `--force` an unchanged file is skipped and no plan is written. In the plan:
+
+- `counts` first. `rows.activate` and `rows.deactivate` are people whose page changes
+  between Former and serving; `rows.dates_only` gain a day and nothing else.
+- `rows` and `edges` give each write `before` and `after`; `rows_to_insert` and
+  `edges_to_insert` the new ones; `records` what is put beside a confirmation; `stale`
+  what the sweep ends.
+- `left_alone` names the pairs another source holds, by source.
+- A second run over the same file plans 0 of everything.
+
+**Prod's first import with this code is forced by hand,** supervised, after its plan is
+read: PLUM's file has not changed since 2026-10-12, so the weekly run skips. If PLUM
+publishes a new one first, the weekly run is that import. There is no prod key and it
+takes no claim of its own. From the primary's `packages/data`, the plan:
+
+```bash
+pnpm exec tsx --env-file=../../.env.local.prod src/pipelines/plum-book/index.ts --allow-prod --force --dry-run --plan <file>
+```
+
+and the import is the same line without `--dry-run`, as the `--then` of
+`session:wait-for-gate:prod`.
+
+**On the clone (cc-475, 12-25 05:53Z to 06:00Z).** The forced import of the file of
+2026-10-12, over the same file: 1,298 people in, at six agencies (DOD 592, USDA 571, OMB
+82, ONCD 27, ATBCB 14, CPSC 12), and 1,406 edges. 7,648 rows changed: 757 on, 1,294 off,
+1,318 titles, 4,875 only their dates. 38 confirmations gained a record; 0 of the import's
+own edges changed, and no other source's row or edge did. It took 85 s. Officials who read
+inactive while PLUM has them serving went from 757 to 10, none of them a PLUM Book row:
+four candidates, five council members and a judge whose name PLUM shares. The pass after
+it ended one confirmation, James Caggy's (DOD, 2026-05-09), and took no edge back. A
+second import and a second pass wrote nothing.
+
+**What a PLUM week writes** (cc-475; by the code, since no new file has come). When PLUM's file changes, `source_date` moves on
+every record, so the import rewrites all its own edges, about 9,300 in batches of 500, and
+the record beside each of some 325 confirmations. Rows change only where a person's lead
+record did. The pass after it writes only ends that are new. Before cc-475 the same week
+wrote over 278 confirmations and switched 41 nominees' rows off, and the pass put them
+back.
 
 **Three people on prod the restore does not reach.** Reitz's, Slater's and Makary's
 pairs were already confirmations before prod's first run, taken by an older one. Of

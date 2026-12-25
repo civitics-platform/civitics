@@ -2345,6 +2345,21 @@ the new row has no place for. And keep the plan: prod's 21 can be put back only
 because the file with the old values was committed.
 *FIX-1541 · `pipelines/agency-leadership/plan.ts` `plumRecord` · cc-466, cc-469*
 
+**The other writer, and a row written once.** The import had the same fault the other
+way round. It upserted every edge by its pair, over whatever source held it: one new
+file from PLUM took **278** of 532 confirmations, and the pass put them back later in the
+same block. And it wrote a person's row once, from the first of their records in the
+file, then never again, while it rewrote their edge on every import. So **757** officials
+read Former, 747 of them its own rows, under an open appointment that read current.
+A second loop hid here too: PLUM gives some people two ids, and each forced run wrote the
+other id over **1,064** rows.
+
+**Apply:** read what a key holds before an upsert on it, and decide by its source: your
+own you update, another's you leave, and what you know goes beside it. When a pipeline
+writes one fact in two places, both take it from the same record on every run, chosen by
+a stated rule and not by which came first in the file.
+*FIX-1543, FIX-1548 · `pipelines/plum-book/plan.ts` · cc-469, cc-472, cc-475*
+
 ### E18. A list endpoint's filter is believed only after its answer is read back.
 
 `agency-leadership` asked Congress.gov for `/v3/nomination?congress=119`. The

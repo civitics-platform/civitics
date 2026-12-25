@@ -52,6 +52,7 @@ steps:
   - {id: s5zk, kind: cc, ref: "cc-469", title: "PLUM's own end ends a confirmation; PLUM's record kept beside it; a held row is active only with an open appointment (FIX-1541)", done: 2026-12-25}
   - {id: s5zl, kind: cc, ref: "cc-470", title: "the statute rows' delete built and rehearsed (FIX-1491); the CFPB's name matched; a former head keeps the office statement's title and dates; the PLUM Book's agency match read", done: 2026-12-25}
   - {id: s5zm, kind: cc, ref: "cc-472", title: "an official's page says Former in the role line and says when an ended record has no dates; the district page's Follow button and view count; Counties", done: 2026-12-25}
+  - {id: s5zo, kind: cc, ref: "cc-475", title: "the PLUM Book import: a row reads its current post, a confirmation's edge is left alone, Agriculture and Defense matched, a dry run (FIX-1548, FIX-1543, FIX-1545)", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -490,6 +491,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   confirmation (FIX-1544) and gave Penny Pritzker's row the office statement's title
   and dates (FIX-1546). It read why the PLUM Book import holds no post at Agriculture
   or Defense, and filed it: FIX-1545.
+- **cc-475** (s5zo) repaired that import: a PLUM Book row reads its person's current
+  post with its dates, on every import (FIX-1548), a confirmation's edge is left alone
+  with PLUM's record beside it (FIX-1543), and Agriculture, Defense and four more agencies
+  are matched (FIX-1545). It has a dry run and a plan file. Proved on the clone; prod's
+  first import with it is forced by hand, supervised.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
