@@ -1,0 +1,47 @@
+{
+  "cc": "472",
+  "prompt": "cc-prompt-472-an-officials-page-says-former-in-the-role-line-an-ended-record-with-no-dates-says-so-the-district-page-gets-its-follow-button-and-view-count-back-counties-spelled-right.md",
+  "started_at": "2026-12-25T03:52:44Z",
+  "finished_at": "2026-12-25T04:04:54Z",
+  "head_before": "fde2a0f3",
+  "head_after": "e5679ddd",
+  "commits": [
+    {
+      "sha": "0f899c43",
+      "subject": "[skip vercel] docs(fixes): file FIX-1547 (an official's page says Former only in a pill; the district page's Follow button and view count; Countys) and FIX-1548 (a PLUM appointee with an earlier post reads Former while the agency's page says Current) (cc-472 Item 1)"
+    },
+    {
+      "sha": "cacfc95b",
+      "subject": "fix(app): a former office-holder's page says Former in the role line, and that an ended record's dates are not on record; the district page has its Follow button and view count back; Countys reads Counties (FIX-1547, cc-472 Item 2)"
+    },
+    {
+      "sha": "466b9f22",
+      "subject": "[skip vercel] docs(ops): what \"Former\" and \"dates not on record\" mean in an official's header and when each shows, and the district page header's view count and Follow button; plan step s5zm (cc-472 Item 3)"
+    },
+    {
+      "sha": "e5679ddd",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-472 — FIX-1547 filed and closed local-only on cacfc95b (a former office-holder's page says Former; the district page's Follow button; Counties); FIX-1548 filed; 40 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1547"
+  ],
+  "fixes_filed": [
+    "FIX-1547",
+    "FIX-1548"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1527",
+      "what": "Craig's look on prod after the deploy: https://www.civitics.com/officials/497800d3-565a-4865-b354-ed4f1040c46b reads Former Secretary of Homeland Security; https://www.civitics.com/officials/52face12-8846-4ff2-9306-289da91e8ba4 reads Former and either its dates or that they are not on record; https://www.civitics.com/districts/d5cad923-7ef7-4014-853d-0c0b189b9ebb shows a Follow button; https://www.civitics.com/jurisdictions/64bf2ad8-6990-4e9b-8cd0-12953b71c705 reads Counties",
+      "after": "2026-12-24"
+    }
+  ]
+}
