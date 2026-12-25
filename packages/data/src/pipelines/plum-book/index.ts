@@ -16,16 +16,22 @@
  * a no-op. Pass --force to bypass.
  *
  * It reads, decides (plan.ts, agencies.ts, resolve.ts), then writes only what
- * differs from what is stored. --dry-run stops before the first write and
- * leaves the version in pipeline_state alone; its own data_sync_log row says
- * `dry_run`. --plan <file> holds every write, with what it replaces.
- * OPERATIONS §Who heads an agency.
+ * differs from what is stored. --plan <file> holds every write, with what it
+ * replaces. OPERATIONS §Who heads an agency.
+ *
+ * THE SWITCH. The run writes only while `pipeline_state` `plum_book_apply` reads
+ * exactly {"enabled": true}. Otherwise, and with --dry-run whatever the switch
+ * says, it stops before the first write: its own data_sync_log row says
+ * `dry_run` and carries the plan's counts, and the version in pipeline_state is
+ * left alone, so the next run sees the same file as new.
  *
  * Run:
  *   pnpm --filter @civitics/data data:plum-book [--force] [--dry-run] [--plan <file>]
+ *   On prod: data:plum-book:prod, under the claim (scripts/plum-book-prod.ts).
  */
 
 import { writeFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civitics/db";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { edgesHeldBy } from "../agency-leadership";
@@ -144,10 +150,27 @@ async function storeState(db: any, idx: DatasetIndex): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// The switch
+// ---------------------------------------------------------------------------
+
+/** `pipeline_state` key: exactly {"enabled": true} lets the run write; no row, or any other value, is a dry run. */
+export const APPLY_SWITCH_KEY = "plum_book_apply";
+
+/** Fails closed: a switch that cannot be read is off. */
+export async function applySwitch(db: Db): Promise<{ on: boolean; why: string }> {
+  const { data, error } = await db.from("pipeline_state").select("value").eq("key", APPLY_SWITCH_KEY).maybeSingle();
+  if (error) return { on: false, why: `pipeline_state.${APPLY_SWITCH_KEY} could not be read: ${error.message}` };
+  const on = isDeepStrictEqual(data?.value, { enabled: true });
+  return { on, why: `pipeline_state.${APPLY_SWITCH_KEY} is ${data ? (on ? "on" : "not enabled") : "absent"}` };
+}
+
+// ---------------------------------------------------------------------------
 // Download + parse NDJSON
 // ---------------------------------------------------------------------------
 
-async function downloadAndParse(): Promise<ParsedEntities & { bytes: number }> {
+type PlumFile = ParsedEntities & { bytes: number };
+
+async function downloadAndParse(): Promise<PlumFile> {
   const resp = await fetch(FTM_URL, {
     headers: { "User-Agent": "Civitics/1.0 (civic data platform; contact@civitics.com)" },
   });
@@ -609,35 +632,41 @@ export async function runImport(
   return { result, plan };
 }
 
-export async function runPlumBookPipeline(opts: { force?: boolean; dryRun?: boolean; planFile?: string } = {}): Promise<PipelineResult> {
-  console.info("\n=== OPM PLUM Book pipeline ===");
+/** What a run asks of outside itself, so a test can answer for it. */
+export interface Outside {
+  index: () => Promise<DatasetIndex | null>;
+  file: () => Promise<PlumFile>;
+  startSync: typeof startSync; completeSync: typeof completeSync; failSync: typeof failSync;
+}
+const LIVE: Outside = { index: fetchDatasetIndex, file: downloadAndParse, startSync, completeSync, failSync };
 
-  const logId  = await startSync("plum_book");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const db     = createAdminClient() as any;
+export interface RunOptions { force?: boolean; dryRun?: boolean; planFile?: string }
+
+/** A whole run: the switch, the version check, the import, and the run's own log row. */
+export async function runPlumBook(db: Db, opts: RunOptions, outside: Outside): Promise<PipelineResult> {
+  const logId  = await outside.startSync("plum_book");
   const result: PipelineResult = { inserted: 0, updated: 0, failed: 0, estimatedMb: 0 };
   const today  = new Date().toISOString().slice(0, 10);
-  const force  = opts.force ?? process.argv.includes("--force");
-  const apply  = opts.dryRun !== true;
-  if (!apply) {
-    result.metadata = { dry_run: true };
-    console.info("  DRY RUN: nothing is written but this run's log row");
-  }
 
   try {
+    const { on, why } = await applySwitch(db);
+    const apply = on && opts.dryRun !== true;
+    if (!apply) result.metadata = { dry_run: true };
+    console.info(`  ${apply ? "APPLY" : "DRY RUN, nothing is written but this run's log row"}: ${opts.dryRun ? "--dry-run" : why}`);
+
     // ── Version check (compare last_change, not ETag) ─────────────────────
-    const datasetIdx = await fetchDatasetIndex();
+    const datasetIdx = await outside.index();
     const lastChange = datasetIdx?.last_change ?? null;
 
-    if (lastChange && !force) {
+    if (lastChange && !opts.force) {
       const stored = await getStoredState(db);
       if (stored.last_change === lastChange) {
         console.info(`  No new OPM data since ${lastChange} — skipping`);
-        await completeSync(logId, result);
+        await outside.completeSync(logId, result);
         return result;
       }
       console.info(`  OPM data changed: ${lastChange} (was ${stored.last_change ?? "never run"})`);
-    } else if (force) {
+    } else if (opts.force) {
       console.info(`  --force: skipping version check${lastChange ? ` (OPM data: ${lastChange})` : ""}`);
     } else {
       console.info("  Could not fetch dataset index — proceeding anyway");
@@ -645,7 +674,7 @@ export async function runPlumBookPipeline(opts: { force?: boolean; dryRun?: bool
 
     // ── Download + parse ───────────────────────────────────────────────────
     console.info("  Downloading entities.ftm.json...");
-    const { persons, positions, occupancies, bytes } = await downloadAndParse();
+    const { persons, positions, occupancies, bytes } = await outside.file();
     result.estimatedMb = +(bytes / 1024 / 1024).toFixed(2);
     console.info(
       `  Parsed: ${persons.size.toLocaleString()} persons, ` +
@@ -662,13 +691,18 @@ export async function runPlumBookPipeline(opts: { force?: boolean; dryRun?: bool
 
     if (opts.planFile) writeFileSync(opts.planFile, JSON.stringify(plan, null, 1) + "\n");
 
-    await completeSync(logId, result);
+    await outside.completeSync(logId, result);
     console.info(`\n  ✓ Done${apply ? "" : " (dry: nothing written)"}. Inserted: ${result.inserted}, updated: ${result.updated}, failed: ${result.failed}`);
     return result;
   } catch (err) {
-    await failSync(logId, err instanceof Error ? err.message : String(err));
+    await outside.failSync(logId, err instanceof Error ? err.message : String(err));
     throw err;
   }
+}
+
+export async function runPlumBookPipeline(opts: RunOptions = {}): Promise<PipelineResult> {
+  console.info("\n=== OPM PLUM Book pipeline ===");
+  return runPlumBook(createAdminClient() as Db, { ...opts, force: opts.force ?? process.argv.includes("--force") }, LIVE);
 }
 
 if (require.main === module) {

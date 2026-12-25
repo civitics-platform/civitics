@@ -132,8 +132,16 @@ export interface EdgesPlan {
   leftAlone: Record<string, string[]>;
 }
 
+/** Whether any value differs but the day of PLUM's file, which moves without the person's record moving. */
+const differsButForTheDay = (stored: object, want: object): boolean => {
+  const has = stored as Record<string, unknown>;
+  return Object.entries(want).some(([k, v]) => k !== "source_date" && !isDeepStrictEqual(has[k] ?? null, v ?? null));
+};
+
 /**
- * What to write of the wanted edges, given what each pair holds (FIX-1543).
+ * What to write of the wanted edges, given what each pair holds (FIX-1543). A
+ * new day of the file alone is no difference (FIX-1549): what is written for
+ * another reason takes it.
  *   - nothing stored: insert;
  *   - the import's own edge: update, when a value it sets differs;
  *   - a confirmation's: the edge stays the nominations pass's, and PLUM's record
@@ -149,14 +157,14 @@ export function decideEdges(wanted: ReadonlyMap<string, WantedEdge>, stored: Rea
     const { evidence_source, strength, occurred_at, ended_at, metadata } = has;
     if (evidence_source === "plum_book") {
       const differs = strength !== values.strength || occurred_at !== values.occurred_at || ended_at !== values.ended_at ||
-        Object.entries(values.metadata).some(([k, v]) => !isDeepStrictEqual(metadata[k] ?? null, v ?? null));
+        differsButForTheDay(metadata, values.metadata);
       if (differs) plan.update.push({ ...who, before: { evidence_source, strength, occurred_at, ended_at, metadata }, after: { ...values, metadata: { ...metadata, ...values.metadata } } });
       continue;
     }
     (plan.leftAlone[evidence_source] ??= []).push(`${who.agency} ${who.name}`);
     if (evidence_source !== "congress_nominations") continue;
     const record = plumRecord(values), before = metadata["plum_book"] ?? null;
-    if (!isDeepStrictEqual(before, record)) plan.records.push({ id: has.id, name: who.name, agency: who.agency, before, after: record, metadata: { ...metadata, plum_book: record } });
+    if (before === null || typeof before !== "object" || differsButForTheDay(before, record)) plan.records.push({ id: has.id, name: who.name, agency: who.agency, before, after: record, metadata: { ...metadata, plum_book: record } });
   }
   return plan;
 }

@@ -2,7 +2,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideRow, leadRecord, newRows, type PlumOccupancy, type StoredPlumRow } from "./plan";
+import type { StoredEdge } from "../agency-leadership/plan";
+import { decideEdges, decideRow, leadRecord, newRows, wantedEdges, type PlumOccupancy, type StoredPlumRow } from "./plan";
 
 const occ = (posTitle: string, startDate: string | null, endDate: string | null = null, over: Partial<PlumOccupancy> = {}): PlumOccupancy => ({
   personId: "p1", personName: "PAT DOE", positionId: `pos-${posTitle}`, agencyId: "a", agency: "DOX",
@@ -73,4 +74,25 @@ test("cc-476 B: one name at two agencies is two rows; an id whose own posts are 
     [[["p1", "p3"], "p3", 2], [["p2"], "p2", 1]]);
   assert.deepEqual(made([post("p1", "x", "ONE", "2025-01-01"), post("p1", "y", "TWO", "2025-06-02"), post("p2", "x", "THREE", "2025-06-02")]),
     [[["p1"], "p1", 2], [["p2"], "p2", 1]]);
+});
+
+// ── a quiet week (cc-476 E) ─────────────────────────────────────────────────
+
+test("cc-476 E: a new day of the file alone is no difference, on an own edge or on a record beside a confirmation; with another it is written", () => {
+  const plan = (record: PlumOccupancy, day: string, stored: StoredEdge) =>
+    decideEdges(wantedEdges([{ ...record, official: "o1" }], day), new Map([["o1|a", stored]]));
+  const serving = occ("CHAIR", "2025-02-01"), left = occ("CHAIR", "2025-02-01", "2026-03-01");
+  const [wanted] = wantedEdges([{ ...serving, official: "o1" }], "2026-10-12").values();
+  const own: StoredEdge = { id: "e1", from_id: "o1", to_id: "a", ...(wanted as NonNullable<typeof wanted>).values };
+
+  assert.deepEqual(plan(serving, "2026-11-09", own).update, []);
+  const [ended] = plan(left, "2026-11-09", own).update;
+  assert.deepEqual([ended?.after.ended_at, ended?.after.metadata["end_date"], ended?.after.metadata["source_date"]], ["2026-03-01", "2026-03-01", "2026-11-09"]);
+
+  const confirmed: StoredEdge = { ...own, evidence_source: "congress_nominations", metadata: { congress_nomination_id: "119-1-00" } };
+  const [first] = plan(serving, "2026-10-12", confirmed).records;
+  const beside: StoredEdge = { ...confirmed, metadata: (first as NonNullable<typeof first>).metadata };
+  assert.deepEqual(plan(serving, "2026-11-09", beside).records, []);
+  const [again] = plan(left, "2026-11-09", beside).records;
+  assert.deepEqual([again?.after.end_date, again?.after.source_date], ["2026-03-01", "2026-11-09"]);
 });

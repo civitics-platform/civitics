@@ -6,7 +6,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runImport, type FtmEntity, type ParsedEntities } from "./index";
+import type { PipelineResult } from "../sync-log";
+import { applySwitch, runImport, runPlumBook, type FtmEntity, type Outside, type ParsedEntities, type RunOptions } from "./index";
 
 const TODAY = "2026-12-25";
 const SOURCE_DATE = "2026-10-12";
@@ -21,8 +22,8 @@ const at = (r: Row, path: string): unknown => {
 };
 const PAIR = ["from_type", "from_id", "to_type", "to_id", "connection_type"];
 
-/** Tables as arrays, and the PostgREST calls the import makes. `ops` holds the writes. */
-function client(tables: Record<string, Row[]>) {
+/** Tables as arrays, and the PostgREST calls the import makes. `ops` holds the writes; a read of `unreadable` fails. */
+function client(tables: Record<string, Row[]>, unreadable?: string) {
   const ops: Op[] = [];
   let made = 0;
   const add = (table: string, values: Row): Row => {
@@ -51,7 +52,7 @@ function client(tables: Record<string, Row[]>) {
       },
       order: () => q,
       limit: (n: number) => ((cap = n), q),
-      maybeSingle: () => Promise.resolve({ data: run().data[0] ?? null, error: null }),
+      maybeSingle: () => Promise.resolve(table === unreadable ? { data: null, error: { message: "statement timeout" } } : { data: run().data[0] ?? null, error: null }),
       update: (values: Row) => { ops.push({ table, kind: "update", values }); act = (hit) => { for (const r of hit) Object.assign(r, structuredClone(values)); return hit; }; return q; },
       insert: (values: Row[]) => { ops.push({ table, kind: "insert", values }); act = () => values.map((v) => add(table, v)); return q; },
       upsert: (values: Row[] | Row, how: { ignoreDuplicates: boolean }) => {
@@ -382,4 +383,64 @@ test("K: the applied run writes what the dry one planned, then stores the versio
   c.ops.length = 0;
   const again = await planned(c, MANY, true);
   assert.deepEqual([c.ops.map((o) => o.table), again.plan.rows, again.plan.edges, again.plan.edges_to_insert, again.plan.records, again.plan.stale], [["pipeline_state"], [], [], [], [], []]);
+});
+
+// ── the quiet week and the switch (cc-476 E, F) ─────────────────────────────
+
+test("cc-476 E: a new file with nothing new in it writes no row and no edge; an edge whose end moved takes the new day", async () => {
+  const c = world([plumRow()]);
+  await go(c, SERVING);
+  c.ops.length = 0;
+  const later = (lines: Line[]) => runImport(c.db, file(lines), { apply: true, today: TODAY, index: { ...INDEX, last_change: "2026-11-09T11:00:00" } });
+  await later(SERVING);
+  assert.deepEqual(c.ops.map((o) => o.table), ["pipeline_state"]);
+  await later(LEFT);
+  const [own] = edgesIn(c) as [Row & { metadata: Row }];
+  assert.deepEqual([own["ended_at"], own.metadata["source_date"]], ["2026-03-01", "2026-11-09"]);
+});
+
+const ON = { key: "plum_book_apply", value: { enabled: true } };
+/** A whole run over `state`: PLUM's file is new unless the state row says so. */
+async function whole(state: Row[], opts: RunOptions = {}, unreadable?: string) {
+  const c = client({ ...manyWorld().tables, pipeline_state: structuredClone(state) }, unreadable);
+  const logged: Array<[string, PipelineResult | string]> = [];
+  let downloads = 0;
+  const outside: Outside = {
+    index: async () => INDEX,
+    file: async () => { downloads++; return { ...file(MANY), bytes: 0 }; },
+    startSync: async () => "log-1", completeSync: async (id, r) => { logged.push([id, structuredClone(r)]); }, failSync: async (id, why) => { logged.push([id, why]); },
+  };
+  await runPlumBook(c.db, opts, outside);
+  return { c, downloads, log: logged[0]?.[1] as PipelineResult, logs: logged.length };
+}
+
+test("cc-476 F: with no switch row, another value or a failed read the run is dry: a marked log row with the plan's counts, and no state row", async () => {
+  const value = (v: unknown) => [{ key: "plum_book_apply", value: v }];
+  const cases: Array<[string, Row[], string?]> = [["absent", []], ["false", value({ enabled: false })], ["a string", value({ enabled: "true" })], ["one key more", value({ enabled: true, by: "hand" })], ["unreadable", [ON], "pipeline_state"]];
+  for (const [name, state, unreadable] of cases) {
+    const { c, log, logs, downloads } = await whole(state, {}, unreadable);
+    assert.deepEqual(c.ops, [], name);
+    assert.deepEqual([logs, downloads, log.inserted, log.updated, log.metadata?.["dry_run"]], [1, 1, 0, 0, true], name);
+    assert.equal(((log.metadata?.["plan"] as Row)["rows"] as Row)["insert"], 1, name);
+  }
+});
+
+test("cc-476 F: with the switch on the run writes and stores the version; --dry-run holds whatever the switch says", async () => {
+  const wet = await whole([ON]);
+  assert.deepEqual([wet.log.inserted, wet.log.metadata?.["dry_run"], wet.c.ops.at(-1)?.table], [1, false, "pipeline_state"]);
+  const dry = await whole([ON], { dryRun: true });
+  assert.deepEqual([dry.c.ops, dry.log.metadata?.["dry_run"]], [[], true]);
+});
+
+test("cc-476 F: an unchanged file is skipped, on or off, and --force reads it", async () => {
+  const seen = { key: "plum_book_state", value: { last_change: INDEX.last_change } };
+  for (const [state, opts, downloads] of [[[ON, seen], {}, 0], [[seen], {}, 0], [[ON, seen], { force: true }, 1]] as const) {
+    const run = await whole([...state], opts);
+    assert.deepEqual([run.downloads, run.logs, run.c.ops.length > 0], [downloads, 1, downloads === 1]);
+  }
+});
+
+test("cc-476 F: the switch is on only at exactly {enabled: true}", async () => {
+  assert.deepEqual(await applySwitch(client({ pipeline_state: [ON] }).db), { on: true, why: "pipeline_state.plum_book_apply is on" });
+  assert.deepEqual(await applySwitch(client({ pipeline_state: [ON] }, "pipeline_state").db), { on: false, why: "pipeline_state.plum_book_apply could not be read: statement timeout" });
 });
