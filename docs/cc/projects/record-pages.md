@@ -49,6 +49,7 @@ steps:
   - {id: s5zh, kind: cc, ref: "cc-461", title: "the Senate's confirmations read whole and keyed by their own Congress; a nominee takes by name only a row appointed at that agency (FIX-1531, FIX-1440's rule)", done: 2026-12-24}
   - {id: s5zi, kind: cc, ref: "cc-464", title: "agency-leadership's leftovers: Agriculture matched, the dead privileged line gone, a title's trailing comma", done: 2026-12-24}
   - {id: s5zj, kind: cc, ref: "cc-466", title: "the agency heads' switch on prod and the first applied run (FIX-1527)", done: 2026-12-24}
+  - {id: s5zk, kind: cc, ref: "cc-469", title: "PLUM's own end ends a confirmation; PLUM's record kept beside it; a held row is active only with an open appointment (FIX-1541)", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -477,6 +478,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   983 writes, the six heads, 13 people who stopped, and a dry run after it that
   planned nothing. FIX-1527 stays open: two people's edges read ended with the end
   unknown. The 18 statute rows were left as they are.
+- **cc-469** (s5zk) made a confirmation end on the PLUM Book's own end of that post
+  (FIX-1541), and keep PLUM's record beside it. On the clone eleven people read as
+  having left, Bondi and Chavez-DeRemer months earlier than before. Prod's code is
+  the same from the landing on; prod's records wait for the restore, a supervised
+  prompt.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

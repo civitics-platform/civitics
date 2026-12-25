@@ -6237,7 +6237,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, FIX-1537, cc-459, cc-461, cc-464, cc-466)
+### Who heads an agency (agency-leadership) (FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, cc-459, cc-461, cc-464, cc-466, cc-469)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6282,11 +6282,14 @@ open", never as a date someone left.
 - The Wikidata pass ends `wikidata` edges with `position_property` `P488`, and
   nothing else. Its sweep, `closeStaleConnections`, takes the open ones whose
   statement is gone or deprecated.
-- The nominations pass ends a `congress_nominations` edge in one case: another
-  person was confirmed to the head's title at that agency on a later day. The
-  edge ends that day. Any other confirmed nominee's edge stays open.
-- When the Congress.gov paging stops early, that pass ends nobody, and
-  `metadata.congress_nominations` says `complete: false` and why. An agency
+- The nominations pass ends a `congress_nominations` edge in two cases: another
+  person was confirmed to the head's title at that agency on a later day, or the
+  PLUM Book records the end of the post they were confirmed to (below). When both
+  hold, the edge ends on the earlier day. Any other confirmed nominee's edge
+  stays open.
+- When the Congress.gov paging stops early, that pass ends nobody by a later
+  confirmation, and `metadata.congress_nominations` says `complete: false` and
+  why. PLUM's ends are still taken: they are not read from Congress.gov. An agency
   Wikidata did not answer for is not written: `metadata.agencies_failed`.
 - The table keeps one edge an official and agency, whatever its source. The
   Wikidata pass takes another source's edge only to open it for the current
@@ -6294,6 +6297,33 @@ open", never as a date someone left.
 
 - It never writes a `wikidata` edge. A confirmation whose pair already has one
   is named in `metadata.held_by_wikidata`.
+
+**PLUM's record beside a confirmation** (FIX-1541, cc-469). A confirmation is
+written over the PLUM Book's edge of the same pair. What PLUM had is kept in that
+edge's `metadata.plum_book`: `position_title`, `start_date`, `end_date`,
+`is_current`, `source_date`, `appointment_type`, `plum_person_id`,
+`plum_position_id`, and `ended_at`, the column. Each run carries it. A pair PLUM
+never had gets none.
+
+PLUM's end ends the confirmation when its occupancy began on or after the
+confirmation day and ended after it. The edge then reads `ended_at` and
+`metadata.end_date` that day, `is_current` false and `end_source`
+`"plum_book"`. An edge a later confirmation ended has no `end_source`. The rule is
+on the days, not the titles: PLUM writes "COMMISSIONER" where the Senate writes "a
+Member of the Nuclear Regulatory Commission …". These are not ends, and the
+confirmation stays open:
+
+| `why` in `plum_ends_not_taken` | what PLUM has |
+|---|---|
+| `no_end_day` | it reads the person as gone with no day: its import's sweep closed the edge, and the column is the import's day |
+| `began_before_confirmation` | an earlier post, most often Senior Advisor |
+| `no_start` | an end, and no day the occupancy began |
+| `not_after_confirmation` | an end on the confirmation day |
+| `not_reached` | a day still to come: PLUM carries the scheduled end of some terms while they are served. It is taken by the first run on or after that day |
+
+The plan file lists both in full, `ended_by_plum` and `plum_ends_not_taken`. The log
+row has the first as lines and the second as a count a reason. Both name everyone
+the run read so, not only what it changed.
 
 **Which confirmations are read.** The run asks `/v3/nomination/<congress>` for
 the Congress sitting on its own day (`congressOn`) and pages to the end. For a
@@ -6347,8 +6377,16 @@ A Wikidata head's row (`wikidata_agency_leadership`) is never taken: it and its
 edge are the Wikidata pass's. So one head can stand on two rows, a Wikidata one
 and a confirmed one. A person confirmed at a second agency also gets a second
 row, unless a row of theirs is already appointed there. Nothing merges them
-(FIX-1440). A row taken gets the nomination's id and `is_active`, never a new
-name or role.
+(FIX-1440). A row taken gets the nomination's id and nothing else.
+
+**Whether a nominee's row is active** (cc-469). It is active while it holds an open
+appointment at any agency, from any source, and inactive when it holds none. The
+pass keeps this only on a row that carries a nomination's id, whose
+`metadata.source` is `congress_nominations` or `plum_book`, with no
+`source_ids.congress_gov` and no `metadata.merged_into`, and only when the run
+resolved a nominee to it or changed an edge of it. It never writes `is_active` on
+any other row: a member's, a legislator's, a candidate's, a Wikidata head's. So
+Dan Bishop's and Michelle Steel's rows stay as the congress pipelines left them.
 
 **The switch.** The run writes only while `pipeline_state`
 `agency_leadership_apply` reads `{"enabled": true}`. With no row, any other
@@ -6373,6 +6411,17 @@ heads in `metadata.current_heads`. The canary reads it as fresh:
   `ambiguous_name` (two or more same-name rows appointed at the agency).
 - **A run that changes nothing** plans 0 rows and 0 edges. Two runs over the
   same answers must read so: the second write nothing.
+- **To put back the PLUM records the first prod run wrote over:**
+  `pnpm --filter @civitics/data data:agency-leadership:plum-restore`, and on prod
+  `pnpm run data:agency-leadership:plum-restore:prod` from the primary's
+  `packages/data`. It reads that run's committed plan file and writes
+  `metadata.plum_book` where the stored edge is still the confirmation the plan
+  wrote and carries no record. It writes no end: the pass's next run does. Dry
+  without `--apply`, and each pair it skips is named with its reason. It is run
+  once a database, before the import next writes: a week when PLUM's file changes
+  brings PLUM's records back by itself. The prod key takes the claim as
+  `data:agency-leadership:prod` does. The clone's ran on 12-25; **prod's has not
+  been run.**
 - **To revert:** delete the switch row (`scripts/fix1527-agency-leadership-switch-off.sql`,
   the command is in its header), and the next run is dry. What an applied run
   wrote stays; its plan file holds every value it replaced.
@@ -6410,15 +6459,45 @@ right after planned nothing. The weekly run (Saturday, about 22:31Z) applies on
 its own from now on. `scripts/fix1527-read-after-apply.sql` reads the state; the
 plan and both readings are in `docs/audits/2026-12-24-agency-heads-prod-first-run.md`.
 
-- **A nominee who takes a row switches it active.** On prod 44 PLUM Book rows went
+- **A nominee who took a row switched it active,** until cc-469. On prod 44 PLUM Book rows went
   from inactive to active, Pamela Bondi's "ATTORNEY GENERAL" among them although the
   same run ended her edge.
-- **A nominee's edge replaces a PLUM Book edge, its recorded end included.** 21 edges
-  PLUM had ended now read open; for nine, PLUM's end was in the confirmed post itself
-  (Susan Monarez, CDC, 2025-08-27). A confirmation carries no end, so nothing ends
-  them but a later confirmation to the head's title.
+- **A nominee's edge replaced a PLUM Book edge, its recorded end included,** until
+  cc-469. 21 edges PLUM had ended read open after that run; for nine, PLUM's end was
+  in the confirmed post itself (Susan Monarez, CDC, 2025-08-27). They read so until
+  the restore is run on prod, or PLUM's file changes.
 - **Two edges read ended on 12-24 with the end unknown:** Charlotte Burrows (EEOC) and
   Martin J. Gruenberg (FDIC). They were open and no source has an end.
+
+**On the clone (cc-469, 12-25 02:24Z to 02:26Z).** The first run changed no edge and
+ten rows: eight confirmed people switched on, whom the PLUM Book import's name link
+had switched off, and the two rows of Bondi and Chavez-DeRemer off. The restore wrote
+201 of the file's 203 records. The run after it ended eleven people on PLUM's day:
+Gentin (DOC), Griffith (DOE), Bondi (DOJ), Chavez-DeRemer (DOL), Rubinstein (DOS),
+Monarez (HHS), Cassidy (HUD), Nieh (NRC), Mulligan (SBA), Faulkender and Long
+(TREAS). Bondi's end moved from 2026-08-08 to 2026-04-03 and Chavez-DeRemer's from
+2026-09-30 to 2026-04-20. Nine of the eleven rows went inactive; Griffith and Long
+hold another open post. The six heads are the same, and a second run wrote nothing.
+
+**What a PLUM week writes** (cc-469, on the clone, PLUM's file of 2026-10-12 over
+that of 2026-07-30). The PLUM Book import runs before this pass in the weekly block,
+and writes only when PLUM's file has changed. Then it writes PLUM's values over every
+confirmation whose pair PLUM also has, and its name link writes `is_active` on a
+nominee's row. It took 278 of 532 confirmations, 10 of the 20 marked `is_head` among
+them, and switched 41 nominees' rows off. The pass after it wrote 319: the 278 edges
+back, each with PLUM's new record, 39 rows on and 2 off. A second run wrote nothing.
+So a few hundred updates in a PLUM week are not a fault, and a week when the pass
+fails after the import leaves those confirmations reading as PLUM rows until it next
+runs. PLUM's new file also ended four more: Aaron Reitz (DOJ, 2025-06-11), Abigail
+Slater (DOJ, 2026-02-12), Marcus Molinaro (DOT, 2026-02-20) and Martin Makary (HHS,
+2026-05-12).
+
+**Three people on prod the restore does not reach.** Reitz's, Slater's and Makary's
+pairs were already confirmations before prod's first run, taken by an older one. Of
+PLUM's record only the end was left, in the `ended_at` column, and that run cleared
+it: its plan file has the three days as `before.ended_at`, and no start to judge them
+by. They read as serving on prod until PLUM's file changes, or the import is run with
+`--force`. Molinaro's confirmation on prod is on a row of its own, apart from PLUM's.
 
 ### Windows-Specific: Exit Code Fix
 

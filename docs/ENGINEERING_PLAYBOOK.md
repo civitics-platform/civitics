@@ -2329,6 +2329,22 @@ Prove it with a second run over the same input: hash the target before and
 after, because a run cannot count a write it does not know it made.
 *FIX-1529 · `pipelines/agency-leadership/plan.ts` · cc-457, cc-459*
 
+**The sequel: one edge a pair, two writers.** The table keeps one appointment edge an
+official and agency, and two pipelines write it: the PLUM Book import and the
+nominations pass. The pass wrote its confirmation over PLUM's edge, every value of
+it. A confirmation has no end, and PLUM's had one: on prod's first applied run, 23 of
+the 203 PLUM edges it replaced carried an end, and **21** of them read open
+afterwards. Susan Monarez, who left the CDC on 2025-08-27, read as serving. The
+second-run hash could not see it, because the second run agreed with the first. What
+showed it was the plan file, which held each value replaced beside its replacement.
+
+**Apply:** when a second writer takes a row another one wrote, it keeps the first's
+record beside its own, under a key of its own, and says in code which facts it still
+takes from it. Before the first applied run, count the values the write replaces that
+the new row has no place for. And keep the plan: prod's 21 can be put back only
+because the file with the old values was committed.
+*FIX-1541 · `pipelines/agency-leadership/plan.ts` `plumRecord` · cc-466, cc-469*
+
 ### E18. A list endpoint's filter is believed only after its answer is read back.
 
 `agency-leadership` asked Congress.gov for `/v3/nomination?congress=119`. The
