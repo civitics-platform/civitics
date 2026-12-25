@@ -54,8 +54,9 @@ function client(tables: Record<string, Row[]>) {
       maybeSingle: () => Promise.resolve({ data: run().data[0] ?? null, error: null }),
       update: (values: Row) => { ops.push({ table, kind: "update", values }); act = (hit) => { for (const r of hit) Object.assign(r, structuredClone(values)); return hit; }; return q; },
       insert: (values: Row[]) => { ops.push({ table, kind: "insert", values }); act = () => values.map((v) => add(table, v)); return q; },
-      upsert: (values: Row[], how: { ignoreDuplicates: boolean }) => {
+      upsert: (values: Row[] | Row, how: { ignoreDuplicates: boolean }) => {
         ops.push({ table, kind: "upsert", values });
+        if (!Array.isArray(values)) { act = () => [add(table, values)]; return q; } // the version
         act = () => values.flatMap((v) => {
           const has = rows.find((r) => PAIR.every((k) => r[k] === v[k]));
           return has === undefined ? [add(table, v)] : how.ignoreDuplicates ? [] : [Object.assign(has, structuredClone(v))];
@@ -95,7 +96,14 @@ const official = (id: string, full_name: string, source: string, over: Row = {})
 });
 const world = (officials: Row[], edges: Row[] = [], agencies: Row[] = []) =>
   client({ agencies: [...structuredClone(AGENCIES), ...agencies], jurisdictions: [{ id: "fed", fips_code: "00" }], officials, entity_connections: edges });
-const go = (c: ReturnType<typeof client>, lines: Line[]) => runImport(c.db, file(lines), { today: TODAY, sourceDate: SOURCE_DATE });
+const INDEX = { last_change: `${SOURCE_DATE}T11:00:35`, updated_at: `${TODAY}T00:13:59` };
+const planned = (c: ReturnType<typeof client>, lines: Line[], apply = false) => runImport(c.db, file(lines), { apply, today: TODAY, index: INDEX });
+/** An applied run; `ops` then leaves out the version it stores. */
+const go = async (c: ReturnType<typeof client>, lines: Line[]) => {
+  const { result } = await planned(c, lines, true);
+  c.ops.splice(0, c.ops.length, ...c.ops.filter((o) => o.table !== "pipeline_state"));
+  return result;
+};
 const reads = (r: Row) => [r["role_title"], r["is_active"], r["term_start"], r["term_end"]];
 const rowWrites = (c: ReturnType<typeof client>) => c.ops.filter((o) => o.table === "officials");
 
@@ -239,4 +247,55 @@ test("H, I, J: a run gives Agriculture and Defense their people, and says which 
   assert.equal(c.tables["officials"]?.length, 2);
   assert.deepEqual([metadata?.["unmatched_segments"], metadata?.["unmatched_occupancies"]], [1, 1]);
   assert.deepEqual(metadata?.["aliases_used"], [{ segment: "OFFICE OF THE SECRETARY OF WAR", agency: "DOD", occupancies: 1, current: 1 }]);
+});
+
+// ── the dry run and the plan ────────────────────────────────────────────────
+
+const MANY: Line[] = [
+  ["p1", "PAT DOE", "OLD POST, DEPARTMENT OF Y", "2021-02-01", "2024-01-01"], ["p1", "PAT DOE", "NEW POST, DEPARTMENT OF X", "2025-02-01"],
+  ["p2", "NEW ONE", "AIDE, OFFICE OF THE SECRETARY OF WAR", "2025-02-01"], ["p3", "CON FIRMED", "CHAIR, DEPARTMENT OF X", "2025-02-01"],
+  ["p4", "HEAD ONE", "SECRETARY, DEPARTMENT OF X", "2025-02-01"], ["p5", "NAVY ONE", "AIDE, DEPARTMENT OF THE NAVY", "2025-02-01"],
+];
+const manyWorld = () => world(
+  [plumRow(), official("o3", "CON FIRMED", "congress_nominations", { source_ids: { congress_nomination_id: "119-1-00" } }),
+    official("o4", "HEAD ONE", "wikidata_agency_leadership"), official("o6", "GONE ONE", "plum_book")],
+  [edge("e1", "o1", "plum_book", {}, { position_title: "OLD POST", is_current: true }), edge("e3", "o3", "congress_nominations", {}, { is_current: true }),
+    edge("e4", "o4", "wikidata", {}, { is_head: true }), edge("e6", "o6", "plum_book", {}, { position_title: "GONE POST" })],
+  [{ id: "df", name: "Department of Defense", acronym: "DOD", short_name: null, agency_type: "federal" }]);
+
+test("K: a dry run writes nothing, the version included, and is marked", async () => {
+  const c = manyWorld();
+  const before = structuredClone(c.tables);
+  const { result, plan } = await planned(c, MANY);
+  assert.deepEqual([c.ops, c.tables], [[], before]);
+  assert.deepEqual([result.inserted, result.updated, result.failed, result.metadata?.["dry_run"], plan.dry_run], [0, 0, 0, true, true]);
+});
+
+test("K: the plan holds each write with what it replaces, and what was left alone", async () => {
+  const { plan } = await planned(manyWorld(), MANY);
+  assert.deepEqual(plan.rows_to_insert, [{ name: "NEW ONE", plum_id: "p2", agency: "DOD", role_title: "AIDE", is_active: true, term_start: "2025-02-01", term_end: null }]);
+  assert.deepEqual(plan.rows.map((r) => [r.id, r.source, r.before, r.after]), [
+    ["o1", "plum_book", { role_title: "OLD POST", is_active: false, term_start: null }, { role_title: "NEW POST", is_active: true, term_start: "2025-02-01" }],
+    ["o3", "congress_nominations", { plum_id: null }, { plum_id: "p3" }], ["o4", "wikidata_agency_leadership", { plum_id: null }, { plum_id: "p4" }],
+  ]);
+  assert.deepEqual(plan.edges_to_insert.map((e) => [e.name, e.agency, e.before]), [["PAT DOE", "DOY", null], ["NEW ONE", "DOD", null]]);
+  assert.deepEqual(plan.edges.map((e) => [e.name, e.before?.metadata["position_title"], e.after.metadata["position_title"]]), [["PAT DOE", "OLD POST", "NEW POST"]]);
+  assert.deepEqual(plan.records.map((r) => [r.id, r.before, (r.after as Row)["position_title"]]), [["e3", null, "CHAIR"]]);
+  assert.deepEqual(plan.stale, [{ id: "e6", official: "o6", title: "GONE POST" }]);
+  assert.deepEqual(plan.left_alone, { congress_nominations: ["DOX CON FIRMED"], wikidata: ["DOX HEAD ONE"] });
+  assert.deepEqual([plan.aliases_used.map((a) => a.agency), plan.unmatched_segments.map((u) => u.segment)], [["DOD"], ["DEPARTMENT OF THE NAVY"]]);
+  assert.deepEqual(plan.counts["rows"], { insert: 1, update: 3, activate: 1, deactivate: 0, retitle: 1, dates_only: 0, plum_id: 2 });
+  assert.deepEqual(plan.counts["name_links"], { congress_nominations: 1, wikidata_agency_leadership: 1 });
+});
+
+test("K: the applied run writes what the dry one planned, then stores the version; a second plans nothing", async () => {
+  const c = manyWorld();
+  const { plan: dry } = await planned(c, MANY);
+  const { result, plan } = await planned(c, MANY, true);
+  assert.deepEqual(plan, { ...dry, dry_run: false });
+  assert.deepEqual([result.inserted, result.updated, result.failed], [1, 3 + 2 + 1 + 1 + 1, 0], "rows, edges in, edge changed, record, stale");
+  assert.deepEqual(c.ops.at(-1)?.table, "pipeline_state");
+  c.ops.length = 0;
+  const again = await planned(c, MANY, true);
+  assert.deepEqual([c.ops.map((o) => o.table), again.plan.rows, again.plan.edges, again.plan.edges_to_insert, again.plan.records, again.plan.stale], [["pipeline_state"], [], [], [], [], []]);
 });

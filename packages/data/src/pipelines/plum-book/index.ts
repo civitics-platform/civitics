@@ -15,11 +15,17 @@
  * is unchanged since last run (stored in pipeline_state), the pipeline is
  * a no-op. Pass --force to bypass.
  *
+ * It reads, decides (plan.ts, agencies.ts, resolve.ts), then writes only what
+ * differs from what is stored. --dry-run stops before the first write and
+ * leaves the version in pipeline_state alone; its own data_sync_log row says
+ * `dry_run`. --plan <file> holds every write, with what it replaces.
+ * OPERATIONS §Who heads an agency.
+ *
  * Run:
- *   pnpm --filter @civitics/data data:plum-book
- *   pnpm --filter @civitics/data data:plum-book -- --force
+ *   pnpm --filter @civitics/data data:plum-book [--force] [--dry-run] [--plan <file>]
  */
 
+import { writeFileSync } from "node:fs";
 import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civitics/db";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { edgesHeldBy } from "../agency-leadership";
@@ -27,7 +33,7 @@ import { edgeKey } from "../agency-leadership/plan";
 import { SegmentTally, positionMatcher, type AgencyRecord, type AliasUsed, type UnmatchedSegment } from "./agencies";
 import {
   decideEdges, decideRow, leadRecord, rowValues, wantedEdges,
-  type EdgeWrite, type PlacedOccupancy, type PlumOccupancy, type RowDiff, type StoredPlumRow,
+  type EdgeWrite, type EdgesPlan, type PlacedOccupancy, type PlumOccupancy, type PlumRowValues, type RowDiff, type StoredPlumRow,
 } from "./plan";
 import { plumLinkUpdate, resolvePlumNameMatch } from "./resolve";
 
@@ -78,7 +84,7 @@ function firstProp(entity: FtmEntity, prop: string): string | null {
 const INDEX_URL =
   "https://data.opensanctions.org/datasets/latest/us_plum_book/index.json";
 
-interface DatasetIndex {
+export interface DatasetIndex {
   last_change?: string;   // ISO datetime when OPM data last changed
   updated_at?:  string;   // ISO datetime of latest export (advances daily)
   version?:     string;   // opaque version string
@@ -237,15 +243,41 @@ const ROW_COLUMNS = "id, full_name, tier, role_title, is_active, term_start, ter
 const NEW = "new:";
 
 /** A stored row to update: its new `plum_id`, its new values, or both in one write. */
-interface RowChange { row: StoredPlumRow; plumId: string | null; diff: RowDiff | null }
+interface RowChange { row: StoredPlumRow; agency: string; plumId: string | null; diff: RowDiff | null }
 
-/** Everything after the download, over PLUM's parsed file: read, decide, write what differs. */
+type RowColumns = Partial<PlumRowValues> & { plum_id?: string | null };
+export interface ImportPlan {
+  dry_run: boolean; today: string; source_date: string; counts: Record<string, unknown>;
+  rows_to_insert: Array<PlumRowValues & { name: string; plum_id: string; agency: string }>;
+  /** Each changed row's changed columns. */
+  rows: Array<{ id: string; name: string; agency: string; source: string | null; before: RowColumns; after: RowColumns }>;
+  edges_to_insert: EdgeWrite[]; edges: EdgeWrite[];
+  /** PLUM's record put beside a confirmation. */
+  records: Array<{ id: string; name: string; agency: string; before: unknown; after: unknown }>;
+  /** The import's own open edges the sweep ends. */
+  stale: Array<{ id: string; official: string; title: unknown }>;
+  /** The pairs another source's edge holds, by source. */
+  left_alone: EdgesPlan["leftAlone"];
+  aliases_used: AliasUsed[]; unmatched_segments: UnmatchedSegment[];
+}
+
+/** How many of each value. */
+const tally = (values: string[]): Record<string, number> => {
+  const n: Record<string, number> = {};
+  for (const v of values) n[v] = (n[v] ?? 0) + 1;
+  return n;
+};
+
+/** Everything after the download, over PLUM's parsed file: read, decide, and when `apply` write what differs. */
 export async function runImport(
   db: Db,
   { persons, positions, occupancies }: ParsedEntities,
-  opts: { today: string; sourceDate: string },
-): Promise<PipelineResult> {
-  const { today, sourceDate } = opts;
+  opts: { apply: boolean; today: string; index: DatasetIndex | null },
+): Promise<{ result: PipelineResult; plan: ImportPlan }> {
+  const { apply, today, index } = opts;
+  // The day OPM's data last changed is the source_date of every edge written;
+  // the run's day when the index could not be read.
+  const sourceDate = index?.last_change?.slice(0, 10) ?? today;
   const result: PipelineResult = { inserted: 0, updated: 0, failed: 0, estimatedMb: 0 };
 
   // ── Load agencies ──────────────────────────────────────────────────────
@@ -389,7 +421,7 @@ export async function runImport(
   // By plum_id, else by name (resolve.ts), else a new row.
   const inserted = new Map<string, PlumOccupancy[]>(); // a new person's records, by plum id
   const linked = new Map<string, string>();            // row id → the plum id that reached it by name
-  let nameLinked = 0;
+  const linkedFrom: string[] = [];                    // the source of each row a name reached
   // FIX-1468: appointees whose name two or more non-member rows hold, and
   // whose name only a sitting member holds — each takes the unmatched path.
   let nameAmbiguous = 0;
@@ -402,7 +434,7 @@ export async function runImport(
     if (byName.kind === "link") {
       rowOf.set(r.personId, byName.row);
       linked.set(byName.row.id, r.personId);
-      nameLinked++;
+      linkedFrom.push(byName.row.metadata?.source ?? "none");
       continue;
     }
     if (byName.kind === "ambiguous") nameAmbiguous++;
@@ -410,13 +442,9 @@ export async function runImport(
     inserted.set(r.personId, [r]);
   }
   console.info(
-    `  Name matches: ${nameLinked} linked, ${nameAmbiguous} name_ambiguous, ` +
+    `  Name matches: ${linkedFrom.length} linked, ${nameAmbiguous} name_ambiguous, ` +
       `${nameSittingMember} held only by a sitting member (FIX-1468)`,
   );
-  result.metadata = {
-    name_ambiguous: nameAmbiguous, name_sitting_member: nameSittingMember,
-    unmatched_segments: unmatchedSegments.length, unmatched_occupancies: unmatchedOccupancies, aliases_used: aliasesUsed,
-  };
 
   // What each stored row changes. PLUM lists some people under two ids and a
   // row stores one, so each run linked the other id over the first (1,064 rows
@@ -435,7 +463,7 @@ export async function runImport(
     const plumId = people.has(row.source_ids?.["plum_id"] ?? "") ? null : linked.get(row.id) ?? null;
     const lead = leadRecord(records);
     const diff = lead === null ? null : decideRow(row, lead);
-    if (plumId !== null || diff !== null) rowChanges.push({ row, plumId, diff });
+    if (plumId !== null || diff !== null) rowChanges.push({ row, agency: lead?.agency ?? "", plumId, diff });
   }
 
   // ── Phase 4: What each pair's edge needs, given what it holds ─────────
@@ -451,22 +479,59 @@ export async function runImport(
   const stale: OpenEdge[] = [];
   for (const [agencyId, currentIds] of currentsByAgency) stale.push(...await staleAt(db, agencyId, currentIds, wanted));
 
-  // ── The writes ─────────────────────────────────────────────────────────
-  // Phase 3a: Batch insert new officials, get back IDs
-  const made = new Map<string, string>(); // plum id → the new row's id
   const toInsert = !federalJurisdictionId ? [] : [...inserted].flatMap(([plumId, records]) => {
     const lead = leadRecord(records);
-    return lead === null ? [] : [{
+    return lead === null ? [] : [{ agency: lead.agency, row: {
       full_name:       lead.personName,
       ...rowValues(lead),
       jurisdiction_id: federalJurisdictionId,
       source_ids:      { plum_id: plumId },
       metadata:        { source: "plum_book", appointment_type: lead.appointmentType },
-    }];
+    } }];
   });
+
+  // ── What the run says of itself ────────────────────────────────────────
+  const diffs = rowChanges.flatMap((c) => c.diff ?? []);
+  const has = (k: keyof PlumRowValues) => (d: RowDiff) => k in d.after;
+  const counts = {
+    rows: {
+      insert: toInsert.length, update: rowChanges.length,
+      activate: diffs.filter((d) => d.after.is_active === true).length, deactivate: diffs.filter((d) => d.after.is_active === false).length,
+      retitle: diffs.filter(has("role_title")).length, dates_only: diffs.filter((d) => !has("role_title")(d) && !has("is_active")(d)).length,
+      plum_id: rowChanges.filter((c) => c.plumId !== null).length,
+    },
+    name_links: tally(linkedFrom),
+    edges: { insert: edges.insert.length, update: edges.update.length, stale: stale.length },
+    records_beside_confirmations: edges.records.length,
+    left_alone: Object.fromEntries(Object.entries(edges.leftAlone).map(([source, pairs]) => [source, pairs.length])),
+  };
+  const plan: ImportPlan = {
+    dry_run: !apply, today, source_date: sourceDate, counts,
+    rows_to_insert: toInsert.map(({ agency, row: { full_name, role_title, is_active, term_start, term_end, source_ids } }) =>
+      ({ name: full_name, plum_id: source_ids.plum_id, agency, role_title, is_active, term_start, term_end })),
+    rows: rowChanges.map(({ row, agency, plumId, diff }) => ({
+      id: row.id, name: row.full_name, agency, source: row.metadata?.source ?? null,
+      before: { ...diff?.before, ...(plumId === null ? {} : { plum_id: row.source_ids?.["plum_id"] ?? null }) },
+      after: { ...diff?.after, ...(plumId === null ? {} : { plum_id: plumId }) },
+    })),
+    edges_to_insert: edges.insert, edges: edges.update,
+    records: edges.records.map(({ id, name, agency, before, after }) => ({ id, name, agency, before, after })),
+    stale: stale.map((e) => ({ id: e.id, official: e.from_id, title: e.metadata?.["position_title"] ?? null })),
+    left_alone: edges.leftAlone, aliases_used: aliasesUsed, unmatched_segments: unmatchedSegments,
+  };
+  result.metadata = {
+    dry_run: !apply, plan: counts, name_ambiguous: nameAmbiguous, name_sitting_member: nameSittingMember,
+    unmatched_segments: unmatchedSegments.length, unmatched_occupancies: unmatchedOccupancies, aliases_used: aliasesUsed,
+  };
+  console.info(`  plan: ${JSON.stringify(counts)}`);
+  if (!apply) return { result, plan };
+
+  // ── The writes ─────────────────────────────────────────────────────────
+  // Phase 3a: Batch insert new officials, get back IDs
+  const made = new Map<string, string>(); // plum id → the new row's id
   const OFFICIAL_BATCH = 500;
   for (let i = 0; i < toInsert.length; i += OFFICIAL_BATCH) {
-    const rows = toInsert.slice(i, i + OFFICIAL_BATCH);
+    const rows = toInsert.slice(i, i + OFFICIAL_BATCH).map((n) => n.row);
     const { data: ins, error } = await db
       .from("officials")
       .insert(rows)
@@ -515,12 +580,13 @@ export async function runImport(
     if (error) { result.failed++; console.warn(`  ${r.agency} ${r.name}: PLUM's record not written: ${error.message}`); } else result.updated++;
   });
   await each(stale, WRITES_AT_ONCE, async (e) => { if (await closeStale(db, e, today)) result.updated++; else result.failed++; });
-  const alone = Object.entries(edges.leftAlone).map(([source, pairs]) => `${pairs.length} ${source}`).join(", ") || "none";
-  console.info(`  Edges: ${edges.insert.length} new, ${edges.update.length} changed, ${stale.length} stale closed; left alone: ${alone}, ${edges.records.length} given PLUM's record`);
-  return result;
+
+  // The version, so the next weekly run can skip an unchanged file.
+  if (index) await storeState(db, index);
+  return { result, plan };
 }
 
-export async function runPlumBookPipeline(opts: { force?: boolean } = {}): Promise<PipelineResult> {
+export async function runPlumBookPipeline(opts: { force?: boolean; dryRun?: boolean; planFile?: string } = {}): Promise<PipelineResult> {
   console.info("\n=== OPM PLUM Book pipeline ===");
 
   const logId  = await startSync("plum_book");
@@ -529,6 +595,11 @@ export async function runPlumBookPipeline(opts: { force?: boolean } = {}): Promi
   const result: PipelineResult = { inserted: 0, updated: 0, failed: 0, estimatedMb: 0 };
   const today  = new Date().toISOString().slice(0, 10);
   const force  = opts.force ?? process.argv.includes("--force");
+  const apply  = opts.dryRun !== true;
+  if (!apply) {
+    result.metadata = { dry_run: true };
+    console.info("  DRY RUN: nothing is written but this run's log row");
+  }
 
   try {
     // ── Version check (compare last_change, not ETag) ─────────────────────
@@ -549,10 +620,6 @@ export async function runPlumBookPipeline(opts: { force?: boolean } = {}): Promi
       console.info("  Could not fetch dataset index — proceeding anyway");
     }
 
-    // Use the OPM last_change date as the authoritative source_date for all
-    // connections written this run. Falls back to today if index unavailable.
-    const sourceDate = lastChange?.slice(0, 10) ?? today;
-
     // ── Download + parse ───────────────────────────────────────────────────
     console.info("  Downloading entities.ftm.json...");
     const { persons, positions, occupancies, bytes } = await downloadAndParse();
@@ -564,17 +631,16 @@ export async function runPlumBookPipeline(opts: { force?: boolean } = {}): Promi
       `(${result.estimatedMb} MB)`
     );
 
-    const imported = await runImport(db, { persons, positions, occupancies }, { today, sourceDate });
+    const { result: imported, plan } = await runImport(db, { persons, positions, occupancies }, { apply, today, index: datasetIdx });
     result.inserted = imported.inserted;
     result.updated = imported.updated;
     result.failed = imported.failed;
     result.metadata = imported.metadata;
 
-    // ── Persist version so next weekly run can skip if unchanged ──────────
-    if (datasetIdx) await storeState(db, datasetIdx);
+    if (opts.planFile) writeFileSync(opts.planFile, JSON.stringify(plan, null, 1) + "\n");
 
     await completeSync(logId, result);
-    console.info(`\n  ✓ Done. Inserted: ${result.inserted}, updated: ${result.updated}, failed: ${result.failed}`);
+    console.info(`\n  ✓ Done${apply ? "" : " (dry: nothing written)"}. Inserted: ${result.inserted}, updated: ${result.updated}, failed: ${result.failed}`);
     return result;
   } catch (err) {
     await failSync(logId, err instanceof Error ? err.message : String(err));
@@ -583,10 +649,18 @@ export async function runPlumBookPipeline(opts: { force?: boolean } = {}): Promi
 }
 
 if (require.main === module) {
-  runPlumBookPipeline()
-    .then(() => process.exit(0))
+  const argv = process.argv.slice(2);
+  const at = argv.indexOf("--plan");
+  const planFile = at < 0 ? undefined : argv[at + 1];
+  if (at >= 0 && (!planFile || planFile.startsWith("--"))) {
+    console.error("--plan needs a file");
+    process.exit(2);
+  }
+  // A moment before exiting: right after a fetch, process.exit aborts node on Windows (exit 3221226505).
+  runPlumBookPipeline({ force: argv.includes("--force"), dryRun: argv.includes("--dry-run"), planFile })
+    .then(() => setTimeout(() => process.exit(0), 500))
     .catch((err) => {
       console.error(err);
-      process.exit(1);
+      setTimeout(() => process.exit(1), 500);
     });
 }
