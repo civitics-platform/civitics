@@ -1,0 +1,34 @@
+{
+  "cc": "477",
+  "prompt": "cc-prompt-477-the-governors-evidence-read-openstates-executive-people-and-wikidata-beside-our-states-whose-row-where-one-shows-files-one-fix-no-code.md",
+  "started_at": "2026-12-25T07:42:23Z",
+  "finished_at": "2026-12-25T08:00:07Z",
+  "head_before": "77bd490d",
+  "head_after": "e96db3f3",
+  "commits": [
+    {
+      "sha": "f998907c",
+      "subject": "[skip vercel] docs(audits): 2026-12-25-governors-evidence — the fifty governors by OpenStates and by Wikidata, with party and start day: 48 and 50 named, three states apart; 20 governors-elect; 14 same-name rows; where a governor's row would show (cc-477 Item 1)"
+    },
+    {
+      "sha": "903dd9ce",
+      "subject": "[skip vercel] docs(fixes): file FIX-1551 — no state governor is in the store, and a search for pritzker does not find the Governor of Illinois; the evidence read's counts and the three ways to build it (cc-477 Item 2)"
+    },
+    {
+      "sha": "e96db3f3",
+      "subject": "[skip vercel] docs(cc): record-pages s5zq — the governors' evidence read (FIX-1551, cc-477 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1551"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
