@@ -54,6 +54,7 @@ steps:
   - {id: s5zm, kind: cc, ref: "cc-472", title: "an official's page says Former in the role line and says when an ended record has no dates; the district page's Follow button and view count; Counties", done: 2026-12-25}
   - {id: s5zn, kind: cc, ref: "cc-474", title: "PLUM's ends, the held rows and the statute rows' delete on prod (FIX-1541, FIX-1491)", done: 2026-12-25}
   - {id: s5zo, kind: cc, ref: "cc-475", title: "the PLUM Book import: a row reads its current post, a confirmation's edge is left alone, Agriculture and Defense matched, a dry run (FIX-1548, FIX-1543, FIX-1545)", done: 2026-12-25}
+  - {id: s5zp, kind: cc, ref: "cc-476", title: "one PLUM person one row; an ambiguous name takes the row appointed there; the import behind a switch with a prod key (FIX-1549); the OpenStates writer merges source_ids (FIX-1550)", done: 2026-12-25}
   - {id: s5zq, kind: cc, ref: "cc-477", title: "the governors' evidence read: two sources beside our states, whose row, where one shows", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -502,6 +503,12 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   with PLUM's record beside it (FIX-1543), and Agriculture, Defense and four more agencies
   are matched (FIX-1545). It has a dry run and a plan file. Proved on the clone; prod's
   first import with it is forced by hand, supervised.
+- **cc-476** (s5zp) made that import give one new person one row, and an ambiguous name
+  the row already appointed at the agency (FIX-1549). A person the file dropped stops
+  reading as serving. It writes only behind a switch, and has a prod key under the claim.
+  The OpenStates writer keeps another source's id on a legislator's row (FIX-1550). Proved
+  on the clone; prod's import is the next prompt's: the plan, the switch, the import, the
+  pass.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

@@ -6273,7 +6273,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6588,9 +6588,10 @@ readings and the plan are in `docs/audits/2026-12-25-agency-heads-prod-plum-ends
   "dates not on record".
 - **An agency's Leadership list can leave someone out.** `get_agency_page_live` takes 100
   appointments in no order; on the clone Justice has 872 and HHS 634.
-- **The pass gives Erica Schwartz's row its nomination id again** whenever the state import
-  has dropped it (FIX-1550). It is a state representative's row, taken on 12-24. A plan that
-  names it under `adopts` is not a new take.
+- **The pass gave Erica Schwartz's row its nomination id again** whenever the state import
+  had dropped it. It is a state representative's row, taken on 12-24. From cc-476 the
+  OpenStates writer merges `source_ids` as it does `metadata` (FIX-1550): the first pass run
+  after the landing may name it under `adopts` once more, and none after that.
 
 **What a PLUM Book row reads** (FIX-1548, cc-475). `pipelines/plum-book/` runs before
 this pass in the weekly block. `plan.ts` decides what it writes, `agencies.ts` matches
@@ -6605,14 +6606,34 @@ the agency, `resolve.ts` the person, `index.ts` runs it.
   these values on a row that carries a nomination's id (this pass keeps it), a
   `source_ids.congress_gov` or a `metadata.merged_into`. A row of any other source that
   its name match reaches gets the `plum_id` and nothing else.
-- **PLUM gives some people two ids, most often one a post.** The second id finds the
-  first's row by name, and the row reads the records of both. It stores one id, and keeps
-  the one it has while that id is in the file. People new to us in the same run are not
-  matched with each other, so one person can arrive as two rows (FIX-1549).
-- **A person the file no longer lists** keeps the row as it was, `is_active` included,
-  and the sweep ends their edge. On 12-25 the clone held 173 active PLUM Book rows with no
-  open appointment. None had a date, so none printed "present"; one dropped from a later
-  file would.
+- **PLUM gives some people two ids or more, most often one a post.** The other ids find
+  the row by name, and the row reads the records of all. It stores one id, and keeps the
+  one it has while that id is in the file.
+- **A person the file no longer lists** stops reading as serving (FIX-1549, cc-476). When
+  no id of a row the import keeps is in the file, and the row has no open appointment at an
+  agency, from any source, once the sweep has run, it goes `is_active` false. Its title and
+  dates stay. A row that still holds one stays active, and so does one whose person the
+  file has only at an agency we have no row for.
+
+**One person, one row** (FIX-1549, cc-476). Among the people new to us in a run, ids that
+share a name at one agency are one person: they get one row, under the lead record's id.
+
+- **The same name at two agencies is not joined.** Each agency's ids get their own row. The
+  plan's `names_on_two_rows`, and a line the run prints, name them. An id whose own posts
+  are at two agencies is joined with nobody.
+- Rows earlier imports split are not merged (FIX-1440).
+
+**Which row a name takes** when no row carries the person's PLUM id. Sitting members of
+Congress are dropped first. Then:
+
+| rows of that name left | the import |
+|---|---|
+| one | takes it, whatever its source |
+| two or more, some already appointed at the position's agency | takes one of those: a confirmation's first, then a PLUM Book one, then any other, the oldest within a kind. Never a Wikidata head's |
+| two or more, none appointed there | inserts a row, and counts the person in `name_ambiguous` |
+| none | inserts a row |
+
+The plan's `taken_by_appointment` lists each person the second line decided, with the row.
 
 **Whose edge the import writes** (FIX-1543, cc-475). It reads the stored edge of every
 pair before it writes one.
@@ -6620,8 +6641,8 @@ pair before it writes one.
 | the pair holds | the import |
 |---|---|
 | nothing | inserts its edge |
-| its own edge | updates it when a value it sets differs; a key it does not set stays |
-| a confirmation | writes `metadata.plum_book` when PLUM's record differs, and nothing else |
+| its own edge | updates it when a value it sets differs, other than `source_date`; a key it does not set stays |
+| a confirmation | writes `metadata.plum_book` when PLUM's record differs, other than in `source_date`, and nothing else |
 | a Wikidata head's edge, or any other source's | writes nothing |
 
 **Which agency a PLUM position is at** (FIX-1545, cc-475). The name behind the title's
@@ -6642,30 +6663,57 @@ row for them. The plan file's `unmatched_segments` lists every name left, with i
 occupancies; the log row's `metadata` has `unmatched_segments` and
 `unmatched_occupancies`. On 12-25 they read 121 and 1,538.
 
-**The import's dry run.** From `packages/data`:
-`pnpm run data:plum-book --force --dry-run --plan <file>`. It writes its own log row,
-marked `metadata.dry_run`, and nothing else, not even the version that lets a week skip.
-Without `--force` an unchanged file is skipped and no plan is written. In the plan:
+**The import's switch** (FIX-1549, cc-476). The import writes only while `pipeline_state`
+`plum_book_apply` reads exactly `{"enabled": true}`. With no row, any other value or a
+failed read it is dry: it writes only its own log row, marked `metadata.dry_run`, with the
+plan's counts in `metadata.plan`. It does not store the file's version, so the next run
+sees the same file as new and plans it again. This holds on every database: a clone with
+no switch row is dry too.
 
-- `counts` first. `rows.activate` and `rows.deactivate` are people whose page changes
-  between Former and serving; `rows.dates_only` gain a day and nothing else.
+- **On and off:** `scripts/fix1549-plum-book-switch-on.sql` and `-off.sql`, one row each;
+  the commands are in their headers.
+- **To revert:** run the off file, and the next run is dry. What an applied run wrote stays;
+  its plan file holds every value it replaced.
+
+**The import's dry run.** From `packages/data`:
+`pnpm run data:plum-book --force --dry-run --plan <file>`. `--dry-run` holds whatever the
+switch says. Without `--force` an unchanged file is skipped and no plan is written. In the
+plan:
+
+- `counts` first. `rows.insert` is people, `rows.ids_joined` the ids saved by joining.
+  `rows.activate` and `rows.deactivate` are people whose page changes between Former and
+  serving, `rows.dropped` those of them the file no longer lists; `rows.dates_only` gain a
+  day and nothing else.
 - `rows` and `edges` give each write `before` and `after`; `rows_to_insert` and
   `edges_to_insert` the new ones; `records` what is put beside a confirmation; `stale`
   what the sweep ends.
 - `left_alone` names the pairs another source holds, by source.
 - A second run over the same file plans 0 of everything.
 
-**Prod's first import with this code is forced by hand,** supervised, after its plan is
-read: PLUM's file has not changed since 2026-10-12, so the weekly run skips. If PLUM
-publishes a new one first, the weekly run is that import. There is no prod key and it
-takes no claim of its own. From the primary's `packages/data`, the plan:
+**By hand on prod:** `pnpm run data:plum-book:prod -- --force --dry-run --plan <file>` from
+the primary's `packages/data` takes no claim. Without `--dry-run`, run it as the `--then` of
+`session:wait-for-gate:prod`: it uses that claim, takes its own when there is none, and is
+refused while somebody else holds the session. `--force` here means "read a file whose
+version is stored"; it does not claim over live writers.
+
+**Prod's first import is by hand,** supervised. Until the switch row is there the weekly run
+is dry, so a new file from PLUM cannot make the import by itself. From the primary's
+`packages/data`, read the plan first:
 
 ```bash
-pnpm exec tsx --env-file=../../.env.local.prod src/pipelines/plum-book/index.ts --allow-prod --force --dry-run --plan <file>
+pnpm run data:plum-book:prod -- --force --dry-run --plan <file>
 ```
 
-and the import is the same line without `--dry-run`, as the `--then` of
-`session:wait-for-gate:prod`.
+Then, on Craig's go, the switch, the import and the pass, each through the gate:
+
+```bash
+pnpm run session:wait-for-gate:prod --expected-minutes 1 --census stop --poll-seconds 60 --max-wait-minutes 6 --reason "…" --then "node ../../scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file ../../scripts/fix1549-plum-book-switch-on.sql"
+pnpm run session:wait-for-gate:prod --expected-minutes 10 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "…" --then "pnpm run data:plum-book:prod -- --force --plan <file>"
+pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "…" --then "pnpm run data:agency-leadership:prod -- --plan <file>"
+```
+
+After them, `VACUUM (ANALYZE)` on `officials` and `entity_connections`, and the agency
+pages' refresh (`scripts/fix1520-refresh-agency-pages.sql`).
 
 **On the clone (cc-475, 12-25 05:53Z to 06:00Z).** The forced import of the file of
 2026-10-12, over the same file: 1,298 people in, at six agencies (DOD 592, USDA 571, OMB
@@ -6677,12 +6725,28 @@ four candidates, five council members and a judge whose name PLUM shares. The pa
 it ended one confirmation, James Caggy's (DOD, 2026-05-09), and took no edge back. A
 second import and a second pass wrote nothing.
 
-**What a PLUM week writes** (cc-475; by the code, since no new file has come). When PLUM's file changes, `source_date` moves on
-every record, so the import rewrites all its own edges, about 9,300 in batches of 500, and
-the record beside each of some 325 confirmations. Rows change only where a person's lead
-record did. The pass after it writes only ends that are new. Before cc-475 the same week
-wrote over 278 confirmations and switched 41 nominees' rows off, and the pass put them
-back.
+**On the clone (cc-476, 12-25 07:54Z to 08:01Z).** The 1,298 rows cc-475's import had
+inserted were deleted first, with their edges and nothing else referring to them, so the
+six agencies' people were new again. The forced import of the same file then put in 1,081
+rows and as many edges: 187 names that had come in on 397 ids took one row each at an
+agency, 210 fewer rows. Three names stand on two new rows, at two agencies each: Abby McHan
+(OMB, USDA), Isabella D'Antonio (DOD, ONCD) and James Bishop (OMB, DOD). Six people the
+Senate confirmed took the confirmation's row, by seven ids, and PLUM's record went beside
+each: Rollins (USDA), Anderson, Matthews, Bass, Payne and Powers (DOD). The 173 active rows
+PLUM no longer lists went inactive; no active PLUM Book row is without an open appointment.
+26 more names were inserted beside stored rows of the same name, none of them appointed at
+that agency. The pass after it planned nothing, and a second import and a second pass wrote
+nothing. The import took 78 s, most of it reading, and 26 s when nothing differed.
+
+**What a PLUM week writes** (cc-476; by the code and its tests, since no new file has come).
+When PLUM's file changes, `source_date` moves on every record, and that alone is no
+difference: an edge, or the record beside a confirmation, is written only when something
+else in it changed, and then takes the file's day. So an edge's `source_date` is the day of
+the file that last changed it, not of the last file read; that is
+`pipeline_state.plum_book_state`. Rows change only where a person's lead record did, or
+where the file dropped them. Until cc-476 such a week rewrote all of the import's own
+edges, about 9,300, and the record beside some 325 confirmations; before cc-475 it also
+wrote over 278 confirmations and switched 41 nominees' rows off.
 
 **Three people on prod the restore does not reach.** Reitz's, Slater's and Makary's
 pairs were already confirmations before prod's first run, taken by an older one. Of
