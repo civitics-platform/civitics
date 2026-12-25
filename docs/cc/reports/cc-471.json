@@ -1,0 +1,56 @@
+{
+  "cc": "471",
+  "prompt": "cc-prompt-471-fix1533-the-landings-shadow-the-drop-merged-against-the-last-landed-every-written-row-a-changed-only-landing-would-miss-counted-recipient-maps-and-gone-pairs-kept-code-only.md",
+  "started_at": "2026-12-24T22:15:17Z",
+  "finished_at": "2026-12-25T01:57:56Z",
+  "head_before": "cae64f18",
+  "head_after": "89def9c9",
+  "commits": [
+    {
+      "sha": "1ba15c55",
+      "subject": "[skip vercel] feat(data): one FEC drop's kept aggregate can be merged against another's in the loader — the changed donors, what sending only them would send, and the pairs the file dropped; nothing calls it yet (cc-471 Item 1)"
+    },
+    {
+      "sha": "8de9b0b6",
+      "subject": "[skip vercel] feat(data): each kept FEC landing also keeps its two recipient maps, and the manifest is version 2 with the writers' own version (cc-471 Item 2)"
+    },
+    {
+      "sha": "24d36e65",
+      "subject": "[skip vercel] feat(data): the three streamed FEC writers can report which rows a batch really wrote, and a stage can count the ones a changed-only landing would miss; no caller sets it yet (cc-471 Item 3)"
+    },
+    {
+      "sha": "360979a0",
+      "subject": "[skip vercel] feat(data): beside a whole FEC landing the loader merges the drop against the last one landed and counts every written row a changed-only landing would have missed; what it writes does not change (cc-471 Item 4)"
+    },
+    {
+      "sha": "df9968fb",
+      "subject": "[skip vercel] docs(ops): what a FEC landing's shadow compares, how it is bounded and switched off, and how to read a miss; the receipts' section 5 prints the newest landing's kept aggregate and shadow (cc-471 Item 6)"
+    },
+    {
+      "sha": "89def9c9",
+      "subject": "[skip vercel] docs(fixes): file FIX-1542 — the FEC emit-key table keeps every run since October; delete it down to the newest complete run a slice, in its own gated step (cc-471 Item 7)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1542"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1533",
+      "what": "Sun 12-27's landing: recipients.json.gz beside the kept aggregate, the manifest at version 2, landing_shadow reading base none, and the three writers' statements unchanged (no RETURNING)",
+      "after": "2026-12-28T02:00Z"
+    },
+    {
+      "fix": "FIX-1533",
+      "what": "Sun 2027-01-03's landing, the first shadow: landing_shadow with 12-27's stamp as the base; seconds for download, check and merge; would-send beside sent and written for the three writers; missed by stage and class (0 expected); gone pairs by route; gone.tsv.gz and shadow.json under 01-03's prefix; the stage's seconds beside 12-20's",
+      "after": "2027-01-04T02:00Z"
+    }
+  ]
+}
