@@ -16,6 +16,7 @@ import {
 import { JURISDICTION_TYPE_LABELS } from "./JurisdictionHeader";
 import { Icon } from "@civitics/graph";
 import { jurisdictionHref } from "@/lib/jurisdiction-href";
+import { jurisdictionTypePlural } from "@/lib/jurisdiction-words";
 
 // ─── Shared section wrapper ──────────────────────────────────────────────────
 
@@ -76,7 +77,7 @@ export function ChildJurisdictionsNav({ items }: { items: ChildJurisdiction[] })
     <div className="space-y-4">
       {Array.from(byType.entries()).map(([type, items]) => {
         const label = JURISDICTION_TYPE_LABELS[type] ?? type.replace(/_/g, " ");
-        const heading = `${label}${items.length === 1 ? "" : "s"} (${items.length})`;
+        const heading = `${items.length === 1 ? label : jurisdictionTypePlural(type, label)} (${items.length})`;
         const links = items.map((c) => (
           <Link
             key={c.id}

@@ -5,6 +5,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   alsoLine,
   directoryPersonCards,
@@ -17,6 +19,7 @@ import {
   personFromRow,
   personHeader,
   headerRecord,
+  headerRoleLine,
   recordAnchor,
   recordName,
   recordStatus,
@@ -229,6 +232,53 @@ test("G8: no record held now and an inactive row → Former; candidacies are not
     rec({ officialId: "c", roleTitle: "Candidate for Senator", tier: "candidate", isActive: true, cycle: "2026" }),
   ]);
   assert.deepEqual(personHeader(recs, { roleTitle: "Senator", isActive: false }), { roleTitle: "Senator", former: true, active: false });
+});
+
+// ─── cc-472 A: the role line ────────────────────────────────────────────────
+
+/** An unlinked row's header, as the page builds it. */
+const unlinked = (roleTitle: string, isActive: boolean) => ({ roleTitle, former: isActive === false, active: isActive === true });
+
+test("cc-472 A: an inactive row's role line says Former; an active row's is the bare title", () => {
+  assert.equal(headerRoleLine(unlinked("Secretary of Homeland Security", false), false), "Former Secretary of Homeland Security");
+  assert.equal(headerRoleLine(unlinked("Secretary of Homeland Security", true), false), "Secretary of Homeland Security");
+});
+
+test("cc-472 A: a candidacy keeps its title, active or not", () => {
+  assert.equal(headerRoleLine(unlinked("Candidate for Representative", true), true), "Candidate for Representative");
+  assert.equal(headerRoleLine(unlinked("Candidate for Representative", false), true), "Candidate for Representative");
+});
+
+test("cc-472 A: a title that already begins Former is not doubled", () => {
+  assert.equal(headerRoleLine(unlinked("Former Delegate", false), false), "Former Delegate");
+  assert.equal(headerRoleLine(unlinked("FORMER DELEGATE", false), false), "FORMER DELEGATE");
+  assert.equal(headerRoleLine(unlinked("Formerly Delegated Officer", false), false), "Former Formerly Delegated Officer", "the word, not its letters");
+});
+
+test("cc-472 A: a linked person whose first record is held now reads the bare title (Vance)", () => {
+  const h = personHeader(orderRecords(vance), { roleTitle: "Senator", isActive: false });
+  assert.equal(headerRoleLine(h, false), "Vice President of the United States");
+});
+
+test("cc-472 A: a linked person with no office held now reads Former before the role the header names", () => {
+  const recs = orderRecords([
+    rec({ officialId: "s", roleTitle: "Senator", tier: "former", isActive: false, termStart: "2019-01-03" }),
+    rec({ officialId: "c", roleTitle: "Candidate for Senator", tier: "candidate", isActive: true, cycle: "2026" }),
+  ]);
+  const first = headerRecord(recs)!;
+  assert.equal(headerRoleLine(personHeader(recs, { roleTitle: "Senator", isActive: false }), recordStatus(first) === "candidacy"), "Former Senator");
+});
+
+test("cc-472 A/B: the page draws the two lines from the header's record, and the JSON-LD and the OG image keep the stored title", () => {
+  const read = (rel: string) => readFileSync(join(__dirname, "..", "..", "app", "officials", "[id]", rel), "utf8").replace(/\r\n/g, "\n");
+  const page = read("page.tsx");
+  assert.match(page, /const headerIsCandidacy = hRec \? recordStatus\(hRec\) === "candidacy" : isCandidate;/);
+  assert.match(page, /const roleLine = headerRoleLine\(header, headerIsCandidacy\);/);
+  assert.match(page, /const termText = headerTermLine\(headerLines\.term, headerIsCandidacy, now\);/);
+  assert.match(page, /<p className="mt-0\.5 text-base text-ink-soft">\{roleLine\}<\/p>/);
+  assert.match(page, /jobTitle: header\.roleTitle,/);
+  assert.equal((page.match(/\broleLine\b/g) ?? []).length, 2, "built once, drawn once: the metadata does not use it");
+  assert.doesNotMatch(read("opengraph-image.tsx"), /headerRoleLine/);
 });
 
 // ─── G1 ─────────────────────────────────────────────────────────────────────

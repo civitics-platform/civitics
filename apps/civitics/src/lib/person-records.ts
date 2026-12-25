@@ -304,6 +304,19 @@ export function personHeader(
 }
 
 /**
+ * cc-472 A: the role line of a header that is `former` says so in words,
+ * "Former Secretary of Homeland Security". The pill beside the name was the
+ * only thing that did, and it is easy to miss. A candidacy is not an office
+ * held, so it keeps its title; so does a title already stored as "Former …".
+ * Only the role line is built here: the JSON-LD, the metadata and the OG image
+ * print the title as stored.
+ */
+export function headerRoleLine(header: Pick<PersonHeader, "roleTitle" | "former">, isCandidacy: boolean): string {
+  if (!header.former || isCandidacy || /^former\s/i.test(header.roleTitle)) return header.roleTitle;
+  return `Former ${header.roleTitle}`;
+}
+
+/**
  * FIX-1487 (cc-375 T8): the record a person's header describes — the one its
  * role line names, the first in G3's order. The governing body, the place, the
  * chamber pill, the Term line and Years in office all read this record; a line

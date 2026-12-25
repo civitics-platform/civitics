@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { createPublicClient } from "@civitics/db";
 import { DeferredDistrictMap } from "../components/DeferredDistrictMap";
 import { DistrictCommunity } from "../components/DistrictCommunity";
+import { DistrictFollow } from "../components/DistrictFollow";
 import { DistrictOutline } from "../components/DistrictOutline";
+import { PageViewTracker } from "../../components/PageViewTracker";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
@@ -119,6 +121,9 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8">
+      {/* cc-472 C: the view count and the Follow button the /jurisdictions twin
+          had, under its key, so views and follows made there still count here. */}
+      <PageViewTracker entityType="jurisdiction" entityId={district.id} />
       <nav className="text-xs text-ink-soft/70 mb-3">
         <Link href="/" className="hover:text-accent">Home</Link>
         <span className="mx-2">/</span>
@@ -133,12 +138,15 @@ export default async function DistrictPage({ params }: { params: Promise<{ id: s
         )}
       </nav>
 
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold text-ink">{district.name}</h1>
-        <p className="mt-1 text-sm text-ink-soft">
-          {chamberLabel}{numberLine ? ` · ${numberLine}` : ""}
-          {stateAbbr ? ` · ${stateAbbr}` : ""}
-        </p>
+      <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold text-ink">{district.name}</h1>
+          <p className="mt-1 text-sm text-ink-soft">
+            {chamberLabel}{numberLine ? ` · ${numberLine}` : ""}
+            {stateAbbr ? ` · ${stateAbbr}` : ""}
+          </p>
+        </div>
+        <DistrictFollow key={`follow:${district.id}`} id={district.id} name={district.name} />
       </header>
 
       <section className="mb-8 space-y-4" aria-label="Map">

@@ -6,7 +6,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatTermDate, NO_END_ON_RECORD, termEndWords, termHasEnded, termRange, yearsInOffice } from "./term-line";
+import { formatTermDate, headerTermLine, NO_DATES_ON_RECORD, NO_END_ON_RECORD, termEndWords, termHasEnded, termRange, yearsInOffice } from "./term-line";
 
 const NOW = new Date("2026-12-08T18:00:00Z");
 
@@ -29,6 +29,27 @@ test("a missing start prints the caller's mark; neither date prints nothing", ()
   assert.equal(termRange({ termStart: null, termEnd: "2027-01-03", isActive: true }), "— → Jan 3, 2027");
   assert.equal(termRange({ termStart: null, termEnd: "2027-01-03", isActive: true }, "?"), "? → Jan 3, 2027");
   assert.equal(termRange({ termStart: null, termEnd: null, isActive: false }), null);
+});
+
+test("cc-472 B: the page's line for an ended record with neither date says the dates are not on record (Ajit Pai's row)", () => {
+  const neither = { termStart: null, termEnd: null, isActive: false };
+  assert.equal(headerTermLine(neither, false, NOW), NO_DATES_ON_RECORD);
+  assert.equal(NO_DATES_ON_RECORD, "dates not on record");
+  assert.equal(termRange(neither), null, "the card and the records section print what they printed");
+});
+
+test("cc-472 B: a record with a date prints today's words, ended or not", () => {
+  // Charlotte Burrows's row: a start, inactive, no end.
+  assert.equal(headerTermLine({ termStart: "2021-01-20", termEnd: null, isActive: false }, false, NOW), "Jan 20, 2021 → end date not on record");
+  assert.equal(headerTermLine({ termStart: "2025-01-25", termEnd: "2026-03-24", isActive: false }, false, NOW), "Jan 25, 2025 → Mar 24, 2026");
+  assert.equal(headerTermLine({ termStart: "2026-07-14", termEnd: null, isActive: true }, false, NOW), "Jul 14, 2026 → present");
+});
+
+test("cc-472 B: an active record with neither date, and a candidacy, print no line", () => {
+  assert.equal(headerTermLine({ termStart: null, termEnd: null, isActive: true }, false, NOW), null);
+  assert.equal(headerTermLine({ termStart: null, termEnd: null, isActive: null }, false, NOW), null);
+  assert.equal(headerTermLine({ termStart: null, termEnd: null, isActive: true }, true, NOW), null);
+  assert.equal(headerTermLine({ termStart: null, termEnd: null, isActive: false }, true, NOW), null);
 });
 
 test("dates print the stored day in UTC, whatever the zone", () => {

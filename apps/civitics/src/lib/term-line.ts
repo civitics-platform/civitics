@@ -9,7 +9,9 @@
  *
  *   - an active record with no end prints "→ present", as before;
  *   - any record prints its end when it holds one;
- *   - an inactive record with no end prints "→ end date not on record".
+ *   - an inactive record with no end prints "→ end date not on record";
+ *   - an ended record with neither date prints "dates not on record", on the
+ *     officials page only (cc-472 B, `headerTermLine`).
  *
  * Years in office count to the end for a record that has ended (inactive, or
  * an end on or before today), and to today otherwise; an ended record with no
@@ -29,6 +31,7 @@ export interface TermFacts {
 
 export const PRESENT = "present";
 export const NO_END_ON_RECORD = "end date not on record";
+export const NO_DATES_ON_RECORD = "dates not on record";
 
 const YEAR_MS = 365.25 * 24 * 60 * 60 * 1000;
 
@@ -60,6 +63,16 @@ function isoDay(d: Date): string {
 /** Whether the record's service has ended: it is inactive, or it holds an end on or before today. */
 export function termHasEnded(t: TermFacts, now: Date): boolean {
   return t.isActive === false || (t.termEnd !== null && t.termEnd.slice(0, 10) <= isoDay(now));
+}
+
+/**
+ * cc-472 B: the officials page's Term line. `termRange`, and for an ended
+ * record that holds neither date the words that say so: no line at all read
+ * as if the office were held today. An active record with neither date, and a
+ * candidacy, print no line, as before.
+ */
+export function headerTermLine(t: TermFacts, isCandidacy: boolean, now: Date): string | null {
+  return termRange(t) ?? (termHasEnded(t, now) && !isCandidacy ? NO_DATES_ON_RECORD : null);
 }
 
 /** Whole years in office, to the end for a record that has ended and to today otherwise. */

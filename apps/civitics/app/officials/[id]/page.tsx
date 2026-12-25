@@ -42,8 +42,8 @@ import { getOfficialContentBearing } from "../_lib/get-official-content";
 import { classifyOfficialPage, getCachedOfficialPage } from "../_lib/get-official-page";
 import { getCachedOfficialPerson, getCachedRecordFigures } from "../_lib/get-official-person";
 import { PersonRecords } from "../components/PersonRecords";
-import { headerRecord, personHeader, recordAnchor, recordName, type RecordFigures } from "@/lib/person-records";
-import { termRange, yearsInOffice as yearsInOfficeOf, type TermFacts } from "@/lib/term-line";
+import { headerRecord, headerRoleLine, personHeader, recordAnchor, recordName, recordStatus, type RecordFigures } from "@/lib/person-records";
+import { headerTermLine, yearsInOffice as yearsInOfficeOf, type TermFacts } from "@/lib/term-line";
 import {
   SyntheticMark,
   SyntheticBanner,
@@ -915,7 +915,10 @@ export default async function OfficialProfilePage({
   const yearsInOffice = yearsInOfficeOf(headerLines.term, new Date());
   // T8: where the count is not this page's own record's, its label names the record.
   const yearsLabel = hRec && hRec.officialId !== official.id ? `Years in office (${recordName(hRec)} record)` : "Years in office";
-  const termText = termRange(headerLines.term);
+  // cc-472: the record the role line names is a candidacy, not an office held.
+  const headerIsCandidacy = hRec ? recordStatus(hRec) === "candidacy" : isCandidate;
+  const roleLine = headerRoleLine(header, headerIsCandidacy);
+  const termText = headerTermLine(headerLines.term, headerIsCandidacy, now);
 
   // ── JSON-LD structured data (schema.org/Person) ───────────────────────────
   const officialJsonLd = {
@@ -1098,8 +1101,9 @@ export default async function OfficialProfilePage({
                   {official.is_synthetic && <SyntheticMark withIcon className="ml-2" />}
                 </h1>
                 {/* FIX-1475 (G8): a person's page names the current role — the
-                    first record in the records section's order. */}
-                <p className="mt-0.5 text-base text-ink-soft">{header.roleTitle}</p>
+                    first record in the records section's order. cc-472 A:
+                    "Former" in words, not in the pill alone. */}
+                <p className="mt-0.5 text-base text-ink-soft">{roleLine}</p>
                 {/* FIX-474 — link to the official's governing body (institution page).
                     FIX-1487 (T8): these lines read headerLines — one record. */}
                 {headerLines.bodyId && headerLines.bodyName && (
@@ -1128,7 +1132,8 @@ export default async function OfficialProfilePage({
                   </p>
                 )}
 
-                {/* Term — FIX-1487 (T7): never "present" of a record that has ended. */}
+                {/* Term — FIX-1487 (T7): never "present" of a record that has ended;
+                    cc-472 B: an ended record with neither date says so. */}
                 {termText && (
                   <p className="mt-2 font-mono text-xs tabular-nums text-ink-soft/80">
                     Term: {termText}

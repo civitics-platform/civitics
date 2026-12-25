@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { jurisdictionHref } from "./jurisdiction-href";
+import { jurisdictionTypePlural } from "./jurisdiction-words";
 import { jurisdictionMapHref, PLACE_BY_FIPS } from "./district-maps/map-link";
 import { LAYER_COUNTS_2024, MAP_YEAR } from "./district-maps/layers-2024";
 import { parseView } from "./district-maps/url-state";
@@ -204,6 +205,52 @@ describe("D — the district page keeps what its twin showed", () => {
     const here = code("districts/components/DistrictCommunity.tsx");
     assert.doesNotMatch(here, /^import .*(QASection|EntityComments|VerifyConstituentSection)/m, "no static import of a section");
     assert.equal((here.match(/\bimport\("/g) ?? []).length, 3);
+  });
+});
+
+describe("cc-472 C — the district page's header has the twin's view count and Follow button", () => {
+  const page = code("districts/[id]/page.tsx");
+  const twin = code("jurisdictions/[id]/components/JurisdictionHeader.tsx");
+  const leaf = code("districts/components/DistrictFollow.tsx");
+
+  it("the tracker, under the twin's key: jurisdiction and the district's id", () => {
+    assert.match(twin, /<PageViewTracker entityType="jurisdiction" entityId=\{jurisdiction\.id\} \/>/);
+    assert.match(page, /<PageViewTracker entityType="jurisdiction" entityId=\{district\.id\} \/>/);
+  });
+
+  it("the button in the header, under the same key, with the district's name", () => {
+    const header = page.slice(page.indexOf("<header"), page.indexOf("</header>"));
+    assert.match(header, /<DistrictFollow key=\{`follow:\$\{district\.id\}`\} id=\{district\.id\} name=\{district\.name\} \/>/);
+    assert.match(twin, /<FollowButton\s+entityType="jurisdiction"\s+entityId=\{jurisdiction\.id\}\s+entityLabel=\{jurisdiction\.name\}\s+\/>/);
+    assert.match(leaf, /<part\.FollowButton entityType="jurisdiction" entityId=\{id\} entityLabel=\{name \?\? undefined\} \/>/);
+  });
+
+  it("the button's code is loaded after the page's own content", () => {
+    assert.doesNotMatch(page, /FollowButton/);
+    assert.doesNotMatch(leaf, /^import (?!type).*FollowButton/m, "a type import only");
+    assert.match(leaf, /useEffect\(\(\) => \{[\s\S]*?import\("\.\.\/\.\.\/components\/FollowButton"\)/);
+  });
+});
+
+describe("cc-472 D — a jurisdiction type's plural is a word", () => {
+  it("Counties, Cities, Territories and Countries; a regular one keeps its s", () => {
+    assert.equal(jurisdictionTypePlural("county", "County"), "Counties");
+    assert.equal(jurisdictionTypePlural("city", "City"), "Cities");
+    assert.equal(jurisdictionTypePlural("unincorporated_territory", "Territory"), "Territories");
+    assert.equal(jurisdictionTypePlural("country", "Country"), "Countries");
+    assert.equal(jurisdictionTypePlural("state", "State"), "States");
+    assert.equal(jurisdictionTypePlural("federal_district", "Federal District"), "Federal Districts");
+    assert.equal(jurisdictionTypePlural("district", "District"), "Districts");
+  });
+
+  it("a type with no entry keeps the appended s", () => {
+    assert.equal(jurisdictionTypePlural("precinct", "Precinct"), "Precincts");
+  });
+
+  it("the child list reads it for more than one, and the label alone for one", () => {
+    const src = code("jurisdictions/[id]/components/Sections.tsx");
+    assert.match(src, /items\.length === 1 \? label : jurisdictionTypePlural\(type, label\)/);
+    assert.doesNotMatch(src, /\$\{label\}\$\{/, "no s put on a label");
   });
 });
 
