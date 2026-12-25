@@ -179,6 +179,19 @@ export interface StreamedUpsertSpec<T> {
   emitSink?: EmitSink;
   /** Build an emit key from a BUILT row. Required with `emitSink`. */
   emitKeyOf?: (row: unknown[]) => EmitKey;
+  /**
+   * FIX-1533 (cc-471) — be told which rows a batch really wrote. Set, the
+   * statement gains a RETURNING of the stage's arbiter `columns`, and nothing
+   * else about it changes: under `skipUnchangedRows` a row left alone returns
+   * nothing. Not set, the statement is byte for byte what it was.
+   *
+   * It cannot fail the writer. Its first error is one warning, `hookFailed` on
+   * the result, and no more calls; later batches send the plain statement.
+   */
+  written?: {
+    columns: string[];
+    onRows: (rows: Record<string, unknown>[], items: T[]) => void;
+  };
 }
 
 export interface StreamedUpsertResult extends RelationshipBatchResult {
@@ -186,7 +199,17 @@ export interface StreamedUpsertResult extends RelationshipBatchResult {
   skipped: number;
   /** Rows the server actually wrote (FIX-1008 skip accounting). */
   changed: number;
+  /** The `written` hook threw, so what it counted stops short (FIX-1533). */
+  hookFailed: boolean;
 }
+
+/** A row one of the three cursored writers really wrote (FIX-1533). */
+export interface WrittenRow {
+  donorFingerprint: string;
+  /** Our id of the recipient; null for the donor's own row. */
+  toId: string | null;
+}
+export type OnWritten = (rows: WrittenRow[]) => void;
 
 /**
  * Stream a sorted aggregate iterable straight into chunked upserts.
@@ -202,6 +225,7 @@ export async function upsertStreamed<T>(spec: StreamedUpsertSpec<T>): Promise<St
   const startItem = await beginCursoredStage(spec.resume, spec.label, spec.totalItems);
 
   let consumed = 0, upserted = 0, failed = 0, changed = 0, skipped = 0;
+  let written = spec.written, hookFailed = false;
 
   await withDirectClient(async (client) => {
     // FIX-1106: TRUNCATE-and-open this slice before the first batch. A resumed
@@ -244,11 +268,25 @@ export async function upsertStreamed<T>(spec: StreamedUpsertSpec<T>): Promise<St
           updateColumns:     spec.updateColumns,
           jsonbColumns:      spec.jsonbColumns,
           skipUnchangedRows: spec.skipUnchangedRows,
+          returningColumns:  written?.columns,
           rows,
         });
         upserted += res.upserted;
         failed   += res.failed;
         changed  += res.changed;
+
+        if (written) {
+          try {
+            written.onRows(res.returned, batch);
+          } catch (err) {
+            written = undefined;
+            hookFailed = true;
+            console.warn(
+              `    ! ${spec.label}: counting the written rows failed: ` +
+                `${err instanceof Error ? err.message : String(err)} — the stage goes on (FIX-1533)`,
+            );
+          }
+        }
 
         // FIX-1106: same batch, same connection, one extra statement. Recorded
         // for every row SENT, not for `changed` — a FIX-1008 skipped re-upsert
@@ -266,7 +304,7 @@ export async function upsertStreamed<T>(spec: StreamedUpsertSpec<T>): Promise<St
   });
 
   logSkipRatio(spec.label, upserted, changed);
-  return { upserted, failed, changed, skipped };
+  return { upserted, failed, changed, skipped, hookFailed };
 }
 
 /** Fold rows that share a merge key, preserving first-seen order. */
@@ -795,6 +833,7 @@ export async function streamIndividualDonorEntities(
   totalItems: number,
   skipAggregateOverwrite = false,
   resume?: WriterResume,
+  onWritten?: OnWritten,
 ): Promise<StreamedUpsertResult> {
   const columns = skipAggregateOverwrite ? DONOR_COLUMNS_SCOPED : DONOR_COLUMNS;
   return upsertStreamed<IndividualDonorInput>({
@@ -838,6 +877,10 @@ export async function streamIndividualDonorEntities(
           ];
     },
     resume,
+    written: onWritten && {
+      columns: ["donor_fingerprint"],
+      onRows: (rows) => onWritten(rows.map((r) => ({ donorFingerprint: String(r["donor_fingerprint"]), toId: null }))),
+    },
   });
 }
 
@@ -1237,6 +1280,27 @@ async function resolveDonorIdsOn(
   }
 }
 
+/**
+ * The `written` hook of the two donation writers. The statement returns the row's
+ * two ids; the donor's fingerprint is read back off the batch's own items.
+ */
+function writtenDonations<T extends { donorFingerprint: string }>(
+  donorIds: ReadonlyMap<string, string>,
+  onWritten: OnWritten | undefined,
+): StreamedUpsertSpec<T>["written"] {
+  return onWritten && {
+    columns: ["from_id", "to_id"],
+    onRows: (rows, items) => {
+      const donorOf = new Map(items.map((i) => [donorIds.get(i.donorFingerprint), i.donorFingerprint]));
+      onWritten(rows.map((r) => {
+        const donorFingerprint = donorOf.get(String(r["from_id"]));
+        if (donorFingerprint === undefined) throw new Error(`a written row's donor ${String(r["from_id"])} is not in its batch`);
+        return { donorFingerprint, toId: String(r["to_id"]) };
+      }));
+    },
+  };
+}
+
 /** Index of the arbiter columns inside REL_COLUMNS, for the in-batch merge. */
 const REL_FROM_ID_IDX = REL_COLUMNS.indexOf("from_id");
 const REL_TO_ID_IDX   = REL_COLUMNS.indexOf("to_id");
@@ -1279,6 +1343,8 @@ export async function streamIndividualDonations(opts: {
   resume?:     WriterResume;
   /** FIX-1106 — the cycle's fec_bulk_indiv emit set. */
   emitSink?:   EmitSink;
+  /** FIX-1533 — told the rows each batch really wrote. */
+  onWritten?:  OnWritten;
 }): Promise<StreamedUpsertResult> {
   const donorIds = new Map<string, string>();
   return upsertStreamed<StreamedIndivCandidateItem>({
@@ -1331,6 +1397,7 @@ export async function streamIndividualDonations(opts: {
     resume:        opts.resume,
     emitSink:      opts.emitSink,
     emitKeyOf:     relEmitKey,
+    written:       writtenDonations(donorIds, opts.onWritten),
   });
 }
 
@@ -1350,6 +1417,8 @@ export async function streamIndividualToCommitteeDonations(opts: {
   onUnresolved?: () => void;
   /** FIX-1106 — the cycle's fec_bulk_indiv_to_committee emit set. */
   emitSink?:   EmitSink;
+  /** FIX-1533 — told the rows each batch really wrote. */
+  onWritten?:  OnWritten;
 }): Promise<StreamedUpsertResult> {
   const donorIds = new Map<string, string>();
   return upsertStreamed<StreamedIndivCommitteeItem>({
@@ -1402,6 +1471,7 @@ export async function streamIndividualToCommitteeDonations(opts: {
     resume:        opts.resume,
     emitSink:      opts.emitSink,
     emitKeyOf:     relEmitKey,
+    written:       writtenDonations(donorIds, opts.onWritten),
   });
 }
 
