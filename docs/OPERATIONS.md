@@ -1224,6 +1224,36 @@ Source pipelines run first, then the `ec-crawl` registry unit derives edges (`do
 8. data:tag-ai             (costs money — run last)
 ```
 
+### What turns with the calendar
+
+Every value in the tree that changes on a date. "Turns itself: no" means a
+person edits a line or runs a script. The Congress rows are read in full in
+`docs/audits/2026-12-25-congress-turn.md`.
+
+| value | turns on | what reads it | turns itself? | FIX |
+|---|---|---|---|---|
+| the Congress the nightly reads, `SITTING_CONGRESS = 119` (`congress/members.ts`) | 3 January of an odd year, noon Eastern | the bills lists, the House and Senate walks, the short-roll guard, the re-read walker's Senate scope | **no** | none yet |
+| the Senate session's close (`closesTail`, `congress/senate-unstored.ts`) | 1 January | the nightly's Senate walk | yes, and in an odd year two days before the Congress ends | none yet |
+| the Congresses the hand-run scripts name: `[117, 118, 119]` (`votes-backfill.ts`), `SITTING = 119` (`promote-former-members.ts`) | 3 January of an odd year | those scripts | no | none |
+| agency-leadership's Congress (`congressOn`) | 3 January of an odd year; the one before is read too for 60 days | the weekly nominations read | yes | FIX-1531 |
+| the app's Congress (`congressOf`, `currentCongress`; SQL `official_votes_page`) | 3 January of an odd year, 00:00Z | the Votes and Bills tabs | yes | FIX-1482, FIX-1512 |
+| the members' list (`/member?currentMember=true`) | the night Congress.gov changes it; no fixed date | the nightly's officials step and its former-member flip | yes | FIX-409 |
+| a House term's end (`officials.term_end`) | 3 January of an odd year | the Term line, Years in office, the tenure tag | yes, the night after the congress-legislators feed lists the new term. Until then a sitting member's record reads as ended | FIX-1487 |
+| an official's claimed access (`entity_grants.expires_at`) | the term end stored when the claim was approved | every page behind the grant | it ends by itself; a re-elected member is granted again by hand | FIX-558, FIX-559 |
+| the FEC cycle lists (`nightlyFecCycles`) | the next cycle joins when its four files are published, in an odd year | the nightly's FEC stage | yes | FIX-1532, FIX-1536 |
+| the latest-gift rule (`FEC_LATEST_DATE_RULE`) | the drop of Sunday 2027-01-10 | the FEC loader | no: a later prompt sets it | FIX-1535 |
+| the IRS 990 tax years (this year less 3, 2 and 1) | 1 January | the weekly `irs990` run | yes | none |
+| the EDGAR quarter | 1 January, April, July, October | the daily 13D/G scan | yes | FIX-1410 |
+| the USAspending fiscal year (`currentFy`) | 1 October | the USAspending bulk run | yes; it reads the year before until the new archive is published | FIX-1268 |
+| the burn-rate layer's month | the 1st of each month | the daily cost check | yes, but it reads last month's day for about two weeks | FIX-1494 |
+| the Census year and session: `TIGER_YEAR`, `CD_SESSION = "119"` and `CD119FP` (`districts-tiger`), the same in the map bake, `MAP_YEAR` in the app | when Census publishes new lines | the districts load, the drawn maps, an address's district | **no**, and they move together: a `cd120` file has no `CD119FP`, so `CD_SESSION` alone loads nothing | none |
+| the election dates (`elections/calendar.ts`) | after each election | `next_election_date`, weekly | yes, until the lists run out in 2032 | FIX-022 |
+| the President and Vice President (`executive/seed.ts`) | 20 January 2029 | the nightly's executive seed | no | FIX-321 |
+| the State of Franklin's open comment periods (`seed/franklin/index.ts`) | 2026-12-31 | the demo's five open proposals | no: a new date and a re-seed | none |
+
+**Read this table each December**, and add to it any value a change makes
+depend on a date.
+
 ### District maps — the bake (cc-410)
 
 The district pictures are static files committed under
