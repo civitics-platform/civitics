@@ -1,0 +1,34 @@
+{
+  "cc": "478",
+  "prompt": "cc-prompt-478-the-congress-turn-read-what-the-nightly-does-from-2027-01-03-with-the-119th-written-in-what-the-sources-serve-for-the-120th-the-members-turn-one-calendar-list-code-only.md",
+  "started_at": "2026-12-25T08:21:52Z",
+  "finished_at": "2026-12-25T08:34:00Z",
+  "head_before": "5faabbdd",
+  "head_after": "7c031914",
+  "commits": [
+    {
+      "sha": "6a85c97a",
+      "subject": "[skip vercel] docs(audit): the Congress turn, read — nothing asks for the 120th from 2027-01-03 and nothing goes red, senate.gov answers for it with the 119th's list, the members' list turns by itself (cc-478 Item 1)"
+    },
+    {
+      "sha": "71842a96",
+      "subject": "[skip vercel] docs(ops): What turns with the calendar — every value that changes on a date, the day, what reads it, whether it turns itself, and its FIX; read each December (cc-478 Item 2)"
+    },
+    {
+      "sha": "7c031914",
+      "subject": "[skip vercel] docs(fixes): file FIX-1552 (from 2027-01-03 the nightly goes on reading the 119th Congress) and FIX-1553 (the graph's district map keeps a departed member's party); both ids in the calendar table and the audit (cc-478 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1552",
+    "FIX-1553"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "owed": []
+}
