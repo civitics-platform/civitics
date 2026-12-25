@@ -1,0 +1,2238 @@
+{
+ "dry_run": true,
+ "today": "2026-12-25",
+ "counts": {
+  "nominees": {
+   "by_nomination_id": 530,
+   "by_name": {
+    "no_source": 1,
+    "plum_book": 6,
+    "congress_nominations": 9,
+    "inserted": 1
+   }
+  },
+  "rows": {
+   "insert": 0,
+   "update": 25,
+   "activate": 15,
+   "deactivate": 9,
+   "rename": 0
+  },
+  "edges": {
+   "wikidata": {
+    "open": 0,
+    "end": 0,
+    "reopen": 0,
+    "restate": 1
+   },
+   "nominations": {
+    "open": 1,
+    "end": 9,
+    "reopen": 0,
+    "restate": 2
+   }
+  },
+  "nominee_rows_to_insert": 1,
+  "nominee_rows_to_adopt": 1,
+  "agencies_with_no_statement": 27
+ },
+ "heads": [
+  {
+   "agency": "VA",
+   "current": null,
+   "judged": "Robert A. McDonald",
+   "fails": [
+    "no office statement in force",
+    "another person confirmed since"
+   ]
+  },
+  {
+   "agency": "DOL",
+   "current": null,
+   "judged": "Julie Su",
+   "fails": [
+    "no office statement in force",
+    "another person confirmed since"
+   ]
+  },
+  {
+   "agency": "GSA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "NASA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FAS",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "DHS",
+   "current": null,
+   "judged": "Kristi Noem",
+   "fails": [
+    "no office statement in force",
+    "another person confirmed since"
+   ]
+  },
+  {
+   "agency": "SSA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FRS",
+   "current": "Kevin Warsh",
+   "judged": "Kevin Warsh",
+   "fails": []
+  },
+  {
+   "agency": "DNFSB",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "OSM",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "EPA",
+   "current": "Lee Zeldin",
+   "judged": "Lee Zeldin",
+   "fails": []
+  },
+  {
+   "agency": "STB",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "CFTC",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "HHS",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FCA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "EEOC",
+   "current": null,
+   "judged": "Charlotte Burrows",
+   "fails": [
+    "no office statement in force"
+   ]
+  },
+  {
+   "agency": "USDA",
+   "current": "Brooke Rollins",
+   "judged": "Brooke Rollins",
+   "fails": []
+  },
+  {
+   "agency": "SEC",
+   "current": null,
+   "judged": "Gary Gensler",
+   "fails": [
+    "ended",
+    "no office statement in force"
+   ]
+  },
+  {
+   "agency": "DOD",
+   "current": "Pete Hegseth",
+   "judged": "Pete Hegseth",
+   "fails": []
+  },
+  {
+   "agency": "NRC",
+   "current": null,
+   "judged": "Shirley Ann Jackson",
+   "fails": [
+    "no office named"
+   ]
+  },
+  {
+   "agency": "DOC",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FCC",
+   "current": null,
+   "judged": "Jessica Rosenworcel",
+   "fails": [
+    "no start",
+    "ended"
+   ]
+  },
+  {
+   "agency": "FHFA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FTC",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "CPSC",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FDIC",
+   "current": null,
+   "judged": "Martin J. Gruenberg",
+   "fails": [
+    "no start",
+    "no office statement in force"
+   ]
+  },
+  {
+   "agency": "CFPB",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "NCUA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "ETA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "DOE",
+   "current": "Chris Wright",
+   "judged": "Chris Wright",
+   "fails": []
+  },
+  {
+   "agency": "SBA",
+   "current": null,
+   "judged": "Linda McMahon",
+   "fails": [
+    "no start",
+    "no office statement in force"
+   ]
+  },
+  {
+   "agency": "USPS",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "DOT",
+   "current": null,
+   "judged": "Anthony Foxx",
+   "fails": [
+    "no start",
+    "no office statement in force"
+   ]
+  },
+  {
+   "agency": "FLRA",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "HUD",
+   "current": null,
+   "judged": "Shaun Donovan",
+   "fails": [
+    "no start",
+    "no office statement in force"
+   ]
+  },
+  {
+   "agency": "PRC",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FERC",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "FSIS",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "WHD",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "CRB",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "TREAS",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "ED",
+   "current": null,
+   "judged": "John King Jr.",
+   "fails": [
+    "no start",
+    "no office statement in force"
+   ]
+  },
+  {
+   "agency": "FRTIB",
+   "current": null,
+   "judged": null,
+   "fails": []
+  },
+  {
+   "agency": "DOI",
+   "current": null,
+   "judged": "Deb Haaland",
+   "fails": [
+    "no office statement in force",
+    "another person confirmed since"
+   ]
+  },
+  {
+   "agency": "DOJ",
+   "current": null,
+   "judged": "Pam Bondi",
+   "fails": [
+    "no office statement in force",
+    "another person confirmed since"
+   ]
+  },
+  {
+   "agency": "DOS",
+   "current": "Marco Rubio",
+   "judged": "Marco Rubio",
+   "fails": []
+  },
+  {
+   "agency": "NSF",
+   "current": null,
+   "judged": null,
+   "fails": []
+  }
+ ],
+ "notes": {
+  "current_heads": {
+   "FRS": "Kevin Warsh",
+   "EPA": "Lee Zeldin",
+   "USDA": "Brooke Rollins",
+   "DOD": "Pete Hegseth",
+   "DOE": "Chris Wright",
+   "DOS": "Marco Rubio"
+  },
+  "agencies_failed": [],
+  "unnamed": [],
+  "held_by_other_source": [],
+  "ended_by_confirmation": [
+   "DOJ Pamela Bondi, confirmed 2025-02-04, ended 2026-08-08 by Todd Blanche",
+   "DHS Kristi Noem, confirmed 2025-01-25, ended 2026-03-23 by Markwayne Mullin",
+   "DOL Lori Chavez-DeRemer, confirmed 2025-03-10, ended 2026-09-30 by Keith Sonderling"
+  ],
+  "held_by_wikidata": [],
+  "ended_by_plum": [
+   "HUD Francis Cassidy, confirmed 2025-12-18, ended 2026-05-31 by the PLUM Book (ASSISTANT SECRETARY FOR HOUSING, FEDERAL HOUSING COMMISSIONER)",
+   "HHS Susan Monarez, confirmed 2025-07-29, ended 2025-08-27 by the PLUM Book (DIRECTOR OF THE CENTERS FOR DISEASE CONTROL AND PREVENTION)",
+   "DOS Reed Rubinstein, confirmed 2025-05-13, ended 2026-06-12 by the PLUM Book (LEGAL ADVISER OF THE DEPARTMENT OF STATE)",
+   "DOJ Pamela Bondi, confirmed 2025-02-04, ended 2026-04-03 by the PLUM Book (ATTORNEY GENERAL)",
+   "TREAS William Long, confirmed 2025-06-12, ended 2025-08-19 by the PLUM Book (COMMISSIONER OF INTERNAL REVENUE)",
+   "TREAS Michael Faulkender, confirmed 2025-03-26, ended 2025-08-23 by the PLUM Book (DEPUTY SECRETARY OF THE TREASURY)",
+   "DOE Preston Griffith, confirmed 2025-07-09, ended 2025-11-16 by the PLUM Book (UNDER SECRETARY OF ENERGY)",
+   "NRC Ho Nieh, confirmed 2025-11-19, ended 2026-01-08 by the PLUM Book (COMMISSIONER)",
+   "DOC Pierre Gentin, confirmed 2025-10-07, ended 2026-05-01 by the PLUM Book (GENERAL COUNSEL)",
+   "DOL Lori Chavez-DeRemer, confirmed 2025-03-10, ended 2026-04-20 by the PLUM Book (SECRETARY OF LABOR)",
+   "SBA Casey Mulligan, confirmed 2025-08-01, ended 2026-04-14 by the PLUM Book (CHIEF COUNSEL FOR ADVOCACY)"
+  ],
+  "plum_ends_not_taken": {
+   "no_end_day": 3,
+   "no_start": 0,
+   "began_before_confirmation": 9,
+   "not_after_confirmation": 0,
+   "not_reached": 0
+  }
+ },
+ "nominees": [
+  {
+   "nomination": "119-932-00",
+   "agency_id": "b662a206-cd42-48f5-af85-b6d5b84fa89a",
+   "name": "Erica Schwartz",
+   "same_name": [
+    {
+     "id": "e64728d9-12d4-4a0f-b978-70ad5594084c",
+     "source": null,
+     "role_title": "State Representative",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "e64728d9-12d4-4a0f-b978-70ad5594084c",
+   "old_rule": "e64728d9-12d4-4a0f-b978-70ad5594084c",
+   "agency": "HHS"
+  },
+  {
+   "nomination": "119-1022-16",
+   "agency_id": "ffffffff-0000-0000-0000-000000000004",
+   "name": "Ronald Johnson",
+   "same_name": [
+    {
+     "id": "287c7db7-59ad-4233-9f3a-8a1d92bcf75b",
+     "source": "plum_book",
+     "role_title": "MEXICO - Ambassador to the United Mexican States",
+     "is_active": true,
+     "appointed_here": true
+    },
+    {
+     "id": "8dd23c41-6fa8-4547-9c7c-82741e871279",
+     "source": "fec_bulk_cn",
+     "role_title": "Candidate for Senator",
+     "is_active": true,
+     "appointed_here": false
+    }
+   ],
+   "took": "287c7db7-59ad-4233-9f3a-8a1d92bcf75b",
+   "old_rule": null,
+   "agency": "DOS"
+  },
+  {
+   "nomination": "119-852-06",
+   "agency_id": "ffffffff-0000-0000-0000-000000000004",
+   "name": "Preston Wells Griffith III",
+   "same_name": [
+    {
+     "id": "6b64dd79-293d-4204-8e3b-a7735bf4f0a6",
+     "source": "congress_nominations",
+     "role_title": "Representative of the United States of America to the International Atomic Energy Agency, with the rank of Ambassador",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "6b64dd79-293d-4204-8e3b-a7735bf4f0a6",
+   "old_rule": "6b64dd79-293d-4204-8e3b-a7735bf4f0a6",
+   "agency": "DOS"
+  },
+  {
+   "nomination": "119-342-00",
+   "agency_id": "ffffffff-0000-0000-0000-000000000004",
+   "name": "Michael G. Waltz",
+   "same_name": [
+    {
+     "id": "4127971c-cf27-43ab-9970-18c8532faa3b",
+     "source": "congress_nominations",
+     "role_title": "Representative of the United States of America to the Sessions of the General Assembly of the United Nations during his tenure of service as Representative of the United States of America to the Unite",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "4127971c-cf27-43ab-9970-18c8532faa3b",
+   "old_rule": "4127971c-cf27-43ab-9970-18c8532faa3b",
+   "agency": "DOS"
+  },
+  {
+   "nomination": "119-12-05",
+   "agency_id": "f589cc69-d1d2-451c-a64b-a107b0412bcd",
+   "name": "Todd Blanche",
+   "same_name": [
+    {
+     "id": "af6caef4-e6eb-473d-a362-358f98cafc30",
+     "source": "plum_book",
+     "role_title": "DEPUTY ATTORNEY GENERAL",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "af6caef4-e6eb-473d-a362-358f98cafc30",
+   "old_rule": "af6caef4-e6eb-473d-a362-358f98cafc30",
+   "agency": "DOJ"
+  },
+  {
+   "nomination": "119-1079-00",
+   "agency_id": "17f6f124-86ec-4f6e-a5b1-8865bbe85ecd",
+   "name": "Brian Johnson",
+   "same_name": [
+    {
+     "id": "603fe3ee-ecf0-462e-a35d-8581fa7df4d0",
+     "source": "fec_bulk_cn",
+     "role_title": "Candidate for Representative",
+     "is_active": true,
+     "appointed_here": false
+    }
+   ],
+   "took": null,
+   "old_rule": "603fe3ee-ecf0-462e-a35d-8581fa7df4d0",
+   "agency": "CFPB"
+  },
+  {
+   "nomination": "119-12-27",
+   "agency_id": "e5e5c4e8-7b27-46c5-a658-efb200d97212",
+   "name": "William Long",
+   "same_name": [
+    {
+     "id": "6dffa5f9-5ee3-4cc8-bbce-4d7b14f343ae",
+     "source": "congress_nominations",
+     "role_title": "Ambassador Extraordinary and Plenipotentiary of the United States of America to the Republic of Iceland",
+     "is_active": false,
+     "appointed_here": true
+    },
+    {
+     "id": "af4cef10-0fc5-4a67-9f85-dd5b3496d2ff",
+     "source": "fec_bulk_cn",
+     "role_title": "Candidate for Representative",
+     "is_active": true,
+     "appointed_here": false
+    }
+   ],
+   "took": "6dffa5f9-5ee3-4cc8-bbce-4d7b14f343ae",
+   "old_rule": null,
+   "agency": "TREAS"
+  },
+  {
+   "nomination": "119-129-03",
+   "agency_id": "e5e5c4e8-7b27-46c5-a658-efb200d97212",
+   "name": "Francis Brooke",
+   "same_name": [
+    {
+     "id": "83fa57d0-e9e9-4d1c-8c68-bc7d87a25392",
+     "source": "plum_book",
+     "role_title": "COUNSELOR",
+     "is_active": false,
+     "appointed_here": true
+    }
+   ],
+   "took": "83fa57d0-e9e9-4d1c-8c68-bc7d87a25392",
+   "old_rule": "83fa57d0-e9e9-4d1c-8c68-bc7d87a25392",
+   "agency": "TREAS"
+  },
+  {
+   "nomination": "119-1098-01",
+   "agency_id": "9d228165-826a-4b35-8265-d90bbf9b883d",
+   "name": "Carl Bednarski",
+   "same_name": [
+    {
+     "id": "f3328cef-13b2-4e1b-892a-74b4afd436bf",
+     "source": "congress_nominations",
+     "role_title": "a Member of the Farm Credit Administration Board, Farm Credit Administration",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "f3328cef-13b2-4e1b-892a-74b4afd436bf",
+   "old_rule": "f3328cef-13b2-4e1b-892a-74b4afd436bf",
+   "agency": "FCA"
+  },
+  {
+   "nomination": "119-1479-14",
+   "agency_id": "37164e8b-fa41-44ca-9b5b-4ab210286e81",
+   "name": "Daniel Zimmerman",
+   "same_name": [
+    {
+     "id": "8ee49ee1-1d1e-4ec2-aaf5-e849a52986a9",
+     "source": "congress_nominations",
+     "role_title": "an Assistant Secretary of Defense",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "8ee49ee1-1d1e-4ec2-aaf5-e849a52986a9",
+   "old_rule": "8ee49ee1-1d1e-4ec2-aaf5-e849a52986a9",
+   "agency": "DOD"
+  },
+  {
+   "nomination": "119-60-10",
+   "agency_id": "37164e8b-fa41-44ca-9b5b-4ab210286e81",
+   "name": "Jules Hurst III",
+   "same_name": [
+    {
+     "id": "95fa4c15-e0ed-4f1a-8c7e-9fa6a8993fce",
+     "source": "congress_nominations",
+     "role_title": "Under Secretary of Defense (Comptroller)",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "95fa4c15-e0ed-4f1a-8c7e-9fa6a8993fce",
+   "old_rule": "95fa4c15-e0ed-4f1a-8c7e-9fa6a8993fce",
+   "agency": "DOD"
+  },
+  {
+   "nomination": "119-22-08",
+   "agency_id": "d9ff2ad7-1aec-4c36-98c3-c84252487ac8",
+   "name": "Kyle Haustveit",
+   "same_name": [
+    {
+     "id": "f8f1d0c9-0edd-4570-ab20-ce60c6281bcd",
+     "source": "congress_nominations",
+     "role_title": "Under Secretary of Energy",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "f8f1d0c9-0edd-4570-ab20-ce60c6281bcd",
+   "old_rule": "f8f1d0c9-0edd-4570-ab20-ce60c6281bcd",
+   "agency": "DOE"
+  },
+  {
+   "nomination": "119-1479-09",
+   "agency_id": "e36b6033-c4d6-49e9-8e6f-d15368c85863",
+   "name": "Peter A. Feldman",
+   "same_name": [
+    {
+     "id": "33068b3c-f095-40f5-a1ba-2d9188a194dc",
+     "source": "congress_nominations",
+     "role_title": "a Commissioner of the Consumer Product Safety Commission",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "33068b3c-f095-40f5-a1ba-2d9188a194dc",
+   "old_rule": "33068b3c-f095-40f5-a1ba-2d9188a194dc",
+   "agency": "CPSC"
+  },
+  {
+   "nomination": "119-18-00",
+   "agency_id": "0b8adcf0-ab62-4c5b-b861-4016d928769d",
+   "name": "Paul Atkins",
+   "same_name": [
+    {
+     "id": "a77beb3b-a57c-49e9-80da-da887b5428b7",
+     "source": "plum_book",
+     "role_title": "CHAIRMAN",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "a77beb3b-a57c-49e9-80da-da887b5428b7",
+   "old_rule": "a77beb3b-a57c-49e9-80da-da887b5428b7",
+   "agency": "SEC"
+  },
+  {
+   "nomination": "119-624-02",
+   "agency_id": "f4508d48-510f-4056-b942-53074b96884a",
+   "name": "Michael Selig",
+   "same_name": [
+    {
+     "id": "5c6493fb-7fc7-4996-8aa7-cad9a2634e4c",
+     "source": "plum_book",
+     "role_title": "CHAIRPERSON",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "5c6493fb-7fc7-4996-8aa7-cad9a2634e4c",
+   "old_rule": "5c6493fb-7fc7-4996-8aa7-cad9a2634e4c",
+   "agency": "CFTC"
+  },
+  {
+   "nomination": "119-645-02",
+   "agency_id": "09153e7c-b913-49d7-ae32-62475eea3142",
+   "name": "Douglas Weaver",
+   "same_name": [
+    {
+     "id": "6689d97c-babc-4e64-b5d0-bc104dfb2ed6",
+     "source": "congress_nominations",
+     "role_title": "a Member of the Nuclear Regulatory Commission for the term of five years expiring June 30, 2031.  (Reappointment)",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "6689d97c-babc-4e64-b5d0-bc104dfb2ed6",
+   "old_rule": "6689d97c-babc-4e64-b5d0-bc104dfb2ed6",
+   "agency": "NRC"
+  },
+  {
+   "nomination": "119-24-06",
+   "agency_id": "90ad3ba5-19a9-4169-981d-f134647b2f8b",
+   "name": "Olivia Trusty",
+   "same_name": [
+    {
+     "id": "7d06c69f-ee67-4fc1-914c-f89776feaf84",
+     "source": "plum_book",
+     "role_title": "COMMISSIONER",
+     "is_active": true,
+     "appointed_here": true
+    }
+   ],
+   "took": "7d06c69f-ee67-4fc1-914c-f89776feaf84",
+   "old_rule": "7d06c69f-ee67-4fc1-914c-f89776feaf84",
+   "agency": "FCC"
+  }
+ ],
+ "unmatched_organizations": [
+  {
+   "organization": "The Judiciary",
+   "confirmed": 100,
+   "could_be": []
+  },
+  {
+   "organization": "Executive Office of the President",
+   "confirmed": 16,
+   "could_be": []
+  },
+  {
+   "organization": "Foreign Service",
+   "confirmed": 16,
+   "could_be": []
+  },
+  {
+   "organization": "Office of the Director of National Intelligence",
+   "confirmed": 9,
+   "could_be": []
+  },
+  {
+   "organization": "National Labor Relations Board",
+   "confirmed": 5,
+   "could_be": []
+  },
+  {
+   "organization": "United States International Trade Commission",
+   "confirmed": 5,
+   "could_be": []
+  },
+  {
+   "organization": "Export-Import Bank of the United States",
+   "confirmed": 4,
+   "could_be": []
+  },
+  {
+   "organization": "Tennessee Valley Authority",
+   "confirmed": 4,
+   "could_be": []
+  },
+  {
+   "organization": "United States Sentencing Commission",
+   "confirmed": 4,
+   "could_be": []
+  },
+  {
+   "organization": "Central Intelligence Agency",
+   "confirmed": 3,
+   "could_be": []
+  },
+  {
+   "organization": "National Transportation Safety Board",
+   "confirmed": 3,
+   "could_be": []
+  },
+  {
+   "organization": "European Bank for Reconstruction and Development",
+   "confirmed": 2,
+   "could_be": []
+  },
+  {
+   "organization": "Federal Election Commission",
+   "confirmed": 2,
+   "could_be": []
+  },
+  {
+   "organization": "Federal Maritime Commission",
+   "confirmed": 2,
+   "could_be": []
+  },
+  {
+   "organization": "Inter-American Foundation",
+   "confirmed": 2,
+   "could_be": []
+  },
+  {
+   "organization": "Merit Systems Protection Board",
+   "confirmed": 2,
+   "could_be": []
+  },
+  {
+   "organization": "National Mediation Board",
+   "confirmed": 2,
+   "could_be": []
+  },
+  {
+   "organization": "Occupational Safety and Health Review Commission",
+   "confirmed": 2,
+   "could_be": []
+  },
+  {
+   "organization": "African Development Bank",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "African Development Foundation",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Amtrak Board of Directors",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Asian Development Bank",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Federal Agricultural Mortgage Corporation",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Federal Mine Safety and Health Review Commission",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Federal Motor Carrier Safety Administration",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Metropolitan Washington Airports Authority",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Millennium Challenge Corporation",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "National Archives and Records Administration",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "National Endowment for the Arts",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "National Endowment for the Humanities",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Office of Personnel Management",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Office of Special Counsel",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Pension Benefit Guaranty Corporation",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "Public Health Service",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "United States International Development Finance Corporation",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "United States Parole Commission",
+   "confirmed": 1,
+   "could_be": []
+  },
+  {
+   "organization": "United States Tax Court",
+   "confirmed": 1,
+   "could_be": []
+  }
+ ],
+ "aliases_used": [
+  {
+   "organization": "Bureau of Consumer Financial Protection",
+   "agency": "CFPB",
+   "confirmed": 1
+  }
+ ],
+ "ended_by_plum": [
+  {
+   "agency": "HUD",
+   "name": "Francis Cassidy",
+   "confirmed_title": "an Assistant Secretary of Housing and Urban Development",
+   "plum_title": "ASSISTANT SECRETARY FOR HOUSING, FEDERAL HOUSING COMMISSIONER",
+   "plum_start": "2026-01-05",
+   "plum_end": "2026-05-31",
+   "confirmed": "2025-12-18"
+  },
+  {
+   "agency": "HHS",
+   "name": "Susan Monarez",
+   "confirmed_title": "Director of the Centers for Disease Control and Prevention.  (New Position)",
+   "plum_title": "DIRECTOR OF THE CENTERS FOR DISEASE CONTROL AND PREVENTION",
+   "plum_start": "2025-07-29",
+   "plum_end": "2025-08-27",
+   "confirmed": "2025-07-29"
+  },
+  {
+   "agency": "DOS",
+   "name": "Reed Rubinstein",
+   "confirmed_title": "Legal Adviser of the Department of State",
+   "plum_title": "LEGAL ADVISER OF THE DEPARTMENT OF STATE",
+   "plum_start": "2025-05-27",
+   "plum_end": "2026-06-12",
+   "confirmed": "2025-05-13"
+  },
+  {
+   "agency": "DOJ",
+   "name": "Pamela Bondi",
+   "confirmed_title": "Attorney General",
+   "plum_title": "ATTORNEY GENERAL",
+   "plum_start": "2025-02-05",
+   "plum_end": "2026-04-03",
+   "confirmed": "2025-02-04"
+  },
+  {
+   "agency": "TREAS",
+   "name": "William Long",
+   "confirmed_title": "Commissioner of Internal Revenue for the remainder of the term expiring November 12, 2027",
+   "plum_title": "COMMISSIONER OF INTERNAL REVENUE",
+   "plum_start": "2025-06-15",
+   "plum_end": "2025-08-19",
+   "confirmed": "2025-06-12"
+  },
+  {
+   "agency": "TREAS",
+   "name": "Michael Faulkender",
+   "confirmed_title": "Deputy Secretary of the Treasury",
+   "plum_title": "DEPUTY SECRETARY OF THE TREASURY",
+   "plum_start": "2025-03-27",
+   "plum_end": "2025-08-23",
+   "confirmed": "2025-03-26"
+  },
+  {
+   "agency": "DOE",
+   "name": "Preston Griffith",
+   "confirmed_title": "Under Secretary of Energy",
+   "plum_title": "UNDER SECRETARY OF ENERGY",
+   "plum_start": "2025-07-10",
+   "plum_end": "2025-11-16",
+   "confirmed": "2025-07-09"
+  },
+  {
+   "agency": "NRC",
+   "name": "Ho Nieh",
+   "confirmed_title": "a Member of the Nuclear Regulatory Commission for the remainder of the term expiring June 30, 2029",
+   "plum_title": "COMMISSIONER",
+   "plum_start": "2025-12-04",
+   "plum_end": "2026-01-08",
+   "confirmed": "2025-11-19"
+  },
+  {
+   "agency": "DOC",
+   "name": "Pierre Gentin",
+   "confirmed_title": "General Counsel of the Department of Commerce",
+   "plum_title": "GENERAL COUNSEL",
+   "plum_start": "2025-10-16",
+   "plum_end": "2026-05-01",
+   "confirmed": "2025-10-07"
+  },
+  {
+   "agency": "DOL",
+   "name": "Lori Chavez-DeRemer",
+   "confirmed_title": "Secretary of Labor",
+   "plum_title": "SECRETARY OF LABOR",
+   "plum_start": "2025-03-12",
+   "plum_end": "2026-04-20",
+   "confirmed": "2025-03-10"
+  },
+  {
+   "agency": "SBA",
+   "name": "Casey Mulligan",
+   "confirmed_title": "Chief Counsel for Advocacy, Small Business Administration",
+   "plum_title": "CHIEF COUNSEL FOR ADVOCACY",
+   "plum_start": "2025-08-05",
+   "plum_end": "2026-04-14",
+   "confirmed": "2025-08-01"
+  }
+ ],
+ "plum_ends_not_taken": [
+  {
+   "agency": "HUD",
+   "name": "Andrew Hughes",
+   "confirmed_title": "Deputy Secretary of Housing and Urban Development",
+   "plum_title": "CHIEF OF STAFF",
+   "plum_start": "2025-01-20",
+   "plum_end": "2025-06-24",
+   "confirmed": "2025-06-10",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "VA",
+   "name": "Cheryl Mason",
+   "confirmed_title": "Inspector General, Department of Veterans Affairs",
+   "plum_title": "SENIOR ADVISOR TO THE SECRETARY",
+   "plum_start": "2025-02-13",
+   "plum_end": "2025-08-03",
+   "confirmed": "2025-07-31",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "DOS",
+   "name": "David Perdue",
+   "confirmed_title": "Ambassador Extraordinary and Plenipotentiary of the United States of America to the People's Republic of China",
+   "plum_title": "CHINA - AMBASSADOR TO THE PEOPLE'S REPUBLIC OF",
+   "plum_start": null,
+   "plum_end": null,
+   "confirmed": "2025-04-29",
+   "why": "no_end_day"
+  },
+  {
+   "agency": "TREAS",
+   "name": "Jonathan Burke",
+   "confirmed_title": "Assistant Secretary for Terrorist Financing, Department of the Treasury",
+   "plum_title": "SENIOR ADVISOR",
+   "plum_start": "2025-10-06",
+   "plum_end": "2025-12-30",
+   "confirmed": "2025-12-18",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "TREAS",
+   "name": "Luke Pettit",
+   "confirmed_title": "an Assistant Secretary of the Treasury",
+   "plum_title": "SENIOR ADVISOR",
+   "plum_start": "2025-07-14",
+   "plum_end": "2025-07-23",
+   "confirmed": "2025-07-15",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "DOT",
+   "name": "David Fink",
+   "confirmed_title": "Administrator of the Federal Railroad Administration",
+   "plum_title": "SENIOR ADVISOR",
+   "plum_start": "2025-06-29",
+   "plum_end": "2025-10-18",
+   "confirmed": "2025-10-07",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "EPA",
+   "name": "Jeffrey Hall",
+   "confirmed_title": "an Assistant Administrator of the Environmental Protection Agency",
+   "plum_title": "SENIOR ADVISOR TO THE ADMINISTRATOR",
+   "plum_start": "2025-06-09",
+   "plum_end": "2026-01-01",
+   "confirmed": "2025-12-18",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "EPA",
+   "name": "Douglas Troutman",
+   "confirmed_title": "Assistant Administrator for Toxic Substances of the Environmental Protection Agency",
+   "plum_title": "SENIOR ADVISOR TO THE ADMINISTRATOR",
+   "plum_start": "2025-09-07",
+   "plum_end": "2026-01-01",
+   "confirmed": "2025-12-18",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "EPA",
+   "name": "Lee Zeldin",
+   "confirmed_title": "Administrator of the Environmental Protection Agency",
+   "plum_title": "ADMINISTRATOR",
+   "plum_start": null,
+   "plum_end": null,
+   "confirmed": "2025-01-29",
+   "why": "no_end_day"
+  },
+  {
+   "agency": "DOI",
+   "name": "Leslie Beyer",
+   "confirmed_title": "an Assistant Secretary of the Interior",
+   "plum_title": "SENIOR ADVISOR",
+   "plum_start": "2025-07-14",
+   "plum_end": "2025-09-21",
+   "confirmed": "2025-09-18",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "DHS",
+   "name": "Rodney Scott",
+   "confirmed_title": "Commissioner of U.S. Customs and Border Protection, Department of Homeland Security",
+   "plum_title": "SENIOR ADVISOR",
+   "plum_start": "2025-01-20",
+   "plum_end": "2025-06-17",
+   "confirmed": "2025-06-18",
+   "why": "began_before_confirmation"
+  },
+  {
+   "agency": "SBA",
+   "name": "Kelly Loeffler",
+   "confirmed_title": "Administrator of the Small Business Administration",
+   "plum_title": "ADMINISTRATOR",
+   "plum_start": null,
+   "plum_end": null,
+   "confirmed": "2025-02-19",
+   "why": "no_end_day"
+  }
+ ],
+ "nominee_rows": {
+  "inserts": [
+   {
+    "id": "planned:119-1079-00",
+    "created_at": "2026-12-25T06:39:11.192Z",
+    "full_name": "Brian Johnson",
+    "source_ids": {
+     "congress_nomination_id": "119-1079-00"
+    },
+    "values": {
+     "full_name": "Brian Johnson",
+     "role_title": "Director, Bureau of Consumer Financial Protection",
+     "is_active": true,
+     "jurisdiction_id": "eb075dd5-038f-4b21-82f7-30f5c9e1d49a",
+     "source_ids": {
+      "congress_nomination_id": "119-1079-00"
+     },
+     "metadata": {
+      "source": "congress_nominations"
+     }
+    }
+   }
+  ],
+  "adopts": [
+   {
+    "id": "e64728d9-12d4-4a0f-b978-70ad5594084c",
+    "source_ids": {
+     "openstates_id": "ocd-person/e62d342c-ae38-4607-88d7-3a7f3f7e248b",
+     "congress_nomination_id": "119-932-00"
+    },
+    "values": {
+     "source_ids": {
+      "openstates_id": "ocd-person/e62d342c-ae38-4607-88d7-3a7f3f7e248b",
+      "congress_nomination_id": "119-932-00"
+     },
+     "updated_at": "2026-12-25T06:38:54.994Z"
+    }
+   }
+  ]
+ },
+ "rows": [
+  {
+   "pass": "wikidata",
+   "agency": "DOC",
+   "name": "Penny Pritzker",
+   "id": "52face12-8846-4ff2-9306-289da91e8ba4",
+   "qid": "Q293365",
+   "before": {
+    "role_title": "Head of DOC",
+    "term_start": null,
+    "term_end": null
+   },
+   "after": {
+    "role_title": "Secretary of Commerce",
+    "term_start": "2013-06-26",
+    "term_end": "2017-01-20"
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "HUD",
+   "name": "FRANCIS CASSIDY",
+   "id": "686eda96-8250-478a-b80d-c6bee9c440a4",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "HHS",
+   "name": "SUSAN MONAREZ",
+   "id": "b5a56a1d-8b1e-471a-8079-4bbdb5e0fe9f",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOS",
+   "name": "REED RUBINSTEIN",
+   "id": "f9a0e259-e16d-41bc-aaa7-8dd2e9865098",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOJ",
+   "name": "PAMELA BONDI",
+   "id": "c7a87e97-68dc-4038-82cd-eb9cda0cf215",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "TREAS",
+   "name": "William Long",
+   "id": "6dffa5f9-5ee3-4cc8-bbce-4d7b14f343ae",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "TREAS",
+   "name": "MICHAEL FAULKENDER",
+   "id": "5096d199-1d26-4f92-ad57-fc6fd82e5de3",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "NRC",
+   "name": "HO NIEH",
+   "id": "ed43c051-a754-419f-90a3-d0b104441d99",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOC",
+   "name": "PIERRE GENTIN",
+   "id": "effa6d85-2026-4437-aa13-9cbc07c9d4cd",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOL",
+   "name": "LORI CHAVEZ-DEREMER",
+   "id": "538890ac-80be-407f-93bd-e983bdfac62a",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "SBA",
+   "name": "Casey Mulligan",
+   "id": "c9a94904-ce3e-4564-9399-da1e707fa6ef",
+   "qid": null,
+   "before": {
+    "is_active": true
+   },
+   "after": {
+    "is_active": false
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "HHS",
+   "name": "MARTIN MAKARY",
+   "id": "269d6e92-c7a2-4b04-8ece-f24e476d25d3",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOS",
+   "name": "DARRELL OWENS",
+   "id": "599d4266-646f-487d-896c-b213e3754ca2",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOS",
+   "name": "Wesley Brooks",
+   "id": "4891ba77-6c41-4b24-9f8c-481096bbb314",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOS",
+   "name": "CATHERINE DILLON",
+   "id": "29ff285d-79de-498e-9d25-b8d65bc8ca07",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOS",
+   "name": "YEOUK KIM",
+   "id": "4b5d66a2-d9d0-4a8e-9388-ba30cc066948",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOJ",
+   "name": "WILLIAM BOYLE",
+   "id": "b64b7bdf-32a0-414a-b6f3-09010b6b09f1",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOJ",
+   "name": "Robert Cekada",
+   "id": "cb7306ec-9135-4680-9962-e63966b68ad8",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "TREAS",
+   "name": "GEORGE MCMASTER",
+   "id": "ae3eb1c8-e718-4e90-87c0-00375357d08d",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "TREAS",
+   "name": "FRANCIS BROOKE",
+   "id": "83fa57d0-e9e9-4d1c-8c68-bc7d87a25392",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOT",
+   "name": "DANIEL EDWARDS",
+   "id": "4adf67ac-0b64-4c1f-9442-eae0b1f8d7d9",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOC",
+   "name": "JOYCE MEYER",
+   "id": "c6609273-748e-446c-b7b1-19b297d07631",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOC",
+   "name": "Steven Haines",
+   "id": "10b5df0f-2d0e-4eaf-8803-a180c5253902",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "DHS",
+   "name": "JOSEPH EDLOW",
+   "id": "40541be3-7192-4ebf-a655-a68fc4e93522",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  },
+  {
+   "pass": "nominations",
+   "agency": "FERC",
+   "name": "David LaCerte",
+   "id": "3348db33-de87-45a2-9f72-42bd6c793323",
+   "qid": null,
+   "before": {
+    "is_active": false
+   },
+   "after": {
+    "is_active": true
+   }
+  }
+ ],
+ "edges": [
+  {
+   "pass": "wikidata",
+   "agency": "DOC",
+   "name": "Penny Pritzker",
+   "id": "b6f684e9-0c30-4e4d-887c-f29c0802eb3d",
+   "from_id": "52face12-8846-4ff2-9306-289da91e8ba4",
+   "qid": null,
+   "to_id": "5843bdc6-7865-4879-92c4-a01b398e7a83",
+   "before": {
+    "evidence_source": "wikidata",
+    "strength": 1,
+    "occurred_at": null,
+    "ended_at": "2026-12-19",
+    "metadata": {
+     "is_head": true,
+     "end_date": null,
+     "end_known": false,
+     "is_current": false,
+     "start_date": null,
+     "position_title": "Head of DOC",
+     "wikidata_source": "Q293365",
+     "position_property": "P488"
+    }
+   },
+   "after": {
+    "evidence_source": "wikidata",
+    "strength": 1,
+    "occurred_at": "2013-06-26",
+    "ended_at": "2017-01-20",
+    "metadata": {
+     "is_head": true,
+     "end_date": "2017-01-20",
+     "is_current": false,
+     "start_date": "2013-06-26",
+     "position_title": "Secretary of Commerce",
+     "wikidata_source": "Q293365",
+     "position_property": "P488"
+    }
+   },
+   "why": "Wikidata no longer states it; end: office statement"
+  },
+  {
+   "pass": "nominations",
+   "agency": "HUD",
+   "name": "Francis Cassidy",
+   "id": "7a069a2a-eeb4-46a4-b1bc-7700a17e2772",
+   "from_id": "686eda96-8250-478a-b80d-c6bee9c440a4",
+   "qid": null,
+   "to_id": "7a0d8c53-4712-4983-a40a-b2b5ff476b56",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-12-18",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2026-05-31",
+      "ended_at": "2026-05-31",
+      "is_current": false,
+      "start_date": "2026-01-05",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-9b48dc7a11182ca7c9dd8a5e11cb484dcd110932",
+      "position_title": "ASSISTANT SECRETARY FOR HOUSING, FEDERAL HOUSING COMMISSIONER",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-b60e0f10294764384cef670495623bcefabfbe6c"
+     },
+     "is_current": true,
+     "start_date": "2025-12-18",
+     "position_title": "an Assistant Secretary of Housing and Urban Development",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-462-01"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-12-18",
+    "ended_at": "2026-05-31",
+    "metadata": {
+     "start_date": "2025-12-18",
+     "end_date": "2026-05-31",
+     "position_title": "an Assistant Secretary of Housing and Urban Development",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-462-01",
+     "plum_book": {
+      "end_date": "2026-05-31",
+      "ended_at": "2026-05-31",
+      "is_current": false,
+      "start_date": "2026-01-05",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-9b48dc7a11182ca7c9dd8a5e11cb484dcd110932",
+      "position_title": "ASSISTANT SECRETARY FOR HOUSING, FEDERAL HOUSING COMMISSIONER",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-b60e0f10294764384cef670495623bcefabfbe6c"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "HHS",
+   "name": "Susan Monarez",
+   "id": "fab3fd1f-cca8-48e1-911e-ed2278604a24",
+   "from_id": "b5a56a1d-8b1e-471a-8079-4bbdb5e0fe9f",
+   "qid": null,
+   "to_id": "b662a206-cd42-48f5-af85-b6d5b84fa89a",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-07-29",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2025-08-27",
+      "ended_at": "2025-08-27",
+      "is_current": false,
+      "start_date": "2025-07-29",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-712cbf5aa8b3c9f8f0611fe5c7bd710c3205d54b",
+      "position_title": "DIRECTOR OF THE CENTERS FOR DISEASE CONTROL AND PREVENTION",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-2fbee72f2cd3b647f0633b5fddcd64b59067eed3"
+     },
+     "is_current": true,
+     "start_date": "2025-07-29",
+     "position_title": "Director of the Centers for Disease Control and Prevention.  (New Position)",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-60-14"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-07-29",
+    "ended_at": "2025-08-27",
+    "metadata": {
+     "start_date": "2025-07-29",
+     "end_date": "2025-08-27",
+     "position_title": "Director of the Centers for Disease Control and Prevention.  (New Position)",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-60-14",
+     "plum_book": {
+      "end_date": "2025-08-27",
+      "ended_at": "2025-08-27",
+      "is_current": false,
+      "start_date": "2025-07-29",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-712cbf5aa8b3c9f8f0611fe5c7bd710c3205d54b",
+      "position_title": "DIRECTOR OF THE CENTERS FOR DISEASE CONTROL AND PREVENTION",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-2fbee72f2cd3b647f0633b5fddcd64b59067eed3"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOS",
+   "name": "Reed Rubinstein",
+   "id": "cbb73210-371a-4b3d-9fd4-d83eabe564dd",
+   "from_id": "f9a0e259-e16d-41bc-aaa7-8dd2e9865098",
+   "qid": null,
+   "to_id": "ffffffff-0000-0000-0000-000000000004",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-05-13",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2026-06-12",
+      "ended_at": "2026-06-12",
+      "is_current": false,
+      "start_date": "2025-05-27",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-4c64f17353593468f90e79b7b881a19e85d6102d",
+      "position_title": "LEGAL ADVISER OF THE DEPARTMENT OF STATE",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-e882a914974e17c875807b6c74fca57c293b5396"
+     },
+     "is_current": true,
+     "start_date": "2025-05-13",
+     "position_title": "Legal Adviser of the Department of State",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-25-50"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-05-13",
+    "ended_at": "2026-06-12",
+    "metadata": {
+     "start_date": "2025-05-13",
+     "end_date": "2026-06-12",
+     "position_title": "Legal Adviser of the Department of State",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-25-50",
+     "plum_book": {
+      "end_date": "2026-06-12",
+      "ended_at": "2026-06-12",
+      "is_current": false,
+      "start_date": "2025-05-27",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-4c64f17353593468f90e79b7b881a19e85d6102d",
+      "position_title": "LEGAL ADVISER OF THE DEPARTMENT OF STATE",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-e882a914974e17c875807b6c74fca57c293b5396"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOJ",
+   "name": "Pamela Bondi",
+   "id": "7ab8d538-8b0b-4ef6-9882-c331a57b9fae",
+   "from_id": "c7a87e97-68dc-4038-82cd-eb9cda0cf215",
+   "qid": null,
+   "to_id": "f589cc69-d1d2-451c-a64b-a107b0412bcd",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-02-04",
+    "ended_at": "2026-08-08",
+    "metadata": {
+     "is_head": true,
+     "end_date": "2026-08-08",
+     "plum_book": {
+      "end_date": "2026-04-03",
+      "ended_at": "2026-04-03",
+      "is_current": false,
+      "start_date": "2025-02-05",
+      "source_date": "2026-10-12",
+      "plum_person_id": "Q7128915",
+      "position_title": "ATTORNEY GENERAL",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-857c2a39a3126fd8812077bc78ef640d2b4bfd0c"
+     },
+     "is_current": false,
+     "start_date": "2025-02-04",
+     "position_title": "Attorney General",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-11-02"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-02-04",
+    "ended_at": "2026-04-03",
+    "metadata": {
+     "start_date": "2025-02-04",
+     "end_date": "2026-04-03",
+     "position_title": "Attorney General",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-11-02",
+     "plum_book": {
+      "end_date": "2026-04-03",
+      "ended_at": "2026-04-03",
+      "is_current": false,
+      "start_date": "2025-02-05",
+      "source_date": "2026-10-12",
+      "plum_person_id": "Q7128915",
+      "position_title": "ATTORNEY GENERAL",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-857c2a39a3126fd8812077bc78ef640d2b4bfd0c"
+     },
+     "is_head": true,
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "CFPB",
+   "name": "Brian Johnson",
+   "id": null,
+   "from_id": "planned:119-1079-00",
+   "qid": null,
+   "to_id": "17f6f124-86ec-4f6e-a5b1-8865bbe85ecd",
+   "before": null,
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2026-12-20",
+    "ended_at": null,
+    "metadata": {
+     "start_date": "2026-12-20",
+     "end_date": null,
+     "position_title": "Director, Bureau of Consumer Financial Protection",
+     "position_property": "congress_confirmed",
+     "is_current": true,
+     "congress_nomination_id": "119-1079-00"
+    }
+   },
+   "why": "confirmed"
+  },
+  {
+   "pass": "nominations",
+   "agency": "TREAS",
+   "name": "William Long",
+   "id": "5edb7503-fcf7-4b11-b615-78b5bbb5b5c8",
+   "from_id": "6dffa5f9-5ee3-4cc8-bbce-4d7b14f343ae",
+   "qid": null,
+   "to_id": "e5e5c4e8-7b27-46c5-a658-efb200d97212",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-06-12",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2025-08-19",
+      "ended_at": "2025-08-19",
+      "is_current": false,
+      "start_date": "2025-06-15",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-15ee6b96cc7d54fc67c459d41537cb91ee54d91f",
+      "position_title": "COMMISSIONER OF INTERNAL REVENUE",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-986b650633fa6781c9cd1c9c357aeabdc6b5793e"
+     },
+     "is_current": true,
+     "start_date": "2025-06-12",
+     "position_title": "Commissioner of Internal Revenue for the remainder of the term expiring November 12, 2027",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-12-27"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-06-12",
+    "ended_at": "2025-08-19",
+    "metadata": {
+     "start_date": "2025-06-12",
+     "end_date": "2025-08-19",
+     "position_title": "Commissioner of Internal Revenue for the remainder of the term expiring November 12, 2027",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-12-27",
+     "plum_book": {
+      "end_date": "2025-08-19",
+      "ended_at": "2025-08-19",
+      "is_current": false,
+      "start_date": "2025-06-15",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-15ee6b96cc7d54fc67c459d41537cb91ee54d91f",
+      "position_title": "COMMISSIONER OF INTERNAL REVENUE",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-986b650633fa6781c9cd1c9c357aeabdc6b5793e"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "TREAS",
+   "name": "Michael Faulkender",
+   "id": "a50f70a6-24e4-4dd8-b62d-ba5f54ab862a",
+   "from_id": "5096d199-1d26-4f92-ad57-fc6fd82e5de3",
+   "qid": null,
+   "to_id": "e5e5c4e8-7b27-46c5-a658-efb200d97212",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-03-26",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2025-08-23",
+      "ended_at": "2025-08-23",
+      "is_current": false,
+      "start_date": "2025-03-27",
+      "source_date": "2026-10-12",
+      "plum_person_id": "Q87391350",
+      "position_title": "DEPUTY SECRETARY OF THE TREASURY",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-cb1c41a718bc63b12828b08f780890d6034946fb"
+     },
+     "is_current": true,
+     "start_date": "2025-03-26",
+     "position_title": "Deputy Secretary of the Treasury",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-12-15"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-03-26",
+    "ended_at": "2025-08-23",
+    "metadata": {
+     "start_date": "2025-03-26",
+     "end_date": "2025-08-23",
+     "position_title": "Deputy Secretary of the Treasury",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-12-15",
+     "plum_book": {
+      "end_date": "2025-08-23",
+      "ended_at": "2025-08-23",
+      "is_current": false,
+      "start_date": "2025-03-27",
+      "source_date": "2026-10-12",
+      "plum_person_id": "Q87391350",
+      "position_title": "DEPUTY SECRETARY OF THE TREASURY",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-cb1c41a718bc63b12828b08f780890d6034946fb"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOE",
+   "name": "Preston Griffith",
+   "id": "cbd935e5-1395-4b60-a387-627819a1db66",
+   "from_id": "9d138aba-5b8a-4e02-832c-b0b23af95e1b",
+   "qid": null,
+   "to_id": "d9ff2ad7-1aec-4c36-98c3-c84252487ac8",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-07-09",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2025-11-16",
+      "ended_at": "2025-11-16",
+      "is_current": false,
+      "start_date": "2025-07-10",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-f4dd523110e59f41b5514267493d47d13dc4f84c",
+      "position_title": "UNDER SECRETARY OF ENERGY",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-a39172bf1583e5691f8afd7504b78609864058d5"
+     },
+     "is_current": true,
+     "start_date": "2025-07-09",
+     "position_title": "Under Secretary of Energy",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-12-20"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-07-09",
+    "ended_at": "2025-11-16",
+    "metadata": {
+     "start_date": "2025-07-09",
+     "end_date": "2025-11-16",
+     "position_title": "Under Secretary of Energy",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-12-20",
+     "plum_book": {
+      "end_date": "2025-11-16",
+      "ended_at": "2025-11-16",
+      "is_current": false,
+      "start_date": "2025-07-10",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-f4dd523110e59f41b5514267493d47d13dc4f84c",
+      "position_title": "UNDER SECRETARY OF ENERGY",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-a39172bf1583e5691f8afd7504b78609864058d5"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "NRC",
+   "name": "Ho Nieh",
+   "id": "ede9cb64-a08b-4460-9129-50749db3a21a",
+   "from_id": "ed43c051-a754-419f-90a3-d0b104441d99",
+   "qid": null,
+   "to_id": "09153e7c-b913-49d7-ae32-62475eea3142",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-11-19",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2026-01-08",
+      "ended_at": "2026-01-08",
+      "is_current": false,
+      "start_date": "2025-12-04",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-c05479a72cd8935605de92d051fabc4b17cf1988",
+      "position_title": "COMMISSIONER",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-e302877e0d25ac1af3e96779a8cfeea773e720e2"
+     },
+     "is_current": true,
+     "start_date": "2025-11-19",
+     "position_title": "a Member of the Nuclear Regulatory Commission for the remainder of the term expiring June 30, 2029",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-445-06"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-11-19",
+    "ended_at": "2026-01-08",
+    "metadata": {
+     "start_date": "2025-11-19",
+     "end_date": "2026-01-08",
+     "position_title": "a Member of the Nuclear Regulatory Commission for the remainder of the term expiring June 30, 2029",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-445-06",
+     "plum_book": {
+      "end_date": "2026-01-08",
+      "ended_at": "2026-01-08",
+      "is_current": false,
+      "start_date": "2025-12-04",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-c05479a72cd8935605de92d051fabc4b17cf1988",
+      "position_title": "COMMISSIONER",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-e302877e0d25ac1af3e96779a8cfeea773e720e2"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOC",
+   "name": "Pierre Gentin",
+   "id": "01c057c0-6434-49e6-919b-1edf70931ced",
+   "from_id": "effa6d85-2026-4437-aa13-9cbc07c9d4cd",
+   "qid": null,
+   "to_id": "5843bdc6-7865-4879-92c4-a01b398e7a83",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-10-07",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2026-05-01",
+      "ended_at": "2026-05-01",
+      "is_current": false,
+      "start_date": "2025-10-16",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-bd6f950d7dc4cadfd2709442b504ed717f9cd1e7",
+      "position_title": "GENERAL COUNSEL",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-8d8f8283e78122e81426765c1a580957ed83c796"
+     },
+     "is_current": true,
+     "start_date": "2025-10-07",
+     "position_title": "General Counsel of the Department of Commerce",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-22-06"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-10-07",
+    "ended_at": "2026-05-01",
+    "metadata": {
+     "start_date": "2025-10-07",
+     "end_date": "2026-05-01",
+     "position_title": "General Counsel of the Department of Commerce",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-22-06",
+     "plum_book": {
+      "end_date": "2026-05-01",
+      "ended_at": "2026-05-01",
+      "is_current": false,
+      "start_date": "2025-10-16",
+      "source_date": "2026-10-12",
+      "plum_person_id": "usplum-bd6f950d7dc4cadfd2709442b504ed717f9cd1e7",
+      "position_title": "GENERAL COUNSEL",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-8d8f8283e78122e81426765c1a580957ed83c796"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "DOL",
+   "name": "Lori Chavez-DeRemer",
+   "id": "6e5c8284-9304-4782-82a9-53d3f4961563",
+   "from_id": "538890ac-80be-407f-93bd-e983bdfac62a",
+   "qid": null,
+   "to_id": "ffffffff-0000-0000-0000-000000000005",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-03-10",
+    "ended_at": "2026-09-30",
+    "metadata": {
+     "is_head": true,
+     "end_date": "2026-09-30",
+     "plum_book": {
+      "end_date": "2026-04-20",
+      "ended_at": "2026-04-20",
+      "is_current": false,
+      "start_date": "2025-03-12",
+      "source_date": "2026-07-30",
+      "plum_person_id": "usplum-e4363e532d3de404d6f3a8c024163c5a94ff28d6",
+      "position_title": "SECRETARY OF LABOR",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-fb7f94f70fca15935c29cc4199fcc37d5ce605c3"
+     },
+     "is_current": false,
+     "start_date": "2025-03-10",
+     "position_title": "Secretary of Labor",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-11-04"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-03-10",
+    "ended_at": "2026-04-20",
+    "metadata": {
+     "start_date": "2025-03-10",
+     "end_date": "2026-04-20",
+     "position_title": "Secretary of Labor",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-11-04",
+     "plum_book": {
+      "end_date": "2026-04-20",
+      "ended_at": "2026-04-20",
+      "is_current": false,
+      "start_date": "2025-03-12",
+      "source_date": "2026-07-30",
+      "plum_person_id": "usplum-e4363e532d3de404d6f3a8c024163c5a94ff28d6",
+      "position_title": "SECRETARY OF LABOR",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-fb7f94f70fca15935c29cc4199fcc37d5ce605c3"
+     },
+     "is_head": true,
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  },
+  {
+   "pass": "nominations",
+   "agency": "SBA",
+   "name": "Casey Mulligan",
+   "id": "ea215e71-b9a0-4883-acbf-533914bf97b6",
+   "from_id": "c9a94904-ce3e-4564-9399-da1e707fa6ef",
+   "qid": null,
+   "to_id": "c36f62d7-64a5-4d5f-a277-04a8400367ba",
+   "before": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-08-01",
+    "ended_at": null,
+    "metadata": {
+     "end_date": null,
+     "plum_book": {
+      "end_date": "2026-04-14",
+      "ended_at": "2026-04-14",
+      "is_current": false,
+      "start_date": "2025-08-05",
+      "source_date": "2026-10-12",
+      "plum_person_id": "Q41805010",
+      "position_title": "CHIEF COUNSEL FOR ADVOCACY",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-4928d6ff17e8672bead8eb6a227ea9bd92c441e6"
+     },
+     "is_current": true,
+     "start_date": "2025-08-01",
+     "position_title": "Chief Counsel for Advocacy, Small Business Administration",
+     "position_property": "congress_confirmed",
+     "congress_nomination_id": "119-13-11"
+    }
+   },
+   "after": {
+    "evidence_source": "congress_nominations",
+    "strength": 1,
+    "occurred_at": "2025-08-01",
+    "ended_at": "2026-04-14",
+    "metadata": {
+     "start_date": "2025-08-01",
+     "end_date": "2026-04-14",
+     "position_title": "Chief Counsel for Advocacy, Small Business Administration",
+     "position_property": "congress_confirmed",
+     "is_current": false,
+     "congress_nomination_id": "119-13-11",
+     "plum_book": {
+      "end_date": "2026-04-14",
+      "ended_at": "2026-04-14",
+      "is_current": false,
+      "start_date": "2025-08-05",
+      "source_date": "2026-10-12",
+      "plum_person_id": "Q41805010",
+      "position_title": "CHIEF COUNSEL FOR ADVOCACY",
+      "appointment_type": "PAS",
+      "plum_position_id": "usplum-4928d6ff17e8672bead8eb6a227ea9bd92c441e6"
+     },
+     "end_source": "plum_book"
+    }
+   },
+   "why": "PLUM Book's own end"
+  }
+ ]
+}
