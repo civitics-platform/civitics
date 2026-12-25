@@ -19,8 +19,9 @@
  * A former member, an inactive member and a candidate stub are all legitimate
  * targets: the hazard was a collision settled by row order, not the tier.
  *
- * And a name never rewrites a member's `is_active`: phase 3b writes it only on
- * a row that carries no `source_ids.congress_gov` (`plumLinkUpdate`).
+ * And a name match writes the `plum_id` and nothing else (FIX-1548, cc-475):
+ * whose row it is keeps its `is_active`, title and dates. What a PLUM Book row
+ * reads is decided from its records (./plan.ts).
  * Pinned by ./resolve.test.ts.
  */
 
@@ -60,21 +61,11 @@ export function resolvePlumNameMatch<R extends PlumNameRow>(rows: readonly R[]):
   return { kind: "ambiguous", ids: left.map((r) => r.id).sort() };
 }
 
-/**
- * Phase 3b's write for a name-linked row: the `plum_id`, and `is_active` from
- * the appointee's occupancy ONLY when the row carries no bioguide — a member's
- * `is_active` belongs to the congress pipelines, never to a name match.
- */
+/** The write for a name-linked row: the `plum_id`, and no other value of it. */
 export function plumLinkUpdate(
   existingSourceIds: Record<string, string> | null,
   plumId: string,
-  isCurrent: boolean,
   now: string,
-): { source_ids: Record<string, string>; is_active?: boolean; updated_at: string } {
-  const update: { source_ids: Record<string, string>; is_active?: boolean; updated_at: string } = {
-    source_ids: { ...(existingSourceIds ?? {}), plum_id: plumId },
-    updated_at: now,
-  };
-  if (!existingSourceIds?.["congress_gov"]) update.is_active = isCurrent;
-  return update;
+): { source_ids: Record<string, string>; updated_at: string } {
+  return { source_ids: { ...(existingSourceIds ?? {}), plum_id: plumId }, updated_at: now };
 }

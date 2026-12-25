@@ -22,19 +22,23 @@
 
 import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civitics/db";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
-import { plumLinkUpdate, resolvePlumNameMatch, type PlumNameRow } from "./resolve";
+import { decideRow, leadRecord, rowValues, type PlumOccupancy, type RowDiff, type StoredPlumRow } from "./plan";
+import { plumLinkUpdate, resolvePlumNameMatch } from "./resolve";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = any;
 
 // ---------------------------------------------------------------------------
 // FTM types
 // ---------------------------------------------------------------------------
 
-interface FtmEntity {
+export interface FtmEntity {
   id: string;
   schema: string;
   properties: Record<string, string[]>;
 }
 
-interface ParsedEntities {
+export interface ParsedEntities {
   persons:     Map<string, FtmEntity>;
   positions:   Map<string, FtmEntity>;
   occupancies: FtmEntity[];
@@ -267,9 +271,336 @@ async function closeStaleConnections(
   return closed;
 }
 
+/** `write` over every item, `width` at a time. */
+async function each<T>(items: readonly T[], width: number, write: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => { while (next < items.length) await write(items[next++] as T); };
+  await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
+}
+const WRITES_AT_ONCE = 4;
+
 // ---------------------------------------------------------------------------
-// Main
+// The import
 // ---------------------------------------------------------------------------
+
+const ROW_COLUMNS = "id, full_name, tier, role_title, is_active, term_start, term_end, source_ids, metadata";
+
+/** A stored row to update: its new `plum_id`, its new values, or both in one write. */
+interface RowChange { row: StoredPlumRow; plumId: string | null; diff: RowDiff | null }
+
+/** Everything after the download, over PLUM's parsed file: read, decide, write what differs. */
+export async function runImport(
+  db: Db,
+  { persons, positions, occupancies }: ParsedEntities,
+  opts: { today: string; sourceDate: string },
+): Promise<PipelineResult> {
+  const { today, sourceDate } = opts;
+  const result: PipelineResult = { inserted: 0, updated: 0, failed: 0, estimatedMb: 0 };
+
+  // ── Load agencies ──────────────────────────────────────────────────────
+  const { data: agencyData, error: agErr } = await db
+    .from("agencies")
+    .select("id, name, acronym, short_name")
+    .eq("agency_type", "federal");
+  if (agErr) throw new Error(agErr.message);
+
+  const agencies     = (agencyData ?? []) as AgencyRecord[];
+  const agencyLookup = buildAgencyLookup(agencies);
+  console.info(`  ${agencies.length} federal agencies in lookup`);
+
+  // ── Federal jurisdiction ───────────────────────────────────────────────
+  const { data: jurData } = await db
+    .from("jurisdictions")
+    .select("id")
+    .eq("fips_code", "00")
+    .maybeSingle();
+  const federalJurisdictionId = jurData?.id as string | null;
+  if (!federalJurisdictionId) {
+    console.warn("  WARNING: federal jurisdiction (fips_code=00) not found — inserts will be skipped");
+  }
+
+  // ── The rows that carry a plum_id, by that id ─────────────────────────
+  // FIX-545: this read throws rather than come back short — every person
+  // missing from it would be inserted as new.
+  const rowOf = new Map<string, StoredPlumRow>();
+  const carrying = await selectAllKeyset<StoredPlumRow, string>(
+    "plum-book plum_id officials preload",
+    (after: string | null, limit: number) => afterKey(db
+      .from("officials")
+      .select(ROW_COLUMNS)
+      .not("source_ids->>plum_id", "is", null)
+      .order("id")
+      .limit(limit), "id", after),
+    { key: (r) => r.id },
+  );
+  for (const row of carrying) {
+    const plumId = row.source_ids?.["plum_id"];
+    if (plumId) rowOf.set(plumId, row);
+  }
+  console.info(`  ${rowOf.size} officials with plum_id already in DB`);
+
+  // ── Filter occupancies ─────────────────────────────────────────────────
+  const relevant = occupancies.filter((occ) => {
+    if (firstProp(occ, "status") === "current") return true;
+    const end = firstProp(occ, "endDate");
+    return !!end && end >= HISTORICAL_CUTOFF;
+  });
+  console.info(`  ${relevant.length.toLocaleString()} relevant occupancies (current + ended ≥ ${HISTORICAL_CUTOFF})`);
+
+  // ── Phase 1: Resolve occupancies in-memory (no DB) ────────────────────
+  const resolved: PlumOccupancy[] = [];
+  let matched = 0, unmatched = 0;
+
+  for (const occ of relevant) {
+    const personId   = firstProp(occ, "holder");
+    const positionId = firstProp(occ, "post");
+    if (!personId || !positionId) continue;
+    const person   = persons.get(personId);
+    const position = positions.get(positionId);
+    if (!person || !position) continue;
+    const positionName = firstProp(position, "name");
+    if (!positionName) continue;
+    const hit = matchPosition(positionName, agencyLookup);
+    if (!hit) { unmatched++; continue; }
+    matched++;
+    resolved.push({
+      personId, positionId,
+      personName:      firstProp(person, "name") ?? "Unknown",
+      agencyId:        hit.agency.id,
+      agency:          hit.agency.acronym ?? hit.agency.name,
+      posTitle:        hit.posTitle,
+      isCurrent:       firstProp(occ, "status") === "current",
+      startDate:       firstProp(occ, "startDate"),
+      endDate:         firstProp(occ, "endDate"),
+      appointmentType: firstProp(occ, "description"),
+    });
+  }
+
+  console.info(`  Agency matches: ${matched.toLocaleString()}, unmatched: ${unmatched.toLocaleString()}`);
+
+  // ── Phase 2: Name-lookup for unknown persons (targeted, paginated) ─────
+  // PostgREST db-max-rows=1000 means fetching all officials is impossible
+  // client-side. Instead: collect only the names we actually need, then
+  // query in ilike batches (case-insensitive, PLUM names are ALL CAPS).
+  //
+  // FIX-325: normalize the lookup key with trim + collapsed-whitespace
+  // alongside the existing case-fold so "Adam  Scheinman" (two spaces) and
+  // "Adam Scheinman" (one) collapse to the same key. The DB column itself
+  // stays as-source (display value preserved).
+  const normNameKey = (s: string): string =>
+    s.trim().toLowerCase().replace(/\s+/g, " ");
+  const unknownNames = new Set<string>();
+  for (const r of resolved) {
+    if (!rowOf.has(r.personId)) unknownNames.add(normNameKey(r.personName));
+  }
+
+  // FIX-1468 (cc-342 G2): EVERY row a key returns, not the first — the
+  // match is decided in phase 3 by resolvePlumNameMatch (./resolve.ts).
+  const officialByLowerName = new Map<string, StoredPlumRow[]>();
+  // Batch ilike queries: PostgREST supports `.in()` on normal columns, but
+  // for case-insensitive we need ilike. Use paginated OR queries in chunks.
+  const nameArr = [...unknownNames];
+  const NAME_BATCH = 50;
+  for (let i = 0; i < nameArr.length; i += NAME_BATCH) {
+    const chunk = nameArr.slice(i, i + NAME_BATCH);
+    // Build OR filter: full_name.ilike.NAME1,full_name.ilike.NAME2,...
+    // A name containing a comma ("joseph knouff, jr.") would otherwise be
+    // parsed as two separate OR conditions → PostgREST "failed to parse logic
+    // tree" and the whole chunk's official lookup fails (plum_id bindings
+    // silently drop). Double-quote each value so reserved chars (comma, dot,
+    // parens) are literal; backslash-escape embedded " and \. Exact
+    // case-insensitive match semantics unchanged — no wildcards are appended.
+    const esc = (n: string): string => n.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    const orFilter = chunk.map(n => `full_name.ilike."${esc(n)}"`).join(",");
+    // FIX-545: silent-zero left names unmatched → duplicate officials inserted.
+    const batch = rowsOrThrow(
+      await db
+        .from("officials")
+        .select(ROW_COLUMNS)
+        .or(orFilter)
+        .order("id"),
+      "plum-book name-match preload",
+    ) as StoredPlumRow[];
+    for (const o of batch) {
+      const key = normNameKey(o.full_name);
+      const rows = officialByLowerName.get(key) ?? [];
+      rows.push(o);
+      officialByLowerName.set(key, rows);
+    }
+  }
+
+  // ── Phase 3: Whose row each person takes ──────────────────────────────
+  // By plum_id, else by name (resolve.ts), else a new row.
+  const inserted = new Map<string, PlumOccupancy[]>(); // a new person's records, by plum id
+  const linked = new Map<string, string>();            // row id → the plum id that reached it by name
+  let nameLinked = 0;
+  // FIX-1468: appointees whose name two or more non-member rows hold, and
+  // whose name only a sitting member holds — each takes the unmatched path.
+  let nameAmbiguous = 0;
+  let nameSittingMember = 0;
+  for (const r of resolved) {
+    const own = inserted.get(r.personId);
+    if (own) { own.push(r); continue; }
+    if (rowOf.has(r.personId)) continue;
+    const byName = resolvePlumNameMatch(officialByLowerName.get(normNameKey(r.personName)) ?? []);
+    if (byName.kind === "link") {
+      rowOf.set(r.personId, byName.row);
+      linked.set(byName.row.id, r.personId);
+      nameLinked++;
+      continue;
+    }
+    if (byName.kind === "ambiguous") nameAmbiguous++;
+    else if (byName.sitting.length > 0) nameSittingMember++;
+    inserted.set(r.personId, [r]);
+  }
+  console.info(
+    `  Name matches: ${nameLinked} linked, ${nameAmbiguous} name_ambiguous, ` +
+      `${nameSittingMember} held only by a sitting member (FIX-1468)`,
+  );
+  result.metadata = { name_ambiguous: nameAmbiguous, name_sitting_member: nameSittingMember };
+
+  // What each stored row changes. PLUM lists some people under two ids and a
+  // row stores one, so each run linked the other id over the first (1,064 rows
+  // on the clone, cc-475). A row whose id is one of this file's people keeps it.
+  const people = new Set(resolved.map((r) => r.personId));
+  const recordsOn = new Map<string, { row: StoredPlumRow; records: PlumOccupancy[] }>();
+  for (const r of resolved) {
+    const row = rowOf.get(r.personId);
+    if (!row) continue;
+    const on = recordsOn.get(row.id) ?? { row, records: [] };
+    on.records.push(r);
+    recordsOn.set(row.id, on);
+  }
+  const rowChanges: RowChange[] = [];
+  for (const { row, records } of recordsOn.values()) {
+    const plumId = people.has(row.source_ids?.["plum_id"] ?? "") ? null : linked.get(row.id) ?? null;
+    const lead = leadRecord(records);
+    const diff = lead === null ? null : decideRow(row, lead);
+    if (plumId !== null || diff !== null) rowChanges.push({ row, plumId, diff });
+  }
+
+  // Phase 3a: Batch insert new officials, get back IDs
+  const officialIdOf = new Map<string, string>([...rowOf].map(([plumId, row]) => [plumId, row.id]));
+  const toInsert = !federalJurisdictionId ? [] : [...inserted].flatMap(([plumId, records]) => {
+    const lead = leadRecord(records);
+    return lead === null ? [] : [{
+      full_name:       lead.personName,
+      ...rowValues(lead),
+      jurisdiction_id: federalJurisdictionId,
+      source_ids:      { plum_id: plumId },
+      metadata:        { source: "plum_book", appointment_type: lead.appointmentType },
+    }];
+  });
+  const OFFICIAL_BATCH = 500;
+  for (let i = 0; i < toInsert.length; i += OFFICIAL_BATCH) {
+    const rows = toInsert.slice(i, i + OFFICIAL_BATCH);
+    const { data: ins, error } = await db
+      .from("officials")
+      .insert(rows)
+      .select("id, source_ids");
+    if (error) {
+      result.failed += rows.length;
+      console.warn(`  Official batch insert error: ${error.message}`);
+      continue;
+    }
+    for (const o of ins ?? []) {
+      const plumId = (o.source_ids as Record<string, string>).plum_id;
+      if (plumId) { officialIdOf.set(plumId, o.id as string); result.inserted++; }
+    }
+  }
+
+  // Phase 3b: one write a changed row, whatever it changes.
+  await each(rowChanges, WRITES_AT_ONCE, async ({ row, plumId, diff }) => {
+    const now = new Date().toISOString();
+    const { error } = await db
+      .from("officials")
+      .update({ ...(plumId === null ? { updated_at: now } : plumLinkUpdate(row.source_ids, plumId, now)), ...diff?.after })
+      .eq("id", row.id);
+    if (error) { result.failed++; console.warn(`  ${row.full_name}: update failed: ${error.message}`); } else result.updated++;
+  });
+
+  // ── Phase 4: Collect connections, then batch-upsert ───────────────────
+  interface ConnectionRow {
+    from_type: string; from_id: string;
+    to_type: string;   to_id: string;
+    connection_type: string;
+    strength: number;
+    occurred_at: string | null; ended_at: string | null;
+    evidence_source: string;
+    metadata: Record<string, unknown>;
+  }
+
+  // Deduplicate by unique key (from_type,from_id,to_type,to_id,connection_type).
+  // A person can have multiple PLUM occupancies for the same agency — keep the
+  // current one when present, otherwise the most recent by start date.
+  const connMap = new Map<string, ConnectionRow>();
+  const currentsByAgency = new Map<string, Set<string>>();
+
+  for (const r of resolved) {
+    const officialId = officialIdOf.get(r.personId);
+    if (!officialId) continue;
+
+    if (r.isCurrent) {
+      const s = currentsByAgency.get(r.agencyId) ?? new Set<string>();
+      s.add(officialId);
+      currentsByAgency.set(r.agencyId, s);
+    }
+
+    const row: ConnectionRow = {
+      from_type: "official", from_id: officialId,
+      to_type:   "agency",   to_id:   r.agencyId,
+      connection_type: "appointment",
+      strength:    r.isCurrent ? 1.0 : 0.5,
+      occurred_at: r.startDate,
+      ended_at:    r.endDate,
+      evidence_source: "plum_book",
+      metadata: {
+        start_date:        r.startDate,
+        end_date:          r.endDate,
+        position_title:    r.posTitle.slice(0, 300),
+        position_property: "plum_book",
+        appointment_type:  r.appointmentType,
+        is_current:        r.isCurrent,
+        source_date:       sourceDate,
+        plum_person_id:    r.personId,
+        plum_position_id:  r.positionId,
+      },
+    };
+    const key = `${officialId}|${r.agencyId}`;
+    const existing = connMap.get(key);
+    if (!existing || (!existing.metadata["is_current"] && r.isCurrent) ||
+        (existing.metadata["is_current"] === r.isCurrent &&
+         (r.startDate ?? "") > ((existing.metadata["start_date"] as string) ?? ""))) {
+      connMap.set(key, row);
+    }
+  }
+  const connections = [...connMap.values()];
+
+  const CONNECTION_BATCH = 500;
+  for (let i = 0; i < connections.length; i += CONNECTION_BATCH) {
+    const batch = connections.slice(i, i + CONNECTION_BATCH);
+    const { error } = await db
+      .from("entity_connections")
+      .upsert(batch, {
+        onConflict:       "from_type,from_id,to_type,to_id,connection_type",
+        ignoreDuplicates: false,
+      });
+    if (error) {
+      console.warn(`  Connection batch upsert error: ${error.message}`);
+      result.failed += batch.length;
+    }
+  }
+
+  // ── Close stale is_current connections ────────────────────────────────
+  let totalStaleClosed = 0;
+  for (const [agencyId, currentIds] of currentsByAgency) {
+    totalStaleClosed += await closeStaleConnections(db, agencyId, currentIds, today);
+  }
+  if (totalStaleClosed > 0) {
+    console.info(`  Stale connections closed: ${totalStaleClosed}`);
+  }
+  return result;
+}
 
 export async function runPlumBookPipeline(opts: { force?: boolean } = {}): Promise<PipelineResult> {
   console.info("\n=== OPM PLUM Book pipeline ===");
@@ -315,327 +646,11 @@ export async function runPlumBookPipeline(opts: { force?: boolean } = {}): Promi
       `(${result.estimatedMb} MB)`
     );
 
-    // ── Load agencies ──────────────────────────────────────────────────────
-    const { data: agencyData, error: agErr } = await db
-      .from("agencies")
-      .select("id, name, acronym, short_name")
-      .eq("agency_type", "federal");
-    if (agErr) throw new Error(agErr.message);
-
-    const agencies     = (agencyData ?? []) as AgencyRecord[];
-    const agencyLookup = buildAgencyLookup(agencies);
-    console.info(`  ${agencies.length} federal agencies in lookup`);
-
-    // ── Federal jurisdiction ───────────────────────────────────────────────
-    const { data: jurData } = await db
-      .from("jurisdictions")
-      .select("id")
-      .eq("fips_code", "00")
-      .maybeSingle();
-    const federalJurisdictionId = jurData?.id as string | null;
-    if (!federalJurisdictionId) {
-      console.warn("  WARNING: federal jurisdiction (fips_code=00) not found — inserts will be skipped");
-    }
-
-    // ── Build official lookup by plum_id (paginated) ──────────────────────
-    // PostgREST db-max-rows=1000 cannot be overridden client-side. Paginate
-    // explicitly to load all officials regardless of total count.
-    // FIX-545: the page loop was silent-on-error — a mid-loop blip broke out
-    // with a PARTIAL map and every unmatched person re-inserted as new.
-    const officialByPlumId = new Map<string, string>();
-    {
-      const allPlumOfficials = await selectAllKeyset<{ id: string; source_ids: unknown }, string>(
-        "plum-book plum_id officials preload",
-        (after: string | null, limit: number) => afterKey(db
-          .from("officials")
-          .select("id, source_ids")
-          .not("source_ids->>plum_id", "is", null)
-          .order("id")
-          .limit(limit), "id", after),
-        { key: (r) => r.id },
-      );
-      for (const o of allPlumOfficials) {
-        const plumId = (o.source_ids as Record<string, string> | null)?.plum_id;
-        if (plumId) officialByPlumId.set(plumId, o.id);
-      }
-    }
-    console.info(`  ${officialByPlumId.size} officials with plum_id already in DB`);
-
-    // ── Filter occupancies ─────────────────────────────────────────────────
-    const relevant = occupancies.filter((occ) => {
-      if (firstProp(occ, "status") === "current") return true;
-      const end = firstProp(occ, "endDate");
-      return !!end && end >= HISTORICAL_CUTOFF;
-    });
-    console.info(`  ${relevant.length.toLocaleString()} relevant occupancies (current + ended ≥ ${HISTORICAL_CUTOFF})`);
-
-    // ── Phase 1: Resolve occupancies in-memory (no DB) ────────────────────
-    interface ResolvedOcc {
-      personId:        string;
-      positionId:      string;
-      personName:      string;
-      agencyId:        string;
-      posTitle:        string;
-      isCurrent:       boolean;
-      startDate:       string | null;
-      endDate:         string | null;
-      appointmentType: string | null;
-    }
-
-    const resolved: ResolvedOcc[] = [];
-    let matched = 0, unmatched = 0;
-
-    for (const occ of relevant) {
-      const personId   = firstProp(occ, "holder");
-      const positionId = firstProp(occ, "post");
-      if (!personId || !positionId) continue;
-      const person   = persons.get(personId);
-      const position = positions.get(positionId);
-      if (!person || !position) continue;
-      const positionName = firstProp(position, "name");
-      if (!positionName) continue;
-      const hit = matchPosition(positionName, agencyLookup);
-      if (!hit) { unmatched++; continue; }
-      matched++;
-      resolved.push({
-        personId, positionId,
-        personName:      firstProp(person, "name") ?? "Unknown",
-        agencyId:        hit.agency.id,
-        posTitle:        hit.posTitle,
-        isCurrent:       firstProp(occ, "status") === "current",
-        startDate:       firstProp(occ, "startDate"),
-        endDate:         firstProp(occ, "endDate"),
-        appointmentType: firstProp(occ, "description"),
-      });
-    }
-
-    console.info(`  Agency matches: ${matched.toLocaleString()}, unmatched: ${unmatched.toLocaleString()}`);
-
-    // ── Phase 2: Name-lookup for unknown persons (targeted, paginated) ─────
-    // PostgREST db-max-rows=1000 means fetching all officials is impossible
-    // client-side. Instead: collect only the names we actually need, then
-    // query in ilike batches (case-insensitive, PLUM names are ALL CAPS).
-    //
-    // FIX-325: normalize the lookup key with trim + collapsed-whitespace
-    // alongside the existing case-fold so "Adam  Scheinman" (two spaces) and
-    // "Adam Scheinman" (one) collapse to the same key. The DB column itself
-    // stays as-source (display value preserved).
-    const normNameKey = (s: string): string =>
-      s.trim().toLowerCase().replace(/\s+/g, " ");
-    const unknownNames = new Set<string>();
-    for (const r of resolved) {
-      if (!officialByPlumId.has(r.personId)) unknownNames.add(normNameKey(r.personName));
-    }
-
-    // FIX-1468 (cc-342 G2): EVERY row a key returns, not the first — the
-    // match is decided in phase 3 by resolvePlumNameMatch (./resolve.ts).
-    const officialByLowerName = new Map<string, PlumNameRow[]>();
-    // Batch ilike queries: PostgREST supports `.in()` on normal columns, but
-    // for case-insensitive we need ilike. Use paginated OR queries in chunks.
-    const nameArr = [...unknownNames];
-    const NAME_BATCH = 50;
-    for (let i = 0; i < nameArr.length; i += NAME_BATCH) {
-      const chunk = nameArr.slice(i, i + NAME_BATCH);
-      // Build OR filter: full_name.ilike.NAME1,full_name.ilike.NAME2,...
-      // A name containing a comma ("joseph knouff, jr.") would otherwise be
-      // parsed as two separate OR conditions → PostgREST "failed to parse logic
-      // tree" and the whole chunk's official lookup fails (plum_id bindings
-      // silently drop). Double-quote each value so reserved chars (comma, dot,
-      // parens) are literal; backslash-escape embedded " and \. Exact
-      // case-insensitive match semantics unchanged — no wildcards are appended.
-      const esc = (n: string): string => n.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-      const orFilter = chunk.map(n => `full_name.ilike."${esc(n)}"`).join(",");
-      // FIX-545: silent-zero left names unmatched → duplicate officials inserted.
-      const batch = rowsOrThrow(
-        await db
-          .from("officials")
-          .select("id, full_name, tier, is_active, source_ids")
-          .or(orFilter)
-          .order("id"),
-        "plum-book name-match preload",
-      ) as Array<PlumNameRow & { full_name: string }>;
-      for (const o of batch) {
-        const key = normNameKey(o.full_name);
-        const rows = officialByLowerName.get(key) ?? [];
-        rows.push({ id: o.id, tier: o.tier, is_active: o.is_active, source_ids: o.source_ids });
-        officialByLowerName.set(key, rows);
-      }
-    }
-
-    // ── Phase 3: Categorise unique persons ────────────────────────────────
-    // known     — already in officialByPlumId (loaded at startup)
-    // toLink    — found by name in allOfficials (from other pipelines)
-    // toInsert  — not found anywhere, need batch insert
-    interface NewOfficial {
-      full_name:       string;
-      role_title:      string;
-      is_active:       boolean;
-      jurisdiction_id: string;
-      source_ids:      { plum_id: string };
-      metadata:        { source: string; appointment_type: string | null };
-      _plumId:         string; // stripped before DB call
-    }
-    interface LinkUpdate {
-      id:                string;
-      plumId:            string;
-      existingSourceIds: Record<string, string> | null;
-      isCurrent:         boolean;
-      roleTitle:         string;
-    }
-
-    const toInsert: NewOfficial[] = [];
-    const toLink:   LinkUpdate[]  = [];
-    const seenPlumIds = new Set<string>();
-    // FIX-1468: appointees whose name two or more non-member rows hold, and
-    // whose name only a sitting member holds — each takes the unmatched path.
-    let nameAmbiguous = 0;
-    let nameSittingMember = 0;
-
-    for (const r of resolved) {
-      if (officialByPlumId.has(r.personId) || seenPlumIds.has(r.personId)) continue;
-      seenPlumIds.add(r.personId);
-
-      const byName = resolvePlumNameMatch(officialByLowerName.get(normNameKey(r.personName)) ?? []);
-      if (byName.kind === "link") {
-        officialByPlumId.set(r.personId, byName.row.id);
-        toLink.push({
-          id: byName.row.id, plumId: r.personId,
-          existingSourceIds: byName.row.source_ids,
-          isCurrent: r.isCurrent, roleTitle: r.posTitle.slice(0, 200),
-        });
-      } else {
-        if (byName.kind === "ambiguous") nameAmbiguous++;
-        else if (byName.sitting.length > 0) nameSittingMember++;
-        if (!federalJurisdictionId) continue;
-        toInsert.push({
-          full_name:       r.personName,
-          role_title:      r.posTitle.slice(0, 200),
-          is_active:       r.isCurrent,
-          jurisdiction_id: federalJurisdictionId,
-          source_ids:      { plum_id: r.personId },
-          metadata:        { source: "plum_book", appointment_type: r.appointmentType },
-          _plumId:         r.personId,
-        });
-      }
-    }
-
-    console.info(
-      `  Name matches: ${toLink.length} linked, ${nameAmbiguous} name_ambiguous, ` +
-        `${nameSittingMember} held only by a sitting member (FIX-1468)`,
-    );
-    result.metadata = { ...(result.metadata ?? {}), name_ambiguous: nameAmbiguous, name_sitting_member: nameSittingMember };
-
-    // Phase 3a: Batch insert new officials, get back IDs
-    const OFFICIAL_BATCH = 500;
-    for (let i = 0; i < toInsert.length; i += OFFICIAL_BATCH) {
-      const batch = toInsert.slice(i, i + OFFICIAL_BATCH);
-      const rows = batch.map(({ _plumId: _, ...row }) => row);
-      const { data: ins, error } = await db
-        .from("officials")
-        .insert(rows)
-        .select("id, source_ids");
-      if (error) {
-        result.failed += batch.length;
-        console.warn(`  Official batch insert error: ${error.message}`);
-        continue;
-      }
-      for (const o of ins ?? []) {
-        const plumId = (o.source_ids as Record<string, string>).plum_id;
-        if (plumId) { officialByPlumId.set(plumId, o.id as string); result.inserted++; }
-      }
-    }
-
-    // Phase 3b: Update name-matched officials to add plum_id (individual —
-    // these are few ~hundreds, from Wikidata/Congress pipelines). FIX-1468:
-    // is_active only on a row with no bioguide — plumLinkUpdate.
-    for (const u of toLink) {
-      const { error } = await db
-        .from("officials")
-        .update(plumLinkUpdate(u.existingSourceIds, u.plumId, u.isCurrent, new Date().toISOString()))
-        .eq("id", u.id);
-      if (!error) result.updated++;
-    }
-
-    // ── Phase 4: Collect connections, then batch-upsert ───────────────────
-    interface ConnectionRow {
-      from_type: string; from_id: string;
-      to_type: string;   to_id: string;
-      connection_type: string;
-      strength: number;
-      occurred_at: string | null; ended_at: string | null;
-      evidence_source: string;
-      metadata: Record<string, unknown>;
-    }
-
-    // Deduplicate by unique key (from_type,from_id,to_type,to_id,connection_type).
-    // A person can have multiple PLUM occupancies for the same agency — keep the
-    // current one when present, otherwise the most recent by start date.
-    const connMap = new Map<string, ConnectionRow>();
-    const currentsByAgency = new Map<string, Set<string>>();
-
-    for (const r of resolved) {
-      const officialId = officialByPlumId.get(r.personId);
-      if (!officialId) continue;
-
-      if (r.isCurrent) {
-        const s = currentsByAgency.get(r.agencyId) ?? new Set<string>();
-        s.add(officialId);
-        currentsByAgency.set(r.agencyId, s);
-      }
-
-      const row: ConnectionRow = {
-        from_type: "official", from_id: officialId,
-        to_type:   "agency",   to_id:   r.agencyId,
-        connection_type: "appointment",
-        strength:    r.isCurrent ? 1.0 : 0.5,
-        occurred_at: r.startDate,
-        ended_at:    r.endDate,
-        evidence_source: "plum_book",
-        metadata: {
-          start_date:        r.startDate,
-          end_date:          r.endDate,
-          position_title:    r.posTitle.slice(0, 300),
-          position_property: "plum_book",
-          appointment_type:  r.appointmentType,
-          is_current:        r.isCurrent,
-          source_date:       sourceDate,
-          plum_person_id:    r.personId,
-          plum_position_id:  r.positionId,
-        },
-      };
-      const key = `${officialId}|${r.agencyId}`;
-      const existing = connMap.get(key);
-      if (!existing || (!existing.metadata["is_current"] && r.isCurrent) ||
-          (existing.metadata["is_current"] === r.isCurrent &&
-           (r.startDate ?? "") > ((existing.metadata["start_date"] as string) ?? ""))) {
-        connMap.set(key, row);
-      }
-    }
-    const connections = [...connMap.values()];
-
-    const CONNECTION_BATCH = 500;
-    for (let i = 0; i < connections.length; i += CONNECTION_BATCH) {
-      const batch = connections.slice(i, i + CONNECTION_BATCH);
-      const { error } = await db
-        .from("entity_connections")
-        .upsert(batch, {
-          onConflict:       "from_type,from_id,to_type,to_id,connection_type",
-          ignoreDuplicates: false,
-        });
-      if (error) {
-        console.warn(`  Connection batch upsert error: ${error.message}`);
-        result.failed += batch.length;
-      }
-    }
-
-    // ── Close stale is_current connections ────────────────────────────────
-    let totalStaleClosed = 0;
-    for (const [agencyId, currentIds] of currentsByAgency) {
-      totalStaleClosed += await closeStaleConnections(db, agencyId, currentIds, today);
-    }
-    if (totalStaleClosed > 0) {
-      console.info(`  Stale connections closed: ${totalStaleClosed}`);
-    }
+    const imported = await runImport(db, { persons, positions, occupancies }, { today, sourceDate });
+    result.inserted = imported.inserted;
+    result.updated = imported.updated;
+    result.failed = imported.failed;
+    result.metadata = imported.metadata;
 
     // ── Persist version so next weekly run can skip if unchanged ──────────
     if (datasetIdx) await storeState(db, datasetIdx);

@@ -1,6 +1,6 @@
 /**
  * FIX-1468 (cc-342 G2) — plum-book's name match drops sitting members, links
- * one row or none, and never rewrites a member's `is_active`.
+ * one row or none, and a match writes the `plum_id` alone (cc-475 C).
  *
  * Runs via:  tsx --test src/pipelines/plum-book/resolve.test.ts
  */
@@ -27,22 +27,12 @@ test("G2: a sitting member is never linked", () => {
   assert.deepEqual(resolvePlumNameMatch([inactive]), { kind: "link", row: inactive });
 });
 
-test("G2: a former member alone is linked, and the row's is_active is not written", () => {
-  const m = resolvePlumNameMatch([former("f")]);
-  assert.deepEqual(m, { kind: "link", row: former("f") });
-  const update = plumLinkUpdate(former("f").source_ids, "usplum-1", true, NOW);
-  assert.deepEqual(update, { source_ids: { congress_gov: "Bf", plum_id: "usplum-1" }, updated_at: NOW });
-  assert.equal("is_active" in update, false);
-});
-
-test("G2: a non-member alone is linked, and is_active follows the appointee", () => {
+test("G2, C: a former member or a candidate alone is linked, and the write is the plum_id and nothing else", () => {
+  assert.deepEqual(resolvePlumNameMatch([former("f")]), { kind: "link", row: former("f") });
   assert.deepEqual(resolvePlumNameMatch([appointee("p")]), { kind: "link", row: appointee("p") });
-  assert.deepEqual(plumLinkUpdate(null, "usplum-2", true, NOW), {
-    source_ids: { plum_id: "usplum-2" }, updated_at: NOW, is_active: true,
-  });
-  assert.deepEqual(plumLinkUpdate(stub("s").source_ids, "usplum-3", false, NOW), {
-    source_ids: { fec_candidate_id: "Hs", plum_id: "usplum-3" }, updated_at: NOW, is_active: false,
-  });
+  assert.deepEqual(plumLinkUpdate(former("f").source_ids, "usplum-1", NOW), { source_ids: { congress_gov: "Bf", plum_id: "usplum-1" }, updated_at: NOW });
+  assert.deepEqual(plumLinkUpdate(stub("s").source_ids, "usplum-3", NOW), { source_ids: { fec_candidate_id: "Hs", plum_id: "usplum-3" }, updated_at: NOW });
+  assert.deepEqual(plumLinkUpdate(null, "usplum-2", NOW), { source_ids: { plum_id: "usplum-2" }, updated_at: NOW });
 });
 
 test("G2: two rows left after the members are dropped → none linked, both named", () => {
