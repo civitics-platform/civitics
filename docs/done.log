@@ -2116,3 +2116,4 @@
 2026-12-24 | FIX-1529 | 053a0455 | prod-only | [skip vercel] chore(fixes): record FIX-1529 on prod — nominee edges ended and current went from 174 to 0, and the six heads' edges are open
 2026-12-24 | FIX-1531 | dfc1e668 | prod-only | [skip vercel] chore(fixes): record FIX-1531 on prod — the 119th Congress's list was read whole, and the January 2025 cabinet is stored
 2026-12-24 | FIX-1537 | 799ae864 | prod-only | [skip vercel] chore(fixes): record FIX-1537 on prod — Agriculture's confirmations are stored, the Secretary's among them
+2026-12-25 | FIX-1541 | f8b28098 | local-only | [skip vercel] docs(ops): FIX-1541 — PLUM's record beside a confirmation, the end it gives and the five that are not ends, whose row the pass keeps active, the restore, and what a PLUM week writes; playbook E17's sequel (cc-469 Item 5)
