@@ -1,0 +1,54 @@
+{
+  "cc": "469",
+  "prompt": "cc-prompt-469-fix1541-plums-own-end-ends-a-confirmation-plums-record-kept-beside-it-a-held-row-is-active-only-with-an-open-appointment-the-restore-built-clone-proof-code-only.md",
+  "started_at": "2026-12-25T02:13:48Z",
+  "finished_at": "2026-12-25T02:35:29Z",
+  "head_before": "1e6606a7",
+  "head_after": "62c244e1",
+  "commits": [
+    {
+      "sha": "6297701d",
+      "subject": "[skip vercel] feat(data): a confirmation keeps the PLUM Book's record beside it and ends on PLUM's own end of that post; a nominee's row is active only while it holds an open appointment (cc-469 Item 1)"
+    },
+    {
+      "sha": "087d16f2",
+      "subject": "[skip vercel] feat(data): the restore that puts the PLUM Book records the first prod run wrote over back beside their confirmations, read from the committed plan file; dry by default, its prod key takes the session's claim and has not been run (cc-469 Item 2)"
+    },
+    {
+      "sha": "83ee432e",
+      "subject": "[skip vercel] fix(data): the PLUM restore ends by draining, not by process.exit — right after a fetch that aborted node on Windows and a finished run read as failed, exit 3221226505 (cc-469 Item 3)"
+    },
+    {
+      "sha": "f8b28098",
+      "subject": "[skip vercel] docs(ops): FIX-1541 — PLUM's record beside a confirmation, the end it gives and the five that are not ends, whose row the pass keeps active, the restore, and what a PLUM week writes; playbook E17's sequel (cc-469 Item 5)"
+    },
+    {
+      "sha": "a9149939",
+      "subject": "[skip vercel] docs(fixes): file FIX-1543 — the PLUM Book import writes over the Senate's confirmations and switches nominees' rows off on every change of its file, and the nominations pass puts both back (cc-469 Item 6)"
+    },
+    {
+      "sha": "62c244e1",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-469 — FIX-1541 closed local on f8b28098; FIX-1543 filed; 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1541"
+  ],
+  "fixes_filed": [
+    "FIX-1543"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1541",
+      "what": "on prod after the restore and the applied run that follows it: Susan Monarez's confirmed edge at HHS reads ended 2025-08-27 with end_source plum_book, Pamela Bondi's PLUM Book row reads inactive, and no row with a congress_gov id was written by the pass",
+      "after": "2026-12-25"
+    }
+  ]
+}
