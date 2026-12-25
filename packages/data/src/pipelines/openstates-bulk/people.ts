@@ -111,7 +111,8 @@ interface PersonRow {
   // youtube, instagram, facebook, wikidata) parsed but unused for now
 }
 
-function mapParty(party: string): PartyValue {
+/** Also the governors' (../governors/plan.ts). */
+export function mapParty(party: string): PartyValue {
   const p = (party || "").toLowerCase();
   if (p.includes("democrat"))    return "democrat";
   if (p.includes("republican"))  return "republican";

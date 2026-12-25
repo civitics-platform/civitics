@@ -75,6 +75,8 @@
     "data:agency-leadership:plum-restore": "tsx --env-file=../../.env.local src/scripts/agency-leadership-plum-restore.ts",
     "data:agency-leadership:plum-restore:prod": "tsx --env-file=../../.env.local.prod src/scripts/agency-leadership-plum-restore.ts --allow-prod",
     "data:opm-fte": "tsx --env-file=../../.env.local src/pipelines/opm-fte/index.ts",
+    "data:governors": "tsx --env-file=../../.env.local src/pipelines/governors/index.ts",
+    "data:governors:prod": "tsx --env-file=../../.env.local.prod src/scripts/governors-prod.ts --allow-prod",
     "data:plum-book": "tsx --env-file=../../.env.local src/pipelines/plum-book/index.ts",
     "data:plum-book:prod": "tsx --env-file=../../.env.local.prod src/scripts/plum-book-prod.ts --allow-prod",
     "data:votes-backfill": "tsx --env-file=../../.env.local src/pipelines/congress/votes-backfill.ts",

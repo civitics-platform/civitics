@@ -1,13 +1,27 @@
-/** FIX-1551 (cc-480) — who is governor on a day. Each test names its decision. */
+/**
+ * FIX-1551 (cc-480) — the governors: who is one on a day (rule.ts), then the
+ * whole run over an in-memory store: what it plans, what it writes, and that a
+ * second run writes nothing. Each test names its decision. The switch files and
+ * the prod key are in src/__tests__/fix1551-governors-switch.test.ts.
+ *
+ * One file and not three: run-tests.mjs hands every name to cmd.exe on one line.
+ */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { Binding } from "../agency-leadership/rule";
+import { applySwitch, parseArgs, runGovernors, runGovernorsPipeline, WikidataSilent } from "./index";
+import { lastNameOf, namesOf, officeName, partyOf } from "./plan";
 import { checkPage, comingAfter, endOf, governorOn, holderOf, readable, since, termStart, type Holder } from "./rule";
+import { WikidataGovernors, type GovernorSource, type Person } from "./wikidata";
 
 const TODAY = "2026-12-25";
 const h = (qid: string, start: string | null, end: string | null = null, over: Partial<Holder> = {}): Holder => ({
   qid, name: `Name ${qid}`, rank: "normal", start, startPrecision: start === null ? null : 11, end, endPrecision: end === null ? null : 11, ended: end !== null, ...over,
 });
+const named = (qid: string, name: string, start: string | null, end: string | null = null): Holder => h(qid, start, end, { name });
 const who = (hs: Holder[], day = TODAY) => governorOn(hs, day).governor?.qid ?? null;
 
 test("B: in office since 2019 with no end is the governor; an end of yesterday, or of the day itself, is not", () => {
@@ -91,4 +105,309 @@ test("I: the successor is the next to start, not today's governor; withdrawn wit
   const hs = [h("Q2", "2027-01-04"), h("Q3", "2031-01-06")];
   assert.deepEqual(endOf({ qid: "Q1", term_start: "2019-01-07" }, hs, "2031-02-01"), { on: "2027-01-03", from: "successor" });
   assert.deepEqual(endOf({ qid: "Q1", term_start: null }, hs, "2031-02-01"), { on: "2031-01-05", from: "successor" });
+});
+
+// ---------------------------------------------------------------------------
+// The run
+// ---------------------------------------------------------------------------
+
+type Row = Record<string, unknown>;
+
+// ── the store ───────────────────────────────────────────────────────────────
+
+const at = (r: Row, path: string): unknown => {
+  const [column = "", key] = path.split(/->>?/);
+  return key === undefined ? r[column] ?? null : (r[column] as Row | null)?.[key] ?? null;
+};
+/** One PostgREST `or` condition, of the three shapes the pass writes. */
+const condition = (text: string) => (r: Row): boolean => {
+  const [, path = "", op, value = ""] = /^(.+?)\.(in|cs|ilike)\.(.*)$/.exec(text) ?? [];
+  if (op === "in") return value.slice(1, -1).split(",").includes(String(at(r, path)));
+  if (op === "ilike") return String(at(r, path)).toLowerCase() === (JSON.parse(value) as string).toLowerCase();
+  const held = at(r, path), want = JSON.parse(JSON.parse(value) as string) as string[];
+  return Array.isArray(held) && want.every((w) => held.includes(w));
+};
+
+/** Tables as arrays, and the PostgREST calls the pass makes. */
+function store(tables: Record<string, Row[]>, fail: (table: string, kind: string) => string | null = () => null) {
+  const writes: string[] = [], calls: string[] = [];
+  let made = 0;
+  const from = (table: string) => {
+    const rows = (tables[table] ??= []), tests: Array<(r: Row) => boolean> = [];
+    let kind = "read", values: Row = {};
+    const run = () => {
+      const message = fail(table, kind);
+      if (message !== null) return { data: null, error: { message } };
+      if (kind === "insert") {
+        const row = { id: `made-${++made}`, created_at: `2026-12-25T00:00:${String(made).padStart(2, "0")}Z`, ...structuredClone(values) };
+        rows.push(row);
+        writes.push(`insert ${table}`);
+        return { data: [row], error: null };
+      }
+      const hit = rows.filter((r) => tests.every((f) => f(r)));
+      if (kind === "update") { for (const r of hit) Object.assign(r, structuredClone(values)); writes.push(`update ${table}`); }
+      return { data: structuredClone(hit), error: null };
+    };
+    const one = () => { const r = run(); return Promise.resolve(r.error ? r : { data: r.data?.[0] ?? null, error: null }); };
+    const where = (f: (r: Row) => boolean) => { tests.push(f); return q; };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const q: any = {
+      select: () => q, order: () => q, limit: () => q, maybeSingle: one, single: one,
+      eq: (c: string, v: unknown) => where((r) => at(r, c) === v),
+      in: (c: string, vs: unknown[]) => where((r) => vs.includes(at(r, c))),
+      or: (text: string) => { const fs = (text.match(/[^,(["]+(?:\([^)]*\)|"(?:\\.|[^"\\])*")/g) ?? []).map(condition); return where((r) => fs.some((f) => f(r))); },
+      insert: (v: Row) => { kind = "insert"; values = v; return q; },
+      update: (v: Row) => { kind = "update"; values = v; return q; },
+      then: (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => Promise.resolve().then(run).then(ok, bad),
+    };
+    return q;
+  };
+  return { db: { from, rpc: (name: string) => { calls.push(name); return Promise.resolve({ data: 0, error: null }); } }, tables, writes, calls };
+}
+
+// ── the planted world ───────────────────────────────────────────────────────
+
+const fact = (value: string, over: object = {}) => ({ value, rank: "normal", end: null, ended: false, ...over });
+const person = (over: Partial<Person> = {}): Person => ({ parties: [fact("Democratic Party")], families: [], bioguides: [], fecs: [], ...over });
+
+const PRITZKER = named("Q6103950", "JB Pritzker", "2019-01-14");
+interface World { holders?: Record<string, Holder[] | null>; pages?: Record<string, Holder[] | null>; people?: Record<string, Person>; silent?: string[] }
+const source = (w: World = {}): GovernorSource => {
+  const holders: Record<string, Holder[] | null> = { IL: [PRITZKER], ...w.holders };
+  return {
+    asked: 4,
+    states: async (states) => new Map(states.map((s) => {
+      const hs = holders[s] === undefined ? [] : holders[s]!, read = hs === null || hs.length === 0 ? null : hs;
+      return [s, { holders: read, why: read === null ? "Wikidata did not answer" : null, page: w.pages?.[s] === undefined ? read : w.pages[s]! }];
+    })),
+    people: async (qids) => new Map(qids.filter((q) => !w.silent?.includes(q)).map((q) => [q, w.people?.[q] ?? person()])),
+  };
+};
+const J = (short_name: string, name: string, type = "state"): Row => ({ id: `j-${short_name}`, short_name, name, type, is_synthetic: false, is_active: true });
+const world = (over: Record<string, Row[]> = {}) => store({
+  jurisdictions: [J("IL", "Illinois"), { ...J("SF", "State of Franklin"), is_synthetic: true }], governing_bodies: [], officials: [], ...over,
+});
+type Store = ReturnType<typeof store>;
+const go = (c: Store, s: GovernorSource, opts: { apply?: boolean; today?: string; asOf?: boolean } = {}) =>
+  runGovernors(c.db, { apply: true, today: TODAY, ...opts }, s);
+const officials = (c: Store) => c.tables["officials"] ?? [];
+
+// ── F, G, H: the row and the office ─────────────────────────────────────────
+
+test("F and G: a new governor is one office and one row with F's values; a second run plans and writes nothing", async () => {
+  const c = world();
+  const s = () => source({ people: { Q6103950: person({ families: [fact("Pritzker")] }) } });
+  const { result, plan } = await go(c, s());
+  assert.deepEqual(c.tables["governing_bodies"]?.map(({ jurisdiction_id, type, name, is_active }) => ({ jurisdiction_id, type, name, is_active })),
+    [{ jurisdiction_id: "j-IL", type: "executive", name: "Office of the Governor of Illinois", is_active: true }]);
+  const { id: _id, created_at: _at, ...row } = officials(c)[0]!;
+  assert.deepEqual(row, {
+    full_name: "JB Pritzker", last_name: "Pritzker", role_title: "Governor", party: "democrat", tier: "elected", governing_body_id: c.tables["governing_bodies"]![0]!["id"],
+    is_active: true, term_start: "2019-01-14", term_end: null, jurisdiction_id: "j-IL", source_ids: { wikidata_id: "Q6103950" }, metadata: { source: "wikidata_governors" },
+  });
+  assert.deepEqual([officials(c).length, result.inserted, result.updated, plan.counts["jurisdictions"]], [1, 2, 0, 1], "the synthetic state is not asked for");
+  assert.deepEqual(c.calls, ["backfill_governing_body_slugs"]);
+  c.writes.length = 0;
+  const second = await go(c, s());
+  assert.deepEqual([c.writes, second.plan.rows, second.plan.offices, second.result.inserted, second.result.updated], [[], [], [], 0, 0]);
+});
+
+test("F: the District has a mayor; an office's name reads as prose", () => {
+  const name = (s: string, n: string) => officeName({ id: "", short_name: s, name: n });
+  assert.deepEqual([name("DC", "District of Columbia"), name("VI", "U.S. Virgin Islands"), name("MP", "Northern Mariana Islands"), name("GU", "Guam")], [
+    "Office of the Mayor of the District of Columbia", "Office of the Governor of the U.S. Virgin Islands", "Office of the Governor of the Northern Mariana Islands", "Office of the Governor of Guam"]);
+});
+
+test("H: a row found by its Q id is changed only where a value differs, in one write; a value of another writer's is left", async () => {
+  const c = world();
+  await go(c, source());
+  Object.assign(officials(c)[0]!, { party: "other", next_election_date: "2030-11-05", source_ids: { wikidata_id: "Q6103950", plum_id: "x" } });
+  c.writes.length = 0;
+  const { plan } = await go(c, source());
+  assert.deepEqual([plan.rows.map((r) => [r.before, r.after]), c.writes], [[[{ party: "other" }, { party: "democrat" }]], ["update officials"]]);
+  assert.deepEqual([officials(c)[0]!["next_election_date"], officials(c)[0]!["source_ids"]], ["2030-11-05", { wikidata_id: "Q6103950", plum_id: "x" }]);
+});
+
+test("G and H: two offices, or two rows of one Q id: the oldest is taken, the rest are counted and left", async () => {
+  const c = world({ governing_bodies: [{ id: "g1", jurisdiction_id: "j-IL", type: "executive" }, { id: "g2", jurisdiction_id: "j-IL", type: "executive" }, { id: "g3", jurisdiction_id: "j-IL", type: "legislature_upper" }] });
+  await go(c, source());
+  officials(c).push({ ...structuredClone(officials(c)[0]!), id: "twin" });
+  const { plan } = await go(c, source());
+  assert.equal(officials(c)[0]!["governing_body_id"], "g1");
+  assert.deepEqual([plan.duplicates, plan.rows, plan.offices], [{ rows: ["twin"], offices: ["g2"] }, [], []]);
+});
+
+test("H and J: another source's row carrying the Q id is not taken and is listed; one of the name alone is listed apart", async () => {
+  const other = (id: string, full_name: string, source_ids: Row, src: string): Row =>
+    ({ id, full_name, role_title: "Candidate", tier: "candidate", is_active: true, source_ids, metadata: { source: src }, jurisdictions: { short_name: "IL" } });
+  const theirs = [
+    other("agency", "Somebody Else", { wikidata_id: "Q6103950" }, "wikidata_agency_leadership"), other("congress", "Jay Pritzker", { congress_gov: "P000001" }, "x"),
+    other("fec", "PRITZKER, JB", { fec_candidate_id: "H1IL01001", prior_fec_candidate_ids: ["H6IL09061"] }, "fec_bulk_cn"),
+    other("name", "jb pritzker", {}, "plum_book"), other("nobody", "Penny Pritzker", { congress_gov: "P000002" }, "x"),
+  ];
+  const c = world({ officials: structuredClone(theirs) });
+  const { plan } = await go(c, source({ people: { Q6103950: person({ bioguides: ["P000001"], fecs: ["H6IL09061"] }) } }));
+  assert.equal(plan.same_person.length, 1);
+  const [same] = plan.same_person;
+  assert.deepEqual(same!.by_id.map((r) => [r.id, r.ids]).sort(), [["agency", ["Wikidata Q6103950"]], ["congress", ["bioguide P000001"]], ["fec", ["FEC H6IL09061"]]]);
+  assert.deepEqual(same!.by_name.map((r) => [r.id, r.role_title, r.source]), [["name", "Candidate", "plum_book"]]);
+  assert.deepEqual(officials(c).slice(0, 5), theirs, "none of them is written");
+  assert.equal(officials(c).length, 6, "and the governor has a row of their own");
+});
+
+test("F: the party is the legislators' mapper's, Wikidata's preferred statement first; two parties at once are none, and named", () => {
+  const of = (...parties: Person["parties"]) => partyOf(person({ parties }), TODAY);
+  assert.deepEqual(of(fact("Alaska Democratic Party", { rank: "preferred" }), fact("Democratic Party")), { party: "democrat", two: [] });
+  assert.deepEqual(of(fact("Democratic Party", { end: "2002-01-01", ended: true }), fact("Republican Party")), { party: "republican", two: [] });
+  assert.deepEqual(of(fact("Democratic Party", { ended: true }), fact("Republican Party")).party, "republican", "an end stated as unknown is an end");
+  assert.deepEqual(of(fact("Republican Party"), fact("New Progressive Party")), { party: null, two: ["New Progressive Party", "Republican Party"] });
+  assert.deepEqual(of(), { party: null, two: [] });
+});
+
+test("F: the last name is a family name the name ends in, spelled as the name spells it, else none", () => {
+  assert.equal(lastNameOf("Tommy Tuberville", ["Hawley", "Tuberville"]), "Tuberville");
+  assert.equal(lastNameOf("Albert Bryan Jr.", ["Bryan"]), "Bryan");
+  assert.equal(lastNameOf("Jenniffer González", ["Gonzalez"]), "González");
+  assert.equal(lastNameOf("Lou Leon Guerrero", ["Leon"]), null);
+  assert.equal(lastNameOf("Pula Nikolao Pula", []), null);
+  assert.deepEqual([namesOf("Janet T. Mills"), namesOf("JB Pritzker")], [["Janet T. Mills", "Janet Mills"], ["JB Pritzker"]]);
+});
+
+// ── B, D, E, I: over the store ──────────────────────────────────────────────
+
+const NEXT = named("Q2", "Next Governor", "2027-01-11");
+const LEAVING = { ...PRITZKER, end: "2027-01-11", endPrecision: 11, ended: true };
+
+test("E and I: who starts tomorrow is said and not stored; on that day they are inserted and the sitting one ends", async () => {
+  const c = world(), s = () => source({ holders: { IL: [LEAVING, NEXT] } });
+  const { plan, result } = await go(c, s());
+  assert.deepEqual([plan.coming, result.metadata?.["coming"]], [[{ state: "IL", name: "Next Governor", starts: "2027-01-11" }], ["IL Next Governor 2027-01-11"]]);
+  assert.deepEqual(officials(c).map((r) => [r["full_name"], r["term_end"]]), [["JB Pritzker", null]], "an end not come is not stored");
+  const before = structuredClone(c.tables);
+  const dry = await go(c, s(), { apply: false, today: "2027-01-11", asOf: true });
+  assert.deepEqual(c.tables, before);
+  assert.deepEqual(dry.plan.rows.map((r) => [r.name, r.id === null, r.why, r.after.is_active, r.after.term_end]),
+    [["JB Pritzker", false, "ended: statement", false, "2027-01-11"], ["Next Governor", true, "new", true, null]]);
+  await go(c, s(), { today: "2027-01-11" });
+  assert.deepEqual(officials(c).map((r) => [r["full_name"], r["is_active"], r["term_end"]]), [["JB Pritzker", false, "2027-01-11"], ["Next Governor", true, null]]);
+  assert.equal(c.tables["governing_bodies"]?.length, 1, "the office is made once");
+  c.writes.length = 0;
+  await go(c, s(), { today: "2027-01-12" });
+  assert.deepEqual(c.writes, []);
+});
+
+test("I: an end with no day and no successor is null and said; the day is filled when Wikidata has it; one who returns is active again", async () => {
+  const c = world(), run = (hs: Holder[]) => go(c, source({ holders: { IL: hs } }));
+  await run([PRITZKER]);
+  const { plan, result } = await run([named("Q0", "Before", "2015-01-12", "2019-01-14")]);
+  assert.deepEqual([plan.nobody, plan.end_unknown, result.metadata?.["nobody"]], [["IL"], ["IL JB Pritzker"], ["IL"]]);
+  assert.deepEqual([officials(c)[0]!["is_active"], officials(c)[0]!["term_end"]], [false, null]);
+  await run([{ ...PRITZKER, end: "2026-12-20", endPrecision: 11, ended: true }]);
+  assert.equal(officials(c)[0]!["term_end"], "2026-12-20");
+  await run([PRITZKER]);
+  assert.deepEqual([officials(c).length, officials(c)[0]!["is_active"], officials(c)[0]!["term_end"]], [1, true, null]);
+});
+
+test("B and D: two in force are both named, and the page's other answer is printed; neither changes who is stored", async () => {
+  const c = world();
+  const { plan, result } = await go(c, source({ holders: { IL: [named("Q0", "Before", "2015-01-12"), PRITZKER] }, pages: { IL: [named("Q0", "Before", "2015-01-12")] } }));
+  assert.deepEqual(plan.two_in_force, [{ state: "IL", holders: [{ name: "JB Pritzker", since: "2019-01-14" }, { name: "Before", since: "2015-01-12" }] }]);
+  assert.deepEqual(result.metadata?.["page_differs"], ["IL: the office JB Pritzker since 2019-01-14, the page Before since 2015-01-12"]);
+  assert.deepEqual(officials(c).map((r) => r["full_name"]), ["JB Pritzker"]);
+});
+
+test("a state Wikidata did not answer for, or whose governor it did not describe, keeps its rows; silence on every state decides nothing", async () => {
+  const c = world({ jurisdictions: [J("IL", "Illinois"), J("OH", "Ohio")] });
+  const both = { OH: [named("Q9", "Mike DeWine", "2019-01-14")] };
+  await go(c, source({ holders: both }));
+  const before = structuredClone(c.tables);
+  const { plan, result } = await go(c, source({ holders: { ...both, IL: null } }));
+  assert.deepEqual([plan.unread, result.failed], [[{ state: "IL", why: "Wikidata did not answer" }], 1]);
+  assert.deepEqual((await go(c, source({ holders: both, silent: ["Q9"] }))).plan.unread, [{ state: "OH", why: "Wikidata did not answer about Mike DeWine" }]);
+  await assert.rejects(go(c, source({ holders: { IL: null, OH: null } })), WikidataSilent);
+  assert.deepEqual(c.tables, before);
+});
+
+test("a failed read of the pass's own rows, or of the offices, throws: read as empty it would insert them again", async () => {
+  for (const table of ["officials", "governing_bodies"]) {
+    const c = store(world().tables, (t, kind) => (t === table && kind === "read" ? "timeout" : null));
+    await assert.rejects(go(c, source()), /timeout/);
+    assert.deepEqual(c.writes, []);
+  }
+});
+
+test("an office that could not be inserted leaves its governor for the next run", async () => {
+  const c = store(world().tables, (t, kind) => (t === "governing_bodies" && kind === "insert" ? "refused" : null));
+  const { result } = await go(c, source());
+  assert.deepEqual([officials(c), result.inserted, result.failed], [[], 0, 2]);
+});
+
+// ── K: the switch, the dry run, the arguments ───────────────────────────────
+
+test("K: no switch row, a false one, one with another key and a failed read each give a dry run that writes its marked log row alone", async () => {
+  const row = (value: unknown) => [{ key: "governors_apply", value }];
+  const cases: Array<[Record<string, Row[]>, string | null]> = [
+    [{}, null], [{ pipeline_state: row({ enabled: false }) }, null], [{ pipeline_state: row({ enabled: true, by: "hand" }) }, null], [{ pipeline_state: row({ enabled: true }) }, "timeout"],
+  ];
+  for (const [state, failure] of cases) {
+    const c = store({ ...world().tables, ...state }, (t) => (t === "pipeline_state" ? failure : null));
+    assert.equal((await applySwitch(c.db)).on, false);
+    const log: Row[] = [];
+    await runGovernorsPipeline({}, c.db, {
+      source: source(), startSync: async (p) => { log.push({ start: p }); return "log"; }, completeSync: async (_id, r) => { log.push(r.metadata ?? {}); }, failSync: async () => { assert.fail(); },
+    });
+    assert.deepEqual([c.writes, log.length, log[0], log[1]!["dry_run"], (log[1]!["plan"] as Row)["governors"]], [[], 2, { start: "governors" }, true, 1]);
+  }
+});
+
+test("K: with the switch on a run writes, unless --dry-run or --as-of; a failed run closes its log row failed", async () => {
+  const on = () => store({ ...world().tables, pipeline_state: [{ key: "governors_apply", value: { enabled: true } }] });
+  const outside = (s: GovernorSource, log: string[]) => ({ source: s, startSync: async () => "log", completeSync: async () => { log.push("complete"); }, failSync: async (_: string, why: string) => { log.push(why); } });
+  for (const [opts, wrote] of [[{}, true], [{ dryRun: true }, false], [{ asOf: "2027-01-12" }, false]] as const) {
+    const c = on();
+    await runGovernorsPipeline(opts, c.db, outside(source(), []));
+    assert.equal(c.writes.length > 0, wrote, JSON.stringify(opts));
+  }
+  const log: string[] = [];
+  await assert.rejects(runGovernorsPipeline({}, on().db, outside(source({ holders: { IL: null } }), log)));
+  assert.match(log.join(), /nothing is decided/);
+  await assert.rejects(go(world(), source(), { asOf: true }), /never writes/);
+});
+
+test("K: the arguments, and nothing else", () => {
+  assert.deepEqual(parseArgs(["--allow-prod", "--", "--dry-run", "--plan", "p.json", "--as-of", "2027-01-12"]), { dryRun: true, planFile: "p.json", asOf: "2027-01-12" });
+  assert.deepEqual(parseArgs([]), { dryRun: false, planFile: undefined, asOf: undefined });
+  for (const bad of [["--plan"], ["--plan", "--dry-run"], ["--as-of"], ["--as-of", "January"], ["--as-of", "2027-13-01"], ["--dryrun"]]) assert.ok("error" in parseArgs(bad), bad.join(" "));
+});
+
+// ── asking Wikidata ─────────────────────────────────────────────────────────
+
+const WD = "http://www.wikidata.org/entity/";
+const v = (value: string) => ({ value });
+const STATES = Array.from({ length: 25 }, (_, i) => `S${String(i).padStart(2, "0")}`);
+/** Answers as Wikidata would for these states; `miss` says which queries it refuses. */
+const answering = (miss: (query: string) => boolean) => async (query: string): Promise<Binding[]> => {
+  if (miss(query)) throw new Error("Wikidata SPARQL 504");
+  const isos = [...query.matchAll(/"US-(S\d\d)"/g)].map((m) => m[1]!), qids = [...query.matchAll(/wd:(Q\d+)/g)].map((m) => m[1]!);
+  if (query.includes("P1313")) return isos.map((s) => ({ iso: v(`US-${s}`), office: v(`${WD}Q1${s.slice(1)}`), rank: v("http://wikiba.se/ontology#NormalRank") }));
+  if (query.includes("ps:P39")) return qids.map((q) => ({ office: v(WD + q), person: v(`${WD}Q9${q.slice(2)}`), personLabel: v("A Name"), start: v("2019-01-14T00:00:00Z"), startPrec: v("11"), rank: v("http://wikiba.se/ontology#NormalRank") }));
+  return [];
+};
+const asked = async (miss: (query: string) => boolean) => {
+  const w = new WikidataGovernors(answering(miss), async () => undefined);
+  const answers = await w.states(STATES);
+  return { asked: w.asked, unread: [...answers].filter(([, a]) => a.holders === null).map(([s]) => s) };
+};
+
+test("one question covers every state; one that misses twice is asked ten at a time, and only a ten that misses twice is unread", async () => {
+  assert.deepEqual(await asked(() => false), { asked: 3, unread: [] });
+  assert.deepEqual(await asked((q) => q.includes("ps:P39") && (q.match(/wd:Q/g) ?? []).length > 10), { asked: 7, unread: [] });
+  assert.deepEqual(await asked((q) => q.includes("ps:P39") && /wd:Q112\b/.test(q)), { asked: 8, unread: STATES.slice(10, 20) });
+  assert.deepEqual(await asked(() => true), { asked: 6, unread: STATES }, "two tens in a row: the third is not asked, nor the pages");
+});
+
+test("a label is asked only inside a branch that has an item: left outside, an id's row asks for every label Wikidata has", () => {
+  const src = readFileSync(join(__dirname, "wikidata.ts"), "utf8");
+  const query = src.slice(src.indexOf("export const peopleQuery"), src.indexOf("// The answers"));
+  assert.doesNotMatch(query.slice(query.lastIndexOf("UNION")), /LABEL|rdfs:label/);
 });

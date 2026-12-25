@@ -51,6 +51,7 @@ import { runAiSummariesPipeline } from "./ai-summaries";
 import { scoreComments } from "../scripts/score-comments";
 import { runAgenciesHierarchyPipeline } from "./agencies-hierarchy";
 import { runAgencyLeadershipPipeline } from "./agency-leadership";
+import { runGovernorsPipeline, WikidataSilent } from "./governors";
 import { runAgencyEnrichmentPipeline } from "./agency-enrichment";
 import { runOpmFtePipeline } from "./opm-fte";
 import { runPlumBookPipeline } from "./plum-book";
@@ -374,6 +375,7 @@ export interface NightlySyncResults {
     courtlistener?: NightlyPipelineResult;
     openstates?: NightlyPipelineResult;
     openstates_bulk_people?: NightlyPipelineResult;
+    governors?: NightlyPipelineResult;
     edgar?: NightlyPipelineResult;
     edgar_daily?: NightlyPipelineResult;
     agencies_hierarchy?: NightlyPipelineResult;
@@ -664,6 +666,24 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
       console.error("[nightly] openstates bulk people failed:", msg);
       results.pipelines.openstates_bulk_people = { status: "failed", error: msg };
       results.errors.push(`OpenStates bulk people: ${msg}`);
+    }
+  }
+
+  // 1c-gov. Daily — the governors, by Wikidata's office holders (FIX-1551): four
+  //     questions a night, so a change of governor lands on the day the office's
+  //     own statement gives. Dry until pipeline_state governors_apply is on.
+  //     Wikidata answering for no state is recorded `failed` and does not turn
+  //     the fec-phase red, as 1d's refused index does not.
+  {
+    const t0 = Date.now();
+    try {
+      const r = await runGovernorsPipeline();
+      results.pipelines.governors = { status: "complete", rows_added: r.inserted + r.updated, duration_ms: Date.now() - t0 };
+    } catch (err) {
+      const msg = errMsg(err);
+      console.error("[nightly] governors failed:", msg);
+      results.pipelines.governors = { status: "failed", error: msg, duration_ms: Date.now() - t0 };
+      if (!(err instanceof WikidataSilent)) results.errors.push(`Governors: ${msg}`);
     }
   }
 
