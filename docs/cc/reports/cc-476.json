@@ -1,0 +1,54 @@
+{
+  "cc": "476",
+  "prompt": "cc-prompt-476-fix1549-fix1550-one-plum-person-one-row-an-ambiguous-name-takes-the-row-appointed-there-the-import-behind-a-switch-with-a-prod-key-openstates-merges-source-ids-code-only.md",
+  "started_at": "2026-12-25T07:42:24Z",
+  "finished_at": "2026-12-25T08:09:11Z",
+  "head_before": "77bd490d",
+  "head_after": "1af3d2cc",
+  "commits": [
+    {
+      "sha": "cfe2538a",
+      "subject": "[skip vercel] fix(data): the PLUM Book import puts one new person on one row, gives an ambiguous name the row appointed at the agency, and stops showing as serving a person the file dropped (cc-476 Item 1)"
+    },
+    {
+      "sha": "8e6b4f48",
+      "subject": "[skip vercel] feat(data): the PLUM Book import writes only behind a switch, has a prod key under the claim, and rewrites no edge for a new file date alone (cc-476 Item 2)"
+    },
+    {
+      "sha": "52c004e4",
+      "subject": "[skip vercel] fix(data): FIX-1550 — the OpenStates writer merges source_ids on an update, so another source's id on a legislator's row survives (cc-476 Item 3)"
+    },
+    {
+      "sha": "8080c540",
+      "subject": "[skip vercel] docs(ops): FIX-1549 — one PLUM person one row, which row an ambiguous name takes, the person a file dropped, the import's switch and prod key, and prod's first import in three gated commands (cc-476 Item 5)"
+    },
+    {
+      "sha": "1af3d2cc",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-476 — FIX-1549 closed local on 8080c540 and FIX-1550 on 52c004e4; 36 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1549",
+    "FIX-1550"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1549",
+      "what": "on prod after the first import that writes: no name stands on two PLUM Book rows inserted by that run at one agency, and Brooke Rollins has no third row",
+      "after": "2026-12-25"
+    },
+    {
+      "fix": "FIX-1550",
+      "what": "on prod after an OpenStates import that follows this landing: Erica Schwartz's row still carries its nomination id, and the pass's next run plans no write for it",
+      "after": "2026-12-26"
+    }
+  ]
+}
