@@ -1,0 +1,66 @@
+{
+  "cc": "475",
+  "prompt": "cc-prompt-475-the-plum-book-imports-repair-a-row-reads-its-current-post-a-confirmations-edge-is-left-alone-agriculture-and-defense-matched-a-dry-run-clone-proof-code-only.md",
+  "started_at": "2026-12-25T05:39:08Z",
+  "finished_at": "2026-12-25T06:05:14Z",
+  "head_before": "b7912595",
+  "head_after": "b93cc91d",
+  "commits": [
+    {
+      "sha": "fdcf55f7",
+      "subject": "[skip vercel] fix(data): a PLUM Book person's row reads their current post, with its days, on every import; a name match writes the plum_id and nothing else (cc-475 Item 1)"
+    },
+    {
+      "sha": "6b86f8a1",
+      "subject": "[skip vercel] fix(data): the PLUM Book import leaves a confirmation's edge and a Wikidata head's alone, puts its record beside the confirmation, matches Agriculture, Defense and four more agencies, and writes only what differs (cc-475 Item 2)"
+    },
+    {
+      "sha": "cd7e365e",
+      "subject": "[skip vercel] feat(data): the PLUM Book import has a dry run and a plan file that holds every write with what it replaces (cc-475 Item 3)"
+    },
+    {
+      "sha": "655d7139",
+      "subject": "[skip vercel] docs(fixes): file FIX-1549 — the PLUM Book import inserts one new person as several rows when PLUM gives them an id a post (cc-475)"
+    },
+    {
+      "sha": "e1f44934",
+      "subject": "[skip vercel] docs(ops): FIX-1548, FIX-1543, FIX-1545 — what a PLUM Book row reads, whose edge the import writes, which agency a position is at, its dry run and plan, and prod's first import by hand; playbook E17's sequel (cc-475 Item 5)"
+    },
+    {
+      "sha": "b93cc91d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-475 — FIX-1548, FIX-1543 and FIX-1545 closed local on e1f44934; FIX-1549 filed; 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1548",
+    "FIX-1543",
+    "FIX-1545"
+  ],
+  "fixes_filed": [
+    "FIX-1549"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1548",
+      "what": "on prod after the first import that writes with this code: no PLUM Book row without a nomination id reads inactive while holding an open appointment that reads current, and EPA's institution page lists nobody as Current whose own page says Former",
+      "after": "2026-12-25"
+    },
+    {
+      "fix": "FIX-1543",
+      "what": "on prod after that import and the pass's run: no confirmation edge reads plum_book, and Martin Makary's, Aaron Reitz's and Abigail Slater's confirmations read ended on PLUM's day",
+      "after": "2026-12-25"
+    },
+    {
+      "fix": "FIX-1545",
+      "what": "on prod after that import: the Departments of Agriculture and Defense hold PLUM Book appointments",
+      "after": "2026-12-25"
+    }
+  ]
+}
