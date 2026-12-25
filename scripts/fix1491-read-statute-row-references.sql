@@ -90,7 +90,7 @@ WITH edge AS MATERIALIZED (
   (37, 'refuse', 'official_vote_stats', 'official_id = ANY($1)', NULL),
   (38, 'refuse', 'official_donor_totals', 'official_id = ANY($1)', NULL),
   (39, 'refuse', 'entity_activity_state', 'entity_id = ANY($1)', NULL),
-  (40, 'refuse', 'page_views', 'entity_type = ''official'' AND entity_id = ANY($1)', NULL),
+  (40, 'delete', 'page_views', 'entity_type = ''official'' AND entity_id = ANY($1)', NULL),
   (41, 'refuse', 'official_donor_rollup_mv', 'official_id = ANY($1)', NULL),
   (42, 'refuse', 'official_donor_bracket_totals', 'official_id = ANY($1)', NULL),
   (43, 'refuse', 'official_sector_affinity_rollup', 'official_id = ANY($1)', NULL),

@@ -23,7 +23,7 @@ test("cc-470 C: the read file and the delete file hold one list, and every store
   assert.deepEqual(stores(READ), list);
   assert.deepEqual(list.filter((s) => (s.role === "leave") !== (s.by !== "NULL")), []);
   assert.deepEqual(list.filter((s) => s.role === "delete").map((s) => s.table),
-    ["entity_tags", "entity_search_index", "enrichment_queue", "official_content_ids", "entity_connections", "officials"], "the officials rows go last");
+    ["page_views", "entity_tags", "entity_search_index", "enrichment_queue", "official_content_ids", "entity_connections", "officials"], "the officials rows go last");
 });
 
 test("cc-470 B: every store FIX-1429's delete names is classed, and the foreign keys are read from the catalog", () => {

@@ -1,6 +1,8 @@
 /** FIX-1527 (cc-466) — which claim agency-leadership's hand run on prod is under, and what it accepts. */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 import { parseArgs, underGatesClaim } from "./agency-leadership-prod";
 
@@ -19,4 +21,13 @@ test("the arguments: --dry-run and --plan, the key's --allow-prod, pnpm's bare -
   assert.deepEqual(parseArgs(["--plan"]), { error: "--plan needs a file" });
   assert.deepEqual(parseArgs(["--plan", "--dry-run"]), { error: "--plan needs a file" });
   assert.deepEqual(parseArgs(["--dryrun"]), { error: "unknown argument --dryrun" });
+});
+
+test("cc-474: both prod scripts end by draining, so a finished run is not read as failed on Windows", () => {
+  for (const name of ["agency-leadership-prod", "agency-leadership-plum-restore"]) {
+    const src = readFileSync(join(__dirname, `${name}.ts`), "utf8").replace(/^\s*\/\/.*$/gm, "");
+    const tail = src.slice(src.indexOf("if (require.main === module)"));
+    assert.match(tail, /main\(\)\.catch\([\s\S]*process\.exitCode = 1;/, name);
+    assert.doesNotMatch(tail, /process\.exit\(/, name);
+  }
 });

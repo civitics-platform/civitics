@@ -26,6 +26,9 @@
 --      count, and what the 'leave' stores still hold with the refresh that
 --      clears each.
 --
+-- page_views is a delete line, not a refusal (cc-474): it records whoever
+-- opened the page, a person reading or a crawler, and no work of anybody.
+--
 -- After it: a cached agency page still lists a deleted row until
 -- refresh_agency_page_cache() runs, and nothing schedules that. Run
 -- scripts/fix1520-refresh-agency-pages.sql when the NOTICE counts any there.
@@ -88,7 +91,7 @@ DECLARE
         (37, 'refuse', 'official_vote_stats', 'official_id = ANY($1)', NULL),
         (38, 'refuse', 'official_donor_totals', 'official_id = ANY($1)', NULL),
         (39, 'refuse', 'entity_activity_state', 'entity_id = ANY($1)', NULL),
-        (40, 'refuse', 'page_views', 'entity_type = ''official'' AND entity_id = ANY($1)', NULL),
+        (40, 'delete', 'page_views', 'entity_type = ''official'' AND entity_id = ANY($1)', NULL),
         (41, 'refuse', 'official_donor_rollup_mv', 'official_id = ANY($1)', NULL),
         (42, 'refuse', 'official_donor_bracket_totals', 'official_id = ANY($1)', NULL),
         (43, 'refuse', 'official_sector_affinity_rollup', 'official_id = ANY($1)', NULL),

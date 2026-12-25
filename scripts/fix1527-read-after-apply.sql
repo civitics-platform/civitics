@@ -1,7 +1,7 @@
 -- =============================================================================
--- scripts/fix1527-read-after-apply.sql — FIX-1527 (cc-466) — what the store
--- holds before and after agency-leadership's first applied run. READ-ONLY. ONE
--- statement, one jsonb_pretty row, so the two readings lie side by side.
+-- scripts/fix1527-read-after-apply.sql — FIX-1527 (cc-466, cc-474) — what the
+-- store holds before and after an applied run of agency-leadership. READ-ONLY.
+-- ONE statement, one jsonb_pretty row, so the two readings lie side by side.
 --
 --   node scripts/db-query.mjs --local --raw --timeout 30s --file scripts/fix1527-read-after-apply.sql
 --   node scripts/db-query.mjs --prod  --raw --timeout 30s --file scripts/fix1527-read-after-apply.sql
@@ -19,16 +19,28 @@
 --                       metadata.is_current is true: FIX-1529's fault, 0 after
 --                       an applied run), is_head
 --   ended_by_later      those a later confirmation ended (is_current false with
---                       an end_date): who, when, and the name of the confirmed
---                       head's edge at that agency that starts that day
+--                       an end_date, and no end_source plum_book): who, when,
+--                       and the name of the confirmed head's edge at that
+--                       agency that starts that day
+--   ended_by_plum       those the PLUM Book's record ended (end_source
+--                       plum_book, FIX-1541): who, the agency, the day, and the
+--                       row's role, source and is_active
+--   plum_records        confirmation edges carrying metadata.plum_book: count
 --   p488_ended_run_day  P488 edges ended on run_day with no end_date: name,
 --                       agency, role, the row's is_active, and end_known (false
 --                       is the rule's own mark for an end nobody recorded)
---   named_confirmations Rubio's at State and Rollins's at Agriculture, as stored
+--   named_confirmations Rubio's at State, Rollins's at Agriculture and Johnson's
+--                       at the CFPB, as stored
+--   pritzker            Penny Pritzker's row and edge at Commerce (FIX-1546)
 --   other_congress_ids  stored nomination ids, on rows and on edges, whose
 --                       leading Congress is not 119: count, and the first ten
 --   nomination_id_rows  officials rows carrying a nomination id, by
 --                       metadata.source: rows, active
+--   held_rows           those of source congress_nominations or plum_book whose
+--                       is_active disagrees with their appointments: active with
+--                       none open, inactive with one open. Each a count and the
+--                       first 40 by name. never_written marks a row the pass
+--                       leaves alone (a congress_gov id, or merged away)
 --   nomination_id_other each such row whose source is neither
 --                       congress_nominations nor plum_book, with its role and
 --                       the post its edge holds (FIX-1534)
@@ -50,7 +62,8 @@ WITH edge AS MATERIALIZED (
      AND e.connection_type = 'appointment'
      AND e.from_type = 'official' AND e.to_type = 'agency'
 ), noms AS (
-  SELECT edge.*, o.full_name, edge.metadata ->> 'is_current' = 'true' AS is_current,
+  SELECT edge.*, o.full_name, o.role_title, o.is_active, o.metadata ->> 'source' AS row_source,
+         edge.metadata ->> 'is_current' = 'true' AS is_current,
          edge.metadata ->> 'is_head' = 'true' AS is_head
     FROM edge LEFT JOIN public.officials o ON o.id = edge.from_id
    WHERE edge.evidence_source = 'congress_nominations'
@@ -70,7 +83,7 @@ WITH edge AS MATERIALIZED (
 ), run_day AS (
   SELECT (max(started_at) AT TIME ZONE 'UTC')::date AS d FROM runs
 ), later AS (
-  SELECT e.agency, e.full_name, e.occurred_at, e.ended_at,
+  SELECT e.agency, e.from_id AS official_id, e.full_name, e.occurred_at, e.ended_at,
          (SELECT string_agg(DISTINCT x.full_name, ' / ')
             FROM noms x
            WHERE x.to_id = e.to_id AND x.is_head AND x.from_id <> e.from_id
@@ -78,12 +91,23 @@ WITH edge AS MATERIALIZED (
     FROM noms e
    WHERE NOT COALESCE(e.is_current, false)
      AND e.metadata ->> 'end_date' IS NOT NULL
+     AND e.metadata ->> 'end_source' IS DISTINCT FROM 'plum_book'
 ), carry AS MATERIALIZED (
   SELECT o.id, o.full_name, o.role_title, o.is_active,
          o.metadata ->> 'source' AS source,
-         o.source_ids ->> 'congress_nomination_id' AS nomination_id
+         o.source_ids ->> 'congress_nomination_id' AS nomination_id,
+         o.source_ids ->> 'congress_gov' IS NOT NULL OR o.metadata ->> 'merged_into' IS NOT NULL AS never_written
     FROM public.officials o
    WHERE o.source_ids ->> 'congress_nomination_id' IS NOT NULL
+), held AS MATERIALIZED (
+  SELECT c.*, EXISTS (SELECT 1 FROM public.entity_connections e
+                       WHERE e.from_type = 'official' AND e.from_id = c.id AND e.to_type = 'agency'
+                         AND e.connection_type = 'appointment' AND e.ended_at IS NULL) AS serving
+    FROM carry c
+   WHERE c.source IN ('congress_nominations', 'plum_book')
+), held_out AS (
+  SELECT h.*, row_number() OVER (PARTITION BY h.is_active ORDER BY h.full_name, h.id) AS n
+    FROM held h WHERE h.is_active <> h.serving
 ), foreign_ids AS (
   SELECT 'row' AS held_by, c.full_name AS name, c.nomination_id FROM carry c
    WHERE split_part(c.nomination_id, '-', 1) <> '119'
@@ -123,6 +147,14 @@ SELECT jsonb_pretty(jsonb_build_object(
                          'ended_and_current', count(*) FILTER (WHERE is_current AND ended_at IS NOT NULL),
                          'is_head', count(*) FILTER (WHERE is_head)) FROM noms),
   'ended_by_later', (SELECT COALESCE(jsonb_agg(to_jsonb(l) ORDER BY l.agency, l.full_name), '[]'::jsonb) FROM later l),
+  'ended_by_plum', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                             'agency', n.agency, 'agency_id', n.to_id, 'official_id', n.from_id,
+                             'full_name', n.full_name, 'position_title', n.metadata ->> 'position_title',
+                             'occurred_at', n.occurred_at, 'ended_at', n.ended_at,
+                             'role_title', n.role_title, 'row_source', n.row_source, 'is_active', n.is_active)
+                           ORDER BY n.agency, n.full_name), '[]'::jsonb)
+                      FROM noms n WHERE n.metadata ->> 'end_source' = 'plum_book'),
+  'plum_records', (SELECT count(*) FROM noms n WHERE jsonb_typeof(n.metadata -> 'plum_book') = 'object'),
   'p488_ended_run_day', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                                   'agency', w.agency, 'full_name', w.full_name, 'role_title', w.role_title,
                                   'is_active', w.is_active, 'end_known', w.metadata -> 'end_known')
@@ -131,14 +163,20 @@ SELECT jsonb_pretty(jsonb_build_object(
                           WHERE w.prop = 'P488' AND w.ended_at = (SELECT d FROM run_day)
                             AND w.metadata ->> 'end_date' IS NULL),
   'named_confirmations', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-                                   'agency', n.agency, 'official_id', n.from_id, 'full_name', n.full_name,
+                                   'agency', n.agency, 'agency_id', n.to_id, 'official_id', n.from_id, 'full_name', n.full_name,
                                    'position_title', n.metadata ->> 'position_title',
                                    'nomination_id', n.metadata ->> 'congress_nomination_id',
                                    'occurred_at', n.occurred_at, 'ended_at', n.ended_at, 'is_head', n.is_head)
                                  ORDER BY n.agency), '[]'::jsonb)
                             FROM noms n
                            WHERE (n.agency = 'DOS' AND n.full_name ILIKE '%rubio%')
-                              OR (n.agency = 'USDA' AND n.full_name ILIKE '%rollins%')),
+                              OR (n.agency = 'USDA' AND n.full_name ILIKE '%rollins%')
+                              OR (n.agency = 'CFPB' AND n.full_name ILIKE '%johnson%')),
+  'pritzker', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                        'agency', w.agency, 'agency_id', w.to_id, 'official_id', w.from_id, 'full_name', w.full_name,
+                        'role_title', w.role_title, 'is_active', w.is_active, 'term_start', w.term_start, 'term_end', w.term_end,
+                        'edge_start', w.occurred_at, 'edge_end', w.ended_at, 'edge_metadata', w.metadata)), '[]'::jsonb)
+                 FROM wiki w WHERE w.agency = 'DOC' AND w.full_name ILIKE '%pritzker%'),
   'other_congress_ids', (SELECT jsonb_build_object('n', count(*), 'first_ten', COALESCE((
                                   SELECT jsonb_agg(to_jsonb(t)) FROM (
                                     SELECT * FROM foreign_ids ORDER BY held_by, nomination_id LIMIT 10) t), '[]'::jsonb))
@@ -147,6 +185,14 @@ SELECT jsonb_pretty(jsonb_build_object(
                            FROM (SELECT COALESCE(source, 'no_source') AS source, count(*) AS n,
                                         count(*) FILTER (WHERE is_active) AS active
                                    FROM carry GROUP BY 1) s),
+  'held_rows', (SELECT jsonb_build_object(
+                  'active_with_none_open', count(*) FILTER (WHERE h.is_active),
+                  'inactive_with_one_open', count(*) FILTER (WHERE NOT h.is_active),
+                  'names', COALESCE(jsonb_agg(jsonb_build_object(
+                             'id', h.id, 'full_name', h.full_name, 'role_title', h.role_title, 'source', h.source,
+                             'is_active', h.is_active, 'never_written', h.never_written)
+                           ORDER BY h.is_active DESC, h.n) FILTER (WHERE h.n <= 40), '[]'::jsonb))
+                  FROM held_out h),
   'nomination_id_other', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                                    'id', c.id, 'full_name', c.full_name, 'role_title', c.role_title,
                                    'is_active', c.is_active, 'source', c.source, 'nomination_id', c.nomination_id,
