@@ -2128,3 +2128,5 @@
 2026-12-25 | FIX-1541 | 4ee582c4 | prod-only | [skip vercel] chore(fixes): record FIX-1541 on prod — people the PLUM Book says left read as having left
 2026-12-25 | FIX-1544 | bf7d5fe8 | prod-only | [skip vercel] chore(fixes): record FIX-1544 on prod — the CFPB's confirmation is stored
 2026-12-25 | FIX-1546 | 1056d823 | prod-only | [skip vercel] chore(fixes): record FIX-1546 on prod — Penny Pritzker's row reads the office's title and dates
+2026-12-25 | FIX-1549 | 8080c540 | local-only | [skip vercel] docs(ops): FIX-1549 — one PLUM person one row, which row an ambiguous name takes, the person a file dropped, the import's switch and prod key, and prod's first import in three gated commands (cc-476 Item 5)
+2026-12-25 | FIX-1550 | 52c004e4 | local-only | [skip vercel] fix(data): FIX-1550 — the OpenStates writer merges source_ids on an update, so another source's id on a legislator's row survives (cc-476 Item 3)
