@@ -2123,3 +2123,8 @@
 2026-12-25 | FIX-1543 | e1f44934 | local-only | [skip vercel] docs(ops): FIX-1548, FIX-1543, FIX-1545 — what a PLUM Book row reads, whose edge the import writes, which agency a position is at, its dry run and plan, and prod's first import by hand; playbook E17's sequel (cc-475 Item 5)
 2026-12-25 | FIX-1545 | e1f44934 | local-only | [skip vercel] docs(ops): FIX-1548, FIX-1543, FIX-1545 — what a PLUM Book row reads, whose edge the import writes, which agency a position is at, its dry run and plan, and prod's first import by hand; playbook E17's sequel (cc-475 Item 5)
 2026-12-25 | FIX-1548 | e1f44934 | local-only | [skip vercel] docs(ops): FIX-1548, FIX-1543, FIX-1545 — what a PLUM Book row reads, whose edge the import writes, which agency a position is at, its dry run and plan, and prod's first import by hand; playbook E17's sequel (cc-475 Item 5)
+2026-12-25 | FIX-1491 | 23b454de | prod-only | [skip vercel] chore(fixes): close FIX-1491 on prod — the 18 officials rows named after laws are deleted
+2026-12-25 | FIX-1527 | e8fd1ef0 | prod-only | [skip vercel] chore(fixes): close FIX-1527 on prod — agency heads who left read as former
+2026-12-25 | FIX-1541 | 4ee582c4 | prod-only | [skip vercel] chore(fixes): record FIX-1541 on prod — people the PLUM Book says left read as having left
+2026-12-25 | FIX-1544 | bf7d5fe8 | prod-only | [skip vercel] chore(fixes): record FIX-1544 on prod — the CFPB's confirmation is stored
+2026-12-25 | FIX-1546 | 1056d823 | prod-only | [skip vercel] chore(fixes): record FIX-1546 on prod — Penny Pritzker's row reads the office's title and dates
