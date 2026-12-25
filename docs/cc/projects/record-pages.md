@@ -51,6 +51,7 @@ steps:
   - {id: s5zj, kind: cc, ref: "cc-466", title: "the agency heads' switch on prod and the first applied run (FIX-1527)", done: 2026-12-24}
   - {id: s5zk, kind: cc, ref: "cc-469", title: "PLUM's own end ends a confirmation; PLUM's record kept beside it; a held row is active only with an open appointment (FIX-1541)", done: 2026-12-25}
   - {id: s5zl, kind: cc, ref: "cc-470", title: "the statute rows' delete built and rehearsed (FIX-1491); the CFPB's name matched; a former head keeps the office statement's title and dates; the PLUM Book's agency match read", done: 2026-12-25}
+  - {id: s5zm, kind: cc, ref: "cc-472", title: "an official's page says Former in the role line and says when an ended record has no dates; the district page's Follow button and view count; Counties", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 

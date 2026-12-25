@@ -1411,7 +1411,10 @@ read.
   zero ("District 6"), `00` reads "At-large" and `98` "Delegate". A legislative
   number is as stored ("District 026"). A legislator's card prints the stored
   `district_name` with "District" once; a congressional card has no district
-  line.
+  line. The header also holds the view count (`PageViewTracker`) and the
+  Follow button (`DistrictFollow`, an `import()` made once the page is up),
+  both keyed `jurisdiction` + the district's id as on its old `/jurisdictions`
+  page, so earlier follows and views still count (cc-472).
 
 - **What it fetches, and when.** On a view: the one baked file for its chamber
   (`congressional` → `<st>.json`, `upper` → `<st>-sldu.json`, `lower` →
@@ -4177,6 +4180,23 @@ next nightly while the writer is in the tree; revert the writer first.
 The pages print a term through `apps/civitics/src/lib/term-line.ts`: "present"
 only for an active record with no end, and "end date not on record" for an
 inactive one with none.
+
+**What an official's header says of a former holder (cc-472).** The role line
+reads "Former <title>" when the grey Former pill shows: the row is inactive
+and, on a linked person's page, no record of theirs is an office held now
+(`personHeader`, then `headerRoleLine` in `person-records.ts`). A candidacy
+keeps its title, active or not, and a title already stored as "Former …" is
+not doubled. The Term line reads "dates not on record" when the record the
+header describes is ended, is not a candidacy and holds neither `term_start`
+nor `term_end` (`headerTermLine` in `term-line.ts`): 4,165 of the clone's
+4,605 inactive office rows on 2026-12-25, most of them `plum_book` and
+Legistar rows. The JSON-LD `jobTitle`, the page's description and the OG image
+print the stored title, and the directory's card and list are as they were.
+Both lines are words over the row: a wrong title, a missing date or a wrong
+`is_active` is the row's writer's to fix. The clone holds 757 inactive
+officials with an open appointment the PLUM Book or the Senate's record calls
+current; their pages read "Former" while the agency's Leadership list, which
+reads the edge, says "Current" (FIX-1548).
 
 **The tenure tag reads the same clock (cc-382).** The rule tagger's tenure tag
 (`tagOfficials` in `packages/data/src/pipelines/tags/rules.ts`, every night:
