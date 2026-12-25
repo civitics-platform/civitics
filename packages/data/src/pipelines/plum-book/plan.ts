@@ -6,7 +6,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import { edgeKey, plumRecord, type EdgeValues, type PlumRecord, type StoredEdge } from "../agency-leadership/plan";
-import type { PlumNameRow } from "./resolve";
+import { nameKey, type PlumNameRow } from "./resolve";
 
 /** One occupancy of PLUM's file that the run gave to one of our agencies. */
 export interface PlumOccupancy {
@@ -66,6 +66,30 @@ export function decideRow(row: StoredPlumRow, lead: PlumOccupancy): RowDiff | nu
   if (changed.length === 0) return null;
   const pick = (from: Partial<PlumRowValues>) => Object.fromEntries(changed.map((k) => [k, from[k]])) as Partial<PlumRowValues>;
   return { before: pick(row as PlumRowValues), after: pick(want) };
+}
+
+/** A row to insert: the PLUM ids it stands for, and what the file has of them all, in its order. */
+export interface NewRow { plumIds: string[]; records: PlumOccupancy[]; lead: PlumOccupancy }
+
+/**
+ * The rows the people new to us get (FIX-1549). PLUM gives a person an id a
+ * post, so ids that share a name at one agency are one person on one row. The
+ * same name at two agencies is not joined, nor is an id whose own posts are at
+ * two: nothing is guessed across agencies.
+ */
+export function newRows(records: readonly PlumOccupancy[]): NewRow[] {
+  const agencies = new Map<string, Set<string>>();
+  for (const r of records) agencies.set(r.personId, (agencies.get(r.personId) ?? new Set()).add(r.agencyId));
+  const rows = new Map<string, PlumOccupancy[]>();
+  for (const r of records) {
+    const key = agencies.get(r.personId)?.size === 1 ? `${r.agencyId}|${nameKey(r.personName)}` : r.personId;
+    const own = rows.get(key);
+    if (own) own.push(r); else rows.set(key, [r]);
+  }
+  return [...rows.values()].flatMap((own) => {
+    const lead = leadRecord(own);
+    return lead === null ? [] : [{ plumIds: [...new Set(own.map((r) => r.personId))], records: own, lead }];
+  });
 }
 
 // ---------------------------------------------------------------------------

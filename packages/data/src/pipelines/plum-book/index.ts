@@ -32,10 +32,10 @@ import { edgesHeldBy } from "../agency-leadership";
 import { edgeKey } from "../agency-leadership/plan";
 import { SegmentTally, positionMatcher, type AgencyRecord, type AliasUsed, type UnmatchedSegment } from "./agencies";
 import {
-  decideEdges, decideRow, leadRecord, rowValues, wantedEdges,
+  decideEdges, decideRow, keepsRow, leadRecord, newRows, rowValues, wantedEdges,
   type EdgeWrite, type EdgesPlan, type PlacedOccupancy, type PlumOccupancy, type PlumRowValues, type RowDiff, type StoredPlumRow,
 } from "./plan";
-import { plumLinkUpdate, resolvePlumNameMatch } from "./resolve";
+import { isSittingMember, nameKey, plumLinkUpdate, resolvePlumNameMatch } from "./resolve";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
@@ -237,7 +237,7 @@ const WRITES_AT_ONCE = 4;
 // The import
 // ---------------------------------------------------------------------------
 
-const ROW_COLUMNS = "id, full_name, tier, role_title, is_active, term_start, term_end, source_ids, metadata";
+const ROW_COLUMNS = "id, created_at, full_name, tier, role_title, is_active, term_start, term_end, source_ids, metadata";
 
 /** Before a new person's row has an id, it goes by this and their plum id. */
 const NEW = "new:";
@@ -248,7 +248,12 @@ interface RowChange { row: StoredPlumRow; agency: string; plumId: string | null;
 type RowColumns = Partial<PlumRowValues> & { plum_id?: string | null };
 export interface ImportPlan {
   dry_run: boolean; today: string; source_date: string; counts: Record<string, unknown>;
-  rows_to_insert: Array<PlumRowValues & { name: string; plum_id: string; agency: string }>;
+  /** `plum_ids` are every id the row stands for; it carries `plum_id`. */
+  rows_to_insert: Array<PlumRowValues & { name: string; plum_id: string; plum_ids: string[]; agency: string }>;
+  /** The names this run puts on two or more new rows: ids at different agencies are not joined. */
+  names_on_two_rows: Array<{ name: string; rows: Array<{ agency: string; plum_ids: string[] }> }>;
+  /** Of the names two or more stored rows hold, the row each person took: the one appointed at their agency. */
+  taken_by_appointment: Array<{ name: string; plum_id: string; agency: string; id: string; source: string | null; role_title: string }>;
   /** Each changed row's changed columns. */
   rows: Array<{ id: string; name: string; agency: string; source: string | null; before: RowColumns; after: RowColumns }>;
   edges_to_insert: EdgeWrite[]; edges: EdgeWrite[];
@@ -370,16 +375,13 @@ export async function runImport(
   // PostgREST db-max-rows=1000 means fetching all officials is impossible
   // client-side. Instead: collect only the names we actually need, then
   // query in ilike batches (case-insensitive, PLUM names are ALL CAPS).
-  //
-  // FIX-325: normalize the lookup key with trim + collapsed-whitespace
-  // alongside the existing case-fold so "Adam  Scheinman" (two spaces) and
-  // "Adam Scheinman" (one) collapse to the same key. The DB column itself
-  // stays as-source (display value preserved).
-  const normNameKey = (s: string): string =>
-    s.trim().toLowerCase().replace(/\s+/g, " ");
   const unknownNames = new Set<string>();
+  const unknown = new Map<string, PlumOccupancy[]>(); // by plum id, in the file's order
   for (const r of resolved) {
-    if (!rowOf.has(r.personId)) unknownNames.add(normNameKey(r.personName));
+    if (rowOf.has(r.personId)) continue;
+    unknownNames.add(nameKey(r.personName));
+    const own = unknown.get(r.personId);
+    if (own) own.push(r); else unknown.set(r.personId, [r]);
   }
 
   // FIX-1468 (cc-342 G2): EVERY row a key returns, not the first — the
@@ -410,7 +412,7 @@ export async function runImport(
       "plum-book name-match preload",
     ) as StoredPlumRow[];
     for (const o of batch) {
-      const key = normNameKey(o.full_name);
+      const key = nameKey(o.full_name);
       const rows = officialByLowerName.get(key) ?? [];
       rows.push(o);
       officialByLowerName.set(key, rows);
@@ -418,33 +420,40 @@ export async function runImport(
   }
 
   // ── Phase 3: Whose row each person takes ──────────────────────────────
-  // By plum_id, else by name (resolve.ts), else a new row.
-  const inserted = new Map<string, PlumOccupancy[]>(); // a new person's records, by plum id
+  // By plum_id, else by name (resolve.ts), else a new row, one a person (plan.ts).
   const linked = new Map<string, string>();            // row id → the plum id that reached it by name
   const linkedFrom: string[] = [];                    // the source of each row a name reached
-  // FIX-1468: appointees whose name two or more non-member rows hold, and
-  // whose name only a sitting member holds — each takes the unmatched path.
+  const taken: ImportPlan["taken_by_appointment"] = [];
+  // FIX-1468: appointees whose name two or more non-member rows hold, none of
+  // them appointed at the agency, and whose name only a sitting member holds:
+  // each takes the unmatched path.
   let nameAmbiguous = 0;
   let nameSittingMember = 0;
-  for (const r of resolved) {
-    const own = inserted.get(r.personId);
-    if (own) { own.push(r); continue; }
-    if (rowOf.has(r.personId)) continue;
-    const byName = resolvePlumNameMatch(officialByLowerName.get(normNameKey(r.personName)) ?? []);
+  const shared = [...officialByLowerName.values()].map((rows) => rows.filter((r) => !isSittingMember(r))).filter((rows) => rows.length > 1);
+  const heldByShared = await edgesHeldBy(db, shared.flat().map((r) => r.id));
+  const appointed = (rowId: string, agencyId: string): boolean => heldByShared.has(edgeKey(rowId, agencyId));
+  for (const [plumId, records] of unknown) {
+    const { personName: name } = records[0] as PlumOccupancy;
+    const byName = resolvePlumNameMatch(officialByLowerName.get(nameKey(name)) ?? [], records.map((r) => r.agencyId), appointed);
     if (byName.kind === "link") {
-      rowOf.set(r.personId, byName.row);
-      linked.set(byName.row.id, r.personId);
-      linkedFrom.push(byName.row.metadata?.source ?? "none");
+      const { row } = byName, source = row.metadata?.source ?? null;
+      rowOf.set(plumId, row);
+      linked.set(row.id, plumId);
+      linkedFrom.push(source ?? "none");
+      if (byName.by === "appointment") {
+        const at = records.find((r) => appointed(row.id, r.agencyId));
+        taken.push({ name, plum_id: plumId, agency: at?.agency ?? "", id: row.id, source, role_title: row.role_title });
+      }
       continue;
     }
     if (byName.kind === "ambiguous") nameAmbiguous++;
     else if (byName.sitting.length > 0) nameSittingMember++;
-    inserted.set(r.personId, [r]);
   }
   console.info(
-    `  Name matches: ${linkedFrom.length} linked, ${nameAmbiguous} name_ambiguous, ` +
+    `  Name matches: ${linkedFrom.length} linked, ${taken.length} of them by appointment, ${nameAmbiguous} name_ambiguous, ` +
       `${nameSittingMember} held only by a sitting member (FIX-1468)`,
   );
+  const fresh = newRows(resolved.filter((r) => !rowOf.has(r.personId)));
 
   // What each stored row changes. PLUM lists some people under two ids and a
   // row stores one, so each run linked the other id over the first (1,064 rows
@@ -467,9 +476,10 @@ export async function runImport(
   }
 
   // ── Phase 4: What each pair's edge needs, given what it holds ─────────
+  const newRowOf = new Map(fresh.flatMap((n) => n.plumIds.map((id) => [id, NEW + n.lead.personId] as const)));
   const placed: PlacedOccupancy[] = resolved.flatMap((r) => {
-    const row = rowOf.get(r.personId);
-    return row ? [{ ...r, official: row.id }] : federalJurisdictionId ? [{ ...r, official: NEW + r.personId }] : [];
+    const row = rowOf.get(r.personId), planned = newRowOf.get(r.personId);
+    return row ? [{ ...r, official: row.id }] : federalJurisdictionId && planned ? [{ ...r, official: planned }] : [];
   });
   const wanted = wantedEdges(placed, sourceDate);
   const edges = decideEdges(wanted, await edgesHeldBy(db, [...recordsOn.keys()]));
@@ -479,36 +489,49 @@ export async function runImport(
   const stale: OpenEdge[] = [];
   for (const [agencyId, currentIds] of currentsByAgency) stale.push(...await staleAt(db, agencyId, currentIds, wanted));
 
-  const toInsert = !federalJurisdictionId ? [] : [...inserted].flatMap(([plumId, records]) => {
-    const lead = leadRecord(records);
-    return lead === null ? [] : [{ agency: lead.agency, row: {
-      full_name:       lead.personName,
-      ...rowValues(lead),
-      jurisdiction_id: federalJurisdictionId,
-      source_ids:      { plum_id: plumId },
-      metadata:        { source: "plum_book", appointment_type: lead.appointmentType },
-    } }];
-  });
+  // A person the file dropped stops reading as serving (FIX-1549): a row the
+  // import keeps, no id of which is in the file, with no open appointment at an
+  // agency, from any source, once the sweep has run. Its title and dates stay.
+  const notInFile = carrying.filter((row) => row.is_active === true && keepsRow(row) && !recordsOn.has(row.id) && !persons.has(row.source_ids?.["plum_id"] ?? ""));
+  const swept = new Set(stale.map((e) => e.id));
+  const heldByGone = await edgesHeldBy(db, notInFile.map((row) => row.id));
+  const serving = new Set([...heldByGone.values()].filter((e) => e.ended_at === null && !swept.has(e.id)).map((e) => e.from_id));
+  const dropped = notInFile.filter((row) => !serving.has(row.id));
+  for (const row of dropped) rowChanges.push({ row, agency: "", plumId: null, diff: { before: { is_active: true }, after: { is_active: false } } });
+
+  const toInsert = !federalJurisdictionId ? [] : fresh.map(({ lead, plumIds }) => ({ agency: lead.agency, plumIds, row: {
+    full_name:       lead.personName,
+    ...rowValues(lead),
+    jurisdiction_id: federalJurisdictionId,
+    source_ids:      { plum_id: lead.personId },
+    metadata:        { source: "plum_book", appointment_type: lead.appointmentType },
+  } }));
+  const sameName = new Map<string, typeof toInsert>();
+  for (const n of toInsert) sameName.set(nameKey(n.row.full_name), [...(sameName.get(nameKey(n.row.full_name)) ?? []), n]);
+  const namesOnTwoRows = [...sameName.values()].filter((rows) => rows.length > 1)
+    .map((rows) => ({ name: rows[0]?.row.full_name ?? "", rows: rows.map((n) => ({ agency: n.agency, plum_ids: n.plumIds })) }));
+  for (const n of namesOnTwoRows) console.info(`  ${n.name}: ${n.rows.length} new rows, not joined: ${n.rows.map((x) => x.agency).join(", ")}`);
 
   // ── What the run says of itself ────────────────────────────────────────
   const diffs = rowChanges.flatMap((c) => c.diff ?? []);
   const has = (k: keyof PlumRowValues) => (d: RowDiff) => k in d.after;
   const counts = {
     rows: {
-      insert: toInsert.length, update: rowChanges.length,
-      activate: diffs.filter((d) => d.after.is_active === true).length, deactivate: diffs.filter((d) => d.after.is_active === false).length,
+      insert: toInsert.length, ids_joined: toInsert.reduce((n, x) => n + x.plumIds.length - 1, 0), names_on_two_rows: namesOnTwoRows.length, update: rowChanges.length,
+      activate: diffs.filter((d) => d.after.is_active === true).length, deactivate: diffs.filter((d) => d.after.is_active === false).length, dropped: dropped.length,
       retitle: diffs.filter(has("role_title")).length, dates_only: diffs.filter((d) => !has("role_title")(d) && !has("is_active")(d)).length,
       plum_id: rowChanges.filter((c) => c.plumId !== null).length,
     },
-    name_links: tally(linkedFrom),
+    name_links: tally(linkedFrom), name_links_by_appointment: tally(taken.map((x) => x.source ?? "none")),
     edges: { insert: edges.insert.length, update: edges.update.length, stale: stale.length },
     records_beside_confirmations: edges.records.length,
     left_alone: Object.fromEntries(Object.entries(edges.leftAlone).map(([source, pairs]) => [source, pairs.length])),
   };
   const plan: ImportPlan = {
     dry_run: !apply, today, source_date: sourceDate, counts,
-    rows_to_insert: toInsert.map(({ agency, row: { full_name, role_title, is_active, term_start, term_end, source_ids } }) =>
-      ({ name: full_name, plum_id: source_ids.plum_id, agency, role_title, is_active, term_start, term_end })),
+    rows_to_insert: toInsert.map(({ agency, plumIds, row: { full_name, role_title, is_active, term_start, term_end, source_ids } }) =>
+      ({ name: full_name, plum_id: source_ids.plum_id, plum_ids: plumIds, agency, role_title, is_active, term_start, term_end })),
+    names_on_two_rows: namesOnTwoRows, taken_by_appointment: taken,
     rows: rowChanges.map(({ row, agency, plumId, diff }) => ({
       id: row.id, name: row.full_name, agency, source: row.metadata?.source ?? null,
       before: { ...diff?.before, ...(plumId === null ? {} : { plum_id: row.source_ids?.["plum_id"] ?? null }) },

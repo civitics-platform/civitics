@@ -2,14 +2,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideRow, leadRecord, type PlumOccupancy, type StoredPlumRow } from "./plan";
+import { decideRow, leadRecord, newRows, type PlumOccupancy, type StoredPlumRow } from "./plan";
 
 const occ = (posTitle: string, startDate: string | null, endDate: string | null = null, over: Partial<PlumOccupancy> = {}): PlumOccupancy => ({
   personId: "p1", personName: "PAT DOE", positionId: `pos-${posTitle}`, agencyId: "a", agency: "DOX",
   posTitle, isCurrent: endDate === null, startDate, endDate, appointmentType: null, ...over,
 });
 const row = (over: Partial<StoredPlumRow> = {}): StoredPlumRow => ({
-  id: "o1", full_name: "PAT DOE", tier: "elected", role_title: "OLD POST", is_active: false, term_start: null, term_end: null,
+  id: "o1", created_at: "2026-05-07T00:00:00Z", full_name: "PAT DOE", tier: "elected", role_title: "OLD POST", is_active: false, term_start: null, term_end: null,
   source_ids: { plum_id: "p1" }, metadata: { source: "plum_book" }, ...over,
 });
 
@@ -54,4 +54,23 @@ test("C: a nominee's row, a member's, a merged one and another source's are not 
   assert.equal(decideRow(row({ metadata: { source: "plum_book", merged_into: "o9" } }), lead), null);
   assert.equal(decideRow(row({ metadata: { source: "fec_bulk_cn" } }), lead), null);
   assert.equal(decideRow(row({ metadata: null }), lead), null);
+});
+
+// ── one person, one row (FIX-1549, cc-476) ──────────────────────────────────
+
+const post = (personId: string, agencyId: string, posTitle: string, startDate: string, endDate: string | null = null, personName = "PAT DOE") =>
+  occ(posTitle, startDate, endDate, { personId, personName, agencyId, agency: agencyId.toUpperCase() });
+const made = (records: PlumOccupancy[]) => newRows(records).map((n) => [n.plumIds, n.lead.personId, n.records.length]);
+
+test("cc-476 A: ids of one name at one agency are one row, under the lead's id; case and spacing are not a name", () => {
+  const three = [post("p1", "x", "FIRST", "2025-01-27", "2025-11-01"), post("p2", "x", "SECOND", "2025-11-02", "2026-02-08", "Pat  Doe"), post("p3", "x", "THIRD", "2026-02-08")];
+  assert.deepEqual(made(three), [[["p1", "p2", "p3"], "p3", 3]]);
+  assert.deepEqual(made([...three].reverse()), [[["p3", "p2", "p1"], "p3", 3]]);
+});
+
+test("cc-476 B: one name at two agencies is two rows; an id whose own posts are at two is joined with nobody", () => {
+  assert.deepEqual(made([post("p1", "x", "ONE", "2025-01-01", "2025-06-01"), post("p2", "y", "TWO", "2025-06-02"), post("p3", "x", "THREE", "2025-06-02")]),
+    [[["p1", "p3"], "p3", 2], [["p2"], "p2", 1]]);
+  assert.deepEqual(made([post("p1", "x", "ONE", "2025-01-01"), post("p1", "y", "TWO", "2025-06-02"), post("p2", "x", "THREE", "2025-06-02")]),
+    [[["p1"], "p1", 2], [["p2"], "p2", 1]]);
 });

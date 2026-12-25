@@ -13,7 +13,11 @@
  *     `source_ids.congress_gov`, `is_active`, tier `elected`): a sitting member
  *     holds no PLUM position;
  *   - one row left → link it;
- *   - two or more left → link none (`ambiguous`; the run counts it as
+ *   - two or more left → the one already appointed at the position's agency
+ *     (FIX-1549, cc-476): a `congress_nominations` row first, then a `plum_book`
+ *     row, then any other, the oldest within a kind, as the nominations pass
+ *     orders them. A Wikidata head's row is that pass's alone and is not taken;
+ *   - none of them appointed there → link none (`ambiguous`; the run counts it as
  *     `name_ambiguous`) and the appointee takes the path an unmatched name takes;
  *   - none left → the unmatched path too.
  * A former member, an inactive member and a candidate stub are all legitimate
@@ -25,18 +29,24 @@
  * Pinned by ./resolve.test.ts.
  */
 
+import { resolveByKey, type LookupRow } from "../../lib/lookup-outcome";
+import { OWN_SOURCE } from "../agency-leadership/plan";
+
+/** A name as it is compared: any case, one space between words (FIX-325). */
+export const nameKey = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, " ");
+
 /** An `officials` row as the name match reads it. */
-export interface PlumNameRow {
-  id:         string;
+export interface PlumNameRow extends LookupRow {
   tier:       string | null;
   is_active:  boolean | null;
   source_ids: Record<string, string> | null;
+  metadata:   { source?: string } | null;
 }
 
 export type PlumNameMatch<R extends PlumNameRow = PlumNameRow> =
-  /** Exactly one row once sitting members are dropped. */
-  | { kind: "link"; row: R }
-  /** Two or more rows once sitting members are dropped — none is linked. Sorted. */
+  /** The only row once sitting members are dropped, or of several the one appointed at the agency. */
+  | { kind: "link"; row: R; by: "name" | "appointment" }
+  /** Two or more rows once sitting members are dropped, none appointed at the agency — none is linked. Sorted. */
   | { kind: "ambiguous"; ids: string[] }
   /** No row, or sitting members only (their ids, sorted). */
   | { kind: "none"; sitting: string[] };
@@ -46,8 +56,20 @@ export function isSittingMember(row: PlumNameRow): boolean {
   return !!row.source_ids?.["congress_gov"] && row.is_active === true && row.tier === "elected";
 }
 
-/** The rule above, for the rows one name key returned. */
-export function resolvePlumNameMatch<R extends PlumNameRow>(rows: readonly R[]): PlumNameMatch<R> {
+const sourceOf = (r: PlumNameRow): string | null => r.metadata?.source ?? null;
+/** Which kind of row is taken first. */
+const kindOf = (r: PlumNameRow): number => (sourceOf(r) === "congress_nominations" ? 0 : sourceOf(r) === "plum_book" ? 1 : 2);
+
+/**
+ * The rule above, for the rows one name key returned. `agencies` are the
+ * person's in the file's order, asked one at a time; `appointed` says whether a
+ * row holds an appointment edge to one, open or ended, from any source.
+ */
+export function resolvePlumNameMatch<R extends PlumNameRow>(
+  rows: readonly R[],
+  agencies: readonly string[],
+  appointed: (rowId: string, agencyId: string) => boolean,
+): PlumNameMatch<R> {
   const byId = new Map<string, R>();
   for (const r of rows) if (!byId.has(r.id)) byId.set(r.id, r);
   const sitting: string[] = [];
@@ -56,8 +78,15 @@ export function resolvePlumNameMatch<R extends PlumNameRow>(rows: readonly R[]):
     if (isSittingMember(r)) sitting.push(r.id);
     else left.push(r);
   }
-  if (left.length === 1) return { kind: "link", row: left[0]! };
+  if (left.length === 1) return { kind: "link", row: left[0]!, by: "name" };
   if (left.length === 0) return { kind: "none", sitting: sitting.sort() };
+  const mayTake = left.filter((r) => sourceOf(r) !== OWN_SOURCE);
+  for (const agency of agencies) {
+    const here = mayTake.filter((r) => appointed(r.id, agency));
+    const first = Math.min(...here.map(kindOf));
+    const oldest = resolveByKey({ data: here.filter((r) => kindOf(r) === first), error: null });
+    if (oldest.kind === "found") return { kind: "link", row: oldest.row, by: "appointment" };
+  }
   return { kind: "ambiguous", ids: left.map((r) => r.id).sort() };
 }
 
