@@ -18,6 +18,8 @@
  *   3. The prefetch is chunked over the update ids and covers all of them —
  *      a missed chunk silently re-clobbers exactly the keys this exists to
  *      preserve (the FIX-545 failure shape).
+ *   4. FIX-1550 — source_ids is merged on the same path: another source's id on
+ *      a legislator's row survives, and the incoming openstates_id wins.
  */
 
 import { test } from "node:test";
@@ -38,7 +40,7 @@ interface Captured {
  */
 function fakeDb(
   refRows: Array<{ entity_id: string; external_id: string }>,
-  officialRows: Array<{ id: string; metadata: unknown }>,
+  officialRows: Array<{ id: string; metadata: unknown; source_ids?: unknown }>,
   captured: Captured,
 ) {
   const makeQuery = (table: string) => {
@@ -205,4 +207,28 @@ test("FIX-915 metadata prefetch is chunked and covers every update target", asyn
       `row ${rec.id} kept its own link (no cross-row bleed)`,
     );
   }
+});
+
+test("FIX-1550 update path merges source_ids — another source's id survives and the incoming openstates_id wins", async () => {
+  const stored: Array<[string, unknown, Record<string, unknown>]> = [
+    ["another source's ids stay", { openstates_id: "ocd-person/old", congress_nomination_id: "119-932-00", plum_id: "usplum-1" },
+      { openstates_id: "ocd-person/aaaa", congress_nomination_id: "119-932-00", plum_id: "usplum-1" }],
+    ["an array is not spread", ["x"], { openstates_id: "ocd-person/aaaa" }],
+    ["nor a scalar", "x", { openstates_id: "ocd-person/aaaa" }],
+    ["nor null", null, { openstates_id: "ocd-person/aaaa" }],
+  ];
+  for (const [name, source_ids, want] of stored) {
+    const captured: Captured = { officialUpserts: [], officialInserts: [], metadataPrefetchIds: [] };
+    const db = fakeDb([{ entity_id: "off-1", external_id: "ocd-person/aaaa" }], [{ id: "off-1", metadata: {}, source_ids }], captured);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await upsertLegislatorsBatch(db as any, [legislator()]);
+    assert.deepEqual(captured.officialUpserts.map((r) => r.source_ids), [want], name);
+  }
+});
+
+test("FIX-1550 insert path carries the openstates_id alone", async () => {
+  const captured: Captured = { officialUpserts: [], officialInserts: [], metadataPrefetchIds: [] };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await upsertLegislatorsBatch(fakeDb([], [], captured) as any, [legislator()]);
+  assert.deepEqual(captured.officialInserts.map((r) => r.source_ids), [{ openstates_id: "ocd-person/aaaa" }]);
 });
