@@ -1,0 +1,64 @@
+{
+  "cc": "470",
+  "prompt": "cc-prompt-470-fix1491-the-18-statute-rows-delete-built-and-rehearsed-on-the-clone-the-cfpbs-name-matched-why-plum-holds-no-post-at-agriculture-or-defense-read-and-filed-code-only.md",
+  "started_at": "2026-12-25T02:40:10Z",
+  "finished_at": "2026-12-25T03:10:49Z",
+  "head_before": "bfb576eb",
+  "head_after": "8dede095",
+  "commits": [
+    {
+      "sha": "c9d6ae7e",
+      "subject": "[skip vercel] feat(data): the statute rows' read file and atomic delete file — victims by the P457 edge, a refusal list read from the catalog, rehearsed on the clone; not run on prod (cc-470 Item 1)"
+    },
+    {
+      "sha": "a707378b",
+      "subject": "[skip vercel] docs(fixes): file FIX-1544, FIX-1545 and FIX-1546 — the CFPB's name on Congress.gov, the PLUM Book import's agency match, and a former head left with no title or dates (cc-470 Item 4)"
+    },
+    {
+      "sha": "f0497feb",
+      "subject": "[skip vercel] fix(data): FIX-1544 — Congress.gov's Bureau of Consumer Financial Protection is the CFPB: a list of organization names as it writes them, asked only when the match finds nothing (cc-470 Item 2)"
+    },
+    {
+      "sha": "aea3c303",
+      "subject": "[skip vercel] fix(data): FIX-1546 — a former head whose agency statement Wikidata withdrew takes the title and dates of the office statement the run already read (cc-470 Item 2b)"
+    },
+    {
+      "sha": "ece58267",
+      "subject": "[skip vercel] docs(ops): the alias list and where a used one is printed, what a former head's row takes when the agency's statement is gone, the statute rows' two files and the page refresh after them; plan step s5zl (cc-470 Item 5)"
+    },
+    {
+      "sha": "8dede095",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-470 — FIX-1544 closed local on f0497feb and FIX-1546 on aea3c303; FIX-1545 filed; 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1544",
+    "FIX-1546"
+  ],
+  "fixes_filed": [
+    "FIX-1544",
+    "FIX-1545",
+    "FIX-1546"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "one scratch command was refused, for an rmdir in it: mkdir -p packages/data/scratchpad && mv packages/data/scratch-cc470/read7.mts packages/data/scratchpad/read7.ts && rmdir packages/data/scratch-cc470. Nothing in it ran. It was re-run without the rmdir, and the empty folder goes with the worktree. No item was stopped"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1527",
+      "what": "Craig's look on prod after the weekly run that follows this landing and the next 06:00Z rebuild: Penny Pritzker's page reads the office's title with its dates, or the report says Wikidata's office page does not list her",
+      "after": "2026-12-27T06:15Z"
+    },
+    {
+      "fix": "FIX-1491",
+      "what": "on prod after the supervised delete: the read file counts zero victims, and the officials page of one deleted row, by prod's own id, is not found",
+      "after": "2026-12-25"
+    }
+  ]
+}
