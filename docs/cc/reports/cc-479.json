@@ -1,0 +1,63 @@
+{
+  "cc": "479",
+  "prompt": "cc-prompt-479-the-plum-book-import-on-prod-supervised-the-forced-dry-plan-read-craigs-go-the-switch-row-the-import-the-pass-one-agency-page-refresh-records-four-fixes.md",
+  "started_at": "2026-12-25T09:07:28Z",
+  "finished_at": "2026-12-25T09:39:15Z",
+  "head_before": "54c667a2",
+  "head_after": "0510bfcb",
+  "commits": [
+    {
+      "sha": "bb9693de",
+      "subject": "[skip vercel] feat(scripts): one read of what the store holds before and after a PLUM Book import — its rows and their dates, who reads inactive while serving, names on two new rows, the six agencies, the pairs written over, the two tables' vacuums (cc-479 Item 1)"
+    },
+    {
+      "sha": "6bf9b07b",
+      "subject": "[skip vercel] docs(audit): prod before its first PLUM Book import with the repaired code — the forced dry plan's 10,148 writes, who is new, who goes from Former to serving and the other way, the rows it takes by name alone, whom the pass would end, 5.4 minutes estimated (cc-479 Item 2)"
+    },
+    {
+      "sha": "d92fe9da",
+      "subject": "[skip vercel] docs(ops): the PLUM Book import on prod — four writes with their claims, 10,148 writes and 0 failed, who the pass ended, that the switch is on and what a PLUM week does there now; the audit's runs and readings; plan step s5zr (cc-479 Item 9)"
+    },
+    {
+      "sha": "1112cbeb",
+      "subject": "[skip vercel] chore(fixes): record FIX-1548 on prod — no PLUM Book appointee who is serving reads Former"
+    },
+    {
+      "sha": "737771ab",
+      "subject": "[skip vercel] chore(fixes): record FIX-1543 on prod — the import leaves the Senate's confirmations alone"
+    },
+    {
+      "sha": "7f546d9f",
+      "subject": "[skip vercel] chore(fixes): record FIX-1545 on prod — Agriculture and Defense hold PLUM Book appointments"
+    },
+    {
+      "sha": "121acaa7",
+      "subject": "[skip vercel] chore(fixes): record FIX-1549 on prod — one new PLUM person, one row at an agency"
+    },
+    {
+      "sha": "0510bfcb",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-479 — FIX-1548, FIX-1543, FIX-1545 and FIX-1549 recorded prod-only; 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1548",
+    "FIX-1543",
+    "FIX-1545",
+    "FIX-1549"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "on Craig's go: (1) the import's switch row, claim 09:26:35.964Z to 09:26:41.864Z 12-25; (2) the PLUM Book import, forced, claim 09:26:51.811Z to 09:30:43.877Z, 10,148 writes and its data_sync_log row; (3) one applied agency-leadership run, claim 09:33:33.403Z to 09:34:40.491Z, 8 writes and its data_sync_log row; (4) the agency pages' refresh, claim 09:35:00.866Z to 09:35:12.931Z, 140 agency_page_cache rows and its VACUUM (ANALYZE). Before and after them, four dry runs' own data_sync_log rows: 09:12:19Z, about 09:30:55Z, and two from about 09:35:17Z",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1548",
+      "what": "Craig's looks on prod after the first 06:00Z rebuild that follows the import: the links of the report's last section, each with what it should read",
+      "after": "2026-12-26T06:15Z"
+    }
+  ]
+}
