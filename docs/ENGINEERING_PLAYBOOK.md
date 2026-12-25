@@ -2384,3 +2384,26 @@ added because "the filter is unreliable" is the finding: fix the request, do not
 filter around it. And a page edge is not safe where the order has ties: count
 what the paging repeats, because it skipped as many.
 *FIX-1531 · `pipelines/agency-leadership/index.ts` `fetchConfirmed` · cc-459 read 4, cc-461*
+
+### E19. A source that is right today is not yet a source for who holds an office. Date it against the last changes.
+
+Two sources named the governors on 2026-12-25. OpenStates' files had 48 of the 50,
+Wikidata's office statements all 50, and they gave the same person and party in all
+48. Compared once, on one quiet day, they looked like the same source. cc-477 then
+asked each source's own history when it had first named the last eleven governors to
+change. OpenStates carried ten of them, **219 to 603 days** after the inauguration, and
+the eleventh not yet. It named South Dakota's former governor for 460 days after she
+left. Wikidata's office had seven by the fourth day, three of those before the day
+itself, and the other four after 159 to 167 days.
+
+It fails the other way too. OpenStates writes a term's end in advance and then stops
+listing the person, so a re-elected governor vanishes on inauguration day: Hawaii had
+nobody. 34 of its 48 terms end in the first twenty days of January 2027.
+
+**Apply:** before choosing a source for a fact that changes hands, list the last ten or
+so changes and read, from the source's own history, the day it first had each. Choose
+on that lag, not on agreement today. Prefer the source that can hold a change before it
+happens, and decide by its dates, so the day turns with no edit. And read what the
+source does when nobody updates it: an empty office and a wrong name are different
+faults.
+*FIX-1551 · `pipelines/governors/rule.ts` · `docs/audits/2026-12-25-governors-evidence.md` · cc-477, cc-480*

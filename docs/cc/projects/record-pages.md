@@ -57,6 +57,7 @@ steps:
   - {id: s5zp, kind: cc, ref: "cc-476", title: "one PLUM person one row; an ambiguous name takes the row appointed there; the import behind a switch with a prod key (FIX-1549); the OpenStates writer merges source_ids (FIX-1550)", done: 2026-12-25}
   - {id: s5zq, kind: cc, ref: "cc-477", title: "the governors' evidence read: two sources beside our states, whose row, where one shows", done: 2026-12-25}
   - {id: s5zr, kind: cc, ref: "cc-479", title: "the PLUM Book import's first run on prod: a row reads its current post, one person one row, Agriculture and Defense (FIX-1548, FIX-1543, FIX-1545, FIX-1549)", done: 2026-12-25}
+  - {id: s5zs, kind: cc, ref: "cc-480", title: "the governors, from Wikidata's office holders by date, on rows of their own, behind a switch (FIX-1551)", done: 2026-12-25}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -514,6 +515,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   0 failed, the pass, which ended Makary, Reitz, Slater and Caggy, and one refresh of the
   agency pages. PLUM Book rows that read Former while serving went from 817 to 0. The
   switch stays on: a week PLUM's file changes is imported unattended.
+- **cc-480** (s5zs) built the governors' pass: who holds each state's governorship today,
+  by Wikidata's office and by date, on a row and in an office of its own (OPERATIONS §Who
+  is a state's governor). It landed dry and FIX-1551 stays open: the PLUM Book import, by
+  name, and agency-leadership, by Q id, can each reach a governor's row. Both have to leave
+  it alone before the switch.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

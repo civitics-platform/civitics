@@ -1159,6 +1159,7 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:districts` | Census TIGER → congressional and state legislative district rows with their boundaries (annual; see `packages/maps/CLAUDE.md` §Spatial queries) | Free |
 | `data:maps:bake` | Census cartographic boundary files → the static district maps under `apps/civitics/public/maps/<year>/` (annual, after `data:districts`; local clone only; see "District maps — the bake" below) | Free |
 | `data:openstates` | OpenStates → state legislators | Free |
+| `data:governors` | Wikidata → who holds each state's governorship; dry until switched on (FIX-1551; see "Who is a state's governor" below) | Free |
 | `data:courtlistener` | CourtListener → judges | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
 | `data:ai-summaries` | AI plain-language summaries via Claude Haiku | ~$0.035/run |
@@ -1248,6 +1249,7 @@ person edits a line or runs a script. The Congress rows are read in full in
 | the burn-rate layer's month | the 1st of each month | the daily cost check | yes, but it reads last month's day for about two weeks | FIX-1494 |
 | the Census year and session: `TIGER_YEAR`, `CD_SESSION = "119"` and `CD119FP` (`districts-tiger`), the same in the map bake, `MAP_YEAR` in the app | when Census publishes new lines | the districts load, the drawn maps, an address's district | **no**, and they move together: a `cd120` file has no `CD119FP`, so `CD_SESSION` alone loads nothing | none |
 | the election dates (`elections/calendar.ts`) | after each election | `next_election_date`, weekly | yes, until the lists run out in 2032 | FIX-022 |
+| the governors (`governors/rule.ts`), by the start and end Wikidata's office gives | inauguration days: 20 between 1 and 19 January 2027 | the nightly's governors' pass | yes once its switch is on; it is off, so nothing is stored | FIX-1551 |
 | the President and Vice President (`executive/seed.ts`) | 20 January 2029 | the nightly's executive seed | no | FIX-321 |
 | the State of Franklin's open comment periods (`seed/franklin/index.ts`) | 2026-12-31 | the demo's five open proposals | no: a new date and a re-seed | none |
 
@@ -6793,6 +6795,129 @@ it: its plan file has the three days as `before.ended_at`, and no start to judge
 by. The import of 12-25 09:26Z brought PLUM's record for each, and the pass after it
 ended all three (cc-479, above). Until then they read as serving. Molinaro's confirmation
 on prod is on a row of its own, apart from PLUM's.
+
+### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480)
+
+`pipelines/governors/` runs in the nightly's daily block (the fec phase, after
+the OpenStates people), and by hand as `pnpm --filter @civitics/data
+data:governors`. It covers the 50 states, the District (its mayor) and the five
+territories. `rule.ts` says who is governor on a day, `plan.ts` what to write,
+`wikidata.ts` asks, `same-person.ts` reads the lists, `index.ts` runs.
+
+**Not to be switched on yet.** Two other passes can reach a governor's row
+(below, "Who else can reach the row"). Until both leave it alone the pass runs
+dry, everywhere.
+
+**The source is Wikidata's office:** each person's own statement of holding the
+governorship (P39). cc-477 read three sources for the fifty on 2026-12-25
+(`docs/audits/2026-12-25-governors-evidence.md`):
+
+| source | named today | how soon it knew of the last 11 changes |
+|---|---|---|
+| Wikidata, the office | 50 | 3 before the day, 4 within four days, 4 after 159 to 167 days |
+| Wikidata, the state's page (P6) | 47 right, 3 a former governor | 1 before the day, 5 within 17 days, 3 after 297 to 324 days, 2 never |
+| OpenStates' files | 48 | 10 of them 219 to 603 days late, one not yet |
+
+**The rule, by date.**
+
+- Of the statements that began on or before the day and have not ended by it, the
+  one that began last. An end on the day itself is over: the successor starts that
+  same day. When two are in force the plan names both.
+- A deprecated statement and one with no start are not read. That is what keeps
+  out Maryland's television governor.
+- A start that is only a year or a month counts from its first day, and
+  `term_start` is then null.
+- Nobody in force: the jurisdiction has no governor that run, and is named.
+- A jurisdiction Wikidata does not answer for, one with no office or whose office
+  has no holder at all, and one whose governor it does not describe, is not
+  decided. Its rows stay as they are, and the log row names it under `unread`.
+- Whoever starts after the day is listed (`coming`), never stored.
+
+**The check that decides nothing.** The state's own page is read in one query and
+printed where it names another person or another day (`checks`; `page_differs` in
+the log row). On 12-25 that was Indiana, New Hampshire and North Dakota on the
+person, South Dakota, Vermont and West Virginia on the day; and, outside the
+states, the District (its page names nobody in force), American Samoa and Puerto
+Rico (the page has the year only).
+
+**The row.** One `officials` row a governor, this pass's own:
+
+| column | value |
+|---|---|
+| `metadata.source` | `wikidata_governors` |
+| `source_ids.wikidata_id` | the Q id. With the jurisdiction it is the key |
+| `role_title` | Governor; the District, Mayor |
+| `governing_body_id` | the jurisdiction's one body of type `executive`, "Office of the Governor of Illinois", made once |
+| `party` | the legislators' `mapParty`, over Wikidata's preferred statement, else those still in force. Two parties at once give null and a line in `two_parties`: Puerto Rico's governor is a Republican and of the New Progressive Party |
+| `last_name` | the family name Wikidata gives, when the name ends in it. Null for Guam's and American Samoa's |
+| `term_start`, `tier`, `is_active` | the statement's day; `elected`; true |
+
+`metadata.state` is not set. The weekly elections pipeline reads it, so it will
+give the governors of Kentucky, Louisiana, Mississippi, New Jersey and Virginia the
+federal election day in `next_election_date`. No page shows that column.
+
+**The end.** A stored governor who is no longer the answer reads `is_active` false.
+`term_end` is the statement's day, once it has come; else the day before the next
+holder's start; else null, named under `end_unknown`. It is worked out again each
+run, so a day Wikidata adds later fills it in. A sitting governor's end written in
+advance is not stored.
+
+**What the pass never does to another row.** It writes `wikidata_governors` rows
+and `executive` bodies, and nothing else. A row of another source that carries the
+same Q id, bioguide or FEC candidate id is listed under `same_person.by_id`, and one
+that shares only the name under `by_name`. Nothing is linked, merged or taken: the
+lists are for the person linker, under supervision.
+
+**Who else can reach the row** (cc-480 Phase 0 read 4). This is why it is off:
+
+- **The PLUM Book import, by name.** When exactly one row that is not a sitting
+  member's holds a PLUM appointee's name, it takes that row
+  (`plum-book/resolve.ts`), writes `plum_id` into its `source_ids`, and gives it a
+  federal appointment. A federal employee named Bill Lee would take the Governor of
+  Tennessee. On prod on 12-25 the import took 46 rows of candidates, legislators and
+  judges that way (cc-479).
+- **agency-leadership, by Q id.** It loads every row that carries a `wikidata_id`,
+  whatever its source, one row an id, the last by row id (`officialsByQid`). A
+  governor who once headed an agency has two such rows. When the governor's comes
+  last, the pass gives it a second, ended appointment. Deb Haaland, Secretary of the
+  Interior until 2025 and governor from 2027-01-01, is the first.
+- **The elections pipeline** writes five columns of its own on every active row:
+  `current_term_start`, `current_term_end`, and the three about the next election.
+  This pass reads none of them.
+
+The OpenStates, Legistar and CourtListener writers find a row by their own source's
+id; the member linker, the former-member flip and the candidate promotion need a
+bioguide; the FEC name match leaves out a Governor (`isFecElectableRole`); the person
+linker prints a Q id on another source's row and links nothing by it. None of them
+reaches a governor's row. The slug backfill fills an office's empty slug.
+
+**The switch.** The pass writes only while `pipeline_state` `governors_apply` reads
+exactly `{"enabled": true}`. With no row, any other value, or a read that fails, it is
+dry: it asks, decides, and writes only its own `data_sync_log` row (pipeline
+`governors`), which carries `metadata.dry_run: true` and the plan's counts.
+`scripts/fix1551-governors-switch-on.sql` writes the row and `-off.sql` takes it out;
+what an applied run wrote stays. Neither has been run on any database.
+
+**The arguments.**
+
+- `--dry-run` holds whatever the switch says.
+- `--plan <file>` writes the whole plan: every write with `before` and `after`, the
+  checks, who is coming, and the same-person lists.
+- `--as-of <day>` decides as if the run's day were that day. It is always dry.
+
+**The two keys.** `data:governors` runs against `.env.local`. `data:governors:prod`
+runs against prod under the supervised session's claim, as
+`data:agency-leadership:prod` does; with `--dry-run` or `--as-of` it takes no claim.
+
+**What a run asks of Wikidata:** four queries, about 8 seconds in all. One that
+misses twice is asked again ten at a time. If no jurisdiction answers, the run fails
+and nothing is decided; the nightly records it `failed` and its phase stays green.
+
+**How to read a plan.** `counts` first: `governors` 56, `unread` 0, `offices_to_insert`
+56 on the first run and 0 after, `rows.insert` / `change` / `end`. Then `rows`: `why` is
+`new`, `changed`, or `ended:` with where the end came from. A second run over the same
+answers plans nothing. In January 2027 a plan ends 20 governors and inserts 20, between
+01-01 and 01-19.
 
 ### Windows-Specific: Exit Code Fix
 
