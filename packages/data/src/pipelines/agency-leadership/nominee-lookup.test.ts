@@ -128,7 +128,7 @@ test("the name matches rows and none is appointed at the agency: none taken, the
   assert.deepEqual([r.lines[0]?.took, r.lines[0]?.old_rule], [null, null], "the old rule took neither of two");
 });
 
-test("one row of the name is appointed at the agency: taken with the nomination id merged in, no insert", async () => {
+test("one row of the name is appointed at the agency: taken with the nomination id merged in and nothing else (cc-469 G), no insert", async () => {
   const c = captured();
   const n = counts();
   const id = await resolveNominee(fakeDb(ok([]), ok([row("plum", "plum_book", { plum_id: "p1" })]), c, holds("plum")), NOMINEE, FED, run(n));
@@ -137,7 +137,7 @@ test("one row of the name is appointed at the agency: taken with the nomination 
   assert.equal(c.updates.length, 1);
   assert.equal(c.updates[0]!.id, "plum");
   assert.deepEqual(c.updates[0]!.values["source_ids"], { plum_id: "p1", congress_nomination_id: "119-855-01" });
-  assert.deepEqual(Object.keys(c.updates[0]!.values).sort(), ["is_active", "source_ids", "updated_at"], "never a name or a role");
+  assert.deepEqual(Object.keys(c.updates[0]!.values).sort(), ["source_ids", "updated_at"], "never a name, a role or is_active");
   assert.deepEqual(n, counts());
 });
 

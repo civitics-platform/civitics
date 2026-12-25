@@ -5,8 +5,9 @@
  * run over the same answers returns nothing.
  *
  * Each pass ends only its own source's edges (FIX-1529). A Wikidata edge ends
- * when its person is not the head `headOf` names; a confirmed nominee's ends
- * only on a later confirmation of another person to the head's title. The
+ * when its person is not the head `headOf` names; a confirmed nominee's ends on
+ * a later confirmation of another person to the head's title, or on the end the
+ * PLUM Book records of the same post (cc-469), whichever is earlier. The
  * nominations pass writes no Wikidata edge and takes no Wikidata head's row.
  */
 
@@ -276,14 +277,25 @@ function edgeFor(plan: HeadsPlan, g: HeadsInput, c: Claim, official: StoredOffic
 export interface ResolvedNominee {
   official_id: string; agency_id: string; name: string; nominationId: string; confirmedDate: string; positionTitle: string;
 }
+/** An officials row as the nominations pass reads it, with the nomination id the run leaves on it. */
+export type NomineeRow = Pick<StoredOfficial, "id" | "full_name" | "role_title" | "is_active" | "source"> & {
+  nominationId: string | null;
+  /** It carries a `source_ids.congress_gov`: its `is_active` is the congress pipelines'. */
+  member: boolean;
+  /** It carries a `metadata.merged_into`. */
+  merged: boolean;
+};
 export interface NomineesInput {
+  today: string;
   nominees: ResolvedNominee[];
   /** Every stored 'congress_nominations' edge, with its official's name. */
   stored: Array<StoredEdge & { name: string | null }>;
-  /** The appointment edges, of any source, of the resolved officials, by edgeKey. */
+  /** The appointment edges, of any source and at any agency, of the officials below, by edgeKey. */
   held: Map<string, StoredEdge>;
-  /** The officials rows of every nominee above and of every stored edge that names a head. */
-  officials: Map<string, Pick<StoredOfficial, "id" | "full_name" | "role_title" | "is_active" | "source">>;
+  /** What the Wikidata pass writes this run: a dry run has not written it. */
+  headWrites: EdgeWrite[];
+  /** The officials rows of every nominee above and of every edge above. */
+  officials: Map<string, NomineeRow>;
   /** The offices of each agency Wikidata answered for; an agency not here is not written. */
   agencies: Map<string, { label: string; offices: Office[] }>;
   /** False when the paging stopped early: then nothing is ended. */
@@ -292,16 +304,70 @@ export interface NomineesInput {
 export interface NomineesPlan extends Writes {
   /** Who a later confirmation ended, on which day, and by whom. */
   overruled: string[];
+  /** Whose confirmation PLUM's own end ended. */
+  endedByPlum: PlumLine[];
+  /** Whose PLUM record reads ended and does not end the confirmation, and why. */
+  plumEndsNotTaken: Array<PlumLine & { why: PlumEndNotTaken }>;
   /** Confirmations whose pair already has a Wikidata edge: that edge is the other pass's, and is not written. */
   heldByWikidata: string[];
 }
+export const noNominees = (): NomineesPlan => ({ rows: [], edges: [], overruled: [], endedByPlum: [], plumEndsNotTaken: [], heldByWikidata: [] });
 
-/** An end a later confirmation wrote, not one a sweep left behind (FIX-1529: those carry no end_date). */
-const endedByConfirmation = (e: StoredEdge): boolean =>
-  e.evidence_source === "congress_nominations" && e.metadata["is_current"] === false && typeof e.metadata["end_date"] === "string";
+/** The day a confirmation's edge carries as its end, whoever gave it; null for an open one and for one a sweep left behind (FIX-1529: those carry no end_date). */
+const endGiven = (e: StoredEdge): string | null => {
+  const day = e.metadata["end_date"];
+  return e.evidence_source === "congress_nominations" && e.metadata["is_current"] === false && typeof day === "string" ? day : null;
+};
+
+// The table keeps one edge a pair, so a confirmation is written over PLUM's edge
+// of the same pair. PLUM's record of it is kept in the confirmation's metadata,
+// under `plum_book`, and carried from run to run (FIX-1541, cc-469).
+
+const PLUM_FIELDS = ["position_title", "start_date", "end_date", "is_current", "source_date", "appointment_type", "plum_person_id", "plum_position_id"] as const;
+export type PlumRecord = Record<(typeof PLUM_FIELDS)[number] | "ended_at", unknown>;
+
+/** PLUM's record of a pair, from PLUM's own edge: those fields of its metadata, and its `ended_at` column. */
+export const plumRecord = (e: Pick<EdgeValues, "ended_at" | "metadata">): PlumRecord =>
+  ({ ...Object.fromEntries(PLUM_FIELDS.map((k) => [k, e.metadata[k] ?? null])), ended_at: e.ended_at }) as PlumRecord;
+
+/** The record to keep beside a pair's confirmation: made from PLUM's edge, carried from a confirmation's, else none. */
+function plumBeside(stored: StoredEdge | null): PlumRecord | null {
+  if (stored?.evidence_source === "plum_book") return plumRecord(stored);
+  const kept = stored?.evidence_source === "congress_nominations" ? stored.metadata["plum_book"] : null;
+  return typeof kept === "object" ? (kept as PlumRecord | null) : null;
+}
+
+export interface PlumLine {
+  agency: string; name: string; confirmed_title: string; plum_title: unknown;
+  plum_start: unknown; plum_end: unknown; confirmed: string;
+}
+/** `not_reached`: PLUM carries the end of a term still being served as a day to come. */
+export type PlumEndNotTaken = "no_end_day" | "no_start" | "began_before_confirmation" | "not_after_confirmation" | "not_reached";
+export const PLUM_ENDS_NOT_TAKEN: readonly PlumEndNotTaken[] = ["no_end_day", "no_start", "began_before_confirmation", "not_after_confirmation", "not_reached"];
+
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+/**
+ * The day PLUM's record ends a confirmation of day `on`; or why the end it
+ * records is not one; or null when it records none. An occupancy that began
+ * before the confirmation is an earlier post, and its end says nothing of this one.
+ */
+function plumEnd(p: PlumRecord | null, on: string, today: string): { day: string } | { why: PlumEndNotTaken } | null {
+  if (p === null || (p.end_date === null && p.ended_at === null && p.is_current !== false)) return null;
+  if (!isDay(p.end_date)) return { why: "no_end_day" };
+  if (!isDay(p.start_date)) return { why: "no_start" };
+  if (p.start_date < on) return { why: "began_before_confirmation" };
+  if (p.end_date <= on) return { why: "not_after_confirmation" };
+  return p.end_date > today ? { why: "not_reached" } : { day: p.end_date };
+}
+
+/** A row whose `is_active` this pass keeps: a nominee's, made by this pass or by the PLUM Book import, no member's, not merged away. */
+const isHeld = (r: NomineeRow): boolean =>
+  r.nominationId !== null && (r.source === "congress_nominations" || r.source === "plum_book") && !r.member && !r.merged;
 
 export function decideNominees(g: NomineesInput): NomineesPlan {
-  const plan: NomineesPlan = { rows: [], edges: [], overruled: [], heldByWikidata: [] };
+  const plan = noNominees();
+  const labelAt = (agencyId: string) => g.agencies.get(agencyId)?.label ?? agencyId;
   const headTitle = (agencyId: string, title: string | null) => titleIsHeads(title, g.agencies.get(agencyId)?.offices ?? []);
 
   // One edge a pair, so one confirmation a pair: the latest, then the head's title, then the higher nomination id.
@@ -320,66 +386,76 @@ export function decideNominees(g: NomineesInput): NomineesPlan {
   }));
   for (const e of g.stored) {
     const key = edgeKey(e.from_id, e.to_id), title = e.metadata["position_title"];
-    if (chosen.has(key) || !g.agencies.has(e.to_id) || e.occurred_at === null || typeof title !== "string" || !headTitle(e.to_id, title)) continue;
+    if (chosen.has(key) || !g.agencies.has(e.to_id) || e.occurred_at === null || typeof title !== "string") continue;
+    if (!headTitle(e.to_id, title) && plumBeside(e) === null) continue; // nothing could end it
     holdings.push({ key, official_id: e.from_id, agency_id: e.to_id, name: e.name ?? "", on: e.occurred_at, title, stored: e, nominee: null });
   }
 
   const heads = holdings.filter((h) => headTitle(h.agency_id, h.title));
-  const openAfter = new Map<string, number>();
-  const ended: Holding[] = [];
   /** One write a row, whatever it changes. */
-  const change = (h: Holding, before: Partial<RowValues>, after: Partial<RowValues>) => {
-    const planned = plan.rows.find((r) => r.id === h.official_id);
+  const change = (id: string, agency: string, name: string, before: Partial<RowValues>, after: Partial<RowValues>) => {
+    const planned = plan.rows.find((r) => r.id === id);
     if (planned) { planned.before = { ...planned.before, ...before }; planned.after = { ...planned.after, ...after }; return; }
-    plan.rows.push({ pass: "nominations", agency: g.agencies.get(h.agency_id)?.label ?? h.agency_id, name: h.name, id: h.official_id, qid: null, before, after });
+    plan.rows.push({ pass: "nominations", agency, name, id, qid: null, before, after });
   };
   for (const h of holdings) {
-    const isHead = heads.includes(h);
+    const isHead = heads.includes(h), label = labelAt(h.agency_id);
     // A role this pass wrote from the same title while titles kept their full stop, or their comma.
     const row = g.officials.get(h.official_id);
-    if (h.nominee !== null && row?.source === "congress_nominations" && row.role_title !== h.title && bareTitle(row.role_title) === h.title) change(h, { role_title: row.role_title }, { role_title: h.title });
-    if (!g.complete && h.stored !== null && endedByConfirmation(h.stored)) continue;
+    if (h.nominee !== null && row?.source === "congress_nominations" && row.role_title !== h.title && bareTitle(row.role_title) === h.title) change(row.id, label, h.name, { role_title: row.role_title }, { role_title: h.title });
     if (h.stored?.evidence_source === "wikidata") {
-      plan.heldByWikidata.push(`${g.agencies.get(h.agency_id)?.label ?? h.agency_id} ${h.name}, confirmed ${h.on}`);
+      plan.heldByWikidata.push(`${label} ${h.name}, confirmed ${h.on}`);
       continue;
     }
+    const plum = plumBeside(h.stored), read = plumEnd(plum, h.on, g.today);
+    const plumDay = read !== null && "day" in read ? read.day : null;
+    const line: PlumLine = {
+      agency: label, name: h.name, confirmed_title: h.title, plum_title: plum?.position_title ?? null,
+      plum_start: plum?.start_date ?? null, plum_end: plum?.end_date ?? null, confirmed: h.on,
+    };
+    if (read !== null && "why" in read) plan.plumEndsNotTaken.push({ ...line, why: read.why });
+    // With the paging incomplete no later confirmation is known, so an end already given stands, unless PLUM's is no later.
+    const given = g.complete || h.stored === null ? null : endGiven(h.stored);
+    if (given !== null && (plumDay === null || plumDay > given)) continue;
     const later = !g.complete || !isHead ? undefined
       : heads.filter((x) => x.agency_id === h.agency_id && x.on > h.on && x.name !== "" && samePerson(x.name, h.name) === "other")
         .sort((a, b) => a.on.localeCompare(b.on))[0];
+    const byPlum = plumDay !== null && (later === undefined || plumDay <= later.on);
+    const end = byPlum ? plumDay : later?.on ?? null;
     const base: EdgeValues = h.nominee === null && h.stored !== null ? valuesOf(h.stored) : {
       evidence_source: "congress_nominations", strength: 1, occurred_at: h.on, ended_at: null,
       metadata: {
         start_date: h.on, end_date: null, position_title: h.title, position_property: "congress_confirmed",
-        is_current: true, congress_nomination_id: h.nominee?.nominationId,
+        is_current: true, congress_nomination_id: h.nominee?.nominationId, ...(plum === null ? {} : { plum_book: plum }),
       },
     };
     const after: EdgeValues = {
       ...base,
-      ...(later ? { ended_at: later.on } : {}),
-      metadata: { ...base.metadata, ...(isHead ? { is_head: true } : {}), ...(later ? { is_current: false, end_date: later.on } : {}) },
+      ...(end === null ? {} : { ended_at: end }),
+      metadata: { ...base.metadata, ...(isHead ? { is_head: true } : {}), ...(end === null ? {} : { is_current: false, end_date: end }) },
     };
-    const label = g.agencies.get(h.agency_id)?.label ?? h.agency_id;
-    if (later) {
-      ended.push(h);
-      plan.overruled.push(`${label} ${h.name}, confirmed ${h.on}, ended ${later.on} by ${later.name}`);
-    }
-    if (after.ended_at === null) openAfter.set(h.official_id, (openAfter.get(h.official_id) ?? 0) + 1);
+    if (byPlum) after.metadata["end_source"] = "plum_book";
+    else if (end !== null) delete after.metadata["end_source"];
+    if (byPlum) plan.endedByPlum.push(line);
+    if (later) plan.overruled.push(`${label} ${h.name}, confirmed ${h.on}, ended ${later.on} by ${later.name}`);
     if (h.stored !== null && same(valuesOf(h.stored), after)) continue;
     plan.edges.push({
       pass: "nominations", agency: label, name: h.name, id: h.stored?.id ?? null, from_id: h.official_id, qid: null, to_id: h.agency_id,
-      before: h.stored === null ? null : valuesOf(h.stored), after, why: later ? `a later confirmation: ${later.name}` : "confirmed",
+      before: h.stored === null ? null : valuesOf(h.stored), after, why: byPlum ? "PLUM Book's own end" : later ? `a later confirmation: ${later.name}` : "confirmed",
     });
   }
 
-  // A stored confirmation this run did not decide still counts as an open post.
-  const decided = new Set(holdings.map((h) => h.key));
-  for (const e of g.stored) {
-    if (e.ended_at === null && !decided.has(edgeKey(e.from_id, e.to_id))) openAfter.set(e.from_id, (openAfter.get(e.from_id) ?? 0) + 1);
-  }
-  for (const h of ended) {
-    const row = g.officials.get(h.official_id);
-    if (!row || row.source !== "congress_nominations" || !row.is_active || (openAfter.get(row.id) ?? 0) > 0) continue;
-    change(h, { is_active: true }, { is_active: false });
+  // A row this pass keeps is active while it holds an open appointment, of any
+  // source and at any agency, as the run leaves them; and inactive with none.
+  const written = [...g.headWrites, ...plan.edges].flatMap((e) => (e.from_id === null ? [] : [{ ...e, from_id: e.from_id }]));
+  const left = new Map([...g.held.values()].map((e) => [edgeKey(e.from_id, e.to_id), { from_id: e.from_id, open: e.ended_at === null }]));
+  for (const e of written) left.set(edgeKey(e.from_id, e.to_id), { from_id: e.from_id, open: e.after.ended_at === null });
+  const serving = new Set([...left.values()].flatMap((e) => (e.open ? [e.from_id] : [])));
+  /** Each row the run resolved a nominee to, or changed an edge of, with an agency to print. */
+  const touched = new Map([...written.map((e) => [e.from_id, e.agency] as const), ...[...chosen.values()].map((n) => [n.official_id, labelAt(n.agency_id)] as const)]);
+  for (const [id, agency] of touched) {
+    const row = g.officials.get(id), is_active = serving.has(id);
+    if (row && isHeld(row) && row.is_active !== is_active) change(id, agency, row.full_name, { is_active: row.is_active }, { is_active });
   }
   return plan;
 }

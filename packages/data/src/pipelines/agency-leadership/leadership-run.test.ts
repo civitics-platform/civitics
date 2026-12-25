@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { applySwitch, congressOn, fetchConfirmed, parseNomineeDescription, runLeadership, type Confirmed, type Sources } from "./index";
+import { applySwitch, congressOn, fetchConfirmed, parseNomineeDescription, runLeadership, type Confirmed, type LeadershipPlan, type Sources } from "./index";
 import type { Binding, WikidataRequest } from "./rule";
 import { WikidataAsker } from "./wikidata";
 
@@ -177,7 +177,7 @@ test("F: one person with two confirmed nominations is written once: a row carrie
     ["New Twice", "2026-08-08", "Under Secretary of X", "119-4-00"], ["New Twice", "2025-03-05", "an Assistant Secretary of X", "119-3-00"]] } });
   const first = await go(c, s());
   assert.deepEqual([rowOf(c, "plum")["source_ids"], rowOf(c, "plum")["is_active"]], [{ plum_id: "p1", congress_nomination_id: "119-1-00" }, true]);
-  assert.deepEqual([first.result.inserted, first.result.updated], [1, 3], "one row in, one adopted, an edge each");
+  assert.deepEqual([first.result.inserted, first.result.updated], [1, 4], "one row in; one adopted and then switched on for its open edge; an edge each");
   assert.deepEqual((c.tables["entity_connections"] ?? []).slice(1).map((e) => e["occurred_at"]), ["2026-08-08", "2026-08-08"], "the later confirmation is the edge");
   c.ops.length = 0;
   const second = await go(c, s());
@@ -326,7 +326,7 @@ test("K: a later confirmation of another person to the head's title ends the ear
   assert.deepEqual(ends("n1"), ["2025-06-01", "2025-06-01", false], "the next confirmation's day, not the last's");
   assert.deepEqual(ends("n3"), ["2026-03-23", "2026-03-23", false]);
   assert.deepEqual(ends("n2"), [null, null, true]);
-  assert.deepEqual(["n1", "n2", "n3"].map((id) => rowOf(c, id)["is_active"]), [false, true, true], "a row of another source is left active");
+  assert.deepEqual(["n1", "n2", "n3"].map((id) => rowOf(c, id)["is_active"]), [false, true, false], "a PLUM row that carries the nomination goes with its edge (cc-469 H)");
   assert.equal((result.metadata?.["ended_by_confirmation"] as string[]).length, 2);
   c.ops.length = 0;
   await go(c, s());
@@ -726,4 +726,212 @@ test("P: an agency with no statement is enqueued for a summary when the run appl
   const c = client(world([], []));
   await go(c, sources({}));
   assert.deepEqual(c.calls, ["enqueue_enrichment a"]);
+});
+
+// ── PLUM's record beside a confirmation, and whose row is active (cc-469) ───
+
+/** A PLUM Book edge as the import writes it: its days in the metadata and in the columns. */
+const plumOf = (id: string, from: string, start: string | null, end: string | null, over: Row = {}, meta: Row = {}): Row => ({
+  id, from_id: from, to_id: "a", from_type: "official", to_type: "agency", connection_type: "appointment",
+  evidence_source: "plum_book", strength: end === null ? 1 : 0.5, occurred_at: start, ended_at: end, ...over,
+  metadata: { start_date: start, end_date: end, position_title: "DEPUTY SECRETARY", position_property: "plum_book", appointment_type: "PAS",
+    is_current: end === null, source_date: "2026-10-12", plum_person_id: "person-1", plum_position_id: "post-1", ...meta },
+});
+const plumRow = (id: string, over: Row = {}): Row => named(id, "plum_book", { source_ids: { plum_id: `p-${id}` }, ...over });
+const recordOf = (e: Row): Row => {
+  const m = e["metadata"] as Row;
+  const keys = ["position_title", "start_date", "end_date", "is_current", "source_date", "appointment_type", "plum_person_id", "plum_position_id"];
+  return { ...Object.fromEntries(keys.map((k) => [k, m[k]])), ended_at: e["ended_at"] };
+};
+const endOf = (e: Row & { metadata: Row }) => [e["ended_at"], e.metadata["end_date"], e.metadata["is_current"], e.metadata["end_source"] ?? null];
+const isActive = (c: ReturnType<typeof client>, ...ids: string[]) => ids.map((id) => rowOf(c, id)["is_active"]);
+/** Every write one run makes of an officials row. */
+const rowWrites = (c: ReturnType<typeof client>, id: string) => c.ops.filter((o) => o.kind === "update" && o.table === "officials" && o.filters.includes(`id=${id}`)).map((o) => o.values as Row);
+
+test("cc-469 A: a confirmation written over a PLUM edge keeps PLUM's eight fields and its column beside its own values", async () => {
+  const stored = plumOf("e1", "p1", "2025-03-04", null);
+  const c = client(world([plumRow("p1")], [structuredClone(stored)]));
+  await go(c, SAME());
+  const e = edgeOf(c, "e1");
+  assert.deepEqual(e.metadata["plum_book"], recordOf(stored));
+  assert.equal(Object.keys(e.metadata["plum_book"] as Row).length, 9);
+  assert.deepEqual([e["evidence_source"], e["occurred_at"], e["ended_at"], e["strength"]], ["congress_nominations", "2025-03-01", null, 1]);
+  assert.deepEqual({ ...e.metadata, plum_book: undefined }, {
+    start_date: "2025-03-01", end_date: null, position_title: "Deputy Secretary of X", position_property: "congress_confirmed", is_current: true,
+    congress_nomination_id: "119-7-00", plum_book: undefined }, "everything else is the confirmation's, as before");
+});
+
+test("cc-469 B: a stored confirmation carries its record to the next run, which writes nothing; a pair with none gets none", async () => {
+  const c = client(world([plumRow("p1")], [plumOf("e1", "p1", "2025-03-04", "2026-05-01")]));
+  await go(c, SAME());
+  const after = structuredClone(edgeOf(c, "e1"));
+  c.ops.length = 0;
+  const { plan } = await go(c, SAME());
+  assert.deepEqual([c.writes(), plan.rows, plan.edges], [[], [], []]);
+  assert.deepEqual(edgeOf(c, "e1"), after);
+  assert.equal(plan.ended_by_plum.length, 1, "and still says whose end is PLUM's");
+  const bare = client(world([nominee("n1")], [nomEdge("n1", "n1", "2025-03-01", "Deputy Secretary of X")]));
+  await go(bare, sources({}, { at: { a: [["Name n1", "2025-03-01", "Deputy Secretary of X", "119-n1-00"]] } }));
+  assert.equal("plum_book" in edgeOf(bare, "n1").metadata, false);
+});
+
+interface Left { name: string; agency: string; confirmed_title: string; plum_title: string; plum_start: string | null; plum_end: string | null; column: string; confirmed: string }
+const THE_23 = JSON.parse(readFileSync(join(__dirname, "plum-ends.fixture.json"), "utf8")) as Left[];
+/** The 23 people prod's first run wrote over an ended PLUM edge of, all at one agency, in one run. */
+async function the23(over: { stopped?: string } = {}) {
+  const c = client(world(
+    THE_23.map((l, i) => plumRow(`p${i}`, { full_name: l.name.toUpperCase() })),
+    THE_23.map((l, i) => plumOf(`e${i}`, `p${i}`, l.plum_start, l.plum_end, { ended_at: l.column }, { position_title: l.plum_title, is_current: false }))));
+  const got = await go(c, sources({}, { ...over, at: { a: THE_23.map((l, i): [string, string, string, string] => [l.name, l.confirmed, l.confirmed_title, `119-${i}-00`]) } }));
+  return { c, ...got };
+}
+const ENDED = ["Pierre Gentin", "Preston Griffith", "Pamela Bondi", "Lori Chavez-DeRemer", "Reed Rubinstein", "Susan Monarez", "Francis Cassidy", "Ho Nieh", "Casey Mulligan", "William Long", "Michael Faulkender"].sort();
+const EARLIER = ["Rodney Scott", "Leslie Beyer", "David Fink", "Jeffrey Hall", "Douglas Troutman", "Andrew Hughes", "Jonathan Burke", "Luke Pettit", "Cheryl Mason"].sort();
+const notTaken = (plan: LeadershipPlan, why: string) => plan.plum_ends_not_taken.filter((l) => l.why === why).map((l) => l.name).sort();
+
+test("cc-469 C and D: of the 23, eleven end on PLUM's day, nine began before the confirmation and three have no end day", async () => {
+  const { c, plan } = await the23();
+  assert.deepEqual(plan.ended_by_plum.map((l) => l.name).sort(), ENDED);
+  assert.deepEqual(notTaken(plan, "began_before_confirmation"), EARLIER);
+  assert.deepEqual(notTaken(plan, "no_end_day"), ["David Perdue", "Kelly Loeffler", "Lee Zeldin"]);
+  assert.equal(plan.plum_ends_not_taken.length, 12);
+  THE_23.forEach((l, i) => {
+    assert.deepEqual(endOf(edgeOf(c, `e${i}`)), ENDED.includes(l.name) ? [l.plum_end, l.plum_end, false, "plum_book"] : [null, null, true, null], l.name);
+  });
+});
+
+test("cc-469 C: PLUM's end needs no complete paging, and is no later confirmation's", async () => {
+  const { plan, result } = await the23({ stopped: "HTTP 500 at offset 250" });
+  assert.deepEqual(plan.ended_by_plum.map((l) => l.name).sort(), ENDED);
+  assert.deepEqual(result.metadata?.["ended_by_confirmation"], []);
+});
+
+test("cc-469 D: no start, an end on the confirmation day and an end still to come are not ends", async () => {
+  const read = async (start: string | null, end: string, today = TODAY) => {
+    const c = client(world([plumRow("p1")], [plumOf("e1", "p1", start, end)]));
+    const { plan } = await runLeadership(c.db, { apply: true, today }, SAME());
+    return [edgeOf(c, "e1")["ended_at"], plan.plum_ends_not_taken.map((l) => l.why)];
+  };
+  assert.deepEqual(await read(null, "2026-01-01"), [null, ["no_start"]]);
+  assert.deepEqual(await read("2025-03-01", "2025-03-01"), [null, ["not_after_confirmation"]]);
+  assert.deepEqual(await read("2025-03-01", "2025-03-02"), ["2025-03-02", []]);
+  assert.deepEqual(await read("2025-03-04", "2026-12-31"), [null, ["not_reached"]], "a term's scheduled end, while it is served");
+  assert.deepEqual(await read("2025-03-04", "2026-12-31", "2026-12-31"), ["2026-12-31", []], "and it is taken once the day has come");
+});
+
+test("cc-469 E: with a later confirmation as well the earlier day ends the edge, and end_source is written only for PLUM's", async () => {
+  const run = async (plumEnd: string, stopped?: string) => {
+    const c = client(world([plumRow("p1"), nominee("n2")], [plumOf("e1", "p1", "2025-02-05", plumEnd)]));
+    const s = (over: { stopped?: string } = {}) => sources({}, { ...over, at: { a: [["Same Name", "2025-02-04", "Secretary of X", "119-7-00"], ["Second Person", "2026-08-08", "Secretary of X", "119-n2-00"]] } });
+    const { result } = await go(c, s(stopped ? { stopped } : {}));
+    return { c, s, end: endOf(edgeOf(c, "e1")), said: result.metadata?.["ended_by_confirmation"], plum: result.metadata?.["ended_by_plum"] };
+  };
+  const bondi = await run("2026-04-03");
+  assert.deepEqual(bondi.end, ["2026-04-03", "2026-04-03", false, "plum_book"]);
+  assert.deepEqual(bondi.said, ["DOX Same Name, confirmed 2025-02-04, ended 2026-08-08 by Second Person"], "the line is printed either way");
+  assert.deepEqual(bondi.plum, ["DOX Same Name, confirmed 2025-02-04, ended 2026-04-03 by the PLUM Book (DEPUTY SECRETARY)"]);
+  const later = await run("2026-10-01");
+  assert.deepEqual([later.end, later.plum], [["2026-08-08", "2026-08-08", false, null], []]);
+
+  // The day an earlier run took from the confirmation gives way to PLUM's, paging complete or not, once the record is beside it.
+  for (const stopped of [undefined, "HTTP 500 at offset 250"]) {
+    const { c, s } = await run("2026-10-01");
+    ((edgeOf(c, "e1").metadata["plum_book"]) as Row)["end_date"] = "2026-04-03";
+    await go(c, s(stopped ? { stopped } : {}));
+    assert.deepEqual(endOf(edgeOf(c, "e1")), ["2026-04-03", "2026-04-03", false, "plum_book"], String(stopped));
+    c.ops.length = 0;
+    await go(c, s(stopped ? { stopped } : {}));
+    assert.deepEqual(c.writes(), []);
+  }
+});
+
+test("cc-469 E: a head with no PLUM record and a later confirmation reads as it did, to the byte", async () => {
+  const c = client(world([nominee("n1"), nominee("n2")], []));
+  await go(c, sources({}, { at: { a: [["Name n1", "2025-01-25", "Secretary of X", "119-n1-00"], ["Second Person", "2026-03-23", "Secretary of X", "119-n2-00"]] } }));
+  const e = c.tables["entity_connections"]?.find((x) => x["from_id"] === "n1") as Row;
+  const values = Object.fromEntries(["evidence_source", "strength", "occurred_at", "ended_at", "metadata"].map((k) => [k, e[k]]));
+  assert.equal(JSON.stringify(values), JSON.stringify({
+    evidence_source: "congress_nominations", strength: 1, occurred_at: "2025-01-25", ended_at: "2026-03-23",
+    metadata: { start_date: "2025-01-25", end_date: "2026-03-23", position_title: "Secretary of X", position_property: "congress_confirmed", is_current: false, congress_nomination_id: "119-n1-00", is_head: true },
+  }));
+});
+
+test("cc-469 C: a stored confirmation no longer fetched ends by the record beside it, whatever its title", async () => {
+  const c = client(world([nominee("n1")], [nomEdge("n1", "n1", "2025-03-01", "Deputy Secretary of X", {}, { plum_book: recordOf(plumOf("x", "n1", "2025-03-04", "2026-05-01")) })]));
+  await go(c, sources({}, { at: { b: [["Another Person", "2027-02-01", "Deputy Secretary of Y", "120-1-00"]] } }));
+  assert.deepEqual(endOf(edgeOf(c, "n1")), ["2026-05-01", "2026-05-01", false, "plum_book"]);
+  assert.deepEqual(isActive(c, "n1"), [false]);
+});
+
+test("cc-469 F: the plan file carries both lists in full, the log row the first as lines and the second as a count a reason", async () => {
+  const { plan, result } = await the23();
+  assert.deepEqual(plan.ended_by_plum.find((l) => l.name === "Susan Monarez"), {
+    agency: "DOX", name: "Susan Monarez", confirmed_title: "Director of the Centers for Disease Control and Prevention.  (New Position)",
+    plum_title: "DIRECTOR OF THE CENTERS FOR DISEASE CONTROL AND PREVENTION", plum_start: "2025-07-29", plum_end: "2025-08-27", confirmed: "2025-07-29" });
+  assert.deepEqual(plan.plum_ends_not_taken.find((l) => l.name === "Rodney Scott"), {
+    agency: "DOX", name: "Rodney Scott", confirmed_title: "Commissioner of U.S. Customs and Border Protection, Department of Homeland Security",
+    plum_title: "SENIOR ADVISOR", plum_start: "2025-01-20", plum_end: "2025-06-17", confirmed: "2025-06-18", why: "began_before_confirmation" });
+  const said = result.metadata ?? {};
+  assert.equal((said["ended_by_plum"] as string[]).length, 11);
+  assert.ok((said["ended_by_plum"] as string[]).includes("DOX Ho Nieh, confirmed 2025-11-19, ended 2026-01-08 by the PLUM Book (COMMISSIONER)"));
+  assert.deepEqual(said["plum_ends_not_taken"], { no_end_day: 3, no_start: 0, began_before_confirmation: 9, not_after_confirmation: 0, not_reached: 0 });
+});
+
+test("cc-469 G: taking a row writes the nomination id and nothing else, on a row that is active and on one that is not", async () => {
+  for (const active of [true, false]) {
+    const c = client(world([plumRow("p1", { is_active: active })], [plumOf("e1", "p1", "2025-03-04", null)]));
+    await go(c, SAME());
+    const [take, ...rest] = rowWrites(c, "p1");
+    assert.deepEqual(Object.keys(take ?? {}).sort(), ["source_ids", "updated_at"]);
+    assert.deepEqual(rest.map((v) => Object.keys(v).sort()), active ? [] : [["is_active", "updated_at"]], "its open edge switches an inactive one on, in a write of its own");
+  }
+});
+
+test("cc-469 H: a held row is active with an open appointment anywhere and inactive with none", async () => {
+  const at = { a: [["Same Name", "2025-03-01", "Deputy Secretary of X", "119-7-00"]] } satisfies Record<string, Array<[string, string, string, string]>>;
+  const run = async (rows: Row[], edges: Row[]) => { const c = client(world(rows, edges)); const got = await go(c, sources({}, { at })); return { c, ...got }; };
+  const ended = await run([plumRow("p1")], [plumOf("e1", "p1", "2025-03-04", "2026-05-01")]);
+  assert.deepEqual(isActive(ended.c, "p1"), [false], "a PLUM row whose one edge the run ends");
+  assert.deepEqual((ended.plan.counts["rows"] as Row)["deactivate"], 1);
+  const held = { source_ids: { plum_id: "p", congress_nomination_id: "119-7-00" }, is_active: false };
+  for (const source of ["plum_book", "congress_nominations"]) {
+    const { c } = await run([named("p1", source, held)], [nomEdge("e1", "p1", "2025-03-01", "Deputy Secretary of X", {}, { congress_nomination_id: "119-7-00" })]);
+    assert.deepEqual([isActive(c, "p1"), c.writes().length], [[true], 1], `an inactive ${source} row with an open confirmation`);
+  }
+  for (const source of ["plum_book", "wikidata", "littlesis"]) {
+    const { c } = await run([plumRow("p1")], [plumOf("e1", "p1", "2025-03-04", "2026-05-01"), plumOf("e2", "p1", "2026-05-02", null, { to_id: "b", evidence_source: source })]);
+    assert.deepEqual([edgeOf(c, "e1")["ended_at"], isActive(c, "p1")], ["2026-05-01", [true]], `an open ${source} edge at another agency`);
+  }
+  const merged = await run([named("p1", "plum_book", { ...held, metadata: { source: "plum_book", merged_into: "p9" } })], [nomEdge("e1", "p1", "2025-03-01", "Deputy Secretary of X", {}, { congress_nomination_id: "119-7-00" })]);
+  assert.deepEqual([isActive(merged.c, "p1"), merged.c.writes()], [[false], []], "a row merged away is not written");
+});
+
+test("cc-469 H: a dry run plans the rows the applied run writes", async () => {
+  const tables = () => world([plumRow("p1")], [plumOf("e1", "p1", "2025-03-04", "2026-05-01")]);
+  const dry = await go(client(tables()), SAME(), false), wet = await go(client(tables()), SAME());
+  assert.deepEqual(dry.plan.rows, wet.plan.rows);
+  assert.deepEqual(dry.plan.rows.map((r) => [r.id, r.before, r.after]), [["p1", { is_active: true }, { is_active: false }]]);
+});
+
+test("cc-469 I: a member's, a candidate's, a sourceless and a Wikidata head's row are never written is_active, taken or not", async () => {
+  const at = { a: [["Same Name", "2025-03-01", "Deputy Secretary of X", "119-7-00"]] } satisfies Record<string, Array<[string, string, string, string]>>;
+  const rows: Array<[string | null, Row]> = [["fec_bulk_cn", { congress_gov: "B001311" }], ["plum_book", { congress_gov: "B001311" }], ["fec_bulk_cn", {}], [null, {}], ["wikidata_agency_leadership", { wikidata_id: "Q7" }]];
+  for (const [source, ids] of rows) for (const taken of [true, false]) for (const active of [true, false]) {
+    // Active with only an ended edge, or inactive with an open one: decision H would switch either.
+    const c = client(world(
+      [named("p1", source, { is_active: active, source_ids: { ...ids, ...(taken ? { congress_nomination_id: "119-7-00" } : {}) } })],
+      [plumOf("e1", "p1", "2025-03-04", active ? "2026-05-01" : null)]));
+    await go(c, sources({ page: { QA: [{ q: "Q8", start: "2025-01-01" }] } }, { at }));
+    assert.deepEqual(rowWrites(c, "p1").filter((v) => "is_active" in v), [], `${source} ${JSON.stringify(ids)} taken ${taken} active ${active}`);
+    assert.deepEqual(isActive(c, "p1"), [active]);
+  }
+});
+
+test("cc-469 I: a row the pass inserts is active, unless the only edge it gets is inserted ended; either way it is one write", async () => {
+  const c = client(world([], []));
+  const { plan, result } = await go(c, sources({}, { at: { a: [["Ada First", "2025-01-25", "Secretary of X", "119-1-00"], ["Bea Second", "2026-03-23", "Secretary of X", "119-2-00"]] } }));
+  const of = (name: string) => c.tables["officials"]?.find((r) => r["full_name"] === name)?.["is_active"];
+  assert.deepEqual([of("Ada First"), of("Bea Second")], [false, true]);
+  assert.deepEqual([c.ops.filter((o) => o.kind === "update" && o.table === "officials"), plan.rows], [[], []]);
+  assert.deepEqual([result.inserted, result.updated], [2, 2]);
 });

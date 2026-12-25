@@ -7,7 +7,8 @@
  *   `headOf` (rule.ts) says who, if anyone, heads the agency now.
  * Pass 2, Congress.gov: the sitting Congress's confirmed civilian nominations,
  *   its whole list. A nominee's edge stays open until another person is
- *   confirmed to the head's title at that agency.
+ *   confirmed to the head's title at that agency, or the PLUM Book records the
+ *   end of the post they were confirmed to (cc-469).
  *
  * Both gather, decide (plan.ts), then write only what differs from what is
  * stored. Each pass ends only its own source's edges (FIX-1529).
@@ -26,8 +27,8 @@ import { resolveByKey, resolveByName, type LookupResult, type LookupRow } from "
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { sleep } from "../utils";
 import {
-  HEAD_PROP, OWN_SOURCE, countEdges, countRows, decideHeads, decideNominees, edgeKey,
-  type EdgeWrite, type HeadsPlan, type NomineesPlan, type ResolvedNominee, type StoredEdge, type StoredOfficial, type Writes,
+  HEAD_PROP, OWN_SOURCE, PLUM_ENDS_NOT_TAKEN, countEdges, countRows, decideHeads, decideNominees, edgeKey, noNominees,
+  type EdgeWrite, type HeadsPlan, type NomineeRow, type NomineesPlan, type ResolvedNominee, type StoredEdge, type StoredOfficial, type Writes,
 } from "./plan";
 import { bareTitle, evidenceFrom, normalizeName, standing, type Confirmation, type Evidence } from "./rule";
 import { WikidataAsker, type Asked } from "./wikidata";
@@ -135,7 +136,8 @@ async function appointedAt(db: Db, ids: string[], agencyId: string, inRun: Set<s
  *   2. Else by `ilike full_name` (case-insensitive equality, FIX-325), among
  *      the rows already appointed at the nomination's agency: a name alone is
  *      not a person. This pass's own row first, then a PLUM Book row, then any
- *      other, the oldest within a kind. It gets the nomination id.
+ *      other, the oldest within a kind. It gets the nomination id and nothing
+ *      else: whether it is active is decided from its edges (plan.ts).
  *   3. Else insert.
  *
  * A Wikidata head's row is the Wikidata pass's alone and is taken at neither
@@ -199,7 +201,7 @@ export async function resolveNominee(
   if (taken.kind === "found") {
     await db
       .from("officials")
-      .update({ source_ids: { ...(taken.row.source_ids ?? {}), congress_nomination_id: nominationId }, is_active: true, updated_at: new Date().toISOString() })
+      .update({ source_ids: { ...(taken.row.source_ids ?? {}), congress_nomination_id: nominationId }, updated_at: new Date().toISOString() })
       .eq("id", taken.row.id);
     return taken.row.id;
   }
@@ -427,19 +429,19 @@ async function byIds<T>(ids: string[], label: string, read: (chunk: string[]) =>
 }
 
 /** The appointment edges those officials hold, whatever their source: the table keeps one a pair. */
-async function edgesHeldBy(db: Db, ids: string[]): Promise<Map<string, StoredEdge>> {
+export async function edgesHeldBy(db: Db, ids: string[]): Promise<Map<string, StoredEdge>> {
   const rows = await byIds<Record<string, unknown>>(ids, "agency-leadership held edges", (chunk) =>
     db.from("entity_connections").select(EDGE_COLUMNS)
       .in("from_id", chunk).eq("connection_type", "appointment").eq("from_type", "official").eq("to_type", "agency"));
   return new Map(rows.map(asEdge).map((e) => [edgeKey(e.from_id, e.to_id), e]));
 }
 
-type NamedRow = Pick<StoredOfficial, "id" | "full_name" | "role_title" | "is_active" | "source"> & { nominationId: string | null };
-async function officialsByIds(db: Db, ids: string[]): Promise<Map<string, NamedRow>> {
-  const rows = await byIds<{ id: string; full_name: string; role_title: string; is_active: boolean; metadata: { source?: string } | null; source_ids: { congress_nomination_id?: string } | null }>(
+async function officialsByIds(db: Db, ids: string[]): Promise<Map<string, NomineeRow>> {
+  const rows = await byIds<{ id: string; full_name: string; role_title: string; is_active: boolean; metadata: { source?: string; merged_into?: string } | null; source_ids: { congress_nomination_id?: string; congress_gov?: string } | null }>(
     ids, "agency-leadership officials by id", (chunk) => db.from("officials").select("id, full_name, role_title, is_active, metadata, source_ids").in("id", chunk));
   return new Map(rows.map((r) => [r.id, {
     id: r.id, full_name: r.full_name, role_title: r.role_title, is_active: r.is_active, source: r.metadata?.source ?? null, nominationId: r.source_ids?.congress_nomination_id ?? null,
+    member: r.source_ids?.congress_gov != null, merged: r.metadata?.merged_into != null,
   }]));
 }
 
@@ -531,7 +533,7 @@ async function writeNominees(db: Db, planned: PlannedNominees, done: Written, ma
  * row from the other (6 rows on the clone, cc-459). A row that already carries
  * one of this run's ids keeps it; otherwise the last adoption stands, as before.
  */
-function settleAdoptions(planned: PlannedNominees, resolved: ResolvedNominee[], stored: Map<string, NamedRow>): void {
+function settleAdoptions(planned: PlannedNominees, resolved: ResolvedNominee[], stored: Map<string, NomineeRow>): void {
   const last = new Map(planned.adopts.map((a) => [a.id, a]));
   for (const id of last.keys()) {
     const has = stored.get(id)?.nominationId;
@@ -622,8 +624,13 @@ export interface LeadershipPlan {
   nominees: Array<NomineeLine & { agency: string }>;
   /** Every organization with a confirmation the match gave to no agency. */
   unmatched_organizations: UnmatchedOrganization[];
+  /** Whose confirmation the PLUM Book's own end ended, and whose it did not although PLUM reads them as gone. */
+  ended_by_plum: NomineesPlan["endedByPlum"]; plum_ends_not_taken: NomineesPlan["plumEndsNotTaken"];
   nominee_rows: PlannedNominees; rows: Writes["rows"]; edges: Writes["edges"];
 }
+
+const plumLines = (n: NomineesPlan): string[] =>
+  n.endedByPlum.map((l) => `${l.agency} ${l.name}, confirmed ${l.confirmed}, ended ${String(l.plum_end)} by the PLUM Book (${String(l.plum_title)})`);
 
 /** Gather, decide, and write when `apply`. Its result's metadata is the sync row's. */
 export async function runLeadership(
@@ -701,7 +708,7 @@ export async function runLeadership(
   const { counts } = run;
   let byId = 0;
   const planned: PlannedNominees = { inserts: [], adopts: [] };
-  let nominees: NomineesPlan = { rows: [], edges: [], overruled: [], heldByWikidata: [] };
+  let nominees = noNominees();
   let unmatched: UnmatchedOrganization[] = [];
   let paging: Record<string, unknown> = { skipped: "CONGRESS_API_KEY not set" };
   if (sources.confirmed === null) {
@@ -730,16 +737,24 @@ export async function runLeadership(
       }
     }
 
-    const ids = resolved.map((n) => n.official_id);
-    const rows = await officialsByIds(db, [...ids, ...confirmedEdges.map((e) => e.from_id)]);
+    const ids = [...resolved.map((n) => n.official_id), ...confirmedEdges.map((e) => e.from_id), ...heads.edges.flatMap((e) => e.from_id ?? [])];
+    const rows = await officialsByIds(db, ids);
     settleAdoptions(planned, resolved, rows);
-    for (const p of planned.inserts) rows.set(p.id, { id: p.id, full_name: p.full_name, role_title: String(p.values["role_title"]), is_active: true, source: "congress_nominations", nominationId: null });
-    for (const a of planned.adopts) { const r = rows.get(a.id); if (r) r.is_active = true; }
+    // The rows as this run leaves them: the inserted ones, and the nomination id on the taken ones.
+    const idOf = (r: { source_ids: Record<string, unknown> }) => String(r.source_ids["congress_nomination_id"]);
+    for (const p of planned.inserts) {
+      rows.set(p.id, { id: p.id, full_name: p.full_name, role_title: String(p.values["role_title"]), is_active: true, source: "congress_nominations", nominationId: idOf(p), member: false, merged: false });
+    }
+    for (const a of planned.adopts) { const r = rows.get(a.id); if (r) r.nominationId = idOf(a); }
     nominees = decideNominees({
-      nominees: resolved, agencies: known, complete, officials: rows, held: await edgesHeldBy(db, ids),
+      today, nominees: resolved, agencies: known, complete, officials: rows, held: await edgesHeldBy(db, ids), headWrites: heads.edges,
       stored: confirmedEdges.map((e) => ({ ...e, name: rows.get(e.from_id)?.full_name ?? null })),
     });
+    // A row not yet inserted takes its change in the insert: one write a row.
+    for (const p of planned.inserts) Object.assign(p.values, nominees.rows.find((r) => r.id === p.id)?.after);
+    nominees.rows = nominees.rows.filter((r) => !r.id?.startsWith(PLANNED));
     for (const o of nominees.overruled) console.info(`  ${o}`);
+    for (const l of plumLines(nominees)) console.info(`  ${l}`);
     if (apply) {
       const made = new Map<string, string>();
       await writeNominees(db, planned, done, made);
@@ -768,6 +783,8 @@ export async function runLeadership(
     current_heads: Object.fromEntries(heads.heads.flatMap((h) => (h.current === null ? [] : [[h.agency, h.current]]))),
     agencies_failed: failed.map(label), unnamed: heads.unnamed, held_by_other_source: heads.heldByOther,
     ended_by_confirmation: nominees.overruled, held_by_wikidata: nominees.heldByWikidata,
+    ended_by_plum: plumLines(nominees),
+    plum_ends_not_taken: Object.fromEntries(PLUM_ENDS_NOT_TAKEN.map((why) => [why, nominees.plumEndsNotTaken.filter((l) => l.why === why).length])),
   };
   const result: PipelineResult = {
     inserted: apply ? done.rows_inserted : 0,
@@ -780,7 +797,8 @@ export async function runLeadership(
       ...(apply ? { written: { ...done, failed: undefined } } : {}),
     },
   };
-  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominees: lines, unmatched_organizations: unmatched, nominee_rows: planned, rows, edges } };
+  return { result, plan: { dry_run: !apply, today, counts: planCounts, heads: heads.heads, notes, nominees: lines, unmatched_organizations: unmatched,
+    ended_by_plum: nominees.endedByPlum, plum_ends_not_taken: nominees.plumEndsNotTaken, nominee_rows: planned, rows, edges } };
 }
 
 /** Fails closed: a switch that cannot be read is off. */
