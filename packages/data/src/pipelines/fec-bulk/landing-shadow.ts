@@ -17,7 +17,10 @@
  *
  * BOUNDED, AND IT CANNOT FAIL THE LANDING. The three steps share
  * `SHADOW_TIMEOUT_MS` from the first request. Past it, or on any error, the
- * shadow is given up for the night with one warning. Nothing here throws.
+ * shadow is given up for the night with one warning. A fault in the shadow's own
+ * code is the same: `startLandingShadow` catches every call the stage makes in,
+ * because a throw there would cost the night's donations, and one out of
+ * `finish()`, which the stage awaits in its `finally`, the whole run.
  *
  * What it found goes to the log (`[landing-shadow]`, one line a fact), to the
  * sync row's `metadata.landing_shadow`, and to `shadow.json` and `gone.tsv.gz`
@@ -128,7 +131,7 @@ export interface ShadowReport {
   version: number;
   /** The base's stamp, or "none" when there was nothing to compare with. */
   base: string;
-  /** A base was merged, so the counts below are there. */
+  /** A base was merged, so the counts below are there. False too once the shadow was given up. */
   base_ok: boolean;
   /** Why not, when it was not. */
   reason: string | null;
@@ -170,6 +173,11 @@ export interface LandingShadowInput {
   enabled: boolean;
 }
 
+/** Where a fault is caught: what the warning and the report's `reason` name. */
+export type ShadowSite =
+  | "start" | "after the merge" | "committees" | "finish"
+  | `watch ${CursoredStage}` | `stageDone ${CursoredStage}`;
+
 export interface LandingShadowDeps {
   download?: AggregateDownloader;
   upload?: AggregateUploader;
@@ -177,8 +185,11 @@ export interface LandingShadowDeps {
   timeoutMs?: number;
   smallTimeoutMs?: number;
   env?: NodeJS.ProcessEnv;
+  /** For tests alone: called on entry to each guarded site, so one can throw there. */
+  enter?: (site: ShadowSite) => void;
 }
 
+/** No method throws and `finish` never rejects. Given up, `watch` gives undefined and the rest do nothing. */
 export interface LandingShadow {
   /** The committee map as the writer will be handed it. Before that stage. */
   committees(map: ReadonlyMap<string, string>): void;
@@ -246,12 +257,76 @@ async function compareWithBase(
 /**
  * Compare this drop with the last one landed. Awaited before the first writer;
  * settles within the timeout and never rejects.
+ *
+ * The first fault, here or in a method, gives the shadow up for the night: one
+ * warning, and the report `finish` returns stops where it got to.
  */
 export async function startLandingShadow(
   result: IndivStreamResult,
   input:  LandingShadowInput,
   deps:   LandingShadowDeps = {},
 ): Promise<LandingShadow> {
+  const report: ShadowReport = {
+    version: SHADOW_REPORT_VERSION,
+    base: "none",
+    base_ok: false,
+    reason: null,
+    resumed: input.resumed,
+    latest_date: { base: null, now: { rule: result.latestDateRule, bound: result.latestDateBound } },
+    writer_version: { base: null, now: FEC_WRITER_VERSION },
+    seconds: { download: null, check: null, merge: null },
+    changed_donors: null,
+    changed_by_reason: null,
+    records: null,
+    gone: null,
+    would_send: null,
+    recipients: null,
+    stages: { "donor-entities": null, "indiv-to-candidate": null, "indiv-to-committee": null },
+  };
+
+  let shadow: UnguardedShadow | null = null; // null: given up
+  let at: ShadowSite = "start";
+  const enter = (site: ShadowSite): void => { at = site; deps.enter?.(site); };
+  const giveUp = (err: unknown): void => {
+    shadow = null;
+    report.base_ok = false;
+    report.reason = `${at}: ${reasonOf(err)}`;
+    warn(`given up for this landing, which goes on as before: ${report.reason}`);
+  };
+  const call = <T>(site: ShadowSite, run: (s: UnguardedShadow) => T): T | undefined => {
+    if (!shadow) return undefined;
+    try { enter(site); return run(shadow); }
+    catch (err) { giveUp(err); return undefined; }
+  };
+
+  try { enter("start"); shadow = await begin(result, input, deps, report, enter); }
+  catch (err) { giveUp(err); }
+
+  return {
+    committees: (map) => call("committees", (s) => s.committees(map)),
+    watch: (stage) => call(`watch ${stage}`, (s) => s.watch(stage)),
+    stageDone: (stage, written) => call(`stageDone ${stage}`, (s) => s.stageDone(stage, written)),
+    async finish() {
+      try { await call("finish", (s) => s.keep()); }
+      catch (err) { giveUp(err); }
+      return input.isScoped ? null : report;
+    },
+  };
+}
+
+interface UnguardedShadow extends Omit<LandingShadow, "finish"> {
+  /** Put the report and the gone pairs beside the drop's aggregate. */
+  keep(): Promise<void>;
+}
+
+/** The shadow itself, filling `report` as it goes. Anything here may throw: its one caller is the guard above. */
+async function begin(
+  result: IndivStreamResult,
+  input:  LandingShadowInput,
+  deps:   LandingShadowDeps,
+  report: ShadowReport,
+  enter:  (site: ShadowSite) => void,
+): Promise<UnguardedShadow> {
   const env       = deps.env ?? process.env;
   const upload    = deps.upload ?? uploadCacheObjectFromDisk;
   const timeoutMs = deps.timeoutMs ?? SHADOW_TIMEOUT_MS;
@@ -279,27 +354,22 @@ export async function startLandingShadow(
   };
   const compared = await compare();
   const base = "base" in compared ? compared.base : null;
+  report.base = "none" in compared ? "none" : landed!;
+  report.reason = "none" in compared ? compared.none : "failed" in compared ? compared.failed : null;
+  report.seconds = { ...seconds }; // a step given up on may still finish, and must not write here
 
-  const report: ShadowReport = {
-    version: SHADOW_REPORT_VERSION,
-    base: "none" in compared ? "none" : landed!,
-    base_ok: base !== null,
-    reason: "none" in compared ? compared.none : "failed" in compared ? compared.failed : null,
-    resumed: input.resumed,
-    latest_date: {
-      base: base && { rule: base.manifest.latest_date_rule ?? "text", bound: base.manifest.latest_date_bound ?? null },
-      now: { rule: result.latestDateRule, bound: result.latestDateBound },
-    },
-    writer_version: { base: base?.manifest.writer_version ?? null, now: FEC_WRITER_VERSION },
-    seconds: { ...seconds }, // a step given up on may still finish, and must not write here
-    changed_donors: base && base.diff.changedDonors.size,
-    changed_by_reason: base && base.diff.donorsByReason,
-    records: base && base.diff.records,
-    gone: base && base.diff.gone,
-    would_send: base && base.diff.wouldSend,
-    recipients: null,
-    stages: { "donor-entities": null, "indiv-to-candidate": null, "indiv-to-committee": null },
-  };
+  enter("after the merge");
+  if (base) {
+    const { manifest, diff } = base;
+    report.base_ok = true;
+    report.latest_date.base = { rule: manifest.latest_date_rule ?? "text", bound: manifest.latest_date_bound ?? null };
+    report.writer_version.base = manifest.writer_version ?? null;
+    report.changed_donors = diff.changedDonors.size;
+    report.changed_by_reason = diff.donorsByReason;
+    report.records = diff.records;
+    report.gone = diff.gone;
+    report.would_send = diff.wouldSend;
+  }
 
   const movedIds = new Set<string>();
   const watches = new Map<CursoredStage, StageWatch>();
@@ -380,10 +450,8 @@ export async function startLandingShadow(
       );
       if (!c.partial && c.written !== c.changed) warn(`${stage}: ${n(c.written)} written rows came back, and the server counted ${n(c.changed)}`);
     },
-    async finish() {
-      if (input.isScoped) return null;
+    async keep() {
       if (keeps) await keep().catch((err: unknown) => warn(`${SHADOW_FILE_NAME} was not kept: ${reasonOf(err)}`));
-      return report;
     },
   };
 }

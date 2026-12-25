@@ -20,7 +20,7 @@ import { installFakePg, type FakePg } from "../../__tests__/lib/fake-pg";
 import {
   BASE_DROP, NEXT_DROP, DROP_1, DROP_2, bucketIn, landDrop, type LandingMaps, type LandingOptions,
 } from "../../__tests__/lib/landing-fixture";
-import { landingShadowMetadata, type ShadowReport } from "./landing-shadow";
+import { landingShadowMetadata, type ShadowReport, type ShadowSite } from "./landing-shadow";
 import { readLandingShadow } from "./util";
 
 const OFFICIAL = "00000000-0000-4000-8000-000000000001", ENTITY = "00000000-0000-4000-8000-000000000002";
@@ -35,13 +35,13 @@ const STAGES = ["donor-entities", "indiv-to-candidate", "indiv-to-committee"] as
 let pg: FakePg;
 let dir: string;
 let bucket: ReturnType<typeof bucketIn>;
-let infos: string[], warnings: string[];
+let infos: string[], warnings: string[], printed: string[]; // printed: both, in order
 const real = { info: console.info, warn: console.warn, url: process.env["SUPABASE_DB_URL"] };
 
 before(() => {
   process.env["SUPABASE_DB_URL"] = "postgresql://nobody@127.0.0.1:1/none";
-  console.info = (...a: unknown[]) => { infos.push(a.map(String).join(" ")); };
-  console.warn = (...a: unknown[]) => { warnings.push(a.map(String).join(" ")); };
+  console.info = (...a: unknown[]) => { infos.push(a.map(String).join(" ")); printed.push(infos.at(-1)!); };
+  console.warn = (...a: unknown[]) => { warnings.push(a.map(String).join(" ")); printed.push(warnings.at(-1)!); };
 });
 beforeEach(() => {
   pg?.restore();
@@ -49,7 +49,7 @@ beforeEach(() => {
   if (dir) fs.rmSync(dir, { recursive: true, force: true });
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "civitics-shadow-"));
   bucket = bucketIn(path.join(dir, "bucket"));
-  infos = []; warnings = [];
+  infos = []; warnings = []; printed = [];
 });
 after(() => {
   pg.restore();
@@ -168,6 +168,78 @@ test("a base that is wrong, stalled or broken is given up with one warning, and 
     assert.equal(warnings.length, 1, `${name}: ${warnings.join("\n")}`);
     assert.match(warnings[0]!, /\[landing-shadow\] given up for this landing/, name);
   }
+});
+
+/** The statements that still ask for the written rows, by where the shadow was given up. */
+const FAULTS: Array<[ShadowSite, number]> = [
+  ["start", 0], ["after the merge", 0],
+  ["watch donor-entities", 0], ["stageDone donor-entities", 1],
+  ["watch indiv-to-candidate", 1], ["stageDone indiv-to-candidate", 2],
+  ["committees", 2],
+  ["watch indiv-to-committee", 2], ["stageDone indiv-to-committee", 3],
+  ["finish", 3],
+];
+
+test("a fault at any site is one warning that names it, and the landing is the one with the shadow off", async () => {
+  /** Every stored row, a donation's donor by fingerprint: our ids are random. */
+  const stored = () => {
+    const donors = pg.rows("financial_entities");
+    const name = new Map(donors.map((r) => [r["id"], r["donor_fingerprint"]]));
+    return [donors.map((r) => ({ ...r, id: null })),
+      pg.rows("financial_relationships").map((r) => ({ ...r, id: null, from_id: name.get(r["from_id"]) }))];
+  };
+  /** The first drop, then the second with a fault at `site`; no site is the shadow off. */
+  const landing = async (site?: ShadowSite) => {
+    pg.restore(); pg = installFakePg();
+    fs.rmSync(path.join(dir, "bucket"), { recursive: true, force: true });
+    await first();
+    pg.inserts.length = 0; infos = []; warnings = []; printed = [];
+    const entered: ShadowSite[] = [];
+    const enter = (at: ShadowSite): void => { entered.push(at); if (at === site) throw new Error("a bug in the shadow"); };
+    const { results, report } = await second({ input: { enabled: site !== undefined }, deps: { enter } });
+    return { landed: [results, stored()], report: report!, entered };
+  };
+
+  const off = await landing();
+  assert.deepEqual(warnings, []);
+  // Every site there is, in the order a landing meets them.
+  assert.deepEqual(off.entered, FAULTS.map(([site]) => site));
+
+  for (const [site, asking] of FAULTS) {
+    const { landed, report, entered } = await landing(site);
+    assert.deepEqual(landed, off.landed, site);
+    assert.equal(returning(), asking, site);
+    assert.deepEqual(warnings, [
+      `    ! [landing-shadow] given up for this landing, which goes on as before: ${site}: a bug in the shadow (FIX-1533)`,
+    ], site);
+    assert.deepEqual([report.base_ok, report.reason], [false, `${site}: a bug in the shadow`], site);
+    assert.equal(report.base, site === "start" ? "none" : "20261213T185443Z", site);
+    // Given up for the night: no site after it, no line after it, nothing kept.
+    assert.equal(entered.at(-1), site);
+    assert.deepEqual(printed.slice(printed.indexOf(warnings[0]!) + 1).filter((l) => l.includes("[landing-shadow]")), [], site);
+    assert.equal(fs.existsSync(bucket.file(`${PREFIX_2}shadow.json`)), false, site);
+    // What it had counted by then is still in the report.
+    const counted = STAGES.filter((s) => report.stages[s] !== null);
+    assert.deepEqual(counted, STAGES.filter((s) => {
+      const done = FAULTS.findIndex(([f]) => f === `stageDone ${s}`);
+      return done < FAULTS.findIndex(([f]) => f === site);
+    }), site);
+  }
+});
+
+test("a report that cannot be written is one warning, and finish still gives it", async () => {
+  await first();
+  const w2 = path.join(dir, "w2");
+  const enter = (at: ShadowSite): void => {
+    if (at !== "finish") return;
+    const gone = (fs.readdirSync(w2, { recursive: true }) as string[]).find((f) => f.endsWith("gone.tsv.gz"))!;
+    fs.mkdirSync(path.join(w2, path.dirname(gone), "shadow.json")); // where the file would go
+  };
+  const { report } = await second({ deps: { enter } });
+  assert.deepEqual([report!.base_ok, report!.reason], [true, null], "what it counted stands");
+  assert.deepEqual(missed(report!), [NONE, NONE, NONE]);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /shadow\.json was not kept: EISDIR/);
 });
 
 test("switched off, scoped or on a local database there is no base, and R2 is not asked", async () => {
