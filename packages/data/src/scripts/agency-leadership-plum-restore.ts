@@ -146,10 +146,9 @@ async function main(): Promise<void> {
 }
 
 if (require.main === module) {
-  main()
-    .then(() => process.exit(0))
-    .catch((err) => {
-      console.error(err);
-      process.exit(1);
-    });
+  // No process.exit(): right after a fetch it aborts node on Windows (libuv async.c), and a run that wrote everything reads as failed.
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });
 }
