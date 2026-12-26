@@ -1,0 +1,53 @@
+{
+  "cc": "491",
+  "prompt": "cc-prompt-491-fix1554-where-a-governor-shows-the-states-page-names-its-governor-and-who-takes-office-next-my-representatives-the-directory-and-the-sitemap-include-them-one-deploy.md",
+  "started_at": "2026-12-26T05:25:37Z",
+  "finished_at": "2026-12-26T05:58:50Z",
+  "head_before": "860a802c",
+  "head_after": "6b42b616",
+  "commits": [
+    {
+      "sha": "bb1c3dac",
+      "subject": "[skip vercel] feat(data): the governors' pass keeps who takes office next — governing_bodies.metadata.next_holder, written when Wikidata lists the same person, name and day on two days, removed when it no longer does or the day comes; the office's other keys stay (FIX-1554, cc-491 Item 1)"
+    },
+    {
+      "sha": "0ece6ff4",
+      "subject": "feat(app): where a governor shows — the state's page names its governor and who takes office next; My representatives, the Desk, the directory and the sitemap include them (FIX-1554, cc-491 Item 2)"
+    },
+    {
+      "sha": "9c9f9ee4",
+      "subject": "[skip vercel] docs(ops): where a governor shows, and next_holder, who takes office next on the office's row; plan step s5zw; FIX-1558 filed — the District and the territories have no level in search (FIX-1554, cc-491 Item 4)"
+    },
+    {
+      "sha": "6b42b616",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-491 — FIX-1554 closed local-only, FIX-1558 filed; 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1554"
+  ],
+  "fixes_filed": [
+    "FIX-1558"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 5's page reads: no prod page was read. Six curls to www.civitics.com at 05:53Z each got Cloudflare's managed challenge (403, Just a moment), which docs/CLOUDFLARE.md section 5 says every script gets. I did not look for a way round it and left the other two reads unused"
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1554",
+      "what": "Craig's look: the links of the report's last section",
+      "after": "2026-12-26T05:53:15Z"
+    },
+    {
+      "fix": "FIX-1554",
+      "what": "a state with a coming governor prints the line on prod: California, Xavier Becerra, January 4, 2027, after the second nightly that carries Item 1",
+      "after": "2026-12-28T02:00Z"
+    }
+  ]
+}
