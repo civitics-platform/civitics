@@ -2146,3 +2146,4 @@
 2026-12-26 | FIX-1561 | 186e25a7 | local-only | feat(app): a governor's and a state legislator's page says state campaign money is not loaded yet, and a governor's page can be indexed (FIX-1561, cc-496 Item 1)
 2026-12-26 | FIX-1562 | 9a28de93 | local-only | [skip vercel] docs(receipts): FIX-1562 filed and closed — where the credit, the holds, the feeds and the three events are printed, and how to read them (cc-494 Item 3)
 2026-12-26 | FIX-1560 | 74e4a4dc | local-only | feat(app): pages that print a federal contract or grant amount say it is partial, and the org chart adds up every contract (FIX-1560, cc-498 Item 1)
+2026-12-26 | FIX-1564 | f07473c6 | local-only | [skip vercel] fix(usaspending): FIX-1564 — the loader sees new files again, and reads the new grant codes (cc-497 Item 1)
