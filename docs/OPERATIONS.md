@@ -9588,13 +9588,13 @@ The rule (`packages/db/src/burn-rate.ts`) gives each index its month:
   $0.2721, $0.2896, $0.2357 and $0.2973 for days 2 to 5 (prod, 12-09 and 12-26).
 - **The median is the seven days before the latest one,** whichever month they
   are in.
-- **The verdict names the date:** `day 2 (2027-01-02) consumption …`, and
-  `latest_date` beside `latest_mtd_day`.
-- **That date is the counter's, one day after the spend.** Index N holds Pacific
-  day N − 1, and index 1 the old month's last day: the charges are asked for from
-  00:00Z on the 1st, which is still the day before in Pacific time. So a burn
-  named 2027-01-03 was spent on January 2, Pacific. FIX-1099's replay has the
-  pairs day by day (`docs/audits/2026-09-28-fix1099-alert-replay.md`), and in
+- **The verdict names the day the money was spent,** Pacific (cc-487):
+  `2026-12-24 consumption $1.1878 vs …`, and `latest_date` the same day.
+  `latest_mtd_day` keeps the counter's index, which is one higher. Snapshots
+  before that deploy read `day 25 (2026-12-25)` for the same spend.
+- **Index N holds Pacific day N − 1,** and index 1 the old month's last day: the
+  charges are asked for from 00:00Z on the 1st, which is still the day before in
+  Pacific time. FIX-1099's replay has the pairs day by day (`docs/audits/2026-09-28-fix1099-alert-replay.md`), and in
   December the plan fee's daily rate changed at index 15, for the cycle that
   began on the 14th.
 - **The turn itself, in UTC.** From 00:00Z on the 1st until that day's counter
@@ -9603,6 +9603,12 @@ The rule (`packages/db/src/burn-rate.ts`) gives each index its month:
   day 1.
 - **The bar moves with the median.** At 02:32Z 12-26 the median was $0.9666, so
   a day had to reach $2.90 to fire, not the $1.00 floor.
+
+**What the money goes on, day by day (cc-487):**
+`docs/audits/2026-12-26-vercel-credit.md`. Since 12-07 the spend follows the
+requests that reach the site, at about 7 cents per 1,000. A stored service's `usd`
+is projected: multiply it by `max(window_days, 7)` and divide by the days in the
+month to get the month-to-date dollars.
 
 Until cc-484 the rule ordered by the index: at 01:00Z 12-09 it read November's
 day 29 ($0.3322) as the latest day, while December's day 8 stood at $0.8966

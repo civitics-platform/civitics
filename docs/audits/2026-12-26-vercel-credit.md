@@ -209,6 +209,7 @@ $3.50 a month by itself.
 **To name the client:** `node scripts/cf-analytics.mjs --origin --by userAgent --top 20`,
 then `--by clientIP`. It is one read of Cloudflare's API. This run did not make it,
 because its prompt allowed prod's database and Vercel's deployment list only.
+Filed as FIX-1557.
 
 ## How it was read
 
