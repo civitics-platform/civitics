@@ -222,7 +222,7 @@ describe("the month each reading is in (FIX-1494)", () => {
   test("prod's 12-09 series reads December's day 8, not November's day 29", () => {
     const v = evaluateBurnRate(asRpc(ACROSS_NOVEMBER), new Date("2026-12-09T01:00:00Z"));
     assert.equal(v.latest_mtd_day, 8);
-    assert.equal(v.latest_date, "2026-12-08");
+    assert.equal(v.latest_date, "2026-12-07");
     near(v.latest_delta_usd, 0.8966, 2e-4);
     // Days 1 to 7: the seven before it by date. Day 1 ($0.3472) is among them.
     near(v.trailing_median_usd, 0.2721, 2e-4);
@@ -238,30 +238,43 @@ describe("the month each reading is in (FIX-1494)", () => {
     assert.equal(v.multiple, 1.2288524587345053);
     assert.equal(v.elevated, false);
     assert.equal(v.history_days, 14);
-    assert.equal(v.latest_date, "2026-12-25");
+    assert.equal(v.latest_date, "2026-12-24");
+    assert.match(v.reason, /^2026-12-24 consumption \$1\.1878 vs a 7-day median of \$0\.9666 \(1\.2x\) — /);
   });
 
-  test("on January 1 before the step it reads December 31; with January's day 1, January 1", () => {
+  test("on January 1 before the step it reads December 30's spend; with January's day 1, December 31's", () => {
     const december = month(18, 31, () => 0.33);
     const before = evaluateBurnRate(asRpc(december), new Date("2027-01-01T10:00:00Z"));
-    assert.equal(before.latest_date, "2026-12-31");
+    assert.equal(before.latest_date, "2026-12-30");
 
     const after = evaluateBurnRate(
       asRpc([...december, ...month(1, 1, () => 0.41)]),
       new Date("2027-01-02T12:00:00Z"),
     );
-    assert.equal(after.latest_date, "2027-01-01");
+    assert.equal(after.latest_date, "2026-12-31");
     assert.equal(after.latest_mtd_day, 1);
     near(after.latest_delta_usd, 0.41);
     near(after.trailing_median_usd, 0.33);
   });
 
-  test("the verdict names its date", () => {
+  test("index 1 is the last day of the month before: on January 1 it names 2026-12-31", () => {
+    const v = evaluateBurnRate(
+      asRpc([...month(18, 31, () => 0.33), ...month(1, 1, () => 0.41)]),
+      new Date("2027-01-01T10:00:00Z"),
+    );
+    assert.equal(v.latest_mtd_day, 1);
+    assert.equal(v.latest_date, "2026-12-31");
+    assert.match(v.reason, /^2026-12-31 consumption \$0\.4100 /);
+  });
+
+  test("the verdict names the day of the spend, and no second day number", () => {
     const v = evaluateBurnRate(
       asRpc([...month(20, 30, () => 0.33), ...month(1, 2, () => 0.35)]),
       new Date("2027-01-02T12:00:00Z"),
     );
-    assert.match(v.reason, /^day 2 \(2027-01-02\) consumption /);
+    assert.match(v.reason, /^2027-01-01 consumption /);
+    assert.doesNotMatch(v.reason, /\bday \d/);
+    assert.equal(v.latest_mtd_day, 2, "the counter's index is kept");
     assert.equal(evaluateBurnRate([], MID_MONTH).latest_date, null);
   });
 
@@ -271,7 +284,7 @@ describe("the month each reading is in (FIX-1494)", () => {
       asRpc(month(14, 27, (d) => (d === 27 ? 0.5 : 0.33))),
       new Date("2026-12-27T06:30:00Z"),
     );
-    assert.equal(v.latest_date, "2026-12-27");
+    assert.equal(v.latest_date, "2026-12-26");
     near(v.latest_delta_usd, 0.5);
   });
 
@@ -280,27 +293,28 @@ describe("the month each reading is in (FIX-1494)", () => {
       asRpc([...month(18, 31, () => 0.33), ...month(1, 1, () => 0.41)]),
       new Date("2027-01-01T06:30:00Z"),
     );
-    assert.equal(v.latest_date, "2027-01-01");
+    assert.equal(v.latest_mtd_day, 1);
+    assert.equal(v.latest_date, "2026-12-31");
     near(v.latest_delta_usd, 0.41);
   });
 
-  test("FIRES on a $1.21 day on January 3 over a December of $0.33", () => {
+  test("FIRES on a $1.21 day at January's index 3, spent on January 2, over a December of $0.33", () => {
     const v = evaluateBurnRate(
       asRpc([...month(20, 30, () => 0.33), ...month(1, 3, (d) => (d === 3 ? 1.21 : 0.33))]),
       new Date("2027-01-03T12:00:00Z"),
     );
     assert.equal(v.elevated, true);
-    assert.equal(v.latest_date, "2027-01-03");
+    assert.equal(v.latest_date, "2027-01-02");
     near(v.latest_delta_usd, 1.21);
     near(v.trailing_median_usd, 0.33);
   });
 
-  test("a missing last day of December does not stop January 1", () => {
+  test("a missing index 31 does not stop January's index 1", () => {
     const v = evaluateBurnRate(
       asRpc([...month(19, 30, () => 0.33), ...month(1, 1, () => 1.21)]),
       new Date("2027-01-01T18:00:00Z"),
     );
-    assert.equal(v.latest_date, "2027-01-01");
+    assert.equal(v.latest_date, "2026-12-31");
     near(v.latest_delta_usd, 1.21);
     near(v.trailing_median_usd, 0.33);
     assert.equal(v.elevated, true);
@@ -309,13 +323,13 @@ describe("the month each reading is in (FIX-1494)", () => {
   test("February to March, in a 28-day month", () => {
     const february = month(15, 28, () => 0.33);
     const still = evaluateBurnRate(asRpc(february), new Date("2027-03-01T10:00:00Z"));
-    assert.equal(still.latest_date, "2027-02-28");
+    assert.equal(still.latest_date, "2027-02-27");
 
     const turned = evaluateBurnRate(
       asRpc([...february, ...month(1, 2, () => 0.4)]),
       new Date("2027-03-02T12:00:00Z"),
     );
-    assert.equal(turned.latest_date, "2027-03-02");
+    assert.equal(turned.latest_date, "2027-03-01");
     near(turned.latest_delta_usd, 0.4);
     assert.equal(turned.history_days, 15, "February 16–28 and March 1–2");
   });
@@ -327,7 +341,7 @@ describe("the month each reading is in (FIX-1494)", () => {
     );
     assert.deepEqual(
       d.map((x) => x.date),
-      ["2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04", "2027-03-05"],
+      ["2027-02-28", "2027-03-01", "2027-03-02", "2027-03-03", "2027-03-04"],
     );
   });
 });

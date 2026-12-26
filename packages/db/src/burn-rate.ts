@@ -52,6 +52,14 @@
  * date before anything is ordered or subtracted. The instant is a REQUIRED
  * argument so that no caller can forget it.
  *
+ * ── WHICH DAY A VERDICT NAMES (cc-487) ───────────────────────────────────────
+ *
+ * The day the money was spent, Pacific, which is the day BEFORE its index:
+ * the charges are requested from 00:00Z on the 1st, still the day before in
+ * Pacific time, so index 1 is the old month's last day and index N is day N - 1
+ * (docs/audits/2026-09-28-fix1099-alert-replay.md). Ordering and gaps go by the
+ * index's own date; only the date that is printed is the spend's.
+ *
  * The rule is a pure function so it can be table-tested; the DB reader is
  * separate and thin.
  */
@@ -98,11 +106,7 @@ export type BurnRateDay = {
 
 export type BurnRateDelta = {
   mtd_day: number;
-  /**
-   * The index as a date, `YYYY-MM-DD`. The spend is the Pacific day BEFORE it:
-   * the charges are requested from 00:00Z on the 1st, so index 1 is the old
-   * month's last Pacific day (docs/audits/2026-09-28-fix1099-alert-replay.md).
-   */
+  /** The Pacific day of the spend, `YYYY-MM-DD`: the day before the index's own date. */
   date: string;
   /** Consumption for THIS day alone (gross − base, differentiated). */
   usage_usd: number;
@@ -111,8 +115,9 @@ export type BurnRateDelta = {
 export type BurnRateVerdict = {
   /** The most recent complete day's consumption, or null with no history. */
   latest_delta_usd: number | null;
+  /** The counter's index for that day. Index N holds Pacific day N - 1. */
   latest_mtd_day: number | null;
-  /** That index as a date; the spend is the Pacific day before it (FIX-1494). */
+  /** The Pacific day of that spend, `YYYY-MM-DD` (cc-487). */
   latest_date: string | null;
   /** Median of up to BURN_TRAILING_DAYS days BEFORE the latest one. */
   trailing_median_usd: number | null;
@@ -192,7 +197,7 @@ export function computeBurnRateDeltas(days: BurnRateDay[], now: Date): BurnRateD
   for (let i = 0; i < dated.length; i += 1) {
     const cur = dated[i]!;
     const curUsage = cur.gross_usd - cur.base_usd;
-    const date = new Date(cur.ms).toISOString().slice(0, 10);
+    const date = new Date(cur.ms - DAY_MS).toISOString().slice(0, 10);
     if (cur.mtd_day === 1) {
       out.push({ mtd_day: 1, date, usage_usd: curUsage });
       continue;
@@ -254,7 +259,7 @@ export function evaluateBurnRate(
 
   const money = (n: number): string => `$${n.toFixed(4)}`;
   const base =
-    `day ${latest.mtd_day} (${latest.date}) consumption ${money(latest.usage_usd)} vs a ` +
+    `${latest.date} consumption ${money(latest.usage_usd)} vs a ` +
     `${priorWindow.length}-day median of ${med === null ? "n/a" : money(med)}` +
     (multiple === null ? "" : ` (${multiple.toFixed(1)}x)`);
 
