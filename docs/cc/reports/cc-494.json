@@ -1,0 +1,41 @@
+{
+  "cc": "494",
+  "prompt": "cc-prompt-494-the-receipts-print-the-vercel-credit-and-the-day-it-runs-out-every-hold-with-its-age-each-bulk-feeds-newest-file-and-the-three-event-lines-prod-reads.md",
+  "started_at": "2026-12-26T17:56:53Z",
+  "finished_at": "2026-12-26T18:15:00Z",
+  "head_before": "460f200b",
+  "head_after": "175afc37",
+  "commits": [
+    {
+      "sha": "7b3087c7",
+      "subject": "[skip vercel] feat(receipts): the Vercel credit and the day it runs out, every hold with its age, each bulk feed's newest file, and the three events, printed every night (cc-494 Item 1)"
+    },
+    {
+      "sha": "9a28de93",
+      "subject": "[skip vercel] docs(receipts): FIX-1562 filed and closed — where the credit, the holds, the feeds and the three events are printed, and how to read them (cc-494 Item 3)"
+    },
+    {
+      "sha": "175afc37",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-494 — FIX-1562 closed local-only, and FIX-1561's row from cc-496; 37 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1562"
+  ],
+  "fixes_filed": [
+    "FIX-1562"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1562",
+      "what": "the first nightly's receipts carry the credit, the holds, the feeds and the events line",
+      "after": "2026-12-28T06:00Z"
+    }
+  ]
+}
