@@ -1,0 +1,49 @@
+{
+  "cc": "486",
+  "prompt": "cc-prompt-486-a-new-members-merge-runs-unattended-only-when-the-dataset-names-the-fec-id-a-name-alone-is-held-and-listed-a-reviewed-file-decides-code-only.md",
+  "started_at": "2026-12-26T02:32:10Z",
+  "finished_at": "2026-12-26T03:02:20Z",
+  "head_before": "367fe4d4",
+  "head_after": "44de52c4",
+  "commits": [
+    {
+      "sha": "0a3c4d7f",
+      "subject": "[skip vercel] feat(data): a new member's merge runs unattended only when the congress-legislators dataset names the candidate row's FEC id — a match on name, state and office alone is held; a line of promotions-reviewed.tsv runs or refuses a pair (cc-486 Item 1)"
+    },
+    {
+      "sha": "0df90e5e",
+      "subject": "[skip vercel] feat(data): the officials step's sync row says what became of every candidate-to-member pair — merged, held, refused, over the cap, failed, each with its keys, its two rows and why — and the receipts print one line of counts and the held and refused pairs by name (cc-486 Item 2)"
+    },
+    {
+      "sha": "b6a8483d",
+      "subject": "[skip vercel] test(data): cc-482's whole-run comparison of a nominee's lookup takes one clock — each run stamps updated_at, and two runs a millisecond apart failed it (cc-486)"
+    },
+    {
+      "sha": "084049b1",
+      "subject": "[skip vercel] docs(ops): new members' merges — which run by themselves, which wait and whether each reason clears, what a visitor sees meanwhile, how a line of promotions-reviewed.tsv is written; the calendar table's row; FIX-1556 filed (FIX-1556, cc-486 Item 3)"
+    },
+    {
+      "sha": "44de52c4",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-486 — FIX-1556 recorded local-only, and cc-484's FIX-1494, whose commit was already on main; 36 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1556"
+  ],
+  "fixes_filed": [
+    "FIX-1556"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "owed": [
+    {
+      "fix": "FIX-1556",
+      "what": "the first nightly after Congress.gov lists new members: the officials row's promotions block, with merged pairs each confirmed by the dataset, and every held pair named in the receipts",
+      "after": "2027-01-05T02:00Z"
+    }
+  ]
+}
