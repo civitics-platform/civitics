@@ -1,0 +1,42 @@
+{
+  "cc": "501",
+  "prompt": "cc-prompt-501-the-officials-directory-lists-people-who-hold-office-not-the-first-1000-names-of-19000-candidates-a-state-brings-its-legislators-one-deploy.md",
+  "started_at": "2026-12-26T22:03:30Z",
+  "finished_at": "2026-12-26T22:26:00Z",
+  "head_before": "0d091f10",
+  "head_after": "a4627352",
+  "commits": [
+    {
+      "sha": "16da067d",
+      "subject": "feat(app): the officials directory lists the people who hold office, and a state brings its legislators (FIX-1565, cc-501 Item 1)"
+    },
+    {
+      "sha": "3ec39583",
+      "subject": "[skip vercel] docs(plan): the officials directory lists people who hold office, and a state's legislators; plan step s5zza (cc-501 Item 2)"
+    },
+    {
+      "sha": "a4627352",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-501 — FIX-1565 closed local-only; 37 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1565"
+  ],
+  "fixes_filed": [
+    "FIX-1565"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1565",
+      "what": "Craig's look: the directory, a senator by name, and Illinois",
+      "after": "2026-12-26T22:23:42Z"
+    }
+  ]
+}
