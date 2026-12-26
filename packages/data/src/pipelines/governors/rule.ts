@@ -84,12 +84,12 @@ export function comingAfter(holders: readonly Holder[], day: string): Started[] 
   return onePerPerson(readable(holders).filter((h) => h.start > day).sort(soonest));
 }
 
-/** What a run's log row keeps of a state: who was in force that day, and who was to come, each with the day. By Q id. */
-export interface DayAnswer { in_force: string | null; coming: Array<{ qid: string; on: string }> }
+/** What a run's log row keeps of a state: who was in force that day, and who was to come, each with the day. By Q id. A row from before cc-491 has no name of who was to come. */
+export interface DayAnswer { in_force: string | null; coming: Array<{ qid: string; name?: string | null; on: string }> }
 
 export const dayAnswer = (holders: readonly Holder[], day: string): DayAnswer => ({
   in_force: governorOn(holders, day).governor?.qid ?? null,
-  coming: comingAfter(holders, day).map((h) => ({ qid: h.qid, on: h.start })),
+  coming: comingAfter(holders, day).map((h) => ({ qid: h.qid, name: h.name, on: h.start })),
 });
 
 /**
@@ -99,6 +99,19 @@ export const dayAnswer = (holders: readonly Holder[], day: string): DayAnswer =>
  */
 export const saidBefore = (qid: string | null, earlier: DayAnswer | undefined, today: string): boolean =>
   earlier !== undefined && (earlier.in_force === qid || earlier.coming.some((c) => c.qid === qid && c.on <= today));
+
+/** Who takes an office next, as its row keeps it: `governing_bodies.metadata.next_holder`. The state's page prints it. */
+export interface NextHolder { name: string; wikidata_id: string; starts: string }
+
+/** cc-491 D: the first to come. None when Wikidata has no name for them, or only the year or month they start: the page prints a day. */
+export function nextHolder(holders: readonly Holder[], day: string): NextHolder | null {
+  const [next] = comingAfter(holders, day), starts = next === undefined ? null : termStart(next);
+  return next === undefined || next.name === null || starts === null ? null : { name: next.name, wikidata_id: next.qid, starts };
+}
+
+/** cc-491 D: whether an earlier day's run had the same person, under the same name, coming on the same day. */
+export const listedBefore = (next: NextHolder, earlier: DayAnswer | undefined): boolean =>
+  earlier !== undefined && earlier.coming.some((c) => c.qid === next.wikidata_id && c.name === next.name && c.on === next.starts);
 
 export interface PageCheck {
   office: { name: string | null; since: string };

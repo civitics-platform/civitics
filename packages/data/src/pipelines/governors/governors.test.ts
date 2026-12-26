@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { Binding } from "../agency-leadership/rule";
 import { applySwitch, parseArgs, runGovernors, runGovernorsPipeline, WikidataSilent } from "./index";
 import { lastNameOf, namesOf, officeName, partyOf } from "./plan";
-import { checkPage, comingAfter, dayAnswer, endOf, governorOn, holderOf, readable, saidBefore, since, termStart, type Holder } from "./rule";
+import { checkPage, comingAfter, dayAnswer, endOf, governorOn, holderOf, nextHolder, readable, saidBefore, since, termStart, type Holder } from "./rule";
 import { WikidataGovernors, type GovernorSource, type Person } from "./wikidata";
 
 const TODAY = "2026-12-25";
@@ -109,7 +109,7 @@ test("I: the successor is the next to start, not today's governor; withdrawn wit
 
 test("cc-482 F: an earlier day's answer says a person when they were in force that day, or listed to come by today; nobody, only when nobody was", () => {
   const said = dayAnswer([h("Q1", "2019-01-07", "2027-01-04"), h("Q2", "2027-01-04"), h("Q3", "2031-01-01", null, { startPrecision: 9 })], TODAY);
-  assert.deepEqual(said, { in_force: "Q1", coming: [{ qid: "Q2", on: "2027-01-04" }, { qid: "Q3", on: "2031-01-01" }] });
+  assert.deepEqual(said, { in_force: "Q1", coming: [{ qid: "Q2", name: "Name Q2", on: "2027-01-04" }, { qid: "Q3", name: "Name Q3", on: "2031-01-01" }] });
   const on = (day: string) => ["Q1", "Q2", "Q9", null].map((q) => saidBefore(q, said, day));
   assert.deepEqual([on("2027-01-03"), on("2027-01-04")], [[true, false, false, false], [true, true, false, false]]);
   assert.deepEqual([saidBefore(null, dayAnswer([], TODAY), TODAY), saidBefore("Q1", undefined, TODAY), saidBefore(null, undefined, TODAY)], [true, false, false]);
@@ -373,7 +373,7 @@ test("F: a first run writes all 56, none held, and its log row keeps each state'
   const { plan, result } = await go(c, source({ holders }));
   assert.deepEqual([officials(c).length, plan.held, result.failed, (plan.counts["rows"] as Row)["insert"]], [56, [], 0, 56]);
   const answers = result.metadata?.["answers"] as Row;
-  assert.deepEqual([Object.keys(answers).length, answers["S3"], result.metadata?.["earlier_day"]], [56, { in_force: "Q13", coming: [{ qid: "Q23", on: "2027-01-04" }] }, null]);
+  assert.deepEqual([Object.keys(answers).length, answers["S3"], result.metadata?.["earlier_day"]], [56, { in_force: "Q13", coming: [{ qid: "Q23", name: "Next S3", on: "2027-01-04" }] }, null]);
 });
 
 test("F: a new person no earlier day had is held and named, and nothing of the state is written; the same answer the next day writes it", async () => {
@@ -454,6 +454,106 @@ test("F: a changed party, day or name of the same person is written at once, and
   const s = source({ holders: { IL: [named("Q6103950", "J. B. Pritzker", "2019-01-15")], OH: [named("Q9", "Mike DeWine", "2019-01-14")] }, people: { Q6103950: person({ parties: [fact("Republican Party")] }) } });
   const { plan } = await go(c, s);
   assert.deepEqual([plan.held, plan.rows.map((r) => [r.name, r.why, r.after.party, r.after.term_start])], [[], [["J. B. Pritzker", "changed", "republican", "2019-01-15"], ["Mike DeWine", "new", "democrat", "2019-01-14"]]]);
+});
+
+// ── who takes office next, on the office's row (cc-491 D) ───────────────────
+
+const COMING = named("Q2", "Next Governor", "2027-01-04");
+const HELD = { name: "Next Governor", wikidata_id: "Q2", starts: "2027-01-04" };
+/** The state's office with keys of its own, and its governor stored: a run writes nothing but `next_holder`. */
+const seated = async (metadata: Row = { seat: "Springfield" }) => {
+  const c = world({ governing_bodies: [{ id: "g1", jurisdiction_id: "j-IL", type: "executive" }] });
+  await go(c, saying(PRITZKER), { today: "2026-12-24" });
+  c.tables["governing_bodies"]![0]!["metadata"] = metadata;
+  c.writes.length = 0;
+  return c;
+};
+const office = (c: Store) => c.tables["governing_bodies"]![0]!["metadata"] as Row;
+
+test("next: listed on one day, nothing is written; on a second day it is, beside the office's other keys; a second run writes nothing", async () => {
+  const c = await seated(), s = () => saying(PRITZKER, COMING);
+  const first = await go(c, s());
+  assert.deepEqual([first.plan.next, c.writes, office(c)], [[], [], { seat: "Springfield" }]);
+  const { plan, result } = await go(c, s(), { today: "2026-12-26" });
+  assert.deepEqual([office(c), c.writes], [{ seat: "Springfield", next_holder: HELD }, ["update governing_bodies"]]);
+  assert.deepEqual(plan.next, [{ state: "IL", office_id: "g1", before: null, after: HELD, metadata: { seat: "Springfield", next_holder: HELD } }]);
+  assert.deepEqual([result.updated, plan.counts["next_holder"], result.metadata?.["next_holder"], (result.metadata?.["written"] as Row)["next_holders"]],
+    [1, { write: 1, remove: 0 }, ["IL Next Governor 2027-01-04"], 1]);
+  c.writes.length = 0;
+  for (const today of ["2026-12-26", "2026-12-27"]) assert.deepEqual([(await go(c, s(), { today })).plan.next, c.writes], [[], []], today);
+});
+
+test("next: another person, another name or another day takes the key away, until that too is listed on two days", async () => {
+  for (const changed of [named("Q8", "Next Governor", "2027-01-04"), named("Q2", "Somebody Rude", "2027-01-04"), named("Q2", "Next Governor", "2027-01-05")]) {
+    const c = await seated({ seat: "Springfield", next_holder: HELD });
+    await go(c, saying(PRITZKER, COMING));
+    assert.deepEqual(office(c), { seat: "Springfield", next_holder: HELD }, "listed as stored: left");
+    const { plan, result } = await go(c, saying(PRITZKER, changed), { today: "2026-12-26" });
+    assert.deepEqual([office(c), plan.counts["next_holder"], result.metadata?.["next_holder"]], [{ seat: "Springfield" }, { write: 0, remove: 1 }, ["IL none"]]);
+    await go(c, saying(PRITZKER, changed), { today: "2026-12-27" });
+    assert.deepEqual(office(c)["next_holder"], { name: changed.name, wikidata_id: changed.qid, starts: changed.start });
+  }
+});
+
+test("next: the key goes on the day itself, with the governor; and when Wikidata lists nobody", async () => {
+  const c = await seated({ next_holder: HELD });
+  await go(c, saying(PRITZKER, COMING), { today: "2027-01-03" });
+  assert.deepEqual(office(c), { next_holder: HELD });
+  await go(c, saying(PRITZKER, COMING), { today: "2027-01-04" });
+  assert.deepEqual([office(c), names(c)], [{}, [["JB Pritzker", false], ["Next Governor", true]]]);
+  const gone = await seated({ next_holder: HELD });
+  await go(gone, saying(PRITZKER));
+  assert.deepEqual(office(gone), {});
+});
+
+test("next: a state that is held still loses a line Wikidata no longer lists; one Wikidata did not answer for keeps it", async () => {
+  const c = await seated({ next_holder: HELD });
+  assert.deepEqual([(await go(c, saying(PRITZKER, OTHER))).plan.held.length, office(c)], [1, {}]);
+  const quiet = await seated({ next_holder: HELD });
+  quiet.tables["jurisdictions"]!.push(J("OH", "Ohio"));
+  await go(quiet, source({ holders: { IL: null, OH: [named("Q9", "Mike DeWine", "2019-01-14")] } }));
+  assert.deepEqual(office(quiet), { next_holder: HELD });
+});
+
+test("next: with no earlier answer to read, one stored and still listed stays, and a new one waits; a row from before cc-491 had no name and is no answer", async () => {
+  const kept = await seated({ next_holder: HELD }), fresh = await seated({});
+  for (const c of [kept, fresh]) { c.log.length = 0; await go(c, saying(PRITZKER, COMING)); }
+  assert.deepEqual([office(kept), office(fresh)], [{ next_holder: HELD }, {}]);
+  const old = await seated({});
+  old.log.push({ pipeline: "governors", status: "complete", started_at: "2026-12-25T21:00:00+00:00", metadata: { answers: { IL: { in_force: PRITZKER.qid, coming: [{ qid: "Q2", on: "2027-01-04" }] } } } });
+  await go(old, saying(PRITZKER, COMING), { today: "2026-12-26" });
+  assert.deepEqual(office(old), {});
+});
+
+test("next: the first to come is the one; a start known as a year or a month, or a person with no name, is none", () => {
+  const on = (...hs: Holder[]) => nextHolder(hs, TODAY);
+  assert.deepEqual(on(PRITZKER, named("Q3", "Later", "2031-01-06"), COMING), HELD);
+  assert.deepEqual([on(PRITZKER), on(named("Q4", "Today", TODAY)), on(h("Q2", "2027-01-01", null, { startPrecision: 9 })), on(h("Q2", "2027-01-01", null, { startPrecision: 10 })), on({ ...COMING, name: null })],
+    [null, null, null, null, null]);
+});
+
+test("next: an office inserted once two days have listed them has the key from the start; a failed write is counted and left for the next run", async () => {
+  const c = world(), s = () => saying(PRITZKER, COMING);
+  await go(c, s(), { apply: false });
+  assert.deepEqual(c.writes, []);
+  const { plan } = await go(c, s(), { today: "2026-12-26" });
+  assert.deepEqual([office(c), plan.next, c.writes], [{ next_holder: HELD }, [], ["insert governing_bodies", "insert officials"]]);
+  const refused = store({ ...world().tables, governing_bodies: [{ id: "g1", jurisdiction_id: "j-IL", type: "executive", metadata: { seat: "x" } }] }, (t, kind) => (t === "governing_bodies" && kind === "update" ? "refused" : null));
+  await go(refused, s());
+  const { result } = await go(refused, s(), { today: "2026-12-26" });
+  assert.deepEqual([office(refused), result.updated, result.failed], [{ seat: "x" }, 0, 1]);
+});
+
+test("next: a dry run, a run as of another day and a run with the switch off plan it and write nothing", async () => {
+  const c = await seated({ next_holder: { ...HELD, starts: "2027-01-02" } }), s = () => saying(PRITZKER, COMING);
+  await go(c, s(), { apply: false });
+  const before = structuredClone(c.tables);
+  for (const opts of [{ apply: false, today: "2026-12-26" }, { apply: false, today: "2027-01-03", asOf: true }]) {
+    assert.deepEqual([(await go(c, s(), opts)).plan.next.map((n) => n.after), c.tables, c.writes], [[HELD], before, []]);
+  }
+  const outside = { source: s(), startSync: async () => "log", completeSync: async () => {}, failSync: async () => { assert.fail(); } };
+  const result = await runGovernorsPipeline({}, c.db, outside);
+  assert.deepEqual([result.metadata?.["dry_run"], result.updated, c.tables["governing_bodies"], c.writes], [true, 0, before["governing_bodies"], []]);
 });
 
 // ── K: the switch, the dry run, the arguments ───────────────────────────────

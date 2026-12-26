@@ -9,10 +9,11 @@
  * row of another source that is the same person is listed, not taken.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { GOVERNORS_SOURCE } from "../../lib/governors-rows";
 import { mapParty } from "../openstates-bulk/people";
 import { fecIdsOf } from "./same-person";
-import { checkPage, comingAfter, endOf, governorOn, saidBefore, since, termStart, type DayAnswer, type PageCheck } from "./rule";
+import { checkPage, comingAfter, endOf, governorOn, listedBefore, nextHolder, saidBefore, since, termStart, type DayAnswer, type NextHolder, type PageCheck } from "./rule";
 import type { Person, StateAnswer } from "./wikidata";
 
 /** `officials.metadata.source` of this pass's rows. Every other pass leaves them alone by it. */
@@ -23,7 +24,7 @@ export const PLANNED = "planned:";
 export type Party = ReturnType<typeof mapParty>;
 
 export interface Jurisdiction { id: string; short_name: string; name: string }
-export interface StoredOffice { id: string; jurisdiction_id: string }
+export interface StoredOffice { id: string; jurisdiction_id: string; metadata: Record<string, unknown> | null }
 
 export interface RowValues {
   full_name: string; last_name: string | null; role_title: string; party: Party | null; tier: string;
@@ -37,7 +38,9 @@ export interface OtherRow {
   source_ids: Record<string, unknown>;
 }
 
-export interface OfficeWrite { state: string; jurisdiction_id: string; name: string }
+export interface OfficeWrite { state: string; jurisdiction_id: string; name: string; next_holder: NextHolder | null }
+/** cc-491 D: an office's `next_holder` written, or taken away (`after` null). `metadata` is the whole column as it will read, its other keys as they were. */
+export interface NextWrite { state: string; office_id: string; before: unknown; after: NextHolder | null; metadata: Record<string, unknown> }
 export interface RowWrite {
   state: string; jurisdiction_id: string; name: string; qid: string;
   /** null: the row is inserted. */
@@ -56,7 +59,7 @@ export interface GovernorsPlan {
   nobody: string[];
   /** Not decided this run, and its rows left as they are. */
   unread: Array<{ state: string; why: string }>;
-  /** cc-482 F: a change of person no earlier day's run had said. Nothing of the state is written; it is in none of the lists below but `coming`. */
+  /** cc-482 F: a change of person no earlier day's run had said. Nothing of the state is written but its office's `next`; it is in none of the other lists below but `coming`. */
   held: Array<{ state: string; stored: string[]; now: { name: string; qid: string; since: string } | null; earlier: string }>;
   /** B: more than one in force. The first is the governor. */
   two_in_force: Array<{ state: string; holders: Array<{ name: string | null; since: string }> }>;
@@ -69,6 +72,8 @@ export interface GovernorsPlan {
   /** E */
   coming: Array<{ state: string; name: string | null; starts: string }>;
   offices: OfficeWrite[];
+  /** cc-491 D: the stored offices whose `next_holder` changes. A new office's goes in with it. */
+  next: NextWrite[];
   rows: RowWrite[];
   /** I: rows this run ends without a day. */
   end_unknown: string[];
@@ -139,6 +144,16 @@ const earlierLine = (e: Earlier, state: string): string => {
   return said === undefined ? `the run of ${e.day} kept no answer for it` : `the run of ${e.day} had ${said.in_force ?? "nobody"}`;
 };
 
+/**
+ * cc-491 D: who an office's row says takes it next. The one stored stays while
+ * Wikidata still lists the same person, name and day; another is written on the
+ * second day's word, and until then, or when nobody is listed, the key goes.
+ */
+function nextOf(stored: unknown, listed: NextHolder | null, earlier: DayAnswer | undefined): NextHolder | null {
+  if (listed === null || isDeepStrictEqual(stored, listed)) return listed;
+  return listedBefore(listed, earlier) ? listed : null;
+}
+
 const diffOf = (stored: StoredGovernor, want: Partial<RowValues>): Pick<RowWrite, "before" | "after"> | null => {
   const changed = (Object.keys(want) as Array<keyof RowValues>).filter((k) => stored[k] !== want[k]);
   const pick = (from: Partial<RowValues>) => Object.fromEntries(changed.map((k) => [k, from[k]])) as Partial<RowValues>;
@@ -148,7 +163,7 @@ const diffOf = (stored: StoredGovernor, want: Partial<RowValues>): Pick<RowWrite
 export function decide(g: PlanInput): GovernorsPlan {
   const plan: GovernorsPlan = {
     governors: [], nobody: [], unread: [], held: [], two_in_force: [], two_parties: [], checks: [], unchecked: [], coming: [],
-    offices: [], rows: [], end_unknown: [], same_person: [], duplicates: { rows: [], offices: [] },
+    offices: [], next: [], rows: [], end_unknown: [], same_person: [], duplicates: { rows: [], offices: [] },
   };
   for (const j of g.jurisdictions) {
     const state = j.short_name, answer = g.answers.get(state);
@@ -156,6 +171,13 @@ export function decide(g: PlanInput): GovernorsPlan {
     const { holders, page } = answer;
     const { governor, also } = governorOn(holders, g.today);
     for (const c of comingAfter(holders, g.today)) plan.coming.push({ state, name: c.name, starts: since(c) });
+
+    const [office, ...extra] = g.offices.filter((o) => o.jurisdiction_id === j.id);
+    const { next_holder: said = null, ...others } = office?.metadata ?? {};
+    const next = nextOf(said, nextHolder(holders, g.today), g.earlier.answers[state]);
+    if (office !== undefined && !isDeepStrictEqual(said, next)) {
+      plan.next.push({ state, office_id: office.id, before: said, after: next, metadata: next === null ? others : { ...others, next_holder: next } });
+    }
 
     const person = governor === null ? null : g.people.get(governor.qid);
     if (governor !== null && (governor.name === null || !person)) {
@@ -194,9 +216,8 @@ export function decide(g: PlanInput): GovernorsPlan {
     if (two.length > 0) plan.two_parties.push({ state, name: governor.name, parties: two });
     plan.governors.push({ state, name: governor.name, qid: governor.qid, party, since: since(governor) });
 
-    const [office, ...extra] = g.offices.filter((o) => o.jurisdiction_id === j.id);
     plan.duplicates.offices.push(...extra.map((o) => o.id));
-    if (office === undefined) plan.offices.push({ ...at, name: officeName(j) });
+    if (office === undefined) plan.offices.push({ ...at, name: officeName(j), next_holder: next });
 
     const want: RowValues = {
       full_name: governor.name, last_name: lastNameOf(governor.name, person.families.map((f) => f.value)), role_title: titleOf(j), party, tier: "elected",

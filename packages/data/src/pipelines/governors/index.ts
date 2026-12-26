@@ -12,6 +12,10 @@
  * until then the change is `held`. A governor-elect listed beforehand waits for
  * nothing on their day.
  *
+ * WHO IS NEXT. When Wikidata lists someone to come on two days, the office's row
+ * keeps them in `metadata.next_holder` until their day, and the state's page
+ * prints it (cc-491).
+ *
  * THE SWITCH. The run writes only when `pipeline_state` `governors_apply` reads
  * exactly {"enabled": true}. Otherwise it is dry: it reads and decides
  * everything and writes only its own data_sync_log row, which carries
@@ -62,7 +66,7 @@ async function jurisdictionsOf(db: Db): Promise<Jurisdiction[]> {
 
 /** G and H: every match, oldest first. A failed read throws: read as empty, it would insert them all again. */
 async function officesIn(db: Db, ids: string[]): Promise<StoredOffice[]> {
-  return rowsOrThrow(await db.from("governing_bodies").select("id, jurisdiction_id")
+  return rowsOrThrow(await db.from("governing_bodies").select("id, jurisdiction_id, metadata")
     .eq("type", "executive").in("jurisdiction_id", ids).order("created_at").order("id"), "governors offices") as unknown as StoredOffice[];
 }
 
@@ -95,17 +99,22 @@ async function earlierAnswers(db: Db, today: string): Promise<Earlier> {
 // Writing
 // ---------------------------------------------------------------------------
 
-interface Written { offices_inserted: number; rows_inserted: number; rows_updated: number; failed: number }
+interface Written { offices_inserted: number; next_holders: number; rows_inserted: number; rows_updated: number; failed: number }
 
 async function writeAll(db: Db, plan: GovernorsPlan, done: Written): Promise<void> {
   const made = new Map<string, string>(); // the state → the office this run inserted
   const failed = (what: string, message: string | undefined): void => { console.warn(`  ${what}: ${message}`); done.failed++; };
   for (const o of plan.offices) {
     const { data, error } = await db.from("governing_bodies")
-      .insert({ jurisdiction_id: o.jurisdiction_id, type: "executive", name: o.name, is_active: true }).select("id").single();
+      .insert({ jurisdiction_id: o.jurisdiction_id, type: "executive", name: o.name, is_active: true, ...(o.next_holder === null ? {} : { metadata: { next_holder: o.next_holder } }) }).select("id").single();
     if (error || !data?.id) { failed(`${o.state} office insert`, error?.message); continue; }
     made.set(o.state, data.id as string);
     done.offices_inserted++;
+  }
+  for (const n of plan.next) {
+    const { error } = await db.from("governing_bodies").update({ metadata: n.metadata }).eq("id", n.office_id);
+    if (error) failed(`${n.state} next holder`, error.message);
+    else done.next_holders++;
   }
   const real = (r: RowWrite): Record<string, unknown> | null => {
     const body = r.after.governing_body_id;
@@ -164,7 +173,7 @@ export async function runGovernors(
   }, OWN_SOURCE);
 
   const plan = decide({ today, jurisdictions, answers, people, offices, stored, others, earlier });
-  const done: Written = { offices_inserted: 0, rows_inserted: 0, rows_updated: 0, failed: plan.unread.length };
+  const done: Written = { offices_inserted: 0, next_holders: 0, rows_inserted: 0, rows_updated: 0, failed: plan.unread.length };
   if (apply) await writeAll(db, plan, done);
 
   const rowsWhere = (f: (r: RowWrite) => boolean): number => plan.rows.filter(f).length;
@@ -174,6 +183,7 @@ export async function runGovernors(
     two_in_force: plan.two_in_force.length, two_parties: plan.two_parties.length, coming: plan.coming.length,
     checks: { person: plan.checks.filter((c) => c.differ === "person").length, day: plan.checks.filter((c) => c.differ === "day").length, unanswered: plan.unchecked.length },
     offices_to_insert: plan.offices.length,
+    next_holder: { write: plan.next.filter((n) => n.after !== null).length, remove: plan.next.filter((n) => n.after === null).length },
     rows: { insert: rowsWhere((r) => r.id === null), change: rowsWhere((r) => r.why === "changed"), end: rowsWhere((r) => r.why.startsWith("ended")) },
     end_unknown: plan.end_unknown.length,
     same_person: { by_id: plan.same_person.filter((s) => s.by_id.length > 0).length, by_name_alone: plan.same_person.filter((s) => s.by_id.length === 0).length },
@@ -181,7 +191,7 @@ export async function runGovernors(
   };
   const when = (h: { name: string | null; since: string } | null): string => (h === null ? "nobody" : `${h.name} since ${h.since}`);
   const result: PipelineResult = {
-    inserted: done.offices_inserted + done.rows_inserted, updated: done.rows_updated, failed: done.failed, estimatedMb: 0,
+    inserted: done.offices_inserted + done.rows_inserted, updated: done.rows_updated + done.next_holders, failed: done.failed, estimatedMb: 0,
     metadata: {
       dry_run: !apply, ...(asOf ? { as_of: today } : {}), plan: counts,
       nobody: plan.nobody, unread: plan.unread, held: plan.held.map(heldLine), end_unknown: plan.end_unknown, unchecked: plan.unchecked,
@@ -189,8 +199,9 @@ export async function runGovernors(
       two_parties: plan.two_parties.map((t) => `${t.state} ${t.name}: ${t.parties.join(", ")}`),
       page_differs: plan.checks.map((c) => `${c.state}: the office ${when(c.office)}, the page ${when(c.page)}`),
       coming: plan.coming.map((c) => `${c.state} ${c.name} ${c.starts}`),
+      next_holder: plan.next.map((n) => `${n.state} ${n.after === null ? "none" : `${n.after.name} ${n.after.starts}`}`),
       earlier_day: earlier.day, answers: Object.fromEntries([...answers].flatMap(([s, a]) => (a.holders === null ? [] : [[s, dayAnswer(a.holders, today)]]))),
-      ...(apply ? { written: { offices_inserted: done.offices_inserted, rows_inserted: done.rows_inserted, rows_updated: done.rows_updated } } : {}),
+      ...(apply ? { written: { offices_inserted: done.offices_inserted, next_holders: done.next_holders, rows_inserted: done.rows_inserted, rows_updated: done.rows_updated } } : {}),
     },
   };
   return { result, plan: { dry_run: !apply, today, as_of: asOf, counts, ...plan } };
