@@ -1,0 +1,65 @@
+{
+  "cc": "481",
+  "prompt": "cc-prompt-481-fix1552-the-nightlys-congress-follows-the-clock-both-read-for-60-days-a-roll-is-stored-only-when-the-file-is-the-one-asked-for-a-session-asked-only-once-begun-code-only.md",
+  "started_at": "2026-12-26T00:15:06Z",
+  "finished_at": "2026-12-26T00:55:00Z",
+  "head_before": "beb42721",
+  "head_after": "4bc31391",
+  "commits": [
+    {
+      "sha": "a40caf4d",
+      "subject": "[skip vercel] feat(data): which Congress a run reads, by the clock — it turns at 17:00Z on 3 January of an odd year, both listed for 60 days, a session only once begun; the re-read walker, the backfill and the former-members roster take it; the data suite's first pass starts on Windows again (FIX-1552, cc-481 Item 1)"
+    },
+    {
+      "sha": "d987e4c3",
+      "subject": "[skip vercel] fix(data): a roll is stored only when the file is the roll asked for — its own Congress, session and number, and a House vote's date; another roll's file is a miss, never parsed further, counted on the congress_votes row (FIX-1552, cc-481 Item 2)"
+    },
+    {
+      "sha": "74eff6b1",
+      "subject": "[skip vercel] fix(data): FIX-1552 the nightly's Congress follows the clock — both read for a new Congress's first 60 days, a session asked for only once begun and closed when it ends, the short-roll check on for both (cc-481 Item 3)"
+    },
+    {
+      "sha": "fcaa6abf",
+      "subject": "[skip vercel] feat(data): the congress_votes row says which Congresses a night read, in order — bills listed, the newest roll stored and asked for in each chamber, the files refused — and the receipts print one line for each (FIX-1552, cc-481 Item 4)"
+    },
+    {
+      "sha": "42a3425e",
+      "subject": "[skip vercel] docs(ops): the turn of a Congress — the instant, the 60 days, what a refused file is and why, what a night costs more, where the row and the receipts say what was read; the calendar table's three Congress rows now turn themselves; CLAUDE.md: a roll's file must name the roll asked for (FIX-1552, cc-481 Item 5)"
+    },
+    {
+      "sha": "777c71a0",
+      "subject": "[skip vercel] fix(data): the re-read walker's --chamber senate can run — its share is cast to numeric; Postgres read it as an integer and refused 0.9; a read-only clone case runs the scope for one Congress and for two (FIX-1552, cc-481 Item 1)"
+    },
+    {
+      "sha": "4bc31391",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-481 — FIX-1552 recorded local-only; 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1552"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "owed": [
+    {
+      "fix": "FIX-1552",
+      "what": "Sat 2027-01-02's nightly (21:00Z): the congress_votes row reads the 119th alone, the 119th's Senate session 2 not closed, no request for 2027 or 2028",
+      "after": "2027-01-03T02:00Z"
+    },
+    {
+      "fix": "FIX-1552",
+      "what": "Sun 2027-01-03's nightly: the row reads the 120th then the 119th, with bills listed for each and the newest roll asked for and stored per chamber; refused files counted; the step's seconds beside Saturday's",
+      "after": "2027-01-04T02:00Z"
+    },
+    {
+      "fix": "FIX-1552",
+      "what": "the first 120th House roll and the first 120th Senate roll stored, each within a night of being held, and a 120th bill in bill_details",
+      "after": "2027-01-12T02:00Z"
+    }
+  ]
+}
