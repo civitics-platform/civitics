@@ -16,6 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   KEY_REGISTRY_FALLBACK,
+  KEY_REGISTRY_UNREAD,
   REGISTRY_RETRY_AFTER_MS,
   type PreviousRun,
   type RegistryAnswer,
@@ -31,6 +32,9 @@ const answerOf = (n: number) => ({ available: true, pipelines: Array.from({ leng
 
 type Reg = { from: "map" | "literal"; n: number };
 const LITERAL: Reg = { from: "literal", n: 1 };
+const NOW = new Date("2026-12-26T11:50:00Z");
+/** FIX-1503 — what a first fallback adds to its stamp. */
+const FIRST = { fallback_runs: 1, fallback_since: NOW.toISOString() };
 
 /** A scripted read: each step answers or throws, in order. Records the sleeps. */
 function harness(steps: Array<RegistryAnswer | Error>, previous: PreviousRun | null = null) {
@@ -53,6 +57,7 @@ function harness(steps: Array<RegistryAnswer | Error>, previous: PreviousRun | n
       sleeps.push(ms);
     },
     clock: () => t,
+    now: NOW,
   };
   return { deps, sleeps, calls: () => calls };
 }
@@ -84,7 +89,7 @@ test("two errors: the literal, and the condition with the last error's text in i
   const r = await readRollupRegistry(h.deps);
   assert.equal(r.registry, LITERAL);
   assert.equal(h.calls(), 2, "one retry, not more");
-  assert.deepEqual(r.stamp, { source: "fallback_literal", pipelines: 1, read_ms: 30_000, attempts: 2 });
+  assert.deepEqual(r.stamp, { source: "fallback_literal", pipelines: 1, read_ms: 30_000, attempts: 2, ...FIRST });
   assert.equal(r.error, TIMEOUT.message);
   assert.ok(r.fallback);
   assert.equal(r.fallback.tier, "report", "a first fallback reports");
@@ -100,7 +105,7 @@ test("0 pipelines: the literal and the condition, and an answer is not retried",
   assert.equal(r.registry, LITERAL);
   assert.equal(h.calls(), 1);
   assert.deepEqual(h.sleeps, []);
-  assert.deepEqual(r.stamp, { source: "fallback_literal", pipelines: 1, read_ms: 900, attempts: 1 });
+  assert.deepEqual(r.stamp, { source: "fallback_literal", pipelines: 1, read_ms: 900, attempts: 1, ...FIRST });
   assert.equal(r.error, "0 pipelines");
   assert.match(r.fallback!.detail, /\(0 pipelines\)/);
 });
@@ -160,6 +165,28 @@ test("the repeat reaches canary-transitions.ts as `worsening` → ESCALATE, its 
   assert.equal(t3[0]!.tier, "escalate");
 });
 
+test("FIX-1503: the stamp counts the fallbacks in a row and names the first; a good read ends the count", async () => {
+  const after = async (rollupRegistry: PreviousRun["rollupRegistry"], startedAt: string | null = null) =>
+    readRollupRegistry(harness([TIMEOUT, TIMEOUT], { conditions: [], rollupRegistry, startedAt }).deps);
+  const fell = (more: object) => ({ source: "fallback_literal" as const, pipelines: 1, read_ms: 1, attempts: 2, ...more });
+  const since = "2026-12-24T11:50:00.000Z";
+
+  const second = await after(fell({ fallback_runs: 1, fallback_since: since }));
+  assert.deepEqual([second.stamp.fallback_runs, second.stamp.fallback_since, second.unread], [2, since, null]);
+  const third = await after(fell({ fallback_runs: 2, fallback_since: since }));
+  assert.equal(third.stamp.fallback_runs, 3);
+  assert.equal(third.unread!.tier, "escalate");
+  assert.match(third.unread!.detail, new RegExp(`for 3 runs in a row, since ${since}: only 1 rollup`));
+
+  // A row from before the count: one run at least, since it started.
+  const old = await after(fell({}), since);
+  assert.deepEqual([old.stamp.fallback_runs, old.stamp.fallback_since], [2, since]);
+  const good = await after({ source: "registry", pipelines: 55, read_ms: 1, attempts: 1 });
+  assert.deepEqual([good.stamp.fallback_runs, good.stamp.fallback_since], [1, NOW.toISOString()]);
+
+  assert.deepEqual(parseRegistryStamp(third.stamp), third.stamp, "it reads back whole");
+});
+
 test("parseRegistryStamp reads a meta row's stamp and refuses anything else", () => {
   assert.deepEqual(parseRegistryStamp({ source: "registry", pipelines: 55, read_ms: 1022, attempts: 1 }), {
     source: "registry", pipelines: 55, read_ms: 1022, attempts: 1,
@@ -173,4 +200,5 @@ test("the condition key is stable", () => {
   // A key that changes spelling reads as one condition recovering and another
   // appearing (FIX-1036), which would reset the one-repeat escalation.
   assert.equal(KEY_REGISTRY_FALLBACK, "rollup_registry_fallback");
+  assert.equal(KEY_REGISTRY_UNREAD, "rollup_registry_unread");
 });

@@ -27,6 +27,10 @@
  *     one key is `worsening`, which is what makes the second run's email an
  *     ESCALATE.
  *   - Every run stamps what it read on its meta row as `rollup_registry`.
+ *   - FIX-1503: a fallback's stamp also counts the fallback runs in a row and
+ *     names the first. At the third, `rollup_registry_unread` says so once: by
+ *     then every verdict but the literal's is three runs old, carried from the
+ *     last good read (canary-carry.ts).
  *
  * Pure over injected I/O: the read, the sleep and the clock are all parameters,
  * so canary-rollup-registry.test.ts runs with no database and no timer.
@@ -36,6 +40,10 @@ import type { Condition, ConditionTier } from "./canary-transitions";
 
 /** The condition a fallback raises. Registered in canary-keys.ts. */
 export const KEY_REGISTRY_FALLBACK = "rollup_registry_fallback";
+
+/** FIX-1503 — the condition a third fallback in a row raises. Registered in canary-keys.ts. */
+export const KEY_REGISTRY_UNREAD = "rollup_registry_unread";
+export const REGISTRY_UNREAD_AFTER_RUNS = 3;
 
 /** One retry, this long after the first error. */
 export const REGISTRY_RETRY_AFTER_MS = 5_000;
@@ -53,6 +61,10 @@ export type RegistryStamp = {
    */
   read_ms: number;
   attempts: number;
+  /** FIX-1503 — on a fallback only: the runs in a row that fell back, this one included. */
+  fallback_runs?: number;
+  /** FIX-1503 — on a fallback only: the start of the first of them. */
+  fallback_since?: string;
 };
 
 /** One attempt that answered: the function's jsonb and the statement's milliseconds. */
@@ -62,6 +74,8 @@ export type RegistryAnswer = { answer: unknown; ms: number };
 export type PreviousRun = {
   conditions: Condition[] | null;
   rollupRegistry: RegistryStamp | null;
+  /** FIX-1503 — when it started, for the hours a carried verdict goes unjudged. */
+  startedAt?: string | null;
 };
 
 export type RegistryFallback = { tier: ConditionTier; severity: number; detail: string };
@@ -74,6 +88,8 @@ export type RegistryRead<R> = {
   error: string | null;
   /** The condition to push; null when the registry answered. */
   fallback: RegistryFallback | null;
+  /** FIX-1503 — a second condition, from the third fallback in a row; else null. */
+  unread: RegistryFallback | null;
 };
 
 export type RegistryReadDeps<R> = {
@@ -86,6 +102,8 @@ export type RegistryReadDeps<R> = {
   /** How many pipelines the literal holds: what a fallen-back run judges. */
   literalLength: number;
   previous: PreviousRun | null;
+  /** This run's start: what a first fallback stamps as `fallback_since`. */
+  now?: Date;
   sleep?: (ms: number) => Promise<void>;
   clock?: () => number;
 };
@@ -128,15 +146,43 @@ export async function readRollupRegistry<R>(deps: RegistryReadDeps<R>): Promise<
       stamp: { source: "registry", pipelines: listed, read_ms: Math.round(ms), attempts },
       error: null,
       fallback: null,
+      unread: null,
     };
   }
 
   const why = error ?? "0 pipelines";
+  // A fallback row from before FIX-1503 has no count: it was at least one run.
+  const last = deps.previous?.rollupRegistry;
+  const streak = last?.source === "fallback_literal" ? last : null;
+  const runs = streak ? (streak.fallback_runs ?? 1) + 1 : 1;
+  const since = streak?.fallback_since ?? (streak ? deps.previous?.startedAt : null) ?? (deps.now ?? new Date()).toISOString();
   return {
     registry: deps.fallback(),
-    stamp: { source: "fallback_literal", pipelines: deps.literalLength, read_ms: Math.round(ms), attempts },
+    stamp: {
+      source: "fallback_literal", pipelines: deps.literalLength, read_ms: Math.round(ms), attempts,
+      fallback_runs: runs, fallback_since: since,
+    },
     error: why,
     fallback: classifyRegistryFallback(why, attempts, deps.literalLength, deps.previous),
+    unread: classifyRegistryUnread(runs, since, deps.literalLength),
+  };
+}
+
+/**
+ * FIX-1503 — the registry unread for three runs in a row. `escalate`: by now the
+ * canary has not looked at most of what it watches for three days, and
+ * `rollup_registry_fallback`, escalating since the second run, reads `unchanged`.
+ * Its severity is the count, which never grows by WORSEN_FACTOR from here, so
+ * it is said once.
+ */
+export function classifyRegistryUnread(runs: number, since: string, judged: number): RegistryFallback | null {
+  if (runs < REGISTRY_UNREAD_AFTER_RUNS) return null;
+  return {
+    tier: "escalate",
+    severity: runs,
+    detail:
+      `the rollup registry has not been read for ${runs} runs in a row, since ${since}: only ${judged} rollup ` +
+      `pipeline(s) are judged, and every other rollup verdict is carried from the last good read (FIX-1503)`,
   };
 }
 
@@ -180,5 +226,7 @@ export function parseRegistryStamp(v: unknown): RegistryStamp | null {
     pipelines: s.pipelines,
     read_ms: typeof s.read_ms === "number" ? s.read_ms : 0,
     attempts: typeof s.attempts === "number" ? s.attempts : 1,
+    ...(typeof s.fallback_runs === "number" ? { fallback_runs: s.fallback_runs } : {}),
+    ...(typeof s.fallback_since === "string" ? { fallback_since: s.fallback_since } : {}),
   };
 }

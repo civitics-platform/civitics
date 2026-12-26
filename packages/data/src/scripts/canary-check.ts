@@ -26,6 +26,7 @@ import {
   type Condition,
   type Transition,
   classifyTransitions,
+  conditionText,
   decideAlert,
   describeTransitions,
   withUnchangedRuns,
@@ -73,10 +74,12 @@ import {
 import { SESSION_HOLD_PREFIX, readProdSessionState, withClient } from "../lib/prod-session";
 import { KEY_MEM_STALE, KEY_PROBE_STALE, type BoxHealthCanary, classifyBoxHealth } from "./canary-box-health";
 import { type VacuumLeftCanary, type VacuumLeftRow, classifyVacuumLeft } from "./canary-vacuum-left";
+import { carryUnjudged, rateHoldsFrom } from "./canary-carry";
 import { classifyRateRegressions } from "./canary-rate";
 import { rollupClockLead, rollupFindingDetail } from "./canary-rollup-clock";
 import {
   KEY_REGISTRY_FALLBACK,
+  KEY_REGISTRY_UNREAD,
   type PreviousRun,
   type RegistryAnswer,
   type RegistryRead,
@@ -505,6 +508,7 @@ function registryReader(): { path: "direct pg" | "PostgREST"; read: () => Promis
  */
 async function fetchRollupRegistry(
   previous: PreviousRun,
+  now: Date,
 ): Promise<RegistryRead<RollupRegistry> & { path: string }> {
   const reader = registryReader();
   const read = await readRollupRegistry({
@@ -513,6 +517,7 @@ async function fetchRollupRegistry(
     fallback: fallbackRegistry,
     literalLength: FALLBACK_ROLLUP_PIPELINES.length,
     previous,
+    now,
   });
   if (read.fallback) {
     console.warn(
@@ -1397,7 +1402,8 @@ function buildMetadata(
  * FIX-1497 — read at the top of main(), before the registry, because the
  * `rollup_registry_fallback` condition's tier depends on whether the run before
  * carried it, and the same row's `rollup_registry` stamp gives its detail the
- * last good count. It is still one read of one row.
+ * last good count. It is still one read of one row. FIX-1503 — its start, too:
+ * the hours a carried verdict goes unjudged are measured from it.
  *
  * `conditions` is null when there is no readable prior verdict — no previous
  * row, a previous row from before FIX-1036 (no `conditions` key), or a failed
@@ -1408,20 +1414,24 @@ async function fetchPreviousRun(startedAt: Date): Promise<PreviousRun> {
   const db = createAdminClient() as any;
   const { data, error } = await db
     .from("data_sync_log")
-    .select("metadata")
+    .select("metadata, started_at")
     .eq("pipeline", "canary_check")
     .lt("started_at", startedAt.toISOString())
     .order("started_at", { ascending: false })
     .limit(1);
   if (error) {
     console.warn(`[canary-check] previous-verdict read failed (non-fatal, treating as first run): ${error.message}`);
-    return { conditions: null, rollupRegistry: null };
+    return { conditions: null, rollupRegistry: null, startedAt: null };
   }
-  const rows = (data ?? []) as { metadata?: { conditions?: Condition[]; rollup_registry?: unknown } }[];
+  const rows = (data ?? []) as {
+    metadata?: { conditions?: Condition[]; rollup_registry?: unknown };
+    started_at?: string | null;
+  }[];
   const prev = rows[0]?.metadata?.conditions;
   return {
     conditions: Array.isArray(prev) ? prev : null,
     rollupRegistry: parseRegistryStamp(rows[0]?.metadata?.rollup_registry),
+    startedAt: rows[0]?.started_at ?? null,
   };
 }
 
@@ -1911,7 +1921,7 @@ async function main(): Promise<number> {
   // FIX-977 — the watch list is derived from the schedule, not hand-listed.
   // FIX-1011 — and from every pipeline in data_sync_log, not just pg_cron's.
   // FIX-1497 — by direct pg, one retry; a fallback raises a condition below.
-  const registryRead = await fetchRollupRegistry(previousRun);
+  const registryRead = await fetchRollupRegistry(previousRun, now);
   const { watches: registry, orphans } = registryRead.registry;
   console.info(
     `[canary-check] rollup registry: ${registry.length} pipeline(s) ` +
@@ -1922,6 +1932,8 @@ async function main(): Promise<number> {
       `${registry.filter((r) => r.retired || r.held).length} retired/held`,
   );
   const rollups = await fetchRollupFreshness(registry);
+  // FIX-1503 — what this run has an answer for. On a fallback the rest is carried.
+  const judged = rollups.map((r) => r.pipeline);
   // FIX-1135 — `reports`, not the RPC's raw `stale`: a retired, held or
   // never-closing pipeline is listed but generates no finding.
   const staleRollups = rollups.filter((r) => r.reports);
@@ -1931,8 +1943,12 @@ async function main(): Promise<number> {
   const rateHealth = await fetchRateRegression();
   const rateRegressions = rateHealth?.regressions ?? [];
   // FIX-1315 — a held or retired pipeline's frozen window is not a trend; the
-  // registry's hold demotes it to report (see canary-rate.ts).
-  const rateTiers = classifyRateRegressions(rateRegressions, rollups);
+  // registry's hold demotes it to report (see canary-rate.ts). FIX-1503 — a
+  // fallback run cannot read the holds, so it takes the last run's.
+  const rateTiers = classifyRateRegressions(
+    rateRegressions,
+    registryRead.fallback ? [...rollups, ...rateHoldsFrom(previousRun.conditions, judged)] : rollups,
+  );
   // FIX-959 — point-in-time: is a donor industry-tag change stranded
   // un-incorporated in official_sector_affinity_rollup past one nightly cycle?
   const sectorAffinity = await fetchSectorAffinityStaleness();
@@ -2066,8 +2082,16 @@ async function main(): Promise<number> {
   }
   // FIX-1497 — the rollups above were judged against the 1-entry literal. Report
   // the first time, escalate when the run before fell back too.
+  // FIX-1503 — and the rollups and orphans it could not judge stand as the run
+  // before left them (canary-carry.ts): not looked at is not recovered.
   if (registryRead.fallback) {
+    conditions.push(
+      ...carryUnjudged({ previous: previousRun.conditions, previousStartedAt: previousRun.startedAt, judged, now }),
+    );
     push(KEY_REGISTRY_FALLBACK, registryRead.fallback.tier, registryRead.fallback.severity, registryRead.fallback.detail);
+  }
+  if (registryRead.unread) {
+    push(KEY_REGISTRY_UNREAD, registryRead.unread.tier, registryRead.unread.severity, registryRead.unread.detail);
   }
   for (const s of tiers?.perJob ?? []) {
     push(`cron_startup_streak:${s.jobid}`, "escalate", s.streak, `pg_cron startup-timeout streak — ${describeStreak(s)}`);
@@ -2173,8 +2197,8 @@ async function main(): Promise<number> {
   // actually breaks query plans, and only the consequence escalates. The cause
   // is still recorded on every run in the meta row.
 
-  const failures   = conditions.filter((c) => c.tier === "escalate").map((c) => c.detail);
-  const reportOnly = conditions.filter((c) => c.tier === "report").map((c) => c.detail);
+  const failures   = conditions.filter((c) => c.tier === "escalate").map(conditionText);
+  const reportOnly = conditions.filter((c) => c.tier === "report").map(conditionText);
 
   // -------------------------------------------------------------------------
   // FIX-1036 STEP 2 — the meta row lands BEFORE anything that can fail.

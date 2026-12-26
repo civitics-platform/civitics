@@ -33,7 +33,7 @@ import { KEY_FRONT_DOOR_BLIND } from "./canary-front-door";
 import { KEY_BLIND, KEY_MISSING, KEY_UNCOLLECTED } from "./canary-fec-drop";
 import { KEY_HOLD_STALE, KEY_LABEL_STALE, KEY_OVERRUN, KEY_READ_FAILED } from "./canary-prod-session";
 import { KEY_MEM_STALE, KEY_PROBE_STALE } from "./canary-box-health";
-import { KEY_REGISTRY_FALLBACK } from "./canary-rollup-registry";
+import { KEY_REGISTRY_FALLBACK, KEY_REGISTRY_UNREAD } from "./canary-rollup-registry";
 
 const SRC = readFileSync(fileURLToPath(new URL("./canary-check.ts", import.meta.url)), "utf8");
 
@@ -59,6 +59,7 @@ const CONSTANTS: Record<string, string> = {
   KEY_PROBE_STALE,
   KEY_MEM_STALE,
   KEY_REGISTRY_FALLBACK,
+  KEY_REGISTRY_UNREAD,
 };
 
 /** The scan, resolved to keys and prefixes. Throws on anything it cannot place. */

@@ -34,12 +34,25 @@
  * sends a reminder on its own. The GitHub red X (canary-check.ts's exit code)
  * is the second, always-on channel and is unaffected by any of this.
  *
+ * A CARRIED CONDITION (FIX-1503). A run that could not read the rollup registry
+ * puts back the conditions it could not judge, marked `carried`
+ * (canary-carry.ts). Here that reads as `unchanged` with its count held still,
+ * and the next judged run compares against it with the unjudged hours added.
+ *
  * Pure functions over plain data — no DB, no clock, no I/O — so the whole
  * decision table is unit-testable. See __tests__/canary-transitions.test.ts.
  */
 
 /** `escalate` fails the workflow run; `report` is greppable only. */
 export type ConditionTier = "escalate" | "report";
+
+/** FIX-1503 — the mark on a condition this run could not judge and put back as it stood. */
+export interface Carried {
+  /** The start of the first run that carried it. */
+  since: string;
+  /** Hours its severity would have climbed by itself since it was last judged. */
+  aged_hours: number;
+}
 
 export interface Condition {
   /** Stable across runs. Identity of the finding, not its wording. */
@@ -51,6 +64,8 @@ export interface Condition {
   severity: number;
   /** Consecutive runs this condition has been present and unchanged. */
   unchangedRuns?: number;
+  /** Set only when this run did not judge it (FIX-1503). */
+  carried?: Carried;
 }
 
 export type TransitionKind = "new" | "worsening" | "unchanged" | "recovered";
@@ -63,6 +78,7 @@ export interface Transition {
   severity: number;
   previousSeverity: number | null;
   unchangedRuns: number;
+  carried?: Carried;
 }
 
 /**
@@ -114,13 +130,22 @@ export function classifyTransitions(
       });
       continue;
     }
+    if (cur.carried) {
+      out.push({
+        key: cur.key, kind: "unchanged", tier: cur.tier, detail: cur.detail,
+        severity: cur.severity, previousSeverity: prev.severity,
+        unchangedRuns: prev.unchangedRuns ?? 0, carried: cur.carried,
+      });
+      continue;
+    }
     // A finding that hardened from report-only to escalating is worsening
     // regardless of its number: the tier IS the judgement.
     const tierHardened = prev.tier === "report" && cur.tier === "escalate";
+    const baseline = prev.severity + (prev.carried?.aged_hours ?? 0);
     const grew =
-      prev.severity > 0
-        ? cur.severity >= prev.severity * WORSEN_FACTOR
-        : cur.severity > prev.severity;
+      baseline > 0
+        ? cur.severity >= baseline * WORSEN_FACTOR
+        : cur.severity > baseline;
     if (tierHardened || grew) {
       out.push({
         key: cur.key, kind: "worsening", tier: cur.tier, detail: cur.detail,
@@ -193,6 +218,13 @@ export function decideAlert(
   return { send: tier !== null, tier, firstRun };
 }
 
+/** A condition's sentence as a reader gets it: a carried one says that it is (FIX-1503). */
+export function conditionText(c: { detail: string; carried?: Carried }): string {
+  return c.carried
+    ? `${c.detail} [not judged since ${c.carried.since}; the verdict before it is carried]`
+    : c.detail;
+}
+
 /** One line per transition, most severe first, for the top of the email. */
 export function describeTransitions(transitions: Transition[]): string[] {
   const rank: Record<TransitionKind, number> = {
@@ -203,7 +235,8 @@ export function describeTransitions(transitions: Transition[]): string[] {
     .sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || rank[a.kind] - rank[b.kind] || a.key.localeCompare(b.key))
     .map((t) => {
       const mark =
-        t.kind === "new"       ? "NEW"
+        t.carried              ? "CARRIED"
+        : t.kind === "new"       ? "NEW"
         : t.kind === "worsening" ? "WORSE"
         : t.kind === "recovered" ? "CLEARED"
         : `SAME x${t.unchangedRuns}`;
@@ -212,6 +245,6 @@ export function describeTransitions(transitions: Transition[]): string[] {
         t.kind === "worsening" && t.previousSeverity !== null
           ? ` (was ${t.previousSeverity})`
           : "";
-      return `  [${mark}] (${tierMark}) ${t.detail}${delta}`;
+      return `  [${mark}] (${tierMark}) ${conditionText(t)}${delta}`;
     });
 }
