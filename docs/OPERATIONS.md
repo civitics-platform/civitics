@@ -1251,6 +1251,8 @@ Source pipelines run first, then the `ec-crawl` registry unit derives edges (`do
 8. data:tag-ai             (costs money — run last)
 ```
 
+**Most federal award amounts are one payment, not the total, and the pages say so** (FIX-1560, cc-498): the words and their one switch, `AWARD_AMOUNTS_PARTIAL`, are in `packages/graph/src/components/PartialAwardsNote.tsx`; set it to `false` and deploy the day the load that stores each award's total (FIX-1298) is done on prod.
+
 ### What turns with the calendar
 
 Every value in the tree that changes on a date. "Turns itself: no" means a
