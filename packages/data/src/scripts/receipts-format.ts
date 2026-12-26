@@ -32,6 +32,7 @@ import type { AggregateKept } from "../pipelines/fec-bulk/keep-aggregate";
 import type { ShadowReport } from "../pipelines/fec-bulk/landing-shadow";
 import type { RecipientMoves } from "../pipelines/fec-bulk/recipients";
 import type { ChamberRead, CongressRead } from "../pipelines/congress/votes";
+import type { PromotionEntry, PromotionsBlock } from "../pipelines/congress/promote-candidates";
 import type { CronJobBudgetStatic } from "../lib/cron-job-budget-static";
 
 /**
@@ -476,6 +477,12 @@ export interface NightlySection {
    */
   votes_congresses?: CongressRead[] | null;
   /**
+   * cc-486 — the window's `congress_officials` row's `metadata.promotions`: what
+   * became of every candidate → member pair. Null when no row in the window
+   * carries it; absent in older files.
+   */
+  promotions?: PromotionsBlock | null;
+  /**
    * FIX-1273 — the window's latest `tag_rules` row and its kept counts.
    * Optional so older files type-check; null when the window has no row.
    */
@@ -534,6 +541,35 @@ export function votesCongressLines(v: CongressRead[] | null | undefined): string
       (c.bill_lists_failed > 0 ? " (**" + c.bill_lists_failed + " of 4 lists failed**)" : "") +
       " · " + chamber("House", c.house) + " · " + chamber("Senate", c.senate),
   );
+}
+
+/**
+ * cc-486 (M6) — the candidate → member merges, under the nightly's Phases table:
+ * one line of counts, then each pair that was held or refused, or whose merge
+ * failed, by name. A quiet night is the one line.
+ */
+export function promotionLines(b: PromotionsBlock | null | undefined): string[] {
+  if (b === undefined) return [];
+  const head = "**Members merged with their candidate rows** (`congress_officials`): ";
+  if (b === null) return [head + "missing — no row in the window carries them"];
+  if (b.counts === null) return [head + "**the step failed**: " + (b.error ?? "no reason given") + ". Merges before that may have run; the run's log names them"];
+  const c = b.counts;
+  const n = (v: number, label: string) => (v > 0 ? "**" + v + "** " : "0 ") + label;
+  const out = [
+    head + [n(c.merged, "merged"), n(c.held, "held"), n(c.refused, "refused"), n(c.deferred, "over the cap of " + b.cap), n(c.failed, "failed")].join(" · ") +
+      (b.dataset === "read" ? "" : " · **the dataset was not read**, so none was confirmed" + (b.dataset_error ? " (" + b.dataset_error + ")" : "")) +
+      (b.reviewed_errors.length > 0 ? " · **no merge line was acted on**: " + b.reviewed_errors.join("; ") : ""),
+  ];
+  const named = (label: string, list: PromotionEntry[], count: number) => {
+    for (const e of list) {
+      out.push("- " + label + " **" + e.name + "** (" + e.state + " " + e.office + ", `" + (e.bioguide ?? "?") + "`, `" + (e.fec_candidate_id ?? "?") + "`): " + e.reason);
+    }
+    if (count > list.length) out.push("- " + label + " and " + (count - list.length) + " more");
+  };
+  named("held", b.held, c.held);
+  named("refused", b.refused, c.refused);
+  named("failed", b.failed, c.failed);
+  return out;
 }
 
 /**
@@ -2440,6 +2476,16 @@ export function renderMarkdown(d: ReceiptsData): string {
     p(line);
     p("");
   }
+  const merges = promotionLines(d.nightly.promotions);
+  if (merges.length > 0) {
+    p("");
+    p(merges[0]!);
+    p("");
+    if (merges.length > 1) {
+      for (const line of merges.slice(1)) p(line);
+      p("");
+    }
+  }
   const skips = votesSkipsLine(d.nightly.votes_skips);
   if (skips) {
     p("");
@@ -2452,7 +2498,7 @@ export function renderMarkdown(d: ReceiptsData): string {
     p(kept);
     p("");
   }
-  p(queryBlock(d.queries, ["nightly_phases", "gha_dispatch_nightly", "votes_skips", "tag_rules_kept"]));
+  p(queryBlock(d.queries, ["nightly_phases", "gha_dispatch_nightly", "promotions", "votes_skips", "tag_rules_kept"]));
 
   // 2 -------------------------------------------------------------------
   p("## 2. pg_cron jobs vs their bands");

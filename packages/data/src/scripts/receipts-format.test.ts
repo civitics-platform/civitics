@@ -35,6 +35,7 @@ import {
   monthlyNotYetDue,
   votesCongressLines,
   votesSkipsLine,
+  promotionLines,
   tagRulesKeptLine,
   VERCEL_LIVENESS_STALE_MIN,
   vercelLivenessVerdict,
@@ -74,6 +75,7 @@ import {
   personLinksLines,
   personLinksWanted,
 } from "./receipts-format";
+import type { PromotionsBlock } from "../pipelines/congress/promote-candidates";
 import type { BoxHealthSample } from "@civitics/db";
 import type { RestartLines } from "../lib/restart-lines";
 import type { PersonLinksRead } from "./receipts-person-links";
@@ -1329,6 +1331,62 @@ test("FIX-1552: a window whose row names no Congress reads missing; an older fil
   const at = md.indexOf("**congress_votes read Congress 120**");
   assert.ok(at > md.indexOf("### Phases") && md.indexOf("**congress_votes read Congress 119**") > at);
   assert.ok(md.indexOf("**congress_votes read Congress 119**") < md.indexOf("## 2. pg_cron jobs"));
+});
+
+// cc-486 — the candidate → member merges: one line of counts, then the pairs
+// that were held or refused, or whose merge failed, by name.
+const mergeEntry = (name: string, reason: string) => ({
+  name, state: "OH", office: "representative", bioguide: "X000001", fec_candidate_id: "H6OH00001",
+  elected_id: "e", candidate_id: "c", key: "name_key" as const, reason,
+});
+const QUIET_MERGES: PromotionsBlock = {
+  mode: "ran", error: null, dataset: "read", dataset_error: null, reviewed_errors: [], cap: 25,
+  counts: { merged: 0, held: 0, refused: 0, deferred: 0, failed: 0 },
+  merged: [], held: [], refused: [], deferred: [], failed: [],
+};
+
+test("cc-486: a quiet night is one line; merged pairs are counted, not named", () => {
+  assert.deepEqual(promotionLines(QUIET_MERGES), [
+    "**Members merged with their candidate rows** (`congress_officials`): 0 merged · 0 held · 0 refused · 0 over the cap of 25 · 0 failed",
+  ]);
+  const busy = { ...QUIET_MERGES, counts: { ...QUIET_MERGES.counts!, merged: 25, deferred: 5 }, merged: [mergeEntry("Ann Lee", "confirmed by: dataset")] };
+  assert.deepEqual(promotionLines(busy), [
+    "**Members merged with their candidate rows** (`congress_officials`): **25** merged · 0 held · 0 refused · **5** over the cap of 25 · 0 failed",
+  ]);
+});
+
+test("cc-486: every held, refused and failed pair is named with its two keys and why; a cut list says how many more", () => {
+  const lines = promotionLines({
+    ...QUIET_MERGES,
+    counts: { merged: 0, held: 61, refused: 1, deferred: 0, failed: 1 },
+    held: [mergeEntry("Ann Lee", "the dataset does not list the member")],
+    refused: [mergeEntry("Bo Poe", "promotions-reviewed.tsv line 7: never")],
+    failed: [mergeEntry("Cy Roe", "deadlock detected")],
+  });
+  assert.deepEqual(lines.slice(1), [
+    "- held **Ann Lee** (OH representative, `X000001`, `H6OH00001`): the dataset does not list the member",
+    "- held and 60 more",
+    "- refused **Bo Poe** (OH representative, `X000001`, `H6OH00001`): promotions-reviewed.tsv line 7: never",
+    "- failed **Cy Roe** (OH representative, `X000001`, `H6OH00001`): deadlock detected",
+  ]);
+});
+
+test("cc-486: an unread dataset, a malformed reviewed file, a failed step and a missing row are each said on the line", () => {
+  assert.match(promotionLines({ ...QUIET_MERGES, dataset: "unavailable", dataset_error: "503" })[0]!, /\*\*the dataset was not read\*\*, so none was confirmed \(503\)$/);
+  assert.match(promotionLines({ ...QUIET_MERGES, reviewed_errors: ["promotions-reviewed.tsv line 9: the note is empty"] })[0]!, /\*\*no merge line was acted on\*\*: promotions-reviewed\.tsv line 9/);
+  assert.match(promotionLines({ ...QUIET_MERGES, mode: "failed", error: "connect ECONNREFUSED", counts: null })[0]!, /\*\*the step failed\*\*: connect ECONNREFUSED/);
+  assert.match(promotionLines(null)[0]!, /missing — no row in the window carries them/);
+});
+
+test("cc-486: the lines sit in section 1; an older file renders nothing", () => {
+  assert.deepEqual(promotionLines(undefined), []);
+  assert.doesNotMatch(renderMarkdown(fixture()), /Members merged with their candidate rows/);
+  const d = fixture();
+  d.nightly.promotions = { ...QUIET_MERGES, counts: { ...QUIET_MERGES.counts!, held: 1 }, held: [mergeEntry("Ann Lee", "the dataset does not list the member")] };
+  const md = renderMarkdown(d);
+  const at = md.indexOf("**Members merged with their candidate rows**");
+  assert.ok(at > md.indexOf("### Phases") && md.indexOf("- held **Ann Lee**") > at);
+  assert.ok(md.indexOf("- held **Ann Lee**") < md.indexOf("## 2. pg_cron jobs"));
 });
 
 // FIX-1273 — the rule taggers' FIX-1259 kept counts get one §1 line, read off

@@ -48,6 +48,8 @@
  *       lists the id.
  *   M4  A line of promotions-reviewed.tsv decides a pair: `merge` runs a held
  *       one, `never` refuses it on either key (./promotions-reviewed.ts).
+ *   M5  The officials step's sync row says what happened to every pair
+ *       (`promotionsBlock`), and the receipts print it.
  */
 
 import type { createAdminClient } from "@civitics/db";
@@ -768,4 +770,85 @@ export async function runCandidateToElectedPromotion(opts: {
   );
   console.info(promotionCountersLine(plan));
   return { promoted, failed, plan, outcomes };
+}
+
+// ---------------------------------------------------------------------------
+// M5 — the sync row's `promotions` block
+// ---------------------------------------------------------------------------
+
+/** Each list is cut here; its count is whole. */
+export const PROMOTIONS_LISTED = 60;
+
+export interface PromotionEntry {
+  name:             string;
+  state:            string;
+  office:           string;
+  bioguide:         string | null;
+  fec_candidate_id: string | null;
+  /** The two rows: the member's, which a merge deletes, and the candidate's, which it keeps. */
+  elected_id:       string;
+  candidate_id:     string;
+  /** Which key found the pair. */
+  key:              PromotionReason;
+  reason:           string;
+}
+
+export type PromotionList = "merged" | "held" | "refused" | "deferred" | "failed";
+
+export interface PromotionsBlock extends Record<PromotionList, PromotionEntry[]> {
+  /** `failed`: the step threw. Its lists are empty and its counts null: how far it got is not known here. */
+  mode:            "ran" | "failed";
+  error:           string | null;
+  /** Whether the dataset was read: `off` when the run did not ask for it, null when the step threw. */
+  dataset:         "read" | "unavailable" | "off" | null;
+  dataset_error:   string | null;
+  /** promotions-reviewed.tsv's malformed lines. Any: no merge line was acted on. */
+  reviewed_errors: string[];
+  cap:             number;
+  counts:          Record<PromotionList, number> | null;
+}
+
+const clip = (s: string) => s.slice(0, 240);
+
+function promotionEntry(p: PromotionPair, reason: string): PromotionEntry {
+  return {
+    name: p.fullName, state: p.state, office: p.roleFamily,
+    bioguide: p.bioguide, fec_candidate_id: p.fecCandidateId,
+    elected_id: p.electedId, candidate_id: p.candidateId,
+    key: p.reason, reason: clip(reason),
+  };
+}
+
+/** What a run did, for the sync row. Pure. */
+export function promotionsBlock(r: Pick<PromoteCandidatesResult, "plan" | "outcomes">): PromotionsBlock {
+  const { plan, outcomes } = r;
+  const errorOf = new Map(outcomes.map((o) => [o.electedId, o.error ?? null]));
+  const byName = (a: PromotionEntry, b: PromotionEntry) => a.name.localeCompare(b.name);
+  const lists: Record<PromotionList, PromotionEntry[]> = {
+    merged:   plan.toPromote.filter((p) => errorOf.get(p.electedId) === null).map((p) => promotionEntry(p, `confirmed by: ${p.confirmedBy}`)),
+    held:     plan.decision.held.map((p) => promotionEntry(p, p.why)).sort(byName),
+    refused:  plan.decision.refused.map((p) => promotionEntry(p, p.why)).sort(byName),
+    deferred: plan.deferredPairs.map((p) => promotionEntry(p, `over the cap of ${plan.cap}; confirmed by: ${p.confirmedBy}`)),
+    failed:   plan.toPromote.filter((p) => errorOf.get(p.electedId) !== null).map((p) => promotionEntry(p, errorOf.get(p.electedId) ?? "the writer gave no answer for this pair")),
+  };
+  const each = <T>(f: (l: PromotionEntry[]) => T) =>
+    Object.fromEntries(Object.entries(lists).map(([k, l]) => [k, f(l)])) as Record<PromotionList, T>;
+  return {
+    mode: "ran",
+    error: null,
+    dataset: !plan.datasetKey ? "off" : plan.listingUnavailable ? "unavailable" : "read",
+    dataset_error: plan.listingError ? clip(plan.listingError) : null,
+    reviewed_errors: plan.reviewed.errors.slice(0, 5).map(clip),
+    cap: plan.cap,
+    counts: each((l) => l.length),
+    ...each((l) => l.slice(0, PROMOTIONS_LISTED)),
+  };
+}
+
+/** The block of a step that threw. */
+export function promotionsFailedBlock(error: string): PromotionsBlock {
+  return {
+    mode: "failed", error: clip(error), dataset: null, dataset_error: null, reviewed_errors: [], cap: PROMOTION_CAP,
+    counts: null, merged: [], held: [], refused: [], deferred: [], failed: [],
+  };
 }

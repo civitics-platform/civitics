@@ -16,7 +16,13 @@ import {
   mapParty,
 } from "./members";
 import { startSync, completeSync, failSync } from "../sync-log";
-import { isPromotionDatasetKeyEnabled, runCandidateToElectedPromotion } from "./promote-candidates";
+import {
+  isPromotionDatasetKeyEnabled,
+  promotionsBlock,
+  promotionsFailedBlock,
+  runCandidateToElectedPromotion,
+  type PromotionsBlock,
+} from "./promote-candidates";
 import { runReconcileFormerMembers } from "./reconcile-former-members";
 import {
   isoDay,
@@ -321,14 +327,17 @@ export async function runOfficialsPipeline(
   // upstream ingest. The resolver band-aid (sections.ts subtitle filter)
   // stays in place as defense-in-depth.
   //
-  // FIX-1189: the dataset-key pass runs only under
-  // CIVITICS_PROMOTION_DATASET_KEY=1. The step prints its pass counters to the
-  // log and writes no sync-log metadata (FIX-758: this pipeline owns none).
+  // FIX-1189: the dataset is read only under CIVITICS_PROMOTION_DATASET_KEY=1.
+  // cc-486: it is also what confirms a pair, and a pair found by name alone is
+  // held. What happened to each goes on this run's sync row, below. (FIX-758's
+  // rule is about `officials.metadata`, which this step still never writes.)
+  let promotions: PromotionsBlock;
   try {
-    await runCandidateToElectedPromotion({ db, datasetKey: isPromotionDatasetKeyEnabled() });
+    promotions = promotionsBlock(await runCandidateToElectedPromotion({ db, datasetKey: isPromotionDatasetKeyEnabled() }));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`  promote-candidates step failed (non-fatal): ${msg}`);
+    promotions = promotionsFailedBlock(msg);
   }
 
   // FIX-409: deactivate members who fell out of the Congress.gov feed —
@@ -374,7 +383,8 @@ export async function runOfficialsPipeline(
       failed: skipped,
       estimatedMb,
       // FIX-1487 (T4): the run's one term-dates block on its sync row.
-      metadata: termDatesMetadata(termTally, departed),
+      // cc-486 (M5): and what became of every candidate → member pair.
+      metadata: { ...termDatesMetadata(termTally, departed), promotions },
     });
 
     return { inserted, updated, skipped };

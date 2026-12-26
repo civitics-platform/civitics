@@ -50,6 +50,7 @@ import { type HeldRing, runThenBank } from "../lib/ring-bank";
 import { type DispatchStamp, type NightlyRunRow, isAlreadyRanRun, personLinksWanted } from "./receipts-format";
 import type { PersonLinksReceipt } from "./receipts-person-links";
 import type { CongressRead } from "../pipelines/congress/votes";
+import type { PromotionsBlock } from "../pipelines/congress/promote-candidates";
 import {
   type Bands,
   type CanaryCondition,
@@ -384,6 +385,16 @@ const Q_VOTES_SKIPS = `
 SELECT rows_failed, metadata->'skipped_rolls' AS skipped_rolls, metadata->'congresses' AS congresses
 FROM public.data_sync_log
 WHERE pipeline = 'congress_votes'
+  AND started_at >= $1::timestamptz
+  AND started_at <  $2::timestamptz
+ORDER BY started_at DESC
+LIMIT 1`;
+
+/** cc-486 — what the officials step did with every candidate → member pair, on the window's latest row. */
+const Q_PROMOTIONS = `
+SELECT metadata->'promotions' AS promotions
+FROM public.data_sync_log
+WHERE pipeline = 'congress_officials'
   AND started_at >= $1::timestamptz
   AND started_at <  $2::timestamptz
 ORDER BY started_at DESC
@@ -1186,6 +1197,13 @@ async function main(): Promise<void> {
     // FIX-1552 — written by votes.ts, read back whole.
     const votesCongresses = Array.isArray(votesRows[0]?.["congresses"]) ? (votesRows[0]["congresses"] as CongressRead[]) : null;
 
+    // cc-486 — written by officials.ts, read back whole.
+    const promotionRows = await r.run<Record<string, unknown>>("promotions", Q_PROMOTIONS, [
+      windowStart.toISOString(),
+      windowEnd.toISOString(),
+    ]);
+    const promotions = (promotionRows[0]?.["promotions"] ?? null) as PromotionsBlock | null;
+
     // FIX-1273 — the window's tag_rules row and the FIX-1259 kept counts.
     const keptRows = await r.run<Record<string, unknown>>("tag_rules_kept", Q_TAG_RULES_KEPT, [
       windowStart.toISOString(),
@@ -1552,6 +1570,7 @@ async function main(): Promise<void> {
         dispatcher,
         votes_skips: votesSkips,
         votes_congresses: votesCongresses,
+        promotions,
         tag_rules_kept: tagRulesKept,
       },
       cron_jobs: cronJobs,

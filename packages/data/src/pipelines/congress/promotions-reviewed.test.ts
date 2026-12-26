@@ -8,9 +8,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import {
   planPromotions,
   PROMOTION_CAP,
+  promotionsBlock,
+  promotionsFailedBlock,
+  PROMOTIONS_LISTED,
   runCandidateToElectedPromotion,
   selectPromotionPairs,
   type CandidateInput,
@@ -251,6 +256,53 @@ test("the run merges exactly the pairs the plan runs, never a held or a refused 
   });
   assert.deepEqual(asked, [{ electedId: "m002", candidateId: "c002" }]);
   assert.deepEqual([r.promoted, r.failed], [1, 0]);
+});
+
+// ── M5: the sync row's block ────────────────────────────────────────────────
+
+test("M5: the block names every pair once, in the list of what became of it, with both keys, both rows and why", async () => {
+  const p = planPromotions({
+    electedRows: [1, 2, 3, 4, 5].map((n) => member(n)), candidateRows: [1, 2, 3, 4, 5].map((n) => stub(n)),
+    datasetKey: true, listing: dataset(listed(2), listed(4), listed(5)), reviewed: reviewed(row("never", 5), row("merge", 3)), cap: 2,
+  });
+  const r = await runCandidateToElectedPromotion({
+    db: null as never, plan: p,
+    promote: async (pairs) => pairs.map((x) => ({ ...x, ...(x.electedId === "m003" ? { error: "deadlock detected" } : { result: {} }) })),
+  });
+  const b = promotionsBlock(r);
+  assert.deepEqual(b.counts, { merged: 1, held: 1, refused: 1, deferred: 1, failed: 1 });
+  assert.deepEqual([b.mode, b.dataset, b.dataset_error, b.reviewed_errors, b.cap], ["ran", "read", null, [], 2]);
+  assert.deepEqual(b.merged, [{
+    name: "Made Member002", state: "OH", office: "representative", bioguide: bio(2), fec_candidate_id: fecId(2),
+    elected_id: "m002", candidate_id: "c002", key: "name_key", reason: "confirmed by: dataset",
+  }]);
+  assert.deepEqual([b.held[0]!.bioguide, b.held[0]!.reason], [bio(1), "the dataset does not list the member"]);
+  assert.deepEqual([b.failed[0]!.bioguide, b.failed[0]!.reason], [bio(3), "deadlock detected"]);
+  assert.deepEqual([b.deferred[0]!.bioguide, b.deferred[0]!.reason], [bio(4), "over the cap of 2; confirmed by: dataset"]);
+  assert.deepEqual([b.refused[0]!.bioguide, b.refused[0]!.reason], [bio(5), "promotions-reviewed.tsv line 3: never"]);
+});
+
+test("M5: a list is cut at 60 and its count is whole; an unread dataset and a malformed file are said", () => {
+  const ns = Array.from({ length: 75 }, (_, i) => i + 1);
+  const b = promotionsBlock({ plan: plan(ns, "failed", [], { text: HEAD + row("yes", 1) }), outcomes: [] });
+  assert.equal(PROMOTIONS_LISTED, 60);
+  assert.deepEqual([b.held.length, b.counts!.held, b.counts!.merged], [60, 75, 0]);
+  assert.deepEqual([b.dataset, b.dataset_error], ["unavailable", "Failed to fetch: 503"]);
+  assert.match(b.reviewed_errors[0]!, /line 3: verdict 'yes'/);
+});
+
+test("M5: a pair the writer never answered for is counted failed, not merged", () => {
+  const b = promotionsBlock({ plan: plan([1], [listed(1)]), outcomes: [] });
+  assert.deepEqual([b.counts!.merged, b.counts!.failed], [0, 1]);
+});
+
+test("M5: the officials step puts the block beside term_dates on its one sync row, and a step that threw leaves one too", () => {
+  const src = fs.readFileSync(path.join(__dirname, "officials.ts"), "utf8");
+  assert.match(src, /metadata: \{ \.\.\.termDatesMetadata\(termTally, departed\), promotions \},/);
+  assert.match(src, /promotions = promotionsBlock\(await runCandidateToElectedPromotion\(/);
+  assert.match(src, /promotions = promotionsFailedBlock\(msg\);/);
+  const b = promotionsFailedBlock("connect ECONNREFUSED");
+  assert.deepEqual([b.mode, b.error, b.counts], ["failed", "connect ECONNREFUSED", null]);
 });
 
 // ── the file ────────────────────────────────────────────────────────────────

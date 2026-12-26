@@ -168,5 +168,5 @@ test("officials.ts: the literal end is gone; the payload is termPayload's; T5 ru
   const departed = src.indexOf("await runDepartedTermDates(");
   const complete = src.indexOf("await completeSync(logId");
   assert.ok(reconcile > 0 && departed > reconcile && complete > departed, "reconcile → departed → completeSync");
-  assert.match(src, /metadata: termDatesMetadata\(termTally, departed\)/);
+  assert.match(src, /metadata: \{ \.\.\.termDatesMetadata\(termTally, departed\), promotions \}/);
 });
