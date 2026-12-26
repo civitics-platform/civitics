@@ -1,0 +1,44 @@
+{
+  "cc": "492",
+  "prompt": "cc-prompt-492-fix1503-fix1505-a-canary-run-on-its-fallback-carries-the-last-verdict-forward-and-no-test-opens-a-database-without-the-clone-gate-and-a-local-address-code-only.md",
+  "started_at": "2026-12-26T05:22:13Z",
+  "finished_at": "2026-12-26T07:58:00Z",
+  "head_before": "a1502869",
+  "head_after": "3867bd18",
+  "commits": [
+    {
+      "sha": "beda127a",
+      "subject": "[skip vercel] fix(canary): a fallback run carries the last verdict forward, so the next good run sends no false alarm (FIX-1503)"
+    },
+    {
+      "sha": "33f14062",
+      "subject": "[skip vercel] test(data): no test opens a database without the clone gate and a local address (FIX-1505)"
+    },
+    {
+      "sha": "edfe6296",
+      "subject": "[skip vercel] docs: what a canary run on its fallback carries, and the one way a test opens a database (cc-492 Item 3)"
+    },
+    {
+      "sha": "3867bd18",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-492 — FIX-1503 and FIX-1505 closed local-only; 37 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1503",
+    "FIX-1505"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1503",
+      "what": "the first real fallback run and the good run after it: conditions carried, no false escalation",
+      "after": "2026-12-28T13:00Z"
+    }
+  ]
+}
