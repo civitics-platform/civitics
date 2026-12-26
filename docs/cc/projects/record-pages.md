@@ -62,6 +62,7 @@ steps:
   - {id: s5zu, kind: cc, ref: "cc-483", title: "the governors on prod (FIX-1551)", done: 2026-12-26}
   - {id: s5zv, kind: cc, ref: "cc-490", title: "people tied to a federal post by name alone: each pair read, the untie built (FIX-1469, FIX-1534)", done: 2026-12-26}
   - {id: s5zw, kind: cc, ref: "cc-491", title: "where a governor shows: the state's page with who is next, My representatives, the directory, the sitemap (FIX-1554)", done: 2026-12-26}
+  - {id: s5zy, kind: cc, ref: "cc-496", title: "state campaign money: the page says it is not loaded yet; a governor's page is indexable", done: 2026-12-26}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -541,6 +542,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   directory and in the sitemap (OPERATIONS §Who is a state's governor, "Where a governor
   shows"). FIX-1554 closed; search's missing level for the District and the territories was
   split off it.
+- **cc-496** (s5zy) made a governor's and a state legislator's page say that state campaign
+  money isn't loaded yet, where an empty donor list read as "took no money", and took the
+  noindex off a governor's page (FIX-1561; OPERATIONS §Who is a state's governor, "State
+  campaign money is not loaded"). The words are picked by the row's source.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

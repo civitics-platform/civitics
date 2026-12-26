@@ -7174,7 +7174,8 @@ never by a title: on the clone five of the Postal Service's board are titled Gov
 | My representatives (the graph's YOU node, `/desk`) | the governor of the user's state, first among the state's officials, also for a user with only a saved state. No alignment is computed |
 | `/officials` | all 56, added to the first 1,000 by last name |
 | the sitemap | all 56, beside the stored set |
-| `/search`, the governor's own page, the office's page | as before |
+| the governor's own page | indexed, though the row has no vote, money or connection; where donors would be, that state campaign money is not loaded (below) |
+| `/search`, the office's page | as before |
 
 - **The state's page reads the governor live,** not from `jurisdiction_page_cache`, which
   nothing refreshes on a schedule (FIX-1520). The page is kept 300 seconds and so is each
@@ -7184,6 +7185,19 @@ never by a title: on the clone five of the Postal Service's board are titled Gov
   `[user-representatives:governor] governors not read`.
 - **On the day of a change** the "Takes office" line goes at the place's midnight, and the
   page names the one leaving until that day's nightly, at about 21:05Z.
+
+**State campaign money is not loaded, and the page says so** (FIX-1561, cc-496). The donor
+figures are the FEC's, federal races only. `isStateOfficeRow`
+(`apps/civitics/src/lib/state-office-money.ts`) picks the rows by source, never by title: a
+governor's, and one with an `openstates_id` and no bioguide. On those the Donations tab, the
+two money figures and the directory's card say "State campaign money isn't loaded yet" where
+they had a zero, and a list of federal donors has one line under it. The day a state's money
+is loaded, that file is what changes.
+
+- **The robots tag** is `pageIndexed` (`official-page-outcome.ts`): a governor's empty page is
+  indexed, every other empty row's is `noindex`. What the page reads for an empty row is
+  `official_is_content_bearing`'s alone, so a governor's page still skips
+  `get_official_page` and the donor rollup.
 
 **What the pass never does to another row.** It writes `wikidata_governors` rows
 and `executive` bodies, and nothing else. A row of another source that carries the
