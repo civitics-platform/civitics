@@ -103,14 +103,15 @@ test("D: a zero on a state office's row prints a dash that says why; every other
 });
 
 test("D: the page's two cells and the card's two are moneyCell's, and the directory's read marks the row", () => {
-  const page = code("officials/[id]/page.tsx"), card = code("officials/components/OfficialCard.tsx"), list = code("officials/page.tsx");
+  const page = code("officials/[id]/page.tsx"), card = code("officials/components/OfficialCard.tsx"), list = code("../src/lib/officials-directory-read.ts");
   assert.match(page, /moneyCell\(stateOffice, donorCount, donorCount\.toLocaleString\(\)\)/);
   assert.match(page, /moneyCell\(stateOffice, totalDonations, formatMoney\(totalDonations\)\)/);
   assert.match(card, /moneyCell\(stateOffice, donorCount, donorCount\.toLocaleString\(\)\)/);
   assert.match(card, /moneyCell\(stateOffice, totalDonations, formatMoney\(totalDonations\)\)/);
   for (const [name, src] of [["page", page], ["card", card]] as const) assert.doesNotMatch(src, /FEC sync weekly/, name);
   assert.match(list, /record_source:metadata->>source/);
-  assert.match(list, /state_office: isStateOfficeRow\(\{ record_source: o\.record_source, \.\.\.o\.source_ids \}\)/);
+  assert.match(list, /const source = \{ record_source: o\.record_source, \.\.\.o\.source_ids \};/);
+  assert.match(list, /state_office: isStateOfficeRow\(source\)/);
 });
 
 test("D: a linked state legislator's record that holds nothing does not say it holds no donations", () => {

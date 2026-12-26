@@ -7,6 +7,7 @@ import { EntityTags } from "../../components/tags/EntityTags";
 import { SyntheticMark } from "../../components/integrity/Synthetic";
 import { EngagementBadges } from "../../components/EngagementBadges";
 import { engagedTier, communityTier, EMPTY_ENGAGEMENT } from "../../lib/engagement";
+import { noVotesLine } from "@/lib/officials-directory";
 import { moneyCell } from "@/lib/state-office-money";
 import { termRange } from "@/lib/term-line";
 
@@ -147,11 +148,12 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
   const partyLabel  = official.party
     ? official.party.charAt(0).toUpperCase() + official.party.slice(1)
     : "Unknown";
-  // QWEN-ADDED: derive federal vs state level from source_ids
-  const isFederal = !!(official.source_ids as Record<string, string> | null)?.["congress_gov"];
+  const body = official.chamber ?? official.body;
+  const { level } = official;
+  const noVotes = noVotesLine(official);
 
   // cc-496: a state office's zero says that state campaign money is not loaded.
-  const stateOffice = official.state_office ?? false;
+  const stateOffice = official.state_office;
 
   return (
     <div className={`bg-card border-b border-rule ${partyBorder}`}>
@@ -178,18 +180,18 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${partyBadge}`}>
                 {partyLabel}
               </span>
-              {official.chamber && (
+              {body && (
                 <span className="border border-rule px-1.5 py-0.5 font-mono text-[10px] text-ink-soft">
-                  {official.chamber.toUpperCase()}
+                  {body.toUpperCase()}
                 </span>
               )}
-              {isFederal ? (
-                <span className="border border-civic-blue/30 bg-civic-blue/10 px-1.5 py-0.5 text-[10px] font-semibold text-civic-blue">
-                  Federal
-                </span>
-              ) : (
-                <span className="border border-rule bg-paper-2 px-1.5 py-0.5 text-[10px] font-semibold text-ink-soft">
-                  State
+              {level && (
+                <span
+                  className={`border px-1.5 py-0.5 text-[10px] font-semibold ${
+                    level === "Federal" ? "border-civic-blue/30 bg-civic-blue/10 text-civic-blue" : "border-rule bg-paper-2 text-ink-soft"
+                  }`}
+                >
+                  {level}
                 </span>
               )}
             </div>
@@ -257,8 +259,8 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
         </div>
       </div>
 
-      {/* Recent votes */}
-      <div className="border-t border-rule px-5 py-4">
+      {/* Recent votes: a governor casts none, so theirs has no section */}
+      {(votes.length > 0 || noVotes) && <div className="border-t border-rule px-5 py-4">
         <p className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-ink-soft/70">
           Recent Votes
         </p>
@@ -271,7 +273,7 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
           </div>
         ) : votes.length === 0 ? (
           <p className="text-sm text-ink-soft">
-            Voting record loading — check back as we sync congressional data.
+            {noVotes}
           </p>
         ) : (
           <div className="space-y-1.5">
@@ -298,7 +300,7 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
             })}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* Profile link + Phase 2 teaser */}
       <div className="border-t border-rule px-5 pb-4 space-y-2">

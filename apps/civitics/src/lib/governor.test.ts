@@ -218,12 +218,10 @@ test("E: the picker's preview, which now has a governor in it, does not call the
 
 const FIFTY_SIX = Array.from({ length: 56 }, (_, i) => row({ id: `gov-${i}`, jurisdiction_id: `j-${i}` }));
 
-test("F: the directory adds the governors its first 1,000 do not hold, each once, on the engaged officials' path", () => {
+test("F: ids are joined each once; the directory's own list holds the governors since cc-501, so it asks for them no more", () => {
   const ids = joinIds(["engaged", "gov-3"], FIFTY_SIX.map((g) => g.id));
   assert.deepEqual([ids.length, new Set(ids).size], [57, 57]);
-  const p = code("officials/page.tsx");
-  assert.match(p, /joinIds\(engagementByOfficial\.keys\(\), governors\.map\(\(g\) => g\.id\)\)\.filter\(\(id\) => !present\.has\(id\)\)/);
-  assert.match(p, /fetchChunkedByIds<unknown>\(\s*missingIds,/);
+  assert.doesNotMatch(code("officials/page.tsx"), /readGovernors/);
 });
 
 test("G: the sitemap lists the 56 once beside the stored set, one of them in both; when either read fails the other's are still listed", async () => {

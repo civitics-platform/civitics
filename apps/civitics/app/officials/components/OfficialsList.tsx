@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Icon } from "@civitics/graph";
 import type { OfficialRow } from "../page";
 import { OfficialCard } from "./OfficialCard";
 import { OfficialGraph } from "./OfficialGraph";
 import { compareEngagement, EMPTY_ENGAGEMENT } from "../../lib/engagement";
+import { chamberChoices, chamberTag, directoryHref, NOT_LISTED_LINE, searchEveryoneHref } from "@/lib/officials-directory";
 
 type SortMode = "default" | "engaged";
 
@@ -55,17 +57,22 @@ function initials(name: string) {
 
 export function OfficialsList({
   officials,
+  places,
+  state,
   defaultSelectedId,
   includeFormer = false,
 }: {
   officials: OfficialRow[];
+  /** Every place the state control lists, `[postal code, name]`. */
+  places: ReadonlyArray<readonly [string, string]>;
+  /** The place the page was read for, or null for the whole list. */
+  state: string | null;
   defaultSelectedId?: string;
   includeFormer?: boolean;
 }) {
   const [search, setSearch]         = useState("");
-  const [chamberFilter, setChamber] = useState<"all" | "Senate" | "House">("all");
+  const [chamberPick, setChamber]   = useState("all");
   const [partyFilter, setParty]     = useState<"all" | "democrat" | "republican" | "independent">("all");
-  const [stateFilter, setState]     = useState("all");
   const [patternFilter, setPattern] = useState<string | null>(null);
   const [sortMode, setSortMode]     = useState<SortMode>("default");
   const [selectedId, setSelectedId] = useState<string | null>(defaultSelectedId ?? null);
@@ -78,11 +85,21 @@ export function OfficialsList({
     el?.scrollIntoView({ block: "center" });
   }, [defaultSelectedId]);
 
-  // Derive sorted unique states
-  const states = useMemo(() => {
-    const s = new Set(officials.map((o) => o.state_name).filter(Boolean) as string[]);
-    return ["all", ...Array.from(s).sort()];
-  }, [officials]);
+  // The state is the URL's, so the server reads its legislators. The control
+  // pushes the address and is no link: a crawler is not handed 56 more pages.
+  const router = useRouter();
+  const [loadingState, startLoading] = useTransition();
+  const [statePick, setStatePick] = useState(state ?? "");
+  useEffect(() => setStatePick(state ?? ""), [state]);
+  const pickState = (code: string) => {
+    setStatePick(code);
+    startLoading(() => router.push(directoryHref({ state: code, former: includeFormer }), { scroll: false }));
+  };
+
+  // A state's own chamber leaves the choices with its state, and the pick with it.
+  const chambers = useMemo(() => chamberChoices(officials), [officials]);
+  const chamberFilter = chambers.includes(chamberPick) ? chamberPick : "all";
+  const typedName = search.trim();
 
   const PARTY_ORDER: Record<string, number> = { democrat: 1, republican: 2 };
 
@@ -93,7 +110,6 @@ export function OfficialsList({
         if (q && !o.full_name.toLowerCase().includes(q)) return false;
         if (chamberFilter !== "all" && o.chamber !== chamberFilter) return false;
         if (partyFilter !== "all" && o.party !== partyFilter) return false;
-        if (stateFilter !== "all" && o.state_name !== stateFilter) return false;
         if (patternFilter && !(o.tags ?? []).some((t) => t.tag === patternFilter)) return false;
         return true;
       })
@@ -114,7 +130,7 @@ export function OfficialsList({
         return a.full_name.localeCompare(b.full_name);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [officials, search, chamberFilter, partyFilter, stateFilter, patternFilter, sortMode]);
+  }, [officials, search, chamberFilter, partyFilter, patternFilter, sortMode]);
 
   const selected = useMemo(
     () => officials.find((o) => o.id === selectedId) ?? null,
@@ -132,9 +148,17 @@ export function OfficialsList({
           <span className="text-rule">/</span>
           <span className="font-serif text-sm font-semibold text-ink">Officials</span>
           <span className="ml-1 rounded bg-ink/5 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-ink-soft">
-            {officials.length.toLocaleString()} members
+            {officials.length.toLocaleString()} {officials.length === 1 ? "official" : "officials"}
           </span>
         </div>
+        <p className="mt-1 text-xs text-ink-soft">
+          {NOT_LISTED_LINE}{" "}
+          {/* prefetch={false}: the address changes with every letter typed below. */}
+          <Link href={searchEveryoneHref(typedName)} prefetch={false} className="font-medium text-accent hover:underline">
+            Search everyone
+          </Link>
+          .
+        </p>
       </header>
 
       {/* Two-panel body */}
@@ -157,7 +181,7 @@ export function OfficialsList({
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-soft/70">Status</span>
               <Link
-                href="/officials"
+                href={directoryHref({ state })}
                 className={`rounded px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                   !includeFormer ? "bg-ink text-paper" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
                 }`}
@@ -165,7 +189,7 @@ export function OfficialsList({
                 Active
               </Link>
               <Link
-                href="/officials?status=all"
+                href={directoryHref({ state, former: true })}
                 className={`rounded px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
                   includeFormer ? "bg-ink text-paper" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
                 }`}
@@ -178,12 +202,13 @@ export function OfficialsList({
               <select
                 aria-label="Filter by chamber"
                 value={chamberFilter}
-                onChange={(e) => setChamber(e.target.value as typeof chamberFilter)}
+                onChange={(e) => setChamber(e.target.value)}
                 className="border border-rule bg-card px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               >
                 <option value="all">All chambers</option>
-                <option value="Senate">Senate</option>
-                <option value="House">House</option>
+                {chambers.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
               </select>
 
               {/* Party */}
@@ -202,12 +227,14 @@ export function OfficialsList({
               {/* State */}
               <select
                 aria-label="Filter by state"
-                value={stateFilter}
-                onChange={(e) => setState(e.target.value)}
+                aria-busy={loadingState}
+                value={statePick}
+                onChange={(e) => pickState(e.target.value)}
                 className="border border-rule bg-card px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               >
-                {states.map((s) => (
-                  <option key={s} value={s}>{s === "all" ? "All states" : s}</option>
+                <option value="">All states</option>
+                {places.map(([code, name]) => (
+                  <option key={code} value={code}>{name}</option>
                 ))}
               </select>
 
@@ -249,7 +276,7 @@ export function OfficialsList({
           </div>
 
           {/* Scrollable list */}
-          <div ref={listRef} className="flex-1 overflow-y-auto">
+          <div ref={listRef} className={`flex-1 overflow-y-auto transition-opacity ${loadingState ? "opacity-50" : ""}`}>
             {filtered.length === 0 ? (
               <div className="border border-dashed border-rule bg-card px-8 py-16 text-center mx-4 my-8">
                 <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-paper-2">
@@ -257,10 +284,22 @@ export function OfficialsList({
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                   </svg>
                 </div>
-                <p className="text-sm font-semibold text-ink">No officials match your filters.</p>
-                <p className="mt-1 text-sm text-ink-soft">Try adjusting your search, party, chamber, or state filter.</p>
+                {typedName ? (
+                  <p className="break-words text-sm font-semibold text-ink">
+                    No one here matches “{typedName}”.{" "}
+                    <Link href={searchEveryoneHref(typedName)} prefetch={false} className="text-accent hover:underline">
+                      Search everyone for “{typedName}”
+                    </Link>
+                    .
+                  </p>
+                ) : (
+                  <>
+                    <p className="text-sm font-semibold text-ink">No officials match your filters.</p>
+                    <p className="mt-1 text-sm text-ink-soft">Try adjusting your search, party, chamber, or state filter.</p>
+                  </>
+                )}
                 <button
-                  onClick={() => { setSearch(""); setChamber("all"); setParty("all"); setState("all"); setPattern(null); }}
+                  onClick={() => { setSearch(""); setChamber("all"); setParty("all"); setPattern(null); if (state) pickState(""); }}
                   className="mt-4 inline-block text-sm font-medium text-accent hover:underline"
                 >
                   Clear all filters
@@ -269,6 +308,7 @@ export function OfficialsList({
             ) : (
               filtered.map((official) => {
                 const ps = partyStyle(official.party);
+                const tag = chamberTag(official.chamber);
                 const isSelected = official.id === selectedId;
                 return (
                   <button
@@ -323,9 +363,9 @@ export function OfficialsList({
                       </div>
 
                       {/* Chamber badge */}
-                      {official.chamber && (
+                      {tag && (
                         <span className="shrink-0 border border-rule bg-paper-2 px-1.5 py-0.5 font-mono text-[10px] text-ink-soft">
-                          {official.chamber === "Senate" ? "SEN" : "REP"}
+                          {tag}
                         </span>
                       )}
                     </div>
