@@ -222,7 +222,7 @@ export interface WriteRollsDeps<R extends RollForWrite, V> {
   log(line: string): void;
   /**
    * FIX-1467: the roll's recorded votes, and whether `built` of them is too
-   * few to store (votes-maps.ts `shortRollGuard`). Absent: never refused.
+   * few to store (votes-maps.ts `isShortRoll`). Absent: never refused.
    */
   recorded?(roll: R): number;
   short?(built: number, recorded: number): boolean;

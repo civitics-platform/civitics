@@ -7,10 +7,10 @@
  * stored roll (FIX-1466). Two refusals:
  *   (a) a member map under MEMBER_MAP_FLOOR (400 House bioguides, 90 senators)
  *       throws before the run writes anything — the bills of Step 1 included;
- *   (b) in the sitting Congress, a roll too few of whose recorded votes
+ *   (b) in a Congress the nightly lists, a roll too few of whose recorded votes
  *       resolve (under SHORT_ROLL_SHARE, 97 %) is not stored: it is named
  *       `short_roll`, counted, and fetched again the next night. The backfill
- *       path (CONGRESS_OVERRIDE) keeps (a) only.
+ *       path (CONGRESS_OVERRIDE) keeps (a) only, off the sitting Congress.
  *
  * Runs via:  tsx --test src/pipelines/congress/votes-short-roll.test.ts
  */
@@ -25,11 +25,10 @@ import {
   SHORT_ROLL_SHARE,
   assertMemberMapFloor,
   isShortRoll,
-  shortRollGuard,
 } from "./votes-maps";
 import { writeRollVotes, type RollForWrite } from "./vote-bill-guard";
 import { emptySenateUnstored, mergeSenateUnstored, SENATE_UNSTORED_VERSION } from "./senate-unstored";
-import { SITTING_CONGRESS } from "./members";
+import { congressesOfRun } from "./congress-clock";
 
 // ---------------------------------------------------------------------------
 // (a) the floor
@@ -104,6 +103,15 @@ async function write(rolls: Roll[], short: ((b: number, r: number) => boolean) |
   return { res, inserted, lines };
 }
 
+/** What votes.ts hands the writer for a Congress of a run at an instant. */
+const guardOf = (congress: number, at: string, override: number | null = null) => {
+  const c = congressesOfRun(new Date(at), override).find((r) => r.congress === congress);
+  assert.ok(c, `${congress} is read at ${at}`);
+  return c.refuseShort ? isShortRoll : undefined;
+};
+const DECEMBER = "2026-12-27T21:00:00Z";
+const TURN = "2027-01-03T21:00:00Z";
+
 const roll = (id: string, resolved: number, recorded: number): Roll =>
   ({ rollCallId: id, billKey: "119-HR-1", votedAt: "2026-05-13", resolved, recorded });
 
@@ -117,9 +125,10 @@ test("FIX-1467 the share is 97 %, and a roll with no recorded votes is never sho
   assert.equal(isShortRoll(422, 432), false, "a whole roll short 10, 97.7 %");
 });
 
-test("FIX-1467 the sitting Congress: a roll resolving 96 % is skipped as short_roll with no insert call; one resolving 98 % is written", async () => {
-  const guard = shortRollGuard(SITTING_CONGRESS, SITTING_CONGRESS);
+test("FIX-1467 a listed Congress: a roll resolving 96 % is skipped as short_roll with no insert call; one resolving 98 % is written", async () => {
+  const guard = guardOf(119, DECEMBER);
   assert.ok(guard, "the sitting Congress refuses short rolls");
+  assert.ok(guardOf(120, TURN) && guardOf(119, TURN), "and both do while both are listed (FIX-1552)");
   const { res, inserted, lines } = await write(
     [roll("2026-house-160", 96, 100), roll("2026-house-161", 98, 100)],
     guard,
@@ -132,14 +141,15 @@ test("FIX-1467 the sitting Congress: a roll resolving 96 % is skipped as short_r
 });
 
 test("FIX-1467 the backfill path (CONGRESS_OVERRIDE) writes a 60 % roll: no short-roll refusal off the sitting Congress", async () => {
-  assert.equal(shortRollGuard(117, SITTING_CONGRESS), undefined);
-  const { res, inserted } = await write([roll("2021-house-449", 260, 434)], shortRollGuard(117, SITTING_CONGRESS));
+  assert.equal(guardOf(117, DECEMBER, 117), undefined);
+  assert.equal(guardOf(119, TURN, 119), undefined);
+  const { res, inserted } = await write([roll("2021-house-449", 260, 434)], guardOf(117, DECEMBER, 117));
   assert.deepEqual(inserted, ["2021-house-449:260"]);
   assert.deepEqual(res.unstored, []);
 });
 
 test("FIX-1467 a roll with no matchable records keeps its own reason, not short_roll", async () => {
-  const { res } = await write([roll("2026-house-170", 0, 430)], shortRollGuard(SITTING_CONGRESS, SITTING_CONGRESS));
+  const { res } = await write([roll("2026-house-170", 0, 430)], guardOf(119, DECEMBER));
   assert.deepEqual(res.unstored, [{ roll: "2026-house-170", reason: "no_matchable_records" }]);
 });
 

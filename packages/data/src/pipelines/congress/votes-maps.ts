@@ -173,7 +173,8 @@ export function assertMemberMapFloor(sizes: { house: number; senate: number }): 
 
 /**
  * FIX-1467 — the share of a roll's recorded votes that must resolve before the
- * nightly stores a roll of the sitting Congress. Prod 2026-11-28 (cc-341 read
+ * nightly stores a roll of a Congress it lists (congress-clock.ts
+ * `congressesOfRun` says which refuse). Prod 2026-11-28 (cc-341 read
  * 3): every whole 119th House roll resolves at least 97.6 % (within 10 of
  * about 432), while the cut map's rolls resolved 22.8–45 % (the 54 of
  * FIX-1465), 87.2–95.8 % (April 2026) and 93.8–94.9 % (2025). The prompt's 90 %
@@ -184,19 +185,6 @@ export const SHORT_ROLL_SHARE = 0.97;
 /** True when `resolved` of a roll's `recorded` votes is under SHORT_ROLL_SHARE. */
 export function isShortRoll(resolved: number, recorded: number): boolean {
   return recorded > 0 && resolved < SHORT_ROLL_SHARE * recorded;
-}
-
-/**
- * The nightly's short-roll refusal, or none: the sitting Congress refuses a
- * short roll; the backfill path (CONGRESS_OVERRIDE) does not, because a 117th
- * roll resolves about 60 % until former members have rows (FIX-1464). Its map
- * floor still applies.
- */
-export function shortRollGuard(
-  currentCongress: number,
-  sittingCongress: number,
-): ((resolved: number, recorded: number) => boolean) | undefined {
-  return currentCongress === sittingCongress ? isShortRoll : undefined;
 }
 
 /**

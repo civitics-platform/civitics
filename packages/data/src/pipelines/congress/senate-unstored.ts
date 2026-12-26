@@ -28,8 +28,8 @@
  * - `short_roll` (FIX-1467) is never recorded either, and drops an earlier
  *   entry for the roll: the member map is short, not the roll, so the next
  *   night fetches it again.
- * - `tail_closed` (D3): a past year's session whose tail walk ended past the
- *   end with no blocked or transient roll in it. Later runs skip its tail.
+ * - `tail_closed` (D3): a session that is over and whose tail walk ended past
+ *   the end with no blocked or transient roll in it. Later runs skip its tail.
  *
  * v2 (FIX-1408): the parser reads an amendment roll's bill from
  * `<amendment><amendment_to_document_number>`, so the v1 record's
@@ -167,12 +167,14 @@ export function senateSkipSets(
 }
 
 /**
- * D3: a session's tail is closed when its year is past and this run's tail
+ * D3: a session's tail is closed when the session is over and this run's tail
  * walk ended past the end with nothing blocked or transient in it — any such
  * roll could be the session's last, and a closed tail is never walked again.
+ * FIX-1552: over is `sessionEnded` (congress-clock.ts), 17:00Z on 3 January.
+ * The year alone closed a sitting Congress's session on 1 January.
  */
-export function closesTail(year: number, tail: RollProbeSummary["tail"], nowYear: number): boolean {
-  return year < nowYear && tail !== null && tail.end === "past-end" && tail.unsure === 0;
+export function closesTail(ended: boolean, tail: RollProbeSummary["tail"]): boolean {
+  return ended && tail !== null && tail.end === "past-end" && tail.unsure === 0;
 }
 
 export interface SenateRunObservation {

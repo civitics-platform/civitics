@@ -14,7 +14,6 @@ import {
   fetchAllMembers,
   parseMemberName,
   mapParty,
-  CURRENT_CONGRESS,
 } from "./members";
 import { startSync, completeSync, failSync } from "../sync-log";
 import { isPromotionDatasetKeyEnabled, runCandidateToElectedPromotion } from "./promote-candidates";
@@ -426,7 +425,3 @@ if (require.main === module) {
     }
   })();
 }
-
-// Suppress unused import warning — CURRENT_CONGRESS is re-exported for
-// convenience when this module is imported by other pipelines.
-export { CURRENT_CONGRESS };

@@ -21,6 +21,7 @@ import {
   SENATE_UNSTORED_VERSION,
   type SenateUnstoredRecord,
 } from "./senate-unstored";
+import { sessionEnded } from "./congress-clock";
 import { writeRollVotes, type AbsentBill } from "./vote-bill-guard";
 
 const rec = (sessions: SenateUnstoredRecord["sessions"]): SenateUnstoredRecord => ({ v: SENATE_UNSTORED_VERSION, sessions });
@@ -168,14 +169,17 @@ test("FIX-1407 parse drops a malformed entry and keeps the rest", () => {
   assert.equal(parseSenateUnstored("x"), null);
 });
 
-test("FIX-1407 D3: a past year's tail closes only when it ended past the end with nothing blocked or transient in it", () => {
+test("FIX-1407 D3: a tail closes only when its session is over and it ended past the end with nothing blocked or transient in it", () => {
   const tail = { frontier: 659, end: "past-end" as const, at: 662, why: "3 consecutive misses", unsure: 0 };
-  assert.equal(closesTail(2025, tail, 2026), true);
-  assert.equal(closesTail(2026, tail, 2026), false, "the current session's tail stays open");
-  assert.equal(closesTail(2025, { ...tail, unsure: 1 }, 2026), false, "a blocked roll in the tail could be the last one");
-  assert.equal(closesTail(2025, { ...tail, end: "blocked" }, 2026), false);
-  assert.equal(closesTail(2025, { ...tail, end: "max-roll" }, 2026), false);
-  assert.equal(closesTail(2025, null, 2026), false);
+  assert.equal(closesTail(true, tail), true);
+  assert.equal(closesTail(false, tail), false, "the current session's tail stays open");
+  assert.equal(closesTail(true, { ...tail, unsure: 1 }), false, "a blocked roll in the tail could be the last one");
+  assert.equal(closesTail(true, { ...tail, end: "blocked" }), false);
+  assert.equal(closesTail(true, { ...tail, end: "max-roll" }), false);
+  assert.equal(closesTail(true, null), false);
+  // FIX-1552: the 119th's second session is not over on 1 January 2027.
+  const closesOn = (iso: string) => closesTail(sessionEnded(2026, new Date(iso)), tail);
+  assert.deepEqual(["2027-01-01T21:00:00Z", "2027-01-02T21:00:00Z", "2027-01-03T21:00:00Z", "2027-03-10T21:00:00Z"].map(closesOn), [false, false, true, true]);
 });
 
 /** A fake supabase-js client over one pipeline_state row. */

@@ -25,16 +25,16 @@ import {
   assertMemberMapFloor,
   buildBioguideMap,
   buildSenatorNameStateMap,
-  shortRollGuard,
+  isShortRoll,
   type MapCollision,
 } from "./votes-maps";
+import { congressesOfRun, sessionEnded } from "./congress-clock";
 import {
   fetchCongressApi,
   fetchText,
   mapLegislationType,
   mapVote,
-  CURRENT_CONGRESS,
-  SITTING_CONGRESS,
+  sleep,
 } from "./members";
 import {
   resolveBillsBatch,
@@ -97,6 +97,7 @@ import {
   senateKeyMetadata,
   senateUnresolvedLines,
   tallyMember,
+  type SenateKeyTally,
 } from "./senate-key";
 import { startSync, completeSync, failSync } from "../sync-log";
 import { selectDirect } from "../../lib/heavy-rebuild";
@@ -123,6 +124,26 @@ export interface VotesPipelineResult {
   proposalsUpserted: number;
   votesInserted: number;
 }
+
+/** What a run reads and writes through. Only a test passes its own (votes-turn.test.ts). */
+export interface VotesRunIo {
+  now: () => Date;
+  db: typeof createAdminClient;
+  fetchCongressApi: typeof fetchCongressApi;
+  fetchText: typeof fetchText;
+  selectDirect: typeof selectDirect;
+  loadSenateKey: typeof loadSenateKey;
+  sleep: typeof sleep;
+  startSync: typeof startSync;
+  completeSync: typeof completeSync;
+  failSync: typeof failSync;
+}
+
+const LIVE_IO: VotesRunIo = {
+  now: () => new Date(),
+  db: createAdminClient,
+  fetchCongressApi, fetchText, selectDirect, loadSenateKey, sleep, startSync, completeSync, failSync,
+};
 
 // ---------------------------------------------------------------------------
 // Internal types (Congress.gov bill list)
@@ -741,14 +762,20 @@ export function buildRollRow(
 // ---------------------------------------------------------------------------
 
 export async function runVotesPipeline(
-  options: VotesPipelineOptions
+  options: VotesPipelineOptions,
+  io: VotesRunIo = LIVE_IO,
 ): Promise<VotesPipelineResult> {
   const { apiKey, federalId, senateGovBodyId, houseGovBodyId } = options;
 
-  console.info("Starting Congress bills + XML member votes pipeline...");
-  const logId = await startSync("congress_votes");
+  // FIX-1552: the clock is read here and nowhere else in the run, so a run
+  // that crosses the turn reads one list to its end.
+  const startedAt = io.now();
+  const toRead = congressesOfRun(startedAt);
 
-  const db = createAdminClient();
+  console.info(`Starting Congress bills + XML member votes pipeline (Congress ${toRead.map((c) => c.congress).join(", then ")})...`);
+  const logId = await io.startSync("congress_votes");
+
+  const db = io.db();
 
   let proposalsUpserted = 0;
   let votesInserted = 0;
@@ -766,6 +793,12 @@ export async function runVotesPipeline(
   // files stored though they lack a field that says which roll they are.
   const refusedFiles: Array<{ asked: string; file: string }> = [];
   let uncheckedFiles = 0;
+  // FIX-1448 — every roll whose votes landed, for its vote_rolls row.
+  const rollRowsLanded: Array<{ rollCallId: string; rollRow: DetailUpsert | null }> = [];
+  // FIX-1467 — rolls not stored because too few of their recorded votes resolve.
+  const shortRolls: string[] = [];
+  let houseUnmatched = 0;
+  let senateUnmatched = 0;
   // FIX-1261 — every bill the vote path minted this run (both chambers).
   const mintedArgs: BillProposalArgs[] = [];
 
@@ -788,10 +821,17 @@ export async function runVotesPipeline(
   // now so they run beside the bills and the House, awaited before the Senate
   // write. It never throws: a failed GET or a key under its floor is a run on
   // the name map, and the sync row says so.
-  const senateKeyRun = loadSenateKey({ map: officialMap, collisions: bioguideCollisions ?? 0 });
-  // FIX-1467: the sitting Congress refuses a roll too few of whose recorded
-  // votes resolve; the backfill path (CONGRESS_OVERRIDE) keeps the floor only.
-  const refuseShort = shortRollGuard(CURRENT_CONGRESS, SITTING_CONGRESS);
+  const senateKeyRun = io.loadSenateKey({ map: officialMap, collisions: bioguideCollisions ?? 0 });
+  let runTally: SenateKeyTally | null = null;
+
+  // FIX-1552: Steps 1 to 4 once a Congress, the new one first (senate.gov
+  // serves a few dozen GETs a night). Its number is in every URL, key, id and
+  // record below. The maps and the Senate key above are the run's. The body is
+  // not indented, like the try's around it.
+  for (const { congress, sessions, refuseShort } of toRead) {
+  // FIX-1467: refuse a roll too few of whose recorded votes resolve.
+  const short = refuseShort ? isShortRoll : undefined;
+  console.info(`\n=== Congress ${congress} ===`);
 
   // -------------------------------------------------------------------------
   // Step 1: Sync bills from Congress.gov API
@@ -816,8 +856,8 @@ export async function runVotesPipeline(
     let bills: BillSummary[] = [];
 
     try {
-      const listData = await fetchCongressApi<BillListResponse>(
-        `bill/${CURRENT_CONGRESS}/${type}?sort=updateDate+desc&limit=50`,
+      const listData = await io.fetchCongressApi<BillListResponse>(
+        `bill/${congress}/${type}?sort=updateDate+desc&limit=50`,
         apiKey
       );
       bills = listData.bills ?? [];
@@ -853,8 +893,8 @@ export async function runVotesPipeline(
           ? new Date(bill.latestAction.actionDate).toISOString()
           : null,
         latestActionText: bill.latestAction?.text,
-        congressNumber: CURRENT_CONGRESS,
-        session: String(CURRENT_CONGRESS),
+        congressNumber: congress,
+        session: String(congress),
       };
     });
 
@@ -874,26 +914,12 @@ export async function runVotesPipeline(
   }
 
   // -------------------------------------------------------------------------
-  // Congress → session → calendar year mapping. Each Congress runs two
-  // sessions: session 1 in the odd year, session 2 in the even year. The
-  // 117th started in 2021, so year = 2021 + (congress - 117) * 2 + (session - 1).
-  // House Clerk XML feeds are addressed by year, Senate LIS feeds by
-  // {congress}{session} — both shapes are derivable from this mapping.
-  // -------------------------------------------------------------------------
-
-  const sessionYearOffset = (CURRENT_CONGRESS - 117) * 2;
-  const sessions: Array<{ session: number; year: number }> = [
-    { session: 1, year: 2021 + sessionYearOffset },
-    { session: 2, year: 2022 + sessionYearOffset },
-  ];
-
-  // -------------------------------------------------------------------------
-  // Step 3: House Clerk XML vote feeds — two-pass to batch bill resolution
+  // Step 3: House Clerk XML vote feeds — two-pass to batch bill resolution.
+  // The Clerk's files are addressed by the session's year, the Senate's by
+  // {congress}{session}; `sessions` holds the ones that have begun.
   // -------------------------------------------------------------------------
 
   console.info("\n--- Step 3: Fetching House Clerk XML votes ---");
-
-  let houseUnmatched = 0;
 
   interface HouseRollItem {
     rollCallId:    string;
@@ -924,7 +950,7 @@ export async function runVotesPipeline(
     const houseYears = sessions.map((s) => `${s.year}-house-%`);
     for (const pattern of houseYears) {
       try {
-        const rows = await selectDirect<{ roll_call_id: string | null }>(
+        const rows = await io.selectDirect<{ roll_call_id: string | null }>(
           "SELECT DISTINCT roll_call_id FROM votes WHERE roll_call_id LIKE $1",
           [pattern],
         );
@@ -950,7 +976,7 @@ export async function runVotesPipeline(
       rollCallIdFor: (rollNum) => `${year}-house-${String(rollNum).padStart(3, "0")}`,
       urlFor: (rollNum) => `https://clerk.house.gov/evs/${year}/roll${String(rollNum).padStart(3, "0")}.xml`,
       stored: houseExistingIds,
-      fetchText,
+      fetchText: io.fetchText,
       parse: parseHouseRoll,
       check: ({ meta }, rollCallId) => checkRollFile(rollCallId, meta),
       log: (line) => console.info(line),
@@ -971,10 +997,10 @@ export async function runVotesPipeline(
 
         let billKey: string | null = null;
         if (billRef) {
-          billKey = `${CURRENT_CONGRESS}-${billRef.type}-${billRef.number}`;
+          billKey = `${congress}-${billRef.type}-${billRef.number}`;
           if (!houseBillArgs.has(billKey)) {
             const govBodyId      = chamberGovBodyId(billRef.type, senateGovBodyId, houseGovBodyId);
-            const congressGovUrl = congressGovBillUrl(CURRENT_CONGRESS, billRef.type, billRef.number);
+            const congressGovUrl = congressGovBillUrl(congress, billRef.type, billRef.number);
             const introducedIso  = votedAt ? new Date(votedAt).toISOString() : null;
             houseBillArgs.set(billKey, {
               billKey,
@@ -991,8 +1017,8 @@ export async function runVotesPipeline(
               congressGovUrl,
               introducedAt:    introducedIso,
               lastActionAt:    introducedIso,
-              congressNumber:  CURRENT_CONGRESS,
-              session:         String(CURRENT_CONGRESS),
+              congressNumber:  congress,
+              session:         String(congress),
             });
           }
         }
@@ -1058,7 +1084,7 @@ export async function runVotesPipeline(
     insert: async (records) => await db.from("votes").insert(records),
     log: (line) => console.info(line),
     recorded: (roll) => roll.recordedVotes.length,
-    short: refuseShort,
+    short,
   });
   votesInserted += houseWrite.inserted;
   skippedRolls.push(...houseWrite.skipped);
@@ -1082,8 +1108,6 @@ export async function runVotesPipeline(
   // -------------------------------------------------------------------------
 
   console.info("\n--- Step 4: Fetching Senate LIS XML votes ---");
-
-  let senateUnmatched = 0;
 
   interface SenateRollItem {
     rollCallId:   string;
@@ -1109,9 +1133,9 @@ export async function runVotesPipeline(
   // full ~45k-row match set into a Set, tripping the prod 8s role timeout).
   const senateExistingIds = new Set<string>();
   {
-    const senatePattern = `senate-${CURRENT_CONGRESS}-%`;
+    const senatePattern = `senate-${congress}-%`;
     try {
-      const rows = await selectDirect<{ roll_call_id: string | null }>(
+      const rows = await io.selectDirect<{ roll_call_id: string | null }>(
         "SELECT DISTINCT roll_call_id FROM votes WHERE roll_call_id LIKE $1",
         [senatePattern],
       );
@@ -1127,8 +1151,8 @@ export async function runVotesPipeline(
   // FIX-1407: the rolls earlier runs fetched as rolls and could not store, and
   // which past sessions' ends are already known. One read; a failed one is a
   // loud line and an empty record (tonight fetches them all again).
-  const senateToday = new Date().toISOString().slice(0, 10);
-  const senateRecord = await readSenateUnstored(db, CURRENT_CONGRESS);
+  const senateToday = startedAt.toISOString().slice(0, 10);
+  const senateRecord = await readSenateUnstored(db, congress);
   const senateSkip = senateSkipSets(senateRecord, senateToday);
   const senateProbes: Array<{ session: number; year: number; summary: RollProbeSummary }> = [];
 
@@ -1142,18 +1166,18 @@ export async function runVotesPipeline(
   for (const { session, year } of [...sessions].sort((a, b) => b.year - a.year)) {
     console.info(`\n  Senate session ${session} — collecting rolls...`);
 
-    const folderKey = `vote${CURRENT_CONGRESS}${session}`;
+    const folderKey = `vote${congress}${session}`;
     const padded = (rollNum: number) => String(rollNum).padStart(5, "0");
 
     const summary = await probeSessionRolls({
       label: `Senate session ${session}`,
       rootTag: SENATE_ROLL_ROOT,
-      rollCallIdFor: (rollNum) => `senate-${CURRENT_CONGRESS}-${session}-${padded(rollNum)}`,
+      rollCallIdFor: (rollNum) => `senate-${congress}-${session}-${padded(rollNum)}`,
       urlFor: (rollNum) =>
         `https://www.senate.gov/legislative/LIS/roll_call_votes/${folderKey}/` +
-        `vote_${CURRENT_CONGRESS}_${session}_${padded(rollNum)}.xml`,
+        `vote_${congress}_${session}_${padded(rollNum)}.xml`,
       stored: senateExistingIds,
-      fetchText,
+      fetchText: io.fetchText,
       parse: parseSenateRoll,
       check: (root, rollCallId) => checkRollFile(rollCallId, root),
       log: (line) => console.info(line),
@@ -1163,6 +1187,7 @@ export async function runVotesPipeline(
       skipTail: senateRecord.sessions[String(session)]?.tail_closed === true,
       blocked: { retryDelaysMs: BLOCKED_RETRY_DELAYS_MS, limit: BLOCKED_LIMIT },
       paceMs: SENATE_PACE_MS,
+      sleep: io.sleep,
     }, ({ rollNum, rollCallId, url, parsed: root }) => {
       try {
         const voteDateStr  = String(root["vote_date"] ?? "");
@@ -1174,7 +1199,7 @@ export async function runVotesPipeline(
 
         // FIX-1408: <document> first, then the amendment's target bill.
         const { billKey, args, amendmentNumber, warnings } = senateBillRef(root, rollCallId, {
-          congress: CURRENT_CONGRESS,
+          congress,
           votedAt,
           federalId,
           senateGovBodyId,
@@ -1212,8 +1237,8 @@ export async function runVotesPipeline(
   // FIX-948 (cc-367 D1–D3): each member by its LIS id; the name map only for a
   // member with no id, or for the whole run when the key could not be built.
   const senateKey = await senateKeyRun;
-  console.info(senateKeyLine(senateKey));
-  const senateTally = newSenateTally(senateKey);
+  if (runTally === null) console.info(senateKeyLine(senateKey));
+  const senateTally: SenateKeyTally = (runTally ??= newSenateTally(senateKey));
 
   // Pass 2: write vote records using the resolved proposalId map
   console.info("  Writing Senate vote records...");
@@ -1253,7 +1278,7 @@ export async function runVotesPipeline(
     insert: async (records) => await db.from("votes").insert(records),
     log: (line) => console.info(line),
     recorded: (roll) => roll.memberList.length,
-    short: refuseShort,
+    short,
   });
   votesInserted += senateWrite.inserted;
   skippedRolls.push(...senateWrite.skipped);
@@ -1261,16 +1286,15 @@ export async function runVotesPipeline(
 
   // FIX-1407: fold tonight into the record — every roll skipped before its
   // insert, with why (never an insert failure); drop what is stored now; close
-  // a past session's tail that ended cleanly past the end. One write.
+  // the tail of a session that is over and ended cleanly past its end. One write.
   {
-    const nowYear = new Date().getUTCFullYear();
     const merged = mergeSenateUnstored(senateRecord, {
       unstored: senateWrite.unstored,
       stored: new Set([...senateExistingIds, ...senateWrite.landed]),
-      tailClosed: senateProbes.filter((p) => closesTail(p.year, p.summary.tail, nowYear)).map((p) => p.session),
+      tailClosed: senateProbes.filter((p) => closesTail(sessionEnded(p.year, startedAt), p.summary.tail)).map((p) => p.session),
     }, senateToday);
     console.info(senateUnstoredLine(merged.record, merged.added, senateSkip.recheck.size, merged.pruned));
-    await writeSenateUnstored(db, CURRENT_CONGRESS, merged.record);
+    await writeSenateUnstored(db, congress, merged.record);
   }
 
   // FIX-1257: the House pass, for the Senate. Live since FIX-1260 —
@@ -1285,12 +1309,19 @@ export async function runVotesPipeline(
     )));
   }
 
+  const landedRolls = new Set([...houseWrite.landed, ...senateWrite.landed]);
+  rollRowsLanded.push(...[...houseRollBuffer, ...senateRollBuffer].filter((r) => landedRolls.has(r.rollCallId)));
+  shortRolls.push(...[...houseWrite.unstored, ...senateWrite.unstored]
+    .filter((u) => u.reason === "short_roll")
+    .map((u) => u.roll));
+  } // each Congress
+
+  const senateTally: SenateKeyTally = runTally ?? newSenateTally(await senateKeyRun);
+
   // FIX-1448 (cc-331 D3): each roll whose vote rows were written gets its
   // vote_rolls row — the source's own totals, result and title. A failed write
   // is logged and counted, never fatal: the votes are already written, and the
   // walker (vote-rolls.ts) is the net.
-  const landedRolls = new Set([...houseWrite.landed, ...senateWrite.landed]);
-  const rollRowsLanded = [...houseRollBuffer, ...senateRollBuffer].filter((r) => landedRolls.has(r.rollCallId));
   const rollRows = rollRowsLanded.map((r) => r.rollRow).filter((r): r is DetailUpsert => r !== null);
   const rollRowsUnbuilt = rollRowsLanded.length - rollRows.length;
   const rollRowWrite = await writeVoteRollRows(
@@ -1313,16 +1344,12 @@ export async function runVotesPipeline(
     // member whose casts were dropped, not misfiled.
     console.warn(
       `\n  ⚠ FIX-948: ${senateUnmatched} Senate vote record(s) resolved to no official ` +
-        `across ${senateTally.unresolved.size} member(s) (LIS id first; Senate key ${senateKey.mode}). ` +
+        `across ${senateTally.unresolved.size} member(s) (LIS id first; Senate key ${senateTally.run.mode}). ` +
         `These votes were NOT written.`,
     );
     for (const line of senateUnresolvedLines(senateTally)) console.warn(line);
   }
 
-  // FIX-1467: rolls not stored because too few of their recorded votes resolve.
-  const shortRolls = [...houseWrite.unstored, ...senateWrite.unstored]
-    .filter((u) => u.reason === "short_roll")
-    .map((u) => u.roll);
   if (shortRolls.length > 0) {
     console.warn(
       `\n  ⚠ FIX-1467: ${shortRolls.length} roll(s) not stored — too few of their recorded votes resolve ` +
@@ -1374,7 +1401,7 @@ export async function runVotesPipeline(
     // to be a hard-coded 0 while a 433-row roll failed every night.
     // FIX-1256: plus every bill key not bound to exactly one proposal.
     // FIX-1467: plus every roll refused as short.
-    await completeSync(logId, {
+    await io.completeSync(logId, {
       inserted: votesInserted,
       updated: proposalsUpserted,
       failed: skippedRolls.length + insertFailures.length + billKeyConflicts.length + shortRolls.length,
@@ -1413,7 +1440,7 @@ export async function runVotesPipeline(
     return { proposalsUpserted, votesInserted };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    await failSync(logId, msg);
+    await io.failSync(logId, msg);
     throw err;
   }
 }
