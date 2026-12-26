@@ -1,0 +1,34 @@
+{
+  "cc": "495",
+  "prompt": "cc-prompt-495-state-campaign-money-what-it-would-take-for-no-added-cost-illinois-read-end-to-end-on-this-machine-each-states-own-source-and-terms-listed-first-five-named-no-load.md",
+  "started_at": "2026-12-26T17:56:32Z",
+  "finished_at": "2026-12-26T18:31:00Z",
+  "head_before": "460f200b",
+  "head_after": "608e35d4",
+  "commits": [
+    {
+      "sha": "58e04965",
+      "subject": "[skip vercel] feat(scripts): Illinois's own campaign files read end to end, with no load (cc-495 Item 1)"
+    },
+    {
+      "sha": "74fccb70",
+      "subject": "[skip vercel] docs(audits): state campaign money: Illinois measured, each state's source and terms, what it would cost (cc-495 Items 2 and 3)"
+    },
+    {
+      "sha": "608e35d4",
+      "subject": "[skip vercel] docs(fixes): file FIX-1563, state officials' campaign money is not loaded; plan step s5zx (cc-495 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1563"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
