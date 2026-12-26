@@ -1,0 +1,33 @@
+{
+  "cc": "487",
+  "prompt": "cc-prompt-487-what-the-vercel-credit-is-spent-on-each-days-spend-by-service-since-december-1-beside-builds-and-traffic-and-the-burn-rate-names-the-day-of-the-spend-one-deploy-prod-reads.md",
+  "started_at": "2026-12-26T05:14:21Z",
+  "finished_at": "2026-12-26T05:40:00Z",
+  "head_before": "a1502869",
+  "head_after": "860a802c",
+  "commits": [
+    {
+      "sha": "503ac009",
+      "subject": "[skip vercel] docs(audits): what the Vercel credit is spent on — each day since 1 December by service, beside builds and traffic: the spend follows the requests that reach the site, which went from 3,200 to 12,600 a day on 12-07 (cc-487 Item 1)"
+    },
+    {
+      "sha": "ef58b950",
+      "subject": "fix(db): the daily burn-rate verdict names the day the money was spent — index N is Pacific day N - 1, so index 1 is the old month's last day; no dollar, median or alarm moves (cc-487 Item 2)"
+    },
+    {
+      "sha": "860a802c",
+      "subject": "[skip vercel] docs(ops): the burn-rate verdict names the day of the spend, and where the money goes is linked; FIX-1557 filed — a steady client since 12-07 is most of the Vercel spend, and nobody has named it (cc-487 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1557"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": []
+}
