@@ -539,8 +539,10 @@ Cloudflare's verified-bot classification, not a User-Agent match, so Googlebot,
 DuckDuckBot and OAI-SearchBot pass while a forged UA string does not. Whether
 ExaSearchBot is on that list is unverified.
 
-`robots.txt` also carries `Crawl-delay: 5` under `User-agent: *`. Googlebot ignores the
-directive; the other three honour it.
+`robots.txt` also carries `Crawl-delay: 30` under `User-agent: *` (5 until 2026-12-26,
+FIX-1557), which allows 120 requests an hour. Googlebot ignores the directive; the other
+three honour it, and Epochal-Search appears to
+(`docs/audits/2026-12-26-vercel-credit.md` §Who it is).
 
 - **AI Crawl Control** is the per-crawler allow/block lever, and the zone-side monitor
   for this bot class. Its baseline for the 24 h to 10-12 (Craig, dashboard) was Google

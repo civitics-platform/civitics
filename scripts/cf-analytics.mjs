@@ -247,7 +247,9 @@ query (${VAR_DECLS}) {
     console.log(
       `  ${String(i + 1).padStart(3)}. ${String(r.count).padStart(8)}  ` +
         `${((acc / total) * 100).toFixed(1).padStart(5)}% cum  ` +
-        (value.length > 96 ? `${value.slice(0, 93)}...` : value),
+        // A user agent prints whole: a crawler's own name is at its END, and the
+        // cut hid Epochal-Search's behind a plain Chrome string (FIX-1557).
+        (by !== "userAgent" && value.length > 96 ? `${value.slice(0, 93)}...` : value),
     );
   });
   // Coverage ladder — the number that decides whether a per-value control can

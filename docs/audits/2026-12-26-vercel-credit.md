@@ -11,8 +11,8 @@ deployments and from its public docs. Nothing was changed.
   that reach the site went from about 3,200 a day to 12,600.
 - **It stepped on one day, Monday 12-07,** in every service that counts requests.
   Each 1,000 requests that reach the site cost about 7 cents.
-- **Who is sending them is not known.** No commit or deployment falls at the hour
-  they began, and a snapshot keeps counts, not user agents.
+- **They come from one crawler, Epochal-Search,** and it accounts for all of the
+  growth. See [Who it is](#who-it-is), added later the same day (FIX-1557).
 - **Over half the money is one line,** Observability Events: $0.53 of the $1.01.
 - **Builds are not it.** The 134 production builds from 12-01 to 12-24 cost $0.99
   together.
@@ -142,8 +142,8 @@ loop does not act on it: its line is 3,000 an hour.
 
 | candidate | verdict |
 |---|---|
-| ordinary traffic, meaning more requests | **This is the growth.** Who sends them is not known |
-| the Under Attack exit | Not shown. The mode was off for 34 minutes, to 00:21Z on 12-06. The day after was the quietest and cheapest of the month, and the traffic began 33 hours later |
+| ordinary traffic, meaning more requests | **This is the growth,** and it is one crawler: see [Who it is](#who-it-is) |
+| the Under Attack exit | No. The crawler was already reading at 13:00Z on 12-05, ten hours before the exit. The mode was off for 34 minutes, to 00:21Z on 12-06. The day after was the quietest and cheapest of the month, and the traffic began 33 hours later |
 | a deployment | Not shown. The last one before the first burst was at 04:14Z on 12-07, almost five hours earlier, a records push. The person page (`0f9a861b`) went live at about 02:59Z. No later build comes before 00:03Z on 12-08 |
 | report commits, before they were tagged | Shown, and small. See the next section |
 | the receipts bot | Shown, and small. See the next section |
@@ -199,17 +199,45 @@ Nothing was turned off or down.
 
 | change | worth | what it gives up |
 |---|---|---|
-| Name the client, then a Cloudflare rule for it | $20 to $27 a month, more at 12-25's pace | whatever that client is for. If it is a search engine, being listed there |
+| A Cloudflare rule for Epochal-Search | $21 a month on the average since 12-07, $37 at 12-25's pace | being found through Epochal, a search API for AI agents |
+| `Crawl-delay` from 5 to 30 in `robots.txt` (done 12-26) | leaves the crawler at $6 a month at most, if it keeps to it | every other crawler that keeps to it is held to 120 requests an hour. None is near that |
 | Turn Observability Plus off, or leave this project out of it, in Vercel's Billing settings | the whole line: $16 a month since 12-07, $21 at 12-24's level | history and runtime logs go from 30 days to 1, the breakdown by path, the query page and Vercel's own alerts. Data already collected is lost to view |
 | Tag the bot's commits, and leave `packages/data` out of the build check | under $1 a month | nothing, but it is not worth a change for the money |
 
 The first two overlap: with the traffic gone, the observability line falls to about
 $3.50 a month by itself.
 
-**To name the client:** `node scripts/cf-analytics.mjs --origin --by userAgent --top 20`,
-then `--by clientIP`. It is one read of Cloudflare's API. This run did not make it,
-because its prompt allowed prod's database and Vercel's deployment list only.
-Filed as FIX-1557.
+## Who it is
+
+Added later on 12-26 (FIX-1557), from Cloudflare's analytics, which cc-487's prompt did
+not allow. The 24 hours to 05:42Z on 12-26:
+
+- **Its name:** `Epochal-Search/1.0`, at the end of an ordinary Chrome string:
+  `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko)
+  Chrome/149.0.0.0 Safari/537.36 (compatible; Epochal-Search/1.0;
+  +https://crawler.epochal.com)`. Its page says the index serves Epochal's search API
+  for AI agents, and that the `Epochal-Search` token is the part that does not change.
+- **How much:** 16,917 of the 20,225 requests that reached the site, from nine addresses,
+  all in Oracle Cloud's network (AS31898). Four addresses to 12-20, eight on 12-22.
+- **It is all of the growth.** It averaged about 9,700 a day from 12-07 to 12-24. All
+  requests together grew by 9,400 a day.
+- **What it reads:** 97 % donor pages and 3 % official pages. No scripts, no API calls.
+- **Under Attack never challenges it:** 0 answers of 403. Its page says it signs its
+  requests (Web Bot Auth), which is the likely reason; Cloudflare's own list was not read.
+- **It appears to keep to `Crawl-delay`.** At 5 seconds that allows 720 requests an hour.
+  It ran at about 706 an hour all day on 12-25, and never went more than a few over 720.
+
+**What was done:** `Crawl-delay` went from 5 to 30, which allows 120 an hour. Its page
+says a `robots.txt` change can take 24 hours or longer to apply. Craig is adding
+`Epochal-Search` to the `SearchBot` rule in Cloudflare. To see either one work:
+
+```bash
+node scripts/cf-analytics.mjs --hours 24 --origin --ua-like "%Epochal-Search%"
+node scripts/cf-analytics.mjs --hours 24 --ua-like "%Epochal-Search%" --by edgeResponseStatus
+```
+
+Counts for days before about 12-08 are Cloudflare's samples, rounded to tens.
+
 
 ## How it was read
 
