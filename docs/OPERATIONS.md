@@ -6985,9 +6985,8 @@ data:governors`. It covers the 50 states, the District (its mayor) and the five
 territories. `rule.ts` says who is governor on a day, `plan.ts` what to write,
 `wikidata.ts` asks, `same-person.ts` reads the lists, `index.ts` runs.
 
-**Where it is on.** The clone, since cc-482. On prod it runs dry until its switch row
-is written (below, "The switch"). `scripts/fix1551-read-governors.sql` reads the state of
-either, before and after a run.
+**Where it is on.** The clone, since cc-482, and prod, since cc-483 (below, "The switch").
+`scripts/fix1551-read-governors.sql` reads the state of either, before and after a run.
 
 **The source is Wikidata's office:** each person's own statement of holding the
 governorship (P39). cc-477 read three sources for the fifty on 2026-12-25
@@ -7108,6 +7107,12 @@ dry: it asks, decides, and writes only its own `data_sync_log` row (pipeline
 `governors`), which carries `metadata.dry_run: true` and the plan's counts.
 `scripts/fix1551-governors-switch-on.sql` writes the row and `-off.sql` takes it out;
 what an applied run wrote stays.
+
+**Prod's is on since 2026-12-26 05:05Z** (cc-483, on Craig's go; claim 05:05:15Z to
+05:05:21Z). The first applied run, claim 05:05:37Z to 05:05:51Z, wrote 56 offices and 56
+governors, 0 failed, and a dry run after it planned nothing. From then the nightly's run
+writes
+([`docs/audits/2026-12-26-governors-prod-first-run.md`](audits/2026-12-26-governors-prod-first-run.md)).
 
 **The arguments.**
 

@@ -1,7 +1,9 @@
 # The governors on prod: the first run (cc-483, FIX-1551)
 
-**The plan as it stood when Craig was asked. Nothing was written before the question but
-the dry run's own log row.**
+**Applied once, on Craig's go, 05:05:39Z to 05:05:50Z 2026-12-26: 56 offices and 56 people
+in, 0 failed. What it left is at the end, under "The applied run".** Everything before that
+is the plan as it stood when he was asked; nothing had been written by then but the dry
+run's own log row.
 
 The dry run on prod, 05:02:36Z to 05:02:57Z 2026-12-26, asked Wikidata four questions
 and read 2,926 statements. The whole plan is
@@ -159,3 +161,31 @@ The same 15 as the clone's. Listed for the person linker; the run writes to none
 
 That nightly ran before cc-482's landing, so its log row keeps no `answers`. It is also the
 only earlier run: cc-483's prompt expected three.
+
+## The applied run
+
+| | |
+|---|---|
+| Craig's answer | "go — switch on and one run" |
+| the switch row | claim 05:05:15.882Z to 05:05:21.756Z, 5.9 s: `governors_apply inserted` |
+| the run | claim 05:05:37.391Z to 05:05:51.187Z, 13.8 s |
+| its own counts | 112 inserted, 0 updated, 0 failed; 56 office slugs filled |
+
+**Its plan was the dry run's:** the two files are the same but for the `dry_run` flag, so
+the committed one is what the run wrote. The gate opened at the first poll both times, with
+no blocking token. No dispatcher tick and no `skipped` log row fell inside either claim.
+
+| | before, 05:02:29Z | after, 05:06:11Z |
+|---|---|---|
+| the switch row | none | `{"enabled": true}` |
+| governors' rows, active | 0 | 56, 56 |
+| offices in the 56 places | 0 | 56, each with its own slug |
+| places with no active governor | 56 | 0 |
+| places with two active, or with two offices | 0 | 0 |
+| governors' rows with no office, another source's id, or an edge | 0 | 0 |
+| another source's rows of a governor's name changed in the last hour | 0 | 0 |
+
+All 56 stored rows read the plan's name, party, Q id and start day, with no end.
+
+**A second dry run, 05:06Z the same day, planned 0 offices, 0 rows and 0 held.** Both runs'
+log rows keep `answers` for all 56, so the next day's run has an earlier day to compare with.

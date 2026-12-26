@@ -59,6 +59,7 @@ steps:
   - {id: s5zr, kind: cc, ref: "cc-479", title: "the PLUM Book import's first run on prod: a row reads its current post, one person one row, Agriculture and Defense (FIX-1548, FIX-1543, FIX-1545, FIX-1549)", done: 2026-12-25}
   - {id: s5zs, kind: cc, ref: "cc-480", title: "the governors, from Wikidata's office holders by date, on rows of their own, behind a switch (FIX-1551)", done: 2026-12-25}
   - {id: s5zt, kind: cc, ref: "cc-482", title: "a governor's row is reached by its own pass only; the PLUM Book import takes no other source's row by name; a change of governor needs two days (FIX-1551, FIX-1555)", done: 2026-12-26}
+  - {id: s5zu, kind: cc, ref: "cc-483", title: "the governors on prod (FIX-1551)", done: 2026-12-26}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -525,6 +526,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   alone, and gave the PLUM Book import the nominee's rule: another source's row is taken by
   name only where it is already appointed. A change of governor is written on the second
   day's word. The clone holds the 56 with the switch on; prod's switch is the next prompt's.
+- **cc-483** (s5zu) switched the governors on, on prod, on Craig's go: 56 offices and 56
+  people, 0 failed, and a dry run after it that planned nothing. The nightly writes from
+  then on; the first changes are Michigan's and New Mexico's on 2027-01-01. Where a governor
+  shows beyond search and the office's own page is FIX-1554.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
