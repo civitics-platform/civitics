@@ -718,3 +718,20 @@ test("clone: re-reading a stored roll twice inserts its missing rows once and no
     await c.end();
   }
 });
+
+test("clone: FIX-1552 — the Senate scope's SQL reads one Congress or two, and two is the first plus the other's", async (t) => {
+  const c = await clone(t);
+  if (!c) return;
+  try {
+    await c.query("SET default_transaction_read_only = on");
+    const scope = { manifest: null, onlyIds: null, chamber: "Senate" as const };
+    const at = async (iso: string) => (await selectTargets(c, scope, undefined, new Date(iso))).map((x) => x.roll_call_id);
+    const one = await at("2026-12-27T21:00:00Z");
+    const two = await at("2025-02-01T21:00:00Z");
+    assert.ok(one.every((id) => id.startsWith("senate-119-")));
+    assert.ok(two.every((id) => /^senate-11[89]-/.test(id)));
+    assert.deepEqual(two.filter((id) => id.startsWith("senate-119-")), one, "February 2025 lists the 119th and the 118th");
+  } finally {
+    await c.end();
+  }
+});

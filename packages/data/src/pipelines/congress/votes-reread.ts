@@ -419,7 +419,7 @@ export const SENATE_SHORT_SQL =
      FROM public.vote_rolls vr
     WHERE vr.chamber = 'Senate' AND vr.congress = ANY($1::int[]) AND vr.yea IS NOT NULL AND vr.nay IS NOT NULL
       AND (SELECT count(*) FROM public.votes v
-            WHERE v.roll_call_id = vr.roll_call_id AND v.vote IN ('yes', 'no')) < $2 * (vr.yea + vr.nay)
+            WHERE v.roll_call_id = vr.roll_call_id AND v.vote IN ('yes', 'no')) < $2::numeric * (vr.yea + vr.nay)
     ORDER BY vr.roll_call_id`;
 
 export interface Scope {
