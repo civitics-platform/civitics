@@ -6162,7 +6162,7 @@ body back byte for byte.
 - **The revert's run line,** from the primary checkout:
   `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 30s --file scripts/fix1525-revert-ec-donation-edges-tie-break.sql`
 
-### The FEC loader (FIX-1532, FIX-1533, FIX-1535, FIX-1536)
+### The FEC loader (FIX-1532, FIX-1533, FIX-1535, FIX-1536, FIX-1542)
 
 `runFecBulkPipeline()` in `packages/data/src/pipelines/fec-bulk/`, in the
 nightly's fec phase: every Saturday, any night with a resume pending, and any
@@ -6355,6 +6355,56 @@ the loader keeps the largest as text, so December 2025 beats June 2026. On
 - **Counts, readers and what a landing sets off:**
   `docs/audits/2026-12-24-fec-latest-date.md`. To count again:
   `pnpm --filter @civitics/data data:fec:latest-date`.
+
+#### The emit keys: one run a slice (FIX-1542)
+
+`fec_emit_keys` holds the key of every donation row a landing sent;
+`fec_emit_runs` has one row a run, with its count. A slice is a cycle and a
+source. The residue audit reads a slice's newest run and no other, so older keys
+are weight: 26.1 million rows and 7.46 GB on prod by 2026-12-23.
+
+**Kept:** the keys of each slice's newest complete run. **The ledger keeps every
+row,** the only record of each week's counts. An old run then has a count and no
+keys, and the audit refuses it (`emit-set key count disagrees with the ledger`).
+
+**After each landing the loader prunes** (`pruneAfterLanding`, `emit-set.ts`): once
+the run state is cleared and the sync row written, it deletes the older complete
+runs' keys of every slice that process stamped.
+
+- **More than two older runs with keys is a backlog, and it deletes nothing:**
+  `! emit keys not pruned — cycle 2026 fec_bulk_pac: 17 older runs still hold keys,
+  over 2; nothing deleted`. The three files below clear it.
+- **A fault is one warning,** `emit keys not pruned: <reason>`, and the landing
+  stays complete. Each statement has 5 minutes.
+- **Only a landing prunes.** Saturday's run stamps the two PAC slices and leaves
+  them, so an ordinary Sunday finds two older PAC runs and deletes both. **One PAC
+  run more and those slices are refused, that week and every week after:** a
+  landing that needed a second night, or a week with no drop. The individual
+  slices are not affected.
+- **What it costs, full size on the clone:** 9.9 s for a Sunday's 2,896,517 keys,
+  1.3 GB read, 0.5 GB dirtied, no WAL (the table is UNLOGGED). No dispatched
+  VACUUM row owns the table; autovacuum came for it 20 s later by itself and took
+  192 s. The next week's keys reuse the space, so the table stays near 1.5 GB.
+
+**Clearing a backlog,** by hand, in this order, each through
+`node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout <bound> --file scripts/<file>`:
+
+| | file | what it does | on the clone, 26.1 M rows | bound | undone by |
+|---|---|---|---|---|---|
+| 1 | `fix1542-build-kept.sql` | copies the kept runs into `fec_emit_keys_kept`, builds its index, counts every slice against the ledger | 30–46 s; 1.8 GB read, 1.0 GB written | `10min` | dropping the copy (its header has the line) |
+| 2 | `fix1542-swap.sql` | renames the live table to `fec_emit_keys_old` and the copy to `fec_emit_keys` | locked 10–34 ms, after up to 1 s for an autovacuum to give way | `60s` | `fix1542-revert-swap.sql` |
+| 3 | `fix1542-drop-old.sql` | counts the live table again, drops the old one | 1.6 s; 7.1 GB back | `10min` | nothing |
+
+- **Prod is slower.** Its disk gives about 25 MB/s in a burst and 11 at its
+  baseline: file 1 is 2 to 5 minutes, file 3 under 1.
+- **Files 1, 2 and the revert refuse** while `fec_bulk_run_state` is present, the
+  loader's lock is held, a nightly phase is running, or another backend is writing
+  either table. File 1 also refuses if any slice's newest run is not complete.
+- **File 2 refuses if the ledger has moved since file 1:** run file 1 again, which
+  replaces its own copy.
+- **The revert refuses once a landing has written to the new table,** since going
+  back would lose that run's keys. File 3 does not mind a landing in between.
+- **Each file is one transaction:** a refusal leaves nothing behind.
 
 ### The EDGAR daily 13D/G scan (FIX-1394, FIX-1410)
 
