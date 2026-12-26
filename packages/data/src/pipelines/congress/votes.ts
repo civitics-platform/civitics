@@ -78,6 +78,7 @@ import {
   SENATE_PACE_MS,
 } from "./senate-unstored";
 import {
+  checkRollFile,
   detailUpsertRow,
   houseRollFields,
   rollIdentity,
@@ -451,6 +452,9 @@ const xmlParser = new XMLParser({
   isArray: (name) => ["recorded-vote", "member"].includes(name),
 });
 
+/** FIX-1552: the refused roll files named on the sync row; `count` holds the rest. */
+const REFUSED_FILES_KEPT = 25;
+
 const SENATE_ROLL_ROOT = "roll_call_vote";
 const HOUSE_ROLL_ROOT = "rollcall-vote";
 
@@ -758,6 +762,10 @@ export async function runVotesPipeline(
   // FIX-1257 — every status this run moved (Step 1's sync evidence and the
   // vote path's passage rolls) and every pair the rule held.
   const statusResult = emptyAdvance();
+  // FIX-1552 — roll files that were not the roll asked for (never stored), and
+  // files stored though they lack a field that says which roll they are.
+  const refusedFiles: Array<{ asked: string; file: string }> = [];
+  let uncheckedFiles = 0;
   // FIX-1261 — every bill the vote path minted this run (both chambers).
   const mintedArgs: BillProposalArgs[] = [];
 
@@ -936,7 +944,7 @@ export async function runVotesPipeline(
   for (const { session, year } of sessions) {
     console.info(`\n  House session ${session} (${year}) — collecting rolls...`);
 
-    await probeSessionRolls({
+    const summary = await probeSessionRolls({
       label: `House session ${session} (${year})`,
       rootTag: HOUSE_ROLL_ROOT,
       rollCallIdFor: (rollNum) => `${year}-house-${String(rollNum).padStart(3, "0")}`,
@@ -944,6 +952,7 @@ export async function runVotesPipeline(
       stored: houseExistingIds,
       fetchText,
       parse: parseHouseRoll,
+      check: ({ meta }, rollCallId) => checkRollFile(rollCallId, meta),
       log: (line) => console.info(line),
     }, ({ rollNum, rollCallId, url, parsed: { meta, voteData } }) => {
       try {
@@ -994,6 +1003,8 @@ export async function runVotesPipeline(
         console.error(`    House roll ${rollNum} (session ${session}): unexpected error —`, err);
       }
     });
+    refusedFiles.push(...summary.refused);
+    uncheckedFiles += summary.unchecked;
   }
 
   stampMintStatuses(houseBillArgs, houseRollBuffer);
@@ -1144,6 +1155,7 @@ export async function runVotesPipeline(
       stored: senateExistingIds,
       fetchText,
       parse: parseSenateRoll,
+      check: (root, rollCallId) => checkRollFile(rollCallId, root),
       log: (line) => console.info(line),
       seen: senateSkip.seen,
       recheck: senateSkip.recheck,
@@ -1178,6 +1190,8 @@ export async function runVotesPipeline(
       }
     });
     senateProbes.push({ session, year, summary });
+    refusedFiles.push(...summary.refused);
+    uncheckedFiles += summary.unchecked;
   }
 
   stampMintStatuses(senateBillArgs, senateRollBuffer);
@@ -1316,6 +1330,12 @@ export async function runVotesPipeline(
     );
   }
 
+  console.info(
+    `\n  FIX-1552: ${refusedFiles.length} roll request(s) answered with another roll's file, not stored` +
+      (refusedFiles.length > 0 ? ` (${refusedFiles.slice(0, 5).map((r) => `${r.asked}: ${r.file}`).join("; ")})` : "") +
+      `; ${uncheckedFiles} file(s) read that do not say which roll they are`,
+  );
+
   if (skippedRolls.length > 0) {
     console.warn(
       `\n  ⚠ FIX-1238: ${skippedRolls.length} roll(s) skipped — their bill has no bill_details row ` +
@@ -1361,6 +1381,10 @@ export async function runVotesPipeline(
       estimatedMb,
       metadata: {
         short_rolls: shortRolls,
+        // FIX-1552: not in rows_failed. Past a session's end another roll's
+        // file is one more way a feed says there is no such roll.
+        refused_files: { count: refusedFiles.length, files: refusedFiles.slice(0, REFUSED_FILES_KEPT) },
+        unchecked_files: uncheckedFiles,
         skipped_rolls: skippedRolls,
         insert_failures: insertFailures,
         bill_key_conflicts: billKeyConflicts,

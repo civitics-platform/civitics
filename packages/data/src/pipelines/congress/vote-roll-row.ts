@@ -324,6 +324,62 @@ export function senateRollFields(root: Node): RollFields {
   return f;
 }
 
+// ---------------------------------------------------------------------------
+// The file is the roll asked for (FIX-1552)
+// ---------------------------------------------------------------------------
+
+export interface RollFileCheck {
+  /** What the file says it is, when that is another roll; null for the roll asked for. */
+  refused: string | null;
+  /** The identity fields the file does not carry, or carries unreadably: not compared. */
+  missing: string[];
+}
+
+/** "2", 2, "2nd" → 2; null for anything else. */
+function ordinal(node: unknown): number | null {
+  const m = /^(\d+)(?:st|nd)?$/i.exec(text(node) ?? "");
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * Whether a parsed roll file is the roll its URL asked for. senate.gov answers
+ * a request for the 120th's vote list with the 119th's list and a 200, and a
+ * roll is stored under the name in the URL, so another roll's file would be
+ * stored as the one asked for.
+ *
+ * The Congress, the session and the roll number are compared, and for a House
+ * file its vote's date: the Clerk files a roll under its session's year, and a
+ * second session sits until noon on 3 January of the year after, so the date
+ * is in the year asked for or in those three days. A field the file does not
+ * carry is not compared, and is named in `missing`.
+ */
+export function checkRollFile(rollCallId: string, node: Node): RollFileCheck {
+  const asked = rollIdentity(rollCallId);
+  if (!asked) throw new Error(`not a federal roll_call_id: ${rollCallId}`);
+  const house = asked.chamber === "House";
+  const says = {
+    congress: ordinal(node["congress"]),
+    session: ordinal(node["session"]),
+    roll: ordinal(node[house ? "rollcall-num" : "vote_number"]),
+  };
+  const date = house ? houseDate(text(node["action-date"])) : null;
+  const year = Number(rollCallId.slice(0, 4));
+
+  const missing = Object.entries(says).filter(([, v]) => v === null).map(([k]) => k);
+  if (house && date === null) missing.push("date");
+  const other =
+    (says.congress !== null && says.congress !== asked.congress) ||
+    (says.session !== null && says.session !== asked.session) ||
+    (says.roll !== null && says.roll !== asked.roll_number) ||
+    (date !== null && (date < `${year}-01-01` || date > `${year + 1}-01-03`));
+  return {
+    refused: other
+      ? `Congress ${says.congress ?? "?"}, session ${says.session ?? "?"}, roll ${says.roll ?? "?"}${house ? `, dated ${date ?? "?"}` : ""}`
+      : null,
+    missing,
+  };
+}
+
 export interface ListEntry {
   roll_call_id: string;
   fields: ListFields;

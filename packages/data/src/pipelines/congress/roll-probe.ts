@@ -20,7 +20,8 @@
  *
  *   roll       the body holds the chamber's root tag and `parse` returns a value
  *   miss       200 without the root tag (HTML, the clerk's sanitizing error), a
- *              root tag that does not parse, or a 4xx other than 404. Counted.
+ *              root tag that does not parse, a 4xx other than 404, or another
+ *              roll's file (`check`, FIX-1552). Counted.
  *   end        HTTP 404 — the old `break`, kept for a feed that does send one
  *   transient  5xx, or no HTTP status at all (network, timeout). Not counted.
  *
@@ -48,6 +49,8 @@
  * parse fine and carry no bill reference, so they were never in `votes` and
  * were fetched again every night, ahead of the new rolls at the session's end.
  */
+
+import type { RollFileCheck } from "./vote-roll-row";
 
 /** Consecutive misses that end a session. */
 export const MISS_LIMIT = 3;
@@ -90,6 +93,9 @@ export function classifyFetchError(err: unknown, opts: { blocked?: boolean } = {
   return { kind: "miss", why: `HTTP ${status}` };
 }
 
+/** FIX-1552: a roll body whose own Congress, session or number is not the one asked for. */
+export const OTHER_ROLL = "another roll's file";
+
 /** True when the body carries the chamber's roll root element. */
 export function looksLikeRoll(body: string, rootTag: string): boolean {
   return body.includes(`<${rootTag}`);
@@ -114,6 +120,8 @@ export interface RollProbeOptions<T> {
   fetchText: (url: string) => Promise<string>;
   /** Called only on a body that passed `looksLikeRoll`. Null is a miss. */
   parse: (body: string) => T | null;
+  /** FIX-1552: is the parsed file the roll asked for? Another roll's file is a miss and never reaches `onRoll`. */
+  check?: (parsed: T, rollCallId: string) => RollFileCheck;
   log: (line: string) => void;
   maxRoll?: number;
   missLimit?: number;
@@ -147,6 +155,10 @@ export interface RollProbeSummary {
   transient: number;
   stored: number;
   missReasons: Record<string, number>;
+  /** FIX-1552: the rolls answered with another roll's file, and what each file said it was. */
+  refused: Array<{ asked: string; file: string }>;
+  /** FIX-1552: rolls taken whose file lacks an identity field `check` compares. */
+  unchecked: number;
   /** Where and why the walk ended early; null when it reached maxRoll. */
   stop: { at: number; why: string } | null;
 
@@ -188,7 +200,7 @@ export async function probeSessionRolls<T>(
   const recheck = opts.recheck ?? NONE;
   const sleep = opts.sleep ?? realSleep;
   const s: RollProbeSummary = {
-    fetched: 0, rolls: 0, misses: 0, transient: 0, stored: 0, missReasons: {}, stop: null,
+    fetched: 0, rolls: 0, misses: 0, transient: 0, stored: 0, missReasons: {}, refused: [], unchecked: 0, stop: null,
     polite:
       opts.seen !== undefined || opts.recheck !== undefined || opts.order !== undefined ||
       opts.skipTail !== undefined || opts.blocked !== undefined || opts.paceMs !== undefined,
@@ -209,9 +221,15 @@ export async function probeSessionRolls<T>(
       } catch {
         parsed = null;
       }
-      return parsed === null
-        ? { outcome: { kind: "miss", why: "unparseable roll body" }, parsed: null }
-        : { outcome: { kind: "roll" }, parsed };
+      if (parsed === null) return { outcome: { kind: "miss", why: "unparseable roll body" }, parsed: null };
+      const rollCallId = opts.rollCallIdFor(rollNum);
+      const checked = opts.check?.(parsed, rollCallId);
+      if (checked?.refused) {
+        s.refused.push({ asked: rollCallId, file: checked.refused });
+        return { outcome: { kind: "miss", why: OTHER_ROLL }, parsed: null };
+      }
+      if (checked && checked.missing.length > 0) s.unchecked++;
+      return { outcome: { kind: "roll" }, parsed };
     } catch (err) {
       const outcome = classifyFetchError(err, { blocked: opts.blocked !== undefined });
       if (outcome.kind === "blocked" && s.firstBlocked === null) {
