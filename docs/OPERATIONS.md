@@ -8357,6 +8357,14 @@ registry row has a `pipeline`, that pipeline's rows still `running` whose
   `d6a9073b…` verbatim; pause first, per its header). Rows already closed stay
   closed.
 
+**Three events that have not happened yet are read every night (cc-494).** The
+receipts' section 9 prints one line for the last 24 h: two budgets due on one
+backend (FIX-1425), an IO hold read from a stale mirror (FIX-1392), and a reap that
+closed a failed unit's rows (FIX-1421). They were a weekly hand read until
+2026-12-26. For a longer span, run
+`scripts/fix1425-fix1392-fix1421-read-events.sql` with its two instants set; both use
+the same statement.
+
 ### ec-crawl rests 25 minutes after a unit (FIX-1423, cc-292)
 
 **Since cc-360 (prod 2026-12-05 01:12:22Z) the 25 minutes is the pace's
@@ -9620,6 +9628,10 @@ and the one 75 min / 2 h pair.
 | Closed-loop mitigation | 2 breached hours | ~2–3 h, then **acts** | `pipeline_state.cf_mitigation_loop` |
 | Burn rate | day-over-day $ vs trailing median | ~1 day | `burn.vercel.daily_usage_usd` |
 | Monthly bands (pre-existing) | MTD % of limit | days | `platform_alert_state` |
+
+**How much credit is left, and the day it runs out,** is in the nightly receipts,
+section 13 (cc-494): Vercel's own cycle, at the last seven days' average. It is
+printed only.
 
 **Why the Cloudflare layer exists at all:** it is the only near-real-time,
 script-readable counter in the stack. Vercel's billing data is cumulative and

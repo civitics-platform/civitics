@@ -64,10 +64,11 @@ never a claim without its instrument.
 | 6 | Interlock footprint | `prod_session_state()` now, and every `skipped` row in the last 24 h with its reason (FIX-950) |
 | 7 | Canary conditions | the last `canary_check` run's keyed conditions, tier and unchanged-run counter (FIX-1036) |
 | 8 | SLD linkage | total / linked / residual, and the residual by state and chamber (FIX-913 / FIX-859 / FIX-914) |
-| 9 | The forker (FIX-1194) | startup timeouts by hour and by day, who was running in each burst hour, budget cancels and which path acted, box health with the restart rule's two lines (cc-468, below); **Peers** (FIX-1124): both crawls' skip counters as a 24 h delta, and crawl↔daily overlaps; the unit dispatcher line (FIX-1308); **Dispatched (24 h)** (FIX-1318): one line per reaped one-shot — registry job, armed-for time, `unit_ms` in seconds, verdict, band — plus the `missed` count, carried in the JSON as top-level `dispatched` (never in `cron_jobs[]`) |
+| 9 | The forker (FIX-1194) | startup timeouts by hour and by day, who was running in each burst hour, budget cancels and which path acted, box health with the restart rule's two lines (cc-468, below); **Peers** (FIX-1124): both crawls' skip counters as a 24 h delta, and crawl↔daily overlaps; the unit dispatcher line (FIX-1308); **Dispatched (24 h)** (FIX-1318): one line per reaped one-shot — registry job, armed-for time, `unit_ms` in seconds, verdict, band — plus the `missed` count, carried in the JSON as top-level `dispatched` (never in `cron_jobs[]`); **Three events, last 24 h** (cc-494): two budgets due on one backend (FIX-1425), an IO hold read from a stale mirror (FIX-1392), a reap that closed a failed unit's rows (FIX-1421) — one line when there is none, else a count and a line for each. The statement is `scripts/fix1425-fix1392-fix1421-read-events.sql`'s own text. JSON: `events` |
 | 10 | FEC id divergence (FIX-1189 O2) | the latest `congress_legislator_ids_report` row: counts per class (reconciled to the population), the `double_claim` split, the top 20 `bindable` / `prior_office_live` (O1's targets), one line each for `unlisted_live_id` / `double_claim` / `cross_bioguide_claim`; **missing** when no row in 48 h |
 | 11 | Not capturable here | the named reads with **no SQL surface**, listed so their absence is never read as a clean check |
 | 12 | Person links (FIX-1475), **weekly only** | the person linker's dry run, `buildPlan` on this session (cc-365, ruling Z2): the three feeds' `Last-Modified`; rows, people and links as read, by kind and retired; the plan's classes, `already_linked`, `# single_row`, `# mixed_claims`; **drift**, the rows the linker would write (expected 0); holds by class, **new** and **gone** against the newest committed `docs/audits/*-person-links-manifest*.tsv`; primaries `--apply` would refuse (expected none). Gathered when §1's `isWeekly` is true (a null one: a Sunday nominal day) or with `--person-links`. A weekday file has no §12 and no JSON key. A failure is one line and the file is written whole. JSON: `person_links`. Its cost is one line under Instrument cost, outside the DB total. → `docs/OPERATIONS.md` §Person links, The weekly read |
+| 13 | Money, holds and feeds (cc-494) | **The Vercel credit:** Vercel's own billing cycle, used and left, the average of the last seven days, the day the credit runs out at that average (bold when the cycle ends later) and what the cycle ends at; the latest day's spend with the burn-rate verdict; the snapshot's age when it is over 6 h. **Holds:** every hold in `rollup_watch_overrides` with its age, reason and what still schedules the pipeline, bold past 14 days; a supervised session's own holds are left out. **Each bulk feed's newest file:** by the file's own stored date, and the feeds that store none by name. JSON: `money`, `holds`, `feeds` |
 
 **Section 9's memory series is banked here and nowhere else** (FIX-1194 /
 FIX-1125, cc-183). The box's swap series lives only in the off-box Upstash ring
@@ -166,6 +167,27 @@ A day banked before cc-265 has none of these keys, and FIX-1289 keeps it that
 way. §9 prints `n/a (banked before cc-265)` for it. A day banked before cc-267
 has no read count, and the Root budget line prints `root mean read n/a`. A day
 banked before cc-468 has no `restart_lines`, and §9 says so.
+
+**How to read section 13** (cc-494). It is printed only: nothing pages on it.
+
+- **The credit** is read from the newest `platform_usage_snapshot` row, from
+  the block on Vercel's own cycle. The dashboard's overage rows count the calendar
+  month (FIX-1099), so its headline can say the credit is spent when this does not.
+  If Vercel's cycle was not read, the calendar month stands in and the row says so.
+- **The run-out day** counts from the end of the last day in "used", at the mean of
+  the last seven days. "The cycle ends at" uses the same mean. The dashboard's
+  projection beside it uses the cycle's own average, so the two differ a little.
+- **"No cron job, no registry row"** on a hold means nothing will start the pipeline
+  by itself. A step of the nightly reads the same way, because it has neither.
+- **A feed's date** comes from `pipeline_state`: `fec_indiv_watermark` by cycle,
+  `usaspending_bulk_state`'s two baselines, `plum_book_state.last_change` and
+  `irs990:index_watermark`. A new feed that stores its file's date joins
+  `FEED_STATE_KEYS` and `feedsReceipt()` in `receipts-standing.ts`.
+- **A feed is bold** past twice the cadence its pipeline's `job_registry` rule states,
+  read as `list_scheduled_rollup_pipelines()` reads it: a `by` or `stale_after` rule
+  states one, an `at` rule does not. No feed has one today.
+- A read that fails prints **Failed** and its reason in its own place, and the rest of
+  the file is written.
 
 **Section 9's crawl skip counters are banked here too** (FIX-1124, cc-189).
 `ec-crawl` and `fe-crawl` record every skip in
