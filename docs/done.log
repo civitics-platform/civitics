@@ -2134,3 +2134,4 @@
 2026-12-25 | FIX-1545 | 7f546d9f | prod-only | [skip vercel] chore(fixes): record FIX-1545 on prod — Agriculture and Defense hold PLUM Book appointments
 2026-12-25 | FIX-1548 | 1112cbeb | prod-only | [skip vercel] chore(fixes): record FIX-1548 on prod — no PLUM Book appointee who is serving reads Former
 2026-12-25 | FIX-1549 | 121acaa7 | prod-only | [skip vercel] chore(fixes): record FIX-1549 on prod — one new PLUM person, one row at an agency
+2026-12-26 | FIX-1552 | 74eff6b1 | local-only | [skip vercel] fix(data): FIX-1552 the nightly's Congress follows the clock — both read for a new Congress's first 60 days, a session asked for only once begun and closed when it ends, the short-roll check on for both (cc-481 Item 3)
