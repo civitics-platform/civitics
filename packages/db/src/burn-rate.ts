@@ -98,7 +98,11 @@ export type BurnRateDay = {
 
 export type BurnRateDelta = {
   mtd_day: number;
-  /** The billing day the index names, `YYYY-MM-DD`. */
+  /**
+   * The index as a date, `YYYY-MM-DD`. The spend is the Pacific day BEFORE it:
+   * the charges are requested from 00:00Z on the 1st, so index 1 is the old
+   * month's last Pacific day (docs/audits/2026-09-28-fix1099-alert-replay.md).
+   */
   date: string;
   /** Consumption for THIS day alone (gross − base, differentiated). */
   usage_usd: number;
@@ -108,7 +112,7 @@ export type BurnRateVerdict = {
   /** The most recent complete day's consumption, or null with no history. */
   latest_delta_usd: number | null;
   latest_mtd_day: number | null;
-  /** That day's date, `YYYY-MM-DD` (FIX-1494). */
+  /** That index as a date; the spend is the Pacific day before it (FIX-1494). */
   latest_date: string | null;
   /** Median of up to BURN_TRAILING_DAYS days BEFORE the latest one. */
   trailing_median_usd: number | null;
@@ -164,7 +168,7 @@ function dateOfIndex(mtdDay: number, now: Date): number | null {
  * Differentiate a cumulative MTD series into per-day consumption, in date order.
  *
  * Day 1 of a month needs no day before it: the counter restarts with the month,
- * so its reading IS its consumption. Read on prod for 2026-12-01: $0.3472, beside
+ * so its reading IS one day's consumption. December's on prod: $0.3472, beside
  * $0.2721, $0.2896, $0.2357 and $0.2973 for days 2 to 5, so it carries no lump.
  * That is also what lets a month start when the last day of the old one is
  * missing, which it usually is (snapshots from 00:00 UTC on the 1st to the

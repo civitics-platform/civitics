@@ -9529,12 +9529,19 @@ The rule (`packages/db/src/burn-rate.ts`) gives each index its month:
 - **Order is by date,** and a day's consumption is its reading less the day
   before's. Any day after a gap is skipped.
 - **Day 1 counts, and needs no day before it.** The counter restarts with the
-  month, so day 1's reading is its consumption: $0.3472 for 12-01, beside
+  month, so day 1's reading is one day's consumption: $0.3472 in December, beside
   $0.2721, $0.2896, $0.2357 and $0.2973 for days 2 to 5 (prod, 12-09 and 12-26).
 - **The median is the seven days before the latest one,** whichever month they
   are in.
 - **The verdict names the date:** `day 2 (2027-01-02) consumption …`, and
   `latest_date` beside `latest_mtd_day`.
+- **That date is the counter's, one day after the spend.** Index N holds Pacific
+  day N − 1, and index 1 the old month's last day: the charges are asked for from
+  00:00Z on the 1st, which is still the day before in Pacific time. So a burn
+  named 2027-01-03 was spent on January 2, Pacific. FIX-1099's replay has the
+  pairs day by day (`docs/audits/2026-09-28-fix1099-alert-replay.md`), and in
+  December the plan fee's daily rate changed at index 15, for the cycle that
+  began on the 14th.
 - **The turn itself, in UTC.** From 00:00Z on the 1st until that day's counter
   step, snapshots carry no `window_days`. The old month's last day drops out of
   the series, and the layer reads the day before it. From the step on, it reads
