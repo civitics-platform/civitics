@@ -17,12 +17,19 @@
  *                  ~17 s autocommit call per pair). Claims the FIX-950
  *                  supervised-prod-session lock for the run, as every landing
  *                  script does.
- *   --dataset-key  run pass 2, the dataset key. The nightly runs it only under
+ *   --dataset-key  read the congress-legislators dataset: pass 2, and what
+ *                  confirms a pair (cc-486 M1). The nightly reads it only under
  *                  CIVITICS_PROMOTION_DATASET_KEY=1; this runner never reads
- *                  that variable, so the flag is the one switch here.
+ *                  that variable, so the flag is the one switch here. Without
+ *                  it nothing is confirmed, and only a pair with a `merge`
+ *                  line in promotions-reviewed.tsv can run.
  *   --allow-prod   required whenever the active env points at prod. With
  *                  --apply it also prints the target host and waits 5 s.
  *   --cap N        the per-run promotion cap (default 25, FIX-755).
+ *
+ * HELD PAIRS (cc-486 M7). The rule is the nightly's: a pair found by name, state
+ * and office alone is printed under its own heading, and --apply does not merge
+ * it. It runs when the dataset lists the id, or on a `merge` line.
  */
 
 import { createAdminClient } from "@civitics/db";
@@ -30,6 +37,7 @@ import {
   PROMOTION_CAP,
   planCandidateToElectedPromotion,
   promotionCountersLine,
+  promotionPairLine,
   runCandidateToElectedPromotion,
   type PromotionPlan,
 } from "../pipelines/congress/promote-candidates";
@@ -80,13 +88,23 @@ function isProd(): boolean {
 
 function printPlan(plan: PromotionPlan): void {
   const rows = plan.toPromote;
-  console.info(`\n  ${"member".padEnd(32)} ${"state".padEnd(5)} ${"fam".padEnd(14)} ${"elected id".padEnd(36)} ${"stub id".padEnd(36)} reason`);
+  console.info(`\n  ${"member".padEnd(32)} ${"state".padEnd(5)} ${"fam".padEnd(14)} ${"elected id".padEnd(36)} ${"stub id".padEnd(36)} ${"found by".padEnd(12)} confirmed by`);
   for (const p of rows) {
     console.info(
-      `  ${p.fullName.padEnd(32)} ${p.state.padEnd(5)} ${p.roleFamily.padEnd(14)} ${p.electedId.padEnd(36)} ${p.candidateId.padEnd(36)} ${p.reason}`,
+      `  ${p.fullName.padEnd(32)} ${p.state.padEnd(5)} ${p.roleFamily.padEnd(14)} ${p.electedId.padEnd(36)} ${p.candidateId.padEnd(36)} ${p.reason.padEnd(12)} ${p.confirmedBy}`,
     );
   }
   if (rows.length === 0) console.info("  (no pairs)");
+  const { held, refused } = plan.decision;
+  if (held.length > 0) {
+    console.info(`\n  HELD (${held.length}) — found by name alone; --apply does not merge these:`);
+    for (const p of held) console.info(`    ${promotionPairLine(p)}`);
+  }
+  if (refused.length > 0) {
+    console.info(`\n  REFUSED (${refused.length}):`);
+    for (const p of refused) console.info(`    ${promotionPairLine(p)}`);
+  }
+  for (const e of plan.reviewed.errors) console.warn(`\n  ⚠ ${e} — no merge line is acted on`);
   console.info(
     `\n  detected=${plan.selection.pairs.length} planned=${rows.length} skipped_bound=${plan.selection.skippedBound}` +
       (plan.deferred > 0 ? ` deferred=${plan.deferred} (cap ${plan.cap})` : ""),
@@ -123,7 +141,7 @@ async function entry(): Promise<void> {
   console.info("\n=== FIX-1189 — candidate → elected promotion (standalone) ===");
   console.info(`  target:      ${targetHost()}${prod ? "  ← PROD" : ""}`);
   console.info(`  mode:        ${args.apply ? "APPLY — promotes the planned pairs" : "DRY RUN — plan only, writes nothing"}`);
-  console.info(`  dataset key: ${args.datasetKey ? "ON (pass 2)" : "off (name key only; --dataset-key to enable)"}`);
+  console.info(`  dataset key: ${args.datasetKey ? "ON (pass 2, and what confirms a pair)" : "off (nothing is confirmed; --dataset-key to read it)"}`);
   console.info(`  cap:         ${args.cap}`);
 
   if (!args.apply) {

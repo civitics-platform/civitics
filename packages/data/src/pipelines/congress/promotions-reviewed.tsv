@@ -1,0 +1,6 @@
+# format: promotions-reviewed/1
+# cc-486 M4 — candidate-to-member merges a person has decided. Read each night by pipelines/congress/promote-candidates.ts and by its hand runner (docs/OPERATIONS.md §New members' merges).
+# A line is verdict, bioguide, fec_candidate_id, evidence_url, reviewed_on, note, tab-separated. It decides only the pair of exactly that bioguide and that FEC id.
+# merge: a held pair runs. never: the pair is refused, whichever key found it. hold: not decided; the dataset can still confirm it.
+# Adding, changing or removing a line is a commit. While any line is malformed no merge line is acted on; the merges the dataset confirms still run.
+verdict	bioguide	fec_candidate_id	evidence_url	reviewed_on	note

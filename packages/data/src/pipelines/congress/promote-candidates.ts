@@ -35,15 +35,35 @@
  * the pair is the same person by construction. See `selectPromotionPairs`'
  * pass 2. In the nightly it runs only under CIVITICS_PROMOTION_DATASET_KEY=1;
  * the standalone runner (scripts/promote-candidates-run.ts) takes --dataset-key.
+ *
+ * cc-486 — WHICH PAIRS RUN UNATTENDED. A merge deletes a row, so finding a pair
+ * is no longer enough to run it (`decidePromotions`):
+ *
+ *   M1  CONFIRMED: the dataset lists the candidate row's own FEC id as the
+ *       member's current one, whichever key found the pair. It runs.
+ *   M2  HELD: the name key alone. The dataset does not list the member, lists no
+ *       determinable current id or a different one, or was not read. Not merged,
+ *       and no place under the cap.
+ *   M3  A held pair is asked again every night and runs the night the dataset
+ *       lists the id.
+ *   M4  A line of promotions-reviewed.tsv decides a pair: `merge` runs a held
+ *       one, `never` refuses it on either key (./promotions-reviewed.ts).
  */
 
 import type { createAdminClient } from "@civitics/db";
 import { afterKey } from "@civitics/db";
-import { promoteCandidatesDirect } from "../../lib/heavy-rebuild";
+import { promoteCandidatesDirect, type PromoteCandidateOutcome } from "../../lib/heavy-rebuild";
 import { foldDiacritics } from "./diacritics";
 import { currentFecId, type Listing } from "./legislator-ids";
 import { fetchFeed, LEGISLATORS_CURRENT_URL } from "./legislator-ids-report";
 import { ROSTER_FLOOR } from "./reconcile-former-members";
+import {
+  loadPromotionsReviewed,
+  NO_PROMOTIONS_REVIEWED,
+  PROMOTIONS_REVIEWED_FILE_NAME,
+  reviewedPromotionFor,
+  type PromotionsReviewed,
+} from "./promotions-reviewed";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -59,30 +79,12 @@ export function isPromotionDatasetKeyEnabled(env: NodeJS.ProcessEnv = process.en
   return env[PROMOTION_DATASET_KEY_ENV] === "1";
 }
 
+/** What a run did. The plan carries every pair found; the outcomes, each merge tried. */
 export interface PromoteCandidatesResult {
-  pairsDetected: number;
-  /**
-   * FIX-1196 — active elected rows in a scope family that were REFUSED as
-   * promotion inputs because they already hold `source_ids.fec_candidate_id`.
-   * See `selectPromotionPairs`.
-   */
-  skippedBound:  number;
-  /** FIX-1189 — the pass counters, see `PromotionSelection`. */
-  counters:      PromotionCounters;
-  /** FIX-1189 — pass 2 was asked for and the listing could not be fetched. */
-  listingUnavailable: boolean;
-  promoted:      number;
-  failed:        number;
-  details:       Array<{
-    candidateId:    string;
-    electedId:      string;
-    fullName:       string;
-    state:          string;
-    roleFamily:     string;
-    totalFksMoved?: number;
-    votesMoved?:    number;
-    error?:         string;
-  }>;
+  promoted: number;
+  failed:   number;
+  plan:     PromotionPlan;
+  outcomes: PromoteCandidateOutcome[];
 }
 
 /** "Senator" → "senator", "Representative" → "representative", else null. */
@@ -145,6 +147,39 @@ export interface PromotionPair {
   state:       string;
   roleFamily:  string;
   reason:      PromotionReason;
+  /** The member's bioguide and the candidate row's own FEC id: a reviewed line's two keys. */
+  bioguide:       string | null;
+  fecCandidateId: string | null;
+  /** M1 — the dataset lists the candidate row's FEC id as the member's current one. */
+  confirmed: boolean;
+  /** What the dataset says of the pair, in words. */
+  datasetSays: string;
+}
+
+/** A pair that is not run and is not waiting: the two keys disagree, or a `never` line names it. */
+export interface RefusedPair extends PromotionPair {
+  why: string;
+}
+
+/**
+ * M1 — what the dataset says of a pair. `confirmed` needs the member listed, one
+ * determinable current-office id, and that id on the candidate row. Pure.
+ */
+function askDataset(
+  listing: Map<string, Listing> | undefined,
+  bioguide: string | null,
+  fec: string | null,
+): Pick<PromotionPair, "confirmed" | "datasetSays"> {
+  const no = (datasetSays: string) => ({ confirmed: false, datasetSays });
+  if (!listing) return no("the dataset was not read");
+  const l = bioguide ? listing.get(bioguide) : undefined;
+  if (!l) return no("the dataset does not list the member");
+  if (l.fec.length === 0) return no("the dataset lists no FEC id for the member");
+  const cur = currentFecId(l);
+  if (cur.kind === "none") return no(`the dataset lists no id for this office (${l.fec.join(", ")})`);
+  if (cur.kind === "ambiguous") return no(`the dataset does not say which id is current (${cur.candidates.join(", ")})`);
+  if (cur.id !== fec) return no(`the dataset's current id is ${cur.id}`);
+  return { confirmed: true, datasetSays: `the dataset's current id is ${cur.id}` };
 }
 
 /**
@@ -171,6 +206,8 @@ export interface PromotionCounters {
 
 export interface PromotionSelection extends PromotionCounters {
   pairs:        PromotionPair[];
+  /** The pairs `conflict` and `family_mismatch` count, each with why. */
+  conflicts:    RefusedPair[];
   /** FIX-1196 — elected rows refused by the bound-identity guard. */
   skippedBound: number;
 }
@@ -236,6 +273,8 @@ function zeroCounters(): PromotionCounters {
  * question for a human, not a tie to break.
  *
  * Without `listing` the result is pass 1 exactly, in the same order.
+ *
+ * This FINDS pairs. Which of them run is `decidePromotions`' (cc-486).
  */
 export function selectPromotionPairs(
   electedRows:   ElectedInput[],
@@ -247,14 +286,14 @@ export function selectPromotionPairs(
   let skippedBound = 0;
 
   // ── Index candidate rows by (name|state|family).
-  const candidateIndex = new Map<string, Array<{ id: string; full_name: string; state: string | null }>>();
+  const candidateIndex = new Map<string, CandidateInput[]>();
   for (const c of candidateRows) {
     if (!c.state) continue;
     const fam = candidateRoleFamilyOf(c.role_title);
     if (!fam) continue;
     const key = `${normName(c.full_name)}|${c.state}|${fam}`;
     const bucket = candidateIndex.get(key) ?? [];
-    bucket.push({ id: c.id, full_name: c.full_name, state: c.state });
+    bucket.push(c);
     candidateIndex.set(key, bucket);
   }
 
@@ -278,12 +317,16 @@ export function selectPromotionPairs(
       state:       e.state_short.toUpperCase(),
       roleFamily:  fam,
       reason:      "name_key",
+      bioguide:       e.bioguide,
+      fecCandidateId: cand.fec_candidate_id,
+      ...askDataset(listing, e.bioguide, cand.fec_candidate_id),
     });
   }
 
   // ── Pass 2 (FIX-1189): the dataset key. See the doc comment.
   const byDataset = new Map<string, PromotionPair>();
   const refused = new Set<string>();
+  const conflicts: RefusedPair[] = [];
   if (listing) {
     const byFecId = new Map<string, CandidateInput[]>();
     for (const c of candidateRows) {
@@ -292,7 +335,6 @@ export function selectPromotionPairs(
       bucket.push(c);
       byFecId.set(c.fec_candidate_id, bucket);
     }
-    const fecOf = new Map(candidateRows.map((c) => [c.id, c.fec_candidate_id]));
 
     for (const e of electedRows) {
       if (e.fec_candidate_id) continue; // FIX-1196 — counted in pass 1, untouched here
@@ -309,7 +351,7 @@ export function selectPromotionPairs(
       }
 
       const named = byName.get(e.id);
-      const namedFec = named ? (fecOf.get(named.candidateId) ?? null) : null;
+      const namedFec = named?.fecCandidateId ?? null;
       const namedIsPriorOffice = namedFec !== null && namedFec !== cur.id && l.fec.includes(namedFec);
       const onCurrent = byFecId.get(cur.id) ?? [];
 
@@ -319,26 +361,33 @@ export function selectPromotionPairs(
           if (named.candidateId !== stub.id) {
             counters.conflict++;
             refused.add(e.id);
+            conflicts.push({ ...named, why: `the name and the dataset give different candidate rows; the dataset's is ${cur.id} (${stub.id})` });
           }
           continue; // agreement stays the name-key pair
         }
-        if (candidateRoleFamilyOf(stub.role_title) !== fam) {
-          counters.family_mismatch++;
-          continue;
-        }
-        byDataset.set(e.id, {
+        const pair: PromotionPair = {
           electedId:   e.id,
           candidateId: stub.id,
           fullName:    e.full_name,
           state:       (e.state_short ?? stub.state ?? "").toUpperCase(),
           roleFamily:  fam,
           reason:      "dataset_key",
-        });
+          bioguide:       e.bioguide,
+          fecCandidateId: stub.fec_candidate_id,
+          ...askDataset(listing, e.bioguide, stub.fec_candidate_id),
+        };
+        if (candidateRoleFamilyOf(stub.role_title) !== fam) {
+          counters.family_mismatch++;
+          conflicts.push({ ...pair, why: `the dataset's candidate row is a ${stub.role_title}` });
+          continue;
+        }
+        byDataset.set(e.id, pair);
         continue;
       }
-      if (namedIsPriorOffice) {
+      if (named && namedIsPriorOffice) {
         counters.conflict++;
         refused.add(e.id);
+        conflicts.push({ ...named, why: `the dataset lists ${namedFec} as an earlier id of the member; the current one is ${cur.id}` });
         continue;
       }
       if (onCurrent.length === 0) counters.dataset_no_stub++;
@@ -363,13 +412,71 @@ export function selectPromotionPairs(
   }
   const pairs = merged.filter((p) => {
     const u = uses.get(p.candidateId)!;
-    return u.length === 1 || u.every((x) => x.reason === "name_key");
+    if (u.length === 1 || u.every((x) => x.reason === "name_key")) return true;
+    const others = u.filter((x) => x !== p).map((x) => x.bioguide ?? x.electedId);
+    conflicts.push({ ...p, why: `the candidate row is also paired with ${others.join(", ")}` });
+    return false;
   });
   counters.conflict += merged.length - pairs.length;
   counters.by_name = pairs.filter((p) => p.reason === "name_key").length;
   counters.by_dataset_key = pairs.filter((p) => p.reason === "dataset_key").length;
 
-  return { pairs, skippedBound, ...counters };
+  return { pairs, conflicts, skippedBound, ...counters };
+}
+
+/** A pair that may be merged, and on whose word. */
+export interface RunnablePair extends PromotionPair {
+  /** M1: `dataset`. M4: the reviewed file and the line. */
+  confirmedBy: string;
+}
+
+export interface HeldPair extends PromotionPair {
+  why: string;
+}
+
+export interface PromotionDecision {
+  /** May be merged, in elected-row order; the cap is applied after. */
+  run:     RunnablePair[];
+  /** M2 — waiting for the dataset or for a line. */
+  held:    HeldPair[];
+  /** The conflicts, and the pairs a `never` line names. */
+  refused: RefusedPair[];
+}
+
+/**
+ * cc-486 M1–M4 — which of the found pairs run. Pure.
+ *
+ * A reviewed `merge` line runs a held pair and nothing else: it cannot settle a
+ * conflict, nor an ambiguous name, nor reach a bound row, because none of those
+ * is a pair here.
+ *
+ * Two name-key pairs can share a candidate row (`selectPromotionPairs`). If the
+ * dataset confirms one of them, a `merge` line for the other is refused: the RPC
+ * would run whichever came first.
+ */
+export function decidePromotions(sel: PromotionSelection, reviewed: PromotionsReviewed): PromotionDecision {
+  const out: PromotionDecision = { run: [], held: [], refused: [...sel.conflicts] };
+  const lineFor = (p: PromotionPair) => reviewedPromotionFor(reviewed, p.bioguide, p.fecCandidateId);
+  const confirmedStubs = new Map(
+    sel.pairs.filter((p) => p.confirmed && lineFor(p)?.verdict !== "never").map((p) => [p.candidateId, p]),
+  );
+  for (const p of sel.pairs) {
+    const line = lineFor(p);
+    const at = line ? `${PROMOTIONS_REVIEWED_FILE_NAME} line ${line.line}` : "";
+    if (line?.verdict === "never") {
+      out.refused.push({ ...p, why: `${at}: never` });
+    } else if (p.confirmed) {
+      out.run.push({ ...p, confirmedBy: "dataset" });
+    } else if (line?.verdict === "merge" && reviewed.errors.length === 0) {
+      const owner = confirmedStubs.get(p.candidateId);
+      if (owner) out.refused.push({ ...p, why: `${at} says merge, but the dataset gives the candidate row to ${owner.bioguide}` });
+      else out.run.push({ ...p, confirmedBy: at });
+    } else {
+      const note = !line ? "" : line.verdict === "hold" ? `; ${at}: hold` : `; ${at} is not acted on while the file has a malformed line`;
+      out.held.push({ ...p, why: p.datasetSays + note });
+    }
+  }
+  return out;
 }
 
 // FIX-755: per-run promotion cap — see the step-5 comment below. ~17s/pair
@@ -493,6 +600,9 @@ export async function loadPromotionListing(): Promise<{
 /** Everything a run decided before it touches a row. */
 export interface PromotionPlan {
   selection:          PromotionSelection;
+  /** cc-486 — which of the found pairs run, wait or are refused. */
+  decision:           PromotionDecision;
+  reviewed:           PromotionsReviewed;
   /** Pass 2 was asked for. */
   datasetKey:         boolean;
   /** Pass 2 was asked for and the listing could not be fetched. */
@@ -500,9 +610,46 @@ export interface PromotionPlan {
   listingError?:      string;
   listingEtag:        string | null;
   /** Capped and in drain order — exactly what an apply would promote. */
-  toPromote:          PromotionPair[];
+  toPromote:          RunnablePair[];
+  /** Pairs that may run and are over the cap, in drain order. */
+  deferredPairs:      RunnablePair[];
   deferred:           number;
   cap:                number;
+}
+
+/** Select, decide, order and cap. Pure: `planCandidateToElectedPromotion` without its reads. */
+export function planPromotions(input: {
+  electedRows:   ElectedInput[];
+  candidateRows: CandidateInput[];
+  datasetKey:    boolean;
+  /** Absent when pass 2 was not asked for or the fetch failed. */
+  listing?:      Map<string, Listing>;
+  listingError?: string;
+  listingEtag?:  string | null;
+  reviewed?:     PromotionsReviewed;
+  cap?:          number;
+}): PromotionPlan {
+  const cap = input.cap ?? PROMOTION_CAP;
+  const reviewed = input.reviewed ?? NO_PROMOTIONS_REVIEWED;
+  const selection = selectPromotionPairs(input.electedRows, input.candidateRows, input.listing);
+  const decision = decidePromotions(selection, reviewed);
+  // Held pairs are out before the cap, so they take no place under it (M2).
+  const ordered = [...decision.run].sort((a, b) => a.fullName.localeCompare(b.fullName)); // deterministic drain order across nights
+  const toPromote = ordered.slice(0, cap);
+  const deferredPairs = ordered.slice(cap);
+  return {
+    selection,
+    decision,
+    reviewed,
+    datasetKey: input.datasetKey,
+    listingUnavailable: input.listingError !== undefined,
+    ...(input.listingError !== undefined ? { listingError: input.listingError } : {}),
+    listingEtag: input.listingEtag ?? null,
+    toPromote,
+    deferredPairs,
+    deferred: deferredPairs.length,
+    cap,
+  };
 }
 
 /**
@@ -516,60 +663,50 @@ export async function planCandidateToElectedPromotion(opts: {
   cap?:        number;
 }): Promise<PromotionPlan> {
   const datasetKey = opts.datasetKey === true;
-  const cap = opts.cap ?? PROMOTION_CAP;
   const { electedRows, candidateRows } = await loadPromotionInputs(opts.db);
 
-  let listing: Map<string, Listing> | undefined;
-  let listingUnavailable = false;
-  let listingError: string | undefined;
-  let listingEtag: string | null = null;
-  if (datasetKey && electedRows.length > 0) {
-    const l = await loadPromotionListing();
-    if (l.listing) {
-      listing = l.listing;
-      listingEtag = l.etag;
-    } else {
-      listingUnavailable = true;
-      listingError = l.error;
-    }
-  }
-
-  // ── 3+4. Pair selection (pure — see `selectPromotionPairs`).
-  const selection = selectPromotionPairs(electedRows, candidateRows, listing);
-  const toPromote = [...selection.pairs]
-    .sort((a, b) => a.fullName.localeCompare(b.fullName)) // deterministic drain order across nights
-    .slice(0, cap);
-  return {
-    selection,
+  const l = datasetKey && electedRows.length > 0 ? await loadPromotionListing() : null;
+  return planPromotions({
+    electedRows,
+    candidateRows,
     datasetKey,
-    listingUnavailable,
-    ...(listingError !== undefined ? { listingError } : {}),
-    listingEtag,
-    toPromote,
-    deferred: selection.pairs.length - toPromote.length,
-    cap,
-  };
+    ...(l?.listing ? { listing: l.listing } : {}),
+    ...(l && !l.listing ? { listingError: l.error ?? "fetch failed" } : {}),
+    listingEtag: l?.etag ?? null,
+    reviewed: loadPromotionsReviewed(),
+    ...(opts.cap !== undefined ? { cap: opts.cap } : {}),
+  });
 }
 
-/** The counters line — one per run, in the step log (FIX-758: no metadata keys). */
+/** The counters line — one per run, in the step log. */
 export function promotionCountersLine(plan: PromotionPlan): string {
   const s = plan.selection;
+  const d = plan.decision;
+  const decided = `runnable=${d.run.length} held=${d.held.length} refused=${d.refused.length}`;
   if (!plan.datasetKey) {
-    return `  promote-candidates: by_name=${s.by_name} dataset_key=off (${PROMOTION_DATASET_KEY_ENV} unset)`;
+    return `  promote-candidates: by_name=${s.by_name} dataset_key=off (${PROMOTION_DATASET_KEY_ENV} unset) ${decided}`;
   }
   if (plan.listingUnavailable) {
     return (
       `  promote-candidates: by_name=${s.by_name} listing_unavailable=1 — pass 2 skipped, ` +
-      `name key only (${plan.listingError ?? "fetch failed"})`
+      `nothing confirmed (${plan.listingError ?? "fetch failed"}) ${decided}`
     );
   }
   return (
     `  promote-candidates: by_name=${s.by_name} by_dataset_key=${s.by_dataset_key} ` +
     `dataset_no_stub=${s.dataset_no_stub} dataset_ambiguous=${s.dataset_ambiguous} ` +
     `prior_office_stub=${s.prior_office_stub} family_mismatch=${s.family_mismatch} ` +
-    `conflict=${s.conflict} listing_etag=${plan.listingEtag ?? "?"}`
+    `conflict=${s.conflict} ${decided} listing_etag=${plan.listingEtag ?? "?"}`
   );
 }
+
+/** One held or refused pair, as the log and the runner print it. */
+export function promotionPairLine(p: PromotionPair & { why: string }): string {
+  return `${p.fullName} (${p.state} ${p.roleFamily}) ${p.bioguide ?? "?"} ${p.fecCandidateId ?? "?"} — ${p.why}`;
+}
+
+/** Step 5's writer, injectable so a run can be tested without a database. */
+export type PromoteWriter = typeof promoteCandidatesDirect;
 
 export async function runCandidateToElectedPromotion(opts: {
   db:          Db;
@@ -577,27 +714,16 @@ export async function runCandidateToElectedPromotion(opts: {
   datasetKey?: boolean;
   /** A plan already made (the runner's dry-run table) — promote exactly it. */
   plan?:       PromotionPlan;
+  promote?:    PromoteWriter;
 }): Promise<PromoteCandidatesResult> {
   const plan = opts.plan ?? (await planCandidateToElectedPromotion({ db: opts.db, datasetKey: opts.datasetKey }));
-  const { selection, toPromote } = plan;
-  const pairs = selection.pairs;
-  const out: PromoteCandidatesResult = {
-    pairsDetected: pairs.length,
-    skippedBound:  selection.skippedBound,
-    counters: {
-      by_name:           selection.by_name,
-      by_dataset_key:    selection.by_dataset_key,
-      dataset_no_stub:   selection.dataset_no_stub,
-      dataset_ambiguous: selection.dataset_ambiguous,
-      prior_office_stub: selection.prior_office_stub,
-      family_mismatch:   selection.family_mismatch,
-      conflict:          selection.conflict,
-    },
-    listingUnavailable: plan.listingUnavailable,
-    promoted:      0,
-    failed:        0,
-    details:       [],
-  };
+  const { decision, toPromote } = plan;
+
+  for (const e of plan.reviewed.errors) {
+    console.warn(`  ⚠ promote-candidates: ${e} — no merge line is acted on this run`);
+  }
+  for (const p of decision.held) console.info(`  promote-candidates: held ${promotionPairLine(p)}`);
+  for (const p of decision.refused) console.info(`  promote-candidates: refused ${promotionPairLine(p)}`);
 
   // ── 5. Cap, then promote each pair over a single direct-pg connection with a
   // raised SESSION statement_timeout (FIX-463). Autocommit per pair, so a data
@@ -610,51 +736,36 @@ export async function runCandidateToElectedPromotion(opts: {
   // above the cap exist (a new Congress seats ~60-100 freshmen every 2 years);
   // anything whole-chamber-scale means a generator bug (the FIX-755 source_ids
   // clobber was one), so investigate before assuming backlog.
-  if (pairs.length > plan.cap) {
+  if (plan.deferred > 0) {
     console.warn(
-      `  ⚠ promote-candidates: detected=${pairs.length} exceeds the per-run cap (${plan.cap}) — ` +
-        `promoting ${plan.cap} this run, deferring ${pairs.length - plan.cap} to future nights (FIX-755)`,
+      `  ⚠ promote-candidates: runnable=${decision.run.length} exceeds the per-run cap (${plan.cap}) — ` +
+        `promoting ${toPromote.length} this run, deferring ${plan.deferred} to future nights (FIX-755)`,
     );
   }
 
-  const outcomes = await promoteCandidatesDirect(
+  const outcomes = await (opts.promote ?? promoteCandidatesDirect)(
     toPromote.map((p) => ({ electedId: p.electedId, candidateId: p.candidateId })),
   );
-  const pairByElected = new Map(pairs.map((p) => [p.electedId, p]));
+  const pairByElected = new Map(toPromote.map((p) => [p.electedId, p]));
   for (const o of outcomes) {
     const p = pairByElected.get(o.electedId)!;
     if (o.error) {
-      out.failed++;
-      out.details.push({
-        candidateId: o.candidateId, electedId: o.electedId,
-        fullName: p.fullName, state: p.state, roleFamily: p.roleFamily,
-        error: o.error,
-      });
       console.error(`  promote-candidates: ${p.fullName} (${p.state} ${p.roleFamily}) failed: ${o.error}`);
       continue;
     }
-    out.promoted++;
-    out.details.push({
-      candidateId:   o.candidateId,
-      electedId:     o.electedId,
-      fullName:      p.fullName,
-      state:         p.state,
-      roleFamily:    p.roleFamily,
-      votesMoved:    o.result?.votes_moved,
-      totalFksMoved: o.result?.total_fks_moved,
-    });
     console.info(
-      `  promote-candidates: ${p.fullName} (${p.state} ${p.roleFamily}) — ` +
+      `  promote-candidates: ${p.fullName} (${p.state} ${p.roleFamily}, confirmed by: ${p.confirmedBy}) — ` +
       `${o.result?.votes_moved ?? 0} votes + ${o.result?.total_fks_moved ?? 0} total FKs moved`
     );
   }
 
-  const deferred = plan.deferred;
+  const failed = outcomes.filter((o) => o.error).length;
+  const promoted = outcomes.length - failed;
   console.info(
-    `  promote-candidates: detected=${out.pairsDetected} promoted=${out.promoted} failed=${out.failed} ` +
-      `skipped_bound=${out.skippedBound}` +
-      (deferred > 0 ? ` deferred=${deferred} (cap ${plan.cap}, FIX-755)` : "")
+    `  promote-candidates: detected=${plan.selection.pairs.length} promoted=${promoted} failed=${failed} ` +
+      `skipped_bound=${plan.selection.skippedBound}` +
+      (plan.deferred > 0 ? ` deferred=${plan.deferred} (cap ${plan.cap}, FIX-755)` : "")
   );
   console.info(promotionCountersLine(plan));
-  return out;
+  return { promoted, failed, plan, outcomes };
 }
