@@ -135,12 +135,12 @@ test("A, B: a new person is inserted under the same record, with its days", asyn
   assert.deepEqual([row?.["source_ids"], row?.["metadata"]], [{ plum_id: "p1" }, { source: "plum_book", appointment_type: "SCHEDULE C" }]);
 });
 
-test("C: a candidate's row and a nominee's, linked by name, get the plum_id and keep the rest", async () => {
+test("C: a candidate's row already appointed there and a nominee's, linked by name, get the plum_id and keep the rest", async () => {
   const kept = { role_title: "Candidate for Representative", is_active: true, term_start: "2020-01-03", term_end: null };
   const c = world([
     official("cand", "Cam Didate", "fec_bulk_cn", { tier: "candidate", ...kept, source_ids: { fec_candidate_id: "H1" } }),
     official("nom", "Nom Inee", "congress_nominations", { role_title: "Under Secretary of X", is_active: true, source_ids: { congress_nomination_id: "119-1-00" } }),
-  ]);
+  ], [edge("ec", "cand", "congress_nominations", { ended_at: "2024-01-01" })]);
   await go(c, [["p1", "CAM DIDATE", "AIDE, DEPARTMENT OF X", "2021-02-01", "2024-01-01"], ["p2", "NOM INEE", "ADVISOR, DEPARTMENT OF X", "2025-02-01", "2025-06-01"]]);
   assert.deepEqual(reads(c.row("cand")), Object.values(kept));
   assert.deepEqual(c.row("cand")["source_ids"], { fec_candidate_id: "H1", plum_id: "p1" });
@@ -234,12 +234,35 @@ test("cc-476 C: of two rows of the name, neither appointed there, none is taken:
   assert.deepEqual([officials(c).length, plan.taken_by_appointment, result.metadata?.["name_ambiguous"]], [3, [], 1]);
 });
 
-test("cc-476 C: a sitting member of the name is dropped first; one row of the name links as before", async () => {
+test("cc-476 C: a sitting member of the name is dropped first; the PLUM Book row beside it links by the name", async () => {
   const member = official("m", "Pat Doe", "congress", { is_active: true, source_ids: { congress_gov: "D1" } });
   const lines: Line[] = [["p1", "PAT DOE", "CHAIR, DEPARTMENT OF X", "2025-02-01"]];
-  const one = world([member, official("o2", "Pat Doe", "fec_bulk_cn", { tier: "candidate" })], [edge("em", "m", "congress_nominations")]);
+  const one = world([member, official("o2", "Pat Doe", "plum_book")], [edge("em", "m", "congress_nominations")]);
   await go(one, lines);
   assert.deepEqual([officials(one).length, one.row("o2")["source_ids"], one.row("m")["source_ids"]], [2, { plum_id: "p1" }, { congress_gov: "D1" }]);
+});
+
+test("cc-482 A, B: a new person of a state legislator's name gets a row of their own, the pair is listed, the legislator's row is not written; a second run writes nothing", async () => {
+  const legislator = official("leg", "Pat Doe", "openstates", { role_title: "State Representative", is_active: true, source_ids: { openstates_id: "ocd-person/1" }, jurisdictions: { short_name: "TX" } });
+  delete (legislator["metadata"] as Row)["source"]; // the OpenStates rows name none
+  const c = world([legislator]);
+  const before = structuredClone(c.row("leg"));
+  const lines: Line[] = [["p1", "PAT DOE", "AIDE, DEPARTMENT OF Y", "2021-02-01", "2024-01-01"], ["p1", "PAT DOE", "CHAIR, DEPARTMENT OF X", "2025-02-01"]];
+  const { plan, result } = await planned(c, lines, true);
+  const pair = { name: "PAT DOE", plum_id: "p1", agency: "DOX", post: "CHAIR", row: { id: "leg", role_title: "State Representative", state: "TX", source: null } };
+  assert.deepEqual([plan.refused_by_name, result.metadata?.["refused_by_name"], plan.counts["refused_by_name"]], [[pair], [pair], 1]);
+  assert.deepEqual([officials(c).length, officials(c)[1]?.["source_ids"], officials(c)[1]?.["metadata"]], [2, { plum_id: "p1" }, { source: "plum_book", appointment_type: "SCHEDULE C" }]);
+  assert.deepEqual(c.row("leg"), before);
+  assert.deepEqual(edgesIn(c).map((e) => e["from_id"] === "leg"), [false, false]);
+  c.ops.length = 0;
+  const { plan: again } = await planned(c, lines, true);
+  assert.deepEqual([c.ops.map((o) => o.table), again.refused_by_name], [["pipeline_state"], []], "their own row is found by its id: the name is not asked again");
+});
+
+test("cc-482 A: a row an earlier run tied by its plum_id is found as before, and the person's other id stays on it where it is appointed", async () => {
+  const c = world([official("cand", "Pat Doe", "fec_bulk_cn", { tier: "candidate", source_ids: { fec_candidate_id: "H1", plum_id: "p1" } })], [edge("e1", "cand", "plum_book"), edge("e2", "cand", "plum_book", { to_id: "y" })]);
+  const { plan } = await planned(c, [["p1", "PAT DOE", "AIDE, DEPARTMENT OF X", "2025-02-01"], ["p2", "PAT DOE", "CHAIR, DEPARTMENT OF Y", "2026-02-01"]]);
+  assert.deepEqual([plan.rows_to_insert, plan.refused_by_name, plan.taken_by_appointment.map((x) => [x.plum_id, x.id])], [[], [], [["p2", "cand"]]]);
 });
 
 test("cc-476 D: a PLUM Book row the file dropped, with no open appointment left, goes inactive once and keeps its title and dates", async () => {

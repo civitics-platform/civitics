@@ -12,16 +12,21 @@
  *   - drop every SITTING member of Congress (a bioguide in
  *     `source_ids.congress_gov`, `is_active`, tier `elected`): a sitting member
  *     holds no PLUM position;
- *   - one row left → link it;
+ *   - one row left, a `plum_book` or a `congress_nominations` one → link it: both
+ *     hold federal appointees, so the name is the second fact, not the only one;
+ *   - one row left, of any other source → link it only if it is already appointed
+ *     at one of the person's agencies, else refuse it (`refused`) and print it
+ *     (cc-482 A, B, C). A name alone is not a person: on prod on 2026-12-25 it had
+ *     put appointees on 46 rows of candidates, state legislators and judges;
  *   - two or more left → the one already appointed at the position's agency
  *     (FIX-1549, cc-476): a `congress_nominations` row first, then a `plum_book`
  *     row, then any other, the oldest within a kind, as the nominations pass
- *     orders them. A Wikidata head's row is that pass's alone and is not taken;
+ *     orders them. A Wikidata head's row is not taken here;
  *   - none of them appointed there → link none (`ambiguous`; the run counts it as
- *     `name_ambiguous`) and the appointee takes the path an unmatched name takes;
- *   - none left → the unmatched path too.
- * A former member, an inactive member and a candidate stub are all legitimate
- * targets: the hazard was a collision settled by row order, not the tier.
+ *     `name_ambiguous`);
+ *   - none left → link none.
+ * Whoever is not linked gets a row of their own. A row already tied by its
+ * `plum_id` is found by that id and never comes here.
  *
  * And a name match writes the `plum_id` and nothing else (FIX-1548, cc-475):
  * whose row it is keeps its `is_active`, title and dates. What a PLUM Book row
@@ -44,8 +49,10 @@ export interface PlumNameRow extends LookupRow {
 }
 
 export type PlumNameMatch<R extends PlumNameRow = PlumNameRow> =
-  /** The only row once sitting members are dropped, or of several the one appointed at the agency. */
+  /** The only row once sitting members are dropped, or one already appointed at the agency. */
   | { kind: "link"; row: R; by: "name" | "appointment" }
+  /** The only row once sitting members are dropped, of another source and not appointed at the agency — not linked. */
+  | { kind: "refused"; row: R }
   /** Two or more rows once sitting members are dropped, none appointed at the agency — none is linked. Sorted. */
   | { kind: "ambiguous"; ids: string[] }
   /** No row, or sitting members only (their ids, sorted). */
@@ -57,6 +64,8 @@ export function isSittingMember(row: PlumNameRow): boolean {
 }
 
 const sourceOf = (r: PlumNameRow): string | null => r.metadata?.source ?? null;
+/** A: a row a name alone reaches: the import's own, or a confirmation's. */
+export const nameIsEnough = (r: PlumNameRow): boolean => ["plum_book", "congress_nominations"].includes(sourceOf(r) ?? "");
 /** Which kind of row is taken first. */
 const kindOf = (r: PlumNameRow): number => (sourceOf(r) === "congress_nominations" ? 0 : sourceOf(r) === "plum_book" ? 1 : 2);
 
@@ -78,7 +87,11 @@ export function resolvePlumNameMatch<R extends PlumNameRow>(
     if (isSittingMember(r)) sitting.push(r.id);
     else left.push(r);
   }
-  if (left.length === 1) return { kind: "link", row: left[0]!, by: "name" };
+  if (left.length === 1) {
+    const row = left[0]!;
+    if (nameIsEnough(row)) return { kind: "link", row, by: "name" };
+    return agencies.some((a) => appointed(row.id, a)) ? { kind: "link", row, by: "appointment" } : { kind: "refused", row };
+  }
   if (left.length === 0) return { kind: "none", sitting: sitting.sort() };
   const mayTake = left.filter((r) => sourceOf(r) !== OWN_SOURCE);
   for (const agency of agencies) {

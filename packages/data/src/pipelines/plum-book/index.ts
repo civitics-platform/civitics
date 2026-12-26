@@ -41,7 +41,7 @@ import {
   decideEdges, decideRow, keepsRow, leadRecord, newRows, rowValues, wantedEdges,
   type EdgeWrite, type EdgesPlan, type PlacedOccupancy, type PlumOccupancy, type PlumRowValues, type RowDiff, type StoredPlumRow,
 } from "./plan";
-import { isSittingMember, nameKey, plumLinkUpdate, resolvePlumNameMatch } from "./resolve";
+import { isSittingMember, nameIsEnough, nameKey, plumLinkUpdate, resolvePlumNameMatch } from "./resolve";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
@@ -262,6 +262,9 @@ const WRITES_AT_ONCE = 4;
 
 const ROW_COLUMNS = "id, created_at, full_name, tier, role_title, is_active, term_start, term_end, source_ids, metadata";
 
+/** A row the name match read, with its jurisdiction's abbreviation for the refused list. */
+type NamedRow = StoredPlumRow & { jurisdictions?: { short_name: string | null } | null };
+
 /** Before a new person's row has an id, it goes by this and their plum id. */
 const NEW = "new:";
 
@@ -275,8 +278,10 @@ export interface ImportPlan {
   rows_to_insert: Array<PlumRowValues & { name: string; plum_id: string; plum_ids: string[]; agency: string }>;
   /** The names this run puts on two or more new rows: ids at different agencies are not joined. */
   names_on_two_rows: Array<{ name: string; rows: Array<{ agency: string; plum_ids: string[] }> }>;
-  /** Of the names two or more stored rows hold, the row each person took: the one appointed at their agency. */
+  /** Whoever took a row because it is appointed at their agency: one of several of the name, or the only one, of another source. */
   taken_by_appointment: Array<{ name: string; plum_id: string; agency: string; id: string; source: string | null; role_title: string }>;
+  /** The only row of the name, of another source and not appointed at their agency: not taken. For the person linker's reader. */
+  refused_by_name: Array<{ name: string; plum_id: string; agency: string; post: string; row: { id: string; role_title: string; state: string | null; source: string | null } }>;
   /** Each changed row's changed columns. */
   rows: Array<{ id: string; name: string; agency: string; source: string | null; before: RowColumns; after: RowColumns }>;
   edges_to_insert: EdgeWrite[]; edges: EdgeWrite[];
@@ -409,7 +414,7 @@ export async function runImport(
 
   // FIX-1468 (cc-342 G2): EVERY row a key returns, not the first — the
   // match is decided in phase 3 by resolvePlumNameMatch (./resolve.ts).
-  const officialByLowerName = new Map<string, StoredPlumRow[]>();
+  const officialByLowerName = new Map<string, NamedRow[]>();
   // Batch ilike queries: PostgREST supports `.in()` on normal columns, but
   // for case-insensitive we need ilike. Use paginated OR queries in chunks.
   const nameArr = [...unknownNames];
@@ -429,11 +434,11 @@ export async function runImport(
     const batch = rowsOrThrow(
       await db
         .from("officials")
-        .select(ROW_COLUMNS)
+        .select(`${ROW_COLUMNS}, jurisdictions!jurisdiction_id(short_name)`)
         .or(orFilter)
         .order("id"),
       "plum-book name-match preload",
-    ) as StoredPlumRow[];
+    ) as NamedRow[];
     for (const o of batch) {
       const key = nameKey(o.full_name);
       const rows = officialByLowerName.get(key) ?? [];
@@ -447,14 +452,15 @@ export async function runImport(
   const linked = new Map<string, string>();            // row id → the plum id that reached it by name
   const linkedFrom: string[] = [];                    // the source of each row a name reached
   const taken: ImportPlan["taken_by_appointment"] = [];
+  const refused: ImportPlan["refused_by_name"] = [];
   // FIX-1468: appointees whose name two or more non-member rows hold, none of
   // them appointed at the agency, and whose name only a sitting member holds:
   // each takes the unmatched path.
   let nameAmbiguous = 0;
   let nameSittingMember = 0;
-  const shared = [...officialByLowerName.values()].map((rows) => rows.filter((r) => !isSittingMember(r))).filter((rows) => rows.length > 1);
-  const heldByShared = await edgesHeldBy(db, shared.flat().map((r) => r.id));
-  const appointed = (rowId: string, agencyId: string): boolean => heldByShared.has(edgeKey(rowId, agencyId));
+  const asked = [...officialByLowerName.values()].map((rows) => rows.filter((r) => !isSittingMember(r))).filter((rows) => rows.length > 1 || !rows.every(nameIsEnough));
+  const heldByAsked = await edgesHeldBy(db, asked.flat().map((r) => r.id));
+  const appointed = (rowId: string, agencyId: string): boolean => heldByAsked.has(edgeKey(rowId, agencyId));
   for (const [plumId, records] of unknown) {
     const { personName: name } = records[0] as PlumOccupancy;
     const byName = resolvePlumNameMatch(officialByLowerName.get(nameKey(name)) ?? [], records.map((r) => r.agencyId), appointed);
@@ -469,13 +475,17 @@ export async function runImport(
       }
       continue;
     }
-    if (byName.kind === "ambiguous") nameAmbiguous++;
+    if (byName.kind === "refused") {
+      const { id, role_title, metadata, jurisdictions } = byName.row as NamedRow, lead = leadRecord(records);
+      refused.push({ name, plum_id: plumId, agency: lead?.agency ?? "", post: lead?.posTitle ?? "", row: { id, role_title, state: jurisdictions?.short_name ?? null, source: metadata?.source ?? null } });
+    } else if (byName.kind === "ambiguous") nameAmbiguous++;
     else if (byName.sitting.length > 0) nameSittingMember++;
   }
   console.info(
     `  Name matches: ${linkedFrom.length} linked, ${taken.length} of them by appointment, ${nameAmbiguous} name_ambiguous, ` +
-      `${nameSittingMember} held only by a sitting member (FIX-1468)`,
+      `${nameSittingMember} held only by a sitting member (FIX-1468), ${refused.length} refused`,
   );
+  for (const r of refused) console.info(`  ${r.name} (${r.agency}, ${r.post}): not taken by name: ${r.row.role_title}, ${r.row.state ?? "no state"}, ${r.row.source ?? "no source"}, ${r.row.id}`);
   const fresh = newRows(resolved.filter((r) => !rowOf.has(r.personId)));
 
   // What each stored row changes. PLUM lists some people under two ids and a
@@ -545,7 +555,7 @@ export async function runImport(
       retitle: diffs.filter(has("role_title")).length, dates_only: diffs.filter((d) => !has("role_title")(d) && !has("is_active")(d)).length,
       plum_id: rowChanges.filter((c) => c.plumId !== null).length,
     },
-    name_links: tally(linkedFrom), name_links_by_appointment: tally(taken.map((x) => x.source ?? "none")),
+    name_links: tally(linkedFrom), name_links_by_appointment: tally(taken.map((x) => x.source ?? "none")), refused_by_name: refused.length,
     edges: { insert: edges.insert.length, update: edges.update.length, stale: stale.length },
     records_beside_confirmations: edges.records.length,
     left_alone: Object.fromEntries(Object.entries(edges.leftAlone).map(([source, pairs]) => [source, pairs.length])),
@@ -554,7 +564,7 @@ export async function runImport(
     dry_run: !apply, today, source_date: sourceDate, counts,
     rows_to_insert: toInsert.map(({ agency, plumIds, row: { full_name, role_title, is_active, term_start, term_end, source_ids } }) =>
       ({ name: full_name, plum_id: source_ids.plum_id, plum_ids: plumIds, agency, role_title, is_active, term_start, term_end })),
-    names_on_two_rows: namesOnTwoRows, taken_by_appointment: taken,
+    names_on_two_rows: namesOnTwoRows, taken_by_appointment: taken, refused_by_name: refused,
     rows: rowChanges.map(({ row, agency, plumId, diff }) => ({
       id: row.id, name: row.full_name, agency, source: row.metadata?.source ?? null,
       before: { ...diff?.before, ...(plumId === null ? {} : { plum_id: row.source_ids?.["plum_id"] ?? null }) },
@@ -566,7 +576,7 @@ export async function runImport(
     left_alone: edges.leftAlone, aliases_used: aliasesUsed, unmatched_segments: unmatchedSegments,
   };
   result.metadata = {
-    dry_run: !apply, plan: counts, name_ambiguous: nameAmbiguous, name_sitting_member: nameSittingMember,
+    dry_run: !apply, plan: counts, name_ambiguous: nameAmbiguous, name_sitting_member: nameSittingMember, refused_by_name: refused,
     unmatched_segments: unmatchedSegments.length, unmatched_occupancies: unmatchedOccupancies, aliases_used: aliasesUsed,
   };
   console.info(`  plan: ${JSON.stringify(counts)}`);
