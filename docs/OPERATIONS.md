@@ -1233,9 +1233,9 @@ person edits a line or runs a script. The Congress rows are read in full in
 
 | value | turns on | what reads it | turns itself? | FIX |
 |---|---|---|---|---|
-| the Congress the nightly reads, `SITTING_CONGRESS = 119` (`congress/members.ts`) | 3 January of an odd year, noon Eastern | the bills lists, the House and Senate walks, the short-roll guard, the re-read walker's Senate scope | **no** | FIX-1552 |
-| the Senate session's close (`closesTail`, `congress/senate-unstored.ts`) | 1 January | the nightly's Senate walk | yes, and in an odd year two days before the Congress ends | FIX-1552 |
-| the Congresses the hand-run scripts name: `[117, 118, 119]` (`votes-backfill.ts`), `SITTING = 119` (`promote-former-members.ts`) | 3 January of an odd year | those scripts | no | none |
+| the Congress the nightly reads (`listedCongresses`, `congress/congress-clock.ts`) | 17:00Z on 3 January of an odd year; the one before is read too for 60 days | the bills lists, the House and Senate walks, the short-roll refusal, the re-read walker's Senate scope | yes (§The turn of a Congress) | FIX-1552 |
+| the Senate session's close (`sessionEnded`, the same file) | 17:00Z on 3 January after the session's year | the nightly's Senate walk | yes | FIX-1552 |
+| the Congresses the hand-run scripts take: the backfill's list from the 117th on (`votes-backfill.ts`), the `--cross-check` roster (`promote-former-members.ts`) | 17:00Z on 3 January of an odd year | those scripts | yes | FIX-1552 |
 | agency-leadership's Congress (`congressOn`) | 3 January of an odd year; the one before is read too for 60 days | the weekly nominations read | yes | FIX-1531 |
 | the app's Congress (`congressOf`, `currentCongress`; SQL `official_votes_page`) | 3 January of an odd year, 00:00Z | the Votes and Bills tabs | yes | FIX-1482, FIX-1512 |
 | the members' list (`/member?currentMember=true`) | the night Congress.gov changes it; no fixed date | the nightly's officials step and its former-member flip | yes | FIX-409 |
@@ -2795,9 +2795,9 @@ Senate's former members came only through the vote-rolls walker's casts
   counted in `unmatched_top`. The former-members backfill will run this
   walker again once their rows exist.
 - **Scope.** `--manifest <tsv>` (the first column), `--only-ids a,b`, or
-  `--chamber house` (every stored House roll) / `senate` (the sitting
-  Congress's rolls whose stored yes + no are under 90 % of `vote_rolls`' yea +
-  nay).
+  `--chamber house` (every stored House roll) / `senate` (the rolls of every
+  Congress the nightly lists, §The turn of a Congress, whose stored yes + no
+  are under 90 % of `vote_rolls`' yea + nay).
 - **Stops.** It stops between rolls on `--limit`, `--max-minutes` and a held
   supervised session. Each roll is one transaction. House GETs are 750 ms
   apart. senate.gov gets `SENATE_PACE_MS` and the vote-rolls walker's quiet
@@ -2864,11 +2864,12 @@ vote arm (FIX-1422).
 
 **The nightly no longer stores a short roll (FIX-1467).** The member maps have
 a floor: under 400 House bioguides or 90 senators, the votes phase throws
-before it writes anything. In the sitting Congress, a roll that resolves
+before it writes anything. In every Congress it lists, a roll that resolves
 under 97 % of its recorded votes is not stored. It is named `short_roll` on
 the `congress_votes` row (`short_rolls`), counted in `rows_failed`, and
 fetched again the next night; a Senate one never enters the FIX-1407 unstored
-record. The backfill path (`CONGRESS_OVERRIDE`) keeps the floor only.
+record. The backfill path (`CONGRESS_OVERRIDE`) keeps the floor only, unless it
+names the sitting Congress.
 
 **Receipts (cc-353, prod at 00:18Z 12-02).** These were read with
 `scripts/fix1466-read-shortfall.sql` (the audit's Read 5 on its index-only
@@ -3738,8 +3739,8 @@ in the nightly's fec phase) fetches Senate LIS XML one roll per GET from
     `metadata.live_pair_with` on that member's row.
   - Every other reason (guard-absent, `bill_unresolved`, `no_matchable_records`)
     is fetched again 7 days after `seen_at`.
-  - `tail_closed` marks a past year's session whose end was found cleanly; its
-    tail is never walked again.
+  - `tail_closed` marks a session that is over (17:00Z on 3 January after its
+    year) and whose end was found cleanly; its tail is never walked again.
   - Insert failures, blocked rolls, transient errors and past-end answers are
     never recorded.
 - **Clearing it.** Bump `SENATE_UNSTORED_VERSION` when the parser learns to store
@@ -3759,6 +3760,50 @@ A blocked night adds `first HTTP 403 at GET n on roll r`.
 ```bash
 node scripts/db-query.mjs --prod "SELECT value, updated_at FROM pipeline_state WHERE key = 'congress_votes:senate_rolls:119'"
 ```
+
+### The turn of a Congress (FIX-1552)
+
+The votes step turns itself. A Congress begins at 17:00Z on 3 January of an odd
+year, noon Eastern: the 120th on Sunday 2027-01-03, so that day's 21:00Z nightly
+is the first to read it. The rule is `congress-clock.ts`. A run reads the clock
+once, when it starts, and never the nightly's nominal day.
+
+- **Both for 60 days.** Until 2027-03-04 17:00Z a night runs the bills lists,
+  the House walk and the Senate walk for the 120th, then for the 119th. A bill
+  the 119th passed in December is signed in January, and `Became Public Law`
+  reaches it only through its own Congress's list.
+- **Sessions.** A session is asked for once it has begun: the first with its
+  Congress, the second on 1 January of the even year. In 2027 nothing asks for
+  2028. The 119th's second Senate session closes on the first clean walk after
+  17:00Z on 3 January, not on the 1st.
+- **A refused file.** A roll is stored only when the file is the one asked for
+  (`checkRollFile`, `vote-roll-row.ts`): its own Congress, session and number,
+  and for the House a vote dated in the session's year or on 1 to 3 January
+  after it. Another roll's file counts as a miss, so three end a session as
+  three "no such roll" answers do. It is named on the sync row
+  (`refused_files`) and is not in `rows_failed`. A file that lacks one of those
+  fields is read as before and counted (`unchecked_files`).
+- **Why the check.** senate.gov answers a request for the 120th's vote *list*
+  with the 119th's and a 200. For a 120th *roll* it redirects to
+  `roll-call-vote-not-available.htm` (read once, 2026-12-26 00:15Z), a miss with
+  or without the check. The re-read and vote-rolls walkers do not make it: they
+  ask by ids already stored.
+- **What a second Congress costs.** With nothing new, ten requests: four bills
+  lists, three House and three Senate rolls, under a minute. If senate.gov
+  answers all three with 403, their retries wait 7.5 minutes.
+- **`CONGRESS_OVERRIDE`** reads the one Congress it names, alone.
+
+What a night read is on its row, `metadata.congresses`: per Congress, in order,
+the bills listed and each chamber's newest roll stored and asked for. The
+receipts print a line for each (§1). A night that asks for nothing of a new
+Congress is visible there and nowhere else.
+
+```bash
+node scripts/db-query.mjs --prod "SELECT started_at, status, metadata->'congresses' AS congresses, metadata->'refused_files' AS refused FROM data_sync_log WHERE pipeline = 'congress_votes' ORDER BY started_at DESC LIMIT 3"
+```
+
+The members' list, the promotions and the district lines do not turn by this
+rule; `docs/audits/2026-12-25-congress-turn.md` reads each.
 
 ### Former members' rows (FIX-1464)
 
