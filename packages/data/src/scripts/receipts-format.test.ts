@@ -33,6 +33,7 @@ import {
   verdictFor,
   verdictsFor,
   monthlyNotYetDue,
+  votesCongressLines,
   votesSkipsLine,
   tagRulesKeptLine,
   VERCEL_LIVENESS_STALE_MIN,
@@ -1285,6 +1286,49 @@ test("FIX-1238: renderMarkdown puts the skip line in section 1, after the Phases
   const at = md.indexOf("congress_votes skipped 1 roll(s)");
   assert.ok(at > md.indexOf("### Phases") && at < md.indexOf("## 2. pg_cron jobs"));
   assert.doesNotMatch(md.slice(at, md.indexOf("\n", at)), /key held by/);
+});
+
+// FIX-1552 — one line a Congress: which one the votes step read, and how far.
+const TURN_NIGHT = [
+  {
+    congress: 120, bills_listed: 0, bill_lists_failed: 0,
+    house: { newest_stored: null, stored_unread: false, newest_asked: "2027-house-003", refused: 0 },
+    senate: { newest_stored: null, stored_unread: false, newest_asked: "senate-120-1-00003", refused: 3 },
+  },
+  {
+    congress: 119, bills_listed: 200, bill_lists_failed: 0,
+    house: { newest_stored: "2026-house-341", stored_unread: false, newest_asked: "2026-house-344", refused: 0 },
+    senate: { newest_stored: "senate-119-2-00340", stored_unread: false, newest_asked: null, refused: 0 },
+  },
+];
+
+test("FIX-1552: votesCongressLines prints one line a Congress, in the order read", () => {
+  assert.deepEqual(votesCongressLines(TURN_NIGHT), [
+    "**congress_votes read Congress 120**: 0 bills listed · House newest stored none, newest asked for `2027-house-003`" +
+      " · Senate newest stored none, newest asked for `senate-120-1-00003`, **3 answered with another roll's file**",
+    "**congress_votes read Congress 119**: 200 bills listed · House newest stored `2026-house-341`, newest asked for `2026-house-344`" +
+      " · Senate newest stored `senate-119-2-00340`, newest asked for none",
+  ]);
+});
+
+test("FIX-1552: a failed bills list and an unread stored set are said, never printed as a plain zero or none", () => {
+  const house = { ...TURN_NIGHT[0]!.house, stored_unread: true };
+  const [line] = votesCongressLines([{ ...TURN_NIGHT[0]!, bill_lists_failed: 4, house }]);
+  assert.match(line!, /0 bills listed \(\*\*4 of 4 lists failed\*\*\) · House newest stored not read,/);
+  const [late] = votesCongressLines([{ ...TURN_NIGHT[0]!, house: { ...house, newest_stored: "2027-house-003" } }]);
+  assert.match(late!, /newest stored `2027-house-003` \(the stored rolls were not read\)/);
+});
+
+test("FIX-1552: a window whose row names no Congress reads missing; an older file renders nothing; the lines sit in section 1", () => {
+  assert.match(votesCongressLines(null)[0]!, /missing — no row in the window says which Congress it read/);
+  assert.deepEqual(votesCongressLines(undefined), []);
+  assert.doesNotMatch(renderMarkdown(fixture()), /congress_votes read Congress/);
+  const d = fixture();
+  d.nightly.votes_congresses = TURN_NIGHT;
+  const md = renderMarkdown(d);
+  const at = md.indexOf("**congress_votes read Congress 120**");
+  assert.ok(at > md.indexOf("### Phases") && md.indexOf("**congress_votes read Congress 119**") > at);
+  assert.ok(md.indexOf("**congress_votes read Congress 119**") < md.indexOf("## 2. pg_cron jobs"));
 });
 
 // FIX-1273 — the rule taggers' FIX-1259 kept counts get one §1 line, read off

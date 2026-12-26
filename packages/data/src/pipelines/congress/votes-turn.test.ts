@@ -6,7 +6,7 @@
 
 import { mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { runVotesPipeline, type VotesRunIo } from "./votes";
+import { runVotesPipeline, type CongressRead, type VotesRunIo } from "./votes";
 import { nameRun } from "./senate-key";
 import { emptySenateUnstored, senateUnstoredKey, type SenateUnstoredRecord } from "./senate-unstored";
 
@@ -50,6 +50,9 @@ interface World {
   feed?: Record<string, string>;
   /** What senate.gov answers for a roll it does not have. */
   senateMissing?: string;
+  /** How many bills a list answers with; a throw is a list that failed. */
+  bills?: (path: string) => number;
+  storedReadFails?: boolean;
   override?: string;
 }
 
@@ -99,7 +102,8 @@ async function night(w: World) {
       }
       // Every bill a roll names is known: the proposal's id is its key.
       case "external_source_refs": return ok((arg(c, "in", 1) as string[]).map((k) => ({ entity_id: `p:${k}`, external_id: k })));
-      case "bill_details": return ok((arg(c, "in", 1) as string[]).map((id) => ({ proposal_id: id })));
+      case "bill_details": return ok(((arg(c, "in", 1) as string[] | undefined) ?? []).map((id) => ({ proposal_id: id })));
+      case "proposals": return ok([]);
       case "votes": votes.push(...(arg(c, "insert") as typeof votes)); return ok(null);
       case "vote_rolls": rollRows.push(...(arg(c, "upsert") as typeof rollRows)); return ok(null);
       case "rpc:proposals_advance_status": return ok([]);
@@ -110,13 +114,20 @@ async function night(w: World) {
   const io = {
     now: () => { count.clock++; return new Date(w.at); },
     db: () => fakeClient(answer),
-    fetchCongressApi: async (path: string) => { asked.push(path); return { bills: [], pagination: { count: 0 } }; },
+    fetchCongressApi: async (path: string) => {
+      asked.push(path);
+      const [, congress, kind] = /^bill\/(\d+)\/(\w+)/.exec(path)!;
+      const n = w.bills?.(path) ?? 0;
+      return { bills: range(1, n).map((i) => ({ congress: Number(congress), type: kind!.toUpperCase(), number: String(i), title: "A bill" })), pagination: { count: n } };
+    },
     fetchText: async (url: string) => {
       asked.push(url);
       return w.feed?.[url] ?? (url.includes("senate.gov") ? (w.senateMissing ?? NOT_AVAILABLE) : CLERK_ERROR);
     },
-    selectDirect: async (_sql: string, params: string[]) =>
-      [...stored].filter((id) => id.startsWith(params[0]!.replace(/%$/, ""))).map((roll_call_id) => ({ roll_call_id })),
+    selectDirect: async (_sql: string, params: string[]) => {
+      if (w.storedReadFails) throw new Error("connection refused");
+      return [...stored].filter((id) => id.startsWith(params[0]!.replace(/%$/, ""))).map((roll_call_id) => ({ roll_call_id }));
+    },
     loadSenateKey: async () => { count.senateKey++; return nameRun("test"); },
     sleep: async () => undefined,
     startSync: async () => "log-1",
@@ -206,6 +217,18 @@ test("2027-01-03: the 120th first, then the 119th; nothing of 2028; the 119th's 
   ]);
   assert.equal(r.record(119)!.sessions["2"]!.tail_closed, true);
   assert.deepEqual(r.record(120), emptySenateUnstored());
+  assert.deepEqual(r.meta["congresses"], [
+    {
+      congress: 120, bills_listed: 0, bill_lists_failed: 0,
+      house: { newest_stored: null, stored_unread: false, newest_asked: "2027-house-003", refused: 0 },
+      senate: { newest_stored: null, stored_unread: false, newest_asked: "senate-120-1-00003", refused: 0 },
+    },
+    {
+      congress: 119, bills_listed: 0, bill_lists_failed: 0,
+      house: { newest_stored: "2026-house-341", stored_unread: false, newest_asked: "2026-house-344", refused: 0 },
+      senate: { newest_stored: "senate-119-2-00338", stored_unread: false, newest_asked: "senate-119-2-00341", refused: 0 },
+    },
+  ]);
   assert.deepEqual(r.count, { officials: 1, senateKey: 1, clock: 1 }, "the maps, the key and the clock are read once a run");
 
   const monday = await night({ at: "2027-01-04T21:00:00Z", ...r.inPlay });
@@ -269,4 +292,20 @@ test("a short roll is refused in both listed Congresses, and stored under CONGRE
     ...billLists(117), ...houseUrl(2021, 1, 2, 3, 4), ...houseUrl(2022, 1, 2, 3), ...senateUrl(117, 2, 1, 2, 3), ...senateUrl(117, 1, 1, 2, 3),
   ]);
   assert.deepEqual([one.rolls, one.votes.length, one.meta["short_rolls"]], [["2021-house-001"], 60, []]);
+});
+
+test("the row counts each Congress's own bills, a list that failed, a roll stored tonight, and a stored set it could not read", async () => {
+  const bills = (path: string) => {
+    if (path.startsWith("bill/120/s?")) throw new Error("HTTP 500");
+    return path.startsWith("bill/120/hr?") ? 2 : path.startsWith("bill/119/") ? 1 : 0;
+  };
+  const feed = { [senateUrl(120, 1, 1)[0]!]: senateFile(120, 1, 1) };
+  const r = await night({ at: "2027-01-10T21:00:00Z", ...DECEMBER, feed, bills });
+  const read = r.meta["congresses"] as CongressRead[];
+  assert.deepEqual(read.map((c) => [c.congress, c.bills_listed, c.bill_lists_failed]), [[120, 2, 1], [119, 4, 0]]);
+  assert.deepEqual([read[0]!.senate.newest_stored, read[0]!.senate.newest_asked], ["senate-120-1-00001", "senate-120-1-00004"]);
+
+  const blind = await night({ at: "2027-03-10T21:00:00Z", storedReadFails: true });
+  const [only] = blind.meta["congresses"] as CongressRead[];
+  assert.deepEqual([only!.house.stored_unread, only!.house.newest_stored, only!.senate.stored_unread], [true, null, true]);
 });

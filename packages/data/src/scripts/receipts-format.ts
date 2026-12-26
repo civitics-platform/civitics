@@ -31,6 +31,7 @@ import type { PersonLinksReceipt } from "./receipts-person-links";
 import type { AggregateKept } from "../pipelines/fec-bulk/keep-aggregate";
 import type { ShadowReport } from "../pipelines/fec-bulk/landing-shadow";
 import type { RecipientMoves } from "../pipelines/fec-bulk/recipients";
+import type { ChamberRead, CongressRead } from "../pipelines/congress/votes";
 import type { CronJobBudgetStatic } from "../lib/cron-job-budget-static";
 
 /**
@@ -469,6 +470,12 @@ export interface NightlySection {
    */
   votes_skips?: VotesSkips | null;
   /**
+   * FIX-1552 — the same row's `metadata.congresses`: what the votes step read
+   * of each Congress, in order. Null when the window has no row or its row
+   * carries no list (a failed run writes none); absent in older files.
+   */
+  votes_congresses?: CongressRead[] | null;
+  /**
    * FIX-1273 — the window's latest `tag_rules` row and its kept counts.
    * Optional so older files type-check; null when the window has no row.
    */
@@ -504,6 +511,28 @@ export function votesSkipsLine(v: VotesSkips | null | undefined): string | null 
   return (
     "**congress_votes skipped " + v.skipped_rolls.length + " roll(s)** — the bill has no `bill_details` row " +
     "(FIX-1238; `rows_failed` " + (v.rows_failed ?? "—") + "): " + rolls
+  );
+}
+
+/**
+ * FIX-1552 — one line a Congress under the nightly's Phases table: the bills
+ * listed, and per chamber the newest roll stored and the newest asked for.
+ * Nothing judges it: it is there so a night that read the wrong Congress, or
+ * none of a new one, does not look like a recess.
+ */
+export function votesCongressLines(v: CongressRead[] | null | undefined): string[] {
+  if (v === undefined) return [];
+  if (v === null) return ["**congress_votes**: missing — no row in the window says which Congress it read"];
+  const chamber = (name: string, c: ChamberRead) =>
+    name + " newest stored " + (c.newest_stored ? "`" + c.newest_stored + "`" : c.stored_unread ? "not read" : "none") +
+    (c.newest_stored && c.stored_unread ? " (the stored rolls were not read)" : "") +
+    ", newest asked for " + (c.newest_asked ? "`" + c.newest_asked + "`" : "none") +
+    (c.refused > 0 ? ", **" + c.refused + " answered with another roll's file**" : "");
+  return v.map(
+    (c) =>
+      "**congress_votes read Congress " + c.congress + "**: " + c.bills_listed + " bills listed" +
+      (c.bill_lists_failed > 0 ? " (**" + c.bill_lists_failed + " of 4 lists failed**)" : "") +
+      " · " + chamber("House", c.house) + " · " + chamber("Senate", c.senate),
   );
 }
 
@@ -2406,6 +2435,11 @@ export function renderMarkdown(d: ReceiptsData): string {
       ]),
     ),
   );
+  for (const line of votesCongressLines(d.nightly.votes_congresses)) {
+    p("");
+    p(line);
+    p("");
+  }
   const skips = votesSkipsLine(d.nightly.votes_skips);
   if (skips) {
     p("");

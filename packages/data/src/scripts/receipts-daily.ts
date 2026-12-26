@@ -49,6 +49,7 @@ import { type MemoryDay } from "../lib/box-health-series";
 import { type HeldRing, runThenBank } from "../lib/ring-bank";
 import { type DispatchStamp, type NightlyRunRow, isAlreadyRanRun, personLinksWanted } from "./receipts-format";
 import type { PersonLinksReceipt } from "./receipts-person-links";
+import type { CongressRead } from "../pipelines/congress/votes";
 import {
   type Bands,
   type CanaryCondition,
@@ -377,9 +378,10 @@ ORDER BY started_at`;
  * FIX-1238 — the nightly window's latest `congress_votes` row. `skipped_rolls`
  * is the vote writer's record of rolls it did not insert because the bill has
  * no `bill_details` row (the FK target of `votes.bill_proposal_id`).
+ * `congresses` is what the run read of each Congress (FIX-1552).
  */
 const Q_VOTES_SKIPS = `
-SELECT rows_failed, metadata->'skipped_rolls' AS skipped_rolls
+SELECT rows_failed, metadata->'skipped_rolls' AS skipped_rolls, metadata->'congresses' AS congresses
 FROM public.data_sync_log
 WHERE pipeline = 'congress_votes'
   AND started_at >= $1::timestamptz
@@ -1181,6 +1183,9 @@ async function main(): Promise<void> {
             })),
           };
 
+    // FIX-1552 — written by votes.ts, read back whole.
+    const votesCongresses = Array.isArray(votesRows[0]?.["congresses"]) ? (votesRows[0]["congresses"] as CongressRead[]) : null;
+
     // FIX-1273 — the window's tag_rules row and the FIX-1259 kept counts.
     const keptRows = await r.run<Record<string, unknown>>("tag_rules_kept", Q_TAG_RULES_KEPT, [
       windowStart.toISOString(),
@@ -1546,6 +1551,7 @@ async function main(): Promise<void> {
         runs,
         dispatcher,
         votes_skips: votesSkips,
+        votes_congresses: votesCongresses,
         tag_rules_kept: tagRulesKept,
       },
       cron_jobs: cronJobs,

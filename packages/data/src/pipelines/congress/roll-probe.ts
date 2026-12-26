@@ -155,6 +155,8 @@ export interface RollProbeSummary {
   transient: number;
   stored: number;
   missReasons: Record<string, number>;
+  /** FIX-1552: the highest roll asked for, by its roll_call_id; null when none was. */
+  newestAsked: string | null;
   /** FIX-1552: the rolls answered with another roll's file, and what each file said it was. */
   refused: Array<{ asked: string; file: string }>;
   /** FIX-1552: rolls taken whose file lacks an identity field `check` compares. */
@@ -200,7 +202,7 @@ export async function probeSessionRolls<T>(
   const recheck = opts.recheck ?? NONE;
   const sleep = opts.sleep ?? realSleep;
   const s: RollProbeSummary = {
-    fetched: 0, rolls: 0, misses: 0, transient: 0, stored: 0, missReasons: {}, refused: [], unchecked: 0, stop: null,
+    fetched: 0, rolls: 0, misses: 0, transient: 0, stored: 0, missReasons: {}, newestAsked: null, refused: [], unchecked: 0, stop: null,
     polite:
       opts.seen !== undefined || opts.recheck !== undefined || opts.order !== undefined ||
       opts.skipTail !== undefined || opts.blocked !== undefined || opts.paceMs !== undefined,
@@ -239,10 +241,15 @@ export async function probeSessionRolls<T>(
     }
   };
 
+  let topAsked = 0;
   /** One roll: its GET, then a retry after each wait while it answers blocked. */
   const fetchRoll = async (rollNum: number): Promise<Attempt<T> & { url: string }> => {
     const url = opts.urlFor(rollNum);
     s.fetched++;
+    if (rollNum > topAsked) {
+      topAsked = rollNum;
+      s.newestAsked = opts.rollCallIdFor(rollNum);
+    }
     let a = await attempt(rollNum, url, null);
     const waits: number[] = [];
     for (const waitMs of opts.blocked?.retryDelaysMs ?? []) {

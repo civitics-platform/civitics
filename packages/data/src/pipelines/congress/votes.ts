@@ -81,6 +81,7 @@ import {
   checkRollFile,
   detailUpsertRow,
   houseRollFields,
+  newestRoll,
   rollIdentity,
   senateRollFields,
   writeVoteRollRows,
@@ -123,6 +124,28 @@ export interface VotesPipelineOptions {
 export interface VotesPipelineResult {
   proposalsUpserted: number;
   votesInserted: number;
+}
+
+/** One chamber of a {@link CongressRead}. */
+export interface ChamberRead {
+  /** The newest roll in `votes` when the run ended; null for none, or for a set that could not be read. */
+  newest_stored: string | null;
+  /** The skip-check's read of the stored rolls failed, so `newest_stored` holds only what this run wrote. */
+  stored_unread: boolean;
+  /** The newest roll asked for, stored or not; null when none was. */
+  newest_asked: string | null;
+  /** Requests answered with another roll's file. */
+  refused: number;
+}
+
+/** FIX-1552: what a run read of one Congress; the sync row's `metadata.congresses`, in the order read. */
+export interface CongressRead {
+  congress: number;
+  bills_listed: number;
+  /** Of the four bills lists, how many could not be fetched. */
+  bill_lists_failed: number;
+  house: ChamberRead;
+  senate: ChamberRead;
 }
 
 /** What a run reads and writes through. Only a test passes its own (votes-turn.test.ts). */
@@ -793,6 +816,7 @@ export async function runVotesPipeline(
   // files stored though they lack a field that says which roll they are.
   const refusedFiles: Array<{ asked: string; file: string }> = [];
   let uncheckedFiles = 0;
+  const congressesRead: CongressRead[] = [];
   // FIX-1448 — every roll whose votes landed, for its vote_rolls row.
   const rollRowsLanded: Array<{ rollCallId: string; rollRow: DetailUpsert | null }> = [];
   // FIX-1467 — rolls not stored because too few of their recorded votes resolve.
@@ -832,6 +856,11 @@ export async function runVotesPipeline(
   // FIX-1467: refuse a roll too few of whose recorded votes resolve.
   const short = refuseShort ? isShortRoll : undefined;
   console.info(`\n=== Congress ${congress} ===`);
+  let billsListed = 0;
+  let billListsFailed = 0;
+  const houseProbes: RollProbeSummary[] = [];
+  let houseUnread = false;
+  let senateUnread = false;
 
   // -------------------------------------------------------------------------
   // Step 1: Sync bills from Congress.gov API
@@ -861,8 +890,10 @@ export async function runVotesPipeline(
         apiKey
       );
       bills = listData.bills ?? [];
+      billsListed += bills.length;
       console.info(`  Got ${bills.length} ${label}`);
     } catch (err) {
+      billListsFailed++;
       console.error(`  Error fetching ${label}:`, err);
       continue;
     }
@@ -958,6 +989,7 @@ export async function runVotesPipeline(
           if (row.roll_call_id) houseExistingIds.add(row.roll_call_id);
         }
       } catch (err) {
+        houseUnread = true;
         console.warn(`  House skip-check load error (${pattern}): ${err instanceof Error ? err.message : String(err)}`);
       }
     }
@@ -1029,6 +1061,7 @@ export async function runVotesPipeline(
         console.error(`    House roll ${rollNum} (session ${session}): unexpected error —`, err);
       }
     });
+    houseProbes.push(summary);
     refusedFiles.push(...summary.refused);
     uncheckedFiles += summary.unchecked;
   }
@@ -1143,6 +1176,7 @@ export async function runVotesPipeline(
         if (row.roll_call_id) senateExistingIds.add(row.roll_call_id);
       }
     } catch (err) {
+      senateUnread = true;
       console.warn(`  Senate skip-check load error: ${err instanceof Error ? err.message : String(err)}`);
     }
     console.info(`  Pre-loaded ${senateExistingIds.size} existing Senate roll IDs`);
@@ -1314,6 +1348,22 @@ export async function runVotesPipeline(
   shortRolls.push(...[...houseWrite.unstored, ...senateWrite.unstored]
     .filter((u) => u.reason === "short_roll")
     .map((u) => u.roll));
+
+  // FIX-1552: which Congress a night read, and how far. Without it a night that
+  // asked for nothing of a new Congress looks like a recess.
+  const chamberRead = (probes: RollProbeSummary[], existing: Iterable<string>, landed: string[], unread: boolean): ChamberRead => ({
+    newest_stored: newestRoll([...existing, ...landed]),
+    stored_unread: unread,
+    newest_asked: newestRoll(probes.flatMap((p) => p.newestAsked ?? [])),
+    refused: probes.reduce((n, p) => n + p.refused.length, 0),
+  });
+  congressesRead.push({
+    congress,
+    bills_listed: billsListed,
+    bill_lists_failed: billListsFailed,
+    house: chamberRead(houseProbes, houseExistingIds, houseWrite.landed, houseUnread),
+    senate: chamberRead(senateProbes.map((p) => p.summary), senateExistingIds, senateWrite.landed, senateUnread),
+  });
   } // each Congress
 
   const senateTally: SenateKeyTally = runTally ?? newSenateTally(await senateKeyRun);
@@ -1407,6 +1457,7 @@ export async function runVotesPipeline(
       failed: skippedRolls.length + insertFailures.length + billKeyConflicts.length + shortRolls.length,
       estimatedMb,
       metadata: {
+        congresses: congressesRead,
         short_rolls: shortRolls,
         // FIX-1552: not in rows_failed. Past a session's end another roll's
         // file is one more way a feed says there is no such roll.

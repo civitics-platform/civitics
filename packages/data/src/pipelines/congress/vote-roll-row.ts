@@ -153,6 +153,17 @@ export function rollIdentity(rollCallId: string): RollIdentity | null {
   return null;
 }
 
+/** The newest of one Congress's roll_call_ids: the later session's highest number. Null for none. */
+export function newestRoll(rollCallIds: Iterable<string>): string | null {
+  let newest: RollIdentity | null = null;
+  for (const id of rollCallIds) {
+    const r = rollIdentity(id);
+    if (!r) continue;
+    if (!newest || r.session > newest.session || (r.session === newest.session && r.roll_number > newest.roll_number)) newest = r;
+  }
+  return newest?.roll_call_id ?? null;
+}
+
 /** The roll_call_id a Senate roll is stored under. */
 export function senateRollCallId(congress: number, session: number, rollNumber: number): string {
   return `senate-${congress}-${session}-${String(rollNumber).padStart(5, "0")}`;
