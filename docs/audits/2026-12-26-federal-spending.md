@@ -12,6 +12,11 @@ Three letters are used throughout, for one award:
 - **(b)** the running total the file prints on its latest transaction;
 - **(c)** what our loader would store from that file.
 
+> **Built since (cc-497, the same day):** repair R2, with a check on contracts, and
+> the two faults in front of it (FIX-1564). It is rehearsed on the clone and not
+> loaded on prod. See "The repair, rehearsed on the clone" and "The first load on
+> prod" below. Everything above them describes prod before any load.
+
 ## In short
 
 - **The stored amounts are wrong, mostly far too low.** A row holds one
@@ -590,6 +595,167 @@ All three first need the two faults the prompt did not know of: the listing
 partial. The pages that print or rank one that can be over 10 % wrong are all
 those in question 7's table except the industry label. `/donors/[id]` prints
 single awards, so it can be checked line by line against usaspending.gov.
+
+## The repair, rehearsed on the clone (cc-497)
+
+One award in sixteen by a hash of the key, and the 20 of question 6, from both
+FY2026 Fulls and then both December deltas, through the loader's own entry point.
+The first contracts run was killed on purpose at line 1,500,000 and resumed. The
+clone was put back afterwards: 211,027 rows, equal by checksum.
+
+**Are the amounts right?** 19 of the 20 audited awards are within 1 % of
+USASpending's own record, read again that evening.
+
+| award | clone before | prod today | after | theirs | taken from | within 1 % |
+|---|---:|---:|---:|---:|---|---|
+| `CONT_AWD_HT940216C0001_9700_-NONE-_-NONE-` | $80,000,000 | $67,000,000 | $51,274,827,023 | $51,274,764,117 | running_total | yes |
+| `CONT_AWD_DEAC0343SF00048_8900_-NONE-_-NONE-` | $14,000 | $15,545,576 | $37,009,975,424 | $18,009,881,071 | running_total | **no** |
+| `CONT_AWD_DEAC3243AL00036_8900_-NONE-_-NONE-` | $236,000 | $49,773,754 | $35,295,925,219 | $35,295,925,219 | running_total | yes |
+| `CONT_AWD_N0002417C2117_9700_-NONE-_-NONE-` | $153,784,050 | $2,644,813,959 | $32,165,933,631 | $32,341,314,343 | sum | yes |
+| `CONT_AWD_N0002418C2130_9700_-NONE-_-NONE-` | $36,609,980 | $33,932,587 | $15,005,156,440 | $14,998,714,887 | sum | yes |
+| `CONT_AWD_HT940216C0002_9700_-NONE-_-NONE-` | $14,851 | $519,140 | $23,484,451,360 | $23,484,451,360 | running_total | yes |
+| `ASST_NON_4339DRPRP00000001_070` | $99,936 | $1,029,177 | $35,214,739,555 | $35,211,473,228 | running_total | yes |
+| `ASST_NON_4340DRVIP00000001_070` | $1,098,496 | $76,450 | $21,303,168,117 | $21,298,380,756 | running_total | yes |
+| `ASST_NON_4480DRNYP00000001_070` | $219,927 | $21,907 | $17,302,039,176 | $17,300,087,875 | running_total | yes |
+| `ASST_NON_69A36522503700AMTDC_069` | $3,130,357,037 | $3,128,000,000 | $15,642,357,037 | $15,642,357,037 | running_total | yes |
+| `ASST_NON_4482DRCAP00000001_070` | $2 | $86,259,478 | $14,757,470,642 | $14,757,470,642 | running_total | yes |
+| `ASST_NON_4485DRTXP00000001_070` | $305,014 | $4,591,641 | $14,406,056,594 | $14,406,047,159 | running_total | yes |
+| `CONT_AWD_N4008526F0391_9700_N4008526D0011_9700` | $110,000 | $110,000 | $95,772 | $95,772 | running_total | yes |
+| `CONT_AWD_2031JW24F00111_2046_NNG15SC71B_8000` | - | $5,109 | $14,222 | $14,222 | running_total | yes |
+| `CONT_AWD_47QSSC26P1SS8_4732_-NONE-_-NONE-` | $73 | $73 | $0 | $0 | running_total | yes |
+| `CONT_AWD_HSCG8316JPP2002_7008_GS00P08BSD0560_4740` | $810,068 | $51,149 | $8,412,447 | $8,412,447 | running_total | yes |
+| `ASST_NON_NC06900000123D_086` | - | $55,826 | $674,419 | $674,419 | running_total | yes |
+| `ASST_NON_693JJ22430000Y001IA0035087_069` | $32,895 | $32,895 | $3,431,900 | $3,431,900 | running_total | yes |
+| `ASST_NON_2237795_049` | $57,999 | $17,000 | $800,000 | $800,000 | running_total | yes |
+| `ASST_NON_MO00100005625D_086` | $26,202 | $78,478 | $314,432 | $314,432 | running_total | yes |
+
+The miss is the University of California's laboratory contract. The office reports
+about double, and no December file holds the award's whole history, so nothing can
+contradict it.
+
+- **Every stored row equals the fold:** 335,706 contracts and 35,392 grants,
+  checked by separate code. The first pass had 2 contracts wrong; the fault was
+  fixed and both files of each category were run again.
+- **The witness**, 100 awards of each kind: contracts 80 equal, 94 within 1 %, 2
+  off by over 5 %; grants 84, 95 and 2. The limit is 5 of 100.
+- **A second run of all four files** read 449,000 awards, added none and rewrote 18.
+
+**The rule for contracts.** The sum is taken when the archive holds the award's
+whole history and the running total is over 1 % away from it.
+
+| what the file shows (December delta) | awards | FY2026 money missing from the delta |
+|---|---:|---:|
+| modification 0, one row, running total disagrees | 25,681 | 7,400 awards |
+| modification 0 and two rows or more | 260,693, of which 224,157 are in the Full too | 507 awards, 0.2 % |
+
+A modification 0 alone is therefore no proof; with a second row it is. On 60 awards
+where the two figures disagree by over 1 %, read from USASpending's own record:
+
+| | awards | sum nearer | sum's total error | running total's total error |
+|---|---:|---:|---:|---:|
+| 2 or more transaction-number series, 30 largest gaps | 27 | 27 | $1.1B | $117.6B |
+| one series, 30 largest gaps | 3 | 2 | $4.2B | $3.4B |
+| 2 or more series, by hash | 7 | 5 | $0.9B | $1.1B |
+| one series, by hash | 23 | 12 | $0.01B | $0.03B |
+
+- **Why the running total fails:** a contract can be booked under several
+  transaction numbers, and each prints its own total. An F-15 contract
+  (`FA862511C6600`) prints $4.76B; its real total is $31.74B. This was not known
+  when the repair was chosen.
+- **With one series it is close to a coin toss.** Most of the awards where the
+  running total was right had a new transaction in USASpending's record since the
+  file was made: Defense's actions are published 90 days late, and the office's
+  figure already counts them. There the sum catches up with a later delta.
+- **What no check reaches:** of the 500 largest contracts in the two December
+  files, 135 ($613B) keep a running total that could not be checked. Of all
+  contracts 309,440 do ($1,506B). Another 416 of them show two or more series; for
+  those, adding up each series' last running total gives $99B against the $80B
+  that is stored. That was not built.
+
+**Measured** (the clone's walls are not prod's):
+
+| | contracts | grants |
+|---|---:|---:|
+| fold, Full / delta | 166 s / 118 s | 59 s / 51 s |
+| fold, peak memory | 559 MB | 506 MB |
+| fold, peak disk beside the archive | 253 MB | 39 MB |
+| rows sent, Full / delta | 313,987 / 23,629 | 31,236 / 5,022 |
+| of them new | 126,520 / 20,537 | 11,781 / 1,235 |
+| seconds to load, without the witness | about 260 | about 45 |
+| write-ahead log | 6.3 GB | 2.7 GB |
+| dead rows left in `financial_relationships` | about 240,000 | cleared by autovacuum |
+
+The log is 18 KB a contract row, because one award in sixteen touches nearly as
+many pages as all of them would. A whole load writes less for each row; how much
+less was not measured.
+
+**89 % of the contract rewrites change no amount** (168,610 of 188,651): the row
+only gains `amount_basis` and `as_of`. That is decision B5's price.
+
+**Other things the files showed:**
+- `F009` is a new assistance code in neither list: 1,827 rows in the December
+  delta. It is skipped and named in the run's metadata. What it means was not read.
+- Awards we store that only deletions name: 1 contract ($128,773) and 1 grant
+  ($7.5M) in the sixteenth.
+- Agencies in the files that match none of ours, largest first, by running total in
+  the FY2026 Fulls (`F` codes not included): Agency for International Development
+  ($38.9B grants, $9.2B contracts), Corporation for National and Community Service
+  ($2.2B, $0.2B), Smithsonian Institution ($2.1B contracts), Millennium Challenge
+  Corporation ($1.1B, $0.5B), National Archives ($0.8B contracts), Election
+  Assistance Commission ($0.7B grants). Their awards are not stored.
+
+## The first load on prod
+
+**First, a fault that no load repairs.** The clone holds 1,925 contract rows from
+the API loader retired in May, keyed by the bare contract number
+(`HT940216C0001`). They hold totals from April, $2,176B in all, 84 % of the clone's
+contract dollars. 1,071 of them have a properly keyed row for the same number. Once
+that row holds the total too, those awards count twice, by about $1,500B on every
+page that adds contracts up. The loader never touches the old rows. Prod very
+likely has them and was not read; cc-498 found them on the same day.
+
+Hours: writing at 2.8 ms a row, which is what October's two prod runs fit (cc-215,
+cc-217: 1.15 ms a row sent and 1.63 ms a row changed), a 60 s rest between parts,
+and the download, fold and witness. Rows are the clone's sixteenth times 16. Prod
+holds more awards than the clone, so more are updates and fewer are new. "Left" is
+the share of stored rows still holding one payment, on the clone.
+
+| step | command (`:prod`, with `--max-minutes 270`) | rows | hours | repairs | left after it |
+|---|---|---:|---:|---|---|
+| 0 | count the bare-number rows; save id, amount, date, recipient and metadata of every contract and grant row | – | 0.5 | nothing; it is the way back | all |
+| 1 | `--category contracts --force` | 5.0M + 0.4M | 5 (3.5 to 8), two evenings | every contract with an action in FY2026, and those changed since 11-10 | contracts 7.8 % |
+| 1b | the bare-number rows that now have a twin, by a supervised delete | about 1,100 | 0.1 | the double count | the same |
+| 2 | `--category assistance --force` | 0.5M + 0.1M | 0.7 | grants the same way, and the `F` codes, about 200,000 new rows | grants 37.8 % |
+| 3 | `--fy 2025 --only-stored`, both | 160,000 + 80,000 | 1 | awards last paid in FY2025 | 3.1 % / 23.8 % |
+| 4 | `--fy 2024 --only-stored`, both | 38,000 + 64,000 | 1 | FY2024 | 1.9 % / 12.7 % |
+| 5 | `--fy 2023`, then `2022`, both | 28,000 + 53,000 | 2 | FY2023 and FY2022 | 1.0 % / 3.4 % |
+| 6 | `--fy 2021` back to `2007`, both | 32,000 + 20,000 | about 12, any evening | the rest | under 0.1 % |
+
+- **Order.** Newest year first: a newer year's file holds the later answer, and an
+  older one never overwrites it. Step 1b comes the same evening as step 1's end.
+- **Evenings.** Tuesday to Saturday, 21:30Z to 02:45Z. Step 1 does not fit in one.
+  It stops by itself and the same command goes on from its line. Two evenings are
+  also better for the table: the 03:00Z vacuum lets the second reuse the space the
+  first one freed. About 4M rewritten rows leave as many dead ones.
+- **What can wait:** steps 5 and 6. Steps 1 to 4 reach all but 1.9 % of contracts
+  and 12.7 % of grants.
+- **Steps 3 to 6 were not rehearsed.** `--only-stored` is tested, and no older
+  year's file was downloaded. Each asks for about 5,000 reads of 1,000 keys and few
+  writes; `--breather-s 10` is reasonable there.
+- **An older year's file seldom holds a whole history,** so those contracts take
+  the running total unchecked.
+- **FY2027 has no Full.** An action signed since 10-01 and last changed before
+  11-10 is in no listed file. An award with one shows its total before that action
+  until the next delta that names it, and an award signed in that window is
+  missing. When the Full is out: `--fy 2027`, without `--only-stored`.
+- **When step 2 is done:** `AWARD_AMOUNTS_PARTIAL` (cc-498) can go to `false`, if
+  Craig accepts what is still left; otherwise after step 4.
+
+**A cheaper step 1, for Craig and Cowork to choose.** If a row whose amount, date
+and recipient are already right were left alone, step 1 would write roughly 1 to 2
+million rows and fit in one evening. A row without `amount_basis` would then mean
+"not reached, or right already", and the count in OPERATIONS would no longer say
+how far the repair has got.
 
 ## How this was checked
 

@@ -134,28 +134,48 @@ financial summary.
   entities. `IRS990_TAX_YEARS=2022,2023,2024` overrides the default three years.
 
 ### USASpending.gov
-- Full FY bulk archive, all agencies in `public.agencies`, all award sizes.
-  Contracts (`data:usaspending-bulk`) and assistance — grants 02/03/04/05/11
-  (`data:usaspending-bulk-assistance`, FIX-114) — run independently.
+- Full FY bulk archives and monthly deltas, all agencies in `public.agencies`,
+  all award sizes. Contracts (`data:usaspending-bulk`) and grants
+  (`data:usaspending-bulk-assistance`, FIX-114) run independently.
+- **A contract or grant row holds the award's TOTAL to date (FIX-1298)**, not one
+  payment of it. `metadata.amount_basis` (`running_total` or `sum`) and
+  `metadata.as_of` (the latest action's date, also `occurred_at`) say so. A row
+  WITHOUT `amount_basis` still holds one payment: the repair has not reached it.
+  A total may be zero or negative. `usaspending_award_id` is the AWARD's key.
+- **The files hold transactions; `usaspending-bulk/reduce.ts` folds each archive
+  to one line an award first**, outside Postgres. Never write transactions as
+  they come, and never filter by sign before the fold.
+- **Contracts print a running total that can be wrong** (one series of several,
+  or doubled). `amount.ts` takes the sum instead when the archive holds the whole
+  history and the two are over 1 % apart; its header has the rule and the proof.
+- An older file never overwrites a newer answer (`writer.ts` `decideAward`).
+- **The file list comes from USASpending's API, and an answer that is not a
+  listing fails the run** (`listing.ts`). The archive's own listing answers 403.
+- **Grant codes are `02 03 04 05 11 F001 F002 F010`** (`codes.ts`). A code in
+  neither list is skipped and named in `metadata.assistance_codes_unknown`.
+- **A delta over 45 days after the baseline is refused.** `--force` reads the
+  newest Full, then the delta; `--accept-gap` reads the delta and keeps the hole.
 - **Every archive, Full or Delta, holds MULTIPLE 1,000,000-row CSV parts.**
-  `usaspending-bulk/zip.ts` `openCsvParts` enumerates them all (FIX-766).
-  "Exactly 1,000,000 rows read" is the tell of a first-part-only truncation.
-  A delta is not small (FIX-1274; playbook A1).
+  `zip.ts` `openCsvParts` enumerates them all (FIX-766). A delta is not small
+  (FIX-1274; playbook A1).
 - State lives in `pipeline_state.usaspending_bulk_state` (per category,
-  FIX-739). Every run checkpoints per completed part, so a killed run resumes
-  the same archive, idempotent on `*_award_unique_key` (FIX-1274). The FR upsert
-  skips byte-identical rows.
+  FIX-739): the baseline, and a cursor that is a line of the reduced file. A
+  killed run goes on from its last saved line. What is stored already is read
+  first and not sent again.
 - **Manual `workflow_dispatch` only** (`usaspending-bulk.yml`; the schedule came
   off in FIX-1291, and both pipelines are held in `rollup_watch_overrides`).
 - **Supervised prod run:** `cd packages/data && pnpm run data:usaspending-bulk:prod -- --category contracts --max-minutes 240`.
   It runs under the FIX-950 claim. The CI entry never claims: it writes
-  `skipped` while a session is held. The dials (`--category`, `--max-parts`,
-  `--max-minutes`, `--gate-wait-s`, `--breather-s`, `--keep-archive`,
-  `--local-archive`) are parsed in `usaspending-bulk/flags.ts`.
+  `skipped` while a session is held. The dials are in `flags.ts`. Older years:
+  `--fy N --only-stored`.
+- When a category completes, up to 200 awards are compared with USASpending's own
+  record (`witness.ts`); over 5 % of them off by over 5 % ends the run `partial`.
+  How to read that, a refused listing, a gap and the deleted list:
+  `docs/OPERATIONS.md` §The USASpending loader.
 - When a category completes, the tail vacuums `external_source_refs` only. FR
   and FE belong to their scheduled owners (FIX-1191, FIX-1152; playbook C5).
-- `-- --force` re-runs Full. It does NOT claim over live writers: the claim
-  refuses (exit 2) until they finish.
+- `--force` does NOT claim over live writers: the claim refuses (exit 2) until
+  they finish.
 
 ### OpenStates
 **Bulk-first, API as fallback** (FIX-160). `data:states` is the bulk people

@@ -6434,6 +6434,89 @@ runs' keys of every slice that process stamped.
   back would lose that run's keys. File 3 does not mind a landing in between.
 - **Each file is one transaction:** a refusal leaves nothing behind.
 
+### The USASpending loader (FIX-1298)
+
+`packages/data/src/pipelines/usaspending-bulk/`. It reads USASpending's archives
+and stores one row an award, at the award's total to date. A run plans its files,
+folds each archive to one line an award on disk, writes the lines in parts of
+250,000 awards, and then checks itself. Every fact below is on the run's
+`data_sync_log` row (`usaspending_bulk`, `usaspending_bulk_assistance`).
+
+| what you want | command, from `packages/data` |
+|---|---|
+| the monthly delta | `pnpm run data:usaspending-bulk:prod -- --category contracts --max-minutes 240` |
+| catch up after a gap | add `--force`: the newest Full, then the delta |
+| one older year, awards we hold only | `--fy 2025 --only-stored` |
+| go on after a kill or a dial stop | the same command again |
+
+A resumed run says `Going on from line N`. The archive and its fold stay in the
+temp folder (`usaspending-bulk/`) until the category completes, about 4.5 GB for
+all four December files. A run that names other files starts over; the log says
+`Discarded …`.
+
+**A listing that was refused.** `status = failed`, and `error_message` starts with
+`USASpending's file listing`. It quotes the answer: an HTTP status that is not
+200, a body that is not JSON, or a list with no file of the category. Nothing was
+read or written, and the baseline did not move. Try the request by hand:
+
+```bash
+curl -s -X POST -H 'Content-Type: application/json' -d '{"agency":"all","fiscal_year":2026,"type":"contracts"}' https://api.usaspending.gov/api/v2/bulk_download/list_monthly_files/
+```
+
+`complete` with nothing loaded now means one thing: the list was read, it names a
+delta, and we have that delta.
+
+**A gap.** `error_message` starts with `Refused: N days lie between`. USASpending
+lists only the newest delta, and does not say when it starts, so more than 45 days
+after our baseline a delta may have come and gone. `metadata.chain` has the dates.
+- `--force` is the answer: the Full holds everything for its fiscal year. What
+  stays missing is a change to an award of another year that fell between the two
+  deltas. An older year's Full (`--fy N --only-stored`) mends that year.
+- `--accept-gap` reads the delta alone. `metadata.chain.accepted` then says so.
+
+**The witness.** `metadata.witness`: `read` awards were compared with USASpending's
+own record, `equal`, `within_1_pct` and `off` (by over 5 %) count them, and `misses`
+lists the ones that are off, in dollars. `status = partial` with
+`stop_reason = witness` means over 5 % of them were off. Every line WAS loaded and
+the baseline moved; a re-run would find nothing to do. Look at `misses`:
+- ours about twice theirs: an office's doubled running total, on an award whose
+  history the file does not hold. `metadata.awards.unchecked` counts those awards;
+- ours far below theirs on a Defense award: an action published since the file was
+  made. Defense's actions come out 90 days late;
+- many small ones, all wrong the same way: a column changed its meaning. Stop.
+
+`unread` awards were not answered. A run whose `read` is 0 is unconfirmed, and the
+log says so.
+
+**The deleted list.** `metadata.deleted_awards.stored` holds the awards we store
+that USASpending's deletion rows name and no file of the run shows live. The loader
+never deletes them. A deletion row names one transaction, so an award on the list
+can still be alive through a transaction the files did not carry. For each key,
+open `https://www.usaspending.gov/award/<key>/`; only one that is gone there is
+deleted, by hand, with Craig's yes on the exact statement.
+
+```sql
+SELECT d->>'key' AS award, d->>'dollars' AS dollars
+  FROM data_sync_log l, jsonb_array_elements(l.metadata->'deleted_awards'->'stored') d
+ WHERE l.id = '<the run>';
+```
+
+**How far the repair has got.** Rows with no `amount_basis` still hold one payment.
+This counts them, and it reads every contract and grant row, so give it a limit:
+
+```sql
+SELECT relationship_type, count(*) AS n, count(*) FILTER (WHERE metadata ? 'amount_basis') AS repaired
+  FROM financial_relationships WHERE relationship_type IN ('contract', 'grant') GROUP BY 1;
+```
+
+A contract row keyed by a bare contract number (`HT940216C0001`, no `CONT_` in
+front) is from the API loader retired in May 2026. This loader never touches it. It
+holds a total from April, so once the properly keyed row of the same award holds
+its total too, the award counts twice.
+
+The order of the first load on prod, with hours:
+`docs/audits/2026-12-26-federal-spending.md` §The first load on prod.
+
 ### The EDGAR daily 13D/G scan (FIX-1394, FIX-1410)
 
 `edgar_daily` (`runEdgarDailyPipeline()` in `packages/data/src/pipelines/edgar/`,
