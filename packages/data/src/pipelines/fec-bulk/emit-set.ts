@@ -237,3 +237,99 @@ export async function stampEmitRunsComplete(
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------
+// FIX-1542 — one run a slice
+// ---------------------------------------------------------------------------
+
+/**
+ * More older runs than this still holding keys is a backlog, not a week's
+ * leftover, and the prune leaves it alone. Two is the ordinary Sunday: the PAC
+ * arm stamps on Saturday's run as well, and only a landing prunes.
+ */
+export const PRUNE_MAX_OLDER_RUNS = 2;
+
+/** Each of the prune's statements; withDirectClient's own 90min is for the landing's writes. */
+export const PRUNE_STATEMENT_TIMEOUT = "5min";
+
+/**
+ * Delete the keys of the runs each just-stamped slice has outgrown. The audit
+ * only ever reads a slice's newest run (resolveEmitRun), so an older run's keys
+ * are weight: 7.46 GB of them had gathered on prod by 2026-12-23.
+ *
+ * Never the run just stamped, never a run that is not complete, never one that
+ * started after it. The ledger's rows stay: they are the only record of each
+ * week's counts.
+ *
+ * Which older runs still hold keys is one index probe a run. The LIMIT keeps the
+ * probe from being planned as a join over the whole table, and enable_seqscan is
+ * off for it because the statistics still name a run whose keys are gone.
+ */
+export async function pruneOlderEmitRuns(
+  client: Client,
+  stamped: ReadonlyArray<{ runId: string; cycleYear: number; source: EmitSource }>,
+): Promise<void> {
+  await client.query(`SET statement_timeout = '${PRUNE_STATEMENT_TIMEOUT}'`);
+  for (const { runId, cycleYear, source } of stamped) {
+    const slice = `cycle ${cycleYear} ${source}`;
+    await client.query("SET enable_seqscan = off");
+    const older = await client.query<{ run_id: string }>(
+      `SELECT r.run_id::text AS run_id
+         FROM public.fec_emit_runs s
+         JOIN public.fec_emit_runs r
+           ON r.cycle_year = s.cycle_year AND r.source = s.source
+          AND r.run_id <> s.run_id
+          AND r.started_at < s.started_at
+          AND r.complete_at IS NOT NULL
+        CROSS JOIN LATERAL (
+          SELECT 1 FROM public.fec_emit_keys k
+           WHERE k.run_id = r.run_id AND k.cycle_year = r.cycle_year AND k.source = r.source
+           LIMIT 1) held
+        WHERE s.run_id = $1 AND s.cycle_year = $2 AND s.source = $3
+          AND s.complete_at IS NOT NULL
+        ORDER BY r.started_at`,
+      [runId, cycleYear, source],
+    );
+    await client.query("RESET enable_seqscan");
+
+    if (older.rows.length > PRUNE_MAX_OLDER_RUNS) {
+      console.warn(
+        `  ! emit keys not pruned — ${slice}: ${older.rows.length} older runs still hold keys, over ` +
+          `${PRUNE_MAX_OLDER_RUNS}; nothing deleted (FIX-1542; scripts/fix1542-build-kept.sql clears a backlog)`,
+      );
+      continue;
+    }
+    for (const { run_id } of older.rows) {
+      const t0 = Date.now();
+      const res = await client.query(
+        `DELETE FROM public.fec_emit_keys
+          WHERE run_id = $1 AND cycle_year = $2 AND source = $3`,
+        [run_id, cycleYear, source],
+      );
+      console.info(
+        `  ⟳ emit keys pruned — ${slice}: ${(res.rowCount ?? 0).toLocaleString()} keys of run ${run_id} ` +
+          `in ${((Date.now() - t0) / 1000).toFixed(1)}s (FIX-1542)`,
+      );
+    }
+  }
+}
+
+/**
+ * The landing's call into the prune. It never rejects: the landing it follows is
+ * complete, stamped and recorded, and nothing here may change that. The first
+ * error ends the prune, in one warning; the next landing tries again.
+ */
+export async function pruneAfterLanding(
+  stamped: ReadonlyArray<{ runId: string; cycleYear: number; source: EmitSource }>,
+  withClient: (fn: (client: Client) => Promise<void>) => Promise<void>,
+): Promise<void> {
+  if (stamped.length === 0) return;
+  try {
+    await withClient((client) => pruneOlderEmitRuns(client, stamped));
+  } catch (err) {
+    console.warn(
+      `  ! emit keys not pruned: ${err instanceof Error ? err.message : String(err)} ` +
+        `(FIX-1542; the landing is complete, the next one tries again)`,
+    );
+  }
+}

@@ -177,6 +177,7 @@ import { acquireFecPipelineLock } from "./pipeline-lock";
 import {
   createEmitSink,
   emitRunId,
+  pruneAfterLanding,
   stampEmitRunsComplete,
   type EmitSink,
   type EmitSource,
@@ -1417,6 +1418,9 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
       emitSinks.set(k, sink);
       return sink;
     };
+    // FIX-1542 — the slices this process stamped, for the prune after the landing.
+    const stampedSinks: EmitSink[] = [];
+    let runStateCleared = false;
     // The pas2 arm — unlike the two indiv stages — is a SINGLE un-cursored batch
     // with no resume, so "a resumed run continues the same set" is vacuous for it.
     // A per-process identity is therefore sound where the indiv arms need the file's.
@@ -1712,6 +1716,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
           const pacStamped = await withDirectClient((client) =>
             stampEmitRunsComplete(client, [pacSink]),
           );
+          if (pacStamped.length > 0) stampedSinks.push(pacSink);
           for (const { keys } of pacStamped) {
             console.info(`    ⟳ emit set complete — cycle ${CYCLE} fec_bulk_pac: ${keys.toLocaleString()} keys (FIX-1184)`);
           }
@@ -2714,6 +2719,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
         if (cycleSinks.length > 0) {
           try {
             const stamped = await withDirectClient((client) => stampEmitRunsComplete(client, cycleSinks));
+            stampedSinks.push(...cycleSinks.filter((sk) => stamped.some((st) => st.source === sk.source)));
             for (const { source, keys } of stamped) {
               console.info(`  ⟳ emit set complete — cycle ${runStateCompletedCycle} ${source}: ${keys.toLocaleString()} keys (FIX-1106)`);
             }
@@ -2723,6 +2729,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
         }
 
         await clearRunState(db);
+        runStateCleared = true;
         console.info(`  ⟳ Cleared fec_bulk_run_state — cycle ${runStateCompletedCycle} complete (FIX-754)`);
       } else {
         console.warn(
@@ -2861,6 +2868,11 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
       },
     };
     await completeSync(logId, result);
+
+    // FIX-1542 — after the sync row, so the prune cannot delay or fail anything
+    // the landing reports. Only a landing that cleared its run state prunes: a
+    // Saturday, or a night that stopped, stamps its pac slices and leaves them.
+    if (runStateCleared) await pruneAfterLanding(stampedSinks, withDirectClient);
     return result;
 
   } catch (err) {
