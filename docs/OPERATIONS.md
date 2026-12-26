@@ -1246,7 +1246,7 @@ person edits a line or runs a script. The Congress rows are read in full in
 | the IRS 990 tax years (this year less 3, 2 and 1) | 1 January | the weekly `irs990` run | yes | none |
 | the EDGAR quarter | 1 January, April, July, October | the daily 13D/G scan | yes | FIX-1410 |
 | the USAspending fiscal year (`currentFy`) | 1 October | the USAspending bulk run | yes; it reads the year before until the new archive is published | FIX-1268 |
-| the burn-rate layer's month | the 1st of each month | the daily cost check | yes, but it reads last month's day for about two weeks | FIX-1494 |
+| the burn-rate layer's month | the 1st of each month | the daily cost check | yes: each reading gets its month from the clock (§Cost detection, "Across a month boundary") | FIX-1494 |
 | the Census year and session: `TIGER_YEAR`, `CD_SESSION = "119"` and `CD119FP` (`districts-tiger`), the same in the map bake, `MAP_YEAR` in the app | when Census publishes new lines | the districts load, the drawn maps, an address's district | **no**, and they move together: a `cd120` file has no `CD119FP`, so `CD_SESSION` alone loads nothing | none |
 | the election dates (`elections/calendar.ts`) | after each election | `next_election_date`, weekly | yes, until the lists run out in 2032 | FIX-022 |
 | the governors (`governors/rule.ts`), by the start and end Wikidata's office gives | inauguration days: 20 between 1 and 19 January 2027 | the nightly's governors' pass | yes once its switch is on; it is off, so nothing is stored | FIX-1551 |
@@ -9438,36 +9438,37 @@ SELECT payload -> 'burn_rate' ->> 'reason', min(fetched_at), max(fetched_at), co
   FROM public.platform_usage_snapshot WHERE fetched_at > '2026-12-04T00:00Z' GROUP BY 1 ORDER BY 2;
 ```
 
-**Across a month boundary (cc-376, prod at 01:28:57–01:29:23Z 12-09;
-FIX-1494 filed, hygiene).** Read it: `SELECT * FROM public.get_platform_daily_cost_deltas(12)`,
-and the bucket read below.
+**Across a month boundary (FIX-1494, cc-484).** The function returns one row per
+`window_days` value, with no month, and its 14-day window spans two months until
+about the 14th. Read it: `SELECT * FROM public.get_platform_daily_cost_deltas(12)`.
+The rule (`packages/db/src/burn-rate.ts`) gives each index its month:
 
-- **The function returns one row per `window_days` value, with no month.**
-  At 01:28:57Z 12-09 it held 14 rows: December's days 1–8 and November's days
-  24–29. November's day 30 is absent. The 11-30 Pacific bucket's last snapshot
-  and the 12-01 bucket's first carry no `window_days`.
-- **The rule orders by that index.** `computeBurnRateDeltas` sorts by
-  `mtd_day` and differentiates only consecutive indexes. `evaluateBurnRate`
-  takes the last delta as the latest day. Its one caller,
-  `platform-snapshot.ts`, calls `readBurnRateSeries(anyDb, 12)` and passes no
-  month.
-  - So the latest day is November's day 29, at $0.3322. Its 7-day median,
-    $0.1971, mixes December's days 6–8 with November's days 25–28.
-  - The 01:00:59Z snapshot reads `day 29 consumption $0.3322 vs a 7-day median
-    of $0.1971 (1.7x)`, with `history_days` 12.
-- **December's own days,** gross less base, differentiated (the layer reads
-  none of them): day 2 $0.2721, day 3 $0.2896, day 4 $0.2357, day 5 $0.2973,
-  day 6 $0.2504, day 7 $0.1935, day 8 $0.8966.
-- **When it reads December.** The window is `fetched_at >= now() − 14 days`,
-  bucketed by Pacific day, with the first and last snapshot of each.
-  - A bucket's first snapshot (07:01Z) carries the day before. Its last
-    (06:31Z the next morning) carries its own.
-  - November's day 28 is carried by the 11-28 bucket's last snapshot and by
-    the 11-29 bucket's early ones, until that morning's counter step.
-  - Once the floor passes 11-29's step, about 07:00–09:30Z 12-13, day 29 has
-    no neighbour. The latest day is then December's 12 or 13.
-  - Until then, a December burn cannot trip the layer. The Cloudflare hourly
-    signal and the monthly bands do not read this series.
+- **The date comes from the clock.** Today is the function's own bucket, the
+  instant less 7 hours in UTC. An index up to one past today is this month's; a
+  larger one is last month's. On the last day of a month, an index of 1 is the
+  next month's day 1.
+- **Order is by date,** and a day's consumption is its reading less the day
+  before's. Any day after a gap is skipped.
+- **Day 1 counts, and needs no day before it.** The counter restarts with the
+  month, so day 1's reading is its consumption: $0.3472 for 12-01, beside
+  $0.2721, $0.2896, $0.2357 and $0.2973 for days 2 to 5 (prod, 12-09 and 12-26).
+- **The median is the seven days before the latest one,** whichever month they
+  are in.
+- **The verdict names the date:** `day 2 (2027-01-02) consumption …`, and
+  `latest_date` beside `latest_mtd_day`.
+- **The turn itself, in UTC.** From 00:00Z on the 1st until that day's counter
+  step, snapshots carry no `window_days`. The old month's last day drops out of
+  the series, and the layer reads the day before it. From the step on, it reads
+  day 1.
+- **The bar moves with the median.** At 02:32Z 12-26 the median was $0.9666, so
+  a day had to reach $2.90 to fire, not the $1.00 floor.
+
+Until cc-484 the rule ordered by the index: at 01:00Z 12-09 it read November's
+day 29 ($0.3322) as the latest day, while December's day 8 stood at $0.8966
+(cc-376).
+
+Which day each bucket carries: a Pacific day's first snapshot (07:01Z) has the
+day before, and its last (06:31Z the next morning) has its own.
 
 ```sql
 WITH bucketed AS (
