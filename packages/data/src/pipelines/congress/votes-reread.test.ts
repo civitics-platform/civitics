@@ -42,6 +42,7 @@ import {
   rowInPass,
   runMetadata,
   runReread,
+  selectTargets,
   senateFileMembers,
   summaryLine,
   type CliArgs,
@@ -515,6 +516,38 @@ test("runner: a body that is not a roll is a failure, not a done roll", async ()
   assert.equal(s.stop, "done");
   assert.deepEqual(s.done, ["2026-house-160", "2026-house-162", "2026-house-163"]);
   assert.equal(s.failures[0]!.roll, "2026-house-161");
+});
+
+test("FIX-1552: --chamber senate takes the short rolls of every Congress the nightly lists", async () => {
+  const asked: unknown[] = [];
+  const client = {
+    async query(sql: string, params: unknown[]) {
+      assert.match(sql, /vr\.congress = ANY\(\$1::int\[\]\)/);
+      asked.push(params[0]);
+      return { rows: [{ roll_call_id: "senate-119-2-00116" }] };
+    },
+  } as unknown as Client;
+  const scope = { manifest: null, onlyIds: null, chamber: "Senate" as const };
+  for (const at of ["2026-12-27T21:00:00Z", "2027-01-03T21:00:00Z", "2027-03-10T21:00:00Z"]) {
+    assert.deepEqual(await selectTargets(client, scope, undefined, new Date(at)), [{ roll_call_id: "senate-119-2-00116", chamber: "Senate" }]);
+  }
+  assert.deepEqual(asked, [[119], [120, 119], [120]]);
+});
+
+test("FIX-1552: an unmatched member is named on a listed Congress's roll and only counted on an older one", async () => {
+  const ids = ["2024-house-160", "2026-house-160", "2027-house-010"];
+  const { client } = fakeClient(Object.fromEntries(ids.map((id) => [id, storedFor(id)])));
+  const lines: string[] = [];
+  await runReread(runOpts(client, {
+    apply: false, now: () => new Date("2027-02-01T09:00:00Z"), log: (l) => lines.push(l),
+    targets: ids.map((roll_call_id) => ({ roll_call_id, chamber: "House" as const })),
+    fetch: async () => houseXml([["A1", "Yea"], ["A2", "Nay"], ["Z9", "Yea"]]),
+  }));
+  assert.deepEqual(
+    ids.map((id) => lines.find((l) => l.includes(`${id}:`))!.includes("[Z9]")),
+    [false, true, true],
+    lines.join("\n"),
+  );
 });
 
 // ---------------------------------------------------------------------------

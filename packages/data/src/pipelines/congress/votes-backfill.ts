@@ -1,15 +1,13 @@
 /**
  * Votes backfill — FIX-051.
  *
- * One-shot script to backfill roll-call votes for historical Congresses.
- * Current state: we've been ingesting only the 119th (the "current"
- * congress). This script walks 117 → 118 → 119 so the votes table has
- * ~227k rows instead of ~51k.
+ * One-shot script to backfill roll-call votes for historical Congresses. The
+ * nightly reads the sitting Congress, and the one before it for 60 days; this
+ * script walks every Congress from the 117th to the sitting one (FIX-1552).
  *
- * How it works: the CURRENT_CONGRESS constant in members.ts is read from the
- * CONGRESS_OVERRIDE env var (falling back to 119). This script spawns a child
- * tsx process per target congress so the env is fresh each time — you can't
- * reset a module-level const after import.
+ * How it works: it spawns one child votes.ts process per Congress with
+ * CONGRESS_OVERRIDE set, and that child reads the one Congress named
+ * (congress-clock.ts).
  *
  * Run:
  *   pnpm --filter @civitics/data data:votes-backfill
@@ -21,8 +19,9 @@
 
 import { spawn } from "node:child_process";
 import * as path from "node:path";
+import { congressesSince } from "./congress-clock";
 
-const TARGET_CONGRESSES = [117, 118, 119];
+const TARGET_CONGRESSES = congressesSince(117, new Date());
 
 async function runOneCongress(congress: number): Promise<number> {
   return new Promise((resolve) => {

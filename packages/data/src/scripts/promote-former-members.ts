@@ -121,6 +121,7 @@ import {
   LEGISLATORS_HISTORICAL_URL,
   type FeedOf,
 } from "../pipelines/congress/legislator-ids-report";
+import { sittingCongress } from "../pipelines/congress/congress-clock";
 import { fetchCongressApi, mapParty, type CongressMemberListResponse } from "../pipelines/congress/members";
 import { buildBioguideMap } from "../pipelines/congress/votes-maps";
 import {
@@ -181,7 +182,6 @@ const PLUM_USER_AGENT = "Civitics/1.0 (civic data platform; contact@civitics.com
 export const CYCLE_DONATIONS_FLOOR = 2026;
 const TX_STATEMENT_TIMEOUT = "30s";
 const READ_STATEMENT_TIMEOUT = "120s";
-const SITTING = 119;
 
 // ---------------------------------------------------------------------------
 // The CLI
@@ -1162,9 +1162,10 @@ export async function runDryRun(args: CliArgs, c: Client, identity: string, deps
       log("  --cross-check: CONGRESS_API_KEY is not set — skipped; the run carries on.");
     } else {
       const listed = new Set([...historical.listings, ...current.listings].map((l) => l.bioguide));
-      const roster = await fetchCongressMembers(key, SITTING);
+      const sitting = sittingCongress(new Date());
+      const roster = await fetchCongressMembers(key, sitting);
       const notInFeed = roster.filter((r) => !withRows.has(r.bioguideId) && !listed.has(r.bioguideId));
-      log(`  --cross-check: /member/congress/${SITTING} lists ${roster.length}; not_in_feed (no row, in neither file): ${notInFeed.length}`);
+      log(`  --cross-check: /member/congress/${sitting} lists ${roster.length}; not_in_feed (no row, in neither file): ${notInFeed.length}`);
       for (const r of notInFeed) log(`    not_in_feed ${r.bioguideId} ${r.name}`);
     }
   }

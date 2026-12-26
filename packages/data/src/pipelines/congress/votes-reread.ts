@@ -39,8 +39,8 @@
  *
  * BOUNDED AND RESUMABLE (D3), the vote-rolls walker's shape. The scope is a
  * manifest (`--manifest <tsv>`), `--only-ids`, or a chamber: `--chamber house`
- * is every stored House roll; `--chamber senate` is the sitting Congress's
- * rolls whose stored yes + no are under 90 % of vote_rolls' yea + nay (D1).
+ * is every stored House roll; `--chamber senate` is every Congress the
+ * nightly lists: its rolls whose stored yes + no are under 90 % of vote_rolls' yea + nay (D1).
  * The cursor is each run's `data_sync_log` row: `metadata.done`, the rolls it
  * finished (inserted, or nothing to insert), range-encoded; every later run
  * leaves those out (`--refetch` ignores it). A heartbeat writes it every
@@ -70,7 +70,8 @@
 import { readFileSync } from "node:fs";
 import type { Client } from "pg";
 import { createAdminClient } from "@civitics/db";
-import { fetchText, mapVote, sleep as realSleep, SITTING_CONGRESS, UnknownCastError } from "./members";
+import { listedCongresses } from "./congress-clock";
+import { fetchText, mapVote, sleep as realSleep, UnknownCastError } from "./members";
 import {
   buildOfficialMaps,
   parseHouseRoll,
@@ -108,7 +109,7 @@ import { startSync, completeSync, failSync, skipSync } from "../sync-log";
 export const PIPELINE = "congress_votes_reread";
 /** D2: a roll whose stored casts disagree with its file on more than this share of its members is not written. */
 export const CAST_DISAGREE_LIMIT = 0.01;
-/** D1: a Senate roll of the sitting Congress is short when its stored yes + no are under this share of yea + nay. */
+/** D1: a Senate roll of a listed Congress is short when its stored yes + no are under this share of yea + nay. */
 export const SENATE_SHORT_SHARE = 0.9;
 const FAIL_STOP = 3;
 const INSERT_STATEMENT_TIMEOUT = "30s";
@@ -409,14 +410,14 @@ export function parseManifest(text: string): string[] {
 }
 
 /**
- * D1's Senate scope: the sitting Congress's rolls whose stored yes + no are
- * under SENATE_SHORT_SHARE of the list's or file's yea + nay. One index probe
+ * D1's Senate scope: the rolls of every Congress the nightly lists (FIX-1552)
+ * whose stored yes + no are under SENATE_SHORT_SHARE of the list's or file's yea + nay. One index probe
  * of votes_roll_call a roll.
  */
 export const SENATE_SHORT_SQL =
   `SELECT vr.roll_call_id
      FROM public.vote_rolls vr
-    WHERE vr.chamber = 'Senate' AND vr.congress = $1 AND vr.yea IS NOT NULL AND vr.nay IS NOT NULL
+    WHERE vr.chamber = 'Senate' AND vr.congress = ANY($1::int[]) AND vr.yea IS NOT NULL AND vr.nay IS NOT NULL
       AND (SELECT count(*) FROM public.votes v
             WHERE v.roll_call_id = vr.roll_call_id AND v.vote IN ('yes', 'no')) < $2 * (vr.yea + vr.nay)
     ORDER BY vr.roll_call_id`;
@@ -428,7 +429,7 @@ export interface Scope {
 }
 
 /** The rolls a run may take, in roll_call_id order, before the cursor. */
-export async function selectTargets(client: Client, scope: Scope, manifestText?: string): Promise<Target[]> {
+export async function selectTargets(client: Client, scope: Scope, manifestText?: string, at: Date = new Date()): Promise<Target[]> {
   let ids: string[];
   if (scope.manifest !== null || manifestText !== undefined) {
     ids = parseManifest(manifestText ?? readFileSync(scope.manifest!, "utf8"));
@@ -445,7 +446,7 @@ export async function selectTargets(client: Client, scope: Scope, manifestText?:
       throw err;
     }
   } else if (scope.chamber === "Senate") {
-    ids = (await client.query<{ roll_call_id: string }>(SENATE_SHORT_SQL, [SITTING_CONGRESS, SENATE_SHORT_SHARE])).rows.map((r) => r.roll_call_id);
+    ids = (await client.query<{ roll_call_id: string }>(SENATE_SHORT_SQL, [listedCongresses(at), SENATE_SHORT_SHARE])).rows.map((r) => r.roll_call_id);
   } else {
     throw new Error("no scope: pass --manifest, --only-ids or --chamber");
   }
@@ -682,6 +683,7 @@ export async function runReread(o: RunOptions): Promise<RunSummary> {
   const log = o.log ?? ((l: string) => console.info(l));
   const tx = o.tx ?? REAL_TX;
   const now = o.now ?? (() => new Date());
+  const listed = listedCongresses(now());
   const t0 = Date.now();
   const s: RunSummary = {
     stop: "done", stop_detail: null, selected: o.targets.length,
@@ -781,8 +783,8 @@ export async function runReread(o: RunOptions): Promise<RunSummary> {
         disagree: plan.disagreements.length, skip: plan.skip, db_ms: readMs,
       };
       s.lines.push(line);
-      const sitting = rollIdentity(t.roll_call_id)?.congress === SITTING_CONGRESS;
-      const named = sitting && plan.unmatched.length > 0 ? ` [${plan.unmatched.join(" ")}]` : "";
+      const inListed = listed.includes(rollIdentity(t.roll_call_id)?.congress ?? 0);
+      const named = inListed && plan.unmatched.length > 0 ? ` [${plan.unmatched.join(" ")}]` : "";
 
       if (plan.skip) {
         s.skipped.push({ roll: t.roll_call_id, reason: plan.skip, detail: plan.skipDetail });

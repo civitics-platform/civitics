@@ -34,6 +34,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
+import { fileURLToPath } from "node:url";
+
+// As in run-tests.mjs: by node, never through cmd.exe and its line limit.
+const tsxCli = fileURLToPath(import.meta.resolve("tsx/cli"));
 
 const COUNT_KEYS = ["tests", "suites", "pass", "fail", "cancelled", "skipped", "todo", "duration_ms"];
 
@@ -97,8 +101,9 @@ function spawnTimed(args, keepCases, env = process.env) {
   const started_at = new Date().toISOString();
   const t0 = performance.now();
   const res = spawnSync(
-    "tsx",
+    process.execPath,
     [
+      tsxCli,
       "--test",
       "--test-reporter=spec",
       "--test-reporter-destination=stdout",
@@ -106,7 +111,7 @@ function spawnTimed(args, keepCases, env = process.env) {
       `--test-reporter-destination=${tap}`,
       ...args,
     ],
-    { stdio: "inherit", shell: process.platform === "win32", env },
+    { stdio: "inherit", env },
   );
   const wall_ms = Math.round(performance.now() - t0);
   const finished_at = new Date().toISOString();

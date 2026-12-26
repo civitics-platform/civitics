@@ -51,13 +51,13 @@ for (const f of files) console.log(`  ${f}`);
 // pass costs little, and CI (no database) exercises the runner the same way.
 const heavy = process.env.CIVITICS_DB_HEAVY_TESTS === "1";
 
+// tsx's own entry point, run by node. Through the .cmd shim Windows needs a
+// shell, and cmd.exe refuses a line of about 8,000 characters: at 189 files
+// pass 1 printed "The syntax of the command is incorrect." and ran nothing (cc-481).
+const tsxCli = fileURLToPath(import.meta.resolve("tsx/cli"));
+
 function runPass(args) {
-  const res = spawnSync("tsx", ["--test", ...args], {
-    stdio: "inherit",
-    // tsx resolves from node_modules/.bin (pnpm puts it on PATH); shell:true is
-    // required on Windows to find the .cmd shim, harmless on POSIX.
-    shell: process.platform === "win32",
-  });
+  const res = spawnSync(process.execPath, [tsxCli, "--test", ...args], { stdio: "inherit" });
   return res.status ?? 1;
 }
 
