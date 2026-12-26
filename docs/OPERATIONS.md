@@ -6590,7 +6590,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, FIX-1469, FIX-1534, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476, cc-479, cc-490)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, FIX-1469, FIX-1534, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476, cc-479, cc-490, cc-500)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -7089,7 +7089,7 @@ by. The import of 12-25 09:26Z brought PLUM's record for each, and the pass afte
 ended all three (cc-479, above). Until then they read as serving. Molinaro's confirmation
 on prod is on a row of its own, apart from PLUM's.
 
-**Untying a post put on a row by name** (FIX-1469, FIX-1534, cc-490). Until cc-461 and
+**Untying a post put on a row by name** (FIX-1469, FIX-1534, cc-490, cc-500). Until cc-461 and
 cc-482 the nominations pass and the import took a candidate's, a legislator's, a council
 member's or a judge's row by name alone. Prod holds 197 such rows, read 05:39Z 2026-12-26,
 94 of them with a post open; the clone held 135. **Prod's are not untied yet.**
@@ -7115,21 +7115,49 @@ member's or a judge's row by name alone. Prod holds 197 such rows, read 05:39Z 2
   only. The output names each mark it left.
 - **It refuses,** and writes nothing, unless every row still has the name, source, source
   key, both ids and number of appointments the file says. A second run finds nothing.
-- **Keep its output.** A line a row, `FIX-1469 removed {…}`, holds the whole of what it took.
+- **Keep its output, all of it,** stdout and stderr in one file (`> <untie-output.txt> 2>&1`
+  in Git Bash; PowerShell's `>` writes UTF-16, which the restore cannot read). A line a row,
+  `FIX-1469 removed {…}`, holds the whole of what it took, and the restore is written from it.
 
-**The order after it:** `data:plum-book --force`, then agency-leadership, then
+**The order after it:** `data:plum-book --force`, agency-leadership, **the restore**, then
 `scripts/fix1520-refresh-agency-pages.sql`. The first two give each appointee a row of their
 own, or the PLUM Book row of theirs already at that agency. Search and the connection counts
-follow by their own schedules. Two agencies' stored appointment counts, PTO's and the FTC's,
-stay one too high until something else is written there: `refresh_agency_staffing_rollup`
-looks for new appointments, not for deleted ones.
+follow by their own schedules. One agency's stored appointment count, the FTC's, stays one too
+high until something else is written there: `refresh_agency_staffing_rollup` looks for new
+appointments, not for deleted ones.
 
-**What it loses.** A post whose person PLUM's file no longer lists does not come back. On the
-clone there were none. **On prod there are 31,** if every `unknown` is untied too: people of
-the last administration, all gone by 2025-01-20, whom an earlier import brought in.
-Putting them back needs rows made from the output's lines. Six more on the clone came back as
-another post: the table keeps one appointment a person and agency, and the appointee's own row
-already had a later one.
+**The restore: a post nothing put back** (cc-500). An appointee PLUM's file no longer lists
+does not come back by the import. On prod that is 31 posts, if every `unknown` is untied too:
+people of the last administration, all gone by 2025-01-20.
+
+- `node scripts/fix1469-name-tied-pairs.mjs restore --removed <untie-output.txt> --out <file.sql>`
+  writes the SQL. The untie's output is its only input. A line that is not as the untie prints
+  it refuses the whole file, and so does a count that is not the untie's own. Its template is
+  `scripts/fix1469-restore-untied-posts.sql`. Run the file as the untie is run.
+- **The store decides what is missing.** Nothing is written where a post stands at that agency
+  on the person's own row (the one whose `source_ids` has the post's PLUM or nomination id), on
+  a post that carries that id itself, or on a PLUM Book or a confirmation's row of the same
+  name. The import puts several PLUM ids of one person on one row and stores one of them, so
+  the stored id alone would miss 17 of the clone's 115 and make those people twice.
+- **What it makes:** the row the source's own writer would insert, `metadata.restored_by`
+  `FIX-1469` added, and the appointment with every value it had but its id, its official and
+  `derived_at`. An ended post makes a row that is not active. One person's id is one row, and
+  two ids are two people whatever the name. The name is written as the untied row had it, where
+  PLUM's is often in capitals.
+- **It refuses,** and writes nothing, when an untied row holds a federal post again, when an
+  agency is gone, when a person's id is on two rows, or when an appointment does not read back
+  as it was. A second run inserts nothing and says so.
+- **It prints** `back`, `replaced` or `twice` for each post it left, and each row and
+  appointment it inserts, whole. Keep that output too: it is what undoes the restore. The posts
+  it found by name only are named at the end, to be looked at.
+- **After it,** a forced import and a pass leave an ended post's row alone: its id is in no
+  record of the file, and the import's sweep closes open posts only. An open post would be
+  ended by the next import when PLUM does not list it. An ended appointee's row is not in
+  search, as no other's is.
+
+**What it loses.** None, once the restore has run. A post is left out where the same person has
+another one at that agency, since the table keeps one a person and agency: six on the clone,
+and on prod Stephanie Nguyen's at the FTC, whose later post stands there.
 
 **A pair that is one person is better left tied:** the person linker joins an appointee's row
 only to a member of Congress or to the president (§Person links), so a candidate's would be
@@ -7144,6 +7172,11 @@ and appointment hashed the same. The forced import then made 81 rows, with 80 pa
 back beside PLUM's record. No untied row was taken again, the 27 `same` rows did not change,
 and a second import and a second pass wrote nothing. The person linker's plan is the same
 before and after.
+
+**The restore on the clone (cc-500, 12-26).** Prod's 31 posts, put on the same 31 rows, untied
+and restored in one transaction that was rolled back: 31 rows and 31 posts, no untied row
+holding one, and everything else hashing the same. Three made pairs went through the whole
+order for real, a second import, pass and restore wrote nothing, and they were taken away.
 
 ### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480, cc-482, cc-491)
 

@@ -64,6 +64,7 @@ steps:
   - {id: s5zw, kind: cc, ref: "cc-491", title: "where a governor shows: the state's page with who is next, My representatives, the directory, the sitemap (FIX-1554)", done: 2026-12-26}
   - {id: s5zx, kind: cc, ref: "cc-495", title: "state campaign money: Illinois read end to end, each state's source and terms, what it would cost", done: 2026-12-26}
   - {id: s5zy, kind: cc, ref: "cc-496", title: "state campaign money: the page says it is not loaded yet; a governor's page is indexable", done: 2026-12-26}
+  - {id: s5zz, kind: cc, ref: "cc-500", title: "the posts an untie would lose get a row of their own (FIX-1469)", done: 2026-12-26}
   - {id: s5zza, kind: cc, ref: "cc-501", title: "the officials directory lists people who hold office, and a state's legislators", done: 2026-12-26}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -553,6 +554,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   money isn't loaded yet, where an empty donor list read as "took no money", and took the
   noindex off a governor's page (FIX-1561; OPERATIONS §Who is a state's governor, "State
   campaign money is not loaded"). The words are picked by the row's source.
+- **cc-500** (s5zz) built the restore: a post the untie takes off, and nothing puts back, gets
+  a row of its own from the untie's kept output, last in the order (OPERATIONS §Who heads an
+  agency, "The restore"). All 31 of prod's came back in the rehearsal on the clone. It read the
+  22 pairs left with a post open today; in all 52 are the same person, 45 not, 100 unknown. The
+  untie on prod is cc-502's, supervised.
 - **cc-501** (s5zza) made /officials list the people who hold office, where it had the first
   1,000 names of a table that is mostly candidates (FIX-1565): 809 on the clone, all 537 sitting
   members of Congress among them, and a state picked brings its legislators. Candidates and
