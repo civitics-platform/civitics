@@ -343,11 +343,11 @@ function partyColor(party?: string): string {
   return "text-viz-7";
 }
 
-/** Who holds the saved pair's seats, from the my-representatives route. */
+/** Who holds the saved pair's seats, and the state's governor, from the my-representatives route. */
 function RepsPreview({ reps }: { reps: Rep[] }) {
   return (
     <div className="mt-4 border-t border-rule pt-4">
-      <p className="mb-2 text-xs font-medium text-ink-soft">Your federal representatives</p>
+      <p className="mb-2 text-xs font-medium text-ink-soft">Your representatives</p>
       <ul className="space-y-1.5" data-reps>
         {reps.map((rep) => (
           <li key={rep.id} className="flex items-center gap-2 text-sm">
@@ -357,7 +357,7 @@ function RepsPreview({ reps }: { reps: Rep[] }) {
         ))}
       </ul>
       <p className="mt-3 text-xs text-ink-soft/60">
-        Your alignment with these representatives will appear on the connection graph.
+        Your alignment with your members of Congress will appear on the connection graph.
       </p>
     </div>
   );

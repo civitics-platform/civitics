@@ -30,12 +30,16 @@
  * member is NOT read by this key (360 of 443 carry it); cc-396's read by
  * state and district number stays.
  *
+ * THE GOVERNOR (cc-491) is the state's, by `readGovernors`, whatever the
+ * districts' source: a saved pair names a state too.
+ *
  * This module creates no client: callers hand it theirs, and the unit suite
  * imports it under plain tsx. `official-state.ts` re-exports the state rule
  * from `@civitics/db` since cc-409, which loads under plain tsx too.
  */
 
 import { isGrantActive } from "./active-grants";
+import { readGovernors } from "./governor";
 import {
   districtNumber,
   isStateJurisdictionType,
@@ -320,20 +324,27 @@ export type StateLegislatorRow = {
   metadata: Record<string, unknown> | null;
 };
 
+/** What the callers print of a state official: the governor, or a legislator. */
+export type StateRepresentativeRow = Omit<StateLegislatorRow, "metadata">;
+
 export type UserRepresentatives = {
   /** The state's sitting Senators, then the House member (cc-396's read). */
   federal: SittingMemberRow[];
-  /** Upper-district members, then lower; only when the districts come from grants. */
-  state: StateLegislatorRow[];
+  /** The governor, then upper-district members, then lower; the legislators only when the districts come from grants. */
+  state: StateRepresentativeRow[];
   error: string | null;
 };
+
+/** Under the Desk's 3 s for the whole read, so a slow governor read costs the user the governor and nobody else. */
+const GOVERNOR_READ_MS = 2000;
 
 /**
  * The user's representatives for a set of districts. Federal: the state's
  * sitting Senators and the House member by `pickRepresentatives` with the
  * district number (`at-large` and null both pass null, which takes the
- * state's only Representative when it has one). State: only when `source` is
- * `grants`, the active officials linked to the upper and lower districts.
+ * state's only Representative when it has one). State: the governor; then, only
+ * when `source` is `grants`, the active officials linked to the upper and lower
+ * districts. A governor's read that fails is logged and leaves the others.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function readUserRepresentatives(db: any, districts: UserDistricts): Promise<UserRepresentatives> {
@@ -343,7 +354,7 @@ export async function readUserRepresentatives(db: any, districts: UserDistricts)
     ? [...(districts.upperId ? [districts.upperId] : []), ...districts.lowerIds]
     : [];
 
-  const [senatorsRes, houseRes, stateRes] = await Promise.all([
+  const [senatorsRes, houseRes, stateRes, { governors }] = await Promise.all([
     readSittingMembersOfState(db, districts.state, "Senator"),
     readSittingMembersOfState(db, districts.state, "Representative"),
     legislativeIds.length > 0
@@ -354,6 +365,7 @@ export async function readUserRepresentatives(db: any, districts: UserDistricts)
           .in("metadata->>district_jurisdiction_id", legislativeIds)
           .order("full_name")
       : Promise.resolve({ data: [], error: null }),
+    readGovernors(db, { state: districts.state }, { label: "user-representatives:governor", ms: GOVERNOR_READ_MS }),
   ]);
   const error = senatorsRes.error ?? houseRes.error ?? (stateRes.error ? (stateRes.error.message ?? String(stateRes.error)) : null);
   if (error) return { federal: [], state: [], error };
@@ -363,9 +375,9 @@ export async function readUserRepresentatives(db: any, districts: UserDistricts)
 
   const rank = (r: StateLegislatorRow) =>
     r.metadata?.["district_jurisdiction_id"] === districts.upperId ? 0 : 1;
-  const state = ((stateRes.data ?? []) as StateLegislatorRow[])
+  const legislators = ((stateRes.data ?? []) as StateLegislatorRow[])
     .slice()
     .sort((a, b) => rank(a) - rank(b) || a.full_name.localeCompare(b.full_name));
 
-  return { federal, state, error: null };
+  return { federal, state: [...governors, ...legislators], error: null };
 }

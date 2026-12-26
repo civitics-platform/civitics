@@ -7,6 +7,7 @@ import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded, recordDegradedRead } from "@/lib/degraded-render";
 import { fetchAllRows, fetchChunkedByIds } from "@/lib/paginate";
+import { joinIds, readGovernors } from "@/lib/governor";
 import { directoryPersonCards, isTransientReadError, type DirectoryLink } from "@/lib/person-records";
 import { OfficialsList } from "./components/OfficialsList";
 import { PageViewTracker } from "../components/PageViewTracker";
@@ -141,6 +142,8 @@ export default async function OfficialsPage({
 
   // FIX-1488 (R5): started now, alongside the list read; settled before the assert below.
   const linksRead = readDirectoryLinks(supabase);
+  // cc-491 (FIX-1554): the active governors, for the same reason as the engaged officials below.
+  const governorsRead = readGovernors(supabase, "all", { label: "officials:directory-governors" });
 
   const { data, error } = await withDbTimeout(
     officialsQuery.order("last_name"),
@@ -171,16 +174,20 @@ export default async function OfficialsPage({
   // Franklin officials), and a client-side sort can't order rows it never
   // fetched. Pull the few missing rollup officials into the payload so the badges
   // + "Most engaged" sort surface exactly the officials they exist for.
+  //
+  // cc-491 (FIX-1554): and the active governors, whom the same cap cuts off:
+  // the first 1000 by last name end at "Barletta".
+  const { governors } = await governorsRead;
   const present = new Set(officials.map((o) => o.id));
-  const missingEngagedIds = [...engagementByOfficial.keys()].filter((id) => !present.has(id));
-  if (missingEngagedIds.length > 0) {
+  const missingIds = joinIds(engagementByOfficial.keys(), governors.map((g) => g.id)).filter((id) => !present.has(id));
+  if (missingIds.length > 0) {
     // FIX-902: chunked. The feeder is the engagement rollup — one row per
     // official carrying a claim or any Q&A/comment activity — so this list
     // grows with USE, not with a fixed page size, and nothing upstream caps it.
     // It is sparse today, which is exactly how FIX-899 stayed invisible for
     // months on this same page.
     const { rows: extra, complete: extraComplete } = await fetchChunkedByIds<unknown>(
-      missingEngagedIds,
+      missingIds,
       (ids, { label }) => {
         // Builder split across variable assignment; returned INTO withDbTimeout
         // db-timeout-exempt: on the next line.
@@ -190,11 +197,11 @@ export default async function OfficialsPage({
         if (!includeFormer) extraQuery = extraQuery.eq("is_active", true);
         return withDbTimeout(extraQuery, 3000, label);
       },
-      { label: "officials:directory-engaged-extra" }
+      { label: "officials:directory-extra" }
     );
     if (!extraComplete) {
       console.warn(
-        "officials:directory-engaged-extra — partial read; some engaged officials are missing from the index"
+        "officials:directory-extra — partial read; some engaged officials or governors are missing from the index"
       );
     }
     for (const o of extra as unknown[]) {

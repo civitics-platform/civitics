@@ -15,6 +15,7 @@ import { notFound } from "next/navigation";
 import { JurisdictionHeader } from "./components/JurisdictionHeader";
 import { SyntheticBanner } from "../../components/integrity/Synthetic";
 import { BoundarySvg, type BoundarySvgData } from "./components/BoundarySvg";
+import { GovernorSection } from "./components/GovernorSection";
 import { VerifyConstituentSection } from "./components/VerifyConstituentSection";
 import {
   Section,
@@ -43,6 +44,7 @@ import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
 import { canonicalForEntity } from "@/lib/canonical";
 import { jurisdictionMapHref } from "@/lib/district-maps/map-link";
+import { governorOfPlace } from "@/lib/governor";
 import { anonClient, loadJurisdiction, UUID_RE } from "./load";
 
 export const revalidate = 300;
@@ -141,6 +143,12 @@ export default async function JurisdictionPage({ params }: { params: Promise<{ i
   assertRenderNotDegraded();
   if (!jurisdiction) notFound();
 
+  // cc-491 (FIX-1554): the governor is read live, not from the stored payload,
+  // which nothing refreshes on a schedule (FIX-1520). After the row, because
+  // only its type says whether there is one to read.
+  const governor = await governorOfPlace(anonClient(), jurisdiction, { label: "jurisdiction:governor" });
+  assertRenderNotDegraded();
+
   const mapHref = jurisdictionMapHref(jurisdiction);
 
   // ── Shape section data ──────────────────────────────────────────────────────
@@ -154,7 +162,8 @@ export default async function JurisdictionPage({ params }: { params: Promise<{ i
 
   const officialsRows = (payload?.officials ?? []) as OfficialRosterData[];
   const officialsHasMore = officialsRows.length > OFFICIALS_LIMIT;
-  const officials = officialsRows.slice(0, OFFICIALS_LIMIT);
+  // The governor has a section of their own above the roster.
+  const officials = officialsRows.filter((o) => o.id !== governor?.id).slice(0, OFFICIALS_LIMIT);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const proposals: ProposalCardData[] = ((payload?.proposals ?? []) as any[]).map((p) => {
@@ -260,6 +269,8 @@ export default async function JurisdictionPage({ params }: { params: Promise<{ i
             <BoundarySvg data={boundary} type={jurisdiction.type} />
           </div>
         )}
+
+        {governor && <GovernorSection governor={governor} timeZone={jurisdiction.timezone} />}
 
         <Section title="Your status">
           <VerifyConstituentSection jurisdictionId={id} />

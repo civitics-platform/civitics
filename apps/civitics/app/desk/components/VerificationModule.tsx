@@ -33,7 +33,8 @@ export type DeskRepresentative = {
  * cc-407 (FIX-1508): a verified constituent's districts are read from their
  * grants (src/lib/user-districts.ts), so a verified user gets no dropdowns:
  * the verified card, "Your districts" (cc-455: their state's map and a
- * picture a row), "Your representatives" (federal, then state) and an "I
+ * picture a row), "Your representatives" (federal, then state, the governor
+ * first) and an "I
  * moved" link that opens the verify form in place. A user who has not
  * verified gets the verify form, then the picker (their state and
  * congressional district, on a map or from two dropdowns), then one line on

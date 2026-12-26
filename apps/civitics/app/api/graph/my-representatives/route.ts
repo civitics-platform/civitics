@@ -35,13 +35,13 @@ type Party = "democrat" | "republican" | "independent" | undefined;
 //
 // Federal: the state's sitting Senators + the House member for the district
 // number (or the state's only one when it has one and no number is known), by
-// cc-396's helpers in src/lib/official-state.ts. State, only when the
-// districts come from grants: the active officials linked to the user's
-// upper and lower legislative districts. Federal come first.
+// cc-396's helpers in src/lib/official-state.ts. State: the state's governor
+// (cc-491), and, only when the districts come from grants, the active officials
+// linked to the user's upper and lower legislative districts. Federal come first.
 //
 // Each federal rep carries an alignment score from compute_alignment_score().
-// A state legislator carries the null shape: no state roll is stored, so the
-// RPC is not called for one.
+// A governor and a state legislator carry the null shape: neither has a stored
+// roll, so the RPC is not called for one.
 //
 // Response: { configured: boolean, source: "grants" | "preferences" | "none", reps: RepNode[] }
 // configured = false when the districts give no state. Each rep has
