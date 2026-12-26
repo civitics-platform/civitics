@@ -60,6 +60,7 @@ steps:
   - {id: s5zs, kind: cc, ref: "cc-480", title: "the governors, from Wikidata's office holders by date, on rows of their own, behind a switch (FIX-1551)", done: 2026-12-25}
   - {id: s5zt, kind: cc, ref: "cc-482", title: "a governor's row is reached by its own pass only; the PLUM Book import takes no other source's row by name; a change of governor needs two days (FIX-1551, FIX-1555)", done: 2026-12-26}
   - {id: s5zu, kind: cc, ref: "cc-483", title: "the governors on prod (FIX-1551)", done: 2026-12-26}
+  - {id: s5zv, kind: cc, ref: "cc-490", title: "people tied to a federal post by name alone: each pair read, the untie built (FIX-1469, FIX-1534)", done: 2026-12-26}
   - {id: s5zw, kind: cc, ref: "cc-491", title: "where a governor shows: the state's page with who is next, My representatives, the directory, the sitemap (FIX-1554)", done: 2026-12-26}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -531,6 +532,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   people, 0 failed, and a dry run after it that planned nothing. The nightly writes from
   then on; the first changes are Michigan's and New Mexico's on 2027-01-01. Where a governor
   shows beyond search and the office's own page is FIX-1554.
+- **cc-490** (s5zv) read the 197 people on prod whom a federal post was tied to by name
+  alone, and proposed a verdict for each: 51 the same person, 41 not, 105 unknown. It built
+  the untie from that file and proved it on the clone. The verdicts are Craig's; the untie on
+  prod is the next, supervised prompt's, with a way to put back 31 posts PLUM no longer lists.
 - **cc-491** (s5zw) put the governor where people look: at the top of the state's page, with
   who takes office next once Wikidata has said it on two days, in My representatives, in the
   directory and in the sitemap (OPERATIONS §Who is a state's governor, "Where a governor

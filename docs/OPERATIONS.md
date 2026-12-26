@@ -6479,7 +6479,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476, cc-479)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, FIX-1469, FIX-1534, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476, cc-479, cc-490)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -6845,7 +6845,8 @@ plan's `taken_by_appointment` lists each person taken for being appointed there,
 row. `refused_by_name`, in the plan and in the log row, lists each pair refused: the name,
 the agency and post, and the other row's id, title, state and source. Some are one person;
 the list is for whoever links them. A row that already carries a `plum_id` is found by that
-id, whatever its source, so nothing tied before cc-482 comes untied.
+id, whatever its source, so nothing tied before cc-482 comes untied by itself ("Untying a
+post put on a row by name", below).
 
 **Whose edge the import writes** (FIX-1543, cc-475). It reads the stored edge of every
 pair before it writes one.
@@ -6928,7 +6929,7 @@ The plan and the readings are in `docs/audits/2026-12-25-plum-book-prod-first-im
 - **That run took other people's rows by name alone:** until cc-482 the import took the one
   row of a name, whatever its source. 46 on prod gained a PLUM id, 32 candidates and 14 state
   legislators or judges, and 33 of them a post at one of the six agencies. Some may be two
-  people. What was tied then stays tied (FIX-1469).
+  people. What was tied then stays tied until it is untied, below (FIX-1469).
 - **A week PLUM's file changes is now imported unattended** on Saturday, about 22:31Z, and
   the pass follows it in the same block. Nothing refreshes the agency pages after it.
 - **A forced import by hand takes about 4 minutes there** when there are 10,000 writes, and
@@ -6976,6 +6977,62 @@ it: its plan file has the three days as `before.ended_at`, and no start to judge
 by. The import of 12-25 09:26Z brought PLUM's record for each, and the pass after it
 ended all three (cc-479, above). Until then they read as serving. Molinaro's confirmation
 on prod is on a row of its own, apart from PLUM's.
+
+**Untying a post put on a row by name** (FIX-1469, FIX-1534, cc-490). Until cc-461 and
+cc-482 the nominations pass and the import took a candidate's, a legislator's, a council
+member's or a judge's row by name alone. Prod holds 197 such rows, read 05:39Z 2026-12-26,
+94 of them with a post open; the clone held 135. **Prod's are not untied yet.**
+
+- **The input is one reviewed file,** `docs/audits/2026-12-26-name-tied-pairs.tsv`: a line a
+  row, `same`, `unknown` or `not_same`. `same` needs a page that ties the row's person to the
+  post. A name is not evidence, and a state in common is a hint. Change a verdict in the file
+  and commit it.
+- **When the store has moved since,** fill the file again from a new reading: the verdicts
+  stay with their pairs, and a new pair comes in `unknown`, not read. The weekly
+  CourtListener run does move it: it writes a judge's `source_ids` whole, so the PLUM id goes
+  and the appointment stays.
+  `node scripts/db-query.mjs --prod --raw --timeout 30s --file scripts/fix1469-read-name-tied-rows.sql > <read.txt>`,
+  then `node scripts/fix1469-name-tied-pairs.mjs facts --read <read.txt> --tsv <file.tsv> --out <file.tsv>`.
+- **Write the SQL from it:** `node scripts/fix1469-name-tied-pairs.mjs untie --tsv <file.tsv> [--unknown] --out <file.sql>`.
+  It lists the `not_same` rows, and the `unknown` ones with `--unknown`; never a `same`.
+  `scripts/fix1469-untie-name-tied-rows.sql` is its template and refuses to run as it is.
+- **What it does,** in one transaction: takes `plum_id` and `congress_nomination_id` off each
+  row, deletes its `plum_book` and `congress_nominations` appointments, and sets `is_active`
+  to what the row's own source says. A candidate's and a state legislator's is true, a
+  judge's is true while there is no `term_end`. A member's and a merged row's is not written.
+  Nor is a council member's: nothing stores the council's roll, and Legistar runs by hand
+  only. The output names each mark it left.
+- **It refuses,** and writes nothing, unless every row still has the name, source, source
+  key, both ids and number of appointments the file says. A second run finds nothing.
+- **Keep its output.** A line a row, `FIX-1469 removed {…}`, holds the whole of what it took.
+
+**The order after it:** `data:plum-book --force`, then agency-leadership, then
+`scripts/fix1520-refresh-agency-pages.sql`. The first two give each appointee a row of their
+own, or the PLUM Book row of theirs already at that agency. Search and the connection counts
+follow by their own schedules. Two agencies' stored appointment counts, PTO's and the FTC's,
+stay one too high until something else is written there: `refresh_agency_staffing_rollup`
+looks for new appointments, not for deleted ones.
+
+**What it loses.** A post whose person PLUM's file no longer lists does not come back. On the
+clone there were none. **On prod there are 31,** if every `unknown` is untied too: people of
+the last administration, all gone by 2025-01-20, whom an earlier import brought in.
+Putting them back needs rows made from the output's lines. Six more on the clone came back as
+another post: the table keeps one appointment a person and agency, and the appointee's own row
+already had a later one.
+
+**A pair that is one person is better left tied:** the person linker joins an appointee's row
+only to a member of Congress or to the president (§Person links), so a candidate's would be
+lost to it. An untied row of a former member's filing is no longer held by
+`promote-former-members.ts` for carrying a `plum_id`, and a manifest made before the untie is
+refused for such a row (`plum_id_moved`).
+
+**On the clone (cc-490, 12-26).** With `unknown` included: 108 rows, 95 PLUM ids, 5
+nomination ids and 115 appointments off, 26 marks back to active. Every other officials row
+and appointment hashed the same. The forced import then made 81 rows, with 80 pairs in
+`refused_by_name`, all of them the rows just untied; the pass made 2 and put 3 confirmations
+back beside PLUM's record. No untied row was taken again, the 27 `same` rows did not change,
+and a second import and a second pass wrote nothing. The person linker's plan is the same
+before and after.
 
 ### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480, cc-482, cc-491)
 
