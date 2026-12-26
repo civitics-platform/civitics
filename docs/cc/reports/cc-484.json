@@ -1,0 +1,39 @@
+{
+  "cc": "484",
+  "prompt": "cc-prompt-484-fix1494-the-daily-burn-rate-reads-this-months-day-each-reading-gets-its-month-from-the-clock-day-one-counts-no-sql-change-one-deploy-prod-reads.md",
+  "started_at": "2026-12-26T02:32:06Z",
+  "finished_at": "2026-12-26T03:08:00Z",
+  "head_before": "367fe4d4",
+  "head_after": "2f01bf68",
+  "commits": [
+    {
+      "sha": "da641b19",
+      "subject": "fix(db): FIX-1494 the daily burn-rate reads this month's day — each reading takes its month from the clock, day 1 counts, the verdict names its date (cc-484)"
+    },
+    {
+      "sha": "d9bf3f34",
+      "subject": "[skip vercel] docs(ops): the burn-rate layer across a month boundary — what the rule does now, the turn itself in UTC, the old reading kept as one dated line; the calendar table's row reads yes (cc-484 Item 2)"
+    },
+    {
+      "sha": "2f01bf68",
+      "subject": "[skip vercel] docs(ops): the date a burn-rate verdict names is the counter's, one day after the spend — index N holds Pacific day N - 1; the module's comments say the same, no code moves (cc-484)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1494"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": [
+    {
+      "fix": "FIX-1494",
+      "what": "a snapshot's burn_rate names a January day, with a median that spans December; no December day is the latest",
+      "after": "2027-01-04T02:00Z"
+    }
+  ]
+}
