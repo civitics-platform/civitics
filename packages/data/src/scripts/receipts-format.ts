@@ -34,6 +34,7 @@ import type { RecipientMoves } from "../pipelines/fec-bulk/recipients";
 import type { ChamberRead, CongressRead } from "../pipelines/congress/votes";
 import type { PromotionEntry, PromotionsBlock } from "../pipelines/congress/promote-candidates";
 import type { CronJobBudgetStatic } from "../lib/cron-job-budget-static";
+import type { EventsReceipt, FeedsReceipt, HoldsReceipt, MoneyReceipt, NotCapturable } from "./receipts-standing";
 
 /**
  * Verdict vocabulary.
@@ -2151,6 +2152,14 @@ export interface ReceiptsData {
    * (§9's `cron_job_budget:` line). Optional so an older JSON still renders.
    */
   cron_job_budget?: CronJobBudgetReceipt;
+  /**
+   * cc-494 — §13 (`money`, `holds`, `feeds`) and §9's three events. Each is
+   * optional so an older JSON still renders, and each carries its own failure.
+   */
+  money?: MoneyReceipt | NotCapturable;
+  holds?: HoldsReceipt;
+  feeds?: FeedsReceipt;
+  events?: EventsReceipt;
   not_capturable: string[];
   queries: QueryRecord[];
   /**
@@ -2307,6 +2316,123 @@ export function personLinksCostLine(r: PersonLinksReceipt | undefined): string |
     " ms over " + r.timing.statements + " statements on this session (under the linker's own `statement_timeout`, " +
     "this file's set back after) — not in the total above."
   );
+}
+
+// ---------------------------------------------------------------------------
+// §13 and §9's three events (cc-494)
+// ---------------------------------------------------------------------------
+
+/** Past this the newest usage snapshot's age is printed (it is written every 30 min). */
+export const SNAPSHOT_STALE_HOURS = 6;
+/** Past this a hold is bold. */
+export const HOLD_LONG_DAYS = 14;
+
+function usd(n: number): string {
+  return "$" + n.toFixed(2);
+}
+
+/** The credit's table. Bold where it runs out before the cycle does. */
+export function moneyLines(m: MoneyReceipt | NotCapturable): string[] {
+  if ("not_capturable" in m) return ["**Failed** — " + m.not_capturable];
+  const out = m.errors.map((e) => "**Failed** — " + e);
+  const rows: [string, string][] = [];
+  const c = m.cycle;
+  if (c === null) {
+    rows.push(["the credit", "not known: " + m.cycle_missing]);
+  } else {
+    rows.push([
+      "billing cycle",
+      c.start.slice(0, 10) + " → " + c.end.slice(0, 10) + ", " + c.days_counted + " of " + c.days_in_cycle + " days counted" +
+        (c.basis === "vendor" ? "" : " (the calendar month, not Vercel's cycle: " + c.basis_note + ")"),
+    ]);
+    rows.push(["credit", usd(c.used_usd) + " used, " + usd(c.left_usd) + " of " + usd(c.credit_usd) + " left"]);
+  }
+  rows.push([
+    "average a day",
+    m.average === null
+      ? "not known: no day's spend could be worked out"
+      : usd(m.average.usd_per_day) + " over " + m.average.days + (m.average.days === 1 ? " day" : " days") +
+        " (" + m.average.from + " → " + m.average.to + ")",
+  ]);
+  if (c !== null) {
+    const r = m.runs_out;
+    rows.push([
+      "the credit runs out",
+      r.state === "spent"
+        ? "**spent**: " + usd(c.used_usd - c.credit_usd) + " over so far"
+        : r.state === "before_cycle_end"
+          ? "**" + r.date + "** at that average, " +
+            (r.days_before_end === 0 ? "under a day" : r.days_before_end + (r.days_before_end === 1 ? " day" : " days")) + " before the cycle ends"
+          : r.state === "after_cycle_end"
+            ? "not in this cycle at that average"
+            : r.state === "never" ? "not at that average" : "not known: no average",
+    ]);
+    if (m.cycle_ends_at_usd !== null) {
+      const over = m.cycle_ends_at_usd - c.credit_usd;
+      rows.push([
+        "the cycle ends at",
+        usd(m.cycle_ends_at_usd) + " of usage at that average" + (over > 0 ? ", " + usd(over) + " over the credit" : "") +
+          (c.dashboard_projected_usage_usd === null ? "" : " (the dashboard's projection, on the cycle's own average: " + usd(c.dashboard_projected_usage_usd) + ")"),
+      ]);
+    }
+  }
+  if (m.verdict !== null) rows.push(["the latest day's spend", m.verdict.elevated ? "**" + m.verdict.reason + "**" : m.verdict.reason]);
+  if (m.snapshot_at !== null) {
+    const old = m.snapshot_age_hours !== null && m.snapshot_age_hours > SNAPSHOT_STALE_HOURS;
+    rows.push(["read from the snapshot of", m.snapshot_at + (old ? ", **" + m.snapshot_age_hours + " h old**" : "")]);
+  }
+  out.push(table(["field", "value"], rows));
+  return out;
+}
+
+/** Every hold a person set, oldest first; one past the line is bold. */
+export function holdLines(h: HoldsReceipt): string[] {
+  if ("not_capturable" in h) return ["**Failed** — " + h.not_capturable];
+  if (h.holds.length === 0) return ["_No holds._"];
+  const long = h.holds.filter((r) => r.long).length;
+  return [
+    table(
+      ["pipeline", "held since (UTC)", "days", "still scheduled by", "reason"],
+      h.holds.map((r) => {
+        const cells = [r.pipeline, r.held_since, r.days, r.scheduled_by.length === 0 ? "no cron job, no registry row" : r.scheduled_by.join("; ")];
+        return [...(r.long ? cells.map((c) => "**" + c + "**") : cells), r.reason];
+      }),
+    ),
+    h.holds.length + (h.holds.length === 1 ? " hold, " : " holds, ") +
+      (long === 0 ? "none" : "**" + long + "**") + " past " + HOLD_LONG_DAYS + " days.",
+  ];
+}
+
+/** Each feed's newest file by the file's own date, and the feeds that store none. */
+export function feedLines(f: FeedsReceipt): string[] {
+  if ("not_capturable" in f) return ["**Failed** — " + f.not_capturable];
+  return [
+    table(
+      ["feed", "newest file", "age", "stated cadence"],
+      f.feeds.map((r) => {
+        const cells = [r.feed, r.newest, r.age_days + (r.age_days === 1 ? " day" : " days"), r.cadence_hours === null ? "—" : r.cadence_hours + " h"];
+        return r.late ? cells.map((c) => "**" + c + "**") : cells;
+      }),
+    ),
+    ...(f.left_out.length === 0 ? [] : ["Not listed, having no file date: " + f.left_out.map((l) => l.feed + " (" + l.why + ")").join(", ") + "."]),
+  ];
+}
+
+/** One line on a day with none; otherwise the counts, then a line an event. */
+export function eventLines(e: EventsReceipt): string[] {
+  if ("not_capturable" in e) return ["**Failed** — " + e.not_capturable];
+  const kinds: [string, string[]][] = [
+    ["two budgets due on one backend (FIX-1425)", e.fix1425],
+    ["an IO hold read from a stale mirror (FIX-1392)", e.fix1392],
+    ["a reap that closed a failed unit's rows (FIX-1421)", e.fix1421],
+  ];
+  const span = e.from + " → " + e.to;
+  if (kinds.every(([, rows]) => rows.length === 0)) return ["None, " + span + ": " + kinds.map(([what]) => what).join("; ") + "."];
+  return [
+    span + ": " + kinds.map(([what, rows]) => what + " " + (rows.length === 0 ? "0" : "**" + rows.length + "**")).join("; ") + ".",
+    "",
+    ...kinds.flatMap(([, rows]) => rows.map((r) => "- " + r)),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -2872,6 +2998,12 @@ export function renderMarkdown(d: ReceiptsData): string {
   // FIX-1309 — the static budget rows the watchdog reads, against the registry.
   p(cronJobBudgetLine(d.cron_job_budget));
   p("");
+  if (d.events !== undefined) {
+    p("### Three events, last 24 h (FIX-1425, FIX-1392, FIX-1421)");
+    p("");
+    for (const line of eventLines(d.events)) p(line);
+    p("");
+  }
   p(
     queryBlock(d.queries, [
       "stall_minutes",
@@ -2889,6 +3021,7 @@ export function renderMarkdown(d: ReceiptsData): string {
       "dispatched_24h",
       "dispatch_missed_24h",
       "cron_job_budget_static",
+      "standing_events",
     ]),
   );
 
@@ -2919,6 +3052,38 @@ export function renderMarkdown(d: ReceiptsData): string {
   // FIX-1475 ruling Z2 (cc-365): the weekly file only — a weekday file says
   // nothing, so sections 1–11 keep their numbers and their bytes.
   for (const line of personLinksLines(d.person_links, d.target_host)) p(line);
+
+  // 13 ------------------------------------------------------------------
+  // cc-494 — absent from a file written before it.
+  if (d.money !== undefined || d.holds !== undefined || d.feeds !== undefined) {
+    p("## 13. Money, holds and feeds");
+    p("");
+    p("Printed only: nothing pages on this section.");
+    p("");
+    if (d.money !== undefined) {
+      p("### The Vercel credit");
+      p("");
+      for (const line of moneyLines(d.money)) p(line);
+      p("");
+    }
+    if (d.holds !== undefined) {
+      p("### Holds (`rollup_watch_overrides`)");
+      p("");
+      p("The canary does not watch a held pipeline. A supervised session's own holds are left out.");
+      p("");
+      for (const line of holdLines(d.holds)) p(line);
+      p("");
+    }
+    if (d.feeds !== undefined) {
+      p("### Each bulk feed's newest file");
+      p("");
+      p("The date is the file's own, as stored when it landed, never the run's. Bold past twice a cadence `job_registry` states.");
+      p("");
+      for (const line of feedLines(d.feeds)) p(line);
+      p("");
+    }
+    p(queryBlock(d.queries, ["credit_snapshot", "credit_daily", "holds", "feeds"]));
+  }
 
   // Instrument cost ------------------------------------------------------
   p("---");

@@ -49,6 +49,18 @@ import { type MemoryDay } from "../lib/box-health-series";
 import { type HeldRing, runThenBank } from "../lib/ring-bank";
 import { type DispatchStamp, type NightlyRunRow, isAlreadyRanRun, personLinksWanted } from "./receipts-format";
 import type { PersonLinksReceipt } from "./receipts-person-links";
+import {
+  DAILY_COST_DAYS,
+  EVENTS_SQL_FILE,
+  FEED_PIPELINES,
+  FEED_STATE_KEYS,
+  type NotCapturable,
+  eventsSql,
+  feedsReceipt,
+  holdRows,
+  moneyReceipt,
+  standingEvents,
+} from "./receipts-standing";
 import type { CongressRead } from "../pipelines/congress/votes";
 import type { PromotionsBlock } from "../pipelines/congress/promote-candidates";
 import {
@@ -900,6 +912,120 @@ WHERE c.pipeline IN ('entity_connections_rebuild', 'financial_entity_totals_refr
   AND c.started_at >= now() - interval '24 hours'
 ORDER BY c.started_at`;
 
+// ── cc-494 — §13 and §9's three events ────────────────────────────────────────
+
+/** The newest usage snapshot, its two Vercel billing blocks and nothing else of the payload. */
+const Q_CREDIT_SNAPSHOT = `
+SELECT fetched_at,
+       payload->'vercel_billing'        AS vercel_billing,
+       payload->'vercel_billing_shadow' AS vercel_billing_shadow
+FROM public.platform_usage_snapshot
+ORDER BY fetched_at DESC
+LIMIT 1`;
+
+/** The burn-rate verdict's own series: the read platform-snapshot.ts makes. */
+const Q_CREDIT_DAILY = `
+SELECT mtd_day, gross_usd, base_usd
+FROM public.get_platform_daily_cost_deltas($1::int)`;
+
+/**
+ * Every held pipeline and what still starts it: an active pg_cron job whose
+ * procedure writes the pipeline, or a `job_registry` row that names it. A
+ * pg_cron row with an `at` rule is only a copy of its cron job, so the job's
+ * own `active` answers for it. A step of the nightly has neither.
+ */
+const Q_HOLDS = `
+WITH jp AS (
+${Q_CRON_JOB_PIPELINES}
+)
+SELECT o.pipeline, o.held_since, o.hold_reason,
+       to_jsonb(ARRAY(
+         SELECT 'pg_cron ' || jp.jobname || ' (' || jp.schedule || ')'
+         FROM jp WHERE jp.active AND jp.pipeline = o.pipeline
+         UNION ALL
+         SELECT 'registry ' || r.job || ' (' || r.deadline_rule || ')'
+         FROM public.job_registry r
+         WHERE r.pipeline = o.pipeline
+           AND (r.runner = 'github_actions' OR r.deadline_rule !~ '^at\\s')
+       )) AS scheduled_by
+FROM public.rollup_watch_overrides o
+WHERE o.held_since IS NOT NULL
+ORDER BY o.held_since, o.pipeline`;
+
+/**
+ * The feeds' stored file dates, and the cadence `job_registry` states for their
+ * pipelines, read as list_scheduled_rollup_pipelines() reads it: a `by` or a
+ * `stale_after` rule states one, an `at` rule does not.
+ */
+const Q_FEEDS = `
+SELECT (SELECT jsonb_object_agg(key, value)
+        FROM public.pipeline_state
+        WHERE key = ANY($1::text[])) AS state,
+       (SELECT jsonb_object_agg(c.pipeline, c.h)
+        FROM (
+          SELECT j.pipeline,
+                 trim_scale(round(min(CASE
+                   WHEN j.deadline_rule ~ '^by\\s'
+                     THEN public.cron_cadence_hours(substring(j.deadline_rule FROM '^by\\s+(.+)$'))
+                   WHEN j.deadline_rule ~* '^stale_after\\s+\\d+(\\.\\d+)?\\s*(second|minute|hour|day|week)s?\\s*$'
+                     THEN EXTRACT(epoch FROM substring(j.deadline_rule FROM '^stale_after\\s+(.+)$')::interval) / 3600.0
+                 END)::numeric, 2)) AS h
+          FROM public.job_registry j
+          WHERE j.pipeline = ANY($2::text[])
+          GROUP BY j.pipeline
+        ) c
+        WHERE c.h IS NOT NULL) AS cadence_hours`;
+
+/** One section's gather. A throw is that section's line, never the file's (R7). */
+async function orNotCapturable<T>(gather: () => Promise<T>): Promise<T | NotCapturable> {
+  try {
+    return await gather();
+  } catch (err) {
+    return { not_capturable: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/** The four reads. Each new statement is a row of the Instrument cost table like any other. */
+async function readStanding(r: Reader): Promise<Required<Pick<ReceiptsData, "money" | "holds" | "feeds" | "events">>> {
+  const failed = (): string | null => r.queries.at(-1)?.error ?? null;
+  const orThrow = (): void => {
+    const err = failed();
+    if (err !== null) throw new Error(err);
+  };
+
+  const money = await orNotCapturable(async () => {
+    const snapshot = (await r.run<Parameters<typeof moneyReceipt>[0]["snapshot"]>("credit_snapshot", Q_CREDIT_SNAPSHOT))[0] ?? null;
+    const snapshotError = failed();
+    const days = await r.run<{ mtd_day: unknown; gross_usd: unknown; base_usd: unknown }>("credit_daily", Q_CREDIT_DAILY, [DAILY_COST_DAYS]);
+    return moneyReceipt({ snapshot, snapshotError, days, daysError: failed(), now: new Date() });
+  });
+
+  const holds = await orNotCapturable(async () => {
+    const rows = await r.run<Parameters<typeof holdRows>[0][number]>("holds", Q_HOLDS);
+    orThrow();
+    return { holds: holdRows(rows, new Date()) };
+  });
+
+  const feeds = await orNotCapturable(async () => {
+    const row = (await r.run<{ state: unknown; cadence_hours: unknown }>("feeds", Q_FEEDS, [FEED_STATE_KEYS, FEED_PIPELINES]))[0];
+    orThrow();
+    return feedsReceipt(row?.state, row?.cadence_hours, new Date());
+  });
+
+  const events = await orNotCapturable(async () => {
+    const sql = eventsSql(readFileSync(resolveUnderRepoRoot(EVENTS_SQL_FILE, "receipts"), "utf8"));
+    const to = new Date();
+    const window = { from: new Date(to.getTime() - 24 * 3_600_000).toISOString(), to: to.toISOString() };
+    // The statement returns its one row as jsonb_pretty's text.
+    const row = (await r.run<{ events: string }>("standing_events", sql, [window.from, window.to]))[0];
+    orThrow();
+    if (row === undefined) throw new Error("the events read returned no row");
+    return standingEvents(JSON.parse(row.events), window);
+  });
+
+  return { money, holds, feeds, events };
+}
+
 /**
  * FIX-1540 — the ring as readMemDay read it, so the upload after the files are
  * written sends those samples and costs no second LRANGE. Null: not read.
@@ -1536,6 +1662,9 @@ async function main(): Promise<void> {
     const total = num(sldRows[0]?.["total"]);
     const linked = num(sldRows[0]?.["linked"]);
 
+    // cc-494 — the credit, the holds, the feeds and the three events.
+    const standing = await readStanding(r);
+
     // FIX-1475 ruling Z2 (cc-365) — §12, weekly: the person linker's dry run.
     // LAST on purpose: `buildPlan` sets its own statement_timeout on this
     // session, and the gather sets STATEMENT_TIMEOUT back after it, on success
@@ -1681,6 +1810,7 @@ async function main(): Promise<void> {
       stall_minutes: stallMinutes,
       job_registry: jobRegistry,
       cron_job_budget: cronJobBudget,
+      ...standing,
       not_capturable: NOT_CAPTURABLE,
       queries: r.queries,
       // Undefined on a weekday: JSON.stringify leaves the key out (D2, D6).

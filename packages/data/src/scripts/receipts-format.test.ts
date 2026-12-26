@@ -1796,6 +1796,21 @@ test("cc-468: §4 — the vacuum_left keys, an over key in bold, a failed read n
   assert.ok(four.includes("**vacuum_left:odr-vacuum-analyze**"));
 });
 
+test("cc-494: §13 holds the credit, the holds and the feeds, §9 the events; an older file has neither", () => {
+  const old = renderMarkdown(fixture());
+  assert.ok(!old.includes("## 13.") && !old.includes("### Three events"));
+  const failed = { not_capturable: "canceling statement due to statement timeout" };
+  const d = { ...fixture(), money: failed, holds: { holds: [] }, feeds: failed, events: failed };
+  const md = renderMarkdown(d);
+  const s9 = md.slice(md.indexOf("## 9. "), md.indexOf("## 10. "));
+  assert.match(s9, /### Three events, last 24 h .*\n\n\*\*Failed\*\* — canceling/);
+  const s13 = md.slice(md.indexOf("## 13. Money, holds and feeds"), md.indexOf("## Instrument cost"));
+  assert.match(s13, /### The Vercel credit\n\n\*\*Failed\*\* — canceling/);
+  assert.match(s13, /_No holds\._/);
+  assert.match(s13, /newest file\n\n[^\n]+\n\n\*\*Failed\*\* — canceling/);
+  assert.deepEqual(JSON.parse(renderJson(d)).holds, { holds: [] });
+});
+
 test("FIX-1289 (b): a ring that starts after `from` is refused — no short day is banked", () => {
   const w = memoryWindow("2026-10-13", 21);
   const now = new Date("2026-10-12T21:12:40.000Z");

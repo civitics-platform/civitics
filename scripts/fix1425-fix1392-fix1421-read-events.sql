@@ -7,6 +7,9 @@
 -- Written for cc-380 (the window 2026-12-02 00:00Z → 2026-12-09 06:00Z). To
 -- re-run: set the two literals in `w` (`lo` / `hi`). Nothing else in the file
 -- names a date.
+-- The nightly receipts run this statement over the last 24 h (cc-494, section 9):
+-- packages/data/src/scripts/receipts-standing.ts puts parameters in place of the
+-- two literals, so keep them side by side in `w`. A change here changes that read.
 --
 --   FIX-1425 (one cancel per backend, 20261202000000): the watchdog calls that
 --      found a job budget AND a window budget due on one backend.
