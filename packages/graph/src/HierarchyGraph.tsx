@@ -5,8 +5,8 @@
  *
  * Agency org chart — D3 tree/dendrogram rooted at a federal department or any
  * agency picked via the `rootEntityId` prop. Node radius can encode budget
- * (sum of contract amount_cents from financial_relationships), employee count,
- * or be uniform. Per FIX-144 / GRAPH_PLAN §5.1.
+ * (the agency's contract dollars on record, from the contract rollup), award
+ * count, or be uniform. Per FIX-144 / GRAPH_PLAN §5.1.
  *
  * Used in two places:
  *   - the full graph canvas (vizType === 'hierarchy')
@@ -19,6 +19,7 @@ import type { RefObject } from "react";
 import type { GraphNode as NewGraphNode, NodeActions, HierarchyOptions } from "./types";
 import { Tooltip, useTooltip } from "./components/Tooltip";
 import { NodePopup } from "./components/NodePopup";
+import { PartialAwardsNote } from "./components/PartialAwardsNote";
 import { resolveToken } from "./tokens";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -74,6 +75,10 @@ function toTreeDatum(api: HierarchyApiNode): TreeDatum {
     award_count: api.award_count,
     children: api.children.map(toTreeDatum),
   };
+}
+
+function holdsAmount(node: TreeDatum): boolean {
+  return node.budget_cents > 0 || (node.children ?? node._children ?? []).some(holdsAmount);
 }
 
 function applyCollapse(node: TreeDatum, depth: number, maxDepth: number) {
@@ -437,49 +442,60 @@ export function HierarchyGraph({
     );
   }
 
+  // An amount shows as a node's size, or as the headline over the whole tree.
+  const showsAmount = (nodeSizeBy === "budget" || (!compact && tree.id === "root")) && holdsAmount(tree);
+
   return (
-    <div ref={containerRef} className={`relative overflow-hidden flex flex-col ${className}`}>
-      {!compact && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-          <span className="text-xs text-ink-soft bg-term-bg/70 px-2 py-0.5 rounded-full">
-            {tree.id === "root"
-              ? "Federal Government"
-              : tree.acronym
-                ? `${tree.name} (${tree.acronym})`
-                : tree.name}
-            {totalBudget > 0 && tree.id === "root" && (
-              <span className="ml-2 text-green-ink font-medium">
-                {fmtMoney(totalBudget)} contracted
-              </span>
-            )}
-          </span>
-        </div>
-      )}
+    <div className={`flex flex-col overflow-hidden ${className}`}>
+      <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {!compact && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+            <span className="text-xs text-ink-soft bg-term-bg/70 px-2 py-0.5 rounded-full">
+              {tree.id === "root"
+                ? "Federal Government"
+                : tree.acronym
+                  ? `${tree.name} (${tree.acronym})`
+                  : tree.name}
+              {totalBudget > 0 && tree.id === "root" && (
+                <span className="ml-2 text-green-ink font-medium">
+                  {fmtMoney(totalBudget)} contracted
+                </span>
+              )}
+            </span>
+          </div>
+        )}
 
-      <svg id="hierarchy-svg" ref={svgRef} className="w-full flex-1" />
+        <svg id="hierarchy-svg" ref={svgRef} className="w-full flex-1" />
 
-      <Tooltip
-        node={tooltip.node}
-        x={tooltip.x}
-        y={tooltip.y}
-        visible={tooltip.visible}
-        containerWidth={containerRef.current?.clientWidth}
-      />
-
-      {!compact && (
-        <NodePopup
-          node={popup}
-          onClose={() => setPopup(null)}
-          actions={nodeActions}
-          vizType="hierarchy"
+        <Tooltip
+          node={tooltip.node}
+          x={tooltip.x}
+          y={tooltip.y}
+          visible={tooltip.visible}
+          containerWidth={containerRef.current?.clientWidth}
         />
-      )}
 
-      {!compact && (
-        <div className="absolute bottom-3 right-3 flex items-center gap-3 bg-term-bg/80 rounded-lg px-3 py-1.5">
-          <span className="text-[10px] text-ink-soft">
-            Click node to {nodeSizeBy === "uniform" ? "open" : "expand/collapse"} · Color = depth
-          </span>
+        {!compact && (
+          <NodePopup
+            node={popup}
+            onClose={() => setPopup(null)}
+            actions={nodeActions}
+            vizType="hierarchy"
+          />
+        )}
+
+        {!compact && (
+          <div className="absolute bottom-3 right-3 flex items-center gap-3 bg-term-bg/80 rounded-lg px-3 py-1.5">
+            <span className="text-[10px] text-ink-soft">
+              Click node to {nodeSizeBy === "uniform" ? "open" : "expand/collapse"} · Color = depth
+            </span>
+          </div>
+        )}
+      </div>
+      {/* /agencies draws this on a dark box in a light page, so the note brings the dark scope along. */}
+      {showsAmount && (
+        <div data-theme="terminal" className="shrink-0 border-t border-rule bg-term-bg px-4 py-2">
+          <PartialAwardsNote />
         </div>
       )}
     </div>

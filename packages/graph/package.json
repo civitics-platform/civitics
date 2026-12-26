@@ -6,7 +6,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./industries": "./src/industries.ts"
+    "./industries": "./src/industries.ts",
+    "./partial-awards-note": "./src/components/PartialAwardsNote.tsx"
   },
   "scripts": {
     "lint": "eslint src --ext .ts,.tsx --max-warnings 0",

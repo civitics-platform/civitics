@@ -226,7 +226,7 @@ export type SpendingGroup = {
 
 export function SpendingSection({ groups }: { groups: SpendingGroup[] }) {
   return (
-    <div className="overflow-hidden border border-rule bg-card">
+    <div className="overflow-x-auto border border-rule bg-card">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-rule bg-paper-2">
@@ -240,7 +240,7 @@ export function SpendingSection({ groups }: { groups: SpendingGroup[] }) {
               Amount
             </th>
             <th className="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wider text-ink-soft/70">
-              Year
+              Year recorded
             </th>
           </tr>
         </thead>

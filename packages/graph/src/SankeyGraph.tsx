@@ -21,6 +21,7 @@ import type { RefObject } from "react";
 import type { SankeyOptions } from "./types";
 import { resolveToken, resolveColor } from "./tokens";
 import { contractSectorColor } from "./sector-colors";
+import { PartialAwardsNote } from "./components/PartialAwardsNote";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -403,24 +404,27 @@ export function SankeyGraph({ className = "", svgRef: externalSvgRef, vizOptions
   }
 
   return (
-    <div ref={containerRef} className={`relative overflow-hidden flex flex-col ${className}`}>
-      <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
-        <span className="text-xs text-ink-soft bg-term-bg/70 px-2 py-0.5 rounded-full">
-          {/* FIX-857 — pill reflects the scope: the focused agency's spending, or
-              platform-wide (all agencies) when nothing is focused. */}
-          <span className="text-ink font-medium">
-            {agencyId ? `${agencyName ?? "Agency"} spending` : "All federal spending"}
+    <div className={`flex flex-col overflow-hidden ${className}`}>
+      <div ref={containerRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+          <span className="text-xs text-ink-soft bg-term-bg/70 px-2 py-0.5 rounded-full">
+            {/* FIX-857 — pill reflects the scope: the focused agency's spending, or
+                platform-wide (all agencies) when nothing is focused. */}
+            <span className="text-ink font-medium">
+              {agencyId ? `${agencyName ?? "Agency"} spending` : "All federal spending"}
+            </span>
+            {data && data.totalCents > 0 && (
+              <>
+                <span className="ml-1 text-green-ink font-medium">{fmtMoney(data.totalCents)}</span>
+                <span className="ml-1">in {data.scannedRows.toLocaleString()} contracts</span>
+              </>
+            )}
           </span>
-          {data && data.totalCents > 0 && (
-            <>
-              <span className="ml-1 text-green-ink font-medium">{fmtMoney(data.totalCents)}</span>
-              <span className="ml-1">in {data.scannedRows.toLocaleString()} contracts</span>
-            </>
-          )}
-        </span>
-      </div>
+        </div>
 
-      <svg id="sankey-svg" ref={svgRef} className="w-full flex-1" />
+        <svg id="sankey-svg" ref={svgRef} className="w-full flex-1" />
+      </div>
+      <PartialAwardsNote className="shrink-0 border-t border-rule px-4 py-2" />
     </div>
   );
 }

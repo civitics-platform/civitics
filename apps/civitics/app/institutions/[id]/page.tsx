@@ -32,6 +32,8 @@ import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { canonicalForEntity } from "@/lib/canonical";
 import { recentVoteLines, recentVoteRows, type RecentVote } from "@/lib/institution-recent-votes";
+import { agencySpendingBox } from "@/lib/federal-spending";
+import { PartialAwardsNote, partialAwardsCellNote } from "@civitics/graph/partial-awards-note";
 
 const AgencyGraph = nextDynamic(
   () => import("../../agencies/[slug]/components/AgencyGraph").then((m) => ({ default: m.AgencyGraph })),
@@ -411,7 +413,7 @@ async function AgencyView({
   // identical to the old two-step name resolution). aggregateSpending is unchanged.
   const spendingGroups = aggregateSpending((payload?.spending ?? []) as SpendingRow[]);
 
-  const totalSpentCents = spendingGroups.reduce((sum, g) => sum + g.totalCents, 0);
+  const spendingBox = agencySpendingBox((payload?.spending ?? []) as SpendingRow[], spendingGroups);
 
   // Raw appointment connections (same select shape as before) for the dedup below.
   const connectionRows = (payload?.connections ?? []) as Array<{
@@ -641,8 +643,9 @@ async function AgencyView({
             highlight={openRules > 0}
           />
           <StatBox
-            value={totalSpentCents > 0 ? formatDollars(totalSpentCents) : "—"}
-            label="Spending on record"
+            value={spendingBox.cents > 0 ? formatDollars(spendingBox.cents) : "—"}
+            label={spendingBox.label}
+            note={spendingBox.cents > 0 ? partialAwardsCellNote() : undefined}
           />
           <StatBox
             value={agency.personnel_fte ? `~${agency.personnel_fte.toLocaleString()}` : "—"}
@@ -662,7 +665,7 @@ async function AgencyView({
         )}
 
         <div className="mt-6 grid gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2 flex flex-col gap-6">
+          <div className="min-w-0 lg:col-span-2 flex flex-col gap-6">
             <section>
               <SectionHeader title="Active Rulemaking" />
               {activeRules.length === 0 ? (
@@ -770,10 +773,11 @@ async function AgencyView({
                 title="Spending"
                 subtitle="Top contractors and grant recipients"
               />
+              {spendingGroups.length > 0 && <PartialAwardsNote className="mb-3" />}
               {spendingGroups.length === 0 ? (
-                <EmptyState message="Spending data syncs weekly from USASpending.gov." />
+                <EmptyState message="No contract or grant on record." />
               ) : (
-                <div className="overflow-hidden border border-rule bg-card">
+                <div className="overflow-x-auto border border-rule bg-card">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-rule bg-paper-2">
@@ -787,7 +791,7 @@ async function AgencyView({
                           Amount
                         </th>
                         <th className="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wider text-ink-soft/70">
-                          Year
+                          Year recorded
                         </th>
                       </tr>
                     </thead>

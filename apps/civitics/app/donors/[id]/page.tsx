@@ -18,6 +18,8 @@ import {
   type InboundRollupRow,
   type InboundTotals,
 } from "@/lib/donor-inbound";
+import { awardHref } from "@/lib/federal-spending";
+import { PartialAwardsNote, partialAwardsCellNote } from "@civitics/graph/partial-awards-note";
 import { ShareButton } from "../../officials/components/ShareButton";
 import { PageViewTracker } from "../../components/PageViewTracker";
 import { SourceBadge } from "../../components/SourceBadge";
@@ -69,6 +71,8 @@ type Relationship = {
   cycle_year: number | null;
   relationship_type: string;
   metadata: Record<string, unknown> | null;
+  /** Read for the contracts and grants only. */
+  source_url?: string | null;
 };
 
 type RecipientRow = {
@@ -119,6 +123,7 @@ type SpendingRow = {
   amount_cents: number;
   occurred_at: string | null;
   description: string | null;
+  href: string | null;
 };
 
 // withDbTimeout infers its generic T from the query builder; an `any`-typed
@@ -291,7 +296,7 @@ export default async function DonorProfilePage({
       // Limit <- Index Scan, no Sort, as anon.
       withDbTimeout(
         sb.from("financial_relationships")
-          .select("id, from_type, from_id, to_type, to_id, amount_cents, occurred_at, cycle_year, relationship_type, metadata")
+          .select("id, from_type, from_id, to_type, to_id, amount_cents, occurred_at, cycle_year, relationship_type, metadata, source_url")
           .eq("to_type", "financial_entity")
           .eq("to_id", entity.id)
           .in("relationship_type", ["contract", "grant"])
@@ -525,6 +530,7 @@ export default async function DonorProfilePage({
     amount_cents: r.amount_cents ?? 0,
     occurred_at:  r.occurred_at,
     description:  ((r.metadata ?? {}) as Record<string, string>)?.description ?? null,
+    href:         awardHref(r.source_url),
   }));
 
   // FIX-1227: every read above has settled. If any ran out of time, this render
@@ -676,7 +682,7 @@ export default async function DonorProfilePage({
             <StatCell
               value={totalSpendingCents > 0 ? formatMoney(totalSpendingCents) : "—"}
               label="Federal spending"
-              note={totalSpendingCents > 0 ? "contracts + grants" : undefined}
+              note={totalSpendingCents > 0 ? partialAwardsCellNote("contracts + grants") : undefined}
             />
             <StatCell
               value={uniqueRecipients.toLocaleString()}
@@ -907,6 +913,7 @@ export default async function DonorProfilePage({
               <p className="text-xs text-ink-soft/70 mt-0.5">
                 Government contracts and grants received
               </p>
+              <PartialAwardsNote className="mt-2" />
             </div>
             <div className="divide-y divide-rule">
               {spendingRows.map((s) => (
@@ -927,6 +934,17 @@ export default async function DonorProfilePage({
                   <div className="shrink-0 text-right">
                     <p className="text-xs font-semibold text-ink">{formatMoney(s.amount_cents)}</p>
                     <p className="text-[10px] text-ink-soft/70">{formatDate(s.occurred_at)}</p>
+                    {s.href && (
+                      <a
+                        href={s.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`This ${s.award_type} from ${s.agency_name} on USASpending.gov`}
+                        className="text-[10px] font-medium text-accent hover:underline"
+                      >
+                        USASpending →
+                      </a>
+                    )}
                   </div>
                 </div>
               ))}

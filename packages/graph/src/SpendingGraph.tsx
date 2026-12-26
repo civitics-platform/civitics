@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useRef } from "react";
 import type { SpendingOptions } from "./types";
 import { contractSectorColor } from "./sector-colors";
+import { PartialAwardsNote } from "./components/PartialAwardsNote";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -210,12 +211,14 @@ export function SpendingGraph({ className = "", vizOptions }: SpendingGraphProps
       <div className="shrink-0 px-6 py-4 border-b border-rule flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold text-ink">Government Contract Flows</h2>
-          <p className="text-[11px] text-ink-soft mt-0.5">USASpending · procurement contracts &gt;$1M · current FY</p>
+          <p className="text-[11px] text-ink-soft mt-0.5">USASpending · procurement contracts · all sizes and years we hold</p>
         </div>
         {chord && chord.total_cents > 0 && (
           <span className="text-lg font-bold text-green-ink">{fmtMoney(chord.total_cents)}</span>
         )}
       </div>
+
+      {hasData && <PartialAwardsNote className="shrink-0 border-b border-rule px-6 py-2" />}
 
       {loading && <Skeleton />}
       {!loading && !hasData && (loadError ? <ErrorState /> : <EmptyState />)}

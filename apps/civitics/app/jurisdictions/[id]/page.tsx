@@ -45,6 +45,7 @@ import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
 import { canonicalForEntity } from "@/lib/canonical";
 import { jurisdictionMapHref } from "@/lib/district-maps/map-link";
 import { governorOfPlace } from "@/lib/governor";
+import { PartialAwardsNote } from "@civitics/graph/partial-awards-note";
 import { anonClient, loadJurisdiction, UUID_RE } from "./load";
 
 export const revalidate = 300;
@@ -314,6 +315,7 @@ export default async function JurisdictionPage({ params }: { params: Promise<{ i
 
         {spendingGroups.length > 0 && (
           <Section title="Spending" subtitle="Top contracts and grants from agencies based here">
+            <PartialAwardsNote className="mb-3" />
             <SpendingSection groups={spendingGroups} />
           </Section>
         )}

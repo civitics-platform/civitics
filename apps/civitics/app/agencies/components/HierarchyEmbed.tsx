@@ -15,7 +15,7 @@ export function HierarchyEmbed() {
         <div>
           <h2 className="text-sm font-semibold text-white">Department Org Chart</h2>
           <p className="text-xs text-ink-soft/70">
-            Federal departments and sub-agencies, sized by FY contract budget.
+            Federal departments and sub-agencies, sized by contract dollars on record.
           </p>
         </div>
         <Link
