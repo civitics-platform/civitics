@@ -106,6 +106,7 @@
  * row id, so the plan does not depend on the order rows were read in.
  */
 
+import { isGovernorsSource } from "../../lib/governors-rows";
 import { authoritativeClaims, hasAnyRetiredClaim, priorClaims } from "../fec-bulk/claims";
 import { fecOfficePrefixFor, roleMayHoldFecOffice } from "../fec-bulk/electable-role";
 import { canonicalizePersonName } from "../irs990/writer";
@@ -637,6 +638,8 @@ export interface NameRow {
   is_active: boolean | null;
   bioguide: boolean;
   plum_id: boolean;
+  /** `metadata.source`. */
+  source?: string | null;
 }
 
 export type NameIndex = Map<string, NameRow[]>;
@@ -656,6 +659,7 @@ export function nameKeys(n: { full: string | null; first: string | null; last: s
 export function buildNameIndex(rows: Iterable<NameRow>): NameIndex {
   const idx: NameIndex = new Map();
   for (const r of rows) {
+    if (isGovernorsSource(r.source)) continue; // neither resolver reads a governor's row (cc-482 D)
     for (const k of nameKeys({ full: r.full_name, first: r.first_name, last: r.last_name })) {
       const list = idx.get(k) ?? [];
       list.push(r);

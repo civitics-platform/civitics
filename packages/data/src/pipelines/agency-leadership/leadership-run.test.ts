@@ -1032,3 +1032,43 @@ test("cc-469 I: a row the pass inserts is active, unless the only edge it gets i
   assert.deepEqual([c.ops.filter((o) => o.kind === "update" && o.table === "officials"), plan.rows], [[], []]);
   assert.deepEqual([result.inserted, result.updated], [2, 2]);
 });
+
+// ── a governor's row, and the recovery lookup (cc-482 D, E) ─────────────────
+
+test("cc-482 D: a former head who governs a state (Haaland) has two rows of one Q id: whichever is read last, the pass plans as with no governor stored", async () => {
+  const head = () => official("head", "Q1", { full_name: "Deb Haaland", role_title: "Secretary of X", is_active: false, term_start: "2021-03-16", term_end: "2025-01-20" });
+  const governor = () => official("gov", "Q1", { full_name: "Deb Haaland", role_title: "Governor", term_start: "2027-01-01", metadata: { source: "wikidata_governors" } });
+  const hers = { q: "Q1", name: "Deb Haaland", start: "2021-03-16", end: "2025-01-20" };
+  const s = () => sources({ page: { QA: [hers] }, holders: { QA: [hers] } });
+  const stored = () => [edge("e1", "head", { strength: 0.5, occurred_at: "2021-03-16", ended_at: "2025-01-20" },
+    { start_date: "2021-03-16", end_date: "2025-01-20", position_title: "Secretary of X", is_current: false })];
+  const settled = client(world([head()], stored()));
+  await go(settled, s());
+  const settledRows = settled.tables["officials"] as Row[], settledEdges = settled.tables["entity_connections"] as Row[];
+  const { plan: without } = await go(client({ ...settled.tables, officials: structuredClone(settledRows), entity_connections: structuredClone(settledEdges) }), s(), false);
+  assert.deepEqual([without.rows, without.edges], [[], []]);
+  for (const rows of [[governor(), ...settledRows], [...settledRows, governor()]]) {
+    const c = client({ ...settled.tables, officials: structuredClone(rows), entity_connections: structuredClone(settledEdges) });
+    const { plan } = await go(c, s());
+    assert.deepEqual([plan, c.writes()], [{ ...without, dry_run: false }, []]);
+  }
+});
+
+const newHead = () => sources({ page: { QA: [{ q: "Q5", name: "New Head", start: "2026-12-01" }] }, holders: { QA: [{ q: "Q5", name: "New Head", start: "2026-12-01" }] } });
+
+test("cc-482 E: a head's insert that failed takes no row of the head's name: no edge, and one failure counted", async () => {
+  const legislator = official("leg", null, { full_name: "New Head", role_title: "State Senator", source_ids: { openstates_id: "ocd-person/1" }, metadata: {} });
+  const c = client(world([legislator], []), (op) => (op.table === "officials" && op.kind === "insert" ? "refused" : null));
+  const { result } = await go(c, newHead());
+  assert.deepEqual([(c.tables["entity_connections"] as Row[]).map((e) => e["from_id"]), result.failed, result.inserted], [["o90"], 1, 0]);
+});
+
+test("cc-482 E: when only the insert's answer was lost, the pass's own row of that Q id is taken, not another source's of it", async () => {
+  const c = client(world([], []), (op) => {
+    if (op.table !== "officials" || op.kind !== "insert") return null;
+    (c.tables["officials"] as Row[]).push(official("gov", "Q5", { metadata: { source: "wikidata_governors" } }), official("landed", "Q5"));
+    return "fetch failed";
+  });
+  const { result } = await go(c, newHead());
+  assert.deepEqual([(c.tables["entity_connections"] as Row[]).map((e) => e["from_id"]), result.failed], [["o90", "landed"], 0]);
+});

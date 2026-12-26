@@ -15,7 +15,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { matchPerson, type MatchIndex, type OfficialRow } from "./matcher";
+import { indexOfficialsByLastName, matchPerson, type MatchIndex, type OfficialRow, type StoredOfficialName } from "./matcher";
 import type { LittleSisEntity } from "./util";
 
 function official(id: string, full_name: string, first_name: string | null, last_name: string | null, state_abbr: string | null = null): OfficialRow {
@@ -117,4 +117,17 @@ test("G3: the multi-row branches are unchanged", () => {
   assert.equal(two.kind === "queue" && two.reason, "multi_after_state_and_first_prefix");
   const none = matchPerson(person(13, "Jo Smith"), idx);
   assert.equal(none.kind === "queue" && none.reason, "multi_after_state_narrow");
+});
+
+test("cc-482 D: a governor's row is not in the index: a LittleSis person of the name gets the answer they get with none stored", () => {
+  const stored = (id: string, full_name: string, metadata: Record<string, unknown> | null, last_name: string | null = null): StoredOfficialName =>
+    ({ id, full_name, first_name: null, last_name, metadata, role_title: null });
+  const governor = stored("gov", "JB Pritzker", { source: "wikidata_governors" }, "Pritzker");
+  const penny = stored("o-pritzker", "Penny Pritzker", { source: "wikidata_agency_leadership", state: "il" });
+  const ask = (rows: StoredOfficialName[]) => {
+    const idx: MatchIndex = { officialsByLastName: indexOfficialsByLastName(rows), personsBySortKey: new Map(), orgsByCanonical: new Map() };
+    return ["Penny Pritzker", "JB Pritzker", "Jay Pritzker"].map((name, i) => matchPerson(person(i, name), idx));
+  };
+  assert.deepEqual([ask([governor, penny]), ask([penny, governor]), ask([governor])], [ask([penny]), ask([penny]), ask([])]);
+  assert.deepEqual(indexOfficialsByLastName([penny]).get("PRITZKER"), [{ id: "o-pritzker", full_name: "Penny Pritzker", first_name: null, last_name: null, state_abbr: "IL", role_title: null }]);
 });

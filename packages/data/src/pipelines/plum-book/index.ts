@@ -36,6 +36,7 @@ import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civi
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { edgesHeldBy } from "../agency-leadership";
 import { edgeKey } from "../agency-leadership/plan";
+import { isGovernorsSource } from "../../lib/governors-rows";
 import { SegmentTally, positionMatcher, type AgencyRecord, type AliasUsed, type UnmatchedSegment } from "./agencies";
 import {
   decideEdges, decideRow, keepsRow, leadRecord, newRows, rowValues, wantedEdges,
@@ -440,6 +441,7 @@ export async function runImport(
       "plum-book name-match preload",
     ) as NamedRow[];
     for (const o of batch) {
+      if (isGovernorsSource(o.metadata?.source)) continue;
       const key = nameKey(o.full_name);
       const rows = officialByLowerName.get(key) ?? [];
       rows.push(o);

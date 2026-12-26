@@ -23,6 +23,7 @@
 
 import { writeFileSync } from "node:fs";
 import { createAdminClient, rowsOrThrow, selectAllKeyset, afterKey } from "@civitics/db";
+import { isGovernorsSource } from "../../lib/governors-rows";
 import { resolveByKey, resolveByName, type LookupResult, type LookupRow } from "../../lib/lookup-outcome";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { sleep } from "../utils";
@@ -141,7 +142,8 @@ async function appointedAt(db: Db, ids: string[], agencyId: string, inRun: Set<s
  *   3. Else insert.
  *
  * A Wikidata head's row is the Wikidata pass's alone and is taken at neither
- * step. A lookup error writes nothing: it is not "not found".
+ * step; a governor's is not read at either (cc-482 D). A lookup error writes
+ * nothing: it is not "not found".
  */
 export async function resolveNominee(
   db: Db,
@@ -163,7 +165,7 @@ export async function resolveNominee(
     .filter("source_ids->>congress_nomination_id", "eq", nominationId)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })) as LookupResult<LookupRow & { metadata: { source?: string } | null }>;
-  const byKey = resolveByKey({ ...keyed, data: keyed.data?.filter((r) => sourceOf(r) !== OWN_SOURCE) ?? null });
+  const byKey = resolveByKey({ ...keyed, data: keyed.data?.filter((r) => sourceOf(r) !== OWN_SOURCE && !isGovernorsSource(sourceOf(r))) ?? null });
   if (byKey.kind === "failed") return lookupFailed("nomination id", byKey.error);
   if (byKey.kind === "found") {
     if (byKey.duplicates.length > 0) {
@@ -175,12 +177,13 @@ export async function resolveNominee(
     return byKey.row.id;
   }
 
-  const named = (await db
+  const ofTheName = (await db
     .from("officials")
     .select("id, created_at, source_ids, role_title, is_active, metadata")
     .ilike("full_name", name)
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })) as LookupResult<SameName>;
+  const named = { ...ofTheName, data: ofTheName.data?.filter((r) => !isGovernorsSource(sourceOf(r))) ?? null };
   const oldRule = resolveByName(named);
   if (oldRule.kind === "failed") return lookupFailed("name", oldRule.error);
   const rows = named.data ?? [];
@@ -472,7 +475,11 @@ async function officialsByIds(db: Db, ids: string[]): Promise<Map<string, Nomine
   }]));
 }
 
-/** FIX-545: a failed preload would re-insert every leader, so this read throws rather than come back short. */
+/**
+ * FIX-545: a failed preload would re-insert every leader, so this read throws
+ * rather than come back short. One row an id, so a governor's is left out: a
+ * former head who governs a state has one of each (Deb Haaland, 2027-01-01).
+ */
 async function officialsByQid(db: Db): Promise<Map<string, StoredOfficial>> {
   const rows = await selectAllKeyset<Record<string, unknown>, string>(
     "agency-leadership wikidata officials preload",
@@ -486,8 +493,8 @@ async function officialsByQid(db: Db): Promise<Map<string, StoredOfficial>> {
   );
   const out = new Map<string, StoredOfficial>();
   for (const { source_ids, metadata, ...r } of rows) {
-    const qid = (source_ids as Record<string, string> | null)?.["wikidata_id"];
-    if (qid) out.set(qid, { ...(r as unknown as StoredOfficial), qid, source: (metadata as { source?: string } | null)?.source ?? null });
+    const qid = (source_ids as Record<string, string> | null)?.["wikidata_id"], source = (metadata as { source?: string } | null)?.source ?? null;
+    if (qid && !isGovernorsSource(source)) out.set(qid, { ...(r as unknown as StoredOfficial), qid, source });
   }
   return out;
 }
@@ -518,8 +525,9 @@ async function writeAll(db: Db, w: Writes, federalJurisdictionId: string | null,
       .select("id")
       .single();
     if (!error && data?.id) { made.set(r.qid, data.id as string); done.rows_inserted++; continue; }
-    // Case-insensitive recovery lookup — same FIX-325 hardening as resolveNominee's.
-    const { data: found } = await db.from("officials").select("id").ilike("full_name", r.name).maybeSingle();
+    // The insert may have landed and only its answer been lost: this pass's own row of that Q id, never a row of the name (cc-482 E).
+    const { data: found } = await db.from("officials").select("id")
+      .eq("source_ids->>wikidata_id", r.qid).eq("metadata->>source", OWN_SOURCE).order("created_at").order("id").limit(1).maybeSingle();
     if (found?.id) made.set(r.qid, found.id as string);
     else { console.warn(`  ${r.name}: insert failed: ${error?.message}`); done.failed++; }
   }

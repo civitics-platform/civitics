@@ -177,3 +177,15 @@ test("absent with no federal jurisdiction: nothing inserted, nothing counted (un
   assert.deepEqual(c.inserts, []);
   assert.deepEqual(n, counts());
 });
+
+test("cc-482 D: a governor's row is not read at either step: the same answer, counts and line as with none stored", async () => {
+  const gov = row("gov", "wikidata_governors", { wikidata_id: "Q1", congress_nomination_id: "119-855-01" }, "2020-01-01T00:00:00+00:00");
+  const resolve = async (byKey: ReturnType<typeof row>[], byName: ReturnType<typeof row>[], ...at: string[]) => {
+    const c = captured(), r = run(counts());
+    return { id: await resolveNominee(fakeDb(ok(byKey), ok(byName), c, holds(...at)), NOMINEE, FED, r), c, counts: r.counts, lines: r.lines };
+  };
+  const plum = row("plum", "plum_book");
+  assert.deepEqual(await resolve([gov], []), await resolve([], []), "by the nomination's id");
+  assert.deepEqual(await resolve([], [gov], "gov"), { ...await resolve([], []), c: { ...captured(), inserts: (await resolve([], [])).c.inserts, lookups: ["key", "name"] } }, "alone under the name, appointed there");
+  assert.deepEqual(await resolve([], [gov, plum], "gov", "plum"), await resolve([], [plum], "gov", "plum"), "beside a PLUM Book row");
+});

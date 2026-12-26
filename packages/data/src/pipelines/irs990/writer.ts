@@ -19,6 +19,7 @@
 import { rowsOrThrow, afterKey } from "@civitics/db";
 import { canonicalizeEntityName } from "../fec-bulk/writer";
 import { retryWithBackoff } from "../utils";
+import { isGovernorsSource } from "../../lib/governors-rows";
 import type { ParsedFiling, ParsedOfficer, ParsedGrantOut } from "./parse";
 
 const FILING_CHUNK   = 100;
@@ -246,6 +247,8 @@ export interface OfficialNameRow {
   last_name:  string | null;
   tier:       string | null;
   is_active:  boolean | null;
+  /** `metadata.source`. */
+  source:     string | null;
 }
 
 /** A name key two or more rows hold that the rule could not settle: no officer binds to it. */
@@ -284,6 +287,9 @@ export const REFUSED_NAME_EXAMPLES = 20;
  * a coin. A former member is still a legitimate target when no other row holds
  * the name; the hazard is a collision settled by row order. Pure, and
  * independent of row order (./name-index.test.ts).
+ *
+ * A governor's row is left out (cc-482 D): active and elected, it would settle
+ * every key it shares, and a nonprofit's officer would become the governor.
  */
 export function buildOfficialNameIndex(rows: Iterable<OfficialNameRow>): OfficialsByName {
   const held = new Map<string, Map<string, OfficialNameRow>>();
@@ -294,6 +300,7 @@ export function buildOfficialNameIndex(rows: Iterable<OfficialNameRow>): Officia
     held.set(key, rs);
   };
   for (const row of rows) {
+    if (isGovernorsSource(row.source)) continue;
     // Build canonical from first+last so apostrophes/middle-init quirks in
     // full_name don't trip us up; full_name is the second door to the same row.
     claim(canonicalizePersonName([row.first_name ?? "", row.last_name ?? ""].join(" ")), row);
@@ -360,7 +367,7 @@ export async function loadOfficialsByCanonicalName(
       const { data: page, error }: { data: OfficialNameRow[] | null; error: { message: string } | null } =
         await afterKey(db
           .from("officials")
-          .select("id, full_name, first_name, last_name, tier, is_active")
+          .select("id, full_name, first_name, last_name, tier, is_active, source:metadata->>source")
           // FIX-760 total order / FIX-984 keyset key — the same column serves both.
           .order("id")
           .limit(PAGE), "id", cursor);

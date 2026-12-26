@@ -874,7 +874,7 @@ async function readClaimRows(c: Client, ids: string[]): Promise<ClaimRow[]> {
 async function readNameRows(c: Client): Promise<NameRow[]> {
   return (await c.query<NameRow>(
     `SELECT id::text, full_name, first_name, last_name, tier, is_active,
-            source_ids ? 'congress_gov' AS bioguide, source_ids ? 'plum_id' AS plum_id
+            source_ids ? 'congress_gov' AS bioguide, source_ids ? 'plum_id' AS plum_id, metadata->>'source' AS source
        FROM public.officials`,
   )).rows;
 }

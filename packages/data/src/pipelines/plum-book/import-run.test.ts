@@ -467,3 +467,15 @@ test("cc-476 F: the switch is on only at exactly {enabled: true}", async () => {
   assert.deepEqual(await applySwitch(client({ pipeline_state: [ON] }).db), { on: true, why: "pipeline_state.plum_book_apply is on" });
   assert.deepEqual(await applySwitch(client({ pipeline_state: [ON] }, "pipeline_state").db), { on: false, why: "pipeline_state.plum_book_apply could not be read: statement timeout" });
 });
+
+// ── a governor's row (cc-482 D) ─────────────────────────────────────────────
+
+test("cc-482 D: a governor's row of an appointee's name changes nothing of the plan: not taken, not refused, and no second row of the name", async () => {
+  const governor = official("gov", "Pat Doe", "wikidata_governors", { role_title: "Governor", is_active: true, source_ids: { wikidata_id: "Q1" }, jurisdictions: { short_name: "TN" } });
+  const plum = official("o1", "PAT DOE", "plum_book");
+  for (const others of [[], [plum]]) {
+    const { plan: without } = await planned(world(structuredClone(others)), SERVING);
+    for (const rows of [[governor, ...others], [...others, governor]]) assert.deepEqual((await planned(world(structuredClone(rows)), SERVING)).plan, without);
+    assert.deepEqual([without.refused_by_name, without.rows_to_insert.length], [[], others.length === 0 ? 1 : 0]);
+  }
+});

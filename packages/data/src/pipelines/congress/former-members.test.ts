@@ -622,3 +622,8 @@ test("name collision: the census's classes for every other row either key finds"
   assert.equal(nameCollisionClass(ada, null, idx), "sitting member + candidate stub + plum_id row");
   assert.equal(nameCollisionClass({ full: "Nobody Here", first: "Nobody", last: "Here" }, null, idx), "—");
 });
+
+test("cc-482 D: a governor's row is no collision: neither resolver reads it", () => {
+  const governor = { id: "g", full_name: "Mike Braun", first_name: null, last_name: "Braun", tier: "elected", is_active: true, bioguide: false, plum_id: false, source: "wikidata_governors" };
+  assert.equal(nameCollisionClass({ full: "Mike Braun", first: "Mike", last: "Braun" }, null, buildNameIndex([governor])), "—");
+});

@@ -9,13 +9,14 @@
  * row of another source that is the same person is listed, not taken.
  */
 
+import { GOVERNORS_SOURCE } from "../../lib/governors-rows";
 import { mapParty } from "../openstates-bulk/people";
 import { fecIdsOf } from "./same-person";
 import { checkPage, comingAfter, endOf, governorOn, since, termStart, type PageCheck } from "./rule";
 import type { Person, StateAnswer } from "./wikidata";
 
-/** `officials.metadata.source` of this pass's rows. */
-export const OWN_SOURCE = "wikidata_governors";
+/** `officials.metadata.source` of this pass's rows. Every other pass leaves them alone by it. */
+export const OWN_SOURCE = GOVERNORS_SOURCE;
 /** The office of a governor not inserted yet goes by this and the state's abbreviation. */
 export const PLANNED = "planned:";
 

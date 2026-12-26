@@ -25,6 +25,7 @@
 
 import { canonicalizeEntityName } from "../fec-bulk/writer";
 import { type LittleSisEntity, parseStateHint, streamGzipJson } from "./util";
+import { isGovernorsSource } from "../../lib/governors-rows";
 import { buildDbUrl } from "../../lib/heavy-rebuild";
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,40 @@ export interface MatchIndex {
 // ---------------------------------------------------------------------------
 // Build the in-memory match indices from Civitics rows
 // ---------------------------------------------------------------------------
+
+/** An `officials` row as the read returns it. */
+export interface StoredOfficialName {
+  id: string; full_name: string;
+  first_name: string | null; last_name: string | null;
+  metadata: Record<string, unknown> | null; role_title: string | null;
+}
+
+/** The officials by surname. A governor's row is left out: this match is by name (cc-482 D). */
+export function indexOfficialsByLastName(rows: Iterable<StoredOfficialName>): Map<string, OfficialRow[]> {
+  const officialsByLastName = new Map<string, OfficialRow[]>();
+  for (const r of rows) {
+    if (isGovernorsSource(r.metadata?.["source"] as string | undefined)) continue;
+    const last = (r.last_name ?? r.full_name.split(/\s+/).pop() ?? "")
+      .toUpperCase().replace(/[^A-Z]/g, "");
+    if (!last) continue;
+    const stateAbbr =
+      (r.metadata?.["state_abbr"] as string | undefined)
+      ?? (r.metadata?.["state"]      as string | undefined)
+      ?? null;
+    const row: OfficialRow = {
+      id:         r.id,
+      full_name:  r.full_name,
+      first_name: r.first_name,
+      last_name:  r.last_name,
+      state_abbr: stateAbbr ? stateAbbr.toUpperCase() : null,
+      role_title: r.role_title,
+    };
+    const list = officialsByLastName.get(last) ?? [];
+    list.push(row);
+    officialsByLastName.set(last, list);
+  }
+  return officialsByLastName;
+}
 
 /**
  * Alphabetical-sorted token key. Orders surname-first and first-name-first
@@ -160,9 +195,9 @@ export async function buildMatchIndex(
    */
   personKeys?: ReadonlySet<string>,
 ): Promise<MatchIndex> {
-  const officialsByLastName = new Map<string, OfficialRow[]>();
   const personsBySortKey    = new Map<string, FinancialEntityRow[]>();
   const orgsByCanonical     = new Map<string, FinancialEntityRow[]>();
+  let officialsByLastName: Map<string, OfficialRow[]>;
   let personsSeen = 0;
 
   const t0 = process.hrtime.bigint();
@@ -176,31 +211,9 @@ export async function buildMatchIndex(
 
     // -- officials (single direct query; 37,294 rows) ---------------------
     // FIX-976: was "~28.6k". Re-counted on prod 2026-09-04.
-    const officials = await client.query<{
-      id: string; full_name: string;
-      first_name: string | null; last_name: string | null;
-      metadata: Record<string, unknown> | null; role_title: string | null;
-    }>("SELECT id, full_name, first_name, last_name, metadata, role_title FROM officials");
-    for (const r of officials.rows) {
-      const last = (r.last_name ?? r.full_name.split(/\s+/).pop() ?? "")
-        .toUpperCase().replace(/[^A-Z]/g, "");
-      if (!last) continue;
-      const stateAbbr =
-        (r.metadata?.["state_abbr"] as string | undefined)
-        ?? (r.metadata?.["state"]      as string | undefined)
-        ?? null;
-      const row: OfficialRow = {
-        id:         r.id,
-        full_name:  r.full_name,
-        first_name: r.first_name,
-        last_name:  r.last_name,
-        state_abbr: stateAbbr ? stateAbbr.toUpperCase() : null,
-        role_title: r.role_title,
-      };
-      const list = officialsByLastName.get(last) ?? [];
-      list.push(row);
-      officialsByLastName.set(last, list);
-    }
+    const officials = await client.query<StoredOfficialName>(
+      "SELECT id, full_name, first_name, last_name, metadata, role_title FROM officials");
+    officialsByLastName = indexOfficialsByLastName(officials.rows);
 
     // -- financial_entities, keyset-chunked to bound memory (5,204,854 rows) --
     //
