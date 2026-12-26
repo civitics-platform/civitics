@@ -1,0 +1,35 @@
+{
+  "cc": "498",
+  "prompt": "cc-prompt-498-fix1560-the-pages-say-a-contract-or-grant-amount-is-one-payment-not-the-awards-total-the-org-chart-sums-every-contract-and-four-untrue-labels-go-one-deploy.md",
+  "started_at": "2026-12-26T19:03:10Z",
+  "finished_at": "2026-12-26T19:32:00Z",
+  "head_before": "a2c38228",
+  "head_after": "f3554f94",
+  "commits": [
+    {
+      "sha": "74e4a4dc",
+      "subject": "feat(app): pages that print a federal contract or grant amount say it is partial, and the org chart adds up every contract (FIX-1560, cc-498 Item 1)"
+    },
+    {
+      "sha": "a112da6c",
+      "subject": "[skip vercel] docs(ops): where the partial-awards sentence lives and when it goes (cc-498 Item 2)"
+    },
+    {
+      "sha": "f3554f94",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-498 — FIX-1560 closed local-only; 37 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1560"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "The prod page reads: one GET of ten, Humana's page, answered 403 by Cloudflare's challenge. I stopped there, so nothing is confirmed on prod"
+  ],
+  "lane": "app",
+  "owed": []
+}
