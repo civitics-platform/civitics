@@ -2140,3 +2140,4 @@
 2026-12-26 | FIX-1494 | da641b19 | local-only | fix(db): FIX-1494 the daily burn-rate reads this month's day — each reading takes its month from the clock, day 1 counts, the verdict names its date (cc-484)
 2026-12-26 | FIX-1556 | 084049b1 | local-only | [skip vercel] docs(ops): new members' merges — which run by themselves, which wait and whether each reason clears, what a visitor sees meanwhile, how a line of promotions-reviewed.tsv is written; the calendar table's row; FIX-1556 filed (FIX-1556, cc-486 Item 3)
 2026-12-26 | FIX-1551 | e99f402d | prod-only | [skip vercel] chore(fixes): record FIX-1551 on prod — 56 governors, one in each of the 56 places
+2026-12-26 | FIX-1554 | 0ece6ff4 | local-only | feat(app): where a governor shows — the state's page names its governor and who takes office next; My representatives, the Desk, the directory and the sitemap include them (FIX-1554, cc-491 Item 2)
