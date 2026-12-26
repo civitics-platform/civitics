@@ -6977,7 +6977,7 @@ by. The import of 12-25 09:26Z brought PLUM's record for each, and the pass afte
 ended all three (cc-479, above). Until then they read as serving. Molinaro's confirmation
 on prod is on a row of its own, apart from PLUM's.
 
-### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480, cc-482)
+### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480, cc-482, cc-491)
 
 `pipelines/governors/` runs in the nightly's daily block (the fec phase, after
 the OpenStates people), and by hand as `pnpm --filter @civitics/data
@@ -7011,7 +7011,8 @@ governorship (P39). cc-477 read three sources for the fifty on 2026-12-25
 - A jurisdiction Wikidata does not answer for, one with no office or whose office
   has no holder at all, and one whose governor it does not describe, is not
   decided. Its rows stay as they are, and the log row names it under `unread`.
-- Whoever starts after the day is listed (`coming`), never stored.
+- Whoever starts after the day is listed (`coming`), and gets no `officials` row before
+  their day. The first of them is kept on the office's row ("Who takes office next", below).
 
 **The check that decides nothing.** The state's own page is read in one query and
 printed where it names another person or another day (`checks`; `page_differs` in
@@ -7048,7 +7049,8 @@ written, or the stored one ended, only when the last completed run of an earlier
 said the same: that person in force that day, or listed to come with a start on or before
 today; for an end with nobody after, nobody in force that day.
 
-- **Otherwise the change is `held`.** Nothing of that state is written. The next day's run
+- **Otherwise the change is `held`.** Nothing of that state is written, but for its office's
+  `next_holder`, which has a rule of its own (below). The next day's run
   writes it if it still stands, and if the page was put right in between, nothing ever was.
 - **Not held:** a state with no active governor stored, so the first run writes all 56; a
   governor-elect the day before's run had listed, who is written on their day; another
@@ -7062,6 +7064,43 @@ today; for an end with nobody after, nobody in force that day.
   A state that is held is in neither `governors` nor `nobody`. A true change is held one day.
   One that is held again and again means Wikidata's answer differs each day, or that no
   earlier day's run is being read: `earlier_day` in the log row names the one that was.
+
+**Who takes office next** (cc-491). The office's `governing_bodies` row keeps
+`metadata.next_holder`, `{"name", "wikidata_id", "starts"}`, for the state's page to print.
+The column's other keys are left as they are; nothing else writes it for an `executive` body.
+
+- **Written** when Wikidata lists somebody with a start after the run's day, and the last
+  completed run of an earlier day listed the same person, by the same name, on the same day.
+  Of several to come it is the first. A start known only as a year or a month is not
+  written, because the page prints a day, and nor is a person with no name.
+- **Kept** while Wikidata still lists the one stored, also when no earlier run can be read.
+- **Removed** when another person, name or day is listed (that one is written the day after,
+  if it stands), when nobody is, and on the day itself, by the run that writes the governor.
+- **In the log row:** `plan.next_holder` counts `write` and `remove`, and `next_holder` has a
+  line each, "CA Xavier Becerra 2027-01-04" or "CA none". `answers` keeps the name of each
+  one coming since cc-491; a row from before has none and is no earlier word, so the first
+  keys come with the second day's run.
+
+**Where a governor shows** (FIX-1554, cc-491). One reader, `readGovernors` in
+`apps/civitics/src/lib/governor.ts`, by `metadata.source`, `is_active` and the jurisdiction,
+never by a title: on the clone five of the Postal Service's board are titled Governor too.
+
+| place | what it shows |
+|---|---|
+| `/jurisdictions/<id>` of a state, the District or a territory | a section Governor, or Mayor, above "Your status": the card, "Since …", the office's page, and "Takes office January 4, 2027: … Source: Wikidata." until that day comes in the place's own time zone |
+| My representatives (the graph's YOU node, `/desk`) | the governor of the user's state, first among the state's officials, also for a user with only a saved state. No alignment is computed |
+| `/officials` | all 56, added to the first 1,000 by last name |
+| the sitemap | all 56, beside the stored set |
+| `/search`, the governor's own page, the office's page | as before |
+
+- **The state's page reads the governor live,** not from `jurisdiction_page_cache`, which
+  nothing refreshes on a schedule (FIX-1520). The page is kept 300 seconds and so is each
+  read on it, so a change can take two visits and about ten minutes to show.
+- **A failed read** is a degraded read there: that render is not kept. In My
+  representatives it costs the governor alone, and the log has
+  `[user-representatives:governor] governors not read`.
+- **On the day of a change** the "Takes office" line goes at the place's midnight, and the
+  page names the one leaving until that day's nightly, at about 21:05Z.
 
 **What the pass never does to another row.** It writes `wikidata_governors` rows
 and `executive` bodies, and nothing else. A row of another source that carries the
