@@ -1,0 +1,45 @@
+{
+  "cc": "490",
+  "prompt": "cc-prompt-490-fix1469-fix1534-people-tied-to-federal-posts-by-name-alone-each-pair-on-prod-read-and-given-a-proposed-verdict-the-untie-built-and-rehearsed-on-the-clone-prod-reads.md",
+  "started_at": "2026-12-26T05:25:33Z",
+  "finished_at": "2026-12-26T05:54:50Z",
+  "head_before": "860a802c",
+  "head_after": "ebf1adab",
+  "commits": [
+    {
+      "sha": "550449cc",
+      "subject": "[skip vercel] feat(data): read the officials rows a federal post was put on by name — one read-only statement: each row of another source that holds a PLUM id, a nomination id or an appointment, with its posts, its own source's key and the marks an untied row of its kind reads (FIX-1469, FIX-1534, cc-490 Item 1)"
+    },
+    {
+      "sha": "1e81bb3e",
+      "subject": "[skip vercel] docs(audits): the 197 people tied to a federal post by name on prod, each with a proposed verdict — 51 the same person, by a page that says so or a line Craig already wrote; 41 not; 105 unknown, 67 of them not read (FIX-1469, FIX-1534, cc-490 Item 2)"
+    },
+    {
+      "sha": "01d73a05",
+      "subject": "[skip vercel] feat(data): the untie of a federal post from a row it was put on by name — written from the reviewed pairs and nothing else, one transaction, refused unless every row is still as the file says; it takes the two ids and the appointments, sets back the mark the row's own source keeps, and prints all it removes (FIX-1469, FIX-1534, cc-490 Item 3)"
+    },
+    {
+      "sha": "2d9fa5d1",
+      "subject": "[skip vercel] docs(ops): untying a federal post from a row it was put on by name — the reviewed file, the order after it, what it refuses and what it loses: none on the clone, 31 on prod, whose people PLUM no longer lists; plan step s5zv (FIX-1469, FIX-1534, cc-490 Item 5)"
+    },
+    {
+      "sha": "ebf1adab",
+      "subject": "[skip vercel] chore(fixes): file FIX-1559 — the PLUM Book import skips a week when the dataset's last change date has not moved, though the published file was edited (cc-490 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1559"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 2: 67 of the 197 pairs were not read, 20 of them with a post open today. All 200 web calls are used",
+    "STOP row, Item 4.4 (over 10 posts lost): the clone lost none, but prod would lose 31, or 5 if only the not_same rows are untied. The supervised prompt needs a restore"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
