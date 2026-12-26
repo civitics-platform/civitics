@@ -42,6 +42,16 @@
  * Cloudflare hourly signal, which is what actually gives sub-hour detection.
  * Both ship together for that reason.
  *
+ * ── WHICH MONTH A READING IS IN (FIX-1494) ───────────────────────────────────
+ *
+ * The series is keyed by month-to-date day index with no month beside it, and
+ * its 14-day window spans two months until about the 14th. Ordered by index,
+ * last month's day 29 sorted after this month's day 8 and was "the latest day"
+ * for two weeks, so a burn in those weeks could not trip the rule. The caller
+ * therefore passes the instant of the read, and every index is turned into a
+ * date before anything is ordered or subtracted. The instant is a REQUIRED
+ * argument so that no caller can forget it.
+ *
  * The rule is a pure function so it can be table-tested; the DB reader is
  * separate and thin.
  */
@@ -68,6 +78,12 @@ export const BURN_TRAILING_DAYS = 7;
 /** Fewer complete days than this and there is no trustworthy median yet. */
 export const BURN_MIN_HISTORY_DAYS = 4;
 
+/**
+ * `get_platform_daily_cost_deltas` buckets a day as `fetched_at - 7 hours`, all
+ * year. The clock here uses the same bucket, not a time zone.
+ */
+const BUCKET_OFFSET_MS = 7 * 60 * 60 * 1000;
+
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 /** One cumulative month-to-date reading, keyed by MTD day index. */
@@ -82,6 +98,8 @@ export type BurnRateDay = {
 
 export type BurnRateDelta = {
   mtd_day: number;
+  /** The billing day the index names, `YYYY-MM-DD`. */
+  date: string;
   /** Consumption for THIS day alone (gross − base, differentiated). */
   usage_usd: number;
 };
@@ -90,6 +108,8 @@ export type BurnRateVerdict = {
   /** The most recent complete day's consumption, or null with no history. */
   latest_delta_usd: number | null;
   latest_mtd_day: number | null;
+  /** That day's date, `YYYY-MM-DD` (FIX-1494). */
+  latest_date: string | null;
   /** Median of up to BURN_TRAILING_DAYS days BEFORE the latest one. */
   trailing_median_usd: number | null;
   /** latest / median. null when the median is 0 or unknown. */
@@ -113,32 +133,80 @@ function median(values: number[]): number | null {
   return s.length % 2 === 0 ? (s[mid - 1]! + s[mid]!) / 2 : s[mid]!;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Differentiate a cumulative MTD series into per-day consumption.
+ * The date an MTD index names, as UTC midnight in ms: the latest date with that
+ * day of the month that is not after TOMORROW's bucket.
  *
- * The first day of the series is DROPPED: with no prior reading its "delta" is
+ * Over the 14-day window an index is this month's or last month's, never
+ * ambiguous. Tomorrow, not today, because the counter's step jitters around the
+ * bucket's turn and can land a new index in the old bucket; on the last day of a
+ * month that index is the next month's 1.
+ *
+ * null for an index neither month has (a 30 read in early March).
+ */
+function dateOfIndex(mtdDay: number, now: Date): number | null {
+  const bucket = new Date(now.getTime() - BUCKET_OFFSET_MS);
+  const tomorrow = new Date(
+    Date.UTC(bucket.getUTCFullYear(), bucket.getUTCMonth(), bucket.getUTCDate() + 1),
+  );
+  const monthsBack = mtdDay <= tomorrow.getUTCDate() ? 0 : 1;
+  const ms = Date.UTC(
+    tomorrow.getUTCFullYear(),
+    tomorrow.getUTCMonth() - monthsBack,
+    mtdDay,
+  );
+  return new Date(ms).getUTCDate() === mtdDay ? ms : null;
+}
+
+/**
+ * Differentiate a cumulative MTD series into per-day consumption, in date order.
+ *
+ * Day 1 of a month needs no day before it: the counter restarts with the month,
+ * so its reading IS its consumption. Read on prod for 2026-12-01: $0.3472, beside
+ * $0.2721, $0.2896, $0.2357 and $0.2973 for days 2 to 5, so it carries no lump.
+ * That is also what lets a month start when the last day of the old one is
+ * missing, which it usually is (snapshots from 00:00 UTC on the 1st to the
+ * counter's step carry no window_days).
+ *
+ * Any other first reading is DROPPED: with no prior reading its "delta" is
  * the whole month-to-date total, which would read as a colossal burn on the
  * first tick after any retention prune. That off-by-one is exactly the kind of
  * thing that makes an alarm untrustworthy on its first firing.
+ *
+ * @param now the instant the series was read; it gives each index its month.
  */
-export function computeBurnRateDeltas(days: BurnRateDay[]): BurnRateDelta[] {
-  const sorted = [...days].sort((a, b) => a.mtd_day - b.mtd_day);
+export function computeBurnRateDeltas(days: BurnRateDay[], now: Date): BurnRateDelta[] {
+  const dated = days
+    .flatMap((d) => {
+      const ms = dateOfIndex(d.mtd_day, now);
+      return ms === null ? [] : [{ ...d, ms }];
+    })
+    .sort((a, b) => a.ms - b.ms);
   const out: BurnRateDelta[] = [];
-  for (let i = 1; i < sorted.length; i += 1) {
-    const cur = sorted[i]!;
-    const prev = sorted[i - 1]!;
+  for (let i = 0; i < dated.length; i += 1) {
+    const cur = dated[i]!;
+    const curUsage = cur.gross_usd - cur.base_usd;
+    const date = new Date(cur.ms).toISOString().slice(0, 10);
+    if (cur.mtd_day === 1) {
+      out.push({ mtd_day: 1, date, usage_usd: curUsage });
+      continue;
+    }
+    const prev = dated[i - 1];
     // Non-consecutive days mean a snapshot gap; the delta then spans more than
     // one day and would over-report. Skip rather than divide by a guess.
-    if (cur.mtd_day - prev.mtd_day !== 1) continue;
-    const curUsage = cur.gross_usd - cur.base_usd;
+    if (!prev || cur.ms - prev.ms !== DAY_MS) continue;
     const prevUsage = prev.gross_usd - prev.base_usd;
-    out.push({ mtd_day: cur.mtd_day, usage_usd: curUsage - prevUsage });
+    out.push({ mtd_day: cur.mtd_day, date, usage_usd: curUsage - prevUsage });
   }
   return out;
 }
 
+/** @param now the instant the series was read (see computeBurnRateDeltas). */
 export function evaluateBurnRate(
   days: BurnRateDay[],
+  now: Date,
   opts: {
     floorUsd?: number;
     multiple?: number;
@@ -151,10 +219,11 @@ export function evaluateBurnRate(
   const trailing = opts.trailingDays ?? BURN_TRAILING_DAYS;
   const minHistory = opts.minHistoryDays ?? BURN_MIN_HISTORY_DAYS;
 
-  const deltas = computeBurnRateDeltas(days);
+  const deltas = computeBurnRateDeltas(days, now);
   const quiet = (reason: string): BurnRateVerdict => ({
     latest_delta_usd: null,
     latest_mtd_day: null,
+    latest_date: null,
     trailing_median_usd: null,
     multiple: null,
     elevated: false,
@@ -181,7 +250,7 @@ export function evaluateBurnRate(
 
   const money = (n: number): string => `$${n.toFixed(4)}`;
   const base =
-    `day ${latest.mtd_day} consumption ${money(latest.usage_usd)} vs a ` +
+    `day ${latest.mtd_day} (${latest.date}) consumption ${money(latest.usage_usd)} vs a ` +
     `${priorWindow.length}-day median of ${med === null ? "n/a" : money(med)}` +
     (multiple === null ? "" : ` (${multiple.toFixed(1)}x)`);
 
@@ -205,6 +274,7 @@ export function evaluateBurnRate(
   return {
     latest_delta_usd: latest.usage_usd,
     latest_mtd_day: latest.mtd_day,
+    latest_date: latest.date,
     trailing_median_usd: med,
     multiple,
     elevated,
@@ -222,7 +292,8 @@ export function evaluateBurnRate(
  * The extraction runs IN THE DATABASE (`get_platform_daily_cost_deltas`) rather
  * than here: the payloads are large jsonb documents and there are ~150 snapshot
  * rows per day, so shipping them to a Vercel function to pick two numbers out of
- * each would be absurd. The RPC returns one row per MTD day.
+ * each would be absurd. The RPC returns one row per MTD day, with no month: pass
+ * the verdict the instant of this read (FIX-1494).
  *
  * Never throws — a missing RPC (migration not applied yet) yields an empty
  * series and the verdict degrades to "not enough history".

@@ -403,7 +403,7 @@ async function emailBurnRateAlerts(
       service: "vercel",
       metric: "daily_usage_usd",
       display_label:
-        `Daily burn rate — ${burn.reason} (day ${burn.latest_mtd_day}, ` +
+        `Daily burn rate — ${burn.reason} (${burn.latest_date}, ` +
         `${burn.history_days}d of history)`,
       value: burn.latest_delta_usd,
       // Framed against the absolute floor, so the pct in the subject reads as

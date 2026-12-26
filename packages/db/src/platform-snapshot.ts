@@ -1604,7 +1604,8 @@ export async function computePlatformUsagePayload(
   let burnRate: BurnRateVerdict | undefined = undefined;
   try {
     const series = await readBurnRateSeries(anyDb, 12);
-    burnRate = evaluateBurnRate(series);
+    // The series carries no month; the clock gives each reading its own (FIX-1494).
+    burnRate = evaluateBurnRate(series, new Date());
   } catch (err) {
     errors.push(`burn_rate: ${err instanceof Error ? err.message : String(err)}`);
   }
