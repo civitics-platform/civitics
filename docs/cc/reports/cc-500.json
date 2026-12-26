@@ -1,0 +1,40 @@
+{
+  "cc": "500",
+  "prompt": "cc-prompt-500-fix1469-the-untied-posts-that-plum-no-longer-lists-get-a-row-of-their-own-a-restore-written-from-the-unties-own-output-and-the-unread-pairs-with-an-open-post-read-code-only.md",
+  "started_at": "2026-12-26T22:03:28Z",
+  "finished_at": "2026-12-26T22:41:57Z",
+  "head_before": "0d091f10",
+  "head_after": "e8edf6d1",
+  "commits": [
+    {
+      "sha": "2ced3d5e",
+      "subject": "[skip vercel] feat(data): the restore of a post the untie took off and nothing put back — written from the untie's kept output and nothing else, run last; the store decides what is missing, and each lost post gets the row its own writer would make (FIX-1469, FIX-1534, cc-500 Item 1)"
+    },
+    {
+      "sha": "fec3fb9c",
+      "subject": "[skip vercel] docs(audits): the 22 pairs left with a post open today, read — one the same person, four not, seventeen still unknown; 52 same, 45 not, 100 unknown in all (FIX-1469, FIX-1534, cc-500 Item 3)"
+    },
+    {
+      "sha": "cb836b8b",
+      "subject": "[skip vercel] docs(ops): the restore of an untied post — its place in the order, what it makes, what it refuses, and what is still not put back; plan step s5zz (FIX-1469, FIX-1534, cc-500 Item 4)"
+    },
+    {
+      "sha": "e8edf6d1",
+      "subject": "[skip vercel] chore(fixes): file FIX-1566 — the CourtListener writer replaces a judge's source_ids whole, so another source's id on the row is lost at each run (cc-500)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1566"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Decision B, step 1, was not built as written: the stored id alone would make 17 of the clone's 115 people twice. The restore writes less than it says; see the first choice below"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
