@@ -64,6 +64,7 @@ steps:
   - {id: s5zw, kind: cc, ref: "cc-491", title: "where a governor shows: the state's page with who is next, My representatives, the directory, the sitemap (FIX-1554)", done: 2026-12-26}
   - {id: s5zx, kind: cc, ref: "cc-495", title: "state campaign money: Illinois read end to end, each state's source and terms, what it would cost", done: 2026-12-26}
   - {id: s5zy, kind: cc, ref: "cc-496", title: "state campaign money: the page says it is not loaded yet; a governor's page is indexable", done: 2026-12-26}
+  - {id: s5zza, kind: cc, ref: "cc-501", title: "the officials directory lists people who hold office, and a state's legislators", done: 2026-12-26}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -552,6 +553,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   money isn't loaded yet, where an empty donor list read as "took no money", and took the
   noindex off a governor's page (FIX-1561; OPERATIONS §Who is a state's governor, "State
   campaign money is not loaded"). The words are picked by the row's source.
+- **cc-501** (s5zza) made /officials list the people who hold office, where it had the first
+  1,000 names of a table that is mostly candidates (FIX-1565): 809 on the clone, all 537 sitting
+  members of Congress among them, and a state picked brings its legislators. Candidates and
+  agency appointees left the page for the search, which the page links to. Who is in it, by
+  source and tier, is `apps/civitics/src/lib/officials-directory-read.ts`.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

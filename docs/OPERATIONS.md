@@ -5239,7 +5239,7 @@ A row with no `also_records` renders as before.
 |---|---|---|---|
 | `/api/browse/typeahead` (the search box, the investigations picker) | `entity_search_index`; kind `official` matches `display_name` OR `alt_names`, with the value double-quoted by `quotedFilterValue` (`src/lib/search/postgrest-filter.ts`); it selects `alt_names, also_records` | the same rows as before | one row a person, the also line under the label |
 | the explorer (`/search` cards, ledger, sidebar) | `get_browse_page`'s row JSON; `BrowseRow.also_records` is absent when unset | as before | the also line under the label; in the ledger, on the label's line (a fixed-row-height window) |
-| `/officials` | `officials` and every `official_person_links` row with its person's page row (`officials:directory-links`, one request for ~600 rows, beside the list read) | one card a person (`directoryPersonCards`, R5): the page row when it is in the list, else the person's first record there; "+N records"; the profile link opens the person's page | the same: it does not read the index |
+| `/officials` | `officials` (since cc-501 the office-holders by source and tier, or one state's with its legislators: `src/lib/officials-directory-read.ts`) and every `official_person_links` row with its person's page row (`officials:directory-links`, one request for ~600 rows, beside the list read) | one card a person (`directoryPersonCards`, R5): the page row when it is in the list, else the person's first record there (since cc-501 a former or selected record is added only when its person holds no office in the list); "+N records"; the profile link opens the person's page | the same: it does not read the index |
 | `/api/graph/search` | `officials` without merge shells (`source_ids-><key> IS NULL` for FIX-939's three keys); `official_person_links` for the 20 matched ids | shells gone; a linked record's subtitle names it ("Candidate for Senator, 2024"); a person's rows together in G3's order (R6a, no collapse) | the same: it does not read the index |
 
 A failed links read leaves the directory and the picker as they were. On the
@@ -7257,7 +7257,7 @@ never by a title: on the clone five of the Postal Service's board are titled Gov
 |---|---|
 | `/jurisdictions/<id>` of a state, the District or a territory | a section Governor, or Mayor, above "Your status": the card, "Since …", the office's page, and "Takes office January 4, 2027: … Source: Wikidata." until that day comes in the place's own time zone |
 | My representatives (the graph's YOU node, `/desk`) | the governor of the user's state, first among the state's officials, also for a user with only a saved state. No alignment is computed |
-| `/officials` | all 56, added to the first 1,000 by last name |
+| `/officials` | all 56, in the page's own list since cc-501 (FIX-1565) |
 | the sitemap | all 56, beside the stored set |
 | the governor's own page | indexed, though the row has no vote, money or connection; where donors would be, that state campaign money is not loaded (below) |
 | `/search`, the office's page | as before |
