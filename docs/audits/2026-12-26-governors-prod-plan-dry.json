@@ -1,0 +1,2356 @@
+{
+ "dry_run": true,
+ "today": "2026-12-26",
+ "as_of": false,
+ "counts": {
+  "jurisdictions": 56,
+  "governors": 56,
+  "nobody": 0,
+  "unread": 0,
+  "held": 0,
+  "statements": {
+   "read": 2926,
+   "no_start": 255,
+   "deprecated": 1
+  },
+  "two_in_force": 1,
+  "two_parties": 1,
+  "coming": 20,
+  "checks": {
+   "person": 4,
+   "day": 5,
+   "unanswered": 0
+  },
+  "offices_to_insert": 56,
+  "rows": {
+   "insert": 56,
+   "change": 0,
+   "end": 0
+  },
+  "end_unknown": 0,
+  "same_person": {
+   "by_id": 9,
+   "by_name_alone": 6
+  },
+  "duplicates": {
+   "rows": 0,
+   "offices": 0
+  },
+  "wikidata_requests": 4
+ },
+ "governors": [
+  {
+   "state": "AK",
+   "name": "Jonathan Kreiss-Tomkins",
+   "qid": "Q6273609",
+   "party": "democrat",
+   "since": "2026-12-07"
+  },
+  {
+   "state": "AL",
+   "name": "Kay Ivey",
+   "qid": "Q6380211",
+   "party": "republican",
+   "since": "2017-04-10"
+  },
+  {
+   "state": "AR",
+   "name": "Sarah Huckabee Sanders",
+   "qid": "Q27986907",
+   "party": "republican",
+   "since": "2023-01-10"
+  },
+  {
+   "state": "AS",
+   "name": "Pula Nikolao Pula",
+   "qid": "Q131299388",
+   "party": "republican",
+   "since": "2025-01-03"
+  },
+  {
+   "state": "AZ",
+   "name": "Katie Hobbs",
+   "qid": "Q16226012",
+   "party": "democrat",
+   "since": "2023-01-02"
+  },
+  {
+   "state": "CA",
+   "name": "Gavin Newsom",
+   "qid": "Q461391",
+   "party": "democrat",
+   "since": "2019-01-07"
+  },
+  {
+   "state": "CO",
+   "name": "Jared Polis",
+   "qid": "Q935734",
+   "party": "democrat",
+   "since": "2019-01-08"
+  },
+  {
+   "state": "CT",
+   "name": "Ned Lamont",
+   "qid": "Q1973878",
+   "party": "democrat",
+   "since": "2019-01-09"
+  },
+  {
+   "state": "DC",
+   "name": "Muriel Bowser",
+   "qid": "Q6938597",
+   "party": "democrat",
+   "since": "2015-01-02"
+  },
+  {
+   "state": "DE",
+   "name": "Matt Meyer",
+   "qid": "Q26703331",
+   "party": "democrat",
+   "since": "2025-01-21"
+  },
+  {
+   "state": "FL",
+   "name": "Ron DeSantis",
+   "qid": "Q3105215",
+   "party": "republican",
+   "since": "2019-01-08"
+  },
+  {
+   "state": "GA",
+   "name": "Brian Kemp",
+   "qid": "Q4964973",
+   "party": "republican",
+   "since": "2019-01-14"
+  },
+  {
+   "state": "GU",
+   "name": "Lou Leon Guerrero",
+   "qid": "Q21066675",
+   "party": "democrat",
+   "since": "2019-01-07"
+  },
+  {
+   "state": "HI",
+   "name": "Josh Green",
+   "qid": "Q16224583",
+   "party": "democrat",
+   "since": "2022-12-05"
+  },
+  {
+   "state": "IA",
+   "name": "Kim Reynolds",
+   "qid": "Q6409269",
+   "party": "republican",
+   "since": "2017-05-24"
+  },
+  {
+   "state": "ID",
+   "name": "Brad Little",
+   "qid": "Q4954097",
+   "party": "republican",
+   "since": "2019-01-07"
+  },
+  {
+   "state": "IL",
+   "name": "JB Pritzker",
+   "qid": "Q6103950",
+   "party": "democrat",
+   "since": "2019-01-14"
+  },
+  {
+   "state": "IN",
+   "name": "Mike Braun",
+   "qid": "Q42804470",
+   "party": "republican",
+   "since": "2025-01-13"
+  },
+  {
+   "state": "KS",
+   "name": "Laura Kelly",
+   "qid": "Q6499080",
+   "party": "democrat",
+   "since": "2019-01-14"
+  },
+  {
+   "state": "KY",
+   "name": "Andy Beshear",
+   "qid": "Q21572825",
+   "party": "democrat",
+   "since": "2019-12-10"
+  },
+  {
+   "state": "LA",
+   "name": "Jeff Landry",
+   "qid": "Q1686330",
+   "party": "republican",
+   "since": "2024-01-08"
+  },
+  {
+   "state": "MA",
+   "name": "Maura Healey",
+   "qid": "Q16205062",
+   "party": "democrat",
+   "since": "2023-01-05"
+  },
+  {
+   "state": "MD",
+   "name": "Wes Moore",
+   "qid": "Q7983732",
+   "party": "democrat",
+   "since": "2023-01-18"
+  },
+  {
+   "state": "ME",
+   "name": "Janet T. Mills",
+   "qid": "Q6153618",
+   "party": "democrat",
+   "since": "2019-01-02"
+  },
+  {
+   "state": "MI",
+   "name": "Gretchen Whitmer",
+   "qid": "Q5607720",
+   "party": "democrat",
+   "since": "2019-01-01"
+  },
+  {
+   "state": "MN",
+   "name": "Tim Walz",
+   "qid": "Q2434360",
+   "party": "democrat",
+   "since": "2019-01-07"
+  },
+  {
+   "state": "MO",
+   "name": "Mike Kehoe",
+   "qid": "Q6847475",
+   "party": "republican",
+   "since": "2025-01-13"
+  },
+  {
+   "state": "MP",
+   "name": "David M. Apatang",
+   "qid": "Q108413751",
+   "party": null,
+   "since": "2025-07-23"
+  },
+  {
+   "state": "MS",
+   "name": "Tate Reeves",
+   "qid": "Q7687964",
+   "party": "republican",
+   "since": "2020-01-14"
+  },
+  {
+   "state": "MT",
+   "name": "Greg Gianforte",
+   "qid": "Q5605607",
+   "party": "republican",
+   "since": "2021-01-04"
+  },
+  {
+   "state": "NC",
+   "name": "Josh Stein",
+   "qid": "Q6289402",
+   "party": "democrat",
+   "since": "2025-01-01"
+  },
+  {
+   "state": "ND",
+   "name": "Kelly M. Armstrong",
+   "qid": "Q50362353",
+   "party": "republican",
+   "since": "2024-12-15"
+  },
+  {
+   "state": "NE",
+   "name": "Jim Pillen",
+   "qid": "Q111961602",
+   "party": "republican",
+   "since": "2023-01-05"
+  },
+  {
+   "state": "NH",
+   "name": "Kelly Ayotte",
+   "qid": "Q22354",
+   "party": "republican",
+   "since": "2025-01-09"
+  },
+  {
+   "state": "NJ",
+   "name": "Mikie Sherrill",
+   "qid": "Q47087146",
+   "party": "democrat",
+   "since": "2026-01-20"
+  },
+  {
+   "state": "NM",
+   "name": "Michelle Lujan Grisham",
+   "qid": "Q3917203",
+   "party": "democrat",
+   "since": "2019-01-01"
+  },
+  {
+   "state": "NV",
+   "name": "Joe Lombardo",
+   "qid": "Q28033703",
+   "party": "republican",
+   "since": "2023-01-02"
+  },
+  {
+   "state": "NY",
+   "name": "Kathy Hochul",
+   "qid": "Q45956",
+   "party": "democrat",
+   "since": "2021-08-24"
+  },
+  {
+   "state": "OH",
+   "name": "Mike DeWine",
+   "qid": "Q1363468",
+   "party": "republican",
+   "since": "2019-01-14"
+  },
+  {
+   "state": "OK",
+   "name": "Kevin Stitt",
+   "qid": "Q58322517",
+   "party": "republican",
+   "since": "2019-01-14"
+  },
+  {
+   "state": "OR",
+   "name": "Tina Kotek",
+   "qid": "Q1452454",
+   "party": "democrat",
+   "since": "2023-01-09"
+  },
+  {
+   "state": "PA",
+   "name": "Josh Shapiro",
+   "qid": "Q6289368",
+   "party": "democrat",
+   "since": "2023-01-17"
+  },
+  {
+   "state": "PR",
+   "name": "Jenniffer González",
+   "qid": "Q16215793",
+   "party": null,
+   "since": "2025-01-02"
+  },
+  {
+   "state": "RI",
+   "name": "Daniel McKee",
+   "qid": "Q5218111",
+   "party": "democrat",
+   "since": "2021-03-02"
+  },
+  {
+   "state": "SC",
+   "name": "Henry McMaster",
+   "qid": "Q5725737",
+   "party": "republican",
+   "since": "2017-01-24"
+  },
+  {
+   "state": "SD",
+   "name": "Larry Rhoden",
+   "qid": "Q16193325",
+   "party": "republican",
+   "since": "2025-01-25"
+  },
+  {
+   "state": "TN",
+   "name": "Bill Lee",
+   "qid": "Q58321685",
+   "party": "republican",
+   "since": "2019-01-19"
+  },
+  {
+   "state": "TX",
+   "name": "Greg Abbott",
+   "qid": "Q5605224",
+   "party": "republican",
+   "since": "2015-01-20"
+  },
+  {
+   "state": "UT",
+   "name": "Spencer Cox",
+   "qid": "Q16208237",
+   "party": "republican",
+   "since": "2021-01-04"
+  },
+  {
+   "state": "VA",
+   "name": "Abigail Spanberger",
+   "qid": "Q55603085",
+   "party": "democrat",
+   "since": "2026-01-17"
+  },
+  {
+   "state": "VI",
+   "name": "Albert Bryan Jr.",
+   "qid": "Q59302363",
+   "party": "democrat",
+   "since": "2019-01-07"
+  },
+  {
+   "state": "VT",
+   "name": "Phil Scott",
+   "qid": "Q7185808",
+   "party": "republican",
+   "since": "2017-01-05"
+  },
+  {
+   "state": "WA",
+   "name": "Bob Ferguson",
+   "qid": "Q4932411",
+   "party": "democrat",
+   "since": "2025-01-15"
+  },
+  {
+   "state": "WI",
+   "name": "Tony Evers",
+   "qid": "Q7822309",
+   "party": "democrat",
+   "since": "2019-01-07"
+  },
+  {
+   "state": "WV",
+   "name": "Patrick Morrisey",
+   "qid": "Q7147254",
+   "party": "republican",
+   "since": "2025-01-13"
+  },
+  {
+   "state": "WY",
+   "name": "Mark Gordon",
+   "qid": "Q6767775",
+   "party": "republican",
+   "since": "2019-01-07"
+  }
+ ],
+ "nobody": [],
+ "unread": [],
+ "held": [],
+ "two_in_force": [
+  {
+   "state": "PR",
+   "holders": [
+    {
+     "name": "Jenniffer González",
+     "since": "2025-01-02"
+    },
+    {
+     "name": "Pedro Pierluisi",
+     "since": "2021-01-02"
+    }
+   ]
+  }
+ ],
+ "two_parties": [
+  {
+   "state": "PR",
+   "name": "Jenniffer González",
+   "parties": [
+    "New Progressive Party",
+    "Republican Party"
+   ]
+  }
+ ],
+ "checks": [
+  {
+   "state": "AS",
+   "office": {
+    "name": "Pula Nikolao Pula",
+    "since": "2025-01-03"
+   },
+   "page": {
+    "name": "Pula Nikolao Pula",
+    "since": "2025"
+   },
+   "differ": "day"
+  },
+  {
+   "state": "DC",
+   "office": {
+    "name": "Muriel Bowser",
+    "since": "2015-01-02"
+   },
+   "page": null,
+   "differ": "person"
+  },
+  {
+   "state": "IN",
+   "office": {
+    "name": "Mike Braun",
+    "since": "2025-01-13"
+   },
+   "page": {
+    "name": "Eric Holcomb",
+    "since": "2017-01-09"
+   },
+   "differ": "person"
+  },
+  {
+   "state": "ND",
+   "office": {
+    "name": "Kelly M. Armstrong",
+    "since": "2024-12-15"
+   },
+   "page": {
+    "name": "Doug Burgum",
+    "since": "2016-12-15"
+   },
+   "differ": "person"
+  },
+  {
+   "state": "NH",
+   "office": {
+    "name": "Kelly Ayotte",
+    "since": "2025-01-09"
+   },
+   "page": {
+    "name": "Chris Sununu",
+    "since": "2017-01-05"
+   },
+   "differ": "person"
+  },
+  {
+   "state": "PR",
+   "office": {
+    "name": "Jenniffer González",
+    "since": "2025-01-02"
+   },
+   "page": {
+    "name": "Jenniffer González",
+    "since": "2025"
+   },
+   "differ": "day"
+  },
+  {
+   "state": "SD",
+   "office": {
+    "name": "Larry Rhoden",
+    "since": "2025-01-25"
+   },
+   "page": {
+    "name": "Larry Rhoden",
+    "since": "2025-01-05"
+   },
+   "differ": "day"
+  },
+  {
+   "state": "VT",
+   "office": {
+    "name": "Phil Scott",
+    "since": "2017-01-05"
+   },
+   "page": {
+    "name": "Phil Scott",
+    "since": "2017-01-06"
+   },
+   "differ": "day"
+  },
+  {
+   "state": "WV",
+   "office": {
+    "name": "Patrick Morrisey",
+    "since": "2025-01-13"
+   },
+   "page": {
+    "name": "Patrick Morrisey",
+    "since": "2025"
+   },
+   "differ": "day"
+  }
+ ],
+ "unchecked": [],
+ "coming": [
+  {
+   "state": "AL",
+   "name": "Tommy Tuberville",
+   "starts": "2027-01-18"
+  },
+  {
+   "state": "CA",
+   "name": "Xavier Becerra",
+   "starts": "2027-01-04"
+  },
+  {
+   "state": "CO",
+   "name": "Phil Weiser",
+   "starts": "2027-01-12"
+  },
+  {
+   "state": "FL",
+   "name": "Byron Donalds",
+   "starts": "2027-01-05"
+  },
+  {
+   "state": "GA",
+   "name": "Keisha Lance Bottoms",
+   "starts": "2027-01-12"
+  },
+  {
+   "state": "IA",
+   "name": "Rob Sand",
+   "starts": "2027-01-12"
+  },
+  {
+   "state": "KS",
+   "name": "Cindy Holscher",
+   "starts": "2027-01-11"
+  },
+  {
+   "state": "ME",
+   "name": "Hannah Pingree",
+   "starts": "2027-01-06"
+  },
+  {
+   "state": "MI",
+   "name": "Jocelyn Benson",
+   "starts": "2027-01-01"
+  },
+  {
+   "state": "MN",
+   "name": "Amy Klobuchar",
+   "starts": "2027-01-04"
+  },
+  {
+   "state": "NM",
+   "name": "Deb Haaland",
+   "starts": "2027-01-01"
+  },
+  {
+   "state": "NV",
+   "name": "Aaron D. Ford",
+   "starts": "2027-01-04"
+  },
+  {
+   "state": "OH",
+   "name": "Amy Acton",
+   "starts": "2027-01-11"
+  },
+  {
+   "state": "OK",
+   "name": "Mike Mazzei",
+   "starts": "2027-01-11"
+  },
+  {
+   "state": "RI",
+   "name": "Helena Foulkes",
+   "starts": "2027-01-05"
+  },
+  {
+   "state": "SC",
+   "name": "Alan Wilson",
+   "starts": "2027-01-13"
+  },
+  {
+   "state": "TN",
+   "name": "Marsha Blackburn",
+   "starts": "2027-01-16"
+  },
+  {
+   "state": "TX",
+   "name": "Gina Hinojosa",
+   "starts": "2027-01-19"
+  },
+  {
+   "state": "WI",
+   "name": "David Crowley",
+   "starts": "2027-01-04"
+  },
+  {
+   "state": "WY",
+   "name": "Eric Barlow",
+   "starts": "2027-01-04"
+  }
+ ],
+ "offices": [
+  {
+   "state": "AK",
+   "jurisdiction_id": "27f28483-c056-44ec-b7c5-af9a06ad868e",
+   "name": "Office of the Governor of Alaska"
+  },
+  {
+   "state": "AL",
+   "jurisdiction_id": "2df9f3c7-7014-4481-9ba1-c864638045d2",
+   "name": "Office of the Governor of Alabama"
+  },
+  {
+   "state": "AR",
+   "jurisdiction_id": "b30d068d-352d-4b7c-a64a-ae3be9f0155a",
+   "name": "Office of the Governor of Arkansas"
+  },
+  {
+   "state": "AS",
+   "jurisdiction_id": "6361925c-45c4-47f8-a0c2-918b2a5cf4a2",
+   "name": "Office of the Governor of American Samoa"
+  },
+  {
+   "state": "AZ",
+   "jurisdiction_id": "c3929500-8def-4192-bc2c-16b369bff995",
+   "name": "Office of the Governor of Arizona"
+  },
+  {
+   "state": "CA",
+   "jurisdiction_id": "0d526821-c165-4e76-bd0d-6618e1eb211f",
+   "name": "Office of the Governor of California"
+  },
+  {
+   "state": "CO",
+   "jurisdiction_id": "d53071a2-02a9-486a-9efc-8331dc43c880",
+   "name": "Office of the Governor of Colorado"
+  },
+  {
+   "state": "CT",
+   "jurisdiction_id": "b44a400e-e185-4a78-93d5-10fb3b6ac23d",
+   "name": "Office of the Governor of Connecticut"
+  },
+  {
+   "state": "DC",
+   "jurisdiction_id": "4d2aac54-6d83-4736-b446-2970e98439f5",
+   "name": "Office of the Mayor of the District of Columbia"
+  },
+  {
+   "state": "DE",
+   "jurisdiction_id": "c3463476-65bd-4991-9be8-0a1a83076eee",
+   "name": "Office of the Governor of Delaware"
+  },
+  {
+   "state": "FL",
+   "jurisdiction_id": "78c768dd-52fc-4ff0-b8e8-d87676e4c70d",
+   "name": "Office of the Governor of Florida"
+  },
+  {
+   "state": "GA",
+   "jurisdiction_id": "9b473f95-4816-4439-ba47-4fdc45e88893",
+   "name": "Office of the Governor of Georgia"
+  },
+  {
+   "state": "GU",
+   "jurisdiction_id": "1d3253d6-681d-49fb-bd72-7fa6148460bb",
+   "name": "Office of the Governor of Guam"
+  },
+  {
+   "state": "HI",
+   "jurisdiction_id": "3f8c863c-2e12-4988-a1c1-a5910d53690c",
+   "name": "Office of the Governor of Hawaii"
+  },
+  {
+   "state": "IA",
+   "jurisdiction_id": "25332e2a-fcd7-40a4-bb7b-6dddcc8b80a9",
+   "name": "Office of the Governor of Iowa"
+  },
+  {
+   "state": "ID",
+   "jurisdiction_id": "0fa6377b-624e-4fd9-aa6e-76f5fef6789e",
+   "name": "Office of the Governor of Idaho"
+  },
+  {
+   "state": "IL",
+   "jurisdiction_id": "80a8184a-ddda-4cc7-9413-5d88c44ecf57",
+   "name": "Office of the Governor of Illinois"
+  },
+  {
+   "state": "IN",
+   "jurisdiction_id": "e46d2ccf-7680-4695-a174-4c0ca33fc6dd",
+   "name": "Office of the Governor of Indiana"
+  },
+  {
+   "state": "KS",
+   "jurisdiction_id": "3dd7e37e-9716-428a-9274-8654d651c629",
+   "name": "Office of the Governor of Kansas"
+  },
+  {
+   "state": "KY",
+   "jurisdiction_id": "a51801b9-cce3-41f4-8491-309ce9317124",
+   "name": "Office of the Governor of Kentucky"
+  },
+  {
+   "state": "LA",
+   "jurisdiction_id": "9ef9631c-9c53-4ba6-b033-549610321f53",
+   "name": "Office of the Governor of Louisiana"
+  },
+  {
+   "state": "MA",
+   "jurisdiction_id": "e7bb5a17-7cee-4f75-b3f6-3b16c3c37b67",
+   "name": "Office of the Governor of Massachusetts"
+  },
+  {
+   "state": "MD",
+   "jurisdiction_id": "57e2df79-3052-4188-9316-ccb74fd3ac14",
+   "name": "Office of the Governor of Maryland"
+  },
+  {
+   "state": "ME",
+   "jurisdiction_id": "93e24c8b-a22c-436f-8d49-9349fd9adfe1",
+   "name": "Office of the Governor of Maine"
+  },
+  {
+   "state": "MI",
+   "jurisdiction_id": "c84a6eaf-4823-474b-87ba-87cd17e21a13",
+   "name": "Office of the Governor of Michigan"
+  },
+  {
+   "state": "MN",
+   "jurisdiction_id": "a8f17918-ac30-4ab3-b4c5-eb9ede8844bf",
+   "name": "Office of the Governor of Minnesota"
+  },
+  {
+   "state": "MO",
+   "jurisdiction_id": "90bce850-6ae3-4311-aa5d-85b5cbb7a452",
+   "name": "Office of the Governor of Missouri"
+  },
+  {
+   "state": "MP",
+   "jurisdiction_id": "7664d668-150c-4f78-ac78-a79b0dec2ba2",
+   "name": "Office of the Governor of the Northern Mariana Islands"
+  },
+  {
+   "state": "MS",
+   "jurisdiction_id": "cfeed3c5-ee5c-478e-900a-aa929c13e03c",
+   "name": "Office of the Governor of Mississippi"
+  },
+  {
+   "state": "MT",
+   "jurisdiction_id": "03cabb3b-dce0-4fbc-b3a5-f128b79a2f81",
+   "name": "Office of the Governor of Montana"
+  },
+  {
+   "state": "NC",
+   "jurisdiction_id": "2d547e38-58c9-4afd-bc71-1267c4e729ed",
+   "name": "Office of the Governor of North Carolina"
+  },
+  {
+   "state": "ND",
+   "jurisdiction_id": "bf2fe831-5399-495e-b3ac-1e9f8e2e1685",
+   "name": "Office of the Governor of North Dakota"
+  },
+  {
+   "state": "NE",
+   "jurisdiction_id": "3d8d2ed2-c54e-4c4e-9a12-41ce927fd684",
+   "name": "Office of the Governor of Nebraska"
+  },
+  {
+   "state": "NH",
+   "jurisdiction_id": "c81fdcb9-e056-4b27-9394-d5b347c55067",
+   "name": "Office of the Governor of New Hampshire"
+  },
+  {
+   "state": "NJ",
+   "jurisdiction_id": "11f5d8d4-5583-46fe-a321-ef8513d30cdd",
+   "name": "Office of the Governor of New Jersey"
+  },
+  {
+   "state": "NM",
+   "jurisdiction_id": "31c16780-3c6b-40d7-b1fe-6dcc488ff3b4",
+   "name": "Office of the Governor of New Mexico"
+  },
+  {
+   "state": "NV",
+   "jurisdiction_id": "4c291de3-f15e-4939-a589-8dd466c34965",
+   "name": "Office of the Governor of Nevada"
+  },
+  {
+   "state": "NY",
+   "jurisdiction_id": "d5c342d2-d38f-4c4b-a2e3-632aa801a91f",
+   "name": "Office of the Governor of New York"
+  },
+  {
+   "state": "OH",
+   "jurisdiction_id": "bfea19d1-2489-440f-a3e9-b09865ecf964",
+   "name": "Office of the Governor of Ohio"
+  },
+  {
+   "state": "OK",
+   "jurisdiction_id": "771869ce-dcf4-400a-9180-b20707e6e465",
+   "name": "Office of the Governor of Oklahoma"
+  },
+  {
+   "state": "OR",
+   "jurisdiction_id": "86245370-b8c8-4f39-9d1a-64019f19b9d4",
+   "name": "Office of the Governor of Oregon"
+  },
+  {
+   "state": "PA",
+   "jurisdiction_id": "90274114-4221-49ec-8c6d-aa0f499ccfd2",
+   "name": "Office of the Governor of Pennsylvania"
+  },
+  {
+   "state": "PR",
+   "jurisdiction_id": "1283fdc6-fb3b-494c-81c9-1aaf4104cadc",
+   "name": "Office of the Governor of Puerto Rico"
+  },
+  {
+   "state": "RI",
+   "jurisdiction_id": "e7c60f4b-68ee-4430-b744-1f6713ece10c",
+   "name": "Office of the Governor of Rhode Island"
+  },
+  {
+   "state": "SC",
+   "jurisdiction_id": "6d9f83a4-f4b0-49fc-9f27-1c5dfad72f27",
+   "name": "Office of the Governor of South Carolina"
+  },
+  {
+   "state": "SD",
+   "jurisdiction_id": "b5bdf872-024e-49b8-9deb-33aacce4d6a6",
+   "name": "Office of the Governor of South Dakota"
+  },
+  {
+   "state": "TN",
+   "jurisdiction_id": "cac278e3-7e01-4c81-b5a9-90de9d0c344e",
+   "name": "Office of the Governor of Tennessee"
+  },
+  {
+   "state": "TX",
+   "jurisdiction_id": "4d6e1739-fd20-43a0-ab3d-b2cda694dfc1",
+   "name": "Office of the Governor of Texas"
+  },
+  {
+   "state": "UT",
+   "jurisdiction_id": "5f4c5c51-8e50-49f2-8d96-33609199cd2e",
+   "name": "Office of the Governor of Utah"
+  },
+  {
+   "state": "VA",
+   "jurisdiction_id": "8796b5f1-2b23-4432-b720-85cd041c2d30",
+   "name": "Office of the Governor of Virginia"
+  },
+  {
+   "state": "VI",
+   "jurisdiction_id": "8bf8f0d5-c895-4f6a-9372-55f6a05baab7",
+   "name": "Office of the Governor of the U.S. Virgin Islands"
+  },
+  {
+   "state": "VT",
+   "jurisdiction_id": "e55daac7-ab7b-4e81-9e16-ab02b583ed28",
+   "name": "Office of the Governor of Vermont"
+  },
+  {
+   "state": "WA",
+   "jurisdiction_id": "64bf2ad8-6990-4e9b-8cd0-12953b71c705",
+   "name": "Office of the Governor of Washington"
+  },
+  {
+   "state": "WI",
+   "jurisdiction_id": "16e49652-769e-4a34-8a04-d4c27ebf04df",
+   "name": "Office of the Governor of Wisconsin"
+  },
+  {
+   "state": "WV",
+   "jurisdiction_id": "d581b072-d9fa-4d90-bfc7-e567a8ee096f",
+   "name": "Office of the Governor of West Virginia"
+  },
+  {
+   "state": "WY",
+   "jurisdiction_id": "6cd3de84-6eb3-49fd-b947-e1d25e62a711",
+   "name": "Office of the Governor of Wyoming"
+  }
+ ],
+ "rows": [
+  {
+   "state": "AK",
+   "jurisdiction_id": "27f28483-c056-44ec-b7c5-af9a06ad868e",
+   "name": "Jonathan Kreiss-Tomkins",
+   "qid": "Q6273609",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Jonathan Kreiss-Tomkins",
+    "last_name": "Kreiss-Tomkins",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:AK",
+    "is_active": true,
+    "term_start": "2026-12-07",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "AL",
+   "jurisdiction_id": "2df9f3c7-7014-4481-9ba1-c864638045d2",
+   "name": "Kay Ivey",
+   "qid": "Q6380211",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Kay Ivey",
+    "last_name": "Ivey",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:AL",
+    "is_active": true,
+    "term_start": "2017-04-10",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "AR",
+   "jurisdiction_id": "b30d068d-352d-4b7c-a64a-ae3be9f0155a",
+   "name": "Sarah Huckabee Sanders",
+   "qid": "Q27986907",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Sarah Huckabee Sanders",
+    "last_name": "Sanders",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:AR",
+    "is_active": true,
+    "term_start": "2023-01-10",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "AS",
+   "jurisdiction_id": "6361925c-45c4-47f8-a0c2-918b2a5cf4a2",
+   "name": "Pula Nikolao Pula",
+   "qid": "Q131299388",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Pula Nikolao Pula",
+    "last_name": null,
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:AS",
+    "is_active": true,
+    "term_start": "2025-01-03",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "AZ",
+   "jurisdiction_id": "c3929500-8def-4192-bc2c-16b369bff995",
+   "name": "Katie Hobbs",
+   "qid": "Q16226012",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Katie Hobbs",
+    "last_name": "Hobbs",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:AZ",
+    "is_active": true,
+    "term_start": "2023-01-02",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "CA",
+   "jurisdiction_id": "0d526821-c165-4e76-bd0d-6618e1eb211f",
+   "name": "Gavin Newsom",
+   "qid": "Q461391",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Gavin Newsom",
+    "last_name": "Newsom",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:CA",
+    "is_active": true,
+    "term_start": "2019-01-07",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "CO",
+   "jurisdiction_id": "d53071a2-02a9-486a-9efc-8331dc43c880",
+   "name": "Jared Polis",
+   "qid": "Q935734",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Jared Polis",
+    "last_name": "Polis",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:CO",
+    "is_active": true,
+    "term_start": "2019-01-08",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "CT",
+   "jurisdiction_id": "b44a400e-e185-4a78-93d5-10fb3b6ac23d",
+   "name": "Ned Lamont",
+   "qid": "Q1973878",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Ned Lamont",
+    "last_name": "Lamont",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:CT",
+    "is_active": true,
+    "term_start": "2019-01-09",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "DC",
+   "jurisdiction_id": "4d2aac54-6d83-4736-b446-2970e98439f5",
+   "name": "Muriel Bowser",
+   "qid": "Q6938597",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Muriel Bowser",
+    "last_name": "Bowser",
+    "role_title": "Mayor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:DC",
+    "is_active": true,
+    "term_start": "2015-01-02",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "DE",
+   "jurisdiction_id": "c3463476-65bd-4991-9be8-0a1a83076eee",
+   "name": "Matt Meyer",
+   "qid": "Q26703331",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Matt Meyer",
+    "last_name": "Meyer",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:DE",
+    "is_active": true,
+    "term_start": "2025-01-21",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "FL",
+   "jurisdiction_id": "78c768dd-52fc-4ff0-b8e8-d87676e4c70d",
+   "name": "Ron DeSantis",
+   "qid": "Q3105215",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Ron DeSantis",
+    "last_name": "DeSantis",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:FL",
+    "is_active": true,
+    "term_start": "2019-01-08",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "GA",
+   "jurisdiction_id": "9b473f95-4816-4439-ba47-4fdc45e88893",
+   "name": "Brian Kemp",
+   "qid": "Q4964973",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Brian Kemp",
+    "last_name": "Kemp",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:GA",
+    "is_active": true,
+    "term_start": "2019-01-14",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "GU",
+   "jurisdiction_id": "1d3253d6-681d-49fb-bd72-7fa6148460bb",
+   "name": "Lou Leon Guerrero",
+   "qid": "Q21066675",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Lou Leon Guerrero",
+    "last_name": null,
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:GU",
+    "is_active": true,
+    "term_start": "2019-01-07",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "HI",
+   "jurisdiction_id": "3f8c863c-2e12-4988-a1c1-a5910d53690c",
+   "name": "Josh Green",
+   "qid": "Q16224583",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Josh Green",
+    "last_name": "Green",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:HI",
+    "is_active": true,
+    "term_start": "2022-12-05",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "IA",
+   "jurisdiction_id": "25332e2a-fcd7-40a4-bb7b-6dddcc8b80a9",
+   "name": "Kim Reynolds",
+   "qid": "Q6409269",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Kim Reynolds",
+    "last_name": "Reynolds",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:IA",
+    "is_active": true,
+    "term_start": "2017-05-24",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "ID",
+   "jurisdiction_id": "0fa6377b-624e-4fd9-aa6e-76f5fef6789e",
+   "name": "Brad Little",
+   "qid": "Q4954097",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Brad Little",
+    "last_name": "Little",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:ID",
+    "is_active": true,
+    "term_start": "2019-01-07",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "IL",
+   "jurisdiction_id": "80a8184a-ddda-4cc7-9413-5d88c44ecf57",
+   "name": "JB Pritzker",
+   "qid": "Q6103950",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "JB Pritzker",
+    "last_name": "Pritzker",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:IL",
+    "is_active": true,
+    "term_start": "2019-01-14",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "IN",
+   "jurisdiction_id": "e46d2ccf-7680-4695-a174-4c0ca33fc6dd",
+   "name": "Mike Braun",
+   "qid": "Q42804470",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Mike Braun",
+    "last_name": "Braun",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:IN",
+    "is_active": true,
+    "term_start": "2025-01-13",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "KS",
+   "jurisdiction_id": "3dd7e37e-9716-428a-9274-8654d651c629",
+   "name": "Laura Kelly",
+   "qid": "Q6499080",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Laura Kelly",
+    "last_name": "Kelly",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:KS",
+    "is_active": true,
+    "term_start": "2019-01-14",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "KY",
+   "jurisdiction_id": "a51801b9-cce3-41f4-8491-309ce9317124",
+   "name": "Andy Beshear",
+   "qid": "Q21572825",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Andy Beshear",
+    "last_name": "Beshear",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:KY",
+    "is_active": true,
+    "term_start": "2019-12-10",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "LA",
+   "jurisdiction_id": "9ef9631c-9c53-4ba6-b033-549610321f53",
+   "name": "Jeff Landry",
+   "qid": "Q1686330",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Jeff Landry",
+    "last_name": "Landry",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:LA",
+    "is_active": true,
+    "term_start": "2024-01-08",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MA",
+   "jurisdiction_id": "e7bb5a17-7cee-4f75-b3f6-3b16c3c37b67",
+   "name": "Maura Healey",
+   "qid": "Q16205062",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Maura Healey",
+    "last_name": "Healey",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:MA",
+    "is_active": true,
+    "term_start": "2023-01-05",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MD",
+   "jurisdiction_id": "57e2df79-3052-4188-9316-ccb74fd3ac14",
+   "name": "Wes Moore",
+   "qid": "Q7983732",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Wes Moore",
+    "last_name": "Moore",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:MD",
+    "is_active": true,
+    "term_start": "2023-01-18",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "ME",
+   "jurisdiction_id": "93e24c8b-a22c-436f-8d49-9349fd9adfe1",
+   "name": "Janet T. Mills",
+   "qid": "Q6153618",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Janet T. Mills",
+    "last_name": "Mills",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:ME",
+    "is_active": true,
+    "term_start": "2019-01-02",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MI",
+   "jurisdiction_id": "c84a6eaf-4823-474b-87ba-87cd17e21a13",
+   "name": "Gretchen Whitmer",
+   "qid": "Q5607720",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Gretchen Whitmer",
+    "last_name": "Whitmer",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:MI",
+    "is_active": true,
+    "term_start": "2019-01-01",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MN",
+   "jurisdiction_id": "a8f17918-ac30-4ab3-b4c5-eb9ede8844bf",
+   "name": "Tim Walz",
+   "qid": "Q2434360",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Tim Walz",
+    "last_name": "Walz",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:MN",
+    "is_active": true,
+    "term_start": "2019-01-07",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MO",
+   "jurisdiction_id": "90bce850-6ae3-4311-aa5d-85b5cbb7a452",
+   "name": "Mike Kehoe",
+   "qid": "Q6847475",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Mike Kehoe",
+    "last_name": "Kehoe",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:MO",
+    "is_active": true,
+    "term_start": "2025-01-13",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MP",
+   "jurisdiction_id": "7664d668-150c-4f78-ac78-a79b0dec2ba2",
+   "name": "David M. Apatang",
+   "qid": "Q108413751",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "David M. Apatang",
+    "last_name": "Apatang",
+    "role_title": "Governor",
+    "party": null,
+    "tier": "elected",
+    "governing_body_id": "planned:MP",
+    "is_active": true,
+    "term_start": "2025-07-23",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MS",
+   "jurisdiction_id": "cfeed3c5-ee5c-478e-900a-aa929c13e03c",
+   "name": "Tate Reeves",
+   "qid": "Q7687964",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Tate Reeves",
+    "last_name": "Reeves",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:MS",
+    "is_active": true,
+    "term_start": "2020-01-14",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "MT",
+   "jurisdiction_id": "03cabb3b-dce0-4fbc-b3a5-f128b79a2f81",
+   "name": "Greg Gianforte",
+   "qid": "Q5605607",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Greg Gianforte",
+    "last_name": "Gianforte",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:MT",
+    "is_active": true,
+    "term_start": "2021-01-04",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "NC",
+   "jurisdiction_id": "2d547e38-58c9-4afd-bc71-1267c4e729ed",
+   "name": "Josh Stein",
+   "qid": "Q6289402",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Josh Stein",
+    "last_name": "Stein",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:NC",
+    "is_active": true,
+    "term_start": "2025-01-01",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "ND",
+   "jurisdiction_id": "bf2fe831-5399-495e-b3ac-1e9f8e2e1685",
+   "name": "Kelly M. Armstrong",
+   "qid": "Q50362353",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Kelly M. Armstrong",
+    "last_name": "Armstrong",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:ND",
+    "is_active": true,
+    "term_start": "2024-12-15",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "NE",
+   "jurisdiction_id": "3d8d2ed2-c54e-4c4e-9a12-41ce927fd684",
+   "name": "Jim Pillen",
+   "qid": "Q111961602",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Jim Pillen",
+    "last_name": "Pillen",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:NE",
+    "is_active": true,
+    "term_start": "2023-01-05",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "NH",
+   "jurisdiction_id": "c81fdcb9-e056-4b27-9394-d5b347c55067",
+   "name": "Kelly Ayotte",
+   "qid": "Q22354",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Kelly Ayotte",
+    "last_name": "Ayotte",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:NH",
+    "is_active": true,
+    "term_start": "2025-01-09",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "NJ",
+   "jurisdiction_id": "11f5d8d4-5583-46fe-a321-ef8513d30cdd",
+   "name": "Mikie Sherrill",
+   "qid": "Q47087146",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Mikie Sherrill",
+    "last_name": "Sherrill",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:NJ",
+    "is_active": true,
+    "term_start": "2026-01-20",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "NM",
+   "jurisdiction_id": "31c16780-3c6b-40d7-b1fe-6dcc488ff3b4",
+   "name": "Michelle Lujan Grisham",
+   "qid": "Q3917203",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Michelle Lujan Grisham",
+    "last_name": "Grisham",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:NM",
+    "is_active": true,
+    "term_start": "2019-01-01",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "NV",
+   "jurisdiction_id": "4c291de3-f15e-4939-a589-8dd466c34965",
+   "name": "Joe Lombardo",
+   "qid": "Q28033703",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Joe Lombardo",
+    "last_name": "Lombardo",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:NV",
+    "is_active": true,
+    "term_start": "2023-01-02",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "NY",
+   "jurisdiction_id": "d5c342d2-d38f-4c4b-a2e3-632aa801a91f",
+   "name": "Kathy Hochul",
+   "qid": "Q45956",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Kathy Hochul",
+    "last_name": "Hochul",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:NY",
+    "is_active": true,
+    "term_start": "2021-08-24",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "OH",
+   "jurisdiction_id": "bfea19d1-2489-440f-a3e9-b09865ecf964",
+   "name": "Mike DeWine",
+   "qid": "Q1363468",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Mike DeWine",
+    "last_name": "DeWine",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:OH",
+    "is_active": true,
+    "term_start": "2019-01-14",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "OK",
+   "jurisdiction_id": "771869ce-dcf4-400a-9180-b20707e6e465",
+   "name": "Kevin Stitt",
+   "qid": "Q58322517",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Kevin Stitt",
+    "last_name": "Stitt",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:OK",
+    "is_active": true,
+    "term_start": "2019-01-14",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "OR",
+   "jurisdiction_id": "86245370-b8c8-4f39-9d1a-64019f19b9d4",
+   "name": "Tina Kotek",
+   "qid": "Q1452454",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Tina Kotek",
+    "last_name": "Kotek",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:OR",
+    "is_active": true,
+    "term_start": "2023-01-09",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "PA",
+   "jurisdiction_id": "90274114-4221-49ec-8c6d-aa0f499ccfd2",
+   "name": "Josh Shapiro",
+   "qid": "Q6289368",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Josh Shapiro",
+    "last_name": "Shapiro",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:PA",
+    "is_active": true,
+    "term_start": "2023-01-17",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "PR",
+   "jurisdiction_id": "1283fdc6-fb3b-494c-81c9-1aaf4104cadc",
+   "name": "Jenniffer González",
+   "qid": "Q16215793",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Jenniffer González",
+    "last_name": "González",
+    "role_title": "Governor",
+    "party": null,
+    "tier": "elected",
+    "governing_body_id": "planned:PR",
+    "is_active": true,
+    "term_start": "2025-01-02",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "RI",
+   "jurisdiction_id": "e7c60f4b-68ee-4430-b744-1f6713ece10c",
+   "name": "Daniel McKee",
+   "qid": "Q5218111",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Daniel McKee",
+    "last_name": "McKee",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:RI",
+    "is_active": true,
+    "term_start": "2021-03-02",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "SC",
+   "jurisdiction_id": "6d9f83a4-f4b0-49fc-9f27-1c5dfad72f27",
+   "name": "Henry McMaster",
+   "qid": "Q5725737",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Henry McMaster",
+    "last_name": "McMaster",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:SC",
+    "is_active": true,
+    "term_start": "2017-01-24",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "SD",
+   "jurisdiction_id": "b5bdf872-024e-49b8-9deb-33aacce4d6a6",
+   "name": "Larry Rhoden",
+   "qid": "Q16193325",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Larry Rhoden",
+    "last_name": "Rhoden",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:SD",
+    "is_active": true,
+    "term_start": "2025-01-25",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "TN",
+   "jurisdiction_id": "cac278e3-7e01-4c81-b5a9-90de9d0c344e",
+   "name": "Bill Lee",
+   "qid": "Q58321685",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Bill Lee",
+    "last_name": "Lee",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:TN",
+    "is_active": true,
+    "term_start": "2019-01-19",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "TX",
+   "jurisdiction_id": "4d6e1739-fd20-43a0-ab3d-b2cda694dfc1",
+   "name": "Greg Abbott",
+   "qid": "Q5605224",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Greg Abbott",
+    "last_name": "Abbott",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:TX",
+    "is_active": true,
+    "term_start": "2015-01-20",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "UT",
+   "jurisdiction_id": "5f4c5c51-8e50-49f2-8d96-33609199cd2e",
+   "name": "Spencer Cox",
+   "qid": "Q16208237",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Spencer Cox",
+    "last_name": "Cox",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:UT",
+    "is_active": true,
+    "term_start": "2021-01-04",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "VA",
+   "jurisdiction_id": "8796b5f1-2b23-4432-b720-85cd041c2d30",
+   "name": "Abigail Spanberger",
+   "qid": "Q55603085",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Abigail Spanberger",
+    "last_name": "Spanberger",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:VA",
+    "is_active": true,
+    "term_start": "2026-01-17",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "VI",
+   "jurisdiction_id": "8bf8f0d5-c895-4f6a-9372-55f6a05baab7",
+   "name": "Albert Bryan Jr.",
+   "qid": "Q59302363",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Albert Bryan Jr.",
+    "last_name": "Bryan",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:VI",
+    "is_active": true,
+    "term_start": "2019-01-07",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "VT",
+   "jurisdiction_id": "e55daac7-ab7b-4e81-9e16-ab02b583ed28",
+   "name": "Phil Scott",
+   "qid": "Q7185808",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Phil Scott",
+    "last_name": "Scott",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:VT",
+    "is_active": true,
+    "term_start": "2017-01-05",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "WA",
+   "jurisdiction_id": "64bf2ad8-6990-4e9b-8cd0-12953b71c705",
+   "name": "Bob Ferguson",
+   "qid": "Q4932411",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Bob Ferguson",
+    "last_name": "Ferguson",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:WA",
+    "is_active": true,
+    "term_start": "2025-01-15",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "WI",
+   "jurisdiction_id": "16e49652-769e-4a34-8a04-d4c27ebf04df",
+   "name": "Tony Evers",
+   "qid": "Q7822309",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Tony Evers",
+    "last_name": "Evers",
+    "role_title": "Governor",
+    "party": "democrat",
+    "tier": "elected",
+    "governing_body_id": "planned:WI",
+    "is_active": true,
+    "term_start": "2019-01-07",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "WV",
+   "jurisdiction_id": "d581b072-d9fa-4d90-bfc7-e567a8ee096f",
+   "name": "Patrick Morrisey",
+   "qid": "Q7147254",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Patrick Morrisey",
+    "last_name": "Morrisey",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:WV",
+    "is_active": true,
+    "term_start": "2025-01-13",
+    "term_end": null
+   },
+   "why": "new"
+  },
+  {
+   "state": "WY",
+   "jurisdiction_id": "6cd3de84-6eb3-49fd-b947-e1d25e62a711",
+   "name": "Mark Gordon",
+   "qid": "Q6767775",
+   "id": null,
+   "before": null,
+   "after": {
+    "full_name": "Mark Gordon",
+    "last_name": "Gordon",
+    "role_title": "Governor",
+    "party": "republican",
+    "tier": "elected",
+    "governing_body_id": "planned:WY",
+    "is_active": true,
+    "term_start": "2019-01-07",
+    "term_end": null
+   },
+   "why": "new"
+  }
+ ],
+ "end_unknown": [],
+ "same_person": [
+  {
+   "state": "CA",
+   "governor": "Gavin Newsom",
+   "by_id": [],
+   "by_name": [
+    {
+     "id": "b1b8132e-3745-4420-a1c3-85876d6e8f1e",
+     "full_name": "Gavin Newsom",
+     "role_title": "Council Member",
+     "tier": "elected",
+     "is_active": false,
+     "source": null,
+     "state": "SF"
+    }
+   ]
+  },
+  {
+   "state": "FL",
+   "governor": "Ron DeSantis",
+   "by_id": [],
+   "by_name": [
+    {
+     "id": "f3c27cb4-5e9e-4720-a97e-6b37587e83b5",
+     "full_name": "Ron Desantis",
+     "role_title": "Candidate for President",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_cn",
+     "state": "US"
+    }
+   ]
+  },
+  {
+   "state": "IN",
+   "governor": "Mike Braun",
+   "by_id": [
+    {
+     "id": "8bf979e1-ccf7-42b4-a6fe-ee4380138ea7",
+     "full_name": "Mike Braun",
+     "role_title": "Senator",
+     "tier": "former",
+     "is_active": false,
+     "source": "fec_bulk_cn",
+     "state": "IN",
+     "ids": [
+      "bioguide B001310",
+      "FEC S8IN00171"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "ME",
+   "governor": "Janet T. Mills",
+   "by_id": [],
+   "by_name": [
+    {
+     "id": "83f8d46b-115e-4b3b-8eb3-7fca10b8c920",
+     "full_name": "Janet Mills",
+     "role_title": "Candidate for Senator",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_cn",
+     "state": "ME"
+    }
+   ]
+  },
+  {
+   "state": "MN",
+   "governor": "Tim Walz",
+   "by_id": [
+    {
+     "id": "34bd6843-3ad9-48c0-bbc1-b8c82079497c",
+     "full_name": "Timothy Walz",
+     "role_title": "Candidate for Representative",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_cn",
+     "state": "MN",
+     "ids": [
+      "FEC H6MN01174"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "MT",
+   "governor": "Greg Gianforte",
+   "by_id": [
+    {
+     "id": "1bc4f776-f92d-454f-b132-3e1f7ca8d1c3",
+     "full_name": "Greg Gianforte",
+     "role_title": "Candidate for Representative",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_ie",
+     "state": "MT",
+     "ids": [
+      "FEC H8MT01182"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "ND",
+   "governor": "Kelly M. Armstrong",
+   "by_id": [
+    {
+     "id": "31c4fb8d-6650-4389-b63e-76a042f50a2b",
+     "full_name": "Kelly Armstrong",
+     "role_title": "Representative",
+     "tier": "former",
+     "is_active": false,
+     "source": "fec_bulk_cn",
+     "state": "ND",
+     "ids": [
+      "bioguide A000377",
+      "FEC H8ND00096"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "NH",
+   "governor": "Kelly Ayotte",
+   "by_id": [
+    {
+     "id": "ce59d281-9266-481c-af1f-f6ed91a5b53d",
+     "full_name": "Kelly Ayotte",
+     "role_title": "Candidate for Senator",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_cn",
+     "state": "NH",
+     "ids": [
+      "FEC S0NH00235"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "NJ",
+   "governor": "Mikie Sherrill",
+   "by_id": [
+    {
+     "id": "9a2c0a92-0c11-4078-abb4-fd26f7331944",
+     "full_name": "Mikie Sherrill",
+     "role_title": "Representative",
+     "tier": "former",
+     "is_active": false,
+     "source": "fec_bulk_cn",
+     "state": "NJ",
+     "ids": [
+      "bioguide S001207",
+      "FEC H8NJ11142"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "NM",
+   "governor": "Michelle Lujan Grisham",
+   "by_id": [
+    {
+     "id": "630d8cfc-dff3-455c-843f-405e1ba26c4b",
+     "full_name": "Michelle Lujan Grisham",
+     "role_title": "Candidate for Representative",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_cn",
+     "state": "NM",
+     "ids": [
+      "FEC H8NM01257"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "PR",
+   "governor": "Jenniffer González",
+   "by_id": [
+    {
+     "id": "091074c8-a0ed-4cb0-bf76-e9b3378049e8",
+     "full_name": "Jenniffer González-Colón",
+     "role_title": "Representative",
+     "tier": "former",
+     "is_active": false,
+     "source": "fec_bulk_cn",
+     "state": "PR",
+     "ids": [
+      "bioguide G000582",
+      "FEC H6PR00082"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "VA",
+   "governor": "Abigail Spanberger",
+   "by_id": [
+    {
+     "id": "b9937b6e-089d-49da-a419-491bc8a84ea4",
+     "full_name": "Abigail Davis Spanberger",
+     "role_title": "Representative",
+     "tier": "former",
+     "is_active": false,
+     "source": "fec_bulk_cn",
+     "state": "VA",
+     "ids": [
+      "bioguide S001209",
+      "FEC H8VA07094"
+     ]
+    }
+   ],
+   "by_name": []
+  },
+  {
+   "state": "VT",
+   "governor": "Phil Scott",
+   "by_id": [],
+   "by_name": [
+    {
+     "id": "83a4937d-e9d2-48c8-8ed5-6f4f46788be5",
+     "full_name": "Phil Scott",
+     "role_title": "State Representative",
+     "tier": "elected",
+     "is_active": true,
+     "source": null,
+     "state": "VA"
+    }
+   ]
+  },
+  {
+   "state": "WV",
+   "governor": "Patrick Morrisey",
+   "by_id": [],
+   "by_name": [
+    {
+     "id": "97cb76e2-bc64-435d-9f11-9d10a39a61d9",
+     "full_name": "Patrick Morrisey",
+     "role_title": "Candidate for Senator",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_cn",
+     "state": "WV"
+    }
+   ]
+  },
+  {
+   "state": "WY",
+   "governor": "Mark Gordon",
+   "by_id": [],
+   "by_name": [
+    {
+     "id": "237a1931-e76e-4fc3-82df-e04a3f1f87b0",
+     "full_name": "Mark Gordon",
+     "role_title": "Candidate for Representative",
+     "tier": "candidate",
+     "is_active": true,
+     "source": "fec_bulk_cn",
+     "state": "AZ"
+    }
+   ]
+  }
+ ],
+ "duplicates": {
+  "rows": [],
+  "offices": []
+ }
+}
