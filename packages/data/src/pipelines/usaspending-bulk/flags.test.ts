@@ -20,7 +20,7 @@ test("defaults: both categories, gate 1800 s, breather 60 s, keep-archive ON sta
   assert.deepEqual(s, {
     category: "both", categories: ["contracts", "assistance"], force: false,
     maxParts: null, maxMinutes: null, gateWaitS: DEFAULT_GATE_WAIT_S, breatherS: DEFAULT_BREATHER_S,
-    keepArchive: true, localArchive: null, allowProd: false,
+    keepArchive: true, localArchive: null, fullFy: null, acceptGap: false, allowProd: false,
   });
   assert.equal(DEFAULT_GATE_WAIT_S, 1800);
   assert.equal(DEFAULT_BREATHER_S, 60);
@@ -74,6 +74,16 @@ test("--local-archive is a dev lever — refused with --allow-prod, needs ONE ca
     () => parseUsaSpendingFlags(["--category", "contracts", "--local-archive", "x.zip", "--force"], "standalone"),
     /--force/,
   );
+});
+
+test("--fy names one Full and goes with neither --force nor --local-archive; --accept-gap is a plain switch", () => {
+  const f = parseUsaSpendingFlags(["--category", "contracts", "--fy", "2025", "--allow-prod"], "standalone");
+  assert.equal(f.fullFy, 2025);
+  assert.equal(f.acceptGap, false);
+  assert.equal(parseUsaSpendingFlags(["--accept-gap"], "ci").acceptGap, true);
+  assert.throws(() => parseUsaSpendingFlags(["--fy", "2025", "--force"], "standalone"), /--fy names the one Full/);
+  assert.throws(() => parseUsaSpendingFlags(["--category", "contracts", "--fy", "2025", "--local-archive", "x.zip"], "standalone"), /--fy names the one Full/);
+  assert.throws(() => parseUsaSpendingFlags(["--fy", "2006"], "standalone"), UsaSpendingFlagError);
 });
 
 test("bad values and unknown flags are errors, not silent defaults", () => {

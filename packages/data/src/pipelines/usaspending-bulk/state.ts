@@ -230,28 +230,22 @@ export function markPartComplete(
   cat.runInProgress.updatedAt = nowIso;
 }
 
-/** A Full run finished every part: set the delta baseline, clear the partial. */
-export function completeFullRun(
-  state:       UsaSpendingBulkState,
-  category:    BulkCategory,
-  archiveDate: string,
-  nowIso:      string = new Date().toISOString(),
+/**
+ * Every file of the plan is read: clear the run, and move the baseline to
+ * `baselineAfter`. null leaves it where it is (--fy: one named year's Full is
+ * not a link of the delta chain).
+ */
+export function completeRun(
+  state:         UsaSpendingBulkState,
+  category:      BulkCategory,
+  runType:       "full" | "delta",
+  baselineAfter: string | null,
+  nowIso:        string = new Date().toISOString(),
 ): void {
   const cat = ensureCategory(state, category);
-  cat.baseline = { lastArchiveDate: archiveDate, lastRunType: "full", lastRunAt: nowIso };
-  delete cat.runInProgress;
-  delete cat.fullInProgress;
-}
-
-/** A Delta run finished every part: advance the baseline, clear the partial. */
-export function completeDeltaRun(
-  state:           UsaSpendingBulkState,
-  category:        BulkCategory,
-  lastArchiveDate: string,
-  nowIso:          string = new Date().toISOString(),
-): void {
-  const cat = ensureCategory(state, category);
-  cat.baseline = { lastArchiveDate, lastRunType: "delta", lastRunAt: nowIso };
+  if (baselineAfter) {
+    cat.baseline = { lastArchiveDate: baselineAfter, lastRunType: runType, lastRunAt: nowIso };
+  }
   delete cat.runInProgress;
   delete cat.fullInProgress;
 }

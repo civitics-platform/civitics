@@ -29,6 +29,7 @@ import {
   type BulkPipelineResult,
 } from "./index";
 import { parseUsaSpendingFlags } from "./flags";
+import { apiListing } from "./listing-stub";
 
 const read = (f: string) => fs.readFileSync(path.join(__dirname, f), "utf8").replace(/\r\n/g, "\n");
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
@@ -66,54 +67,33 @@ test("C1 the predicate covers every column the statement SETs (a genuine amendme
 });
 
 // ---------------------------------------------------------------------------
-// C3 — the Full listing lives in the no-baseline arm
+// C3 — the Fulls are read in the no-baseline arm only
 // ---------------------------------------------------------------------------
 
-function bucket(keys: Record<string, number>) {
-  const asked: string[] = [];
-  const fetch = async (url: string): Promise<string> => {
-    const prefix = decodeURIComponent(new URL(url).searchParams.get("prefix") ?? "");
-    asked.push(prefix);
-    const hits = Object.entries(keys).filter(([k]) => k.startsWith(prefix));
-    return (
-      `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Prefix>${prefix}</Prefix>` +
-      hits.map(([k, size]) => `<Contents><Key>${k}</Key><LastModified>x</LastModified><Size>${size}</Size></Contents>`).join("") +
-      `</ListBucketResult>`
-    );
-  };
-  return { fetch, asked };
-}
+const LISTING = ["FY2026_All_Contracts_Full_20260906.zip", "FY(All)_All_Contracts_Delta_20260924.zip"];
+const BASELINE = { lastArchiveDate: "20260824", lastRunType: "delta" as const, lastRunAt: "t" };
 
-const LISTING = {
-  "FY2026_All_Contracts_Full_20260906.zip": 2_000_000_000,
-  "FY(All)_All_Contracts_Delta_20260924.zip": 1_524_399_293,
-};
-const BASELINE = { lastArchiveDate: "20260806", lastRunType: "delta" as const, lastRunAt: "t" };
-
-test("C3 a delta run lists ONLY the deltas — never the Fulls — and carries no fiscal_year_*", async () => {
-  // FY2027 has no Full yet: pre-FIX-1274 the delta run listed it first and
-  // could fail on it; now it is never asked.
-  const b = bucket(LISTING);
-  const plan = await planRun("contracts", BASELINE, 2027, { fetch: b.fetch });
-  assert.deepEqual(b.asked, ["FY(All)_All_Contracts_Delta"]);
+test("C3 a delta run asks once, reads ONLY the deltas and carries no fiscal_year_*", async () => {
+  // FY2027 has no Full yet: pre-FIX-1274 the delta run listed the Fulls first
+  // and could fail on it; now a missing Full does not concern it.
+  const b = apiListing(LISTING);
+  const plan = await planRun("contracts", BASELINE, 2027, b);
+  assert.deepEqual(b.asked, [["contracts", 2027]]);
   assert.equal(plan.mode, "delta");
   assert.equal(plan.fyMeta, null);
-  assert.deepEqual(plan.files.map((f) => [f.name, f.size]), [["FY(All)_All_Contracts_Delta_20260924.zip", 1_524_399_293]],
-    "the listing's <Size> rides along for the --keep-archive reuse check");
+  assert.deepEqual(plan.files.map((f) => f.name), ["FY(All)_All_Contracts_Delta_20260924.zip"]);
 });
 
-test("C3 no baseline → the Full listing (with the FIX-1268 fallback); a delta with nothing new → nothingToDo", async () => {
-  const b = bucket(LISTING);
-  const plan = await planRun("contracts", null, 2027, { fetch: b.fetch });
-  assert.deepEqual(b.asked, ["FY2027_All_Contracts_Full", "FY2026_All_Contracts_Full"]);
+test("C3 no baseline → the Full (with the FIX-1268 fallback); a delta with nothing new → nothingToDo", async () => {
+  const plan = await planRun("contracts", null, 2027, apiListing(LISTING));
   assert.equal(plan.mode, "full");
   assert.deepEqual(plan.fyMeta, { fiscal_year_requested: 2027, fiscal_year_used: 2026, fiscal_year_fallback: true });
 
-  const none = await planRun("contracts", null, 2027, { fetch: bucket({}).fetch });
+  const none = await planRun("contracts", null, 2027, apiListing([LISTING[1]!]));
   assert.match(none.error ?? "", /No Full Contracts archive found for FY2027 or FY2026/);
   assert.ok(none.fyMeta, "a failed plan still carries the FY facts for failSync");
 
-  const caughtUp = await planRun("contracts", { ...BASELINE, lastArchiveDate: "20260924" }, 2027, { fetch: bucket(LISTING).fetch });
+  const caughtUp = await planRun("contracts", { ...BASELINE, lastArchiveDate: "20260924" }, 2027, apiListing(LISTING));
   assert.equal(caughtUp.nothingToDo, true);
 });
 

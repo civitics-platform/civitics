@@ -8,7 +8,12 @@
  * thing on a supervised run and another in a workflow.
  *
  *   --category contracts|assistance|both   default both
- *   --force                                ignore the baseline: a Full re-run
+ *   --force                                the newest Full first, then every
+ *                                          delta the baseline has not seen
+ *   --fy N                                 fiscal year N's Full, alone; the
+ *                                          baseline does not move
+ *   --accept-gap                           read a delta although one before it
+ *                                          may have been missed (listing.ts)
  *   --max-parts N                          parts this INVOCATION may process
  *   --max-minutes N                        wall dial; checked at part boundaries
  *                                          and every 100k rows. A soft stop:
@@ -51,6 +56,9 @@ export interface UsaSpendingFlags {
   breatherS:    number;
   keepArchive:  boolean;
   localArchive: string | null;
+  /** --fy: that year's Full alone. null = the plan decides. */
+  fullFy:       number | null;
+  acceptGap:    boolean;
   allowProd:    boolean;
 }
 
@@ -58,6 +66,8 @@ export const DEFAULT_GATE_WAIT_S = 1800;
 export const DEFAULT_BREATHER_S  = 60;
 /** Under the reaper's 60-minute staleness rule, with ten minutes to spare. */
 export const MAX_WAIT_S          = 3000;
+/** The oldest fiscal year USASpending publishes a Full for. */
+export const FIRST_FULL_FY       = 2007;
 
 export class UsaSpendingFlagError extends Error {
   constructor(message: string) {
@@ -67,9 +77,9 @@ export class UsaSpendingFlagError extends Error {
 }
 
 const VALUE_FLAGS = new Set([
-  "--category", "--max-parts", "--max-minutes", "--gate-wait-s", "--breather-s", "--local-archive",
+  "--category", "--max-parts", "--max-minutes", "--gate-wait-s", "--breather-s", "--local-archive", "--fy",
 ]);
-const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod"]);
+const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap"]);
 
 function toNumber(flag: string, raw: string, opts: { integer: boolean; min: number; max?: number }): number {
   const n = Number(raw);
@@ -128,6 +138,7 @@ export function parseUsaSpendingFlags(
   const maxMinutesRaw = values.get("--max-minutes");
   const gateRaw       = values.get("--gate-wait-s");
   const breatherRaw   = values.get("--breather-s");
+  const fyRaw         = values.get("--fy");
 
   if (bools.has("--keep-archive") && bools.has("--no-keep-archive")) {
     throw new UsaSpendingFlagError("--keep-archive and --no-keep-archive are mutually exclusive");
@@ -151,6 +162,8 @@ export function parseUsaSpendingFlags(
         ? false
         : entry === "standalone",
     localArchive: values.get("--local-archive") ?? null,
+    fullFy:       fyRaw === undefined ? null : toNumber("--fy", fyRaw, { integer: true, min: FIRST_FULL_FY }),
+    acceptGap:    bools.has("--accept-gap"),
     allowProd:    bools.has("--allow-prod"),
   };
 
@@ -170,7 +183,10 @@ export function parseUsaSpendingFlags(
     );
   }
   if (flags.localArchive !== null && flags.force) {
-    throw new UsaSpendingFlagError("--local-archive is processed as a delta — --force (a Full re-run) contradicts it");
+    throw new UsaSpendingFlagError("--local-archive is the run's one archive — --force (a Full re-run) contradicts it");
+  }
+  if (flags.fullFy !== null && (flags.force || flags.localArchive !== null)) {
+    throw new UsaSpendingFlagError("--fy names the one Full to read — it cannot go with --force or --local-archive");
   }
 
   return flags;

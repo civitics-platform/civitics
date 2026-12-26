@@ -15,9 +15,10 @@
  *   - Static files — no rate limits, no async polling
  *
  * Strategy:
- *   - First run (no prior baseline): Full file FY{year}_All_{Category}_Full_{YYYYMMDD}.zip
- *   - Subsequent runs: Delta files since last completed archive date. Delta
- *     mode never lists the Fulls (FIX-1274 C3).
+ *   - ./listing.ts asks USASpending's API which files there are and plans the
+ *     run: with no baseline (or --force) the newest Full, then every delta the
+ *     baseline has not seen; otherwise the deltas since the baseline; --fy N
+ *     that year's Full alone.
  *   - Each archive — Full OR Delta — holds MULTIPLE 1,000,000-row CSV parts
  *     inside one zip (FY2026 contracts Full = 3 parts, assistance = 4; the
  *     2026-09-24 contracts DELTA = 5 parts, 1.45 GB); ./zip.ts enumerates every
@@ -26,9 +27,9 @@
  *   - Filters rows to agencies present in public.agencies (by name match)
  *   - resolveRecipients + upsertSpendingRelationshipsBatch live in ./writer.ts
  *   - Dedup key: contract_award_unique_key / assistance_award_unique_key
- *   - For assistance, filters to grant-shaped assistance_type_codes (02/03/04/05/11);
- *     loans, insurance, and direct payments are skipped because the
- *     financial_relationships enum has no row for them.
+ *   - For assistance, filters to grant-shaped assistance_type_codes
+ *     (./codes.ts); loans, insurance, and direct payments
+ *     are skipped because the financial_relationships enum has no row for them.
  *
  * State: pipeline_state.usaspending_bulk_state (DB, JSONB per-category — FIX-739;
  *        see ./state.ts). Was a runner-local .usaspending-bulk-state.json that
@@ -42,7 +43,8 @@
  * FIX-1274 / FIX-1291 — a prod writer that can run for hours is made visible
  * and stoppable (ENGINEERING_PLAYBOOK rule C9):
  *   - the dials (./flags.ts): --category, --max-parts, --max-minutes,
- *     --gate-wait-s, --breather-s, --keep-archive, --local-archive;
+ *     --gate-wait-s, --breather-s, --keep-archive, --local-archive, --fy,
+ *     --accept-gap;
  *   - the box gate: box_backoff_gate('usaspending-bulk', N) before each part and
  *     at every 100k rows; not clear after the wait → the category stops
  *     `partial` with metadata.gate;
@@ -95,6 +97,8 @@ import {
 import { prodSessionHoldReason } from "../nightly-hold";
 import { canonicalizeEntityName } from "../fec-bulk/writer";
 import { openCsvParts } from "./zip";
+import { classifyAssistanceCode } from "./codes";
+import { planRun, type ArchiveFile, type FyMeta } from "./listing";
 import {
   DEFAULT_BREATHER_S,
   DEFAULT_GATE_WAIT_S,
@@ -107,27 +111,25 @@ import {
   startRun,
   isPartComplete,
   markPartComplete,
-  completeFullRun,
-  completeDeltaRun,
+  completeRun,
   describeState,
   partKey,
-  type CategoryBaseline,
 } from "./state";
+
+export {
+  planRun,
+  resolveFullFiles,
+  localArchiveFile,
+  type ArchiveFile,
+  type RunPlan,
+} from "./listing";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const TMP_DIR           = path.join(os.tmpdir(), "usaspending-bulk");
-const ARCHIVE_INDEX_URL = "https://files.usaspending.gov/award_data_archive/";
 const BATCH_SIZE        = 1_000;   // rows per DB write batch
-
-// Assistance type codes that map cleanly to relationship_type='grant'.
-// 02 block grant · 03 formula grant · 04 project grant ·
-// 05 cooperative agreement · 11 other financial assistance.
-// Skips loans (07/08), insurance (09), and direct payments (06/10) — these
-// are real federal financial assistance but don't fit the 'grant' enum.
-const GRANT_ASSISTANCE_TYPE_CODES = new Set(["02", "03", "04", "05", "11"]);
 
 // ---------------------------------------------------------------------------
 // Category config
@@ -137,7 +139,6 @@ export type BulkCategory = "contracts" | "assistance";
 
 interface CategoryConfig {
   category:           BulkCategory;
-  filePrefix:         "Contracts" | "Assistance";
   syncLogName:        "usaspending_bulk" | "usaspending_bulk_assistance";
   relationshipType:   "contract" | "grant";
   /** CSV column carrying the dedup key. */
@@ -149,7 +150,6 @@ interface CategoryConfig {
 const CATEGORY_CONFIGS: Record<BulkCategory, CategoryConfig> = {
   contracts: {
     category:          "contracts",
-    filePrefix:        "Contracts",
     syncLogName:       "usaspending_bulk",
     relationshipType:  "contract",
     uniqueKeyColumn:   "contract_award_unique_key",
@@ -157,7 +157,6 @@ const CATEGORY_CONFIGS: Record<BulkCategory, CategoryConfig> = {
   },
   assistance: {
     category:          "assistance",
-    filePrefix:        "Assistance",
     syncLogName:       "usaspending_bulk_assistance",
     relationshipType:  "grant",
     uniqueKeyColumn:   "assistance_award_unique_key",
@@ -173,237 +172,6 @@ function currentFy(): number {
   const now = new Date();
   // FY runs Oct 1 → Sep 30; month is 0-based, so month >= 9 means Oct+
   return now.getUTCMonth() >= 9 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
-}
-
-// ---------------------------------------------------------------------------
-// Archive index — S3 XML prefix queries
-//
-// The archive bucket is paginated (>1000 keys, alphabetical). Fetching the
-// root listing returns FY2007–FY2010 on the first page; FY2026 is far down.
-// Use targeted ?prefix= queries instead of scanning the root listing.
-//
-// File naming (discovered 2026-04-25 for Contracts, FIX-114 for Assistance):
-//   Full  : FY{YEAR}_All_{Category}_Full_{YYYYMMDD}.zip
-//   Delta : FY(All)_All_{Category}_Delta_{YYYYMMDD}.zip
-// ---------------------------------------------------------------------------
-
-export interface ArchiveFile {
-  name: string;
-  url:  string;
-  date: string;   // YYYYMMDD
-  type: "Full" | "Delta";
-  part: number;   // 1-based (1 when no part suffix)
-  /** Bytes, from the listing's <Size> — the --keep-archive reuse check. */
-  size: number | null;
-  /** --local-archive only: the zip on disk; nothing is downloaded or deleted. */
-  localPath?: string;
-}
-
-async function fetchText(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const follow = (u: string): void => {
-      const lib = u.startsWith("https") ? https : http;
-      lib.get(u, (res) => {
-        if (res.statusCode === 301 || res.statusCode === 302) {
-          res.resume();
-          follow(res.headers.location ?? u);
-          return;
-        }
-        let data = "";
-        res.on("data", (c: Buffer) => { data += c.toString(); });
-        res.on("end", () => resolve(data));
-        res.on("error", reject);
-      }).on("error", reject);
-    };
-    follow(url);
-  });
-}
-
-/**
- * Query the S3 bucket with a prefix filter and return matching ArchiveFiles.
- * The parentheses in "FY(All)" must be percent-encoded in the query string.
- */
-async function discoverFiles(
-  prefix:   string,
-  type:     "Full" | "Delta",
-  reStr:    string,
-  fetch:    (url: string) => Promise<string> = fetchText,
-): Promise<ArchiveFile[]> {
-  const xml  = await fetch(`${ARCHIVE_INDEX_URL}?prefix=${encodeURIComponent(prefix)}`);
-  const re   = new RegExp(reStr);
-  const files: ArchiveFile[] = [];
-
-  for (const hit of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) {
-    const key = hit[1]!;
-    const m = key.match(re);
-    if (!m) continue;
-    // <Size> sits in the same <Contents> block, after the <Key> and before the
-    // next one.
-    const after  = xml.slice((hit.index ?? 0) + hit[0].length);
-    const next   = after.indexOf("<Key>");
-    const sizeM  = (next >= 0 ? after.slice(0, next) : after).match(/<Size>(\d+)<\/Size>/);
-    files.push({
-      name: key,
-      // Keys with '(' must be percent-encoded in the download URL
-      url:  `${ARCHIVE_INDEX_URL}${key.replace(/\(/g, "%28").replace(/\)/g, "%29")}`,
-      date: m[1]!,
-      type,
-      part: m[2] ? parseInt(m[2], 10) : 1,
-      size: sizeM ? Number(sizeM[1]) : null,
-    });
-  }
-  return files;
-}
-
-async function discoverFullFiles(
-  cfg:   CategoryConfig,
-  fy:    number,
-  fetch: (url: string) => Promise<string> = fetchText,
-): Promise<ArchiveFile[]> {
-  return discoverFiles(
-    `FY${fy}_All_${cfg.filePrefix}_Full`,
-    "Full",
-    `FY${fy}_All_${cfg.filePrefix}_Full_(\\d{8})(?:_(\\d+))?\\.zip$`,
-    fetch,
-  );
-}
-
-/** The fiscal-year facts a run stamps into data_sync_log.metadata (FIX-1268). */
-export interface FullFilesResolution {
-  files: ArchiveFile[];
-  fiscal_year_requested: number;
-  /** null when neither year has a Full archive. */
-  fiscal_year_used: number | null;
-  fiscal_year_fallback: boolean;
-}
-
-/**
- * FIX-1268 — the Full listing for `fy`, falling back to `fy − 1` ONCE.
- *
- * currentFy() rolls to the new fiscal year on Oct 1, but USASpending publishes
- * that year's FY<n>_All_*_Full archive on its own schedule, weeks later. Until
- * it does, the prior year's Full set is the newest one there is (10-01 failed
- * every category on "No Full … archive found for FY2027"). Only when neither
- * year has a Full archive is the run a failure.
- */
-export async function resolveFullFiles(
-  category: BulkCategory,
-  fy:       number,
-  fetch:    (url: string) => Promise<string> = fetchText,
-): Promise<FullFilesResolution> {
-  const cfg = CATEGORY_CONFIGS[category];
-  const requested = await discoverFullFiles(cfg, fy, fetch);
-  if (requested.length > 0) {
-    return { files: requested, fiscal_year_requested: fy, fiscal_year_used: fy, fiscal_year_fallback: false };
-  }
-  const prior = await discoverFullFiles(cfg, fy - 1, fetch);
-  if (prior.length > 0) {
-    return { files: prior, fiscal_year_requested: fy, fiscal_year_used: fy - 1, fiscal_year_fallback: true };
-  }
-  return { files: [], fiscal_year_requested: fy, fiscal_year_used: null, fiscal_year_fallback: false };
-}
-
-async function discoverDeltaFiles(
-  cfg:   CategoryConfig,
-  fetch: (url: string) => Promise<string> = fetchText,
-): Promise<ArchiveFile[]> {
-  return discoverFiles(
-    `FY(All)_All_${cfg.filePrefix}_Delta`,
-    "Delta",
-    `FY\\(All\\)_All_${cfg.filePrefix}_Delta_(\\d{8})(?:_(\\d+))?\\.zip$`,
-    fetch,
-  );
-}
-
-function latestFullSet(files: ArchiveFile[]): ArchiveFile[] {
-  if (files.length === 0) return [];
-  const latest = files.reduce((max, f) => (f.date > max ? f.date : max), "");
-  return files.filter((f) => f.date === latest).sort((a, b) => a.part - b.part);
-}
-
-function deltasSince(files: ArchiveFile[], since: string): ArchiveFile[] {
-  return files
-    .filter((f) => f.date > since)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.part - b.part);
-}
-
-/** The fiscal-year facts a Full run stamps (FIX-1268). null on a delta run. */
-export type FyMeta = Omit<FullFilesResolution, "files">;
-
-export interface RunPlan {
-  mode:  "full" | "delta";
-  /** In processing order. */
-  files: ArchiveFile[];
-  /** FIX-1268 — Full runs only; a delta run never lists the Fulls (C3). */
-  fyMeta: FyMeta | null;
-  /** Set when the plan itself is the failure (no Full archive for FY or FY−1). */
-  error?: string;
-  /** A delta run with no file newer than the baseline. */
-  nothingToDo?: boolean;
-}
-
-/** --local-archive: the zip on disk becomes the run's one delta archive. */
-export function localArchiveFile(zipPath: string): ArchiveFile {
-  const name = path.basename(zipPath);
-  const m = name.match(/(\d{8})/);
-  if (!m) {
-    throw new Error(`--local-archive ${name}: no YYYYMMDD in the file name to date the archive by`);
-  }
-  if (!fs.existsSync(zipPath)) throw new Error(`--local-archive ${zipPath}: no such file`);
-  return {
-    name,
-    url:       "",
-    date:      m[1]!,
-    type:      "Delta",
-    part:      1,
-    size:      fs.statSync(zipPath).size,
-    localPath: zipPath,
-  };
-}
-
-/**
- * FIX-1274 C3 — decide Full vs Delta and list ONLY what that mode needs. The
- * Full listing (and FIX-1268's FY fallback) lives inside the no-baseline arm:
- * before this, every delta run listed the Fulls first and could FAIL on an
- * unpublished FY Full it was never going to read.
- */
-export async function planRun(
-  category:     BulkCategory,
-  baseline:     CategoryBaseline | null,
-  fy:           number,
-  opts: {
-    fetch?:        (url: string) => Promise<string>;
-    localArchive?: string | null;
-  } = {},
-): Promise<RunPlan> {
-  const cfg   = CATEGORY_CONFIGS[category];
-  const fetch = opts.fetch ?? fetchText;
-
-  if (opts.localArchive) {
-    // Dev lever: processed as the delta whatever the baseline says, so a
-    // re-run of the same zip (the rehearsal's run E) is possible.
-    return { mode: "delta", files: [localArchiveFile(opts.localArchive)], fyMeta: null };
-  }
-
-  if (!baseline) {
-    const resolved = await resolveFullFiles(category, fy, fetch);
-    const fyMeta: FyMeta = {
-      fiscal_year_requested: resolved.fiscal_year_requested,
-      fiscal_year_used:      resolved.fiscal_year_used,
-      fiscal_year_fallback:  resolved.fiscal_year_fallback,
-    };
-    if (resolved.files.length === 0) {
-      return {
-        mode: "full", files: [], fyMeta,
-        error: `No Full ${cfg.filePrefix} archive found for FY${fy} or FY${fy - 1}`,
-      };
-    }
-    return { mode: "full", files: latestFullSet(resolved.files), fyMeta };
-  }
-
-  const deltaFiles = await discoverDeltaFiles(cfg, fetch);
-  const files      = deltasSince(deltaFiles, baseline.lastArchiveDate);
-  return { mode: "delta", files, fyMeta: null, nothingToDo: files.length === 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -550,8 +318,8 @@ interface FileResult {
   upserted:     number;
   failed:       number;
   skipped:      number;
-  /** Rows skipped because assistance_type_code wasn't a grant shape. Assistance only. */
-  skippedNonGrant: number;
+  /** Rows skipped because assistance_type_code is not a grant's, by code. Assistance only. */
+  skippedCodes: Record<string, number>;
   /** FR rows the server actually inserted or rewrote (FIX-1274 skip-unchanged). */
   changed:      number;
   rowsRead:     number;
@@ -661,7 +429,7 @@ async function processPart(
   label:     string,
 ): Promise<FileResult> {
   const result: FileResult = {
-    upserted: 0, failed: 0, skipped: 0, skippedNonGrant: 0, changed: 0, rowsRead: 0, stop: null,
+    upserted: 0, failed: 0, skipped: 0, skippedCodes: {}, changed: 0, rowsRead: 0, stop: null,
   };
 
   // FIX-586: open ONE direct session-pooler client for the whole part. Every
@@ -764,8 +532,8 @@ async function processPart(
         // payments) — the financial_relationships enum has no row for them.
         if (cfg.category === "assistance") {
           const code = (row.assistance_type_code ?? "").trim();
-          if (!GRANT_ASSISTANCE_TYPE_CODES.has(code)) {
-            result.skippedNonGrant++;
+          if (classifyAssistanceCode(code) !== "grant") {
+            result.skippedCodes[code] = (result.skippedCodes[code] ?? 0) + 1;
             continue;
           }
         }
@@ -829,7 +597,7 @@ async function processPart(
     console.info(`    Matched agencies:   ${rowsMatched.toLocaleString()}`);
     console.info(`    Skipped:            ${result.skipped.toLocaleString()}`);
     if (cfg.category === "assistance") {
-      console.info(`    Non-grant skipped:  ${result.skippedNonGrant.toLocaleString()}`);
+      console.info(`    Non-grant skipped:  ${describeCodes(result.skippedCodes)}`);
     }
     console.info(`    Upserted:           ${result.upserted.toLocaleString()}`);
     console.info(`    FR rows changed:    ${result.changed.toLocaleString()}`);
@@ -863,6 +631,12 @@ function cleanTmpDir(keepZips = false): void {
   } catch {
     // best effort
   }
+}
+
+/** `06 169,310, F006 13,676` — most rows first. */
+function describeCodes(codes: Record<string, number>): string {
+  const rows = Object.entries(codes).sort((a, b) => b[1] - a[1]);
+  return rows.length === 0 ? "0" : rows.map(([c, n]) => `${c || "(blank)"} ${n.toLocaleString()}`).join(", ");
 }
 
 function sleep(ms: number): Promise<void> {
@@ -909,8 +683,12 @@ export interface BulkPipelineOpts {
   breatherS?:    number;
   /** Keep the downloaded zip across invocations; delete it when the category completes. */
   keepArchive?:  boolean;
-  /** Dev lever: process this zip as the delta. */
+  /** Dev lever: this zip is the run's one archive. */
   localArchive?: string | null;
+  /** --fy: that year's Full alone; the baseline does not move. */
+  fullFy?:       number | null;
+  /** --accept-gap: read a delta although one before it may have been missed. */
+  acceptGap?:    boolean;
 }
 
 export interface BulkPipelineResult extends PipelineResult {
@@ -970,17 +748,34 @@ export async function runUsaSpendingBulkPipeline(
     // FIX-739: DB-backed state (one-time lift from the legacy file on first run).
     const state    = await loadState(db);
     console.info(`  State: ${describeState(state, cfg.category)}`);
-    const baseline = opts.force ? null : getBaseline(state, cfg.category);
+    const baseline = getBaseline(state, cfg.category);
 
-    const plan = await planRun(cfg.category, baseline, fy, { localArchive: opts.localArchive ?? null });
+    const plan = await planRun(cfg.category, baseline, fy, {
+      localArchive: opts.localArchive ?? null,
+      force:        opts.force ?? false,
+      fullFy:       opts.fullFy ?? null,
+      acceptGap:    opts.acceptGap ?? false,
+    });
     fyMeta = plan.fyMeta;
     runMeta["run_type"] = plan.mode;
+    if (plan.chain) runMeta["chain"] = plan.chain;
 
     if (plan.mode === "full" && plan.fyMeta) {
       if (plan.fyMeta.fiscal_year_fallback) {
-        console.info(`  FY${fy} Full ${cfg.filePrefix} files: 0 — not published yet; falling back to FY${fy - 1}`);
+        console.info(`  FY${fy} Full: not published yet; falling back to FY${fy - 1}`);
       }
-      console.info(`  FY${plan.fyMeta.fiscal_year_used ?? fy} Full ${cfg.filePrefix} files: ${plan.files.length}`);
+    }
+    for (const f of plan.files) {
+      console.info(`  To read: ${f.name} (${f.size === null ? "size unknown" : `${(f.size / 1024 / 1024).toFixed(0)} MB`})`);
+    }
+    if (plan.chain?.broken && !plan.error) {
+      console.warn(
+        `  ⚠ ${plan.chain.longest_step_days} days between baseline ${plan.chain.baseline} and the delta of ` +
+        `${plan.chain.newest_unread}: a delta may be missing. ` +
+        (plan.chain.full_in_plan
+          ? `${plan.chain.full_in_plan} fills it for its own fiscal year only.`
+          : "--accept-gap was passed; the hole stays."),
+      );
     }
 
     if (plan.error) {
@@ -992,14 +787,18 @@ export async function runUsaSpendingBulkPipeline(
     // ── [2/5] Run identity: begin or resume ─────────────────────────────────
     console.info("\n  [2/5] Determining run mode...");
     if (plan.nothingToDo) {
-      console.info(`  No new Delta files since ${baseline?.lastArchiveDate} — nothing to do`);
+      console.info(`  The listing was read; no delta is newer than ${baseline?.lastArchiveDate} — nothing to do`);
       await completeSync(logId, { inserted: 0, updated: 0, failed: 0, estimatedMb: 0, metadata: rowMeta() });
       return { inserted: 0, updated: 0, failed: 0, estimatedMb: 0, status: "complete", stopReason: null, partsThisInvocation };
     }
 
-    const newest   = plan.files[plan.files.length - 1]!;
-    const identity = { runType: plan.mode, archiveDate: newest.date, archiveName: newest.name };
-    runMeta["archive"] = newest.name;
+    const names    = plan.files.map((f) => f.name).join(" + ");
+    const identity = {
+      runType:     plan.mode,
+      archiveDate: plan.files.reduce((max, f) => (f.date > max ? f.date : max), ""),
+      archiveName: names,
+    };
+    runMeta["archive"] = names;
 
     // FIX-739 / FIX-1274: begin or resume the run in DB state — Full OR Delta.
     // The same archive resumes (skip completed parts); a different one discards
@@ -1011,17 +810,19 @@ export async function runUsaSpendingBulkPipeline(
       console.info(
         `  Abandoned in-progress ${start.abandoned.runType} run for ${start.abandoned.archiveDate}` +
         `${start.abandoned.archiveName ? ` (${start.abandoned.archiveName})` : ""} after ` +
-        `${start.abandoned.completedParts.length} part(s) — ${newest.name} supersedes it`,
+        `${start.abandoned.completedParts.length} part(s) — ${names} supersedes it`,
       );
     }
-    const how = opts.force
-      ? "Forced full re-run"
-      : start.resumed
-        ? `Resuming ${plan.mode} run (${start.completedParts.length} CSV part(s) already complete — skipping)`
-        : plan.mode === "full"
-          ? "No prior baseline — first run"
-          : `Delta mode: ${plan.files.length} file(s) since ${baseline?.lastArchiveDate ?? "(local archive)"}`;
-    console.info(`  ${how}: ${plan.mode === "full" ? "Full" : "Delta"} archive dated ${newest.date}`);
+    const how = start.resumed
+      ? `Resuming ${plan.mode} run (${start.completedParts.length} CSV part(s) already complete — skipping)`
+      : opts.fullFy != null
+        ? `FY${opts.fullFy}'s Full alone (the baseline does not move)`
+        : opts.force
+          ? "Forced full re-run"
+          : plan.mode === "full"
+            ? "No prior baseline — first run"
+            : `Delta mode: ${plan.files.length} file(s) since ${baseline?.lastArchiveDate ?? "(local archive)"}`;
+    console.info(`  ${how}: ${names}`);
 
     // ── [3/5] Load agency map ──────────────────────────────────────────────
     console.info("\n  [3/5] Loading agency map...");
@@ -1035,7 +836,7 @@ export async function runUsaSpendingBulkPipeline(
     console.info("\n  [4/5] Processing archive files...");
     ensureTmpDir();
 
-    let lastProcessedDate = plan.mode === "delta" ? (baseline?.lastArchiveDate ?? "") : "";
+    const skippedCodes: Record<string, number> = {};
     let stop: StopSignal | null = null;
     let partsTotal = 0;
 
@@ -1106,6 +907,9 @@ export async function runUsaSpendingBulkPipeline(
           totalUpserted += fileResult.upserted;
           totalFailed   += fileResult.failed;
           totalChanged  += fileResult.changed;
+          for (const [code, n] of Object.entries(fileResult.skippedCodes)) {
+            skippedCodes[code] = (skippedCodes[code] ?? 0) + n;
+          }
 
           if (fileResult.stop) {
             stop = fileResult.stop;
@@ -1124,10 +928,6 @@ export async function runUsaSpendingBulkPipeline(
           );
         }
 
-        if (archiveFile.date > lastProcessedDate) {
-          lastProcessedDate = archiveFile.date;
-        }
-
       } finally {
         // CI (no --keep-archive): the zip is no longer needed once its parts
         // are done — free disk. Kept archives go only when the category
@@ -1139,6 +939,16 @@ export async function runUsaSpendingBulkPipeline(
     }
 
     runMeta["parts_done"] = state[cfg.category]?.runInProgress?.completedParts.length ?? 0;
+    if (cfg.category === "assistance") {
+      runMeta["assistance_codes_skipped"] = skippedCodes;
+      const unknown = Object.fromEntries(
+        Object.entries(skippedCodes).filter(([code]) => classifyAssistanceCode(code) === "unknown"),
+      );
+      if (Object.keys(unknown).length > 0) {
+        runMeta["assistance_codes_unknown"] = unknown;
+        console.warn(`  ⚠ assistance type codes in neither list, skipped: ${describeCodes(unknown)} (./codes.ts)`);
+      }
+    }
 
     // ── A dial stopped the category: `partial`, resumable ────────────────────
     if (stop) {
@@ -1147,7 +957,7 @@ export async function runUsaSpendingBulkPipeline(
       cleanTmpDir(keepArchive);
       console.info(
         `\n  ⏸  ${cfg.category} stopped (${stop.reason}) — ${runMeta["parts_done"]}/${partsTotal} part(s) ` +
-        `done; the next invocation resumes ${newest.name}`,
+        `done; the next invocation resumes ${names}`,
       );
       const partial: PipelineResult = {
         inserted: totalUpserted, updated: 0, failed: totalFailed, estimatedMb: 0, metadata: rowMeta(),
@@ -1159,15 +969,9 @@ export async function runUsaSpendingBulkPipeline(
     // ── [5/5] Finalize ─────────────────────────────────────────────────────
     console.info("\n  [5/5] Finalising...");
 
-    // FIX-739: advance the baseline only on a fully-completed run. A Full keys
-    // on its archive date (which is always set — never the max-processed date,
-    // so an all-parts-already-complete resume still finalizes); a Delta
-    // advances to the newest processed delta date. Both clear runInProgress.
-    if (plan.mode === "full") {
-      completeFullRun(state, cfg.category, identity.archiveDate);
-    } else if (lastProcessedDate) {
-      completeDeltaRun(state, cfg.category, lastProcessedDate);
-    }
+    // FIX-739: the baseline advances only when every file of the plan is read,
+    // and to the date the plan chose (./listing.ts). null = --fy: it stays.
+    completeRun(state, cfg.category, plan.mode, plan.baselineAfter);
     await saveState(db, state);
 
     // FIX-1274 C8 — the tail, after the baseline advanced.
@@ -1254,6 +1058,8 @@ export async function runUsaSpendingBulkInvocation(
       breatherS:    flags.breatherS,
       keepArchive:  flags.keepArchive,
       localArchive: flags.localArchive,
+      fullFy:       flags.fullFy,
+      acceptGap:    flags.acceptGap,
     });
     out.push({ category, ...r });
     if (partsLeft !== null) partsLeft = Math.max(0, partsLeft - r.partsThisInvocation);

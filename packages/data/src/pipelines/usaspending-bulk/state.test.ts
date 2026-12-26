@@ -24,8 +24,7 @@ import {
   startRun,
   isPartComplete,
   markPartComplete,
-  completeFullRun,
-  completeDeltaRun,
+  completeRun,
   describeState,
   readLegacyBaselines,
   type RunIdentity,
@@ -80,7 +79,7 @@ test("FIX-739 full lifecycle: fresh → in-progress → parts completing → bas
   markPartComplete(state, "contracts", k1, NOW);
   assert.equal(state.contracts?.runInProgress?.completedParts.length, 1);
 
-  completeFullRun(state, "contracts", "20260704", NOW);
+  completeRun(state, "contracts", "full", "20260704", NOW);
   assert.equal(state.contracts?.runInProgress, undefined, "partial cleared on completion");
   assert.deepEqual(getBaseline(state, "contracts"), {
     lastArchiveDate: "20260704", lastRunType: "full", lastRunAt: NOW,
@@ -119,7 +118,7 @@ test("FIX-739 startRun discards an in-progress Full when the archive date change
 
 test("FIX-739 categories are isolated within one state row", () => {
   const state = createEmptyState();
-  completeFullRun(state, "contracts", "20260704", NOW);
+  completeRun(state, "contracts", "full", "20260704", NOW);
   assert.equal(getBaseline(state, "assistance"), null, "assistance untouched by contracts");
 
   startRun(state, "assistance", full("20260704"), NOW);
@@ -130,10 +129,10 @@ test("FIX-739 categories are isolated within one state row", () => {
   );
 });
 
-test("FIX-739 completeDeltaRun advances the baseline as a delta", () => {
+test("FIX-739 completeRun advances the baseline as a delta", () => {
   const state = createEmptyState();
-  completeFullRun(state, "contracts", "20260704", NOW);
-  completeDeltaRun(state, "contracts", "20260709", "2026-07-09T00:00:00.000Z");
+  completeRun(state, "contracts", "full", "20260704", NOW);
+  completeRun(state, "contracts", "delta", "20260709", "2026-07-09T00:00:00.000Z");
   assert.deepEqual(getBaseline(state, "contracts"), {
     lastArchiveDate: "20260709", lastRunType: "delta", lastRunAt: "2026-07-09T00:00:00.000Z",
   });
@@ -147,7 +146,7 @@ test("FIX-739 describeState summarizes fresh / in-progress / baseline", () => {
   markPartComplete(s, "contracts", partKey("z.zip", "p1.csv"), NOW);
   assert.match(describeState(s, "contracts"), /run-in-progress=full:20260704 parts=1/);
 
-  completeFullRun(s, "contracts", "20260704", NOW);
+  completeRun(s, "contracts", "full", "20260704", NOW);
   assert.match(describeState(s, "contracts"), /baseline=20260704\(full\)/);
 });
 
@@ -157,7 +156,7 @@ test("FIX-739 describeState summarizes fresh / in-progress / baseline", () => {
 
 test("FIX-1274 a DELTA run checkpoints per part and round-trips through JSON", () => {
   const state = createEmptyState();
-  completeFullRun(state, "contracts", "20260806", NOW);
+  completeRun(state, "contracts", "full", "20260806", NOW);
 
   const d = delta("20260924");
   const zip = d.archiveName;
@@ -178,8 +177,8 @@ test("FIX-1274 a DELTA run checkpoints per part and round-trips through JSON", (
   assert.deepEqual(getBaseline(reloaded, "contracts")?.lastArchiveDate, "20260806",
     "a delta in progress does not move the baseline");
 
-  completeDeltaRun(reloaded, "contracts", "20260924", NOW);
-  assert.equal(reloaded.contracts?.runInProgress, undefined, "completeDeltaRun clears the run");
+  completeRun(reloaded, "contracts", "delta", "20260924", NOW);
+  assert.equal(reloaded.contracts?.runInProgress, undefined, "completeRun clears the run");
   assert.equal(getBaseline(reloaded, "contracts")?.lastArchiveDate, "20260924");
 });
 
