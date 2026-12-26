@@ -1,0 +1,53 @@
+{
+  "cc": "482",
+  "prompt": "cc-prompt-482-fix1551-no-pass-takes-a-governors-row-the-plum-book-import-stops-taking-other-peoples-rows-by-name-a-change-of-governor-needs-two-days-clone-proof-code-only.md",
+  "started_at": "2026-12-26T01:34:15Z",
+  "finished_at": "2026-12-26T01:59:00Z",
+  "head_before": "4301b583",
+  "head_after": "a4cc055e",
+  "commits": [
+    {
+      "sha": "07fb30da",
+      "subject": "[skip vercel] feat(data): the PLUM Book import takes a row by name alone only when it is a PLUM Book row or a confirmation's; any other single row of the name only where it is already appointed, else it is refused and printed (FIX-1551, cc-482 Item 1)"
+    },
+    {
+      "sha": "fac36602",
+      "subject": "[skip vercel] feat(data): a governor's row is reached by its own pass only — the PLUM Book import, both of a nominee's steps, the heads by Q id, irs990's officers, LittleSis and the former members' name index leave it out of what they read; agency-leadership's recovery lookup asks for its own row of the Q id, never a row of the name (FIX-1551, cc-482 Item 2)"
+    },
+    {
+      "sha": "cf5f7291",
+      "subject": "[skip vercel] feat(data): a change of governor needs two days — a stored governor is replaced or ended only when the last completed run of an earlier day said the same, else the change is held and named; the log row keeps each state's answer; a read file for the governors' state (FIX-1551, cc-482 Item 3)"
+    },
+    {
+      "sha": "1b34be1f",
+      "subject": "[skip vercel] docs(ops): who may take whose row — the import's name rule beside the nominee's, what leaves a governor's row alone and how a new pass joins the list, a change of governor in two days and how to read a hold; playbook §E6, give the rule to every pass with the fault; FIX-1555 filed; plan step s5zt (FIX-1551, FIX-1555, cc-482 Item 5)"
+    },
+    {
+      "sha": "a4cc055e",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-482 — FIX-1551 and FIX-1555 recorded local-only; 37 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1551",
+    "FIX-1555"
+  ],
+  "fixes_filed": [
+    "FIX-1555"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "One command refused by Claude Code's safety check: a single line that wrote the rolled-back proof's script by heredoc and waited on a log file. It deleted nothing; the script was written with the file tool and run as a plain command, as the refusal allows"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1551",
+      "what": "on prod after the governors' first applied run and the next 06:00Z rebuild: https://www.civitics.com/search?q=pritzker finds JB Pritzker, Governor, Illinois",
+      "after": "2026-12-27"
+    }
+  ]
+}
