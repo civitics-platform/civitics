@@ -12,7 +12,7 @@
 import { GOVERNORS_SOURCE } from "../../lib/governors-rows";
 import { mapParty } from "../openstates-bulk/people";
 import { fecIdsOf } from "./same-person";
-import { checkPage, comingAfter, endOf, governorOn, since, termStart, type PageCheck } from "./rule";
+import { checkPage, comingAfter, endOf, governorOn, saidBefore, since, termStart, type DayAnswer, type PageCheck } from "./rule";
 import type { Person, StateAnswer } from "./wikidata";
 
 /** `officials.metadata.source` of this pass's rows. Every other pass leaves them alone by it. */
@@ -56,6 +56,8 @@ export interface GovernorsPlan {
   nobody: string[];
   /** Not decided this run, and its rows left as they are. */
   unread: Array<{ state: string; why: string }>;
+  /** cc-482 F: a change of person no earlier day's run had said. Nothing of the state is written; it is in none of the lists below but `coming`. */
+  held: Array<{ state: string; stored: string[]; now: { name: string; qid: string; since: string } | null; earlier: string }>;
   /** B: more than one in force. The first is the governor. */
   two_in_force: Array<{ state: string; holders: Array<{ name: string | null; since: string }> }>;
   /** Wikidata has them in two parties at once: none is stored. */
@@ -125,7 +127,17 @@ export interface PlanInput {
   stored: readonly StoredGovernor[];
   /** Rows of other sources that carry one of the governors' ids or names. */
   others: readonly OtherRow[];
+  earlier: Earlier;
 }
+
+/** What the last completed run of an earlier day answered, by state. With no such run, or a row that kept no answers, `answers` is empty. */
+export interface Earlier { day: string | null; why: string | null; answers: Readonly<Record<string, DayAnswer>> }
+
+const earlierLine = (e: Earlier, state: string): string => {
+  const said = e.answers[state];
+  if (e.day === null) return e.why ?? "no earlier run";
+  return said === undefined ? `the run of ${e.day} kept no answer for it` : `the run of ${e.day} had ${said.in_force ?? "nobody"}`;
+};
 
 const diffOf = (stored: StoredGovernor, want: Partial<RowValues>): Pick<RowWrite, "before" | "after"> | null => {
   const changed = (Object.keys(want) as Array<keyof RowValues>).filter((k) => stored[k] !== want[k]);
@@ -135,7 +147,7 @@ const diffOf = (stored: StoredGovernor, want: Partial<RowValues>): Pick<RowWrite
 
 export function decide(g: PlanInput): GovernorsPlan {
   const plan: GovernorsPlan = {
-    governors: [], nobody: [], unread: [], two_in_force: [], two_parties: [], checks: [], unchecked: [], coming: [],
+    governors: [], nobody: [], unread: [], held: [], two_in_force: [], two_parties: [], checks: [], unchecked: [], coming: [],
     offices: [], rows: [], end_unknown: [], same_person: [], duplicates: { rows: [], offices: [] },
   };
   for (const j of g.jurisdictions) {
@@ -155,6 +167,14 @@ export function decide(g: PlanInput): GovernorsPlan {
     const mine = g.stored.filter((r) => r.jurisdiction_id === j.id);
     const oldest = mine.filter((r, i) => mine.findIndex((x) => x.qid === r.qid) === i);
     plan.duplicates.rows.push(...mine.filter((r) => !oldest.includes(r)).map((r) => r.id));
+
+    // F: a stored governor is replaced, or ended, on the second day's word.
+    const leaving = oldest.filter((r) => r.is_active && r.qid !== governor?.qid);
+    if (leaving.length > 0 && !saidBefore(governor?.qid ?? null, g.earlier.answers[state], g.today)) {
+      const now = governor === null || governor.name === null ? null : { name: governor.name, qid: governor.qid, since: since(governor) };
+      plan.held.push({ state, stored: leaving.map((r) => r.full_name), now, earlier: earlierLine(g.earlier, state) });
+      continue;
+    }
 
     // I: whoever is stored and is not the answer has left.
     for (const r of oldest.filter((x) => x.qid !== governor?.qid)) {

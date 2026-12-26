@@ -84,6 +84,22 @@ export function comingAfter(holders: readonly Holder[], day: string): Started[] 
   return onePerPerson(readable(holders).filter((h) => h.start > day).sort(soonest));
 }
 
+/** What a run's log row keeps of a state: who was in force that day, and who was to come, each with the day. By Q id. */
+export interface DayAnswer { in_force: string | null; coming: Array<{ qid: string; on: string }> }
+
+export const dayAnswer = (holders: readonly Holder[], day: string): DayAnswer => ({
+  in_force: governorOn(holders, day).governor?.qid ?? null,
+  coming: comingAfter(holders, day).map((h) => ({ qid: h.qid, on: h.start })),
+});
+
+/**
+ * cc-482 F: whether an earlier day's answer already said who today's names (null:
+ * nobody): in force that day, or to come by today. Anyone can edit the page and
+ * the pass runs unattended, so one day's word does not change a state's governor.
+ */
+export const saidBefore = (qid: string | null, earlier: DayAnswer | undefined, today: string): boolean =>
+  earlier !== undefined && (earlier.in_force === qid || earlier.coming.some((c) => c.qid === qid && c.on <= today));
+
 export interface PageCheck {
   office: { name: string | null; since: string };
   /** Null when the page has nobody in force. */

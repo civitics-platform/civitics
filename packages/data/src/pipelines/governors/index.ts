@@ -7,6 +7,11 @@
  * rule.ts says who is governor on a day, plan.ts what a run writes, wikidata.ts
  * asks. A row of another source is never written, linked or taken.
  *
+ * A CHANGE TAKES TWO DAYS. A stored governor is replaced or ended only when the
+ * last completed run of an earlier day said the same, by its log row's `answers`;
+ * until then the change is `held`. A governor-elect listed beforehand waits for
+ * nothing on their day.
+ *
  * THE SWITCH. The run writes only when `pipeline_state` `governors_apply` reads
  * exactly {"enabled": true}. Otherwise it is dry: it reads and decides
  * everything and writes only its own data_sync_log row, which carries
@@ -23,13 +28,15 @@ import { createAdminClient, rowsOrThrow } from "@civitics/db";
 import { slugifyGoverningBodies } from "../../lib/slugify-governing-bodies";
 import { sparql } from "../agency-leadership/wikidata";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
-import { OWN_SOURCE, PLANNED, decide, namesOf, type GovernorsPlan, type Jurisdiction, type RowWrite, type StoredGovernor, type StoredOffice } from "./plan";
-import { comingAfter, governorOn } from "./rule";
+import { OWN_SOURCE, PLANNED, decide, namesOf, type Earlier, type GovernorsPlan, type Jurisdiction, type RowWrite, type StoredGovernor, type StoredOffice } from "./plan";
+import { comingAfter, dayAnswer, governorOn, type DayAnswer } from "./rule";
 import { otherRows } from "./same-person";
 import { WikidataGovernors, type GovernorSource, type StateAnswer } from "./wikidata";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
+
+const PIPELINE = "governors";
 
 /** `pipeline_state` key: exactly {"enabled": true} lets the run write; no row, or any other value, is a dry run. */
 export const APPLY_SWITCH_KEY = "governors_apply";
@@ -68,6 +75,20 @@ async function ownRows(db: Db): Promise<StoredGovernor[]> {
     Omit<StoredGovernor, "qid"> & { source_ids: { wikidata_id?: string } | null }>;
   if (rows.length === PAGE) throw new Error(`governors own rows: the read filled its page of ${PAGE}`);
   return rows.flatMap(({ source_ids, ...r }) => (source_ids?.wikidata_id ? [{ ...r, qid: source_ids.wikidata_id }] : []));
+}
+
+/**
+ * cc-482 F: the last completed run of an earlier day (UTC), dry or applied. A
+ * run as of another day answered for that day and not its own, so it does not
+ * count. When the log cannot be read every change is held.
+ */
+async function earlierAnswers(db: Db, today: string): Promise<Earlier> {
+  const { data, error } = await db.from("data_sync_log").select("started_at, metadata")
+    .eq("pipeline", PIPELINE).eq("status", "complete").is("metadata->>as_of", null).lt("started_at", `${today}T00:00:00Z`)
+    .order("started_at", { ascending: false }).limit(1).maybeSingle();
+  if (error || !data) return { day: null, why: error ? `the log could not be read: ${error.message}` : "no completed run on an earlier day", answers: {} };
+  const answers = (data.metadata as { answers?: Record<string, DayAnswer> } | null)?.answers ?? {};
+  return { day: new Date(data.started_at).toISOString().slice(0, 10), why: null, answers };
 }
 
 // ---------------------------------------------------------------------------
@@ -113,6 +134,9 @@ async function writeAll(db: Db, plan: GovernorsPlan, done: Written): Promise<voi
 /** Wikidata answered for no jurisdiction: nothing is decided, and nobody has left office. */
 export class WikidataSilent extends Error {}
 
+const heldLine = (h: GovernorsPlan["held"][number]): string =>
+  `${h.state}: ${h.stored.join(" and ")} is stored, Wikidata now has ${h.now === null ? "nobody" : `${h.now.name} (${h.now.qid}) since ${h.now.since}`}; ${h.earlier}`;
+
 export interface PlanFile extends GovernorsPlan { dry_run: boolean; today: string; as_of: boolean; counts: Record<string, unknown> }
 
 /** Gather, decide, and write when `apply`. Its result's metadata is the sync row's. */
@@ -124,6 +148,7 @@ export async function runGovernors(
   const jurisdictions = await jurisdictionsOf(db);
   const offices = await officesIn(db, jurisdictions.map((j) => j.id));
   const stored = await ownRows(db);
+  const earlier = await earlierAnswers(db, today);
 
   const answers = await source.states(jurisdictions.map((j) => j.short_name));
   const read = [...answers.values()].flatMap((a: StateAnswer) => a.holders ?? []);
@@ -138,13 +163,13 @@ export async function runGovernors(
     names: [...new Set(governors.flatMap((h) => (h.name === null ? [] : namesOf(h.name))))],
   }, OWN_SOURCE);
 
-  const plan = decide({ today, jurisdictions, answers, people, offices, stored, others });
+  const plan = decide({ today, jurisdictions, answers, people, offices, stored, others, earlier });
   const done: Written = { offices_inserted: 0, rows_inserted: 0, rows_updated: 0, failed: plan.unread.length };
   if (apply) await writeAll(db, plan, done);
 
   const rowsWhere = (f: (r: RowWrite) => boolean): number => plan.rows.filter(f).length;
   const counts = {
-    jurisdictions: jurisdictions.length, governors: plan.governors.length, nobody: plan.nobody.length, unread: plan.unread.length,
+    jurisdictions: jurisdictions.length, governors: plan.governors.length, nobody: plan.nobody.length, unread: plan.unread.length, held: plan.held.length,
     statements: { read: read.length, no_start: read.filter((h) => h.start === null).length, deprecated: read.filter((h) => h.rank === "deprecated").length },
     two_in_force: plan.two_in_force.length, two_parties: plan.two_parties.length, coming: plan.coming.length,
     checks: { person: plan.checks.filter((c) => c.differ === "person").length, day: plan.checks.filter((c) => c.differ === "day").length, unanswered: plan.unchecked.length },
@@ -159,11 +184,12 @@ export async function runGovernors(
     inserted: done.offices_inserted + done.rows_inserted, updated: done.rows_updated, failed: done.failed, estimatedMb: 0,
     metadata: {
       dry_run: !apply, ...(asOf ? { as_of: today } : {}), plan: counts,
-      nobody: plan.nobody, unread: plan.unread, end_unknown: plan.end_unknown, unchecked: plan.unchecked,
+      nobody: plan.nobody, unread: plan.unread, held: plan.held.map(heldLine), end_unknown: plan.end_unknown, unchecked: plan.unchecked,
       two_in_force: plan.two_in_force.map((t) => `${t.state}: ${t.holders.map(when).join("; ")}`),
       two_parties: plan.two_parties.map((t) => `${t.state} ${t.name}: ${t.parties.join(", ")}`),
       page_differs: plan.checks.map((c) => `${c.state}: the office ${when(c.office)}, the page ${when(c.page)}`),
       coming: plan.coming.map((c) => `${c.state} ${c.name} ${c.starts}`),
+      earlier_day: earlier.day, answers: Object.fromEntries([...answers].flatMap(([s, a]) => (a.holders === null ? [] : [[s, dayAnswer(a.holders, today)]]))),
       ...(apply ? { written: { offices_inserted: done.offices_inserted, rows_inserted: done.rows_inserted, rows_updated: done.rows_updated } } : {}),
     },
   };
@@ -200,7 +226,7 @@ export async function runGovernorsPipeline(
   outside: Outside = { source: new WikidataGovernors(sparql), startSync, completeSync, failSync },
 ): Promise<PipelineResult> {
   console.info("\n=== Governors pipeline ===");
-  const logId = await outside.startSync("governors");
+  const logId = await outside.startSync(PIPELINE);
   try {
     const { on, why } = await applySwitch(db);
     const apply = on && opts.dryRun !== true && opts.asOf === undefined;
@@ -212,6 +238,7 @@ export async function runGovernorsPipeline(
     await outside.completeSync(logId, result);
     console.info(`  plan: ${JSON.stringify(plan.counts)}`);
     for (const u of plan.unread) console.warn(`  ${u.state}: not decided, its rows left as they are: ${u.why}`);
+    for (const h of plan.held) console.warn(`  held for a second day's run: ${heldLine(h)}`);
     console.info(`  ✓ Done${apply ? "" : " (dry: nothing written)"}. Inserted: ${result.inserted}, updated: ${result.updated}, failed: ${result.failed}`);
     return result;
   } catch (err) {

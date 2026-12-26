@@ -14,7 +14,7 @@ import { join } from "node:path";
 import type { Binding } from "../agency-leadership/rule";
 import { applySwitch, parseArgs, runGovernors, runGovernorsPipeline, WikidataSilent } from "./index";
 import { lastNameOf, namesOf, officeName, partyOf } from "./plan";
-import { checkPage, comingAfter, endOf, governorOn, holderOf, readable, since, termStart, type Holder } from "./rule";
+import { checkPage, comingAfter, dayAnswer, endOf, governorOn, holderOf, readable, saidBefore, since, termStart, type Holder } from "./rule";
 import { WikidataGovernors, type GovernorSource, type Person } from "./wikidata";
 
 const TODAY = "2026-12-25";
@@ -107,6 +107,14 @@ test("I: the successor is the next to start, not today's governor; withdrawn wit
   assert.deepEqual(endOf({ qid: "Q1", term_start: null }, hs, "2031-02-01"), { on: "2031-01-05", from: "successor" });
 });
 
+test("cc-482 F: an earlier day's answer says a person when they were in force that day, or listed to come by today; nobody, only when nobody was", () => {
+  const said = dayAnswer([h("Q1", "2019-01-07", "2027-01-04"), h("Q2", "2027-01-04"), h("Q3", "2031-01-01", null, { startPrecision: 9 })], TODAY);
+  assert.deepEqual(said, { in_force: "Q1", coming: [{ qid: "Q2", on: "2027-01-04" }, { qid: "Q3", on: "2031-01-01" }] });
+  const on = (day: string) => ["Q1", "Q2", "Q9", null].map((q) => saidBefore(q, said, day));
+  assert.deepEqual([on("2027-01-03"), on("2027-01-04")], [[true, false, false, false], [true, true, false, false]]);
+  assert.deepEqual([saidBefore(null, dayAnswer([], TODAY), TODAY), saidBefore("Q1", undefined, TODAY), saidBefore(null, undefined, TODAY)], [true, false, false]);
+});
+
 // ---------------------------------------------------------------------------
 // The run
 // ---------------------------------------------------------------------------
@@ -128,12 +136,12 @@ const condition = (text: string) => (r: Row): boolean => {
   return Array.isArray(held) && want.every((w) => held.includes(w));
 };
 
-/** Tables as arrays, and the PostgREST calls the pass makes. */
+/** Tables as arrays, and the PostgREST calls the pass makes. `log` is data_sync_log, newest last. */
 function store(tables: Record<string, Row[]>, fail: (table: string, kind: string) => string | null = () => null) {
-  const writes: string[] = [], calls: string[] = [];
+  const writes: string[] = [], calls: string[] = [], log: Row[] = [];
   let made = 0;
   const from = (table: string) => {
-    const rows = (tables[table] ??= []), tests: Array<(r: Row) => boolean> = [];
+    const rows = table === "data_sync_log" ? [...log].reverse() : (tables[table] ??= []), tests: Array<(r: Row) => boolean> = [];
     let kind = "read", values: Row = {};
     const run = () => {
       const message = fail(table, kind);
@@ -155,6 +163,8 @@ function store(tables: Record<string, Row[]>, fail: (table: string, kind: string
       select: () => q, order: () => q, limit: () => q, maybeSingle: one, single: one,
       eq: (c: string, v: unknown) => where((r) => at(r, c) === v),
       in: (c: string, vs: unknown[]) => where((r) => vs.includes(at(r, c))),
+      is: (c: string, v: unknown) => where((r) => at(r, c) === v),
+      lt: (c: string, v: string) => where((r) => Date.parse(String(at(r, c))) < Date.parse(v)),
       or: (text: string) => { const fs = (text.match(/[^,(["]+(?:\([^)]*\)|"(?:\\.|[^"\\])*")/g) ?? []).map(condition); return where((r) => fs.some((f) => f(r))); },
       insert: (v: Row) => { kind = "insert"; values = v; return q; },
       update: (v: Row) => { kind = "update"; values = v; return q; },
@@ -162,7 +172,7 @@ function store(tables: Record<string, Row[]>, fail: (table: string, kind: string
     };
     return q;
   };
-  return { db: { from, rpc: (name: string) => { calls.push(name); return Promise.resolve({ data: 0, error: null }); } }, tables, writes, calls };
+  return { db: { from, rpc: (name: string) => { calls.push(name); return Promise.resolve({ data: 0, error: null }); } }, tables, writes, calls, log };
 }
 
 // ── the planted world ───────────────────────────────────────────────────────
@@ -188,8 +198,13 @@ const world = (over: Record<string, Row[]> = {}) => store({
   jurisdictions: [J("IL", "Illinois"), { ...J("SF", "State of Franklin"), is_synthetic: true }], governing_bodies: [], officials: [], ...over,
 });
 type Store = ReturnType<typeof store>;
-const go = (c: Store, s: GovernorSource, opts: { apply?: boolean; today?: string; asOf?: boolean } = {}) =>
-  runGovernors(c.db, { apply: true, today: TODAY, ...opts }, s);
+/** A run, and its completed log row at 21:00Z of its day: a real `--as-of` run logs the day it ran, and says so. */
+const go = async (c: Store, s: GovernorSource, opts: { apply?: boolean; today?: string; asOf?: boolean } = {}) => {
+  const { today = TODAY, asOf = false } = opts;
+  const run = await runGovernors(c.db, { apply: true, today, ...opts }, s);
+  c.log.push({ pipeline: "governors", status: "complete", started_at: `${asOf ? TODAY : today}T21:00:00+00:00`, metadata: structuredClone(run.result.metadata) });
+  return run;
+};
 const officials = (c: Store) => c.tables["officials"] ?? [];
 
 // ── F, G, H: the row and the office ─────────────────────────────────────────
@@ -297,8 +312,9 @@ test("E and I: who starts tomorrow is said and not stored; on that day they are 
 });
 
 test("I: an end with no day and no successor is null and said; the day is filled when Wikidata has it; one who returns is active again", async () => {
-  const c = world(), run = (hs: Holder[]) => go(c, source({ holders: { IL: hs } }));
-  await run([PRITZKER]);
+  const c = world(), run = (hs: Holder[], today = "2026-12-27") => go(c, source({ holders: { IL: hs } }), { today });
+  await run([PRITZKER], TODAY);
+  await run([named("Q0", "Before", "2015-01-12", "2019-01-14")], "2026-12-26");
   const { plan, result } = await run([named("Q0", "Before", "2015-01-12", "2019-01-14")]);
   assert.deepEqual([plan.nobody, plan.end_unknown, result.metadata?.["nobody"]], [["IL"], ["IL JB Pritzker"], ["IL"]]);
   assert.deepEqual([officials(c)[0]!["is_active"], officials(c)[0]!["term_end"]], [false, null]);
@@ -340,6 +356,104 @@ test("an office that could not be inserted leaves its governor for the next run"
   const c = store(world().tables, (t, kind) => (t === "governing_bodies" && kind === "insert" ? "refused" : null));
   const { result } = await go(c, source());
   assert.deepEqual([officials(c), result.inserted, result.failed], [[], 0, 2]);
+});
+
+// ── F: a change takes two days (cc-482) ─────────────────────────────────────
+
+const OTHER = named("Q7", "Some Body", "2026-12-20");
+const isHolding = (over: Partial<{ stored: string[]; now: unknown; earlier: string }>) =>
+  [{ state: "IL", stored: ["JB Pritzker"], now: { name: "Some Body", qid: "Q7", since: "2026-12-20" }, earlier: "the run of 2026-12-25 had Q6103950", ...over }];
+const names = (c: Store) => officials(c).map((r) => [r["full_name"], r["is_active"]]);
+const saying = (...hs: Holder[]) => source({ holders: { IL: hs } });
+
+test("F: a first run writes all 56, none held, and its log row keeps each state's answer", async () => {
+  const states = Array.from({ length: 56 }, (_, i) => `S${i}`);
+  const c = world({ jurisdictions: states.map((s) => J(s, s)) });
+  const holders = Object.fromEntries(states.map((s, i) => [s, [named(`Q1${i}`, `Governor ${s}`, "2023-01-02"), named(`Q2${i}`, `Next ${s}`, "2027-01-04")]]));
+  const { plan, result } = await go(c, source({ holders }));
+  assert.deepEqual([officials(c).length, plan.held, result.failed, (plan.counts["rows"] as Row)["insert"]], [56, [], 0, 56]);
+  const answers = result.metadata?.["answers"] as Row;
+  assert.deepEqual([Object.keys(answers).length, answers["S3"], result.metadata?.["earlier_day"]], [56, { in_force: "Q13", coming: [{ qid: "Q23", on: "2027-01-04" }] }, null]);
+});
+
+test("F: a new person no earlier day had is held and named, and nothing of the state is written; the same answer the next day writes it", async () => {
+  const c = world();
+  await go(c, saying(PRITZKER));
+  c.writes.length = 0;
+  const before = structuredClone(c.tables);
+  const { plan, result } = await go(c, saying(PRITZKER, OTHER), { today: "2026-12-26" });
+  assert.deepEqual([plan.held, plan.rows, plan.offices, plan.governors, c.writes, c.tables], [isHolding({}), [], [], [], [], before]);
+  assert.deepEqual([result.metadata?.["held"], plan.counts["held"], result.failed],
+    [["IL: JB Pritzker is stored, Wikidata now has Some Body (Q7) since 2026-12-20; the run of 2026-12-25 had Q6103950"], 1, 0]);
+  const next = await go(c, saying(PRITZKER, OTHER), { today: "2026-12-27" });
+  assert.deepEqual([next.plan.held, names(c)], [[], [["JB Pritzker", false], ["Some Body", true]]]);
+});
+
+test("F: a change that is gone the next day was never written", async () => {
+  const c = world();
+  await go(c, saying(PRITZKER));
+  await go(c, saying(PRITZKER, OTHER), { today: "2026-12-26" });
+  c.writes.length = 0;
+  const { plan } = await go(c, saying(PRITZKER), { today: "2026-12-27" });
+  assert.deepEqual([plan.held, c.writes, names(c)], [[], [], [["JB Pritzker", true]]]);
+});
+
+test("F: an end with no successor is held a day, then written", async () => {
+  const c = world(), left = { ...PRITZKER, end: "2026-12-26", endPrecision: 11, ended: true };
+  await go(c, saying(PRITZKER));
+  const { plan } = await go(c, saying(left), { today: "2026-12-26" });
+  assert.deepEqual([plan.held, plan.nobody, names(c)], [isHolding({ now: null }), [], [["JB Pritzker", true]]]);
+  const next = await go(c, saying(left), { today: "2026-12-27" });
+  assert.deepEqual([next.plan.held, next.plan.nobody, officials(c)[0]!["term_end"], names(c)], [[], ["IL"], "2026-12-26", [["JB Pritzker", false]]]);
+});
+
+test("F: two runs on one day are one day", async () => {
+  const c = world();
+  await go(c, saying(PRITZKER));
+  for (let i = 0; i < 2; i++) assert.deepEqual((await go(c, saying(OTHER), { today: "2026-12-26" })).plan.held, isHolding({}));
+});
+
+test("F: a dry run's answer counts; a run as of another day is no answer; the newest earlier day decides", async () => {
+  const c = world();
+  await go(c, saying(PRITZKER));
+  await go(c, saying(OTHER), { apply: false, today: "2027-02-01", asOf: true });
+  assert.deepEqual((await go(c, saying(OTHER), { apply: false, today: "2026-12-26" })).plan.held, isHolding({}), "the as-of run said Q7 and is not read");
+  assert.deepEqual((await go(c, saying(OTHER), { today: "2026-12-27" })).plan.held, []);
+  assert.deepEqual((await go(c, saying(PRITZKER), { today: "2026-12-28" })).plan.held.map((x) => x.earlier), ["the run of 2026-12-27 had Q7"], "that 12-25 had Pritzker is older news");
+});
+
+test("F: with no earlier log row, one from before this rule, one that did not read the state, a failed run's, or an unreadable log, a change is held", async () => {
+  const entry = (status: string, metadata: Row | null): Row => ({ pipeline: "governors", status, started_at: "2026-12-25T21:00:00+00:00", metadata });
+  const said = { IL: { in_force: "Q7", coming: [] } };
+  const cases: Array<[Row[], string]> = [
+    [[], "no completed run on an earlier day"], [[entry("complete", { governors: 56, coming: ["IL Some Body 2026-12-26"] })], "the run of 2026-12-25 kept no answer for it"],
+    [[entry("complete", null)], "the run of 2026-12-25 kept no answer for it"], [[entry("complete", { answers: { OH: said.IL } })], "the run of 2026-12-25 kept no answer for it"],
+    [[entry("failed", { answers: said })], "no completed run on an earlier day"], [[{ ...entry("complete", { answers: said }), pipeline: "plum_book" }], "no completed run on an earlier day"],
+  ];
+  const stored = async (fail?: (table: string) => string | null) => {
+    const c = store(world().tables, (t) => fail?.(t) ?? null);
+    await go(c, saying(PRITZKER));
+    c.log.length = 0;
+    return c;
+  };
+  for (const [log, earlier] of cases) {
+    const c = await stored();
+    c.log.push(...log);
+    assert.deepEqual((await go(c, saying(OTHER), { today: "2026-12-26" })).plan.held, isHolding({ earlier }), earlier);
+  }
+  const deaf = await stored((t) => (t === "data_sync_log" ? "timeout" : null));
+  assert.deepEqual((await go(deaf, saying(OTHER), { today: "2026-12-26" })).plan.held, isHolding({ earlier: "the log could not be read: timeout" }));
+  const agreed = await stored();
+  agreed.log.push(entry("complete", { answers: said }));
+  assert.deepEqual((await go(agreed, saying(OTHER), { today: "2026-12-26" })).plan.held, []);
+});
+
+test("F: a changed party, day or name of the same person is written at once, and so is a state with nobody stored", async () => {
+  const c = world({ jurisdictions: [J("IL", "Illinois"), J("OH", "Ohio")] });
+  await go(c, source({ holders: { OH: null } }));
+  const s = source({ holders: { IL: [named("Q6103950", "J. B. Pritzker", "2019-01-15")], OH: [named("Q9", "Mike DeWine", "2019-01-14")] }, people: { Q6103950: person({ parties: [fact("Republican Party")] }) } });
+  const { plan } = await go(c, s);
+  assert.deepEqual([plan.held, plan.rows.map((r) => [r.name, r.why, r.after.party, r.after.term_start])], [[], [["J. B. Pritzker", "changed", "republican", "2019-01-15"], ["Mike DeWine", "new", "democrat", "2019-01-14"]]]);
 });
 
 // ── K: the switch, the dry run, the arguments ───────────────────────────────
