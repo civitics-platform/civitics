@@ -9,6 +9,12 @@ FIX-950 claim for a prod writer. This file is the per-source writer contracts:
 keys, filters and floors. Columns: `packages/db/CLAUDE.md` §Column traps. The
 pre-haircut file is `docs/archive/claude-md-data-2026-10-24.md`.
 
+**A test opens a database only through `openClone(t)`**
+(`src/__tests__/lib/clone-db.ts`, FIX-1505): with `CIVITICS_CLONE_TESTS=1`, on
+this machine's address, in the serial pass. A test of code that opens its own
+connection calls `noDatabase()`. `clone-gate.test.ts` fails any other way, and
+`test-net-guard.cjs` refuses the connect.
+
 ---
 
 ## Update Schedules

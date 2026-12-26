@@ -677,6 +677,32 @@ PostgREST stays the path only when `buildDbUrl()` cannot compose a DSN (no
 `SUPABASE_DB_PASSWORD`). The read and the classifier are in
 `packages/data/src/scripts/canary-rollup-registry.ts`.
 
+**A fallback run carries the last verdict forward (FIX-1503, cc-492).** Such a
+run judges one pipeline, so until then every other stale rollup read as cleared
+that night and as new on the next good run: an ESCALATE email for conditions
+that never changed.
+- **What is carried.** Every `rollup:` condition the run has no answer for, and
+  every `orphan:` one, goes back into its row as it stood: tier, severity,
+  detail, unchanged count. It is marked `carried: {since, aged_hours}`, where
+  `since` is the first run that carried it. It is neither new nor recovered, and
+  an escalating one keeps the run red.
+- **How it reads.** `[CARRIED]` in the email's list, and `not judged since
+  <instant>; the verdict before it is carried` after its text there, in
+  `failures` and in the log.
+- **The next good run** compares with what was carried and adds `aged_hours` to
+  a rollup's severity first: that number is hours since it completed, so it
+  grows by itself on a night nobody looks.
+- **Three in a row.** `rollup_registry.fallback_runs` counts them and
+  `fallback_since` names the first. The third raises `rollup_registry_unread`
+  (escalate), once. The remedy is the registry read, not the rollups.
+- **A held pipeline's rate regression** keeps the `report` tier the last run
+  gave it, because a fallback run cannot read who is held.
+- **Not covered:** a fallback run that also could not read the row before it has
+  nothing to carry, and the next good run reads every stale rollup as new. The
+  email says so (`No prior canary verdict was readable`) on the fallback night.
+
+The code is `packages/data/src/scripts/canary-carry.ts`.
+
 **As built by cc-371, the file refused on prod (cc-380, 2026-12-09).** Five of the ten C4
 rows carry a note on prod that is not the clone's: contract-flow, donor-party,
 group-donor, run_rule_taggers and treemap. Each conversion file (FIX-1378,
