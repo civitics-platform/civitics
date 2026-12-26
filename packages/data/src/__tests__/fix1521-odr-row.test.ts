@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -33,8 +34,7 @@ function one(suffix: string): string {
 // cc-435: a migration, found by its suffix (it was supabase/held/fix1521_2_…)
 const FILE = () => one("_fix1521_2_odr_row_index_cleanup_on.sql");
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1521-revert-odr-row.sql"));
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const JOB = "odr-mv-vacuum-analyze";
 const OLD = "VACUUM (ANALYZE) public.official_donor_rollup_mv;";

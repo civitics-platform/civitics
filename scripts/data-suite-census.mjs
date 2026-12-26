@@ -6,7 +6,7 @@
 //   node scripts/data-suite-census.mjs --clone docs/audits/<date>-data-suite-census.clone.json
 //
 // For every *.test.ts under packages/data/src:
-//   pass (2 when the file names CIVITICS_CLONE_TESTS, the runner's own rule; else 1),
+//   pass (2 by the runner's own rule, packages/data/clone-class.mjs; else 1),
 //   lines, `test(` / `it(` / `describe(` counts, whether it names CIVITICS_DB_HEAVY_TESTS,
 //   the migration, held, script and other repo files it names (string literals
 //   resolved against `git ls-files`: a full migration name, a 14-digit version, a
@@ -26,6 +26,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { isCloneClass } from "../packages/data/clone-class.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = "packages/data/src";
@@ -196,7 +197,7 @@ const files = [];
 const migrationsRead = new Set();
 for (const f of testFiles) {
   const text = read(f);
-  const pass = text.includes("CIVITICS_CLONE_TESTS") ? 2 : 1;
+  const pass = isCloneClass(text) ? 2 : 1;
   const reads = namedFiles(text, f);
   reads.migrations.forEach((m) => migrationsRead.add(m));
   reads.held.forEach((m) => migrationsRead.add(m));

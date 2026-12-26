@@ -50,10 +50,11 @@ import {
   type Place,
   type Ring,
 } from "../scripts/bake-district-maps-lib";
+import { cloneDsn } from "./lib/clone-db";
 
 const MAPS_DIR = fileURLToPath(new URL("../../../../apps/civitics/public/maps/2024/", import.meta.url));
 const DIGEST_SQL = fileURLToPath(new URL("../../../../scripts/district-maps-read-id-digest.sql", import.meta.url));
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const MAX_BYTES = 400_000;
 
 // ── 1. the pure helpers ──────────────────────────────────────────────────────

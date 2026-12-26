@@ -32,12 +32,13 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { Client } from "pg";
 import { body, read } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const REPO = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATION = path.join(REPO, "supabase", "migrations", "20261201001000_fix1478_search_index_keeps_former_members.sql");
 const REVERT = path.join(REPO, "scripts", "fix1478-revert-search-index-former-members.sql");
 const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_entity_search_index(";
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 /**
  * The live body's home and md5: FIX-1496's file (cc-400). FIX-1488's file 2's
  * was 57b6eef5… (cc-391); 20261201001000's was 7fde9dce….

@@ -22,7 +22,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { Client } from "pg";
+import type { Client } from "pg";
 import {
   SESSION_HOLD_NOTE,
   SESSION_HOLD_PREFIX,
@@ -35,9 +35,9 @@ import {
   type withClient,
 } from "../lib/prod-session";
 import { makeHeldLock } from "../lib/session-lock";
+import { cloneDsn, openClone } from "./lib/clone-db";
 
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 test("a signal releases once and exits 128 + signo; the finally does not release again", async () => {
   for (const [sig, code] of Object.entries(SIGNAL_EXIT_CODES)) {
@@ -85,13 +85,8 @@ test("uninstall removes every handler; the normal path releases once", async () 
 });
 
 test("clone: a SIGTERM'd withProdSession child leaves no session hold rows (within 5 s)", async (t) => {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
+  const c = await openClone(t);
+  if (!c) return;
   try {
     const child = spawn(
       process.execPath,
@@ -285,17 +280,8 @@ test("FIX-1387: signal + error run one release, whichever came first", async () 
 });
 
 test("clone: a 57P01 on the lock's backend exits 1 and leaves no hold and no label", async (t) => {
-  if (process.env["CIVITICS_CLONE_TESTS"] !== "1") {
-    t.skip("set CIVITICS_CLONE_TESTS=1: this takes the real lock on the shared clone");
-    return;
-  }
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
+  const c = await openClone(t);
+  if (!c) return;
   try {
     const child = spawn(
       process.execPath,
@@ -351,17 +337,8 @@ test("clone: a 57P01 on the lock's backend exits 1 and leaves no hold and no lab
 });
 
 test("clone: the lost clear takes this claimant's rows and no one else's", async (t) => {
-  if (process.env["CIVITICS_CLONE_TESTS"] !== "1") {
-    t.skip("set CIVITICS_CLONE_TESTS=1: this writes the shared hold rows");
-    return;
-  }
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
+  const c = await openClone(t);
+  if (!c) return;
   const mine = { reason: "mine", claimed_at: "2026-11-07T06:00:00.000Z", pid: 1 };
   const theirs = { reason: "mine", claimed_at: "2026-11-07T06:00:30.000Z", pid: 2 };
   const hold = (pipeline: string, reason: string) =>

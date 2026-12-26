@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { isCloneClass } from "./clone-class.mjs";
 
 const pkgDir = fileURLToPath(new URL(".", import.meta.url));
 const srcDir = join(pkgDir, "src");
@@ -36,7 +37,8 @@ for (const f of files) console.log(`  ${f}`);
 // fec_bulk_pipeline cases (FIX-1267) and prod-session.test.ts's writers-live
 // case, which takes financial_entity_totals_refresh (FIX-1275). No default-run
 // test holds a c_writer_locks key now. The writers-live proof runs only under
-//   CIVITICS_DB_HEAVY_TESTS=1 pnpm --filter @civitics/data test
+//   CIVITICS_CLONE_TESTS=1 CIVITICS_DB_HEAVY_TESTS=1 pnpm --filter @civitics/data test
+// (both, from FIX-1505: every open of a database takes the clone gate).
 //
 // FIX-1388: the same class, the other way round. A file naming
 // CIVITICS_CLONE_TESTS is clone-class: it shares the local clone's lock, label
@@ -46,10 +48,20 @@ for (const f of files) console.log(`  ${f}`);
 // sweep then held the claim test's hold rows until r9's ROLLBACK. So the run has
 // two passes: everything else concurrently, then those files one at a time. Both
 // always run, and the exit is the first failure. The list is read from the
-// files, so a new clone-gated file joins it by naming the variable. Every run
+// files (clone-class.mjs), so a new clone-gated file joins it by naming the
+// variable or importing lib/clone-db. Every run
 // takes both passes. Without the variable the clone cases skip, so the serial
 // pass costs little, and CI (no database) exercises the runner the same way.
 const heavy = process.env.CIVITICS_DB_HEAVY_TESTS === "1";
+if (heavy && process.env.CIVITICS_CLONE_TESTS !== "1") {
+  console.error("CIVITICS_DB_HEAVY_TESTS=1 needs CIVITICS_CLONE_TESTS=1 beside it: without it every heavy case would skip (FIX-1505).");
+  process.exit(1);
+}
+
+// FIX-1505: every test process, and whatever it spawns, refuses to connect to any
+// host but this machine, and to the local database without the clone gate.
+const guard = fileURLToPath(new URL("./test-net-guard.cjs", import.meta.url)).replace(/\\/g, "/");
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --require ${JSON.stringify(guard)}`.trim();
 
 // tsx's own entry point, run by node. Through the .cmd shim Windows needs a
 // shell, and cmd.exe refuses a line of about 8,000 characters: at 189 files
@@ -66,7 +78,7 @@ if (heavy) {
   process.exit(runPass(["--test-concurrency=1", ...files]));
 }
 
-const cloneClass = files.filter((f) => readFileSync(join(pkgDir, f), "utf8").includes("CIVITICS_CLONE_TESTS"));
+const cloneClass = files.filter((f) => isCloneClass(readFileSync(join(pkgDir, f), "utf8")));
 const concurrent = files.filter((f) => !cloneClass.includes(f));
 
 // cc-395: the timing mode, off unless CIVITICS_TEST_TIMINGS names a JSON path.

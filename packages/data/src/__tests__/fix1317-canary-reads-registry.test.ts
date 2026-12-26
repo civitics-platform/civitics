@@ -67,6 +67,7 @@ import { fix1317ToOld } from "./lib/fix1317-state";
 import {
   FILE1_NAME as FIX1516_FILE1_NAME, FILE1_PATH as FIX1516_FILE1_PATH, FILE1 as FIX1516_FILE1, LIST_NEW as FIX1516_LIST_NEW,
 } from "./lib/fix1516-clone";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -76,8 +77,7 @@ const SWEEPS_NAME = "20261211002000_fix1317_2_sweeps_take_registry_cadence.sql";
 const FILE1_PATH = path.join(MIGRATIONS, FILE1_NAME);
 const REVERT_FILE = path.join(ROOT, "scripts", "fix1317-revert-canary-reads-registry.sql");
 const FIX1221 = path.join(MIGRATIONS, "20260920160000_fix1221_1222_1223_registry_era_retention_burst_weight.sql");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const SWEEPS_PATH = path.join(MIGRATIONS, SWEEPS_NAME);
 const SWEEPS_REVERT_FILE = path.join(ROOT, "scripts", "fix1317-revert-sweeps-registry-cadence.sql");

@@ -21,8 +21,9 @@ import {
   PRUNE_MAX_OLDER_RUNS,
   type EmitSource,
 } from "./emit-set";
+import { cloneDsn } from "../../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const id = (n: number) => `00000000-0000-5000-8000-${String(n).padStart(12, "0")}`;
 const slice = (runId: string, source: EmitSource = "fec_bulk_pac", cycleYear = 1902) => ({ runId, cycleYear, source });
 

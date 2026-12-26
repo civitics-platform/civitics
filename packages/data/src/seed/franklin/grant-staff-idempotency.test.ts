@@ -19,15 +19,15 @@
  * seed statement is UNCHANGED — the fix is underneath it. That is exactly the
  * kind of repair that decays silently, because nothing in the seed's own source
  * records that it depends on an index property, so both halves are asserted
- * here: the statement's shape (always) and the behaviour (whenever a database
- * is reachable).
+ * here: the statement's shape (always) and the behaviour (with
+ * CIVITICS_CLONE_TESTS=1, FIX-1505).
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as path from "path";
-import { Client } from "pg";
+import { openClone } from "../../__tests__/lib/clone-db";
 
 // ---------------------------------------------------------------------------
 // Source anchor — runs everywhere, including CI with no database.
@@ -67,9 +67,6 @@ test("no entity_grants writer arbitrates on a narrower key than the index", () =
 // Behavioural anchor — the two-call test. Skipped when no database is reachable.
 // ---------------------------------------------------------------------------
 
-const LOCAL_DB =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
 /** The seed's statement, verbatim. Copied rather than imported so the test does
  *  not depend on SeedCtx wiring — the thing under test is the SQL. */
 const GRANT_STAFF_SQL = `
@@ -78,13 +75,8 @@ VALUES ($1, 'global', NULL, 'staff', 'active', $2)
 ON CONFLICT (user_id, role, target_type, target_id) WHERE status = 'active' DO NOTHING`;
 
 test("two grantStaff calls insert ONE active grant", async (t) => {
-  const client = new Client({ connectionString: LOCAL_DB, connectionTimeoutMillis: 3000 });
-  try {
-    await client.connect();
-  } catch {
-    t.skip("no database reachable — behavioural half skipped (source anchors above still ran)");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
 
   try {
     // Everything inside one transaction that is always rolled back: this test
@@ -140,13 +132,8 @@ test("revoke_grant() withdraws an active NULL-target grant", async (t) => {
   // The other half of FIX-928: before revoke_grant() there was no way to revoke
   // an active grant at all, and PostgREST cannot express the NULL-safe match a
   // global-scoped grant needs.
-  const client = new Client({ connectionString: LOCAL_DB, connectionTimeoutMillis: 3000 });
-  try {
-    await client.connect();
-  } catch {
-    t.skip("no database reachable");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
 
   try {
     await client.query("BEGIN");

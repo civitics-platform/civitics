@@ -20,6 +20,8 @@
  *   - the revert pairs the migration (the M1 bodies verbatim, the M1 md5s).
  * Behavioural, against the local clone when the migration is applied there:
  * the slot functions on fixed instants. Skips when unreachable or unmigrated.
+ *
+ * FIX-1505: the cases that open the local clone are in dispatcher-b1.clone.test.ts.
  */
 
 import { test } from "node:test";
@@ -27,13 +29,10 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 /** Exactly one file per suffix. Lazy, so a missing file fails each test, not the load. */
 function one(suffix: string): string {
@@ -365,50 +364,6 @@ test("(10) the body revert: the M1 bodies verbatim, cron_next_daily's original b
   assert.match(code, /^BEGIN;$/m);
   assert.match(code, /^COMMIT;$/m);
   assert.doesNotMatch(code, /UPDATE\s+public\.platform_dials/i, "pause is set by hand, never by the payload");
-});
-
-// ---------------------------------------------------------------------------
-// Behavioural — the clone, when migrated
-// ---------------------------------------------------------------------------
-
-test("clone: the slot functions on fixed instants, and NULL for refused forms", async (t) => {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
-  try {
-    const fn = await c.query("SELECT 1 FROM pg_proc WHERE proname = 'cron_prev_slot' AND pronamespace = 'public'::regnamespace");
-    if (fn.rowCount === 0) {
-      t.skip("FIX-1329 not applied on this DB");
-      return;
-    }
-    // UTC wall time, so the session TimeZone cannot move the expected text.
-    const cases: [string, string, string | null, string | null][] = [
-      ["0 16 * * 2", "2026-10-19 00:00Z", "2026-10-20 16:00:00", "2026-10-13 16:00:00"],
-      ["0 16 * * 2", "2026-10-20 16:00Z", "2026-10-20 16:00:00", "2026-10-20 16:00:00"],
-      ["30 6 * * *", "2026-10-20 00:45Z", "2026-10-20 06:30:00", "2026-10-19 06:30:00"],
-      ["5 3 15 * *", "2026-10-15 03:04Z", "2026-10-15 03:05:00", "2026-09-15 03:05:00"],
-      ["0 0 1 * *", "2026-12-31 23:59Z", "2027-01-01 00:00:00", "2026-12-01 00:00:00"],
-      ["0 9,12 * * *", "2026-10-19 00:00Z", null, null],
-      ["*/15 * * * *", "2026-10-19 00:00Z", null, null],
-      ["60 1 * * *", "2026-10-19 00:00Z", null, null],
-    ];
-    for (const [s, now, next, prev] of cases) {
-      const r = await c.query(
-        "SELECT to_char(public.cron_next_slot($1, $2::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS n, " +
-          "to_char(public.cron_prev_slot($1, $2::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS p",
-        [s, now],
-      );
-      const row = r.rows[0];
-      assert.equal(row.n, next, `next ${s} @ ${now}`);
-      assert.equal(row.p, prev, `prev ${s} @ ${now}`);
-    }
-  } finally {
-    await c.end();
-  }
 });
 
 // ---------------------------------------------------------------------------

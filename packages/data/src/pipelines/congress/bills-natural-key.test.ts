@@ -28,6 +28,10 @@ import {
 } from "./bills";
 import { mapBillStatus, rollPassageAdvances, stampMintStatuses, MINT_FLOOR } from "./bill-status";
 import { statusAdvances, type ProposalStatus } from "./status-rank";
+import { noDatabase } from "../../__tests__/lib/no-database";
+
+// refreshPrimarySourceDirect() opens its own connection, whatever client it is handed.
+noDatabase();
 
 type Row = Record<string, unknown>;
 

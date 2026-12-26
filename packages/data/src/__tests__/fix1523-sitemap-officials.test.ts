@@ -26,6 +26,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -39,8 +40,7 @@ function one(suffix: string): string {
 const FILE = () => one(SUFFIX);
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1523-revert-sitemap-officials.sql"));
 const MIGRATION = () => read(path.join(ROOT, "supabase", "migrations", "20260627001200_fix685_official_content_ids.sql"));
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const OLD_MD5 = "27c2ddff3c9cfc3eeda24095d785a4c7";
 const NEW_MD5 = "63a10ad30c0777f1b86ae4d224653d92";

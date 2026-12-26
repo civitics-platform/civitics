@@ -36,11 +36,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments, withCurrentPins } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 function one(suffix: string): string {
   const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));

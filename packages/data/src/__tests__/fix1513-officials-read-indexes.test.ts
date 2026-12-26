@@ -39,12 +39,13 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const REPO = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATION = path.join(REPO, "supabase", "migrations", "20261215002000_fix1513_officials_read_indexes.sql");
 const REVERT = path.join(REPO, "scripts", "fix1513-revert-officials-read-indexes.sql");
 const PLAN = (n: string) => path.join(REPO, "scripts", `my-reps-plan-${n}.sql`);
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const DISTRICT = "officials_district_link_idx";
 const SITTING = "officials_sitting_role_idx";

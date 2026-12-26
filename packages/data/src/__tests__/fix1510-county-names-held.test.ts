@@ -31,13 +31,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const NAME = "fix1510_county_names_utf8.sql";
 const HELD_FILE = path.join(ROOT, "supabase", "held", NAME);
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const REVERT_FILE = path.join(ROOT, "scripts", "fix1510-revert-county-names-utf8.sql");
-const LOCAL_DSN = process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 /** The migration (cc-421's `git mv`); no copy is left held. */
 function repairFile(): string {

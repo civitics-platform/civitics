@@ -23,36 +23,19 @@
  *                             the choropleth. It is an opt-in, so the fill case
  *                             above is unchanged and stays the default.
  *
- * Skips when 127.0.0.1:54322 is unreachable.
+ * Runs only with CIVITICS_CLONE_TESTS=1 (FIX-1505).
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Client } from "pg";
-
-const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-async function connectOrNull(): Promise<Client | null> {
-  const client = new Client({
-    connectionString: LOCAL_DB_URL,
-    application_name: "civitics_nh_floterial_reader_test",
-    connectionTimeoutMillis: 3000,
-  });
-  try {
-    await client.connect();
-    return client;
-  } catch {
-    await client.end().catch(() => {});
-    return null;
-  }
-}
+import { openClone } from "../__tests__/lib/clone-db";
 
 /** A point inside Belmont, which is base district Belknap 4 and floterial Belknap 8. */
 const BELMONT = { lng: -71.4784, lat: 43.4451 };
 
 test("the NH lower-chamber FILL is still a partition — 164 rows, no overlay", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     const { rows } = await client.query<{ district_id: string }>(
       `SELECT district_id FROM public.query_districts('lower', 'NH', NULL, NULL, NULL, NULL,
@@ -74,8 +57,8 @@ test("the NH lower-chamber FILL is still a partition — 164 rows, no overlay", 
 });
 
 test("a POINT lookup in Belmont returns both the base district and its floterial", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     const { rows } = await client.query<{ district_id: string; name: string }>(
       `SELECT district_id, name
@@ -90,8 +73,8 @@ test("a POINT lookup in Belmont returns both the base district and its floterial
 });
 
 test("an exact ID lookup returns a floterial's geometry — /districts/[id] needs it", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     const { rows: seed } = await client.query<{ id: string }>(
       `SELECT id FROM public.jurisdictions
@@ -112,8 +95,8 @@ test("an exact ID lookup returns a floterial's geometry — /districts/[id] need
 });
 
 test("jurisdictions_containing_point returns the overlay too, and its caller writes a grant per match", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     // /api/auth/verify-constituent iterates every row this returns and upserts
     // one constituent grant per jurisdiction. The overlay row arriving here is
@@ -131,8 +114,8 @@ test("jurisdictions_containing_point returns the overlay too, and its caller wri
 });
 
 test("every floterial's representatives are linked to it and its seat count is respected", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     const { rows } = await client.query<{ district_id: string; seats: string; linked: string }>(
       `SELECT j.metadata->>'district_id' AS district_id,
@@ -156,8 +139,8 @@ test("every floterial's representatives are linked to it and its seat count is r
 });
 
 test("FIX-1170 — the OVERLAY reader opts in explicitly and gets 203 rows, 39 of them tagged", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     // The fourth path, added by FIX-1170: /api/graph/voting-divergence asks for
     // the base layer AND the overlay in one round trip, and draws them as two
@@ -174,8 +157,8 @@ test("FIX-1170 — the OVERLAY reader opts in explicitly and gets 203 rows, 39 o
 });
 
 test("FIX-1170 — p_limit 400 clears the largest band in the country, which is NOT New Hampshire", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     // The 200 that FIX-914's header flagged as an NH hazard was ALREADY
     // truncating Pennsylvania: PA's lower chamber is 203 base districts with no

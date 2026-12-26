@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { Client } from "pg";
 import { officialsChecks } from "./officials";
 import type { CheckContext, CheckResult } from "../types";
+import { cloneDsn } from "../../../__tests__/lib/clone-db";
 
 const SEAT_CATEGORIES = [
   "officials.senator_count",
@@ -42,7 +43,7 @@ test("FIX-1473 each of the four seat queries carries tier = 'elected'", async ()
   for (const s of seat) assert.match(s, /tier = 'elected'/);
 });
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 test("clone: an active candidate-tier row with a bioguide moves none of the four", async (t) => {
   if (process.env["CIVITICS_CLONE_TESTS"] !== "1") {

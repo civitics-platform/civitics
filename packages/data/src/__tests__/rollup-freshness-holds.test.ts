@@ -13,15 +13,15 @@
  * data_sync_log + rollup_watch_overrides rows under pipeline names no real job
  * uses. The PRE-FIX body (20260903060000_fix973b) is loaded into pg_temp beside
  * the live one and asserted on the same fixtures — rule 105: the fixtures must
- * read RED on the old body, or they prove nothing. Skips when the DB is
- * unreachable or unmigrated.
+ * read RED on the old body, or they prove nothing. Runs only with
+ * CIVITICS_CLONE_TESTS=1 (FIX-1505), and skips when unmigrated.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
+import { openClone } from "./lib/clone-db";
 
 const MIGRATIONS_DIR = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations");
 const DEFINES = "CREATE OR REPLACE FUNCTION public.check_rollup_freshness(";
@@ -35,8 +35,6 @@ const MIGRATION = path.join(
     .filter((f) => fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8").includes(DEFINES))
     .pop()!,
 );
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 function createStatement(file: string): string {
   const src = fs.readFileSync(file, "utf8");
@@ -72,13 +70,8 @@ type Fresh = {
 };
 
 test("FIX-1177/1172: holds and held skips on the clone (rolled back); the old body reads red", async (t) => {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
+  const c = await openClone(t);
+  if (!c) return;
   try {
     const fn = await c.query(
       "SELECT prosrc FROM pg_proc WHERE proname = 'check_rollup_freshness' AND pronamespace = 'public'::regnamespace",

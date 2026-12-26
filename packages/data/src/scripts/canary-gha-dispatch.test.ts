@@ -27,6 +27,7 @@ import {
   slotLimitHours,
   type DispatchRegistryRow,
 } from "./canary-gha-dispatch";
+import { cloneDsn } from "../__tests__/lib/clone-db";
 
 const NOW = new Date("2026-09-25T06:00:00Z");
 
@@ -354,7 +355,7 @@ test("FIX-1460 clone: the canary's registry read, as service_role, returns the e
     t.skip("set CIVITICS_CLONE_TESTS=1 to run against the migrated clone");
     return;
   }
-  const c = new Client({ connectionString: "postgresql://postgres:postgres@127.0.0.1:54322/postgres", connectionTimeoutMillis: 2500 });
+  const c = new Client({ connectionString: cloneDsn(), connectionTimeoutMillis: 2500 });
   await c.connect();
   try {
     await c.query("BEGIN");

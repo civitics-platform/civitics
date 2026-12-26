@@ -25,6 +25,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { upsertLegislatorsBatch, type LegislatorInput } from "./writer";
+import { noDatabase } from "../../__tests__/lib/no-database";
+
+// refreshPrimarySourceDirect() opens its own connection, whatever client it is handed.
+noDatabase();
 
 interface Captured {
   officialUpserts: Array<Record<string, unknown>>;

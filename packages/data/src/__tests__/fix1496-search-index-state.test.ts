@@ -36,6 +36,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const REPO = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATION = path.join(REPO, "supabase", "migrations", "20261212001000_fix1496_search_index_state_from_jurisdiction.sql");
@@ -43,7 +44,7 @@ const FILE2 = path.join(REPO, "supabase", "migrations", "20261210002000_fix1488_
 const REVERT = path.join(REPO, "scripts", "fix1496-revert-search-index-state.sql");
 const READ = path.join(REPO, "scripts", "fix1496-read-state-change.sql");
 const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_entity_search_index(";
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const OLD_MD5 = "57b6eef51b93ae08f4d5d71e83797d27";
 const NEW_MD5 = "fd45f82fb5d014406960f8a3bcf9ec33";
 const GRANTS = [

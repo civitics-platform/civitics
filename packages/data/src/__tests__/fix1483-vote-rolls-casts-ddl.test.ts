@@ -25,13 +25,14 @@ import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 import { CASTS_SWITCH_KEY, DETAIL_WRITE_COLUMNS, readCastsSwitch } from "../pipelines/congress/vote-rolls";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const STEM = "fix1483_vote_rolls_casts.sql";
 const HELD = path.join(ROOT, "supabase", "held");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const REVERT = path.join(ROOT, "scripts", "fix1483-revert-vote-rolls-casts.sql");
-const LOCAL_DSN = process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 function copies(): string[] {
   const inDir = (dir: string) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(STEM)).map((f) => path.join(dir, f)) : []);

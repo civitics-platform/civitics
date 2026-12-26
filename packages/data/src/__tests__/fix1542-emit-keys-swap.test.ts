@@ -17,12 +17,13 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const NAMES = ["build-kept", "swap", "drop-old", "revert-swap"] as const;
 type Name = (typeof NAMES)[number];
 const sqlOf = (n: Name) => read(path.join(ROOT, "scripts", `fix1542-${n}.sql`));
-const LOCAL_DSN = process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 test("one transaction a file, a 5 s lock_timeout, and the guards the same in the three that need them", () => {
   const guards = (n: Name) => sqlOf(n).match(/DO \$guards\$[\s\S]*?END \$guards\$;/)?.[0];

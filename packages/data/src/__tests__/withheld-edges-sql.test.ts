@@ -31,13 +31,14 @@ import {
   WITHHELD_EVIDENCE_SOURCE,
 } from "@civitics/db";
 import { body, read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const REPO = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATION = path.join(REPO, "supabase", "migrations", "20261201000000_fix1477_withheld_edges_sql_readers.sql");
 const REVERT = path.join(REPO, "scripts", "fix1477-revert-withheld-edges-sql.sql");
 const FEP_SIG = "CREATE OR REPLACE FUNCTION public.find_entity_path(";
 const GGC_SIG = "CREATE OR REPLACE FUNCTION public.get_group_connections(";
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const LANTY_EDGE = "59bdbed4-1140-4971-a851-df0a870c9a94";
 
 const squash = (s: string) => s.replace(/\s+/g, " ").trim();

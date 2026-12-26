@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read } from "./migration-text";
+import { cloneDsn } from "./clone-db";
 
 export const ROOT = path.join(__dirname, "..", "..", "..", "..", "..");
 export const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -42,8 +43,7 @@ export const LIST_OLD = "b0cf44e02c85c128ac6a644b545a1277";
 export const LIST_NEW = "93f5950ca08e747cbdd130455ef7ec25";
 export const BATCH = "02a290ddcd7dff1849ada1ed7f063f5c";
 
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 export type Fresh = Record<string, unknown> & {
   pipeline: string;

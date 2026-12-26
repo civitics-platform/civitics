@@ -19,25 +19,16 @@
  *     against their own base files, line for line;
  *   - the data edits match on exact old values; the read-back RAISEs;
  *   - the reverts carry the old bodies (md5) verbatim.
+ *
+ * FIX-1505: the cases that open the local clone are in dispatcher-n2.clone.test.ts.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
-import { atCurrentPins, read, stripComments } from "./lib/migration-text";
+import { read, stripComments } from "./lib/migration-text";
+import { ROOT, one, N2, definition, prosrc, md5 } from "./lib/dispatcher-n2";
 
-const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-
-/** Exactly one file per suffix. Lazy, so a missing file fails each test, not the load. */
-function one(suffix: string): string {
-  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));
-  assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
-  return read(path.join(MIGRATIONS, hits[0] as string));
-}
-const N2 = () => one("_fix1336_n2_nightly_start_blackout_retired_yield_next_due.sql");
 const B1 = () => one("_fix1329_dispatcher_b1.sql");
 const GATE = () => one("_fix1220_1194_streak_minutes_gate_d_one_scan_revoke.sql");
 const EC = () => one("_fix1294_fix1295_fix1287_work_mem_m1.sql");
@@ -46,40 +37,8 @@ const script = (name: string) => read(path.join(ROOT, "scripts", name));
 const B1_MD5 = { dispatch_one_unit: "cfc9ed48517cd7de6fa76cf807dd1f37", get_dispatcher_status: "1cf4b7745f4c89ce978935648c87c92b" };
 const GATE_MD5 = "6c036a1c4d35dc0b33a1f99ec405ff4a";
 const EC_MD5 = "38227eeb0969ca825db74e4dcc4cd2e0";
-/** prod_op_gate's live body: N2's, or FIX-1342's (cc-247) once 20261025000000 is applied. */
-const GATE_N2_MD5 = "e3e543cd9a30a4b0dca2b52b159410a0";
-const GATE_RECUT_MD5 = "1d3507cd4b71439f0cfff51cde49b9d8";
-/** …or the (d) re-cut's (cc-264) once 20261108001000 is applied. */
-const GATE_D_RECUT_MD5 = "6488601cf8c09287d540989c0e0fd074";
-/** dispatch_one_unit / get_dispatcher_status live: N2's, or FIX-1354's (cc-251) once 20261027000000 is applied (its pins: dispatcher-r4.test.ts). */
-const R4_MD5: Record<string, string> = {
-  dispatch_one_unit: "64c8271e7601095d275c68eff5187931",
-  get_dispatcher_status: "4c30523742e280a4b48ea2ec390654d6",
-};
-/** dispatch_one_unit live: FIX-1361's (cc-253) once 20261029000000 is applied (its pin: dispatcher-r5.test.ts). */
-const R5_DISPATCH_MD5 = "d6a9073bcc4d9084b9d7994324a89b18";
-/** cc-360: run_entity_connections_rebuild as FIX-1484's file 2 (20261203003000) left it. */
-const EC_FIX1484_MD5 = "c7d7bacc253e50a7e18e4b33fc7bb6aa";
-/** cc-384: run_entity_connections_rebuild as FIX-1493's file 1 (20261208002000) left it. */
-const EC_FIX1493_MD5 = "9f795bfc94c13afdf67f2ad624f5b4f8";
 /** dispatch_one_unit's added lines vs B1 (the hunks, nothing else). */
 const ADDED_DISPATCH_LINES = 203;
-
-/** The LAST definition of a routine in a file: CREATE through its closing dollar-quote. */
-function definition(src: string, name: string, kind: "FUNCTION" | "PROCEDURE" = "FUNCTION"): string {
-  const i = src.lastIndexOf(`CREATE OR REPLACE ${kind} public.${name}(`);
-  assert.notEqual(i, -1, `${name} is defined`);
-  const tag = /AS (\$[a-z_]*\$)/.exec(src.slice(i))!;
-  const a = i + tag.index + tag[0].length;
-  return src.slice(i, src.indexOf(tag[1]!, a));
-}
-/** What pg_proc.prosrc will hold: everything between the dollar-quotes. */
-function prosrc(src: string, name: string, kind: "FUNCTION" | "PROCEDURE" = "FUNCTION"): string {
-  const d = definition(src, name, kind);
-  const tag = /AS (\$[a-z_]*\$)/.exec(d)!;
-  return d.slice(tag.index + tag[0].length);
-}
-const md5 = (s: string) => crypto.createHash("md5").update(s).digest("hex");
 const headerOf = (src: string, name: string) => definition(src, name).split(/\nAS \$/)[0] as string;
 const bodyOf = (src: string, name: string, kind: "FUNCTION" | "PROCEDURE" = "FUNCTION") => stripComments(prosrc(src, name, kind));
 
@@ -356,55 +315,6 @@ test("(5) the dispatcher revert: the B1 pair verbatim, the rows and config back,
   assert.match(code, /^BEGIN;$/m);
   assert.match(code, /^COMMIT;$/m);
   assert.doesNotMatch(code, /UPDATE\s+public\.platform_dials/i, "pause is set by hand, never by the payload");
-});
-
-test("local: when N2 is applied, the live bodies are this file's (the ec procedure's pin moved here from work-mem-allowances)", async (t) => {
-  const { Client } = await import("pg");
-  const c = new Client({
-    connectionString: process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
-    connectionTimeoutMillis: 2500,
-  });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
-  try {
-    const has = await c.query("SELECT 1 FROM pg_proc WHERE proname = 'consume_gha_dispatch_request' AND pronamespace = 'public'::regnamespace");
-    if (has.rowCount === 0) {
-      t.skip("FIX-1336 not applied on this DB");
-      return;
-    }
-    const src = N2();
-    for (const [name, regproc, kind] of [
-      ["dispatch_one_unit", "public.dispatch_one_unit(text)", "FUNCTION"],
-      ["get_dispatcher_status", "public.get_dispatcher_status()", "FUNCTION"],
-      ["prod_op_gate", "public.prod_op_gate(integer, timestamptz)", "FUNCTION"],
-      ["run_entity_connections_rebuild", "public.run_entity_connections_rebuild(text, integer)", "PROCEDURE"],
-    ] as const) {
-      const r = await c.query<{ s: string; cfg: string[] | null }>(
-        `SELECT prosrc AS s, proconfig AS cfg FROM pg_proc WHERE oid = '${regproc}'::regprocedure`);
-      const live = r.rows[0]?.s.replace(/\r\n/g, "\n");
-      // 20261025000000 (cc-247, FIX-1342) replaced prod_op_gate; its pin is
-      // prod-op-gate-recut.test.ts. Either body passes here, nothing else.
-      // cc-267 (FIX-1392) moved it again: PIN_LINEAGE names the live body.
-      if (name === "prod_op_gate") assert.ok([GATE_N2_MD5, GATE_RECUT_MD5, GATE_D_RECUT_MD5, atCurrentPins(GATE_D_RECUT_MD5)].includes(md5(live ?? "")), `${name} live body is none of N2's, FIX-1342's, FIX-1377's or its lineage`);
-      // 20261027000000 (cc-251, FIX-1354) replaced these two, and 20261029000000
-      // (cc-253, FIX-1361) dispatch_one_unit again; any of those bodies passes, nothing else.
-      else if (R4_MD5[name] !== undefined && [R4_MD5[name], atCurrentPins(R4_MD5[name]!)].includes(md5(live ?? ""))) continue;
-      // cc-292 (FIX-1421) moved it again: PIN_LINEAGE names the live body.
-      else if (name === "dispatch_one_unit" && [R5_DISPATCH_MD5, atCurrentPins(R5_DISPATCH_MD5)].includes(md5(live ?? ""))) continue;
-      // cc-360 (FIX-1484, 20261203003000) replaced the ec procedure: the N2
-      // file's body or file 2's, nothing else; proconfig is still checked below.
-      // cc-384 (FIX-1493, 20261208002000) replaced it again: that body passes too.
-      else if (name === "run_entity_connections_rebuild" && [EC_FIX1484_MD5, EC_FIX1493_MD5].includes(md5(live ?? ""))) { /* FIX-1484 file 2's or FIX-1493 file 1's body */ }
-      else assert.equal(live, prosrc(src, name, kind), `${name} live body is neither the N2 file's nor FIX-1354's`);
-      if (kind === "PROCEDURE") assert.equal(r.rows[0]?.cfg, null, `${name} COMMITs; proconfig must stay NULL`);
-    }
-  } finally {
-    await c.end();
-  }
 });
 
 test("(5) the prod_op_gate and ec reverts carry their old bodies verbatim and assert the md5", () => {

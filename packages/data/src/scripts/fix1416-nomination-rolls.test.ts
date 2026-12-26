@@ -47,6 +47,7 @@ import {
   type RollRow,
   type StubRow,
 } from "./fix1416-nomination-rolls";
+import { cloneDsn } from "../__tests__/lib/clone-db";
 
 const PN = { id: "pn-1", bill_number: "PN 22-17", title: "Earl Matthews, of Maryland, to be General Counsel of the Department of Defense", congress: 119 };
 const STUB: StubRow = { stub_id: "stub-1", stub_type: "bill", stub_bill_number: "S 22-17", stub_title: "S 22-17", pns: [PN] };
@@ -268,8 +269,7 @@ test("cc-310 D6: --census refuses a non-local database, with or without --allow-
 // The clone (CIVITICS_CLONE_TESTS=1 only)
 // ---------------------------------------------------------------------------
 
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 async function merge(c: Client): Promise<{ line: string; ms: number; counts: Record<string, number> }> {
   const notices: string[] = [];

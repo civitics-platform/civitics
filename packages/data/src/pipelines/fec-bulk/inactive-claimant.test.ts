@@ -38,6 +38,7 @@ import {
   type OfficialRecord,
   type WeBallRow,
 } from "./index";
+import { cloneDsn } from "../../__tests__/lib/clone-db";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -281,7 +282,7 @@ test("FIX-1472 countInactiveClaimantsIndexed counts inactive rows holding a slot
 // Clone — the real loader, the rehearsal's adopted rows
 // ---------------------------------------------------------------------------
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 /** The worktree root's `.env.local`, refused unless it names local Docker. */
 function localRest(): { url: string; key: string } | string {

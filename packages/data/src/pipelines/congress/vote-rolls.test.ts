@@ -43,8 +43,9 @@ import {
   type TxControl,
 } from "./vote-rolls";
 import { rollIdentity } from "./vote-roll-row";
+import { cloneDsn } from "../../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const fixture = (name: string) => readFileSync(join(__dirname, "__fixtures__", name), "utf8");
 
 // ---------------------------------------------------------------------------

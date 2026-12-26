@@ -11,11 +11,11 @@
  *   3. rebuild_financial_entity_donation_totals() then re-derives the correct
  *      authoritative total from live financial_relationships.
  *
- * DB integration — OPT-IN. Skipped unless RUN_DB_TESTS=1 AND local Docker
- * Postgres (127.0.0.1:54322) is reachable, so the default `pnpm test` (loop +
- * CI, which have no local DB) stays fast and green. Run the proof with:
+ * DB integration — OPT-IN. Skipped unless RUN_DB_TESTS=1 and
+ * CIVITICS_CLONE_TESTS=1 (FIX-1505), so the default `pnpm test` stays fast and
+ * green. Run the proof with:
  *
- *   RUN_DB_TESTS=1 pnpm --filter @civitics/data exec tsx --test \
+ *   CIVITICS_CLONE_TESTS=1 RUN_DB_TESTS=1 pnpm --filter @civitics/data exec tsx --test \
  *     src/pipelines/fec-bulk/writer-skip-overwrite.test.ts
  *
  * Note: step 3 runs the FULL-table donation-totals rebuild (the same idempotent
@@ -32,37 +32,22 @@ import {
 } from "./writer";
 import { canonicalDonorName } from "./indiv";
 import { buildUpsertStatement } from "../../lib/direct-pg-upsert";
+import { cloneDsn, openClone } from "../../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const UNIQ = `${Date.now()}${Math.floor(Math.random() * 1e6)}`;
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function tryConnect(): Promise<any | null> {
-  try {
-    const { Client } = await import("pg");
-    const client = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 1500 });
-    await client.connect();
-    return client;
-  } catch {
-    return null;
-  }
-}
 
 test("FIX-700 scoped upsert preserves existing donor aggregates; rebuild re-derives them", async (t) => {
   if (process.env.RUN_DB_TESTS !== "1") {
     t.skip("set RUN_DB_TESTS=1 to run the local-DB skip-overwrite proof");
     return;
   }
-  const client = await tryConnect();
-  if (!client) {
-    t.skip("local Docker Postgres (127.0.0.1:54322) not reachable");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
 
   // upsertIndividualDonorsBatch resolves its connection via buildDbUrl(); point
   // it at local for the duration of this test.
   const prevDbUrl = process.env.SUPABASE_DB_URL;
-  process.env.SUPABASE_DB_URL = LOCAL_DSN;
+  process.env.SUPABASE_DB_URL = cloneDsn();
 
   const existingFp = `FIXN-SKIP-EXIST-${UNIQ}|00000`;
   const existingName = `FIXNSKIP${UNIQ}, EXISTING`;
@@ -204,14 +189,11 @@ test("FIX-1009 unscoped upsert preserves an EXISTING donor's aggregate but seeds
     t.skip("set RUN_DB_TESTS=1 to run the local-DB unscoped skip-overwrite proof");
     return;
   }
-  const client = await tryConnect();
-  if (!client) {
-    t.skip("local Docker Postgres (127.0.0.1:54322) not reachable");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
 
   const prevDbUrl = process.env.SUPABASE_DB_URL;
-  process.env.SUPABASE_DB_URL = LOCAL_DSN;
+  process.env.SUPABASE_DB_URL = cloneDsn();
 
   const existingFp = `FIX1009-EXIST-${UNIQ}|00000`;
   const existingName = `FIX1009X${UNIQ}, EXISTING`;
@@ -364,11 +346,8 @@ test("FIX-1009 coverage gate — the totals rebuild has no cycle predicate", asy
     t.skip("set RUN_DB_TESTS=1 to run the local-DB coverage gate");
     return;
   }
-  const client = await tryConnect();
-  if (!client) {
-    t.skip("local Docker Postgres (127.0.0.1:54322) not reachable");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
 
   const fp = `FIX1009-GATE-${UNIQ}|00000`;
   const name = `FIX1009G${UNIQ}, ANCIENT`;
@@ -480,14 +459,11 @@ test("FIX-1226 unscoped committee upsert keeps an EXISTING committee's stored to
     t.skip("set RUN_DB_TESTS=1 to run the local-DB committee skip-overwrite proof");
     return;
   }
-  const client = await tryConnect();
-  if (!client) {
-    t.skip("local Docker Postgres (127.0.0.1:54322) not reachable");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
 
   const prevDbUrl = process.env.SUPABASE_DB_URL;
-  process.env.SUPABASE_DB_URL = LOCAL_DSN;
+  process.env.SUPABASE_DB_URL = cloneDsn();
 
   // Real committee ids are C + 8 digits; these stay short and prefixed so the
   // cleanup below can only ever match the two rows this test made.

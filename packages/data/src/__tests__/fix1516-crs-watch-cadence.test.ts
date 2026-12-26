@@ -38,6 +38,7 @@ import { Client } from "pg";
 import { read } from "./lib/migration-text";
 import { SESSION_HOLD_NOTE, SESSION_HOLD_PREFIX } from "../lib/prod-session";
 import { FILE1_NAME as FIX1516_FILE1_NAME, FILE2_NAME as FIX1516_FILE2_NAME, fix1516ToOld } from "./lib/fix1516-clone";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -46,8 +47,7 @@ const FILE_NAME = "20261215001000_fix1516_crs_summaries_watch_cadence_72.sql";
 const FILE_PATH = path.join(MIGRATIONS, FILE_NAME);
 const REVERT_PATH = path.join(ROOT, "scripts", "fix1516-revert-crs-watch-cadence.sql");
 const WALKER_SRC = path.join(ROOT, "packages", "data", "src", "scripts", "backfill-crs-summaries.ts");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const FILE = () => read(FILE_PATH);
 const REVERT = () => read(REVERT_PATH);

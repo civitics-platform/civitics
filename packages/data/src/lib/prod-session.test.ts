@@ -4,8 +4,8 @@
  * Two layers, mirroring pipeline-lock.test.ts:
  *   1. Pure: classifyPreflight over every shape prod_session_state() can return.
  *   2. Integration: a real claim against the LOCAL Docker DB — the label lands,
- *      the state reads back held, the release removes both. SKIPPED (not
- *      failed) when no local DB is reachable, so `pnpm test` stays green in CI.
+ *      the state reads back held, the release removes both. Runs only with
+ *      CIVITICS_CLONE_TESTS=1, so `pnpm test` stays green in CI.
  *
  * WHAT THE PURE LAYER HAS TO PROVE. The refusal matrix is the whole of D4 and
  * its two halves are asymmetric in a way that is easy to get wrong:
@@ -32,6 +32,7 @@ import {
   sessionLabelValue,
   type ProdSessionState,
 } from "./prod-session";
+import { cloneDsn, openClone } from "../__tests__/lib/clone-db";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -245,59 +246,36 @@ test("describeWriters: names the mechanism and survives a null age", () => {
 // Integration — local Docker DB only
 // ---------------------------------------------------------------------------
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 /**
- * FIX-1388 — the two real-claim tests take the real lock, label and hold rows.
+ * FIX-1388 — the real-claim tests take the real lock, label and hold rows.
  * pg_locks is visible across any other file's open transaction, so they raced
  * dispatcher-r9's clone cases. run-tests.mjs runs clone-gated files in a serial
  * second pass.
  */
-function cloneClass(t: TestContext): boolean {
-  if (process.env["CIVITICS_CLONE_TESTS"] === "1") return true;
-  t.skip("set CIVITICS_CLONE_TESTS=1: this takes the real session lock on the shared clone");
-  return false;
-}
-
-async function reachableOrSkip(t: TestContext): Promise<boolean> {
-  if (await localDbReachable()) return true;
-  t.skip("local Docker DB not reachable");
-  return false;
-}
-
-async function localDbReachable(): Promise<boolean> {
-  try {
-    const { Client } = await import("pg");
-    const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 15_000 });
-    await c.connect();
-    await c.end();
-    return true;
-  } catch {
-    return false;
-  }
+async function cloneReady(t: TestContext): Promise<boolean> {
+  const c = await openClone(t);
+  await c?.end();
+  return c !== null;
 }
 
 /**
- * FIX-1275 — the writers-live case runs only under CIVITICS_DB_HEAVY_TESTS=1.
- * It holds `financial_entity_totals_refresh`, one of prod_session_state()'s
- * writer keys (`c_writer_locks`), so in the default concurrent run a claim
- * test in another file on the shared clone could be refused by it — the
+ * FIX-1275 — the writers-live case runs only under CIVITICS_DB_HEAVY_TESTS=1
+ * beside the clone gate. It holds `financial_entity_totals_refresh`, one of
+ * prod_session_state()'s writer keys (`c_writer_locks`), so in a concurrent run
+ * a claim test in another file on the shared clone could be refused by it — the
  * FIX-1263 / FIX-1267 class. The heavy run is serial (run-tests.mjs passes
- * --test-concurrency=1), so there it holds the key alone. The two claim cases
- * just below hold no writer key and keep their reachability-only gate.
+ * --test-concurrency=1), so there it holds the key alone.
  */
 const HEAVY = process.env["CIVITICS_DB_HEAVY_TESTS"] === "1";
 
-async function integrationGate(t: { skip: (m: string) => void }): Promise<boolean> {
+async function integrationGate(t: TestContext): Promise<boolean> {
   if (!HEAVY) {
     t.skip("set CIVITICS_DB_HEAVY_TESTS=1 — takes the financial_entity_totals_refresh writer key on the local clone");
     return false;
   }
-  if (!(await localDbReachable())) {
-    t.skip("local Docker DB not reachable");
-    return false;
-  }
-  return true;
+  return cloneReady(t);
 }
 
 // FIX-1373 — a lock taken between the preflight and the acquire. The race is
@@ -325,7 +303,7 @@ test("FIX-1373: no label (or a failed state read) still names the lock's own hol
 });
 
 test("claim: the label lands on acquire and is gone after release", async (t) => {
-  if (!cloneClass(t) || !(await reachableOrSkip(t))) return;
+  if (!(await cloneReady(t))) return;
 
   const lock = await claimProdSession({
     reason: "prod-session.test.ts",
@@ -356,7 +334,7 @@ test("claim: the label lands on acquire and is gone after release", async (t) =>
 });
 
 test("claim: a second claim while one is held is REFUSED, and --force cannot take it", async (t) => {
-  if (!cloneClass(t) || !(await reachableOrSkip(t))) return;
+  if (!(await cloneReady(t))) return;
 
   const first = await claimProdSession({
     reason: "first holder",

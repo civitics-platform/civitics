@@ -36,11 +36,11 @@ import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
 import { proofGate } from "./lib/proof-gate";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const FILE_NAME = "20261122002000_fix1443_conn_windows_upper_bound_index_condition.sql";
 const FILE_PATH = path.join(MIGRATIONS, FILE_NAME);

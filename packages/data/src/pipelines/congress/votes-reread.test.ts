@@ -56,8 +56,9 @@ import {
 import { buildBioguideMap } from "./votes-maps";
 import { nameRun, newSenateTally } from "./senate-key";
 import type { TxControl } from "./vote-rolls";
+import { cloneDsn } from "../../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const fixture = (name: string) => readFileSync(join(__dirname, "__fixtures__", name), "utf8");
 
 const PROPOSAL = "0e2433b5-0fd3-4e27-a3ae-9741c468122d";

@@ -51,6 +51,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { Client } from "pg";
 import { body, read } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const REPO = path.join(__dirname, "..", "..", "..", "..");
 const FILE1 = path.join(REPO, "supabase", "migrations", "20261210001000_fix1488_1_person_search_columns.sql");
@@ -61,7 +62,7 @@ const READ_PREMISES = path.join(REPO, "scripts", "fix1488-read-push-premises.sql
 const MIGRATION_1478 = path.join(REPO, "supabase", "migrations", "20261201001000_fix1478_search_index_keeps_former_members.sql");
 /** cc-400: FIX-1496's revert puts file 2's rebuild body back, so file 2's guard admits the clone. */
 const REVERT_1496 = path.join(REPO, "scripts", "fix1496-revert-search-index-state.sql");
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const SIG = {
   rebuild: "CREATE OR REPLACE FUNCTION public.rebuild_entity_search_index(",

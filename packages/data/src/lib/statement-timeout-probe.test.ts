@@ -15,37 +15,20 @@
  * form always refused, so a test that only exercises the refusal path proves
  * nothing (FIX-968 decision 6).
  *
- * DB-dependent tests SKIP when 127.0.0.1:54322 is unreachable rather than
- * failing, because .github/workflows/tests.yml runs the suite with no Postgres.
+ * DB-dependent tests skip without CIVITICS_CLONE_TESTS=1 (FIX-1505) rather than
+ * fail, because .github/workflows/tests.yml runs the suite with no Postgres.
  * The skip is announced, not silent — a green run that skipped everything must
  * not read as coverage.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Client } from "pg";
 import {
   ARMED_PROBE_SQL,
   isTimeoutDisarmed,
   type ArmedProbeRow,
 } from "./statement-timeout-probe";
-
-const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-async function connectOrNull(): Promise<Client | null> {
-  const client = new Client({
-    connectionString: LOCAL_DB_URL,
-    application_name: "civitics_statement_timeout_probe_test",
-    connectionTimeoutMillis: 3000,
-  });
-  try {
-    await client.connect();
-    return client;
-  } catch {
-    await client.end().catch(() => {});
-    return null;
-  }
-}
+import { openClone } from "../__tests__/lib/clone-db";
 
 // ── Pure ──────────────────────────────────────────────────────────────────────
 // Necessary but NOT sufficient — see the header. These pin the comparison only.
@@ -70,11 +53,8 @@ test("isTimeoutDisarmed: undefined row fails CLOSED", () => {
 // ── Against a real server ─────────────────────────────────────────────────────
 
 test("probe SQL binds to `st` and the gate PASSES on a disarmed session", async (t) => {
-  const client = await connectOrNull();
-  if (!client) {
-    t.skip("local Postgres (127.0.0.1:54322) unreachable — skipping live probe");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     await client.query("SET statement_timeout = 0");
 
@@ -95,11 +75,8 @@ test("probe SQL binds to `st` and the gate PASSES on a disarmed session", async 
 });
 
 test("probe SQL refuses while a timeout is armed", async (t) => {
-  const client = await connectOrNull();
-  if (!client) {
-    t.skip("local Postgres (127.0.0.1:54322) unreachable — skipping live probe");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     await client.query("SET statement_timeout = '6h'");
     const res = await client.query<ArmedProbeRow>(ARMED_PROBE_SQL);
@@ -111,11 +88,8 @@ test("probe SQL refuses while a timeout is armed", async (t) => {
 });
 
 test("regression: `SHOW statement_timeout` does NOT expose `st` (the FIX-968 bug)", async (t) => {
-  const client = await connectOrNull();
-  if (!client) {
-    t.skip("local Postgres (127.0.0.1:54322) unreachable — skipping live probe");
-    return;
-  }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     await client.query("SET statement_timeout = 0");
 

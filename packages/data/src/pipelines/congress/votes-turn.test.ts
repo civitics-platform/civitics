@@ -9,6 +9,10 @@ import assert from "node:assert/strict";
 import { runVotesPipeline, type CongressRead, type VotesRunIo } from "./votes";
 import { nameRun } from "./senate-key";
 import { emptySenateUnstored, senateUnstoredKey, type SenateUnstoredRecord } from "./senate-unstored";
+import { noDatabase } from "../../__tests__/lib/no-database";
+
+// refreshPrimarySourceDirect() opens its own connection, whatever client it is handed.
+noDatabase();
 
 const CLERK_ERROR = `<xml>Error sanitizing file "roll001.xml". Please try again.</xml>`;
 const NOT_AVAILABLE = `<!DOCTYPE html><html><body>Roll call vote not available</body></html>`;

@@ -20,39 +20,20 @@
  * Behavioural, against the local clone when the migration is applied there:
  * the live body is this file's, and dirty_set follows the cycle key both ways
  * (in a rolled-back transaction). Skips when unreachable or unmigrated.
+ *
+ * FIX-1505: the cases that open the local clone are in ec-crawl-health-1293.clone.test.ts.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { ROOT, one, NEW, SIG, OLD_MD5, md5, newBody } from "./lib/ec-crawl-health-1293";
 
-const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-/** Exactly one file per suffix. Lazy, so a missing file fails each test, not the load. */
-function one(suffix: string): string {
-  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));
-  assert.equal(hits.length, 1, `expected exactly one *${suffix}, found ${hits.join(", ") || "none"}`);
-  return read(path.join(MIGRATIONS, hits[0] as string));
-}
-const NEW = () => one("_fix1293_ec_crawl_health_reads_staged_cycle.sql");
 const OLD = () => one("_fix1293_ec_crawl_health_bounded_dirty_set.sql");
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1293-revert-ec-crawl-health-to-bounded-count.sql"));
-
-const SIG = "CREATE OR REPLACE FUNCTION public.get_ec_crawl_health(";
-/** prod's prosrc at cc-241 read 3 = the 20261010030000 file's body. */
-const OLD_MD5 = "7c837519c78b25f38a550cde4bb3947a";
 /** The new body's added lines vs 20261010030000 (the hunks, nothing else). */
 const ADDED_LINES = 17;
-
-const md5 = (s: string) => crypto.createHash("md5").update(s).digest("hex");
-const newBody = () => body(NEW(), SIG);
 const oldBody = () => body(OLD(), SIG);
 
 /** The old lines an LCS line diff removes, and the new lines it adds (dispatcher-b1.test.ts's shape). */
@@ -245,78 +226,4 @@ test("(6) rule 105: a count of the staged table, or a dropped key, is caught", (
   assert.notEqual(noStaged, b);
   assert.ok(stagedCycleProblems(noStaged).includes("dirty_set does not carry 'staged_at'"));
   assert.notEqual(lineDiff(oldBody(), noStaged).added.length, ADDED_LINES);
-});
-
-// ---------------------------------------------------------------------------
-// (7) local clone — behavioural, skipped when unreachable or unmigrated
-// ---------------------------------------------------------------------------
-
-async function connect(t: { skip: (m: string) => void }): Promise<Client | null> {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return null;
-  }
-  const s = (await c.query<{ s: string }>(
-    "SELECT prosrc AS s FROM pg_proc WHERE oid = 'public.get_ec_crawl_health()'::regprocedure")).rows[0]?.s ?? "";
-  if (md5(s.replace(/\r\n/g, "\n")) === OLD_MD5) {
-    await c.end();
-    t.skip("local clone does not carry 20261022000000 yet");
-    return null;
-  }
-  return c;
-}
-
-test("local (7): the live body is this file's; proconfig the search_path only", async (t) => {
-  const c = await connect(t);
-  if (!c) return;
-  try {
-    type Row = { s: string; cfg: string[] | null; def: boolean };
-    const row = (await c.query<Row>(
-      "SELECT prosrc AS s, proconfig AS cfg, prosecdef AS def FROM pg_proc WHERE oid = 'public.get_ec_crawl_health()'::regprocedure")).rows[0] as Row;
-    // cc-267 (FIX-1293, 20261111005000) replaced this body; its pin is dispatcher-r16.test.ts.
-    const live = row.s.replace(/\r\n/g, "\n");
-    if (md5(live) !== "0365316a209dd5b5db80f81e9364b2b0") assert.equal(live, newBody());
-    assert.deepEqual(row.cfg, ["search_path=public, cron, pg_temp"]);
-    assert.equal(row.def, true);
-  } finally {
-    await c.end();
-  }
-});
-
-test("local (7): dirty_set follows the cycle key both ways (rolled back)", async (t) => {
-  const c = await connect(t);
-  if (!c) return;
-  try {
-    await c.query("BEGIN");
-    await c.query(`UPDATE public.pipeline_state
-                      SET value = value || jsonb_build_object('cycle', jsonb_build_object(
-                            'since_at', '2026-10-18T21:53:00Z', 'target_at', '2026-10-18T22:31:59Z',
-                            'staged_at', now(), 'dirty_donors', 16969))
-                    WHERE key = 'entity_connections_donations'`);
-    type DS = { ds: Record<string, unknown> };
-    const staged = (await c.query<DS>("SELECT public.get_ec_crawl_health()->'dirty_set' AS ds")).rows[0]!.ds;
-    assert.equal(staged["source"], "crawl_cycle");
-    assert.equal(staged["donors"], 16969);
-    assert.equal(staged["rows"], null);
-    assert.equal(staged["capped"], false);
-    assert.equal(staged["since_at"], "2026-10-18T21:53:00Z");
-    assert.equal(staged["target_at"], "2026-10-18T22:31:59Z");
-    assert.notEqual(staged["staged_at"], null);
-
-    await c.query("UPDATE public.pipeline_state SET value = value - 'cycle' WHERE key = 'entity_connections_donations'");
-    const caught = (await c.query<DS>("SELECT public.get_ec_crawl_health()->'dirty_set' AS ds")).rows[0]!.ds;
-    assert.deepEqual(caught, {
-      rows: null, donors: 0, capped: false, source: "caught_up", since_at: null, target_at: null, staged_at: null,
-    });
-
-    await c.query("UPDATE public.pipeline_state SET value = value || '{\"cycle\": null}'::jsonb WHERE key = 'entity_connections_donations'");
-    const jsonNull = (await c.query<DS>("SELECT public.get_ec_crawl_health()->'dirty_set' AS ds")).rows[0]!.ds;
-    assert.equal(jsonNull["source"], "caught_up");
-  } finally {
-    await c.query("ROLLBACK").catch(() => undefined);
-    await c.end();
-  }
 });

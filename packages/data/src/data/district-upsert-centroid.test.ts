@@ -14,14 +14,13 @@
  * only way to exercise the update path without waiting a year or writing to a
  * real district.
  *
- * Skips when 127.0.0.1:54322 is unreachable.
+ * Runs only with CIVITICS_CLONE_TESTS=1 (FIX-1505).
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Client } from "pg";
-
-const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+import type { Client } from "pg";
+import { openClone } from "../__tests__/lib/clone-db";
 
 /** Outside any real district, and unique enough to be unmistakable in a stray row. */
 const FIXTURE_GEOID = "ZZ-FIX1171-FIXTURE";
@@ -32,21 +31,6 @@ const SQUARE_AT_ORIGIN =
 /** The same square shifted ten degrees east → (10.5 0.5). A redistricting, in miniature. */
 const SQUARE_SHIFTED_EAST =
   '{"type":"Polygon","coordinates":[[[10,0],[10,1],[11,1],[11,0],[10,0]]]}';
-
-async function connectOrNull(): Promise<Client | null> {
-  const client = new Client({
-    connectionString: LOCAL_DB_URL,
-    application_name: "civitics_district_upsert_centroid_test",
-    connectionTimeoutMillis: 3000,
-  });
-  try {
-    await client.connect();
-    return client;
-  } catch {
-    await client.end().catch(() => {});
-    return null;
-  }
-}
 
 async function upsert(client: Client, geojson: string): Promise<string> {
   const { rows } = await client.query<{ id: string }>(
@@ -71,8 +55,8 @@ async function centroidOf(client: Client, id: string): Promise<string | null> {
 }
 
 test("the INSERT path writes a centroid — a new district is not born with a NULL one", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     await client.query("BEGIN");
     const id = await upsert(client, SQUARE_AT_ORIGIN);
@@ -87,8 +71,8 @@ test("the INSERT path writes a centroid — a new district is not born with a NU
 });
 
 test("the UPDATE path MOVES the centroid with the geometry — the FIX-1171 bug itself", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     await client.query("BEGIN");
 
@@ -112,8 +96,8 @@ test("the UPDATE path MOVES the centroid with the geometry — the FIX-1171 bug 
 });
 
 test("ST_PointOnSurface, not ST_Centroid — the convention the 7,211 base rows were filled with", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     await client.query("BEGIN");
 

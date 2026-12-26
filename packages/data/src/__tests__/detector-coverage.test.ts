@@ -4,13 +4,14 @@
  *
  * Runs via:  tsx --test src/__tests__/detector-coverage.test.ts
  *
- * WHY THESE ARE DB-BACKED AND SELF-SKIPPING. Every other suite in this package
+ * WHY THESE ARE DB-BACKED. Every other suite in this package
  * tests pure TypeScript against fake clients, because CI has no Postgres. Both
  * things under test here are SQL functions whose entire value is what they do
  * with real rows, so a TS reimplementation would test a copy rather than the
  * shipped logic — the exact drift shape FIX-407's guard exists to prevent.
- * These connect to the LOCAL Docker DB when it is reachable and skip loudly
- * when it is not, so they are meaningful locally and inert in CI.
+ * They open the local clone with CIVITICS_CLONE_TESTS=1 and skip without it. Until
+ * FIX-1505 they RETURNED when nothing answered, so CI counted 16 passes here for
+ * cases that had checked nothing.
  *
  * Every fixture is written inside a transaction that is ALWAYS rolled back, so
  * the suite never leaves rows in data_sync_log.
@@ -18,32 +19,16 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Client } from "pg";
-
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-async function connect(): Promise<Client | null> {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-    return c;
-  } catch {
-    await c.end().catch(() => {});
-    return null;
-  }
-}
+import type { Client } from "pg";
+import { openClone } from "./lib/clone-db";
 
 /** Run body inside a transaction that is always rolled back. */
-async function inRollback(fn: (c: Client) => Promise<void>): Promise<boolean> {
-  const c = await connect();
-  if (!c) {
-    console.info("[detector-coverage] local Docker DB unreachable — SKIPPING (expected in CI)");
-    return false;
-  }
+async function inRollback(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>): Promise<void> {
+  const c = await openClone(t);
+  if (!c) return;
   try {
     await c.query("BEGIN");
     await fn(c);
-    return true;
   } finally {
     await c.query("ROLLBACK").catch(() => {});
     await c.end().catch(() => {});
@@ -123,8 +108,8 @@ async function rateVerdicts(c: Client): Promise<Map<string, { verdict: string; e
 // FIX-977 — the registry must be a SUPERSET of the census.
 // ---------------------------------------------------------------------------
 
-test("FIX-977 registry covers every pg_cron-driven pipeline (registry ⊇ census)", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-977 registry covers every pg_cron-driven pipeline (registry ⊇ census)", async (t) => {
+  await inRollback(t, async (c) => {
     const census = await c.query<{ pipeline: string }>(
       `SELECT DISTINCT pipeline FROM public.data_sync_log
         WHERE metadata->>'source' = 'pg_cron'
@@ -143,11 +128,10 @@ test("FIX-977 registry covers every pg_cron-driven pipeline (registry ⊇ census
         `This is the FIX-977 defect regressing — the watch list must be DERIVED, not narrowed.`,
     );
   });
-  if (!ran) return;
 });
 
-test("FIX-977 a brand-new scheduled pipeline joins the registry with no code change", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-977 a brand-new scheduled pipeline joins the registry with no code change", async (t) => {
+  await inRollback(t, async (c) => {
     const NEW = "zz_synthetic_new_rollup_fix977";
     // A relation that did not exist when the registry was written. Under the
     // old length-1 literal this would have been invisible forever; the whole
@@ -161,15 +145,11 @@ test("FIX-977 a brand-new scheduled pipeline joins the registry with no code cha
     const found = (reg.rows[0]?.result?.pipelines ?? []).find((p) => p.pipeline === NEW);
     assert.ok(found, `a new pg_cron-driven pipeline must appear in the derived registry automatically`);
   });
-  if (!ran) return;
 });
 
-test("FIX-977 cron_cadence_hours parses the schedule families in use, and refuses the rest", async () => {
-  const c = await connect();
-  if (!c) {
-    console.info("[detector-coverage] local Docker DB unreachable — SKIPPING (expected in CI)");
-    return;
-  }
+test("FIX-977 cron_cadence_hours parses the schedule families in use, and refuses the rest", async (t) => {
+  const c = await openClone(t);
+  if (!c) return;
   try {
     const cases: [string, number | null][] = [
       ["0 6 * * *", 24],       // daily
@@ -201,8 +181,8 @@ test("FIX-977 cron_cadence_hours parses the schedule families in use, and refuse
 // FIX-978 — the two false-positive shapes the rate detector must survive.
 // ---------------------------------------------------------------------------
 
-test("FIX-978 legitimate-zero runs never produce a rate finding", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-978 legitimate-zero runs never produce a rate finding", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_zero_work_sweep_fix978";
     // A source-gated no-op that ran often and did nothing, which is HEALTHY.
     // Measured on prod: donation_edge_orphan_sweep did 0 rows on 2 of 2 runs
@@ -213,11 +193,10 @@ test("FIX-978 legitimate-zero runs never produce a rate finding", async () => {
     const v = await rateVerdicts(c);
     assert.equal(v.has(P), false, "a pipeline whose runs all did zero work must not be rated at all");
   });
-  if (!ran) return;
 });
 
-test("FIX-978 zero-span writers never produce a rate finding", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-978 zero-span writers never produce a rate finding", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_zero_span_fix978";
     // completed_at == started_at. recipient_count_reconcile does exactly this
     // on prod; every rate derived from it would be infinite.
@@ -226,11 +205,10 @@ test("FIX-978 zero-span writers never produce a rate finding", async () => {
     const v = await rateVerdicts(c);
     assert.equal(v.has(P), false, "a zero-span pipeline must be excluded, not rated as infinitely slow");
   });
-  if (!ran) return;
 });
 
-test("FIX-978 a bimodal job does not escalate (one reading is not a trend)", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-978 a bimodal job does not escalate (one reading is not a trend)", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_bimodal_fix978";
     // The audit's class-4 shape: entity-connection-stats-rebuild measured a
     // 184x spread between two modes with NO rising curve. Alternating fast and
@@ -245,11 +223,10 @@ test("FIX-978 a bimodal job does not escalate (one reading is not a trend)", asy
     assert.equal(got.escalates, false, `a bimodal job must not escalate (verdict was ${got.verdict})`);
     assert.notEqual(got.verdict, "sustained_regression");
   });
-  if (!ran) return;
 });
 
-test("FIX-978 a single slow run among fast ones does not escalate", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-978 a single slow run among fast ones does not escalate", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_single_dip_fix978";
     for (let i = 20; i >= 4; i--) await insertRun(c, P, i * 24, 100, 10000);
     // Recent window: one bad run, two good ones. Report-only by design.
@@ -262,11 +239,10 @@ test("FIX-978 a single slow run among fast ones does not escalate", async () => 
     assert.ok(got, "the pipeline should be rated");
     assert.equal(got.escalates, false, `a single dip must not escalate (verdict was ${got.verdict})`);
   });
-  if (!ran) return;
 });
 
-test("FIX-978 a genuine sustained regression DOES escalate", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-978 a genuine sustained regression DOES escalate", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_real_regression_fix978";
     // Stable baseline, then every run in the recent window an order of
     // magnitude slower per unit of work. This is the FIX-973 shape the platform
@@ -280,11 +256,10 @@ test("FIX-978 a genuine sustained regression DOES escalate", async () => {
     assert.equal(got.verdict, "sustained_regression");
     assert.equal(got.escalates, true, "a sustained across-the-board regression must escalate");
   });
-  if (!ran) return;
 });
 
-test("FIX-978 thin history reports insufficient_data rather than escalating", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-978 thin history reports insufficient_data rather than escalating", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_thin_history_fix978";
     // Baseline of 2 runs is not enough to call anything a trend, even though
     // the recent runs are dramatically slower.
@@ -298,7 +273,6 @@ test("FIX-978 thin history reports insufficient_data rather than escalating", as
     assert.equal(got.verdict, "insufficient_data");
     assert.equal(got.escalates, false, "thin history must never escalate");
   });
-  if (!ran) return;
 });
 
 // ---------------------------------------------------------------------------
@@ -307,8 +281,8 @@ test("FIX-978 thin history reports insufficient_data rather than escalating", as
 // has stopped alerting on.
 // ---------------------------------------------------------------------------
 
-test("FIX-1135 a crawl-shaped pipeline gets its CYCLE cadence, not its unit interval", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-1135 a crawl-shaped pipeline gets its CYCLE cadence, not its unit interval", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_crawl_shaped_fix1135";
     // The exact shape of ec-crawl on prod: one 'partial' row per crawl UNIT
     // every 15 minutes, and a 'complete' row only when a cycle closes. The old
@@ -341,11 +315,10 @@ test("FIX-1135 a crawl-shaped pipeline gets its CYCLE cadence, not its unit inte
       `report_after must be cycle-scale (cadence * 1.5), got ${el.report_after_hours}h`,
     );
   });
-  if (!ran) return;
 });
 
-test("FIX-1135 same-run rows do not become a cadence", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-1135 same-run rows do not become a cadence", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_multi_row_run_fix1135";
     // nightly_cron's shape: ~4 'complete' rows per night, minutes apart. The
     // raw median gap over closures is 0.08h; the same-run floor has to see past
@@ -364,11 +337,10 @@ test("FIX-1135 same-run rows do not become a cadence", async () => {
         `run — got ${cadence}h`,
     );
   });
-  if (!ran) return;
 });
 
-test("FIX-1011 a GHA-driven pipeline is listed with its driver", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-1011 a GHA-driven pipeline is listed with its driver", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_gha_driven_fix1011";
     // GHA rows carry NO metadata->>'source' at all — the old census filter
     // (`= 'pg_cron'`) excluded 36 of the 49 pipelines writing data_sync_log,
@@ -381,11 +353,10 @@ test("FIX-1011 a GHA-driven pipeline is listed with its driver", async () => {
     assert.equal(el.driver, "github_actions");
     assert.equal(el.cadence_source, "observed_median");
   });
-  if (!ran) return;
 });
 
-test("FIX-1059 a retired pipeline stays LISTED with both thresholds NULL", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-1059 a retired pipeline stays LISTED with both thresholds NULL", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_retired_fix1059";
     for (let i = 0; i < 6; i++) await insertRunAs(c, P, i * 24 * 60, "complete", '{"source":"pg_cron"}');
     await c.query(
@@ -403,11 +374,10 @@ test("FIX-1059 a retired pipeline stays LISTED with both thresholds NULL", async
     assert.equal(el.escalate_after_hours, null, "a retired pipeline must never escalate");
     assert.equal(el.report_after_hours, null, "a retired pipeline must never report");
   });
-  if (!ran) return;
 });
 
-test("FIX-1059 a held pipeline stays LISTED with its reason and both thresholds NULL", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-1059 a held pipeline stays LISTED with its reason and both thresholds NULL", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_held_fix1059";
     for (let i = 0; i < 6; i++) await insertRunAs(c, P, i * 24 * 60, "complete", "{}");
     await c.query(
@@ -423,14 +393,13 @@ test("FIX-1059 a held pipeline stays LISTED with its reason and both thresholds 
     assert.equal(el.escalate_after_hours, null);
     assert.equal(el.report_after_hours, null);
   });
-  if (!ran) return;
 });
 
 // cc-442 inverted this case (FIX-1516 M1, 20261219003000): a thin observed
 // median is a cadence the function had to guess, so it neither escalates nor
 // reports. It was "reported but never escalated" from FIX-1135 to cc-442.
-test("FIX-1135 / FIX-1516 M1 a thin observed median is listed but neither reported nor escalated", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-1135 / FIX-1516 M1 a thin observed median is listed but neither reported nor escalated", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_one_shot_backfill_fix1135";
     // A one-shot backfill: two closures an hour apart and never again. Widening
     // the census to every pipeline in data_sync_log drags these in, and a naive
@@ -448,11 +417,10 @@ test("FIX-1135 / FIX-1516 M1 a thin observed median is listed but neither report
     );
     assert.equal(el.report_after_hours, null, "FIX-1516 M1: a guessed cadence gives no report — listed, not judged");
   });
-  if (!ran) return;
 });
 
-test("FIX-1135 a pipeline with no closure in the lookback has NO staleness thresholds", async () => {
-  const ran = await inRollback(async (c) => {
+test("FIX-1135 a pipeline with no closure in the lookback has NO staleness thresholds", async (t) => {
+  await inRollback(t, async (c) => {
     const P = "zz_never_closes_fix1135";
     // nightly_killed / edgar_daily / nightly-sync on prod: rows, never a
     // 'complete' one. "Hours since last complete" is undefined for these, so
@@ -465,5 +433,4 @@ test("FIX-1135 a pipeline with no closure in the lookback has NO staleness thres
     assert.equal(el.report_after_hours, null);
     assert.equal(el.escalate_after_hours, null);
   });
-  if (!ran) return;
 });

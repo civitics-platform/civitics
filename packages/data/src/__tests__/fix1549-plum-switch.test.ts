@@ -15,10 +15,11 @@ import path from "node:path";
 import { Client } from "pg";
 import { APPLY_SWITCH_KEY } from "../pipelines/plum-book";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const sqlOf = (name: "on" | "off") => read(path.join(ROOT, "scripts", `fix1549-plum-book-switch-${name}.sql`));
-const LOCAL_DSN = process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 /** Comments off, every string literal blanked: what the file executes, by shape. */
 const code = (sql: string) => stripComments(sql).replace(/'(?:[^']|'')*'/g, "''").replace(/\bFOR UPDATE\b/g, "FOR_ROW_LOCK");

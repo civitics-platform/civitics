@@ -26,10 +26,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const MIGRATIONS = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const SIG = "CREATE OR REPLACE FUNCTION public.check_pipeline_rate_regression(";
 
 function one(suffix: string): string {

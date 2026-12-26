@@ -48,6 +48,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -62,8 +63,7 @@ function one(suffix: string): string {
 const FILE1 = () => one(SUFFIX1);
 const FILE2 = () => one(SUFFIX2);
 const REVERT = () => read(path.join(ROOT, "scripts", "fix1524-revert-names-storage.sql"));
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 /** `--` comments and string literals removed, so an anchor never matches prose or a message. */
 const bare = (s: string) => stripComments(s).replace(/'(?:[^']|'')*'/g, "''");

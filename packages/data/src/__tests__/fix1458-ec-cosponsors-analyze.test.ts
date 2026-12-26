@@ -44,12 +44,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { body, header, read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const HELD_DIR = path.join(ROOT, "supabase", "held");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const NEW_FIX = "FIX-1458";
 const OLD_NAME = "20261126007000_fix1456_ec_cosponsors_arm_merge.sql";

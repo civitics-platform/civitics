@@ -15,29 +15,26 @@
  * base counts equal to the 164 TIGER rows we already hold. A parse error
  * essentially cannot satisfy all four at once.
  *
- * The DB-backed cases SKIP when 127.0.0.1:54322 is unreachable, so
- * `pnpm test` stays green on a machine with no local Docker.
+ * FIX-1505: the cases that open the local clone are in nh-house-districts-2022.clone.test.ts.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as path from "path";
-import { Client, type QueryResult } from "pg";
 import {
-  NH_COUNTIES, deriveFloterials, exactCover, parseRsa662_5,
-  tigerDistrictId, districtName,
-  type NhCounty, type NhDistrict, type NhHouseDistricts,
+  NH_COUNTIES,
+  deriveFloterials,
+  exactCover,
+  parseRsa662_5,
+  tigerDistrictId,
+  districtName,
+  type NhCounty,
 } from "./nh-house-districts";
 import { buildTranscription, serialise, JSON_PATH } from "../scripts/parse-rsa-662-5";
+import { transcription, districts, bases, floterials, label } from "../__tests__/lib/nh-house-districts-2022";
 
-const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const DERIVED_PATH = path.join(__dirname, "nh-floterials-2022.derived.json");
-
-const transcription = JSON.parse(fs.readFileSync(JSON_PATH, "utf8")) as NhHouseDistricts;
-const districts = transcription.districts;
-const bases = districts.filter((d) => !d.floterial);
-const floterials = districts.filter((d) => d.floterial);
 
 /**
  * Base district counts per county, read off the live TIGER rows (see the
@@ -78,25 +75,6 @@ const UNLINKED_DISTRICT_NAMES = [
   "Strafford 18", "Strafford 19", "Strafford 20", "Strafford 21",
   "Sullivan 7", "Sullivan 8",
 ];
-
-interface CoreRow { from_official: string; from_jurisdiction: string }
-
-const label = (d: NhDistrict): string => `${d.county} ${d.number}`;
-
-async function connectOrNull(): Promise<Client | null> {
-  const client = new Client({
-    connectionString: LOCAL_DB_URL,
-    application_name: "civitics_nh_floterial_test",
-    connectionTimeoutMillis: 3000,
-  });
-  try {
-    await client.connect();
-    return client;
-  } catch {
-    await client.end().catch(() => {});
-    return null;
-  }
-}
 
 // ── The transcription is what the statute says ───────────────────────────────
 
@@ -224,121 +202,4 @@ test("TIGER district ids encode county + number as the live rows do", () => {
   assert.equal(tigerDistrictId("Strafford", 18), "818");
   assert.equal(districtName("Belknap", 8), "New Hampshire State House District Belknap 08");
   assert.equal(districtName("Hillsborough", 43), "New Hampshire State House District Hillsborough 43");
-});
-
-// ── Against the live district rows ───────────────────────────────────────────
-
-test("all 164 base districts resolve to a TIGER row, and no floterial id collides", async (t) => {
-  const client = await connectOrNull();
-  if (!client) {
-    t.skip("local Postgres (127.0.0.1:54322) unreachable — skipping live district check");
-    return;
-  }
-  try {
-    const { rows } = await client.query<{ district_id: string; name: string }>(
-      `SELECT metadata->>'district_id' AS district_id, name
-         FROM public.jurisdictions
-        WHERE type = 'district'
-          AND metadata->>'state_abbr' = 'NH'
-          AND metadata->>'chamber' = 'lower'
-          AND metadata->>'source' = 'tiger'`,
-    );
-    const live = new Map(rows.map((r) => [r.district_id, r.name]));
-    assert.equal(live.size, 164, "NH has 164 TIGER lower-house rows");
-
-    for (const b of bases) {
-      const id = tigerDistrictId(b.county, b.number);
-      assert.ok(live.has(id), `base ${label(b)} -> ${id} has no TIGER row`);
-      assert.equal(live.get(id), districtName(b.county, b.number),
-        `base ${label(b)} -> ${id} name mismatch`);
-    }
-    assert.equal(bases.length, 164);
-
-    // The floterials take ids in the same space; none may already be taken.
-    for (const f of floterials) {
-      const id = tigerDistrictId(f.county, f.number);
-      assert.equal(live.has(id), false, `floterial ${label(f)} -> ${id} collides with a TIGER row`);
-    }
-  } finally {
-    await client.end().catch(() => {});
-  }
-});
-
-test("link_officials_to_districts() normalises both sides of a floterial name alike", async (t) => {
-  const client = await connectOrNull();
-  if (!client) {
-    t.skip("local Postgres (127.0.0.1:54322) unreachable — skipping normalisation check");
-    return;
-  }
-  try {
-    // The tier-3 "exact core" normalisation, lifted verbatim from the body of
-    // link_officials_to_districts() (FIX-913), with the input expression left
-    // as a parameter. Asserting it here is what lets FIX-914 ship WITHOUT
-    // touching that function: a derived row named in the TIGER pattern reduces
-    // to the same core as the official's district_name.
-    const core = (arg: string): string => String.raw`
-      regexp_replace(
-        regexp_replace(
-          regexp_replace(
-            regexp_replace(
-              regexp_replace(
-                regexp_replace(lower(${arg}::text), '^' || lower('New Hampshire') || '\s+', ''),
-                '\m(state house district|state senate district|senatorial district|house district|senate district|district)\M', ' ', 'g'),
-              '\s+and\s+', '-', 'g'),
-            '[^a-z0-9]+', '-', 'g'),
-          '^-+|-+$', '', 'g'),
-        '-([0-9])$', '-0\1')`;
-
-    const sql = `SELECT ${core("$1")} AS from_official, ${core("$2")} AS from_jurisdiction`;
-    for (const f of floterials) {
-      const args: string[] = [label(f), districtName(f.county, f.number)];
-      const res: QueryResult<CoreRow> = await client.query(sql, args);
-      assert.equal(res.rows[0]!.from_official, res.rows[0]!.from_jurisdiction,
-        `${label(f)} does not normalise to the same core as its derived row name`);
-    }
-
-    // Spot the canonical case explicitly so a regression names itself.
-    const spot = await client.query<{ c: string }>(
-      `SELECT ${core("$1")} AS c`, ["Belknap 8"]);
-    assert.equal(spot.rows[0]!.c, "belknap-08");
-  } finally {
-    await client.end().catch(() => {});
-  }
-});
-
-test("no floterial seats fewer representatives than are sitting for it", async (t) => {
-  const client = await connectOrNull();
-  if (!client) {
-    t.skip("local Postgres (127.0.0.1:54322) unreachable — skipping seat-count check");
-    return;
-  }
-  try {
-    // An independent tie between the statute and our own officials data: a
-    // district cannot seat more representatives than it elects. `<=` rather
-    // than `=` because a vacancy is normal and must not turn this red — but a
-    // transcription that UNDERCOUNTS seats (the failure that would mis-size a
-    // district) still fails here.
-    const { rows } = await client.query<{ district_name: string; seated: string }>(
-      `SELECT o.district_name, count(*)::text AS seated
-         FROM public.officials o
-         JOIN public.governing_bodies gb ON gb.id = o.governing_body_id
-         JOIN public.jurisdictions p ON p.id = gb.jurisdiction_id AND p.type = 'state'
-        WHERE p.fips_code = '33'
-          AND gb.type = 'legislature_lower'
-          AND o.is_active
-          AND NOT COALESCE(o.is_synthetic, false)
-          AND o.district_name IS NOT NULL
-        GROUP BY 1`,
-    );
-    const seated = new Map(rows.map((r) => [r.district_name, Number(r.seated)]));
-    for (const d of districts) {
-      const n = seated.get(label(d)) ?? 0;
-      assert.ok(n <= d.seats,
-        `${label(d)}: ${n} representatives seated but the statute gives it ${d.seats}`);
-    }
-    const flotSeated = floterials.reduce((n, f) => n + (seated.get(label(f)) ?? 0), 0);
-    assert.equal(flotSeated, 58, "the 58 unlinked representatives are exactly the floterial seats");
-  } finally {
-    await client.end().catch(() => {});
-  }
 });

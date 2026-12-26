@@ -24,8 +24,9 @@ import * as path from "node:path";
 import { Client } from "pg";
 
 import { BASE_DROP, NEXT_DROP, DROP_1, DROP_2, bucketIn, landDrop } from "../../__tests__/lib/landing-fixture";
+import { cloneDsn } from "../../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const STAGES = ["donor-entities", "indiv-to-candidate", "indiv-to-committee"] as const;
 const NONE = { recipient_moved: 0, unexplained: 0 };
 

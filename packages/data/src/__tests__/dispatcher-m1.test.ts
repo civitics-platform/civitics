@@ -26,20 +26,19 @@
  *     revert payload.
  * Behavioural, against the local clone when the migration is applied there:
  * get_dispatcher_status() carries the dial. Skips when unreachable or unmigrated.
+ *
+ * FIX-1505: the cases that open the local clone are in dispatcher-m1.clone.test.ts.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
 import { RE_PIPELINE_FROM_LOCAL, sqlRegexToJs } from "../lib/cron-job-pipelines";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 /** Exactly one file per suffix. Lazy, so a missing file fails each test, not the load. */
 function one(suffix: string): string {
@@ -310,38 +309,4 @@ test("the revert payload: the row back to `at`, the bulk's unit_call, the cutove
   assert.doesNotMatch(code, /platform_dials/, "pause is set by hand, never by the payload");
   assert.match(read(path.join(ROOT, "scripts", "fix1311-unpark-derived-layer-crons.sql")),
     /valid ONLY after scripts\/fix1316-revert-donor-rollup-return\.sql has run/);
-});
-
-// ---------------------------------------------------------------------------
-// Behavioural — the clone, when migrated
-// ---------------------------------------------------------------------------
-
-test("clone: get_dispatcher_status() carries dials.rearm_cooldown_seconds and the wrapper exists", async (t) => {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
-  try {
-    const col = await c.query(
-      "SELECT 1 FROM information_schema.columns WHERE table_name = 'platform_dials' AND column_name = 'rearm_cooldown_seconds'",
-    );
-    if (col.rowCount === 0) {
-      t.skip("FIX-1316 not applied on this DB");
-      return;
-    }
-    const s = (await c.query("SELECT public.get_dispatcher_status() AS s")).rows[0].s;
-    assert.equal(typeof s.dials.rearm_cooldown_seconds, "number");
-    const p = await c.query(
-      "SELECT prokind, proconfig, prosecdef FROM pg_proc WHERE proname = 'donor_rollup_rebuild_bulk_dispatched' AND pronamespace = 'public'::regnamespace",
-    );
-    assert.equal(p.rowCount, 1);
-    assert.equal(p.rows[0].prokind, "p");
-    assert.equal(p.rows[0].proconfig, null);
-    assert.equal(p.rows[0].prosecdef, false);
-  } finally {
-    await c.end();
-  }
 });

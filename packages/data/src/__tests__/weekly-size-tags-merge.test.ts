@@ -29,23 +29,29 @@
  * `active` flag is NOT asserted here: D4 switches a parked job on, local parks
  * it again by convention (local mirrors prod's migration history, not its
  * runtime), and the prod read-back checks `active = true`.
+ *
+ * FIX-1505: the cases that open the local clone are in weekly-size-tags-merge.clone.test.ts.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
+import {
+  MIGRATIONS,
+  PRIOR,
+  read,
+  body,
+  stripComments,
+  WEEKLY_IF,
+  GATE,
+  LOCK,
+  workMemProblems,
+  gateProblems,
+} from "./lib/weekly-size-tags-merge";
 
-const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 // Found by suffix so a version bump at landing time does not orphan the anchors.
 const MIGRATION_SUFFIX = "_fix1284_weekly_merge_work_mem_box_gate.sql";
-const PRIOR = path.join(MIGRATIONS, "20261001010000_fix1248_weekly_size_tags_merge.sql");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-const read = (f: string) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
 
 function bySuffix(suffix: string): string {
   const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(suffix));
@@ -68,64 +74,6 @@ function procOnly(src: string): string {
 }
 
 const PROC = "CREATE OR REPLACE PROCEDURE public.run_rule_taggers(";
-const TRIO = ["scan", "delete", "insert"] as const;
-
-/** A routine's body, between its opening and closing dollar-quote. */
-function body(src: string, signature: string): string {
-  const i = src.indexOf(signature);
-  assert.notEqual(i, -1, `routine not found: ${signature}`);
-  const m = src.slice(i).match(/AS \$(function|procedure)\$([\s\S]*?)\$\1\$/);
-  assert.ok(m, `no dollar-quoted body after ${signature}`);
-  return m[2] as string;
-}
-
-/** `--` comments removed, so an anchor never matches prose. */
-const stripComments = (s: string) => s.replace(/--[^\n]*/g, "");
-
-const SCAN_CALL = "public.rebuild_financial_entity_size_tags_scan()";
-const WEEKLY_IF = "IF p_cadence = 'weekly' THEN";
-const SET_64 = "SET work_mem = '64MB';";
-const SET_256 = "SET work_mem = '256MB';";
-const GATE = "public.box_backoff_gate('rule-taggers-weekly', 600)";
-const LOCK = "pg_try_advisory_lock(c_lock_key)";
-
-/** Everything wrong with D1 in a procedure definition; [] = the FIX-1284 + cc-210 M1 shape. */
-function workMemProblems(def: string): string[] {
-  const p: string[] = [];
-  const code = stripComments(def);
-  const scan = code.indexOf(SCAN_CALL);
-  if (scan < 0) return ["no _scan call"];
-  const branch = code.lastIndexOf(WEEKLY_IF, scan);
-  const running = code.indexOf("VALUES ('run_rule_taggers', 'running'");
-  // cc-210 M1 — the daily's SET is 64MB now (it was 256MB through FIX-1284).
-  if (code.includes(SET_256)) p.push("the daily still reads 256MB (cc-210 M1: 64MB)");
-  const daily = code.indexOf(SET_64);
-  if (!(daily >= 0 && daily < running)) p.push("no SET work_mem = '64MB' before the running row (the daily's)");
-  const weekly = code.indexOf(SET_64, branch);
-  if (!(branch > running && weekly > branch && weekly < scan)) {
-    p.push("no SET work_mem = '64MB' between the weekly branch and the _scan call");
-  }
-  const n = code.split(SET_64).length - 1;
-  if (n !== 2) p.push(`${n} SETs of work_mem 64MB (want 2: the daily's, then the weekly's own)`);
-  return p;
-}
-
-/** Everything wrong with D2 in a procedure definition; [] = the FIX-1284 shape. */
-function gateProblems(def: string): string[] {
-  const p: string[] = [];
-  const code = stripComments(def);
-  const gate = code.indexOf(GATE);
-  const lock = code.indexOf(LOCK);
-  if (gate < 0) return ["no box_backoff_gate('rule-taggers-weekly', 600)"];
-  if (!(lock > gate)) p.push("gate after the lock (P1-A: a waiting firing must hold nothing)");
-  const cond = code.lastIndexOf(WEEKLY_IF, gate);
-  if (cond < 0 || /\bEND IF;/.test(code.slice(cond, gate))) p.push("the gate is not inside a weekly-only IF");
-  if (!/'box saturated after %s s: %s'/.test(code)) p.push("skip_reason is not the P1-A vocabulary");
-  const ret = code.indexOf("RETURN;", gate);
-  if (!(ret > gate && ret < lock)) p.push("the skip does not RETURN before the lock");
-  if (/box_is_saturated\(/.test(code)) p.push("reads box_is_saturated directly (the gate is the one reader)");
-  return p;
-}
 
 // ---------------------------------------------------------------------------
 // Source anchors — no database.
@@ -201,68 +149,4 @@ test("FIX-1284 D4: re-activation by NAME, guarded on NOT active, never unschedul
   assert.match(code, /cron\.alter_job\(job_id := v_jobid, active := true\)/);
   assert.doesNotMatch(code, /cron\.(un)?schedule\s*\(/, "unschedule + schedule mints a new jobid and loses history");
   assert.doesNotMatch(code, /jobid\s*=\s*\d+/, "never a hard-coded jobid — 12 on prod, 24 on the clone");
-});
-
-// ---------------------------------------------------------------------------
-// The local DB — skipped when unreachable.
-// ---------------------------------------------------------------------------
-
-async function connect(t: { skip: (m: string) => void }): Promise<Client | null> {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-    return c;
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return null;
-  }
-}
-
-type Live = { d: string; cfg: string[] | null };
-const live = async (c: Client): Promise<Live> =>
-  (await c.query<Live>(
-    `SELECT pg_get_functiondef('public.run_rule_taggers(text)'::regprocedure) AS d, proconfig AS cfg
-       FROM pg_proc WHERE oid = 'public.run_rule_taggers(text)'::regprocedure`)).rows[0]!;
-
-test("FIX-1284 local (1): the live weekly branch SETs work_mem 64MB before the _scan call; the daily is 64MB (cc-210 M1)", async (t) => {
-  const c = await connect(t);
-  if (!c) return;
-  try {
-    assert.deepEqual(workMemProblems((await live(c)).d), []);
-  } finally {
-    await c.end();
-  }
-});
-
-test("FIX-1284 local (2): the live procedure calls box_backoff_gate('rule-taggers-weekly', 600) before the lock", async (t) => {
-  const c = await connect(t);
-  if (!c) return;
-  try {
-    assert.deepEqual(gateProblems((await live(c)).d), []);
-  } finally {
-    await c.end();
-  }
-});
-
-test("FIX-1284 local (3)-(5): proconfig IS NULL; the trio is the 1248 file's; the job's slot and command", async (t) => {
-  const c = await connect(t);
-  if (!c) return;
-  try {
-    assert.equal((await live(c)).cfg, null, "(3) a COMMITting procedure carries no proconfig");
-    const prior = read(PRIOR);
-    for (const f of TRIO) {
-      const sig = `public.rebuild_financial_entity_size_tags_${f}()`;
-      const src: string = (await c.query<{ s: string }>(
-        `SELECT prosrc AS s FROM pg_proc WHERE oid = '${sig}'::regprocedure`)).rows[0]!.s;
-      assert.equal(src, body(prior, `CREATE OR REPLACE FUNCTION ${sig.slice(0, -1)}`), `(4) ${sig} is the 1248 body`);
-    }
-    const job = (await c.query<{ schedule: string; command: string }>(
-      "SELECT schedule, command FROM cron.job WHERE jobname = 'rule-taggers-weekly'")).rows[0];
-    if (job) {
-      assert.equal(job.schedule, "0 16 * * 2", "(5) Tuesday 16:00 UTC");
-      assert.equal(job.command, "CALL public.run_rule_taggers('weekly');");
-    }
-  } finally {
-    await c.end();
-  }
 });

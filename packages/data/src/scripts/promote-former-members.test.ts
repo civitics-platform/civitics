@@ -76,8 +76,9 @@ import { parseLegislatorTerms, planFormerMembers, formerMemberSet, type FeedMemb
 import { FORMER_REVIEWED_COLUMNS, FORMER_REVIEWED_FORMAT, parseFormerReviewedList, renderReviewedIdentity } from "../pipelines/congress/former-members-reviewed";
 import { parsePlumDataset } from "../pipelines/congress/former-members-plum";
 import type { FeedOf } from "../pipelines/congress/legislator-ids-report";
+import { cloneDsn } from "../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const LOCAL_ID = "postgres@127.0.0.1:54322/postgres";
 
 // ---------------------------------------------------------------------------

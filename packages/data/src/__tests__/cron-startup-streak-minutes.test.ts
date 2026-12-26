@@ -13,14 +13,15 @@
  * cron.job_run_details rows (no FK to cron.job, explicit runids — postgres has
  * no USAGE on cron.runid_seq) for jobids no real job uses, shaped as cc-153
  * measured them on prod. Only those jobids are asserted on; the clone's own
- * history is left alone. Skips when the DB is unreachable or unmigrated.
+ * history is left alone. Runs only with
+ * CIVITICS_CLONE_TESTS=1 (FIX-1505), and skips when unmigrated.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
+import { openClone } from "./lib/clone-db";
 
 const MIGRATIONS_DIR = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations");
 const DEFINES = "CREATE OR REPLACE FUNCTION public.check_cron_job_health(";
@@ -33,8 +34,6 @@ const MIGRATION = path.join(
     .filter((f) => fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8").includes(DEFINES))
     .pop()!,
 );
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 function fnSource(): string {
   const src = fs.readFileSync(MIGRATION, "utf8");
@@ -62,13 +61,8 @@ type Streak = { jobid: number; streak: number; interval_minutes: number; streak_
 type Tiers = { streak_threshold: number; streak_minutes_threshold: number; per_job: Streak[] };
 
 test("FIX-1220: cc-153's fixtures on the clone (rolled back)", async (t) => {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
+  const c = await openClone(t);
+  if (!c) return;
   try {
     const fn = await c.query("SELECT prosrc FROM pg_proc WHERE proname = 'check_cron_job_health' AND pronamespace = 'public'::regnamespace");
     if (fn.rowCount === 0 || !String(fn.rows[0].prosrc).includes("v_streak_min")) {

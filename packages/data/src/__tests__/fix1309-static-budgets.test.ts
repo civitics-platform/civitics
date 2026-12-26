@@ -37,11 +37,12 @@ import {
   Q_CRON_JOB_BUDGET_STATIC,
   cronJobBudgetStatic,
 } from "../lib/cron-job-budget-static";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const LOCAL_URL =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  cloneDsn();
 
 /** The newest migration that defines public.dispatch_one_unit, and its body (comments stripped). */
 function newestDispatchOneUnit(): { file: string; code: string } {

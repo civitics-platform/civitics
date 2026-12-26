@@ -32,8 +32,9 @@ import {
   type TagInsert,
   type TagWriteCount,
 } from "./rules";
+import { cloneDsn } from "../../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const id = (n: number) => `c4230000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 

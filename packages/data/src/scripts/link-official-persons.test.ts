@@ -74,8 +74,9 @@ import { readManifest } from "./remediation-manifest";
 import type { TxControl } from "./promote-former-members";
 import { parseExecutive, parseReviewedList, planPersonLinks, type PersonRow } from "../pipelines/congress/person-links";
 import type { FeedMember } from "../pipelines/congress/former-members";
+import { cloneDsn } from "../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const LOCAL_ID = "postgres@127.0.0.1:54322/postgres";
 const MIGRATION_FILE = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations", "20261202001000_fix1475_people_official_person_links.sql");
 

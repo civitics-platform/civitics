@@ -23,6 +23,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
@@ -228,7 +229,7 @@ test("(4) clone rehearsal (r1)-(r6): classes, the dispatched skip, live and slot
   }
   const { Client } = await import("pg");
   const c = new Client({
-    connectionString: process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+    connectionString: cloneDsn(),
     connectionTimeoutMillis: 2500,
   });
   try {
@@ -407,7 +408,7 @@ test("(6) clone: the windows, the box and the io: keys by class", async (t) => {
   }
   const { Client } = await import("pg");
   const c = new Client({
-    connectionString: process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
+    connectionString: cloneDsn(),
     connectionTimeoutMillis: 2500,
   });
   await c.connect();

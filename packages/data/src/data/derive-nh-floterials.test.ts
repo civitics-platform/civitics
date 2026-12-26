@@ -19,39 +19,22 @@
  *      Belknap 8 — the partial unique index is what guarantees it.
  *
  * Every case runs inside a transaction that is ROLLED BACK, so the suite leaves
- * the local database exactly as it found it. Skips when 127.0.0.1:54322 is
- * unreachable.
+ * the local database exactly as it found it. Runs only with
+ * CIVITICS_CLONE_TESTS=1 (FIX-1505).
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Client } from "pg";
-
-const LOCAL_DB_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-async function connectOrNull(): Promise<Client | null> {
-  const client = new Client({
-    connectionString: LOCAL_DB_URL,
-    application_name: "civitics_derive_nh_floterials_test",
-    connectionTimeoutMillis: 3000,
-  });
-  try {
-    await client.connect();
-    return client;
-  } catch {
-    await client.end().catch(() => {});
-    return null;
-  }
-}
+import type { Client } from "pg";
+import { openClone } from "../__tests__/lib/clone-db";
 
 /** Run `fn` inside a transaction and always roll it back. */
-async function inRollback(fn: (c: Client) => Promise<void>): Promise<boolean> {
-  const client = await connectOrNull();
-  if (!client) return false;
+async function inRollback(t: { skip: (m: string) => void }, fn: (c: Client) => Promise<void>): Promise<void> {
+  const client = await openClone(t);
+  if (!client) return;
   try {
     await client.query("BEGIN");
     await fn(client);
-    return true;
   } finally {
     await client.query("ROLLBACK").catch(() => {});
     await client.end().catch(() => {});
@@ -62,17 +45,16 @@ const derive = async (c: Client): Promise<number> =>
   Number((await c.query<{ n: string }>("SELECT public.derive_nh_floterials()::text AS n")).rows[0]!.n);
 
 test("a second call over unchanged base geometry writes nothing", async (t) => {
-  const ran = await inRollback(async (c) => {
+  await inRollback(t, async (c) => {
     // The migration already seeded these, so the first call here is itself the
     // no-op case; assert both to be explicit about which is which.
     assert.equal(await derive(c), 0, "the seeded state should already be current");
     assert.equal(await derive(c), 0, "and stay current");
   });
-  if (!ran) t.skip("local Postgres unreachable");
 });
 
 test("a changed base geometry re-unions the floterial IN PLACE, same row id", async (t) => {
-  const ran = await inRollback(async (c) => {
+  await inRollback(t, async (c) => {
     const before = (await c.query<{ id: string; area: string }>(
       `SELECT id, ST_Area(boundary_geometry)::text AS area
          FROM public.jurisdictions
@@ -104,11 +86,10 @@ test("a changed base geometry re-unions the floterial IN PLACE, same row id", as
     // And it settles: a further call over the now-consistent state is a no-op.
     assert.equal(await derive(c), 0);
   });
-  if (!ran) t.skip("local Postgres unreachable");
 });
 
 test("a missing base row raises and names the floterial — never a partial union", async (t) => {
-  const ran = await inRollback(async (c) => {
+  await inRollback(t, async (c) => {
     // Take base district 004 (Belmont) out of reach of the resolver without
     // deleting it: Belknap 8 names 003 and 004, so it can now resolve only one.
     await c.query(
@@ -127,11 +108,10 @@ test("a missing base row raises and names the floterial — never a partial unio
       },
     );
   });
-  if (!ran) t.skip("local Postgres unreachable");
 });
 
 test("a base row with no geometry counts as missing, not as an empty union", async (t) => {
-  const ran = await inRollback(async (c) => {
+  await inRollback(t, async (c) => {
     // A NULL boundary would make ST_Union silently skip it and produce a valid
     // polygon covering one town too few — the exact failure the guard exists for.
     await c.query(
@@ -140,12 +120,11 @@ test("a base row with no geometry counts as missing, not as an empty union", asy
           AND metadata->>'chamber'='lower' AND metadata->>'district_id'='004'`);
     await assert.rejects(() => derive(c), /base districts missing/i);
   });
-  if (!ran) t.skip("local Postgres unreachable");
 });
 
 test("derive_nh_floterials is not executable by anon or authenticated", async (t) => {
-  const client = await connectOrNull();
-  if (!client) { t.skip("local Postgres unreachable"); return; }
+  const client = await openClone(t);
+  if (!client) return;
   try {
     const { rows } = await client.query<{ role: string; ok: boolean }>(
       `SELECT r AS role,

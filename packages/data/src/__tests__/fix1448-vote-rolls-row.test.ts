@@ -24,11 +24,11 @@ import { pathToFileURL } from "node:url";
 import { Client } from "pg";
 import { atCurrentPins, read, stripComments } from "./lib/migration-text";
 import { PIPELINE } from "../pipelines/congress/vote-rolls";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const FILE_NAME = "20261127001000_fix1448_vote_rolls_registry_row.sql";
 const FILE = () => read(path.join(MIGRATIONS, FILE_NAME));

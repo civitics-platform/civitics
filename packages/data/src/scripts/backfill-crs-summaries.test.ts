@@ -37,8 +37,9 @@ import {
   type RunSummary,
 } from "./backfill-crs-summaries";
 import { runBillDetails, type HoldReading, type TxControl } from "../pipelines/congress/bill-details";
+import { cloneDsn } from "../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 // ---------------------------------------------------------------------------
 // Unit

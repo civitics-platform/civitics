@@ -25,13 +25,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { MOVED_LINEAGE, movedState, read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const SUFFIX = "_fix1357_cap_mb_rederived_for_hash_mem_one.sql";
 const REVERT = path.join(ROOT, "scripts", "fix1357-revert-cap-mb.sql");
 const LOCAL_URL =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  cloneDsn();
 
 /**
  * Where each row's cap came from. `body` / `callee` / `role` are 2 × a work_mem

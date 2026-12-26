@@ -20,10 +20,10 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { Client } from "pg";
 import { read } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 const STATS = "entity_connection_stats_windows";
 const DON = "donations_incr_windows";
 

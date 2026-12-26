@@ -19,38 +19,16 @@
  * a row 2 h old with a fresh heartbeat survives reap_stale_sync_log(60) while
  * the same row with a 2-hour-old heartbeat is reaped. RED before
  * `migration up --local`.
+ *
+ * FIX-1505: the cases that open the local clone are in fix1291-reaper-heartbeat.clone.test.ts.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
+import { MIGRATIONS, SIGNATURE, read, migration, body } from "./lib/fix1291-reaper-heartbeat";
 
-const ROOT = path.join(__dirname, "..", "..", "..", "..");
-const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const SUFFIX = "_fix1291_reaper_heartbeat_usaspending_hold.sql";
 const PRIOR = "20260731000000_fix944_resumable_donor_rollup.sql";
-const SIGNATURE = "CREATE OR REPLACE FUNCTION public.reap_stale_sync_log(stale_minutes INT DEFAULT 10)";
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-const read = (f: string) => fs.readFileSync(f, "utf8").replace(/\r\n/g, "\n");
-
-function migration(): string {
-  const hits = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(SUFFIX));
-  assert.equal(hits.length, 1, `expected exactly one *${SUFFIX}, found ${hits.join(", ") || "none"}`);
-  return read(path.join(MIGRATIONS, hits[0] as string));
-}
-
-/** The routine body between `AS $$` and the closing `$$`. */
-function body(src: string): string {
-  const i = src.indexOf(SIGNATURE);
-  assert.notEqual(i, -1, "reap_stale_sync_log not found");
-  const m = src.slice(i).match(/AS (\$\w*\$)([\s\S]*?)\1/);
-  assert.ok(m, "no dollar-quoted body");
-  return m[2] as string;
-}
 
 const stripComments = (s: string) => s.replace(/--[^\n]*/g, "");
 
@@ -139,67 +117,4 @@ test("the hold rows: both usaspending pipelines, note present, not a session-rel
   }
   assert.match(ins, /ON CONFLICT \(pipeline\) DO NOTHING;/);
   assert.doesNotMatch(ins, /'prod session held: /, "clearGuardedHolds() would clear a hold spelled that way");
-});
-
-// ---------------------------------------------------------------------------
-// Against the local DB
-// ---------------------------------------------------------------------------
-
-async function local(): Promise<Client | null> {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 3000 });
-  try {
-    await c.connect();
-    return c;
-  } catch {
-    return null;
-  }
-}
-
-test("local: the live reaper is the file's body, and the hold rows exist", async (t) => {
-  const c = await local();
-  if (!c) { t.skip("local DB unreachable"); return; }
-  try {
-    const r = await c.query<{ prosrc: string; proconfig: string[] | null }>(
-      `SELECT prosrc, proconfig FROM pg_proc WHERE oid = 'public.reap_stale_sync_log(integer)'::regprocedure`,
-    );
-    assert.equal(r.rows[0]?.prosrc.replace(/\r\n/g, "\n"), body(migration()), "migration up --local not applied?");
-    assert.equal(r.rows[0]?.proconfig, null);
-    const h = await c.query<{ pipeline: string }>(
-      `SELECT pipeline FROM public.rollup_watch_overrides
-        WHERE pipeline LIKE 'usaspending%' AND held_since IS NOT NULL AND hold_reason LIKE 'FIX-1291%'
-        ORDER BY 1`,
-    );
-    assert.deepEqual(h.rows.map((x) => x.pipeline), ["usaspending_bulk", "usaspending_bulk_assistance"]);
-  } finally {
-    await c.end();
-  }
-});
-
-test("local: a 2-hour-old row with a fresh heartbeat survives reap(60); a stale heartbeat is reaped (rolled back)", async (t) => {
-  const c = await local();
-  if (!c) { t.skip("local DB unreachable"); return; }
-  try {
-    await c.query("BEGIN");
-    const ins = await c.query<{ id: string }>(
-      `INSERT INTO public.data_sync_log (pipeline, status, started_at, metadata)
-       VALUES ('fix1291_test', 'running', now() - interval '2 hours',
-               jsonb_build_object('heartbeat_at', now() - interval '30 seconds')),
-              ('fix1291_test', 'running', now() - interval '2 hours',
-               jsonb_build_object('heartbeat_at', now() - interval '2 hours')),
-              ('fix1291_test', 'running', now() - interval '2 hours', '{}'::jsonb),
-              ('fix1291_test', 'running', now() - interval '2 hours',
-               jsonb_build_object('heartbeat_at', 'not a timestamp'))
-       RETURNING id`,
-    );
-    const [fresh, stale, never, junk] = ins.rows.map((r) => r.id);
-    const reaped = await c.query<{ id: string }>(`SELECT id FROM public.reap_stale_sync_log(60)`);
-    const ids = new Set(reaped.rows.map((r) => r.id));
-    assert.equal(ids.has(fresh!), false, "a heartbeat 30 s old: alive, not reaped");
-    assert.equal(ids.has(stale!), true, "a heartbeat 2 h old: reaped on the same 60-min rule");
-    assert.equal(ids.has(never!), true, "no heartbeat: judged on started_at, as before");
-    assert.equal(ids.has(junk!), true, "a malformed stamp falls back to started_at instead of throwing");
-  } finally {
-    await c.query("ROLLBACK").catch(() => {});
-    await c.end();
-  }
 });

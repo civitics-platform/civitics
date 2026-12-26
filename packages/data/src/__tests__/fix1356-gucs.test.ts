@@ -26,13 +26,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
 const SUFFIX = "_fix1356_parallel_zero_hash_mem_one.sql";
 const REVERT = path.join(ROOT, "scripts", "fix1356-revert-parallel-hash.sql");
 const LOCAL_URL =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+  cloneDsn();
 
 /** cc-252 read 2 (prod, 2026-10-28 00:47Z): pg_db_role_setting for the two roles in database postgres. */
 const PRIOR: Record<string, string[] | null> = {

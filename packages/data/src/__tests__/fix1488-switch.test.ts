@@ -24,14 +24,14 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { Client } from "pg";
 import { read, stripComments } from "./lib/migration-text";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const ON = () => read(path.join(ROOT, "scripts", "fix1488-switch-on.sql"));
 const OFF = () => read(path.join(ROOT, "scripts", "fix1488-switch-off.sql"));
 const PREMISES = () => read(path.join(ROOT, "scripts", "fix1488-read-switch-premises.sql"));
 const MIG = (f: string) => read(path.join(ROOT, "supabase", "migrations", f));
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const KEY = "search_index_person_rows";
 const ON_VALUE = { enabled: true };

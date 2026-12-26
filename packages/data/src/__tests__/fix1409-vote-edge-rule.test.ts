@@ -41,11 +41,11 @@ import { body, header, read, stripComments } from "./lib/migration-text";
 import { proofGate } from "./lib/proof-gate";
 import passageQuestions from "../pipelines/congress/passage-questions.json";
 import { FEDERAL_ROLL_CALL_ID, voteQuestionClass } from "../pipelines/congress/bill-status";
+import { cloneDsn } from "./lib/clone-db";
 
 const ROOT = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 const FILE_NAME = "20261117000000_fix1409_vote_edge_question_rule.sql";
 const FILE = () => read(path.join(MIGRATIONS, FILE_NAME));

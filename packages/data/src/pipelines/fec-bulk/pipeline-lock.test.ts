@@ -6,9 +6,8 @@
  *   2. Integration: two concurrent `acquireFecPipelineLock()` calls against the
  *      LOCAL Docker DB — the second must be refused, and must succeed again once
  *      the first releases. Run only under CIVITICS_DB_HEAVY_TESTS=1 (FIX-1267:
- *      they take a prod_session_state() writer key), and SKIPPED (not failed)
- *      when no local DB is reachable so `pnpm test` stays green with Docker down
- *      / in CI.
+ *      they take a prod_session_state() writer key) with CIVITICS_CLONE_TESTS=1
+ *      beside it (FIX-1505).
  *
  * The integration case is the two-invocation proof the FIX-1067 bullet asks for,
  * reduced to the interlock itself so it does not need two 2.5-hour pipeline runs
@@ -19,11 +18,13 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Client } from "pg";
 import {
   acquireFecPipelineLock,
   pipelineLockDisabled,
   FEC_PIPELINE_LOCK_NAME,
 } from "./pipeline-lock";
+import { cloneDsn, openClone } from "../../__tests__/lib/clone-db";
 
 // ---------------------------------------------------------------------------
 // Pure
@@ -47,28 +48,6 @@ test("pipelineLockDisabled: everything else keeps the interlock on", () => {
 // Integration — local Docker DB only
 // ---------------------------------------------------------------------------
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-/**
- * Pin the interlock at the local DB whatever `.env.local` says — this test must
- * never be able to take a lock on prod — and report whether it is reachable.
- */
-async function localDbReachable(): Promise<boolean> {
-  process.env.SUPABASE_DB_URL = LOCAL_DSN;
-  delete process.env.FEC_PIPELINE_LOCK;
-  try {
-    const { Client } = await import("pg");
-    // Generous: the whole suite runs its files in parallel, so a 2s budget was
-    // enough to make this skip spuriously on a loaded box.
-    const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 15_000 });
-    await c.connect();
-    await c.end();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * FIX-1267 — the integration cases run only under CIVITICS_DB_HEAVY_TESTS=1.
  * Each one takes `fec_bulk_pipeline`, which is one of prod_session_state()'s
@@ -84,10 +63,12 @@ async function integrationGate(t: { skip: (m: string) => void }): Promise<boolea
     t.skip("set CIVITICS_DB_HEAVY_TESTS=1 — takes the fec_bulk_pipeline writer key on the local clone");
     return false;
   }
-  if (!(await localDbReachable())) {
-    t.skip("local Docker DB not reachable");
-    return false;
-  }
+  const c = await openClone(t);
+  if (!c) return false;
+  await c.end();
+  // acquireFecPipelineLock() composes its own DSN: pin it at the clone.
+  process.env.SUPABASE_DB_URL = cloneDsn();
+  delete process.env.FEC_PIPELINE_LOCK;
   return true;
 }
 
@@ -135,11 +116,10 @@ test("interlock: FEC_PIPELINE_LOCK=off bypasses cleanly", async (t) => {
 
 test("interlock: session scope means a dead holder strands nothing", async (t) => {
   if (!(await integrationGate(t))) return;
-  const { Client } = await import("pg");
 
   // Simulate a crashed pipeline: take the lock on a connection, then drop the
   // connection without ever unlocking.
-  const ghost = new Client({ connectionString: LOCAL_DSN });
+  const ghost = new Client({ connectionString: cloneDsn() });
   await ghost.connect();
   await ghost.query(`SELECT pg_advisory_lock(hashtext($1)::bigint)`, [FEC_PIPELINE_LOCK_NAME]);
   await ghost.end();

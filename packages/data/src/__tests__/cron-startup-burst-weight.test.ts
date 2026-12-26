@@ -15,15 +15,16 @@
  * cron.job_run_details rows for jobids no real job uses, in an hourly bucket
  * the clone's own history leaves empty. cc-156's two fixtures: 9 failures of a
  * 2-minute job plus 2 of an every-minute job = 10.0 (escalates, 11 runs), and
- * 9 + 1 = 9.5 (does not, although 10 runs reached the old threshold). Skips
- * when the DB is unreachable or unmigrated.
+ * 9 + 1 = 9.5 (does not, although 10 runs reached the old threshold). Runs only with
+ * CIVITICS_CLONE_TESTS=1 (FIX-1505), and skips when unmigrated.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Client } from "pg";
+import type { Client } from "pg";
+import { openClone } from "./lib/clone-db";
 
 const MIGRATIONS_DIR = path.join(__dirname, "..", "..", "..", "..", "supabase", "migrations");
 const DEFINES = "CREATE OR REPLACE FUNCTION public.check_cron_job_health(";
@@ -36,8 +37,6 @@ const MIGRATION = path.join(
     .filter((f) => fs.readFileSync(path.join(MIGRATIONS_DIR, f), "utf8").includes(DEFINES))
     .pop()!,
 );
-const LOCAL_DSN =
-  process.env["SUPABASE_DB_URL"] ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
 function fnSource(): string {
   const src = fs.readFileSync(MIGRATION, "utf8");
@@ -105,13 +104,8 @@ async function scenario(c: Client, probeFailures: number): Promise<{ bucket: Dat
 }
 
 async function onClone(t: { skip: (m: string) => void }, body: (c: Client) => Promise<void>): Promise<void> {
-  const c = new Client({ connectionString: LOCAL_DSN, connectionTimeoutMillis: 2500 });
-  try {
-    await c.connect();
-  } catch {
-    t.skip("local Docker DB unreachable");
-    return;
-  }
+  const c = await openClone(t);
+  if (!c) return;
   try {
     const fn = await c.query("SELECT prosrc FROM pg_proc WHERE proname = 'check_cron_job_health' AND pronamespace = 'public'::regnamespace");
     if (fn.rowCount === 0 || !String(fn.rows[0].prosrc).includes("weighted_n")) {

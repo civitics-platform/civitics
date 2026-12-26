@@ -50,8 +50,9 @@ import {
   type TxControl,
 } from "./bill-details";
 import { buildBioguideResolver, type BillDetailResponse, type CosponsorsPage } from "./bill-details-parse";
+import { cloneDsn } from "../../__tests__/lib/clone-db";
 
-const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const LOCAL_DSN = cloneDsn();
 
 function fixture<T>(name: string): T {
   return JSON.parse(readFileSync(join(__dirname, "__fixtures__", name), "utf8")) as T;

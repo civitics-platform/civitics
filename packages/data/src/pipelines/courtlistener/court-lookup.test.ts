@@ -7,6 +7,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolveJudicialGovBodies } from "./writer";
+import { noDatabase } from "../../__tests__/lib/no-database";
+
+// refreshPrimarySourceDirect() opens its own connection, whatever client it is handed.
+noDatabase();
 
 type Res = { data: Array<Record<string, unknown>> | null; error: { message: string; code?: string } | null };
 

@@ -7,13 +7,14 @@
  * executing a tail step they never declared. This extends the same guard to the
  * helper those scripts now delegate to, because the failure mode moved with the
  * code: a step added here is a step added to four callers at once.
+ *
+ * FIX-1505: the cases that open the local clone are in fr-rewrite-drain.clone.test.ts.
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as path from "path";
-
 import {
   EC_LOCK_ATTEMPTS,
   EC_PARTIAL_MONEY_EDGE_DONORS,
@@ -274,36 +275,6 @@ test("FIX-1211 the step is declared manifest-scoped and never defers", () => {
   assert.ok(s, "the step must be in the declared tail table (rule 62)");
   assert.equal(s.cls, "manifest");
   assert.equal(s.deferred, false);
-});
-
-test("FIX-1210 the EC delete PARSES against the real schema", async (t) => {
-  // This is the test that would have caught it. The assertions above regex a
-  // string, and a string cannot know that `connection_type` is an enum or that
-  // `evidence_id` was never a column. Only the server knows. PREPARE parses and
-  // plans without executing, so this touches no rows.
-  const { Client } = await import("pg");
-  const client = new Client({
-    connectionString: "postgresql://postgres:postgres@127.0.0.1:54322/postgres",
-    connectionTimeoutMillis: 3000,
-  });
-  try {
-    await client.connect();
-  } catch {
-    t.skip("local Docker Postgres not reachable");
-    return;
-  }
-  try {
-    await client.query(`PREPARE ec_stale_check (uuid[], text[]) AS ${EC_STALE_MONEY_EDGE_DELETE}`);
-    await client.query("DEALLOCATE ec_stale_check");
-    // FIX-1211 — the partial-donor read and the rebuild call, same treatment
-    // (rule 158). The rebuild PREPARE needs 20261003020000 applied locally.
-    await client.query(`PREPARE ec_partial_check (uuid[], text[]) AS ${EC_PARTIAL_MONEY_EDGE_DONORS}`);
-    await client.query("DEALLOCATE ec_partial_check");
-    await client.query(`PREPARE ec_rebuild_check (uuid[]) AS ${EC_REBUILD_DONOR_EDGES}`);
-    await client.query("DEALLOCATE ec_rebuild_check");
-  } finally {
-    await client.end();
-  }
 });
 
 // ---------------------------------------------------------------------------
