@@ -14,19 +14,30 @@
  *                                          baseline does not move
  *   --accept-gap                           read a delta although one before it
  *                                          may have been missed (listing.ts)
- *   --max-parts N                          parts this INVOCATION may process
+ *   --only-stored                          update the awards we hold, add none
+ *                                          (for the Fulls of older years)
+ *   --max-parts N                          parts this INVOCATION may load; a
+ *                                          part is 250,000 awards of the reduced
+ *                                          file (load.ts)
  *   --max-minutes N                        wall dial; checked at part boundaries
- *                                          and every 100k rows. A soft stop:
- *                                          the current flush finishes, nothing
- *                                          mid-part is checkpointed
+ *                                          and every 100k awards. A soft stop:
+ *                                          the current write finishes and the
+ *                                          next run goes on from that line
  *   --gate-wait-s N                        box_backoff_gate wait, default 1800.
  *                                          0 = gate OFF — local only
  *   --breather-s N                         sleep between parts, default 60
- *   --keep-archive / --no-keep-archive     keep the downloaded zip across
- *                                          invocations (standalone default ON,
- *                                          CI default OFF)
- *   --local-archive <zip>                  dev only: process this zip as the
- *                                          delta, skip the listing
+ *   --keep-archive / --no-keep-archive     keep the downloaded zip and its
+ *                                          reduction across invocations
+ *                                          (standalone default ON, CI OFF)
+ *   --witness N                            awards to compare with USASpending's
+ *                                          own record when a category completes,
+ *                                          0..200, default 200 (witness.ts)
+ *   --local-archive <zip>                  dev only: this zip is the run's one
+ *                                          archive, skip the listing
+ *   --shard K/N                            dev only: the awards whose key hashes
+ *                                          to K of N
+ *   --shard-keys <file>                    dev only: with --shard, these award
+ *                                          keys too, one a line
  *   --allow-prod                           createAdminClient's FIX-158 guard
  *
  * Both `--flag value` and `--flag=value` are accepted. An unknown flag is an
@@ -40,6 +51,7 @@
  */
 
 import type { BulkCategory } from "./index";
+import { WITNESS_AWARDS } from "./witness";
 
 export type CategoryChoice = BulkCategory | "both";
 export type UsaSpendingEntry = "standalone" | "ci";
@@ -59,6 +71,10 @@ export interface UsaSpendingFlags {
   /** --fy: that year's Full alone. null = the plan decides. */
   fullFy:       number | null;
   acceptGap:    boolean;
+  onlyStored:   boolean;
+  witness:      number;
+  shard:        { index: number; of: number } | null;
+  shardKeys:    string | null;
   allowProd:    boolean;
 }
 
@@ -78,8 +94,9 @@ export class UsaSpendingFlagError extends Error {
 
 const VALUE_FLAGS = new Set([
   "--category", "--max-parts", "--max-minutes", "--gate-wait-s", "--breather-s", "--local-archive", "--fy",
+  "--witness", "--shard", "--shard-keys",
 ]);
-const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap"]);
+const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap", "--only-stored"]);
 
 function toNumber(flag: string, raw: string, opts: { integer: boolean; min: number; max?: number }): number {
   const n = Number(raw);
@@ -139,6 +156,12 @@ export function parseUsaSpendingFlags(
   const gateRaw       = values.get("--gate-wait-s");
   const breatherRaw   = values.get("--breather-s");
   const fyRaw         = values.get("--fy");
+  const witnessRaw    = values.get("--witness");
+  const shardRaw      = values.get("--shard");
+  const shard         = shardRaw === undefined ? null : /^(\d+)\/(\d+)$/.exec(shardRaw);
+  if (shardRaw !== undefined && (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2]))) {
+    throw new UsaSpendingFlagError(`--shard ${JSON.stringify(shardRaw)}: expected K/N with 0 <= K < N`);
+  }
 
   if (bools.has("--keep-archive") && bools.has("--no-keep-archive")) {
     throw new UsaSpendingFlagError("--keep-archive and --no-keep-archive are mutually exclusive");
@@ -164,6 +187,12 @@ export function parseUsaSpendingFlags(
     localArchive: values.get("--local-archive") ?? null,
     fullFy:       fyRaw === undefined ? null : toNumber("--fy", fyRaw, { integer: true, min: FIRST_FULL_FY }),
     acceptGap:    bools.has("--accept-gap"),
+    onlyStored:   bools.has("--only-stored"),
+    witness:      witnessRaw === undefined
+      ? WITNESS_AWARDS
+      : toNumber("--witness", witnessRaw, { integer: true, min: 0, max: WITNESS_AWARDS }),
+    shard:        shard ? { index: Number(shard[1]), of: Number(shard[2]) } : null,
+    shardKeys:    values.get("--shard-keys") ?? null,
     allowProd:    bools.has("--allow-prod"),
   };
 
@@ -176,6 +205,15 @@ export function parseUsaSpendingFlags(
   }
   if (flags.allowProd && flags.localArchive !== null) {
     throw new UsaSpendingFlagError("--local-archive is a dev lever — refused with --allow-prod (FIX-1291)");
+  }
+  if (flags.allowProd && (flags.shard !== null || flags.shardKeys !== null)) {
+    throw new UsaSpendingFlagError("--shard loads a part of the awards: a rehearsal lever — refused with --allow-prod (FIX-1298)");
+  }
+  if (flags.allowProd && flags.witness === 0) {
+    throw new UsaSpendingFlagError("--witness 0 turns the check against USASpending off — refused with --allow-prod (FIX-1298)");
+  }
+  if (flags.shardKeys !== null && flags.shard === null) {
+    throw new UsaSpendingFlagError("--shard-keys adds awards to a --shard — pass both");
   }
   if (flags.localArchive !== null && categories.length !== 1) {
     throw new UsaSpendingFlagError(

@@ -20,7 +20,8 @@ test("defaults: both categories, gate 1800 s, breather 60 s, keep-archive ON sta
   assert.deepEqual(s, {
     category: "both", categories: ["contracts", "assistance"], force: false,
     maxParts: null, maxMinutes: null, gateWaitS: DEFAULT_GATE_WAIT_S, breatherS: DEFAULT_BREATHER_S,
-    keepArchive: true, localArchive: null, fullFy: null, acceptGap: false, allowProd: false,
+    keepArchive: true, localArchive: null, fullFy: null, acceptGap: false,
+    onlyStored: false, witness: 200, shard: null, shardKeys: null, allowProd: false,
   });
   assert.equal(DEFAULT_GATE_WAIT_S, 1800);
   assert.equal(DEFAULT_BREATHER_S, 60);
@@ -84,6 +85,18 @@ test("--fy names one Full and goes with neither --force nor --local-archive; --a
   assert.throws(() => parseUsaSpendingFlags(["--fy", "2025", "--force"], "standalone"), /--fy names the one Full/);
   assert.throws(() => parseUsaSpendingFlags(["--category", "contracts", "--fy", "2025", "--local-archive", "x.zip"], "standalone"), /--fy names the one Full/);
   assert.throws(() => parseUsaSpendingFlags(["--fy", "2006"], "standalone"), UsaSpendingFlagError);
+});
+
+test("--only-stored is for prod too; --shard and --witness 0 are not", () => {
+  const f = parseUsaSpendingFlags(["--category", "contracts", "--fy", "2025", "--only-stored", "--allow-prod"], "standalone");
+  assert.deepEqual([f.fullFy, f.onlyStored], [2025, true]);
+  assert.deepEqual(parseUsaSpendingFlags(["--shard", "7/16", "--shard-keys", "k.txt"], "standalone").shard, { index: 7, of: 16 });
+  assert.equal(parseUsaSpendingFlags(["--witness=60"], "standalone").witness, 60);
+  assert.throws(() => parseUsaSpendingFlags(["--shard", "7/16", "--allow-prod"], "standalone"), /rehearsal lever/);
+  assert.throws(() => parseUsaSpendingFlags(["--witness", "0", "--allow-prod"], "ci"), /refused with --allow-prod/);
+  assert.throws(() => parseUsaSpendingFlags(["--shard-keys", "k.txt"], "standalone"), /pass both/);
+  for (const bad of ["16/16", "x", "1/0"]) assert.throws(() => parseUsaSpendingFlags(["--shard", bad], "standalone"), UsaSpendingFlagError, bad);
+  assert.throws(() => parseUsaSpendingFlags(["--witness", "201"], "standalone"), UsaSpendingFlagError);
 });
 
 test("bad values and unknown flags are errors, not silent defaults", () => {

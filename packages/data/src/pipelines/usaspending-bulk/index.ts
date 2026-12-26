@@ -20,33 +20,37 @@
  *     baseline has not seen; otherwise the deltas since the baseline; --fy N
  *     that year's Full alone.
  *   - Each archive — Full OR Delta — holds MULTIPLE 1,000,000-row CSV parts
- *     inside one zip (FY2026 contracts Full = 3 parts, assistance = 4; the
- *     2026-09-24 contracts DELTA = 5 parts, 1.45 GB); ./zip.ts enumerates every
- *     part and we process them one at a time (FIX-766). Taking only the first
- *     part was a silent ~1/N truncation latent since inception.
- *   - Filters rows to agencies present in public.agencies (by name match)
- *   - resolveRecipients + upsertSpendingRelationshipsBatch live in ./writer.ts
- *   - Dedup key: contract_award_unique_key / assistance_award_unique_key
- *   - For assistance, filters to grant-shaped assistance_type_codes
- *     (./codes.ts); loans, insurance, and direct payments
- *     are skipped because the financial_relationships enum has no row for them.
+ *     inside one zip (the December 2026 contracts Full = 6 parts); ./zip.ts
+ *     enumerates every one (FIX-766).
+ *   - ./reduce.ts folds the whole archive to one line an AWARD first, outside
+ *     Postgres. ./amount.ts says what the award's total is. ./load.ts writes the
+ *     lines, a part at a time, through ./writer.ts applyAwards (FIX-1298).
+ *   - The agency is matched by name against public.agencies when a line is
+ *     written; an award with no agency of ours is counted and listed by name.
+ *   - The row's key is the AWARD key: contract_award_unique_key /
+ *     assistance_award_unique_key.
+ *   - For assistance, only grant-shaped assistance_type_codes (./codes.ts);
+ *     loans, insurance, and direct payments are skipped because the
+ *     financial_relationships enum has no row for them.
+ *   - `D` rows are never applied. An award that only `D` rows name, and that we
+ *     store, is listed in the run's metadata for a supervised step.
+ *   - ./witness.ts compares up to 200 awards with USASpending's own record.
  *
  * State: pipeline_state.usaspending_bulk_state (DB, JSONB per-category — FIX-739;
  *        see ./state.ts). Was a runner-local .usaspending-bulk-state.json that
  *        died with each ephemeral CI runner, so every dispatch re-ran Full and
  *        delta mode was dead in CI. Each DB holds its own state; a one-time lift
- *        migrates the legacy file's active-env slice on first run. EVERY run —
- *        Full or Delta (FIX-1274) — checkpoints per completed CSV part, so a
- *        killed or dial-stopped invocation resumes the same archive instead of
- *        restarting from part 1.
+ *        migrates the legacy file's active-env slice on first run. Every run
+ *        saves its place, a line of the reduced file, as it goes: a killed or
+ *        dial-stopped invocation goes on from there.
  *
  * FIX-1274 / FIX-1291 — a prod writer that can run for hours is made visible
  * and stoppable (ENGINEERING_PLAYBOOK rule C9):
  *   - the dials (./flags.ts): --category, --max-parts, --max-minutes,
  *     --gate-wait-s, --breather-s, --keep-archive, --local-archive, --fy,
- *     --accept-gap;
+ *     --accept-gap, --only-stored, --witness;
  *   - the box gate: box_backoff_gate('usaspending-bulk', N) before each part and
- *     at every 100k rows; not clear after the wait → the category stops
+ *     at every 100k awards; not clear after the wait → the category stops
  *     `partial` with metadata.gate;
  *   - a heartbeat: metadata.heartbeat_at on the data_sync_log row at every flush
  *     and part boundary — reap_stale_sync_log() reads it before started_at
@@ -65,6 +69,7 @@
  *   cd packages/data && pnpm run data:usaspending-bulk -- --category contracts --max-parts 2
  *   cd packages/data && pnpm run data:usaspending-bulk-assistance
  *   cd packages/data && pnpm run data:usaspending-bulk:prod -- --category contracts --max-minutes 240
+ *   cd packages/data && pnpm run data:usaspending-bulk:prod -- --category contracts --fy 2025 --only-stored
  */
 
 import * as https    from "https";
@@ -72,7 +77,6 @@ import * as http     from "http";
 import * as fs       from "fs";
 import * as path     from "path";
 import * as os       from "os";
-import { parse }     from "csv-parse";
 import type { Client } from "pg";
 import { createAdminClient } from "@civitics/db";
 import {
@@ -82,11 +86,7 @@ import {
   skipSync,
   type PipelineResult,
 } from "../sync-log";
-import {
-  resolveRecipients,
-  upsertSpendingRelationshipsBatch,
-  type SpendingRelationshipInput,
-} from "./writer";
+import { applyAwards } from "./writer";
 import { withDirectClient } from "../../lib/direct-pg-upsert";
 import { buildDbUrl } from "../../lib/heavy-rebuild";
 import {
@@ -95,10 +95,32 @@ import {
   type ProdSessionState,
 } from "../../lib/prod-session";
 import { prodSessionHoldReason } from "../nightly-hold";
-import { canonicalizeEntityName } from "../fec-bulk/writer";
-import { openCsvParts } from "./zip";
+import { awardTotal } from "./amount";
 import { classifyAssistanceCode } from "./codes";
+import {
+  addCounts,
+  emptyCounts,
+  loadPart,
+  PART_AWARDS,
+  settledAtZero,
+  type GateReading,
+  type LoadCounts,
+  type PartOutcome,
+  type StopReason,
+  type StopSignal,
+} from "./load";
 import { planRun, type ArchiveFile, type FyMeta } from "./listing";
+import { findReduction, readReduction, reduceArchive, removeReduction, type AwardSum, type Reduction } from "./reduce";
+import {
+  chooseWitnesses,
+  fetchAwardTotal,
+  hashOf,
+  readWitness,
+  WITNESS_AWARDS,
+  WitnessPicker,
+  type StoredAmount,
+  type WitnessReading,
+} from "./witness";
 import {
   DEFAULT_BREATHER_S,
   DEFAULT_GATE_WAIT_S,
@@ -109,12 +131,15 @@ import {
   saveState,
   getBaseline,
   startRun,
-  isPartComplete,
-  markPartComplete,
+  cursorFor,
+  setCursor,
+  isArchiveDone,
+  markArchiveDone,
   completeRun,
   describeState,
-  partKey,
 } from "./state";
+
+export type { GateReading, StopReason, StopSignal } from "./load";
 
 export {
   planRun,
@@ -129,7 +154,6 @@ export {
 // ---------------------------------------------------------------------------
 
 const TMP_DIR           = path.join(os.tmpdir(), "usaspending-bulk");
-const BATCH_SIZE        = 1_000;   // rows per DB write batch
 
 // ---------------------------------------------------------------------------
 // Category config
@@ -141,10 +165,6 @@ interface CategoryConfig {
   category:           BulkCategory;
   syncLogName:        "usaspending_bulk" | "usaspending_bulk_assistance";
   relationshipType:   "contract" | "grant";
-  /** CSV column carrying the dedup key. */
-  uniqueKeyColumn:    "contract_award_unique_key" | "assistance_award_unique_key";
-  /** Fallback CSV column for the dedup key when the primary is missing. */
-  fallbackKeyColumn:  "award_id_piid" | "award_id_fain";
 }
 
 const CATEGORY_CONFIGS: Record<BulkCategory, CategoryConfig> = {
@@ -152,15 +172,11 @@ const CATEGORY_CONFIGS: Record<BulkCategory, CategoryConfig> = {
     category:          "contracts",
     syncLogName:       "usaspending_bulk",
     relationshipType:  "contract",
-    uniqueKeyColumn:   "contract_award_unique_key",
-    fallbackKeyColumn: "award_id_piid",
   },
   assistance: {
     category:          "assistance",
     syncLogName:       "usaspending_bulk_assistance",
     relationshipType:  "grant",
-    uniqueKeyColumn:   "assistance_award_unique_key",
-    fallbackKeyColumn: "award_id_fain",
   },
 };
 
@@ -235,12 +251,6 @@ async function ensureArchive(file: ArchiveFile, zipPath: string, keepArchive: bo
 }
 
 // ---------------------------------------------------------------------------
-// ZIP → CSV extraction lives in ./zip.ts (openCsvParts — enumerates every CSV
-// part via the central directory; FIX-766). The main loop extracts, processes,
-// and deletes one part at a time to bound disk.
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Agency map
 // ---------------------------------------------------------------------------
 
@@ -273,89 +283,13 @@ async function loadAgencyMap(
   return map;
 }
 
-// ---------------------------------------------------------------------------
-// CSV processing — streamed line by line through csv-parse
-// ---------------------------------------------------------------------------
-
-/**
- * Union of columns we read from either the contracts or the assistance CSV.
- * csv-parse with `columns: true` returns objects keyed by header name; a
- * header that's only present in one schema simply yields `undefined` in
- * the other — safe to read either way.
- */
-interface CsvRow {
-  // Contracts
-  contract_award_unique_key?:    string;
-  award_id_piid?:                string;
-  naics_code?:                   string;
-  // Assistance
-  assistance_award_unique_key?:  string;
-  award_id_fain?:                string;
-  cfda_number?:                  string;
-  assistance_type_code?:         string;
-  // Shared
-  recipient_name?:               string;
-  recipient_uei?:                string;
-  federal_action_obligation?:    string;
-  action_date?:                  string;
-  awarding_agency_name?:         string;
-  awarding_sub_agency_name?:     string;
-  award_description?:            string;
-}
-
-interface PendingRow {
-  uniqueKey:     string;
-  recipientName: string;
-  agencyId:      string;
-  amountCents:   number;
-  actionDate:    string;
-  naicsCode:     string | null;
-  cfdaNumber:    string | null;
-  description:   string | null;
-}
-
-interface FileResult {
-  upserted:     number;
-  failed:       number;
-  skipped:      number;
-  /** Rows skipped because assistance_type_code is not a grant's, by code. Assistance only. */
-  skippedCodes: Record<string, number>;
-  /** FR rows the server actually inserted or rewrote (FIX-1274 skip-unchanged). */
-  changed:      number;
-  rowsRead:     number;
-  /** Set when the part stopped early — nothing of it is checkpointed. */
-  stop:         StopSignal | null;
-}
-
-/** Why a category stopped `partial` (data_sync_log.metadata.stop_reason). */
-export type StopReason = "max_parts" | "max_minutes" | "gate";
-
-export interface StopSignal {
-  reason: StopReason;
-  /** The box_backoff_gate() jsonb, when the gate is why. */
-  gate?:  GateReading;
-}
-
-/** `public.box_backoff_gate()`'s return (migration 20261003030000). */
-export interface GateReading {
-  job:         string;
-  clear:       boolean;
-  reason:      string | null;
-  age_seconds: number | null;
-  waited_s:    number;
-  wait_max_s:  number;
-  polls:       number;
-  readings:    unknown;
-}
-
-/** What the per-part loop is allowed to do, and where it reports to. */
-interface PartControl {
-  /** data_sync_log row id ("" when startSync could not write one). */
-  logId:      string;
-  /** 0 = gate off. */
-  gateWaitS:  number;
-  /** Epoch ms after which the part stops at its next 100k line; null = none. */
-  deadlineMs: number | null;
+/** Our agency for an award: its sub-agency by name, else its department. */
+function agencyIdOf(map: Map<string, string>, a: Pick<AwardSum, "agency" | "subAgency">): string | undefined {
+  const subRaw = a.subAgency.toUpperCase().trim();
+  const subKey = subRaw.replace(/^U\.S\.\s+/, "");
+  const agRaw  = a.agency.toUpperCase().trim();
+  const agKey  = agRaw.replace(/^U\.S\.\s+/, "");
+  return (subKey ? map.get(subKey) ?? map.get(subRaw) : undefined) ?? map.get(agKey) ?? map.get(agRaw);
 }
 
 export const GATE_JOB = "usaspending-bulk";
@@ -410,201 +344,120 @@ async function heartbeat(
   }
 }
 
+/** What the load loop may do, and where it reports to. */
+interface LoadControl {
+  /** data_sync_log row id ("" when startSync could not write one). */
+  logId:      string;
+  /** 0 = gate off. */
+  gateWaitS:  number;
+  /** Epoch ms after which the part stops at its next 100k line; null = none. */
+  deadlineMs: number | null;
+  onlyStored: boolean;
+  wanted?:    (key: string) => boolean;
+  zeroOn:     ReadonlyMap<string, string>;
+  saveCursor: (row: number) => Promise<void>;
+  onNoAgency: (a: AwardSum, cents: number) => void;
+}
+
 /**
- * One CSV part, on its own direct client: the gate, extract, stream, upsert.
- *
- * Stops (returns `stop`) without checkpointing anything when, at the gate
- * BEFORE the part or at any 100k-row line, the box gate is not clear after its
- * wait, or the --max-minutes deadline has passed. The in-flight batch is
- * flushed first, so what was read is written; the part is re-read from its
- * first row on resume, and the skip-unchanged predicate makes that re-read a
- * read.
+ * One part of the reduced file, on its own direct client: the gate, then the
+ * lines. FIX-586: one session-pooler client for the whole part, with the raised
+ * 90 min statement_timeout, not one per write.
  */
 async function processPart(
   cfg:       CategoryConfig,
-  part:      { path: string; extractTo(destPath: string): Promise<void> },
-  csvPath:   string,
+  rows:      ReturnType<typeof readReduction>,
+  cursor:    number,
   agencyMap: Map<string, string>,
-  ctl:       PartControl,
+  ctl:       LoadControl,
   label:     string,
-): Promise<FileResult> {
-  const result: FileResult = {
-    upserted: 0, failed: 0, skipped: 0, skippedCodes: {}, changed: 0, rowsRead: 0, stop: null,
-  };
-
-  // FIX-586: open ONE direct session-pooler client for the whole part. Every
-  // flush writes through it with the raised 90min session statement_timeout,
-  // sidestepping the 8s PostgREST role cap that produced the 2026-06-14
-  // chunk-timeout retry storm. One connection per part (not per flush) avoids
-  // reconnect churn across the streaming loop; bulkUpsert chunks are autocommit
-  // so a mid-part drop only loses the in-flight chunk.
-  await withDirectClient(async (client) => {
-    // The gate BEFORE the part — before a byte is extracted.
-    const gate = await readGate(client, ctl.gateWaitS);
-    if (gate && !gate.clear) {
-      result.stop = { reason: "gate", gate };
-      return;
-    }
-    await heartbeat(client, ctl.logId, { heartbeat_part: label });
-
-    await part.extractTo(csvPath);
-    const fileMb = (fs.statSync(csvPath).size / 1024 / 1024).toFixed(0);
-    console.info(`    Processing CSV (${fileMb} MB uncompressed)...`);
-
-    const input  = fs.createReadStream(csvPath);
-    const parser = input.pipe(
-      parse({
-        columns:          true,
-        skip_empty_lines: true,
-        relax_quotes:     true,
-        trim:             true,
-      }),
-    );
-
-    let batch: PendingRow[] = [];
-    let rowsMatched = 0;
-
-    const flushBatch = async (): Promise<void> => {
-      if (batch.length === 0) return;
-
-      const recipientInputs = batch.map((r) => ({ displayName: r.recipientName }));
-      const { byCanonical } = await resolveRecipients(client, recipientInputs);
-
-      const relInputs: SpendingRelationshipInput[] = [];
-      for (const row of batch) {
-        const canonical = canonicalizeEntityName(row.recipientName);
-        const recipientEntityId = byCanonical.get(canonical);
-        if (!recipientEntityId) { result.failed++; continue; }
-
-        relInputs.push({
-          agencyId:           row.agencyId,
-          recipientEntityId,
-          relationshipType:   cfg.relationshipType,
-          amountCents:        row.amountCents,
-          occurredAt:         row.actionDate,
-          usaspendingAwardId: row.uniqueKey,
-          naicsCode:          row.naicsCode,
-          cfdaNumber:         row.cfdaNumber,
-          description:        row.description,
-          sourceUrl:          `https://www.usaspending.gov/award/${encodeURIComponent(row.uniqueKey)}/`,
-        });
-      }
-
-      const batchResult = await upsertSpendingRelationshipsBatch(client, relInputs);
-      result.upserted += batchResult.upserted;
-      result.failed   += batchResult.failed;
-      result.changed  += batchResult.changed;
-      batch = [];
-      await heartbeat(client, ctl.logId);
+): Promise<PartOutcome> {
+  return withDirectClient(async (client) => {
+    const gate = async (): Promise<StopSignal | null> => {
+      const g = await readGate(client, ctl.gateWaitS);
+      return g && !g.clear ? { reason: "gate", gate: g } : null;
     };
-
-    try {
-      for await (const row of parser as AsyncIterable<CsvRow>) {
-        result.rowsRead++;
-
-        // At the TOP of the loop, so a skipped row cannot carry the count past
-        // a 100k line unchecked (the progress line used to sit below every
-        // `continue`, and a skipped 100,000th row printed nothing).
-        if (result.rowsRead % 100_000 === 0) {
-          console.info(
-            `    ... ${result.rowsRead.toLocaleString()} rows read,` +
-            ` ${rowsMatched.toLocaleString()} matched,` +
-            ` ${result.upserted.toLocaleString()} upserted`,
-          );
-          // FIX-1274 — the in-part stops. Finish the current flush, then stop;
-          // nothing of this part is checkpointed.
-          if (ctl.deadlineMs !== null && Date.now() >= ctl.deadlineMs) {
-            await flushBatch();
-            console.warn("    [--max-minutes] deadline passed mid-part — stopping after the flush");
-            result.stop = { reason: "max_minutes" };
-            break;
-          }
-          const g = await readGate(client, ctl.gateWaitS);
-          if (g && !g.clear) {
-            await flushBatch();
-            result.stop = { reason: "gate", gate: g };
-            break;
-          }
-          await heartbeat(client, ctl.logId);
-        }
-
-        // Assistance: skip rows that aren't grant-shaped (loans, insurance, direct
-        // payments) — the financial_relationships enum has no row for them.
-        if (cfg.category === "assistance") {
-          const code = (row.assistance_type_code ?? "").trim();
-          if (classifyAssistanceCode(code) !== "grant") {
-            result.skippedCodes[code] = (result.skippedCodes[code] ?? 0) + 1;
-            continue;
-          }
-        }
-
-        const subRaw  = (row.awarding_sub_agency_name ?? "").toUpperCase().trim();
-        const subKey  = subRaw.replace(/^U\.S\.\s+/, "");
-        const agRaw   = (row.awarding_agency_name ?? "").toUpperCase().trim();
-        const agKey   = agRaw.replace(/^U\.S\.\s+/, "");
-        const agencyId = (subKey ? agencyMap.get(subKey) ?? agencyMap.get(subRaw) : undefined)
-                         ?? agencyMap.get(agKey)
-                         ?? agencyMap.get(agRaw);
-        if (!agencyId) { result.skipped++; continue; }
-
-        // Use the category's transaction-level unique key; fall back to the
-        // category's award_id column when the primary is missing.
-        const primaryKey  = (row[cfg.uniqueKeyColumn]   ?? "").trim();
-        const fallbackKey = (row[cfg.fallbackKeyColumn] ?? "").trim();
-        const uniqueKey   = primaryKey || fallbackKey;
-        if (!uniqueKey) { result.skipped++; continue; }
-
-        const recipientName = (row.recipient_name ?? "").trim();
-        if (!recipientName) { result.skipped++; continue; }
-
-        const amount = parseFloat((row.federal_action_obligation ?? "").trim());
-        // Skip zero and negative obligations (de-obligations / cancellations)
-        if (isNaN(amount) || amount <= 0) { result.skipped++; continue; }
-
-        // Archive uses ISO YYYY-MM-DD dates
-        const actionDate = (row.action_date ?? "").trim().slice(0, 10);
-        if (!actionDate || actionDate.length < 10) { result.skipped++; continue; }
-
-        batch.push({
-          uniqueKey,
-          recipientName,
-          agencyId,
-          amountCents: Math.round(amount * 100),
-          actionDate,
-          naicsCode:   cfg.category === "contracts" ? ((row.naics_code  ?? "").trim() || null) : null,
-          cfdaNumber:  cfg.category === "assistance" ? ((row.cfda_number ?? "").trim() || null) : null,
-          description: (row.award_description ?? "").trim().slice(0, 500) || null,
-        });
-        rowsMatched++;
-
-        if (batch.length >= BATCH_SIZE) {
-          await flushBatch();
-        }
-      }
-
-      if (!result.stop) await flushBatch();
-    } finally {
-      // Release the file before the caller deletes it — on Windows an open
-      // handle makes the unlink fail and strands a ~1 GB CSV in the tmp dir.
-      parser.destroy();
-      input.destroy();
-      if (!input.closed) await new Promise<void>((resolve) => input.once("close", () => resolve()));
-    }
-
+    // The gate BEFORE the part — before a line is read.
+    const shut = await gate();
+    if (shut) return { counts: emptyCounts(), cursor, ended: false, stop: shut };
     await heartbeat(client, ctl.logId, { heartbeat_part: label });
 
-    console.info(`    Rows read:          ${result.rowsRead.toLocaleString()}`);
-    console.info(`    Matched agencies:   ${rowsMatched.toLocaleString()}`);
-    console.info(`    Skipped:            ${result.skipped.toLocaleString()}`);
-    if (cfg.category === "assistance") {
-      console.info(`    Non-grant skipped:  ${describeCodes(result.skippedCodes)}`);
-    }
-    console.info(`    Upserted:           ${result.upserted.toLocaleString()}`);
-    console.info(`    FR rows changed:    ${result.changed.toLocaleString()}`);
-    console.info(`    Failed:             ${result.failed.toLocaleString()}`);
+    const part = await loadPart(rows, cursor, {
+      category:   cfg.category,
+      agencyOf:   (a) => agencyIdOf(agencyMap, a),
+      wanted:     ctl.wanted,
+      zeroOn:     ctl.zeroOn,
+      apply:      (batch) => applyAwards(client, batch, { onlyStored: ctl.onlyStored }),
+      gate,
+      beat:       async () => { await heartbeat(client, ctl.logId); },
+      saveCursor: ctl.saveCursor,
+      deadlineMs: ctl.deadlineMs,
+      onNoAgency: ctl.onNoAgency,
+    });
+    await heartbeat(client, ctl.logId, { heartbeat_part: label });
+    return part;
   });
+}
 
-  return result;
+// ---------------------------------------------------------------------------
+// After the last line: the deletions and the witness
+// ---------------------------------------------------------------------------
+
+/** What `D` rows leave behind: awards we store and no file shows live. */
+interface DeletedReading {
+  /** Awards that only `D` rows name, over the whole run. */
+  no_live_transaction: number;
+  /** Of those, the ones we store. Never deleted by the loader (B8). */
+  stored: Array<{ key: string; dollars: number }>;
+  stored_dollars: number;
+}
+
+/**
+ * One more pass over the run's reduced files. It drops from `gone` every award a
+ * file of this run shows live, and draws the witness's candidates.
+ */
+async function closingPass(
+  cfg:        CategoryConfig,
+  reductions: Reduction[],
+  witness:    number,
+  wanted?:    (key: string) => boolean,
+): Promise<{ gone: string[]; candidates: string[] }> {
+  const gone = new Set(reductions.flatMap((r) => r.stamp.deleted.gone).filter((k) => !wanted || wanted(k)));
+  const picker = new WitnessPicker(Math.max(1, witness));
+  for (const r of reductions) {
+    for await (const { key, award } of readReduction(r)) {
+      if (gone.size > 0) gone.delete(key);
+      if (witness === 0 || (wanted && !wanted(key))) continue;
+      const total = awardTotal(cfg.category, award);
+      if (total) picker.add(key, total.cents);
+    }
+  }
+  return { gone: [...gone].sort(), candidates: picker.keys() };
+}
+
+async function readStoredAmounts(client: Client, keys: string[], repairedOnly: boolean): Promise<StoredAmount[]> {
+  if (keys.length === 0) return [];
+  const res = await client.query<{ key: string; cents: string }>(
+    `SELECT usaspending_award_id AS key, COALESCE(amount_cents, 0)::text AS cents
+       FROM public.financial_relationships
+      WHERE usaspending_award_id = ANY($1::text[])
+        AND (NOT $2::boolean OR metadata ? 'amount_basis')
+      ORDER BY 1`,
+    [keys, repairedOnly],
+  );
+  return res.rows.map((r) => ({ key: r.key, cents: Number(r.cents) }));
+}
+
+function printWitness(w: WitnessReading): void {
+  console.info(
+    `  [witness] ${w.read} of ${w.asked} awards read from USASpending's own record: ` +
+    `${w.equal} equal, ${w.within_1_pct} within 1 %, ${w.off} off by more than 5 %` +
+    `${w.unread > 0 ? `, ${w.unread} not answered` : ""}`,
+  );
+  for (const m of w.misses.slice(0, 10)) {
+    console.info(`    off: ${m.key} ours $${m.ours.toLocaleString()} theirs $${m.theirs.toLocaleString()}`);
+  }
+  if (w.asked > 0 && w.read === 0) console.warn("  ⚠ [witness] nothing was read: these amounts are not confirmed");
 }
 
 // ---------------------------------------------------------------------------
@@ -616,15 +469,14 @@ function ensureTmpDir(): void {
 }
 
 /**
- * Clear the tmp dir. With `keepZips` only the extracted CSVs go (FIX-1274
- * --keep-archive: the other category's kept zip, or this one's after a dial
- * stop, must survive into the next invocation).
+ * Clear the tmp dir. With `keep` the zips and the finished reductions stay (the
+ * other category's too), and only what an interrupted run left half made goes.
  */
-function cleanTmpDir(keepZips = false): void {
+function cleanTmpDir(keep = false): void {
   try {
     if (!fs.existsSync(TMP_DIR)) return;
     for (const f of fs.readdirSync(TMP_DIR)) {
-      if (keepZips && !f.toLowerCase().endsWith(".csv")) continue;
+      if (keep && !/\.csv$|\.reducing\.|\.zip\.part$/i.test(f)) continue;
       fs.unlinkSync(path.join(TMP_DIR, f));
     }
     if (fs.readdirSync(TMP_DIR).length === 0) fs.rmdirSync(TMP_DIR);
@@ -673,7 +525,7 @@ async function vacuumExternalSourceRefs(): Promise<Record<string, unknown>> {
 export interface BulkPipelineOpts {
   force?:        boolean;
   category?:     BulkCategory;
-  /** Parts this category may process in this invocation; null = no limit. */
+  /** Parts (./load.ts PART_AWARDS) this category may load in this invocation; null = no limit. */
   maxParts?:     number | null;
   /** Epoch ms of the --max-minutes wall; null = none. */
   deadlineMs?:   number | null;
@@ -681,7 +533,7 @@ export interface BulkPipelineOpts {
   gateWaitS?:    number;
   /** Sleep between parts. */
   breatherS?:    number;
-  /** Keep the downloaded zip across invocations; delete it when the category completes. */
+  /** Keep the zip and its reduction across invocations; both go when the category completes. */
   keepArchive?:  boolean;
   /** Dev lever: this zip is the run's one archive. */
   localArchive?: string | null;
@@ -689,12 +541,18 @@ export interface BulkPipelineOpts {
   fullFy?:       number | null;
   /** --accept-gap: read a delta although one before it may have been missed. */
   acceptGap?:    boolean;
+  /** --only-stored: update the awards we hold, add none. */
+  onlyStored?:   boolean;
+  /** Awards to compare with USASpending's own record at the end; 0 = none. */
+  witness?:      number;
+  /** Dev lever: the awards whose key hashes to `index` of `of`, and `keys`. */
+  shard?:        { index: number; of: number; keys: ReadonlySet<string> } | null;
 }
 
 export interface BulkPipelineResult extends PipelineResult {
   status:              "complete" | "partial" | "failed";
   stopReason:          StopReason | null;
-  /** Parts processed by THIS invocation (not counting resumed ones). */
+  /** Parts loaded by THIS invocation. */
   partsThisInvocation: number;
 }
 
@@ -712,17 +570,19 @@ export async function runUsaSpendingBulkPipeline(
   const logId = await startSync(cfg.syncLogName);
   const db    = createAdminClient();
 
-  let totalUpserted = 0;
-  let totalFailed   = 0;
-  let totalChanged  = 0;
+  const shard   = opts.shard ?? null;
+  const witness = opts.witness ?? WITNESS_AWARDS;
+  const wanted  = shard
+    ? (key: string): boolean => shard.keys.has(key) || hashOf(key) % shard.of === shard.index
+    : undefined;
+  const totals: LoadCounts = emptyCounts();
   let fyMeta: FyMeta | null = null;
   let partsThisInvocation = 0;
   // FIX-1274 — every exit path writes these (complete / partial / failed).
   const runMeta: Record<string, unknown> = {
     run_type:    null,
     archive:     null,
-    parts_done:  0,
-    parts_total: 0,
+    archives:    [],
     stop_reason: null,
     dials: {
       max_parts:    maxParts,
@@ -731,13 +591,21 @@ export async function runUsaSpendingBulkPipeline(
       breather_s:   breatherS,
       keep_archive: keepArchive,
       local_archive: opts.localArchive ? path.basename(opts.localArchive) : null,
+      only_stored:   opts.onlyStored ?? false,
+      witness,
+      ...(shard ? { shard: `${shard.index}/${shard.of}`, shard_keys: shard.keys.size } : {}),
     },
   };
   const rowMeta = (): Record<string, unknown> => ({
     ...(fyMeta ?? {}),
     ...runMeta,
     parts_this_invocation: partsThisInvocation,
-    fr_rows_changed:       totalChanged,
+    fr_rows_changed:       totals.changed,
+    awards:                totals,
+  });
+  /** rows_inserted / rows_updated: what the server did, not what was sent. */
+  const counted = (): Pick<PipelineResult, "inserted" | "updated" | "failed" | "estimatedMb"> => ({
+    inserted: totals.added, updated: Math.max(0, totals.changed - totals.added), failed: totals.failed, estimatedMb: 0,
   });
 
   try {
@@ -792,29 +660,17 @@ export async function runUsaSpendingBulkPipeline(
       return { inserted: 0, updated: 0, failed: 0, estimatedMb: 0, status: "complete", stopReason: null, partsThisInvocation };
     }
 
-    const names    = plan.files.map((f) => f.name).join(" + ");
-    const identity = {
-      runType:     plan.mode,
-      archiveDate: plan.files.reduce((max, f) => (f.date > max ? f.date : max), ""),
-      archiveName: names,
-    };
-    runMeta["archive"] = names;
+    const names    = plan.files.map((f) => f.name);
+    runMeta["archive"] = names.join(" + ");
 
-    // FIX-739 / FIX-1274: begin or resume the run in DB state — Full OR Delta.
-    // The same archive resumes (skip completed parts); a different one discards
-    // the partial and restarts. Persist immediately so a resume is visible even
-    // if this invocation dies before the first part completes.
-    const start = startRun(state, cfg.category, identity);
+    // Begin or resume. The same archives go on from the saved line; anything else
+    // starts again. Persist now, so a resume is visible even if this invocation
+    // dies before its first write.
+    const start = startRun(state, cfg.category, { runType: plan.mode, archives: names });
     await saveState(db, state);
-    if (start.abandoned) {
-      console.info(
-        `  Abandoned in-progress ${start.abandoned.runType} run for ${start.abandoned.archiveDate}` +
-        `${start.abandoned.archiveName ? ` (${start.abandoned.archiveName})` : ""} after ` +
-        `${start.abandoned.completedParts.length} part(s) — ${names} supersedes it`,
-      );
-    }
+    if (start.abandoned) console.info(`  Discarded ${start.abandoned}`);
     const how = start.resumed
-      ? `Resuming ${plan.mode} run (${start.completedParts.length} CSV part(s) already complete — skipping)`
+      ? `Resuming a ${plan.mode} run (${describeState(state, cfg.category)})`
       : opts.fullFy != null
         ? `FY${opts.fullFy}'s Full alone (the baseline does not move)`
         : opts.force
@@ -822,7 +678,7 @@ export async function runUsaSpendingBulkPipeline(
           : plan.mode === "full"
             ? "No prior baseline — first run"
             : `Delta mode: ${plan.files.length} file(s) since ${baseline?.lastArchiveDate ?? "(local archive)"}`;
-    console.info(`  ${how}: ${names}`);
+    console.info(`  ${how}: ${names.join(" + ")}`);
 
     // ── [3/5] Load agency map ──────────────────────────────────────────────
     console.info("\n  [3/5] Loading agency map...");
@@ -832,54 +688,92 @@ export async function runUsaSpendingBulkPipeline(
       return { inserted: 0, updated: 0, failed: 1, estimatedMb: 0, status: "failed", stopReason: null, partsThisInvocation };
     }
 
-    // ── [4/5] Download and process each archive file, part by part ─────────
+    // ── [4/5] Reduce each archive, then load it part by part ───────────────
     console.info("\n  [4/5] Processing archive files...");
     ensureTmpDir();
 
-    const skippedCodes: Record<string, number> = {};
+    const archives: Array<Record<string, unknown>> = [];
+    runMeta["archives"] = archives;
+    const reductions: Reduction[] = [];
+    const unmatched = new Map<string, { awards: number; cents: number }>();
+    const beat = async (label: string): Promise<void> => {
+      await withDirectClient((client) => heartbeat(client, logId, { heartbeat_part: label })).catch(() => false);
+    };
     let stop: StopSignal | null = null;
-    let partsTotal = 0;
 
     fileLoop:
     for (const archiveFile of plan.files) {
-      console.info(`\n  Processing ${archiveFile.name}...`);
-      const zipPath = archiveFile.localPath ?? path.join(TMP_DIR, archiveFile.name);
+      const name = archiveFile.name;
+      console.info(`\n  Processing ${name}...`);
+      let reduction = findReduction(TMP_DIR, name, archiveFile.size);
+      if (reduction) console.info(`    Reusing its reduction (${reduction.stamp.awards.toLocaleString()} awards)`);
+      if (isArchiveDone(state, cfg.category, name)) {
+        console.info("    Already loaded by this run — skipping");
+        if (reduction) reductions.push(reduction);
+        continue;
+      }
 
-      try {
-        if (!archiveFile.localPath) await ensureArchive(archiveFile, zipPath, keepArchive);
-        const zipMb = (fs.statSync(zipPath).size / 1024 / 1024).toFixed(0);
-        console.info(`    Archive ${zipPath} — ${zipMb} MB`);
-
-        // FIX-766: enumerate EVERY CSV part via the central directory, then
-        // extract → process → delete one part at a time to bound disk.
-        const parts = await openCsvParts(zipPath);
-        if (parts.length === 0) {
-          console.warn(`    No .csv found inside ${archiveFile.name} — skipping`);
-          continue;
-        }
-        partsTotal += parts.length;
-        runMeta["parts_total"] = partsTotal;
-        console.info(`    ${parts.length} CSV part(s) in ${archiveFile.name}`);
-
-        for (let k = 0; k < parts.length; k++) {
-          const part  = parts[k]!;
-          const label = `part ${k + 1}/${parts.length}`;
-          const key   = partKey(archiveFile.name, part.path);
-
-          // FIX-739 / FIX-1274: skip parts a prior invocation already completed
-          // for this same archive — in delta mode too. The pre-FIX-1274 comment
-          // here read "Delta parts are not checkpointed — deltas are small and a
-          // killed delta simply reprocesses". That premise is retired: the
-          // 2026-09-24 contracts delta is 1.45 GB in five 1M-row parts, and the
-          // 10-08 run was killed after landing three of them.
-          if (isPartComplete(state, cfg.category, key)) {
-            console.info(`    ── ${label} (${part.path}) already complete — skipping`);
-            continue;
+      if (!reduction) {
+        const zipPath = archiveFile.localPath ?? path.join(TMP_DIR, name);
+        try {
+          if (!archiveFile.localPath) await ensureArchive(archiveFile, zipPath, keepArchive);
+          console.info(`    Archive ${zipPath} — ${(fs.statSync(zipPath).size / 1024 / 1024).toFixed(0)} MB`);
+          reduction = await reduceArchive({
+            category: cfg.category, zipPath, archive: name, dir: TMP_DIR,
+            onPart: async (k, of) => {
+              if (deadlineMs !== null && Date.now() >= deadlineMs) return false;
+              await beat(`reducing ${name} ${k}/${of}`);
+              return true;
+            },
+          });
+        } finally {
+          // CI (no --keep-archive): the zip has done its job once it is reduced.
+          // A --local-archive zip is never ours to delete.
+          if (!archiveFile.localPath && !keepArchive) {
+            try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch { /* ok */ }
           }
+        }
+        if (!reduction) {
+          console.info("    [--max-minutes] deadline passed while reducing — nothing of the reduction is kept");
+          stop = { reason: "max_minutes" };
+          break fileLoop;
+        }
+      }
+      reductions.push(reduction);
+      const { stamp } = reduction;
+      const { gone, ...deleted } = stamp.deleted;
+      const counts = emptyCounts();
+      archives.push({ ...stamp, deleted: { ...deleted, gone: gone.length }, load: counts });
+      console.info(
+        `    ${stamp.transactions.toLocaleString()} transactions → ${stamp.awards.toLocaleString()} awards ` +
+        `(${stamp.zero.toLocaleString()} zero, ${stamp.negative.toLocaleString()} negative, ` +
+        `${stamp.deleted.transactions.toLocaleString()} deletions left out)`,
+      );
+      if (cfg.category === "assistance") {
+        console.info(`    Not grants, skipped by code: ${describeCodes(stamp.codes_skipped)}`);
+        const unknown = Object.fromEntries(
+          Object.entries(stamp.codes_skipped).filter(([code]) => classifyAssistanceCode(code) === "unknown"),
+        );
+        if (Object.keys(unknown).length > 0) {
+          runMeta["assistance_codes_unknown"] = {
+            ...(runMeta["assistance_codes_unknown"] as Record<string, number> | undefined), ...unknown,
+          };
+          console.warn(`  ⚠ assistance type codes in neither list, skipped: ${describeCodes(unknown)} (./codes.ts)`);
+        }
+      }
 
+      const stampId = `${stamp.size}:${stamp.version}`;
+      let cursor = cursorFor(state, cfg.category, name, stampId);
+      if (cursor > 0) console.info(`    Going on from line ${cursor.toLocaleString()}`);
+      const zeroOn = await settledAtZero(cfg.category, reductions.slice(0, -1).map((r) => readReduction(r)), wanted);
+      const rows = readReduction(reduction, cursor);
+      const of = Math.max(1, Math.ceil(stamp.awards / PART_AWARDS));
+      try {
+        for (;;) {
+          const label = `${name} part ${Math.min(of, Math.floor(cursor / PART_AWARDS) + 1)}/${of}`;
           // The boundary dials, before a new part starts.
           if (maxParts !== null && partsThisInvocation >= maxParts) {
-            console.info(`    [--max-parts] ${partsThisInvocation} part(s) processed — stopping before ${label}`);
+            console.info(`    [--max-parts] ${partsThisInvocation} part(s) loaded — stopping before ${label}`);
             stop = { reason: "max_parts" };
             break fileLoop;
           }
@@ -893,62 +787,47 @@ export async function runUsaSpendingBulkPipeline(
             await sleep(breatherS * 1000);
           }
 
-          console.info(`\n    ═══════ ${label}: ${part.path} ═══════`);
-          const csvPath = path.join(TMP_DIR, path.basename(part.path));
           const t0 = Date.now();
-          let fileResult: FileResult;
-          try {
-            fileResult = await processPart(
-              cfg, part, csvPath, agencyMap, { logId, gateWaitS, deadlineMs }, label,
-            );
-          } finally {
-            try { if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath); } catch { /* ok */ }
-          }
-          totalUpserted += fileResult.upserted;
-          totalFailed   += fileResult.failed;
-          totalChanged  += fileResult.changed;
-          for (const [code, n] of Object.entries(fileResult.skippedCodes)) {
-            skippedCodes[code] = (skippedCodes[code] ?? 0) + n;
-          }
-
-          if (fileResult.stop) {
-            stop = fileResult.stop;
+          const part = await processPart(cfg, rows, cursor, agencyMap, {
+            logId, gateWaitS, deadlineMs, onlyStored: opts.onlyStored ?? false, wanted, zeroOn,
+            saveCursor: async (row) => {
+              setCursor(state, cfg.category, { archive: name, stamp: stampId, row });
+              await saveState(db, state);
+            },
+            onNoAgency: (a, cents) => {
+              const u = unmatched.get(a.agency) ?? { awards: 0, cents: 0 };
+              u.awards++;
+              u.cents += cents;
+              unmatched.set(a.agency, u);
+            },
+          }, label);
+          cursor = part.cursor;
+          addCounts(counts, part.counts);
+          addCounts(totals, part.counts);
+          if (part.stop) {
+            stop = part.stop;
             break fileLoop;
           }
-
-          // Checkpoint this part immediately — GHA SIGTERM gives no grace window,
-          // so persistence must be incremental, never a shutdown handler.
-          markPartComplete(state, cfg.category, key);
-          await saveState(db, state);
           partsThisInvocation++;
           const secs = (Date.now() - t0) / 1000;
           console.info(
-            `    ✓ ${label} checkpointed — ${fileResult.rowsRead.toLocaleString()} rows in ` +
-            `${(secs / 60).toFixed(1)} min (${Math.round(fileResult.rowsRead / Math.max(secs, 0.001))} rows/s)`,
+            `    ✓ ${label}: ${part.counts.sent.toLocaleString()} sent, ${part.counts.changed.toLocaleString()} changed ` +
+            `(${part.counts.added.toLocaleString()} new), ${part.counts.unchanged.toLocaleString()} already right, ` +
+            `${(secs / 60).toFixed(1)} min (${Math.round(part.counts.read / Math.max(secs, 0.001))} awards/s)`,
           );
+          if (part.ended) break;
         }
-
       } finally {
-        // CI (no --keep-archive): the zip is no longer needed once its parts
-        // are done — free disk. Kept archives go only when the category
-        // completes (below); a --local-archive zip is never ours to delete.
-        if (!archiveFile.localPath && !keepArchive) {
-          try { if (fs.existsSync(zipPath)) fs.unlinkSync(zipPath); } catch { /* ok */ }
-        }
+        await rows.return(undefined);
       }
+      markArchiveDone(state, cfg.category, name);
+      await saveState(db, state);
     }
 
-    runMeta["parts_done"] = state[cfg.category]?.runInProgress?.completedParts.length ?? 0;
-    if (cfg.category === "assistance") {
-      runMeta["assistance_codes_skipped"] = skippedCodes;
-      const unknown = Object.fromEntries(
-        Object.entries(skippedCodes).filter(([code]) => classifyAssistanceCode(code) === "unknown"),
-      );
-      if (Object.keys(unknown).length > 0) {
-        runMeta["assistance_codes_unknown"] = unknown;
-        console.warn(`  ⚠ assistance type codes in neither list, skipped: ${describeCodes(unknown)} (./codes.ts)`);
-      }
-    }
+    runMeta["agencies_unmatched"] = [...unmatched]
+      .sort((a, b) => b[1].cents - a[1].cents)
+      .slice(0, 20)
+      .map(([agency, u]) => ({ agency, awards: u.awards, dollars: Math.round(u.cents / 100) }));
 
     // ── A dial stopped the category: `partial`, resumable ────────────────────
     if (stop) {
@@ -956,12 +835,10 @@ export async function runUsaSpendingBulkPipeline(
       if (stop.gate) runMeta["gate"] = stop.gate;
       cleanTmpDir(keepArchive);
       console.info(
-        `\n  ⏸  ${cfg.category} stopped (${stop.reason}) — ${runMeta["parts_done"]}/${partsTotal} part(s) ` +
-        `done; the next invocation resumes ${names}`,
+        `\n  ⏸  ${cfg.category} stopped (${stop.reason}) — ${describeState(state, cfg.category)}; ` +
+        `the next invocation goes on from there`,
       );
-      const partial: PipelineResult = {
-        inserted: totalUpserted, updated: 0, failed: totalFailed, estimatedMb: 0, metadata: rowMeta(),
-      };
+      const partial: PipelineResult = { ...counted(), metadata: rowMeta() };
       await completeSync(logId, partial, "partial");
       return { ...partial, status: "partial", stopReason: stop.reason, partsThisInvocation };
     }
@@ -977,8 +854,34 @@ export async function runUsaSpendingBulkPipeline(
     // FIX-1274 C8 — the tail, after the baseline advanced.
     runMeta["xsr_vacuum"] = await vacuumExternalSourceRefs();
 
-    // The category completed: a kept archive has done its job.
+    // The deletions we hold, and the witness (./witness.ts).
+    const { gone, candidates } = await closingPass(cfg, reductions, witness, wanted);
+    const { deletedStored, repaired } = await withDirectClient(async (client) => ({
+      deletedStored: await readStoredAmounts(client, gone, false),
+      repaired:      await readStoredAmounts(client, candidates, true),
+    }));
+    const deletedReading: DeletedReading = {
+      no_live_transaction: gone.length,
+      stored:              deletedStored.map((d) => ({ key: d.key, dollars: d.cents / 100 })),
+      stored_dollars:      deletedStored.reduce((sum, d) => sum + d.cents, 0) / 100,
+    };
+    runMeta["deleted_awards"] = deletedReading;
+    if (deletedStored.length > 0) {
+      console.warn(
+        `  ⚠ ${deletedStored.length} stored award(s) that USASpending's deletions name and no file shows live ` +
+        `($${deletedReading.stored_dollars.toLocaleString()}). Not deleted: metadata.deleted_awards lists them`,
+      );
+      for (const d of deletedReading.stored.slice(0, 10)) console.warn(`    ${d.key} $${d.dollars.toLocaleString()}`);
+    }
+    const chosen = chooseWitnesses(repaired, witness);
+    if (chosen.length > 0) console.info(`  [witness] asking USASpending for ${chosen.length} awards, one a second`);
+    const reading = await readWitness(chosen, { total: fetchAwardTotal, sleep });
+    runMeta["witness"] = { ...reading, misses: reading.misses.slice(0, 50) };
+    printWitness(reading);
+
+    // The category completed: a kept archive and its reduction have done their job.
     for (const f of plan.files) {
+      removeReduction(TMP_DIR, f.name);
       if (f.localPath) continue;
       try {
         const p = path.join(TMP_DIR, f.name);
@@ -987,12 +890,20 @@ export async function runUsaSpendingBulkPipeline(
     }
     cleanTmpDir(keepArchive);
 
+    if (reading.failed) {
+      runMeta["stop_reason"] = "witness";
+      console.warn(
+        `  ⚠ ${reading.off} of ${reading.read} awards read are off by more than 5 % — the run ends partial. ` +
+        "Every line is loaded; the amounts need a look before the next run",
+      );
+      const partial: PipelineResult = { ...counted(), metadata: rowMeta() };
+      await completeSync(logId, partial, "partial");
+      return { ...partial, status: "partial", stopReason: "witness", partsThisInvocation };
+    }
+
     const result: PipelineResult = {
-      inserted:    totalUpserted,
-      updated:     0,
-      failed:      totalFailed,
-      estimatedMb: 0,  // agent of change — let dashboard derive from DB size
-      metadata:    rowMeta(),
+      ...counted(),   // estimatedMb 0: the dashboard derives size from the DB
+      metadata: rowMeta(),
     };
 
     console.info("\n  ──────────────────────────────────────────────────");
@@ -1003,10 +914,18 @@ export async function runUsaSpendingBulkPipeline(
       console.info(`  ${"FY:".padEnd(30)} ${fyMeta.fiscal_year_used}${fyMeta.fiscal_year_fallback ? ` (fallback; FY${fy} not published)` : ""}`);
     }
     console.info(`  ${"Files processed:".padEnd(30)} ${plan.files.length}`);
-    console.info(`  ${"Parts (this invocation/total):".padEnd(30)} ${partsThisInvocation}/${partsTotal}`);
-    console.info(`  ${"Relationships upserted:".padEnd(30)} ${totalUpserted}`);
-    console.info(`  ${"FR rows changed:".padEnd(30)} ${totalChanged}`);
-    console.info(`  ${"Failed:".padEnd(30)} ${totalFailed}`);
+    console.info(`  ${"Parts this invocation:".padEnd(30)} ${partsThisInvocation}`);
+    console.info(`  ${"Awards read:".padEnd(30)} ${totals.read}`);
+    console.info(`  ${"Sent / changed / new:".padEnd(30)} ${totals.sent} / ${totals.changed} / ${totals.added}`);
+    console.info(`  ${"Already right:".padEnd(30)} ${totals.unchanged}`);
+    console.info(`  ${"Left (a later answer stored):".padEnd(30)} ${totals.left_newer + totals.left_sum}`);
+    console.info(`  ${"Not added (total <= 0):".padEnd(30)} ${totals.not_added}`);
+    if (opts.onlyStored) console.info(`  ${"Not stored, left out:".padEnd(30)} ${totals.not_stored}`);
+    if (cfg.category === "contracts") {
+      console.info(`  ${"Sum taken / unchecked:".padEnd(30)} ${totals.sum_taken} / ${totals.unchecked}`);
+    }
+    console.info(`  ${"No agency of ours:".padEnd(30)} ${totals.no_agency}`);
+    console.info(`  ${"Failed:".padEnd(30)} ${totals.failed}`);
 
     await completeSync(logId, result);
     return { ...result, status: "complete", stopReason: null, partsThisInvocation };
@@ -1017,7 +936,7 @@ export async function runUsaSpendingBulkPipeline(
     cleanTmpDir(keepArchive);
     await failSync(logId, msg, rowMeta());
     return {
-      inserted: totalUpserted, updated: 0, failed: totalFailed, estimatedMb: 0,
+      ...counted(),
       status: "failed", stopReason: null, partsThisInvocation,
     };
   }
@@ -1060,6 +979,9 @@ export async function runUsaSpendingBulkInvocation(
       localArchive: flags.localArchive,
       fullFy:       flags.fullFy,
       acceptGap:    flags.acceptGap,
+      onlyStored:   flags.onlyStored,
+      witness:      flags.witness,
+      shard:        flags.shard && { ...flags.shard, keys: readShardKeys(flags.shardKeys) },
     });
     out.push({ category, ...r });
     if (partsLeft !== null) partsLeft = Math.max(0, partsLeft - r.partsThisInvocation);
@@ -1069,6 +991,11 @@ export async function runUsaSpendingBulkInvocation(
     }
   }
   return out;
+}
+
+function readShardKeys(file: string | null): ReadonlySet<string> {
+  if (!file) return new Set();
+  return new Set(fs.readFileSync(file, "utf8").split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
 }
 
 // ---------------------------------------------------------------------------

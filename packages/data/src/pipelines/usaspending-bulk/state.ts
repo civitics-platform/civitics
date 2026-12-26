@@ -12,25 +12,18 @@
  *   - `baseline`:      the last FULLY-completed archive date. Delta decisions
  *                      read this; it advances only when an entire run finishes
  *                      (a partial run must never seed a delta baseline).
- *   - `runInProgress`: part-level resume for an in-flight run, Full OR Delta
- *                      (FIX-1274). Records the run's identity (type + newest
- *                      archive date + name) + the set of CSV parts already
- *                      upserted. A re-dispatch after a kill or a dial stop
- *                      resumes the SAME archive, skipping completed parts
- *                      (upserts are idempotent on *_award_unique_key, so
- *                      replaying a boundary is harmless); a different archive
- *                      discards the partial and restarts. Resume granularity is
- *                      a CSV part — no row-offset cursors.
+ *   - `runInProgress`: where an unfinished run stands (FIX-1298). It names the
+ *                      archives the run reads, the ones it is done with, and a
+ *                      cursor: a line number in the reduced file of the archive
+ *                      in hand (./reduce.ts). The cursor is good only for a
+ *                      reduction of the same archive, size and code version,
+ *                      which its `stamp` says. A run whose list of archives
+ *                      differs discards the record and starts again; what is
+ *                      stored already is then compared and not sent.
  *
- * FIX-1274 retired the premise that only a Full needed this. Until 2026-10-10
- * the record was `fullInProgress` and delta mode never checkpointed, on the
- * grounds that "deltas are small and a killed delta simply reprocesses". The
- * 2026-09-24 contracts delta is 1.45 GB in five 1M-row parts; the 10-08 run
- * landed three of them in 2 h 04 m, went silent, and was killed at the 350-min
- * cap with nothing recorded — the next run would have started at part 1.
- * The legacy `fullInProgress` key is still READ (parseState lifts it into
- * `runInProgress` in place), so a state row written by the pre-FIX-1274 code
- * loads; the first save writes the new key and drops the old one.
+ * Until FIX-1298 the record listed the CSV parts already upserted. That kind
+ * says nothing about an award's total, so startRun discards it and the log says
+ * so, the pre-FIX-1274 `fullInProgress` key with it.
  *
  * Pure decision helpers up top (unit-tested in state.test.ts); thin best-effort
  * DB load/save wrappers + the one-time file→DB lift at the bottom.
@@ -51,39 +44,36 @@ export interface CategoryBaseline {
   lastRunAt:       string;
 }
 
-/** Part-level resume record for a run (Full or Delta) still in flight. */
-export interface RunProgress {
-  runType:        "full" | "delta";
-  /** YYYYMMDD of the newest archive in the run — its identity. */
-  archiveDate:    string;
-  /** Zip name of that archive. "" when lifted from a pre-FIX-1274 record. */
-  archiveName:    string;
-  /** Composite keys (see partKey) of CSV parts already upserted. */
-  completedParts: string[];
-  startedAt:      string;
-  updatedAt:      string;
+export interface RunCursor {
+  archive: string;
+  /** The reduction the line number belongs to: `<bytes>:<code version>`. */
+  stamp:   string;
+  /** Lines of the reduced file done. */
+  row:     number;
 }
 
-/** The pre-FIX-1274 record (Full runs only). Read once, never written. */
-export interface LegacyFullRunProgress {
-  archiveDate:    string;
-  completedParts: string[];
-  startedAt:      string;
-  updatedAt:      string;
+/** Where an unfinished run stands. */
+export interface RunProgress {
+  kind:      "reduced";
+  runType:   "full" | "delta";
+  /** The archives of the plan, in order — the run's identity. */
+  archives:  string[];
+  /** The ones loaded to their end. */
+  done:      string[];
+  cursor:    RunCursor | null;
+  startedAt: string;
+  updatedAt: string;
 }
 
 export interface CategoryState {
-  baseline?:       CategoryBaseline;
-  runInProgress?:  RunProgress;
-  /** Legacy key — parseState lifts it into runInProgress and deletes it. */
-  fullInProgress?: LegacyFullRunProgress;
+  baseline?:      CategoryBaseline;
+  runInProgress?: RunProgress;
 }
 
 /** The identity a run is started (or resumed) under. */
 export interface RunIdentity {
-  runType:     "full" | "delta";
-  archiveDate: string;
-  archiveName: string;
+  runType:  "full" | "delta";
+  archives: string[];
 }
 
 export interface UsaSpendingBulkState {
@@ -105,34 +95,7 @@ export function parseState(value: unknown): UsaSpendingBulkState | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
   if (v["version"] !== USASPENDING_STATE_VERSION) return null;
-  const state = v as unknown as UsaSpendingBulkState;
-  for (const category of ["contracts", "assistance"] as const) {
-    const cat = state[category];
-    if (cat) liftLegacyProgress(cat);
-  }
-  return state;
-}
-
-/**
- * FIX-1274 — the one-release reader for the pre-FIX-1274 `fullInProgress` key.
- * Lifts it into `runInProgress` (type full, name unknown) unless a new-shape
- * record already exists, and deletes the old key either way. In place, so the
- * next saveState writes the migrated row. Returns whether anything was lifted.
- */
-export function liftLegacyProgress(cat: CategoryState): boolean {
-  const legacy = cat.fullInProgress;
-  if (!legacy) return false;
-  delete cat.fullInProgress;
-  if (cat.runInProgress) return false;
-  cat.runInProgress = {
-    runType:        "full",
-    archiveDate:    legacy.archiveDate,
-    archiveName:    "",
-    completedParts: [...(legacy.completedParts ?? [])],
-    startedAt:      legacy.startedAt,
-    updatedAt:      legacy.updatedAt,
-  };
-  return true;
+  return v as unknown as UsaSpendingBulkState;
 }
 
 /** The completed-baseline used for delta decisions. null → run Full. */
@@ -141,15 +104,6 @@ export function getBaseline(
   category: BulkCategory,
 ): CategoryBaseline | null {
   return state[category]?.baseline ?? null;
-}
-
-/**
- * Stable per-CSV-part identity within a run. Zip name + entry path so it is
- * unique whether an archive splits at the zip level (`_N.zip` suffix) or into
- * multiple CSV entries inside one zip (the FIX-766 case).
- */
-export function partKey(zipName: string, entryPath: string): string {
-  return `${zipName}::${entryPath}`;
 }
 
 function ensureCategory(
@@ -161,73 +115,82 @@ function ensureCategory(
   return cat;
 }
 
-/** Same run? A record lifted from the legacy key has no name — its date decides. */
-function sameRun(prior: RunProgress, id: RunIdentity): boolean {
+/** One line on a record a run is about to discard. */
+function describeAbandoned(raw: Record<string, unknown>): string {
+  if (raw["kind"] === "reduced") {
+    const p = raw as unknown as RunProgress;
+    return `a ${p.runType} run of ${p.archives.join(" + ")}, ${p.done.length} archive(s) done`;
+  }
+  const parts = Array.isArray(raw["completedParts"]) ? raw["completedParts"].length : 0;
   return (
-    prior.runType === id.runType &&
-    prior.archiveDate === id.archiveDate &&
-    (prior.archiveName === "" || prior.archiveName === id.archiveName)
+    `a per-part record of ${String(raw["archiveName"] || raw["archiveDate"] || "an unnamed archive")} ` +
+    `(${parts} CSV part(s)): the old kind, which stored payments and not totals`
   );
 }
 
 /**
- * Begin (or resume) a run — Full or Delta (FIX-1274). An in-progress run with
- * the SAME identity has its completed parts preserved (resume); one with a
- * DIFFERENT identity is abandoned (a newer archive dropped, or the mode
- * changed — correctness over saved progress). Returns what happened so the
- * caller can log loudly and knows which parts to skip.
+ * Begin (or resume) a run. A record of the same archives resumes; anything else,
+ * the old per-part kind included, is discarded and described, for the log.
  */
 export function startRun(
   state:    UsaSpendingBulkState,
   category: BulkCategory,
   id:       RunIdentity,
   nowIso:   string = new Date().toISOString(),
-): { resumed: boolean; abandoned: RunProgress | null; completedParts: string[] } {
-  const cat   = ensureCategory(state, category);
-  liftLegacyProgress(cat);
-  const prior = cat.runInProgress;
+): { resumed: boolean; abandoned: string | null } {
+  const cat = ensureCategory(state, category) as CategoryState & { fullInProgress?: Record<string, unknown> };
+  const prior = (cat.runInProgress ?? cat.fullInProgress) as unknown as Record<string, unknown> | undefined;
+  delete cat.fullInProgress;
 
-  if (prior && sameRun(prior, id)) {
-    prior.archiveName = id.archiveName;
-    prior.updatedAt   = nowIso;
-    return {
-      resumed:        prior.completedParts.length > 0,
-      abandoned:      null,
-      completedParts: [...prior.completedParts],
-    };
+  if (
+    prior && prior["kind"] === "reduced" && prior["runType"] === id.runType &&
+    JSON.stringify(prior["archives"]) === JSON.stringify(id.archives)
+  ) {
+    const same = prior as unknown as RunProgress;
+    same.updatedAt = nowIso;
+    return { resumed: same.done.length > 0 || same.cursor !== null, abandoned: null };
   }
 
   cat.runInProgress = {
-    runType:        id.runType,
-    archiveDate:    id.archiveDate,
-    archiveName:    id.archiveName,
-    completedParts: [],
-    startedAt:      nowIso,
-    updatedAt:      nowIso,
+    kind: "reduced", runType: id.runType, archives: [...id.archives], done: [], cursor: null,
+    startedAt: nowIso, updatedAt: nowIso,
   };
-  return { resumed: false, abandoned: prior ?? null, completedParts: [] };
+  return { resumed: false, abandoned: prior ? describeAbandoned(prior) : null };
 }
 
-export function isPartComplete(
-  state:    UsaSpendingBulkState,
-  category: BulkCategory,
-  key:      string,
-): boolean {
-  return state[category]?.runInProgress?.completedParts.includes(key) ?? false;
+export function isArchiveDone(state: UsaSpendingBulkState, category: BulkCategory, archive: string): boolean {
+  return state[category]?.runInProgress?.done.includes(archive) ?? false;
 }
 
-export function markPartComplete(
+/** The line to go on from in this archive's reduction. 0 for any other reduction. */
+export function cursorFor(state: UsaSpendingBulkState, category: BulkCategory, archive: string, stamp: string): number {
+  const c = state[category]?.runInProgress?.cursor;
+  return c && c.archive === archive && c.stamp === stamp ? c.row : 0;
+}
+
+export function setCursor(
   state:    UsaSpendingBulkState,
   category: BulkCategory,
-  key:      string,
+  cursor:   RunCursor,
   nowIso:   string = new Date().toISOString(),
 ): void {
-  const cat = ensureCategory(state, category);
-  if (!cat.runInProgress) return;   // defensive — startRun must precede
-  if (!cat.runInProgress.completedParts.includes(key)) {
-    cat.runInProgress.completedParts.push(key);
-  }
-  cat.runInProgress.updatedAt = nowIso;
+  const run = state[category]?.runInProgress;
+  if (!run) return;   // defensive — startRun must precede
+  run.cursor = cursor;
+  run.updatedAt = nowIso;
+}
+
+export function markArchiveDone(
+  state:    UsaSpendingBulkState,
+  category: BulkCategory,
+  archive:  string,
+  nowIso:   string = new Date().toISOString(),
+): void {
+  const run = state[category]?.runInProgress;
+  if (!run) return;
+  if (!run.done.includes(archive)) run.done.push(archive);
+  run.cursor = null;
+  run.updatedAt = nowIso;
 }
 
 /**
@@ -247,7 +210,6 @@ export function completeRun(
     cat.baseline = { lastArchiveDate: baselineAfter, lastRunType: runType, lastRunAt: nowIso };
   }
   delete cat.runInProgress;
-  delete cat.fullInProgress;
 }
 
 /** One-line summary for the loud state log line. */
@@ -261,10 +223,13 @@ export function describeState(
   if (cat.baseline) {
     parts.push(`baseline=${cat.baseline.lastArchiveDate}(${cat.baseline.lastRunType})`);
   }
-  if (cat.runInProgress) {
+  const run = cat.runInProgress;
+  if (run) {
     parts.push(
-      `run-in-progress=${cat.runInProgress.runType}:${cat.runInProgress.archiveDate} ` +
-      `parts=${cat.runInProgress.completedParts.length}`,
+      run.kind === "reduced"
+        ? `run-in-progress=${run.runType} ${run.done.length}/${run.archives.length} archive(s) done` +
+          (run.cursor ? `, line ${run.cursor.row} of ${run.cursor.archive}` : "")
+        : "run-in-progress=an old per-part record",
     );
   }
   return `${category}: ${parts.join(" ")}`;
@@ -335,7 +300,7 @@ export function readLegacyBaselines(
 
 // ---------------------------------------------------------------------------
 // Thin DB wrappers — best-effort by design. A save failure must never abort the
-// pipeline (a stale part-set just re-upserts a few idempotent parts on resume);
+// pipeline (a stale cursor just reads a few lines again on resume);
 // a load failure just means no resume this run.
 // ---------------------------------------------------------------------------
 

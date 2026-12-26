@@ -22,6 +22,8 @@ export interface ZipCsvPart {
   /** Stream this single entry to destPath. Opens its own read stream over the
    *  entry's byte range, so parts not yet extracted stay only inside the zip. */
   extractTo(destPath: string): Promise<void>;
+  /** The entry's bytes, inflated as they are read; nothing goes to disk. */
+  stream(): AsyncIterable<Buffer>;
 }
 
 /**
@@ -40,6 +42,7 @@ export async function openCsvParts(zipPath: string): Promise<ZipCsvPart[]> {
 
   return entries.map((entry) => ({
     path: entry.path as string,
+    stream: () => entry.stream() as AsyncIterable<Buffer>,
     extractTo: (destPath: string): Promise<void> =>
       new Promise<void>((resolve, reject) => {
         const out = fs.createWriteStream(destPath);

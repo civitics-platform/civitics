@@ -507,6 +507,19 @@ export class ExternalGroupSorter<T> {
   }
 }
 
+/**
+ * Read a merged output file again, in another process or a later run: the same
+ * `{ key, value }` rows in the same order. For a caller that moved the file out
+ * of the sorter's hands (usaspending-bulk/reduce.ts keeps one across runs).
+ */
+export function openSortedGroups<T>(
+  filePath: string,
+  decode:   (payload: string) => T,
+  compress  = true,
+): AsyncIterable<{ key: string; value: T }> {
+  return makeSortedGroups(filePath, compress, decode, 0, 0);
+}
+
 function makeSortedGroups<T>(
   outPath:  string,
   compress: boolean,
