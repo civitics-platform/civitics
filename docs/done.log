@@ -2143,3 +2143,5 @@
 2026-12-26 | FIX-1554 | 0ece6ff4 | local-only | feat(app): where a governor shows — the state's page names its governor and who takes office next; My representatives, the Desk, the directory and the sitemap include them (FIX-1554, cc-491 Item 2)
 2026-12-26 | FIX-1503 | beda127a | local-only | [skip vercel] fix(canary): a fallback run carries the last verdict forward, so the next good run sends no false alarm (FIX-1503)
 2026-12-26 | FIX-1505 | 33f14062 | local-only | [skip vercel] test(data): no test opens a database without the clone gate and a local address (FIX-1505)
+2026-12-26 | FIX-1561 | 186e25a7 | local-only | feat(app): a governor's and a state legislator's page says state campaign money is not loaded yet, and a governor's page can be indexed (FIX-1561, cc-496 Item 1)
+2026-12-26 | FIX-1562 | 9a28de93 | local-only | [skip vercel] docs(receipts): FIX-1562 filed and closed — where the credit, the holds, the feeds and the three events are printed, and how to read them (cc-494 Item 3)
