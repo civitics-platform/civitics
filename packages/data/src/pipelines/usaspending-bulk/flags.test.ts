@@ -21,7 +21,7 @@ test("defaults: both categories, gate 1800 s, breather 60 s, keep-archive ON sta
     category: "both", categories: ["contracts", "assistance"], force: false,
     maxParts: null, maxMinutes: null, gateWaitS: DEFAULT_GATE_WAIT_S, breatherS: DEFAULT_BREATHER_S,
     keepArchive: true, localArchive: null, fullFy: null, acceptGap: false,
-    onlyStored: false, witness: 200, records: 1000, shard: null, shardKeys: null, allowProd: false,
+    onlyStored: false, witness: 200, records: 1000, undo: true, shard: null, shardKeys: null, allowProd: false,
   });
   assert.equal(DEFAULT_GATE_WAIT_S, 1800);
   assert.equal(DEFAULT_BREATHER_S, 60);
@@ -30,6 +30,7 @@ test("defaults: both categories, gate 1800 s, breather 60 s, keep-archive ON sta
   assert.equal(ci.keepArchive, false, "CI runners are ephemeral — nothing to keep");
   assert.deepEqual(ci.categories, ["contracts", "assistance"], "the CI path keeps both");
   assert.equal(ci.allowProd, true);
+  assert.equal(ci.undo, false, "a runner's disk goes with it");
 });
 
 test("every dial, in both spellings", () => {
@@ -99,6 +100,8 @@ test("--only-stored is for prod too; --shard and --witness 0 are not", () => {
   assert.throws(() => parseUsaSpendingFlags(["--witness", "201"], "standalone"), UsaSpendingFlagError);
   assert.equal(parseUsaSpendingFlags(["--records", "0", "--allow-prod"], "standalone").records, 0, "off is a choice, on prod too");
   assert.throws(() => parseUsaSpendingFlags(["--records", "5001"], "standalone"), UsaSpendingFlagError);
+  assert.equal(parseUsaSpendingFlags(["--no-undo"], "standalone").undo, false);
+  assert.throws(() => parseUsaSpendingFlags(["--no-undo", "--allow-prod"], "standalone"), /no way back/);
 });
 
 test("bad values and unknown flags are errors, not silent defaults", () => {

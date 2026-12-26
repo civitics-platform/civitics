@@ -32,6 +32,8 @@
  *   - For assistance, only grant-shaped assistance_type_codes (./codes.ts);
  *     loans, insurance, and direct payments are skipped because the
  *     financial_relationships enum has no row for them.
+ *   - ./undo.ts keeps every row a standalone run overwrites on this machine,
+ *     before the statement goes; scripts/usaspending-undo.mjs puts them back.
  *   - `D` rows are never applied. An award that only `D` rows name, and that we
  *     store, is listed in the run's metadata for a supervised step.
  *   - ./records.ts reads the largest contracts no file can check from
@@ -88,7 +90,8 @@ import {
   skipSync,
   type PipelineResult,
 } from "../sync-log";
-import { applyAwards } from "./writer";
+import { applyAwards, FR_COLUMNS } from "./writer";
+import { UNDO_DIR, UndoFile } from "./undo";
 import {
   askRecords,
   chooseRecords,
@@ -373,6 +376,7 @@ interface LoadControl {
   wanted?:    (key: string) => boolean;
   zeroOn:     ReadonlyMap<string, string>;
   records:    ReadonlyMap<string, number>;
+  undo:       UndoFile | null;
   saveCursor: (row: number) => Promise<void>;
   onNoAgency: (a: AwardSum, cents: number) => void;
 }
@@ -406,7 +410,7 @@ async function processPart(
       wanted:     ctl.wanted,
       zeroOn:     ctl.zeroOn,
       records:    ctl.records,
-      apply:      (batch) => applyAwards(client, batch, { onlyStored: ctl.onlyStored }),
+      apply:      (batch) => applyAwards(client, batch, { onlyStored: ctl.onlyStored, undo: ctl.undo }),
       gate,
       beat:       async () => { await heartbeat(client, ctl.logId); },
       saveCursor: ctl.saveCursor,
@@ -623,6 +627,8 @@ export interface BulkPipelineOpts {
   witness?:      number;
   /** Contracts: the largest unchecked awards to read from USASpending's own record; 0 = none. */
   records?:      number;
+  /** Keep what is overwritten in an undo file on this machine (./undo.ts). */
+  undo?:         boolean;
   /** Dev lever: the awards whose key hashes to `index` of `of`, and `keys`. */
   shard?:        { index: number; of: number; keys: ReadonlySet<string> } | null;
 }
@@ -687,6 +693,11 @@ export async function runUsaSpendingBulkPipeline(
   const counted = (): Pick<PipelineResult, "inserted" | "updated" | "failed" | "estimatedMb"> => ({
     inserted: totals.added, updated: Math.max(0, totals.changed - totals.added), failed: totals.failed, estimatedMb: 0,
   });
+
+  let undo: UndoFile | null = null;
+  const undoMeta = (): void => {
+    if (undo) runMeta["undo"] = { file: undo.path, rows_kept: undo.kept, keys_added: undo.added, mb: +(undo.bytes / 1024 / 1024).toFixed(1) };
+  };
 
   try {
     // ── [1/5] Plan: Full or Delta, listing only what that mode needs ───────
@@ -866,6 +877,19 @@ export async function runUsaSpendingBulkPipeline(
       }
     }
 
+    // The way back, open before the first write. It fails the run when the disk has no room.
+    if (!stop && opts.undo && toLoad.length > 0) {
+      undo = new UndoFile(UNDO_DIR, {
+        host:     new URL(process.env["NEXT_PUBLIC_SUPABASE_URL"] ?? "").host,
+        category: cfg.category,
+        run:      state[cfg.category]!.runInProgress!.startedAt,
+        archives: names,
+        columns:  FR_COLUMNS,
+      });
+      undoMeta();
+      console.info(`  Undo file: ${undo.path} (put back with scripts/usaspending-undo.mjs)`);
+    }
+
     loadLoop:
     for (const { name, reduction, counts } of stop ? [] : toLoad) {
       const { stamp } = reduction;
@@ -898,7 +922,7 @@ export async function runUsaSpendingBulkPipeline(
 
           const t0 = Date.now();
           const part = await processPart(cfg, rows, cursor, agencyMap, {
-            logId, gateWaitS, deadlineMs, onlyStored: opts.onlyStored ?? false, wanted, zeroOn, records,
+            logId, gateWaitS, deadlineMs, onlyStored: opts.onlyStored ?? false, wanted, zeroOn, records, undo,
             saveCursor: async (row) => {
               setCursor(state, cfg.category, { archive: name, stamp: stampId, row });
               await saveState(db, state);
@@ -933,6 +957,8 @@ export async function runUsaSpendingBulkPipeline(
       await saveState(db, state);
     }
 
+    undoMeta();
+    if (undo) console.info(`  Undo file: ${undo.kept.toLocaleString()} rows kept and ${undo.added.toLocaleString()} keys added, ${(undo.bytes / 1024 / 1024).toFixed(1)} MB`);
     runMeta["agencies_unmatched"] = [...unmatched]
       .sort((a, b) => b[1].cents - a[1].cents)
       .slice(0, 20)
@@ -1046,11 +1072,14 @@ export async function runUsaSpendingBulkPipeline(
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`  USASpending bulk pipeline (${cfg.category}) fatal error:`, msg);
     cleanTmpDir(keepArchive);
+    undoMeta();
     await failSync(logId, msg, rowMeta());
     return {
       ...counted(),
       status: "failed", stopReason: null, partsThisInvocation,
     };
+  } finally {
+    undo?.close();
   }
 }
 
@@ -1094,6 +1123,7 @@ export async function runUsaSpendingBulkInvocation(
       onlyStored:   flags.onlyStored,
       witness:      flags.witness,
       records:      flags.records,
+      undo:         flags.undo,
       shard:        flags.shard && { ...flags.shard, keys: readShardKeys(flags.shardKeys) },
     });
     out.push({ category, ...r });

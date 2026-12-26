@@ -46,6 +46,7 @@ import type { Client } from "pg";
 import { bulkUpsert } from "../../lib/direct-pg-upsert";
 import { canonicalizeEntityName } from "../fec-bulk/writer";
 import type { AmountBasis } from "./amount";
+import type { UndoEntry, UndoSink } from "./undo";
 
 // Rows per financial_entities insert chunk. With the direct-pg path (no 8s role
 // cap) the bound is Postgres's 65535 bind-param limit, not round-trip cost;
@@ -314,9 +315,11 @@ interface StoredRow {
   ended_at: string | null;
   source_url: string | null;
   metadata: Record<string, unknown>;
+  /** The same as Postgres prints it, for the undo file. */
+  metadata_text: string;
 }
 
-const FR_COLUMNS = [
+export const FR_COLUMNS = [
   "relationship_type",
   "from_type",
   "from_id",
@@ -366,6 +369,19 @@ function sameAsStored(row: unknown[], stored: StoredRow, columns: readonly strin
 /** What has to be right for a one-payment award's row to be left without a label. */
 const RIGHT_COLUMNS = ["relationship_type", "from_type", "from_id", "to_type", "to_id", "amount_cents", "occurred_at"];
 
+const asText = (v: unknown): string | null =>
+  v === null || v === undefined ? null : typeof v === "object" ? JSON.stringify(v) : String(v);
+
+function undoEntry(row: unknown[], stored: StoredRow | undefined): UndoEntry {
+  return {
+    k: String(row[FR_COLUMNS.indexOf("usaspending_award_id")]),
+    ...(stored && {
+      was: FR_COLUMNS.map((c) => asText(c === "metadata" ? stored.metadata_text : stored[c as keyof StoredRow])),
+    }),
+    now: row.map(asText),
+  };
+}
+
 /**
  * One batch of awards into financial_relationships.
  *
@@ -374,11 +390,14 @@ const RIGHT_COLUMNS = ["relationship_type", "from_type", "from_id", "to_type", "
  * a yearly file nine rows in ten are right already. Recipients are resolved for
  * the awards that may be written only, so an award we leave out never creates
  * one.
+ *
+ * With `undo`, what is about to be overwritten or added is on disk before the
+ * statement goes; if it cannot be, this throws and nothing of the batch is sent.
  */
 export async function applyAwards(
   client: Client,
   batch: AwardInput[],
-  opts: { onlyStored: boolean },
+  opts: { onlyStored: boolean; undo?: UndoSink | null },
 ): Promise<ApplyResult> {
   const out: ApplyResult = {
     sent: 0, added: 0, changed: 0, unchanged: 0, leftNewer: 0, leftSum: 0, leftRecord: 0, rightUnlabelled: 0,
@@ -388,7 +407,8 @@ export async function applyAwards(
 
   const found = await client.query<StoredRow>(
     `SELECT usaspending_award_id, relationship_type::text, from_type, from_id::text, to_type, to_id::text,
-            amount_cents::text, occurred_at::text, started_at::text, ended_at::text, source_url, metadata
+            amount_cents::text, occurred_at::text, started_at::text, ended_at::text, source_url, metadata,
+            metadata::text AS metadata_text
        FROM public.financial_relationships
       WHERE usaspending_award_id = ANY($1::text[])`,
     [batch.map((b) => b.usaspendingAwardId)],
@@ -413,6 +433,7 @@ export async function applyAwards(
 
   const { byCanonical } = await resolveRecipients(client, write.map((w) => ({ displayName: w.recipientName })));
   const rows: unknown[][] = [];
+  const undo: UndoEntry[] = [];
   for (const input of write) {
     const recipientId = byCanonical.get(canonicalizeEntityName(input.recipientName));
     if (!recipientId) { out.failed++; continue; }
@@ -425,8 +446,10 @@ export async function applyAwards(
     }
     if (!s) out.added++;
     rows.push(row);
+    undo.push(undoEntry(row, s));
   }
   if (rows.length === 0) return out;
+  opts.undo?.append(undo);
 
   // Dedup is on the FULL unique index on usaspending_award_id (migration
   // 20260424000000 — changed from partial to enable ON CONFLICT batches). The

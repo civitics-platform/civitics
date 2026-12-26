@@ -37,6 +37,10 @@
  *                                          record before the load, one a second.
  *                                          0..5000, default 1000; 0 = none
  *                                          (records.ts)
+ *   --no-undo                              do not keep what is overwritten in an
+ *                                          undo file (undo.ts). Refused with
+ *                                          --allow-prod. The CI entry keeps none:
+ *                                          its disk goes with the runner
  *   --local-archive <zip>                  dev only: this zip is the run's one
  *                                          archive, skip the listing
  *   --shard K/N                            dev only: the awards whose key hashes
@@ -80,6 +84,7 @@ export interface UsaSpendingFlags {
   onlyStored:   boolean;
   witness:      number;
   records:      number;
+  undo:         boolean;
   shard:        { index: number; of: number } | null;
   shardKeys:    string | null;
   allowProd:    boolean;
@@ -105,7 +110,7 @@ const VALUE_FLAGS = new Set([
   "--category", "--max-parts", "--max-minutes", "--gate-wait-s", "--breather-s", "--local-archive", "--fy",
   "--witness", "--records", "--shard", "--shard-keys",
 ]);
-const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap", "--only-stored"]);
+const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap", "--only-stored", "--no-undo"]);
 
 function toNumber(flag: string, raw: string, opts: { integer: boolean; min: number; max?: number }): number {
   const n = Number(raw);
@@ -204,6 +209,7 @@ export function parseUsaSpendingFlags(
     records:      recordsRaw === undefined
       ? RECORD_AWARDS
       : toNumber("--records", recordsRaw, { integer: true, min: 0, max: MAX_RECORD_AWARDS }),
+    undo:         entry === "standalone" && !bools.has("--no-undo"),
     shard:        shard ? { index: Number(shard[1]), of: Number(shard[2]) } : null,
     shardKeys:    values.get("--shard-keys") ?? null,
     allowProd:    bools.has("--allow-prod"),
@@ -224,6 +230,9 @@ export function parseUsaSpendingFlags(
   }
   if (flags.allowProd && flags.witness === 0) {
     throw new UsaSpendingFlagError("--witness 0 turns the check against USASpending off — refused with --allow-prod (FIX-1298)");
+  }
+  if (flags.allowProd && bools.has("--no-undo")) {
+    throw new UsaSpendingFlagError("--no-undo leaves no way back from a load — refused with --allow-prod (cc-499)");
   }
   if (flags.shardKeys !== null && flags.shard === null) {
     throw new UsaSpendingFlagError("--shard-keys adds awards to a --shard — pass both");
