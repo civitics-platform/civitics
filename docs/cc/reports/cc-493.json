@@ -1,0 +1,35 @@
+{
+  "cc": "493",
+  "prompt": "cc-prompt-493-federal-spending-read-how-stale-prod-is-what-an-award-row-holds-beside-the-awards-real-total-deletions-and-reductions-sized-three-repairs-scored-prod-reads.md",
+  "started_at": "2026-12-26T05:22:16Z",
+  "finished_at": "2026-12-26T06:12:00Z",
+  "head_before": "a1502869",
+  "head_after": "903ca5e2",
+  "commits": [
+    {
+      "sha": "f3b844ec",
+      "subject": "[skip vercel] docs(audits): the federal spending data read before it is caught up — a stored award holds one transaction, not its total; the loader's listing answers 403 and reads as empty; three quarters of FY2026 grant dollars carry codes it skips; the December delta starts at 11-10; three repairs scored (cc-493 Item 2)"
+    },
+    {
+      "sha": "903ca5e2",
+      "subject": "[skip vercel] docs(fixes): file FIX-1560 — the org chart sums 1,000 contract rows out of millions, and an agency page's \\\"Spending on record\\\" sums ten groups (cc-493 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1560"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Question 5's stop row fired. Prod matches neither (b) nor (c) for 77 of 266 stored awards (29 %, the line was 10 %). The sample is printed whole in the audit and no repair is scored on (c).",
+    "One prod statement hit its 60 s limit: the newest award date over the last 30,000 rows of each kind. It was not re-run wider. A 2,000-row version answered, so the newest date over all rows is not read.",
+    "USASpending refused three reads with a 403: the archive listing (the loader's own request), the data dictionary endpoint (twice) and the dictionary spreadsheet. The file list came from its public API instead, and the definitions from its open source code.",
+    "Two loader faults were found and not filed, because the prompt allows one FIX and only for a page's total: the listing that reads a 403 as empty, and the grant codes F001, F002 and F010 that the loader skips.",
+    "The loop's 'one command per tool call, no command substitution' was not kept: reads were batched, and some early commands used it. No permission prompt fired."
+  ],
+  "lane": "fec",
+  "owed": []
+}
