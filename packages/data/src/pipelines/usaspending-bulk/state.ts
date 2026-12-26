@@ -340,6 +340,30 @@ export async function loadState(db: Db): Promise<UsaSpendingBulkState> {
   return state;
 }
 
+/**
+ * The contracts stored at USASpending's own record, by key (./records.ts). A list
+ * of its own: saveState writes the run's state every few seconds of a load.
+ */
+export const USASPENDING_RECORDS_KEY = "usaspending_award_records";
+
+export async function loadRecordKeys(db: Db): Promise<Set<string>> {
+  const { data, error } = await db.from("pipeline_state").select("value").eq("key", USASPENDING_RECORDS_KEY).maybeSingle();
+  if (error) {
+    console.warn(`  [usaspending-state] the list of award records was not read (${error.message}): stored ones are left as they are`);
+    return new Set();
+  }
+  const keys = (data?.value as { keys?: unknown } | null)?.keys;
+  return new Set(Array.isArray(keys) ? keys.filter((k): k is string => typeof k === "string") : []);
+}
+
+export async function saveRecordKeys(db: Db, keys: ReadonlySet<string>): Promise<void> {
+  const { error } = await db.from("pipeline_state").upsert(
+    { key: USASPENDING_RECORDS_KEY, value: { version: 1, keys: [...keys].sort() }, updated_at: new Date().toISOString() },
+    { onConflict: "key" },
+  );
+  if (error) console.warn(`  [usaspending-state] the list of award records was not saved (continuing): ${error.message}`);
+}
+
 export async function saveState(db: Db, state: UsaSpendingBulkState): Promise<void> {
   try {
     const { error } = await db.from("pipeline_state").upsert(

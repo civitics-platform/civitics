@@ -62,3 +62,50 @@ test("one row an award: the total over the payment, the newer over the older, ze
     await c.end();
   }
 });
+
+test("A1 (cc-499): a one-payment award that is right is left without a label; with two payments it is labelled", async (t) => {
+  const c = await openClone(t);
+  if (!c) return;
+  try {
+    await c.query("BEGIN");
+    const [agencyId, otherAgency] = (await c.query<{ id: string }>("SELECT id FROM public.agencies ORDER BY id LIMIT 2")).rows.map((r) => r.id) as [string, string];
+    const award = (n: number, over: Partial<AwardInput> = {}): AwardInput => ({
+      agencyId, recipientName: "Cc499 Test Recipient Inc", relationshipType: "contract", amountCents: 5_000,
+      amountBasis: "running_total", checked: true, onlyBase: true, asOf: "2026-06-01", usaspendingAwardId: `${KEY}_A${n}`,
+      naicsCode: "336411", cfdaNumber: null, ...over,
+    });
+    const run = (...batch: AwardInput[]) => applyAwards(c, batch, { onlyStored: false });
+    const row = async (n: number) => (await c.query(
+      "SELECT amount_cents::text AS cents, metadata->>'amount_basis' AS basis FROM public.financial_relationships WHERE usaspending_award_id = $1", [`${KEY}_A${n}`],
+    )).rows[0];
+    // Seven rows as the old loader left them: the right amount, and no label.
+    await run(...[1, 2, 3, 4, 5, 6, 7].map((n) => award(n)));
+    await c.query("UPDATE public.financial_relationships SET metadata = metadata - 'amount_basis' - 'as_of' WHERE usaspending_award_id = ANY($1::text[])", [[1, 2, 3, 4, 5, 6, 7].map((n) => `${KEY}_A${n}`)]);
+
+    const r = await run(
+      award(1),
+      award(2, { onlyBase: false }),
+      award(3, { amountCents: 6_000 }), award(4, { asOf: "2026-06-02" }), award(5, { agencyId: otherAgency }), award(6, { recipientName: "Cc499 Other Recipient Inc" }),
+      award(7, { naicsCode: "541330" }),
+    );
+    assert.deepEqual([r.rightUnlabelled, r.sent, r.changed], [2, 5, 5]);
+    assert.deepEqual(await row(1), { cents: "5000", basis: null }, "left alone");
+    assert.deepEqual(await row(2), { cents: "5000", basis: "running_total" }, "two payments: labelled, though right");
+    assert.deepEqual(await row(7), { cents: "5000", basis: null }, "the four facts decide, not the NAICS code");
+    for (const n of [3, 4, 5, 6]) assert.equal((await row(n)).basis, "running_total", `A${n}: amount, date, agency, recipient`);
+
+    // The labelled one, then the unlabelled one, met by an older year's file and by a newer delta.
+    const older = { onlyBase: false, checked: false, amountCents: 100, asOf: "2025-05-05" };
+    assert.equal((await run(award(2, older))).leftNewer, 1);
+    const newer = { onlyBase: false, amountCents: 9_000, asOf: "2026-09-01" };
+    assert.equal((await run(award(1, newer))).changed, 1);
+    assert.deepEqual(await row(1), { cents: "9000", basis: "running_total" }, "a second payment labels it");
+    assert.equal((await run(award(1, older))).leftNewer, 1, "and now an older file leaves it");
+    // Why A1 goes no wider: an unlabelled row has nothing to say to an older file.
+    assert.equal((await run(award(7, older))).changed, 1);
+    assert.deepEqual(await row(7), { cents: "100", basis: "running_total" });
+  } finally {
+    await c.query("ROLLBACK").catch(() => undefined);
+    await c.end();
+  }
+});

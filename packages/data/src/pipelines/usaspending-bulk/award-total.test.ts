@@ -271,7 +271,7 @@ function fakeDatabase() {
     agencyOf: () => "agency",
     apply: async (batch: AwardInput[]): Promise<ApplyResult> => {
       written.push(...batch.map((b) => b.usaspendingAwardId));
-      return { sent: batch.length, added: batch.length, changed: batch.length, unchanged: 0, leftNewer: 0, leftSum: 0, notAdded: 0, notStored: 0, failed: 0 };
+      return { sent: batch.length, added: batch.length, changed: batch.length, unchanged: 0, leftNewer: 0, leftSum: 0, leftRecord: 0, rightUnlabelled: 0, notAdded: 0, notStored: 0, failed: 0 };
     },
     gate: async () => null,
     beat: async () => undefined,

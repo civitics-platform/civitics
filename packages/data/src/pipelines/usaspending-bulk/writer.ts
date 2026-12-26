@@ -11,10 +11,12 @@
  *                                     FULL usaspending_award_id unique index
  *                                     (migration 20260424000000)
  *
- * A row says what it is: metadata.amount_basis (`running_total` or `sum`) and
- * metadata.as_of (the latest action's date, also occurred_at). A row without
- * amount_basis still holds one payment of its award: the repair has not reached
- * it.
+ * A row says what it is: metadata.amount_basis (`running_total`, `sum` or
+ * `award_record`) and metadata.as_of (the latest action's date, also
+ * occurred_at). A contract row without amount_basis is one of two things: the
+ * repair has not reached it and it holds one payment, or its award IS one payment
+ * and the row was right already, so it was left alone (cc-499,
+ * `right_unlabelled`). A grant row without it was not reached.
  *
  * All writes go through a direct session-pooler `pg.Client` (FIX-586) with the
  * SESSION statement_timeout raised past the 8s PostgREST role cap — the same
@@ -231,6 +233,8 @@ export interface AwardInput {
   amountBasis: AmountBasis;
   /** The file held the award's whole history (contracts); always true for grants. */
   checked: boolean;
+  /** contracts: the award is one base transaction and this is its amount (amount.ts onlyBase). */
+  onlyBase?: boolean;
   /** The latest action's date, YYYY-MM-DD. Also the row's occurred_at. */
   asOf: string;
   /**
@@ -249,6 +253,8 @@ export type AwardDecision =
   | "left_newer"
   /** Stored at the sum of a whole history, and this file has the same day without it. */
   | "left_sum"
+  /** Stored at USASpending's own record, and this run has no new reading of it. */
+  | "left_record"
   /** Not stored, and the total is zero or less, here or on a later day in this run. */
   | "not_added"
   /** Not stored, and --only-stored was passed. */
@@ -269,6 +275,7 @@ export function decideAward(
   }
   if (stored.basis && stored.asOf) {
     if (stored.asOf > input.asOf) return "left_newer";
+    if (stored.basis === "award_record" && input.amountBasis !== "award_record") return "left_record";
     if (stored.asOf === input.asOf && stored.basis === "sum" && input.amountBasis === "running_total" && !input.checked) {
       return "left_sum";
     }
@@ -286,6 +293,9 @@ export interface ApplyResult {
   unchanged: number;
   leftNewer: number;
   leftSum: number;
+  leftRecord: number;
+  /** One payment, right already, no label: left alone (A1, cc-499). */
+  rightUnlabelled: number;
   notAdded: number;
   notStored: number;
   failed: number;
@@ -349,9 +359,12 @@ const flat = (v: unknown): string =>
     ? JSON.stringify(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : 1)))
     : v === null || v === undefined ? "" : String(v);
 
-function sameAsStored(row: unknown[], stored: StoredRow): boolean {
-  return FR_COLUMNS.every((c, i) => flat(row[i]) === flat(stored[c as keyof StoredRow]));
+function sameAsStored(row: unknown[], stored: StoredRow, columns: readonly string[] = FR_COLUMNS): boolean {
+  return columns.every((c) => flat(row[FR_COLUMNS.indexOf(c)]) === flat(stored[c as keyof StoredRow]));
 }
+
+/** What has to be right for a one-payment award's row to be left without a label. */
+const RIGHT_COLUMNS = ["relationship_type", "from_type", "from_id", "to_type", "to_id", "amount_cents", "occurred_at"];
 
 /**
  * One batch of awards into financial_relationships.
@@ -368,7 +381,8 @@ export async function applyAwards(
   opts: { onlyStored: boolean },
 ): Promise<ApplyResult> {
   const out: ApplyResult = {
-    sent: 0, added: 0, changed: 0, unchanged: 0, leftNewer: 0, leftSum: 0, notAdded: 0, notStored: 0, failed: 0,
+    sent: 0, added: 0, changed: 0, unchanged: 0, leftNewer: 0, leftSum: 0, leftRecord: 0, rightUnlabelled: 0,
+    notAdded: 0, notStored: 0, failed: 0,
   };
   if (batch.length === 0) return out;
 
@@ -392,6 +406,7 @@ export async function applyAwards(
     if (decision === "write") write.push(input);
     else if (decision === "left_newer") out.leftNewer++;
     else if (decision === "left_sum") out.leftSum++;
+    else if (decision === "left_record") out.leftRecord++;
     else if (decision === "not_added") out.notAdded++;
     else out.notStored++;
   }
@@ -404,6 +419,10 @@ export async function applyAwards(
     const row = relationshipRow(input, recipientId);
     const s = stored.get(input.usaspendingAwardId);
     if (s && sameAsStored(row, s)) { out.unchanged++; continue; }
+    if (s && input.onlyBase && !s.metadata?.["amount_basis"] && sameAsStored(row, s, RIGHT_COLUMNS)) {
+      out.rightUnlabelled++;
+      continue;
+    }
     if (!s) out.added++;
     rows.push(row);
   }

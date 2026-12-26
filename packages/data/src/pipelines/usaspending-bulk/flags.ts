@@ -32,6 +32,11 @@
  *   --witness N                            awards to compare with USASpending's
  *                                          own record when a category completes,
  *                                          0..200, default 200 (witness.ts)
+ *   --records N                            contracts: the largest awards no file
+ *                                          can check, read from USASpending's own
+ *                                          record before the load, one a second.
+ *                                          0..5000, default 1000; 0 = none
+ *                                          (records.ts)
  *   --local-archive <zip>                  dev only: this zip is the run's one
  *                                          archive, skip the listing
  *   --shard K/N                            dev only: the awards whose key hashes
@@ -51,6 +56,7 @@
  */
 
 import type { BulkCategory } from "./index";
+import { RECORD_AWARDS } from "./records";
 import { WITNESS_AWARDS } from "./witness";
 
 export type CategoryChoice = BulkCategory | "both";
@@ -73,6 +79,7 @@ export interface UsaSpendingFlags {
   acceptGap:    boolean;
   onlyStored:   boolean;
   witness:      number;
+  records:      number;
   shard:        { index: number; of: number } | null;
   shardKeys:    string | null;
   allowProd:    boolean;
@@ -82,6 +89,8 @@ export const DEFAULT_GATE_WAIT_S = 1800;
 export const DEFAULT_BREATHER_S  = 60;
 /** Under the reaper's 60-minute staleness rule, with ten minutes to spare. */
 export const MAX_WAIT_S          = 3000;
+/** At one request a second, about 80 minutes. */
+export const MAX_RECORD_AWARDS   = 5000;
 /** The oldest fiscal year USASpending publishes a Full for. */
 export const FIRST_FULL_FY       = 2007;
 
@@ -94,7 +103,7 @@ export class UsaSpendingFlagError extends Error {
 
 const VALUE_FLAGS = new Set([
   "--category", "--max-parts", "--max-minutes", "--gate-wait-s", "--breather-s", "--local-archive", "--fy",
-  "--witness", "--shard", "--shard-keys",
+  "--witness", "--records", "--shard", "--shard-keys",
 ]);
 const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap", "--only-stored"]);
 
@@ -157,6 +166,7 @@ export function parseUsaSpendingFlags(
   const breatherRaw   = values.get("--breather-s");
   const fyRaw         = values.get("--fy");
   const witnessRaw    = values.get("--witness");
+  const recordsRaw    = values.get("--records");
   const shardRaw      = values.get("--shard");
   const shard         = shardRaw === undefined ? null : /^(\d+)\/(\d+)$/.exec(shardRaw);
   if (shardRaw !== undefined && (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2]))) {
@@ -191,6 +201,9 @@ export function parseUsaSpendingFlags(
     witness:      witnessRaw === undefined
       ? WITNESS_AWARDS
       : toNumber("--witness", witnessRaw, { integer: true, min: 0, max: WITNESS_AWARDS }),
+    records:      recordsRaw === undefined
+      ? RECORD_AWARDS
+      : toNumber("--records", recordsRaw, { integer: true, min: 0, max: MAX_RECORD_AWARDS }),
     shard:        shard ? { index: Number(shard[1]), of: Number(shard[2]) } : null,
     shardKeys:    values.get("--shard-keys") ?? null,
     allowProd:    bools.has("--allow-prod"),

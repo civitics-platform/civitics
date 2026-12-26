@@ -34,7 +34,9 @@
  *     financial_relationships enum has no row for them.
  *   - `D` rows are never applied. An award that only `D` rows name, and that we
  *     store, is listed in the run's metadata for a supervised step.
- *   - ./witness.ts compares up to 200 awards with USASpending's own record.
+ *   - ./records.ts reads the largest contracts no file can check from
+ *     USASpending's own record, before the first write; those rows take its total.
+ *   - ./witness.ts compares up to 200 other awards with that record at the end.
  *
  * State: pipeline_state.usaspending_bulk_state (DB, JSONB per-category — FIX-739;
  *        see ./state.ts). Was a runner-local .usaspending-bulk-state.json that
@@ -48,7 +50,7 @@
  * and stoppable (ENGINEERING_PLAYBOOK rule C9):
  *   - the dials (./flags.ts): --category, --max-parts, --max-minutes,
  *     --gate-wait-s, --breather-s, --keep-archive, --local-archive, --fy,
- *     --accept-gap, --only-stored, --witness;
+ *     --accept-gap, --only-stored, --witness, --records;
  *   - the box gate: box_backoff_gate('usaspending-bulk', N) before each part and
  *     at every 100k awards; not clear after the wait → the category stops
  *     `partial` with metadata.gate;
@@ -87,6 +89,19 @@ import {
   type PipelineResult,
 } from "../sync-log";
 import { applyAwards } from "./writer";
+import {
+  askRecords,
+  chooseRecords,
+  describeRecords,
+  figuresOf,
+  readRecordFile,
+  readUnchecked,
+  RECORD_AWARDS,
+  removeRecordFile,
+  writeRecordFile,
+  type RecordFile,
+  type StoredBasis,
+} from "./records";
 import { withDirectClient } from "../../lib/direct-pg-upsert";
 import { buildDbUrl } from "../../lib/heavy-rebuild";
 import {
@@ -127,7 +142,9 @@ import {
   type UsaSpendingFlags,
 } from "./flags";
 import {
+  loadRecordKeys,
   loadState,
+  saveRecordKeys,
   saveState,
   getBaseline,
   startRun,
@@ -355,6 +372,7 @@ interface LoadControl {
   onlyStored: boolean;
   wanted?:    (key: string) => boolean;
   zeroOn:     ReadonlyMap<string, string>;
+  records:    ReadonlyMap<string, number>;
   saveCursor: (row: number) => Promise<void>;
   onNoAgency: (a: AwardSum, cents: number) => void;
 }
@@ -387,6 +405,7 @@ async function processPart(
       agencyOf:   (a) => agencyIdOf(agencyMap, a),
       wanted:     ctl.wanted,
       zeroOn:     ctl.zeroOn,
+      records:    ctl.records,
       apply:      (batch) => applyAwards(client, batch, { onlyStored: ctl.onlyStored }),
       gate,
       beat:       async () => { await heartbeat(client, ctl.logId); },
@@ -414,12 +433,14 @@ interface DeletedReading {
 
 /**
  * One more pass over the run's reduced files. It drops from `gone` every award a
- * file of this run shows live, and draws the witness's candidates.
+ * file of this run shows live, and draws the witness's candidates: never an award
+ * that took its figure from the record it would be compared with.
  */
-async function closingPass(
+export async function closingPass(
   cfg:        CategoryConfig,
   reductions: Reduction[],
   witness:    number,
+  records:    ReadonlyMap<string, number>,
   wanted?:    (key: string) => boolean,
 ): Promise<{ gone: string[]; candidates: string[] }> {
   const gone = new Set(reductions.flatMap((r) => r.stamp.deleted.gone).filter((k) => !wanted || wanted(k)));
@@ -427,7 +448,7 @@ async function closingPass(
   for (const r of reductions) {
     for await (const { key, award } of readReduction(r)) {
       if (gone.size > 0) gone.delete(key);
-      if (witness === 0 || (wanted && !wanted(key))) continue;
+      if (witness === 0 || records.has(key) || (wanted && !wanted(key))) continue;
       const total = awardTotal(cfg.category, award);
       if (total) picker.add(key, total.cents);
     }
@@ -435,17 +456,72 @@ async function closingPass(
   return { gone: [...gone].sort(), candidates: picker.keys() };
 }
 
-async function readStoredAmounts(client: Client, keys: string[], repairedOnly: boolean): Promise<StoredAmount[]> {
+/** `witnessOnly`: the rows a witness can speak to — labelled, and not the record's own figure. */
+async function readStoredAmounts(client: Client, keys: string[], witnessOnly: boolean): Promise<StoredAmount[]> {
   if (keys.length === 0) return [];
   const res = await client.query<{ key: string; cents: string }>(
     `SELECT usaspending_award_id AS key, COALESCE(amount_cents, 0)::text AS cents
        FROM public.financial_relationships
       WHERE usaspending_award_id = ANY($1::text[])
-        AND (NOT $2::boolean OR metadata ? 'amount_basis')
+        AND (NOT $2::boolean OR metadata->>'amount_basis' <> 'award_record')
       ORDER BY 1`,
-    [keys, repairedOnly],
+    [keys, witnessOnly],
   );
   return res.rows.map((r) => ({ key: r.key, cents: Number(r.cents) }));
+}
+
+async function readStoredBasis(client: Client, keys: string[]): Promise<StoredBasis> {
+  const res = await client.query<{ key: string; basis: string | null; as_of: string | null }>(
+    `SELECT usaspending_award_id AS key, metadata->>'amount_basis' AS basis, metadata->>'as_of' AS as_of
+       FROM public.financial_relationships
+      WHERE usaspending_award_id = ANY($1::text[])`,
+    [keys],
+  );
+  return new Map(res.rows.map((r) => [r.key, { basis: r.basis, asOf: r.as_of }]));
+}
+
+/**
+ * The largest awards no file of the run can check, at USASpending's own total
+ * (./records.ts). What was asked is kept beside the folds, so a resumed run asks
+ * for what is missing only. null when `goOn` stopped it.
+ */
+async function readRecords(
+  db:         ReturnType<typeof createAdminClient>,
+  reductions: Reduction[],
+  opts: {
+    limit: number; onlyStored: boolean; agencyMap: Map<string, string>;
+    wanted?: (key: string) => boolean; goOn: () => Promise<boolean>;
+  },
+): Promise<{ figures: Map<string, number>; file: RecordFile } | null> {
+  const stamp = `${reductions.map((r) => `${r.stamp.archive}:${r.stamp.size}:${r.stamp.version}`).join("+")}|${opts.limit}|${opts.onlyStored}`;
+  const known = await loadRecordKeys(db);
+  let file = readRecordFile(TMP_DIR, stamp);
+  if (file) {
+    console.info(`  [records] going on: ${file.answers.size} of ${file.chosen.length} awards were asked for already`);
+  } else {
+    const found = await readUnchecked(
+      reductions.map((r) => () => readReduction(r)),
+      { known, agencyOf: (a) => agencyIdOf(opts.agencyMap, a), wanted: opts.wanted },
+    );
+    const chosen = await withDirectClient((client) => chooseRecords(found, {
+      limit: opts.limit, onlyStored: opts.onlyStored, stored: (keys) => readStoredBasis(client, keys),
+    }));
+    file = { chosen, answers: new Map() };
+    console.info(`  [records] ${found.unchecked.size.toLocaleString()} awards no file can check; asking USASpending for ${chosen.length}, one a second`);
+  }
+  writeRecordFile(TMP_DIR, stamp, file);
+  const { stopped } = await askRecords(TMP_DIR, file, { total: fetchAwardTotal, sleep, goOn: opts.goOn });
+  if (stopped === "deadline") return null;
+  const r = describeRecords(file);
+  if (stopped === "refused") console.warn(`  ⚠ [records] USASpending refused too many in a row; ${r.not_asked} not asked. They keep the running total`);
+  console.info(
+    `  [records] ${r.answered} answered, ${r.not_answered} not. The largest unchecked: $${r.file_dollars.toLocaleString()} in the files, ` +
+    `$${r.record_dollars.toLocaleString()} in the record; ${r.off_5_pct} differ by over 5 %`,
+  );
+  const figures = figuresOf(file);
+  // Before the first row is written: a run that dies after it still knows them.
+  if ([...figures.keys()].some((k) => !known.has(k))) await saveRecordKeys(db, new Set([...known, ...figures.keys()]));
+  return { figures, file };
 }
 
 function printWitness(w: WitnessReading): void {
@@ -545,6 +621,8 @@ export interface BulkPipelineOpts {
   onlyStored?:   boolean;
   /** Awards to compare with USASpending's own record at the end; 0 = none. */
   witness?:      number;
+  /** Contracts: the largest unchecked awards to read from USASpending's own record; 0 = none. */
+  records?:      number;
   /** Dev lever: the awards whose key hashes to `index` of `of`, and `keys`. */
   shard?:        { index: number; of: number; keys: ReadonlySet<string> } | null;
 }
@@ -572,6 +650,7 @@ export async function runUsaSpendingBulkPipeline(
 
   const shard   = opts.shard ?? null;
   const witness = opts.witness ?? WITNESS_AWARDS;
+  const recordAwards = cfg.category === "contracts" ? (opts.records ?? RECORD_AWARDS) : 0;
   const wanted  = shard
     ? (key: string): boolean => shard.keys.has(key) || hashOf(key) % shard.of === shard.index
     : undefined;
@@ -593,6 +672,7 @@ export async function runUsaSpendingBulkPipeline(
       local_archive: opts.localArchive ? path.basename(opts.localArchive) : null,
       only_stored:   opts.onlyStored ?? false,
       witness,
+      records:       recordAwards,
       ...(shard ? { shard: `${shard.index}/${shard.of}`, shard_keys: shard.keys.size } : {}),
     },
   };
@@ -688,7 +768,7 @@ export async function runUsaSpendingBulkPipeline(
       return { inserted: 0, updated: 0, failed: 1, estimatedMb: 0, status: "failed", stopReason: null, partsThisInvocation };
     }
 
-    // ── [4/5] Reduce each archive, then load it part by part ───────────────
+    // ── [4/5] Reduce every archive, read the records, then load part by part ─
     console.info("\n  [4/5] Processing archive files...");
     ensureTmpDir();
 
@@ -700,8 +780,10 @@ export async function runUsaSpendingBulkPipeline(
       await withDirectClient((client) => heartbeat(client, logId, { heartbeat_part: label })).catch(() => false);
     };
     let stop: StopSignal | null = null;
+    // What is left to load, in the plan's order.
+    const toLoad: Array<{ name: string; reduction: Reduction; counts: LoadCounts }> = [];
+    let records: ReadonlyMap<string, number> = new Map();
 
-    fileLoop:
     for (const archiveFile of plan.files) {
       const name = archiveFile.name;
       console.info(`\n  Processing ${name}...`);
@@ -736,7 +818,7 @@ export async function runUsaSpendingBulkPipeline(
         if (!reduction) {
           console.info("    [--max-minutes] deadline passed while reducing — nothing of the reduction is kept");
           stop = { reason: "max_minutes" };
-          break fileLoop;
+          break;
         }
       }
       reductions.push(reduction);
@@ -762,10 +844,37 @@ export async function runUsaSpendingBulkPipeline(
         }
       }
 
+      toLoad.push({ name, reduction, counts });
+    }
+
+    // The largest awards nothing in these files can check (./records.ts).
+    if (!stop && recordAwards > 0 && toLoad.length > 0) {
+      const got = await readRecords(db, reductions, {
+        limit: recordAwards, onlyStored: opts.onlyStored ?? false, agencyMap, wanted,
+        goOn: async () => {
+          if (deadlineMs !== null && Date.now() >= deadlineMs) return false;
+          await beat("reading USASpending's award records");
+          return true;
+        },
+      });
+      if (got) {
+        records = got.figures;
+        runMeta["records"] = describeRecords(got.file);
+      } else {
+        console.info("    [--max-minutes] deadline passed while reading award records — the answers are kept");
+        stop = { reason: "max_minutes" };
+      }
+    }
+
+    loadLoop:
+    for (const { name, reduction, counts } of stop ? [] : toLoad) {
+      const { stamp } = reduction;
+      console.info(`\n  Loading ${name}...`);
       const stampId = `${stamp.size}:${stamp.version}`;
       let cursor = cursorFor(state, cfg.category, name, stampId);
       if (cursor > 0) console.info(`    Going on from line ${cursor.toLocaleString()}`);
-      const zeroOn = await settledAtZero(cfg.category, reductions.slice(0, -1).map((r) => readReduction(r)), wanted);
+      const earlier = reductions.slice(0, reductions.indexOf(reduction));
+      const zeroOn = await settledAtZero(cfg.category, earlier.map((r) => readReduction(r)), wanted);
       const rows = readReduction(reduction, cursor);
       const of = Math.max(1, Math.ceil(stamp.awards / PART_AWARDS));
       try {
@@ -775,12 +884,12 @@ export async function runUsaSpendingBulkPipeline(
           if (maxParts !== null && partsThisInvocation >= maxParts) {
             console.info(`    [--max-parts] ${partsThisInvocation} part(s) loaded — stopping before ${label}`);
             stop = { reason: "max_parts" };
-            break fileLoop;
+            break loadLoop;
           }
           if (deadlineMs !== null && Date.now() >= deadlineMs) {
             console.info(`    [--max-minutes] deadline passed — stopping before ${label}`);
             stop = { reason: "max_minutes" };
-            break fileLoop;
+            break loadLoop;
           }
           if (partsThisInvocation > 0 && breatherS > 0) {
             console.info(`    [breather] ${breatherS}s before ${label}`);
@@ -789,7 +898,7 @@ export async function runUsaSpendingBulkPipeline(
 
           const t0 = Date.now();
           const part = await processPart(cfg, rows, cursor, agencyMap, {
-            logId, gateWaitS, deadlineMs, onlyStored: opts.onlyStored ?? false, wanted, zeroOn,
+            logId, gateWaitS, deadlineMs, onlyStored: opts.onlyStored ?? false, wanted, zeroOn, records,
             saveCursor: async (row) => {
               setCursor(state, cfg.category, { archive: name, stamp: stampId, row });
               await saveState(db, state);
@@ -806,7 +915,7 @@ export async function runUsaSpendingBulkPipeline(
           addCounts(totals, part.counts);
           if (part.stop) {
             stop = part.stop;
-            break fileLoop;
+            break loadLoop;
           }
           partsThisInvocation++;
           const secs = (Date.now() - t0) / 1000;
@@ -855,7 +964,7 @@ export async function runUsaSpendingBulkPipeline(
     runMeta["xsr_vacuum"] = await vacuumExternalSourceRefs();
 
     // The deletions we hold, and the witness (./witness.ts).
-    const { gone, candidates } = await closingPass(cfg, reductions, witness, wanted);
+    const { gone, candidates } = await closingPass(cfg, reductions, witness, records, wanted);
     const { deletedStored, repaired } = await withDirectClient(async (client) => ({
       deletedStored: await readStoredAmounts(client, gone, false),
       repaired:      await readStoredAmounts(client, candidates, true),
@@ -880,6 +989,7 @@ export async function runUsaSpendingBulkPipeline(
     printWitness(reading);
 
     // The category completed: a kept archive and its reduction have done their job.
+    if (cfg.category === "contracts") removeRecordFile(TMP_DIR);
     for (const f of plan.files) {
       removeReduction(TMP_DIR, f.name);
       if (f.localPath) continue;
@@ -918,11 +1028,13 @@ export async function runUsaSpendingBulkPipeline(
     console.info(`  ${"Awards read:".padEnd(30)} ${totals.read}`);
     console.info(`  ${"Sent / changed / new:".padEnd(30)} ${totals.sent} / ${totals.changed} / ${totals.added}`);
     console.info(`  ${"Already right:".padEnd(30)} ${totals.unchanged}`);
+    if (cfg.category === "contracts") console.info(`  ${"Right, one payment, no label:".padEnd(30)} ${totals.right_unlabelled}`);
     console.info(`  ${"Left (a later answer stored):".padEnd(30)} ${totals.left_newer + totals.left_sum}`);
+    if (totals.left_record > 0) console.info(`  ${"Left (the award record's):".padEnd(30)} ${totals.left_record}`);
     console.info(`  ${"Not added (total <= 0):".padEnd(30)} ${totals.not_added}`);
     if (opts.onlyStored) console.info(`  ${"Not stored, left out:".padEnd(30)} ${totals.not_stored}`);
     if (cfg.category === "contracts") {
-      console.info(`  ${"Sum taken / unchecked:".padEnd(30)} ${totals.sum_taken} / ${totals.unchecked}`);
+      console.info(`  ${"Sum / record / unchecked:".padEnd(30)} ${totals.sum_taken} / ${totals.record_taken} / ${totals.unchecked}`);
     }
     console.info(`  ${"No agency of ours:".padEnd(30)} ${totals.no_agency}`);
     console.info(`  ${"Failed:".padEnd(30)} ${totals.failed}`);
@@ -981,6 +1093,7 @@ export async function runUsaSpendingBulkInvocation(
       acceptGap:    flags.acceptGap,
       onlyStored:   flags.onlyStored,
       witness:      flags.witness,
+      records:      flags.records,
       shard:        flags.shard && { ...flags.shard, keys: readShardKeys(flags.shardKeys) },
     });
     out.push({ category, ...r });

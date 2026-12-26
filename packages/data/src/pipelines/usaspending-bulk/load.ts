@@ -12,7 +12,7 @@
  * database.
  */
 
-import { awardTotal, type AmountBasis } from "./amount";
+import { awardTotal, onlyBase, type AmountBasis } from "./amount";
 import type { BulkCategory } from "./index";
 import type { AwardSum, ReducedRow } from "./reduce";
 import type { ApplyResult, AwardInput } from "./writer";
@@ -55,6 +55,8 @@ export interface LoadCounts {
   unchecked:    number;
   /** Contracts stored at the sum of their transactions. */
   sum_taken:    number;
+  /** Contracts that take USASpending's own record (./records.ts). */
+  record_taken: number;
   sent:         number;
   added:        number;
   /** Rows the server inserted or rewrote. */
@@ -63,6 +65,10 @@ export interface LoadCounts {
   /** Stored rows left as they are: they hold a later answer (B6). */
   left_newer:   number;
   left_sum:     number;
+  /** Stored at USASpending's record, which this run did not read again. */
+  left_record:  number;
+  /** One payment, right already, without a label: left alone. */
+  right_unlabelled: number;
   /** Not stored, and the total is zero or less (B7). */
   not_added:    number;
   /** --only-stored: an award we do not hold. */
@@ -72,8 +78,8 @@ export interface LoadCounts {
 
 export function emptyCounts(): LoadCounts {
   return {
-    read: 0, no_agency: 0, no_total: 0, unchecked: 0, sum_taken: 0, sent: 0, added: 0, changed: 0,
-    unchanged: 0, left_newer: 0, left_sum: 0, not_added: 0, not_stored: 0, failed: 0,
+    read: 0, no_agency: 0, no_total: 0, unchecked: 0, sum_taken: 0, record_taken: 0, sent: 0, added: 0, changed: 0,
+    unchanged: 0, left_newer: 0, left_sum: 0, left_record: 0, right_unlabelled: 0, not_added: 0, not_stored: 0, failed: 0,
   };
 }
 
@@ -111,6 +117,8 @@ export interface LoadDeps {
   wanted?:    (key: string) => boolean;
   /** settledAtZero of the run's earlier files. */
   zeroOn?:    ReadonlyMap<string, string>;
+  /** USASpending's own totals, in cents, for the awards that take them. */
+  records?:   ReadonlyMap<string, number>;
   apply:      (batch: AwardInput[]) => Promise<ApplyResult>;
   gate:       () => Promise<StopSignal | null>;
   beat:       () => Promise<void>;
@@ -158,6 +166,8 @@ export async function loadPart(
       counts.unchanged  += r.unchanged;
       counts.left_newer += r.leftNewer;
       counts.left_sum   += r.leftSum;
+      counts.left_record += r.leftRecord;
+      counts.right_unlabelled += r.rightUnlabelled;
       counts.not_added  += r.notAdded;
       counts.not_stored += r.notStored;
       counts.failed     += r.failed;
@@ -178,7 +188,10 @@ export async function loadPart(
     at = row;
 
     if (!deps.wanted || deps.wanted(key)) {
-      const total = awardTotal(deps.category, award);
+      const figure = deps.records?.get(key);
+      const total = figure === undefined
+        ? awardTotal(deps.category, award)
+        : { cents: figure, basis: "award_record" as const, checked: true };
       const agencyId = deps.agencyOf(award);
       if (!agencyId) {
         counts.no_agency++;
@@ -188,6 +201,7 @@ export async function loadPart(
       } else {
         if (contracts && !total.checked) counts.unchecked++;
         if (contracts && total.basis === "sum") counts.sum_taken++;
+        if (total.basis === "award_record") counts.record_taken++;
         batch.push({
           agencyId,
           recipientName:      award.recipient,
@@ -195,6 +209,7 @@ export async function loadPart(
           amountCents:        total.cents,
           amountBasis:        total.basis,
           checked:            total.checked,
+          onlyBase:           contracts && figure === undefined && onlyBase(award),
           asOf:               award.actionDate,
           zeroOn:             deps.zeroOn?.get(key) ?? null,
           usaspendingAwardId: key,

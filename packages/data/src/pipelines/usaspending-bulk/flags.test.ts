@@ -21,7 +21,7 @@ test("defaults: both categories, gate 1800 s, breather 60 s, keep-archive ON sta
     category: "both", categories: ["contracts", "assistance"], force: false,
     maxParts: null, maxMinutes: null, gateWaitS: DEFAULT_GATE_WAIT_S, breatherS: DEFAULT_BREATHER_S,
     keepArchive: true, localArchive: null, fullFy: null, acceptGap: false,
-    onlyStored: false, witness: 200, shard: null, shardKeys: null, allowProd: false,
+    onlyStored: false, witness: 200, records: 1000, shard: null, shardKeys: null, allowProd: false,
   });
   assert.equal(DEFAULT_GATE_WAIT_S, 1800);
   assert.equal(DEFAULT_BREATHER_S, 60);
@@ -97,6 +97,8 @@ test("--only-stored is for prod too; --shard and --witness 0 are not", () => {
   assert.throws(() => parseUsaSpendingFlags(["--shard-keys", "k.txt"], "standalone"), /pass both/);
   for (const bad of ["16/16", "x", "1/0"]) assert.throws(() => parseUsaSpendingFlags(["--shard", bad], "standalone"), UsaSpendingFlagError, bad);
   assert.throws(() => parseUsaSpendingFlags(["--witness", "201"], "standalone"), UsaSpendingFlagError);
+  assert.equal(parseUsaSpendingFlags(["--records", "0", "--allow-prod"], "standalone").records, 0, "off is a choice, on prod too");
+  assert.throws(() => parseUsaSpendingFlags(["--records", "5001"], "standalone"), UsaSpendingFlagError);
 });
 
 test("bad values and unknown flags are errors, not silent defaults", () => {

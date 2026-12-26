@@ -25,8 +25,12 @@
  * USASpending's own record, the sum was the nearer for 46, and for 29 of the 30
  * largest gaps.
  *
- * What stays wrong: where the history is not whole the running total stands,
- * doubled or not, and the run counts the award as unchecked. And Defense's
+ * Where the history is not whole nothing in the file can check the running
+ * total. The largest of those take USASpending's own total from its award record
+ * (./records.ts, `award_record`).
+ *
+ * What stays wrong: for the rest the running total stands, doubled or not, and
+ * the run counts the award as unchecked. And Defense's
  * actions are published 90 days late: an office's total can hold money that no
  * file shows yet, and there the sum is behind until the next delta.
  */
@@ -35,7 +39,7 @@ import type { BulkCategory } from "./index";
 import type { AwardSum } from "./reduce";
 
 /** `metadata.amount_basis` on the stored row. */
-export type AmountBasis = "running_total" | "sum";
+export type AmountBasis = "running_total" | "sum" | "award_record";
 
 export interface AwardTotal {
   cents: number;
@@ -46,6 +50,20 @@ export interface AwardTotal {
 
 /** How far the running total may lie from the sum before the sum is taken. */
 export const RUNNING_TOTAL_TOLERANCE = 0.01;
+
+const apart = (sum: number, running: number): boolean =>
+  Math.abs(sum - running) > RUNNING_TOTAL_TOLERANCE * Math.abs(running);
+
+/**
+ * One base transaction that prints its own amount as the total. It agrees with
+ * itself, and it is the award's first action, so no older year's file holds the
+ * award: of 1,052,013 such awards of the FY2026 Full that the December delta
+ * names too, none has an earlier transaction there (cc-499).
+ */
+export function onlyBase(a: AwardSum): boolean {
+  return a.transactions === 1 && [...a.series.values()][0] === true
+    && a.runningCents !== null && !apart(a.sumCents, a.runningCents);
+}
 
 export function historyIsWhole(a: AwardSum): boolean {
   return a.transactions >= 2 && a.series.size > 0 && [...a.series.values()].every((hasBase) => hasBase);
@@ -60,9 +78,6 @@ export function awardTotal(category: BulkCategory, a: AwardSum): AwardTotal | nu
   if (a.runningCents === null) {
     return whole ? { cents: a.sumCents, basis: "sum", checked: true } : null;
   }
-  const apart = Math.abs(a.sumCents - a.runningCents) > RUNNING_TOTAL_TOLERANCE * Math.abs(a.runningCents);
-  if (whole && apart) return { cents: a.sumCents, basis: "sum", checked: true };
-  // One base transaction that prints its own amount as the total agrees with itself.
-  const onlyBase = a.transactions === 1 && [...a.series.values()][0] === true && !apart;
-  return { cents: a.runningCents, basis: "running_total", checked: whole || onlyBase };
+  if (whole && apart(a.sumCents, a.runningCents)) return { cents: a.sumCents, basis: "sum", checked: true };
+  return { cents: a.runningCents, basis: "running_total", checked: whole || onlyBase(a) };
 }

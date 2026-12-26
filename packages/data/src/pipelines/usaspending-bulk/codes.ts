@@ -17,10 +17,14 @@ export const GRANT_CODES = new Set([
   "F001", "F002", "F010",
 ]);
 
-/** Loans, insurance and direct payments: the relationship enum has no row for them. */
+/**
+ * Loans, insurance and direct payments: the relationship enum has no row for them.
+ * Nor for F008, "Asset Forfeiture / Equitable Sharing", and F009, "Sale, Exchange,
+ * or Donation of Property and Goods" (USASpending's own names).
+ */
 export const NON_GRANT_CODES = new Set([
   "06", "07", "08", "09", "10",
-  "F003", "F004", "F005", "F006", "F007",
+  "F003", "F004", "F005", "F006", "F007", "F008", "F009",
 ]);
 
 export function classifyAssistanceCode(code: string): "grant" | "not a grant" | "unknown" {
