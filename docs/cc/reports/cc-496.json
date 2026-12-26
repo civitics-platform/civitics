@@ -1,0 +1,41 @@
+{
+  "cc": "496",
+  "prompt": "cc-prompt-496-a-governors-and-a-state-legislators-page-says-state-campaign-money-is-not-loaded-yet-and-a-governors-page-is-indexable-one-deploy.md",
+  "started_at": "2026-12-26T17:56:27Z",
+  "finished_at": "2026-12-26T18:15:00Z",
+  "head_before": "460f200b",
+  "head_after": "f0a4e670",
+  "commits": [
+    {
+      "sha": "186e25a7",
+      "subject": "feat(app): a governor's and a state legislator's page says state campaign money is not loaded yet, and a governor's page can be indexed (FIX-1561, cc-496 Item 1)"
+    },
+    {
+      "sha": "f0a4e670",
+      "subject": "[skip vercel] docs(ops): state campaign money is not loaded and the page says so, and which empty page is indexed; plan step s5zy (cc-496 Item 2)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1561"
+  ],
+  "fixes_filed": [
+    "FIX-1561"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "The prod page reads: one curl of four, answered 403 by Cloudflare's bot check, as in cc-491. I did not look for a way round it, and left the other three unused",
+    "Decision D, one place left: the Connections panel's Follow the Money message, because the prompt puts the graph out of scope"
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1561",
+      "what": "Craig's look: JB Pritzker's page and one Illinois legislator's",
+      "after": "2026-12-26T18:11:10Z"
+    }
+  ]
+}
