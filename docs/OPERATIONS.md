@@ -1239,6 +1239,7 @@ person edits a line or runs a script. The Congress rows are read in full in
 | agency-leadership's Congress (`congressOn`) | 3 January of an odd year; the one before is read too for 60 days | the weekly nominations read | yes | FIX-1531 |
 | the app's Congress (`congressOf`, `currentCongress`; SQL `official_votes_page`) | 3 January of an odd year, 00:00Z | the Votes and Bills tabs | yes | FIX-1482, FIX-1512 |
 | the members' list (`/member?currentMember=true`) | the night Congress.gov changes it; no fixed date | the nightly's officials step and its former-member flip | yes | FIX-409 |
+| a new member's merge with their candidate row (`promote-candidates.ts`) | from the night the members' list changes, at most 25 a night | the donations on a member's page, search | yes when the congress-legislators dataset lists the candidate row's FEC id. **A pair found by name alone waits**, for the dataset or for a line (§New members' merges) | FIX-1556 |
 | a House term's end (`officials.term_end`) | 3 January of an odd year | the Term line, Years in office, the tenure tag | yes, the night after the congress-legislators feed lists the new term. Until then a sitting member's record reads as ended | FIX-1487 |
 | an official's claimed access (`entity_grants.expires_at`) | the term end stored when the claim was approved | every page behind the grant | it ends by itself; a re-elected member is granted again by hand | FIX-558, FIX-559 |
 | the FEC cycle lists (`nightlyFecCycles`) | the next cycle joins when its four files are published, in an odd year | the nightly's FEC stage | yes | FIX-1532, FIX-1536 |
@@ -3802,8 +3803,86 @@ Congress is visible there and nowhere else.
 node scripts/db-query.mjs --prod "SELECT started_at, status, metadata->'congresses' AS congresses, metadata->'refused_files' AS refused FROM data_sync_log WHERE pipeline = 'congress_votes' ORDER BY started_at DESC LIMIT 3"
 ```
 
-The members' list, the promotions and the district lines do not turn by this
-rule; `docs/audits/2026-12-25-congress-turn.md` reads each.
+The members' list, the merges (§New members' merges, below) and the district
+lines do not turn by this rule; `docs/audits/2026-12-25-congress-turn.md` reads
+each.
+
+### New members' merges (FIX-1556)
+
+The night Congress.gov lists a new member, the officials step inserts a row for
+them. Most already have one: the candidate row the FEC stage made, which holds
+their donations. The same step then merges the two (`congress/promote-candidates.ts`).
+The candidate's row becomes the member. The row inserted that night is deleted
+and its id redirects. At most 25 a night, in name order.
+
+**A merge runs by itself only when the outside dataset confirms it:**
+`legislators-current.json` lists the candidate row's own FEC id as the member's
+current one. It does not matter whether the name or the id found the pair.
+
+**A pair found by name, state and office alone is held.** It is not merged, it
+takes no place under the 25, and it is asked again every night. The reason says
+whether it will clear without anyone:
+
+| the reason | clears by itself? |
+|---|---|
+| the dataset does not list the member | yes, the night it does |
+| the dataset lists no FEC id for the member | usually. An appointed senator may never get one: Darline Graham, seated 2026-07-14, had none on 12-25 |
+| the dataset does not say which id is current | rarely: the member filed twice for the same office. Write a line |
+| the dataset's current id is another one | no, and **it is named for one night only.** The legislator-ids step at the end of that nightly gives the member the listed id, and a row that holds an id is never merged (FIX-1196), `merge` line or not |
+| the dataset was not read | yes, the next night it is |
+
+**While a pair is held** the member has two rows. Their own page, the district
+page and My representatives show the member, with the votes and "No donor data
+available". The donations are on the candidate's page. Search lists both, one as
+Representative or Senator and one as Candidate for that office.
+
+**Where to see them.** The receipts, section 1: one line of counts, then each
+held and refused pair with its bioguide and FEC id. The whole record is on the
+sync row:
+
+```bash
+node scripts/db-query.mjs --prod "SELECT started_at, jsonb_pretty(metadata->'promotions') FROM data_sync_log WHERE pipeline = 'congress_officials' ORDER BY started_at DESC LIMIT 1"
+```
+
+**Deciding a pair: `packages/data/src/pipelines/congress/promotions-reviewed.tsv`.**
+One tab-separated line a pair, copied from the receipts' two ids: `verdict`,
+`bioguide`, `fec_candidate_id`, `evidence_url`, `reviewed_on`, `note`. For
+example (made-up ids, `→` for a tab):
+
+```
+merge→X000001→H6OH00001→https://www.fec.gov/data/candidate/H6OH00001/→2027-01-06→Craig 2027-01-06: same person
+```
+
+- **`merge`** runs the held pair at the next nightly. It needs an evidence URL.
+  Open the FEC page and check that the candidate is this member: a father and
+  son can share a name, a state and an office.
+- **`never`** refuses the pair even when the dataset confirms it.
+- **`hold`** decides nothing. It records that someone looked; the dataset can
+  still confirm the pair.
+- A line decides only the pair of exactly its two ids. It cannot settle a
+  conflict between the name and the dataset, or two candidate rows of one name.
+- The line is a commit on `main`; the nightly runs `main`'s code. It can stay
+  after the merge.
+- **A malformed line stops every `merge` line** until it is fixed, and the
+  receipts name it. The merges the dataset confirms still run. A `never` line
+  still counts while its two ids can be read.
+- **There is no undo.** A `never` line written after a merge does nothing.
+
+**Refused** means the name and the dataset disagree, one candidate row is claimed
+for two members, or a `never` line. A refused pair stays refused until one of
+those changes. **Not listed anywhere:** a new member that neither key pairs with
+one candidate row, because there is none, or because two rows share the name and
+the dataset has no current id.
+
+The nightly reads the dataset only while `CIVITICS_PROMOTION_DATASET_KEY` is
+"1" in `nightly.yml`. Without it nothing is confirmed, so every merge stops but a
+`merge` line's.
+
+The hand runner follows the same rule. It is a dry run unless given `--apply`,
+prints held and refused pairs under their own headings, and without
+`--dataset-key` nothing is confirmed:
+`pnpm --filter @civitics/data data:promote:candidates -- --dataset-key`, or
+`data:promote:candidates:prod` from the primary checkout.
 
 ### Former members' rows (FIX-1464)
 
