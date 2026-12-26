@@ -1,0 +1,31 @@
+{
+  "cc": "485",
+  "prompt": "cc-prompt-485-fix1542-the-emit-keys-kept-to-the-newest-complete-run-a-slice-a-copy-and-swap-built-and-rehearsed-the-landing-prunes-after-itself-unless-a-backlog-code-only.md",
+  "started_at": "2026-12-26T02:32:08Z",
+  "finished_at": "2026-12-26T04:44:44Z",
+  "head_before": "367fe4d4",
+  "head_after": "9087fb66",
+  "commits": [
+    {
+      "sha": "1f0cbdec",
+      "subject": "[skip vercel] feat(ops): the emit keys down to the newest complete run a slice, as three files run by hand — copy, swap, drop — and a revert between the last two; built and rehearsed on the clone, nothing run on prod (FIX-1542, cc-485 Item 1)"
+    },
+    {
+      "sha": "e467a556",
+      "subject": "[skip vercel] feat(data): a landing leaves one run of emit keys a slice — after the run state is cleared and the sync row written, the older complete runs' keys go; more than two of them is a backlog and nothing is deleted (FIX-1542, cc-485 Item 2)"
+    },
+    {
+      "sha": "9087fb66",
+      "subject": "[skip vercel] docs(ops): the emit keys — what is kept, when the prune refuses, the three files with their order, seconds, bounds and what undoes each (FIX-1542, cc-485 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": []
+}
