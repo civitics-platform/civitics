@@ -58,6 +58,7 @@ steps:
   - {id: s5zq, kind: cc, ref: "cc-477", title: "the governors' evidence read: two sources beside our states, whose row, where one shows", done: 2026-12-25}
   - {id: s5zr, kind: cc, ref: "cc-479", title: "the PLUM Book import's first run on prod: a row reads its current post, one person one row, Agriculture and Defense (FIX-1548, FIX-1543, FIX-1545, FIX-1549)", done: 2026-12-25}
   - {id: s5zs, kind: cc, ref: "cc-480", title: "the governors, from Wikidata's office holders by date, on rows of their own, behind a switch (FIX-1551)", done: 2026-12-25}
+  - {id: s5zt, kind: cc, ref: "cc-482", title: "a governor's row is reached by its own pass only; the PLUM Book import takes no other source's row by name; a change of governor needs two days (FIX-1551, FIX-1555)", done: 2026-12-26}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -520,6 +521,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   is a state's governor). It landed dry and FIX-1551 stays open: the PLUM Book import, by
   name, and agency-leadership, by Q id, can each reach a governor's row. Both have to leave
   it alone before the switch.
+- **cc-482** (s5zt) made every pass that looks a row up by name or by Q id leave a governor's
+  alone, and gave the PLUM Book import the nominee's rule: another source's row is taken by
+  name only where it is already appointed. A change of governor is written on the second
+  day's word. The clone holds the 56 with the switch on; prod's switch is the next prompt's.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

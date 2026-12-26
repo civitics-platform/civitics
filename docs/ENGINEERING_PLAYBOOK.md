@@ -1976,6 +1976,11 @@ the row is already appointed at that agency. Print the same-name rows you refuse
 so a reader can find the ones that are the person.
 *FIX-1440, FIX-1531 · `pipelines/agency-leadership/index.ts` `resolveNominee` · cc-461*
 
+**Give the rule to every pass with the fault, not only the one you found it in** (§E5).
+cc-461 gave it to the nominations pass alone; the PLUM Book import had the same rule, and
+its first run on prod, on 2026-12-25, took **46** rows of candidates, legislators and judges.
+*FIX-1555 · `pipelines/plum-book/resolve.ts` · cc-482*
+
 ### E7. Timestamps humans read must be true, or must not exist.
 
 A cursor UPDATE wrote `updated_at = NOW()`, which is `transaction_timestamp()`.

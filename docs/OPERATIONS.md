@@ -6705,12 +6705,18 @@ Congress are dropped first. Then:
 
 | rows of that name left | the import |
 |---|---|
-| one | takes it, whatever its source |
+| one, a PLUM Book row or a confirmation's (`congress_nominations`) | takes it |
+| one, of any other source: a candidate's, a legislator's, a judge's, a former member's, a Wikidata head's | takes it only when it is already appointed, open or ended, at one of the person's agencies. Else inserts a row, and lists the pair in `refused_by_name` (FIX-1555, cc-482) |
 | two or more, some already appointed at the position's agency | takes one of those: a confirmation's first, then a PLUM Book one, then any other, the oldest within a kind. Never a Wikidata head's |
 | two or more, none appointed there | inserts a row, and counts the person in `name_ambiguous` |
 | none | inserts a row |
 
-The plan's `taken_by_appointment` lists each person the second line decided, with the row.
+This is the nominee's rule above, for the same reason: a name alone is not a person. The
+plan's `taken_by_appointment` lists each person taken for being appointed there, with the
+row. `refused_by_name`, in the plan and in the log row, lists each pair refused: the name,
+the agency and post, and the other row's id, title, state and source. Some are one person;
+the list is for whoever links them. A row that already carries a `plum_id` is found by that
+id, whatever its source, so nothing tied before cc-482 comes untied.
 
 **Whose edge the import writes** (FIX-1543, cc-475). It reads the stored edge of every
 pair before it writes one.
@@ -6790,9 +6796,10 @@ Agriculture 520 and 365. A second dry run of the import and of the pass planned 
 The plan and the readings are in `docs/audits/2026-12-25-plum-book-prod-first-import.md`;
 `scripts/fix1549-read-plum-book.sql` reads the state.
 
-- **The import takes other people's rows by name alone** when the store has one row of that
-  name. 46 on prod gained a PLUM id, 32 candidates and 14 state legislators or judges, and
-  33 of them a post at one of the six agencies. Some may be two people (FIX-1469).
+- **That run took other people's rows by name alone:** until cc-482 the import took the one
+  row of a name, whatever its source. 46 on prod gained a PLUM id, 32 candidates and 14 state
+  legislators or judges, and 33 of them a post at one of the six agencies. Some may be two
+  people. What was tied then stays tied (FIX-1469).
 - **A week PLUM's file changes is now imported unattended** on Saturday, about 22:31Z, and
   the pass follows it in the same block. Nothing refreshes the agency pages after it.
 - **A forced import by hand takes about 4 minutes there** when there are 10,000 writes, and
@@ -6841,7 +6848,7 @@ by. The import of 12-25 09:26Z brought PLUM's record for each, and the pass afte
 ended all three (cc-479, above). Until then they read as serving. Molinaro's confirmation
 on prod is on a row of its own, apart from PLUM's.
 
-### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480)
+### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480, cc-482)
 
 `pipelines/governors/` runs in the nightly's daily block (the fec phase, after
 the OpenStates people), and by hand as `pnpm --filter @civitics/data
@@ -6849,9 +6856,9 @@ data:governors`. It covers the 50 states, the District (its mayor) and the five
 territories. `rule.ts` says who is governor on a day, `plan.ts` what to write,
 `wikidata.ts` asks, `same-person.ts` reads the lists, `index.ts` runs.
 
-**Not to be switched on yet.** Two other passes can reach a governor's row
-(below, "Who else can reach the row"). Until both leave it alone the pass runs
-dry, everywhere.
+**Where it is on.** The clone, since cc-482. On prod it runs dry until its switch row
+is written (below, "The switch"). `scripts/fix1551-read-governors.sql` reads the state of
+either, before and after a run.
 
 **The source is Wikidata's office:** each person's own statement of holding the
 governorship (P39). cc-477 read three sources for the fifty on 2026-12-25
@@ -6907,41 +6914,71 @@ holder's start; else null, named under `end_unknown`. It is worked out again eac
 run, so a day Wikidata adds later fills it in. A sitting governor's end written in
 advance is not stored.
 
+**A change takes two days** (cc-482). Anyone can edit the page the answer comes from, and
+the pass runs unattended. So in a state with a stored active governor, a new person is
+written, or the stored one ended, only when the last completed run of an earlier day (UTC)
+said the same: that person in force that day, or listed to come with a start on or before
+today; for an end with nobody after, nobody in force that day.
+
+- **Otherwise the change is `held`.** Nothing of that state is written. The next day's run
+  writes it if it still stands, and if the page was put right in between, nothing ever was.
+- **Not held:** a state with no active governor stored, so the first run writes all 56; a
+  governor-elect the day before's run had listed, who is written on their day; another
+  party, day or name of the same person.
+- **What is compared** is the log row's `metadata.answers`: for each state the Q id in
+  force, and the Q id and day of each one coming. A dry run's row counts. A run with
+  `--as-of`, a failed run and a run of the same day do not. A row from before cc-482 has no
+  `answers`, and then, as when the log cannot be read, every change is held.
+- **To read a hold:** `plan.held` counts them and `held` in the log row has a line each,
+  "MI: Gretchen Whitmer is stored, Wikidata now has … (Q…) since …; the run of … had Q…".
+  A state that is held is in neither `governors` nor `nobody`. A true change is held one day.
+  One that is held again and again means Wikidata's answer differs each day, or that no
+  earlier day's run is being read: `earlier_day` in the log row names the one that was.
+
 **What the pass never does to another row.** It writes `wikidata_governors` rows
 and `executive` bodies, and nothing else. A row of another source that carries the
 same Q id, bioguide or FEC candidate id is listed under `same_person.by_id`, and one
 that shares only the name under `by_name`. Nothing is linked, merged or taken: the
 lists are for the person linker, under supervision.
 
-**Who else can reach the row** (cc-480 Phase 0 read 4). This is why it is off:
+**Only this pass reaches the row** (cc-482). A governor's row is active, `elected`, and
+carries a Q id and a name other people have, so a pass that looks a row up by either could
+take it. Each of these leaves it out of what it reads, by `isGovernorsSource`
+(`packages/data/src/lib/governors-rows.ts`), and so decides as with no governor stored:
 
-- **The PLUM Book import, by name.** When exactly one row that is not a sitting
-  member's holds a PLUM appointee's name, it takes that row
-  (`plum-book/resolve.ts`), writes `plum_id` into its `source_ids`, and gives it a
-  federal appointment. A federal employee named Bill Lee would take the Governor of
-  Tennessee. On prod on 12-25 the import took 46 rows of candidates, legislators and
-  judges that way (cc-479).
-- **agency-leadership, by Q id.** It loads every row that carries a `wikidata_id`,
-  whatever its source, one row an id, the last by row id (`officialsByQid`). A
-  governor who once headed an agency has two such rows. When the governor's comes
-  last, the pass gives it a second, ended appointment. Deb Haaland, Secretary of the
-  Interior until 2025 and governor from 2027-01-01, is the first.
-- **The elections pipeline** writes five columns of its own on every active row:
+| the pass | looks a row up by | without this it would |
+|---|---|---|
+| the PLUM Book import (`plum-book/index.ts`) | name | give the Governor of Tennessee the post of a federal employee named Bill Lee |
+| agency-leadership, a nominee (`resolveNominee`) | nomination id, then name | list the governor beside a nominee of the name, and take the row once it held a post there |
+| agency-leadership, the heads (`officialsByQid`) | Q id | give Deb Haaland's governor's row a second Interior appointment, when it is read last |
+| irs990, the officers (`buildOfficialNameIndex`) | name | bind a nonprofit's officer of the name to the governor, at confidence 1.0 |
+| LittleSis (`indexOfficialsByLastName`) | surname and first name | bind the person, or send them to the review queue |
+| the former members' script (`buildNameIndex`) | name | print a name collision that neither resolver above can have |
+
+agency-leadership's recovery lookup, after an insert that failed, asks for the head's Q id
+among its own rows. Until cc-482 it asked for any row of the name.
+
+**A new pass that looks an `officials` row up by name or by Q id** calls that function on
+what it read, before it decides, and joins this table with a test: with a governor's row in
+the read, its answer is the one without.
+
+- **The elections pipeline** reads every active row and writes five columns of its own:
   `current_term_start`, `current_term_end`, and the three about the next election.
   This pass reads none of them.
+- **The person linker** (`person-links.ts`) prints a Q id on another source's row and links
+  nothing by it. It was left as it is: the print is what a reader needs to join the two.
 
 The OpenStates, Legistar and CourtListener writers find a row by their own source's
 id; the member linker, the former-member flip and the candidate promotion need a
-bioguide; the FEC name match leaves out a Governor (`isFecElectableRole`); the person
-linker prints a Q id on another source's row and links nothing by it. None of them
-reaches a governor's row. The slug backfill fills an office's empty slug.
+bioguide; the FEC name match leaves out a Governor and a Mayor (`isFecElectableRole`). None
+of them reaches a governor's row. The slug backfill fills an office's empty slug.
 
 **The switch.** The pass writes only while `pipeline_state` `governors_apply` reads
 exactly `{"enabled": true}`. With no row, any other value, or a read that fails, it is
 dry: it asks, decides, and writes only its own `data_sync_log` row (pipeline
 `governors`), which carries `metadata.dry_run: true` and the plan's counts.
 `scripts/fix1551-governors-switch-on.sql` writes the row and `-off.sql` takes it out;
-what an applied run wrote stays. Neither has been run on any database.
+what an applied run wrote stays.
 
 **The arguments.**
 
@@ -6958,7 +6995,7 @@ runs against prod under the supervised session's claim, as
 misses twice is asked again ten at a time. If no jurisdiction answers, the run fails
 and nothing is decided; the nightly records it `failed` and its phase stays green.
 
-**How to read a plan.** `counts` first: `governors` 56, `unread` 0, `offices_to_insert`
+**How to read a plan.** `counts` first: `governors` 56, `unread` 0, `held` 0, `offices_to_insert`
 56 on the first run and 0 after, `rows.insert` / `change` / `end`. Then `rows`: `why` is
 `new`, `changed`, or `ended:` with where the end came from. A second run over the same
 answers plans nothing. In January 2027 a plan ends 20 governors and inserts 20, between
