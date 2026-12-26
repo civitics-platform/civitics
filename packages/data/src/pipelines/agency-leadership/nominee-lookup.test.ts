@@ -178,7 +178,9 @@ test("absent with no federal jurisdiction: nothing inserted, nothing counted (un
   assert.deepEqual(n, counts());
 });
 
-test("cc-482 D: a governor's row is not read at either step: the same answer, counts and line as with none stored", async () => {
+test("cc-482 D: a governor's row is not read at either step: the same answer, counts and line as with none stored", async (t) => {
+  // Two runs are compared whole, and an update stamps updated_at: one instant for both.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-26T00:00:00Z") });
   const gov = row("gov", "wikidata_governors", { wikidata_id: "Q1", congress_nomination_id: "119-855-01" }, "2020-01-01T00:00:00+00:00");
   const resolve = async (byKey: ReturnType<typeof row>[], byName: ReturnType<typeof row>[], ...at: string[]) => {
     const c = captured(), r = run(counts());
