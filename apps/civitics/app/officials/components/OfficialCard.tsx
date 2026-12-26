@@ -7,6 +7,7 @@ import { EntityTags } from "../../components/tags/EntityTags";
 import { SyntheticMark } from "../../components/integrity/Synthetic";
 import { EngagementBadges } from "../../components/EngagementBadges";
 import { engagedTier, communityTier, EMPTY_ENGAGEMENT } from "../../lib/engagement";
+import { moneyCell } from "@/lib/state-office-money";
 import { termRange } from "@/lib/term-line";
 
 type RecentVote = {
@@ -149,6 +150,9 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
   // QWEN-ADDED: derive federal vs state level from source_ids
   const isFederal = !!(official.source_ids as Record<string, string> | null)?.["congress_gov"];
 
+  // cc-496: a state office's zero says that state campaign money is not loaded.
+  const stateOffice = official.state_office ?? false;
+
   return (
     <div className={`bg-card border-b border-rule ${partyBorder}`}>
       {/* Profile header */}
@@ -241,16 +245,14 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
               the detail page — a directory card has no room for it, and the
               labels no longer assert anything the numbers cannot support. */}
           <Stat
-            value={donorCount !== null ? donorCount.toLocaleString() : "—"}
+            {...(donorCount !== null ? moneyCell(stateOffice, donorCount, donorCount.toLocaleString()) : { value: "—" })}
             label="Donor records"
             loading={loading}
-            note={donorCount === 0 ? "FEC sync weekly" : undefined}
           />
           <Stat
-            value={totalDonations !== null ? formatMoney(totalDonations) : "—"}
+            {...(totalDonations !== null ? moneyCell(stateOffice, totalDonations, formatMoney(totalDonations)) : { value: "—" })}
             label="Itemized donations"
             loading={loading}
-            note={totalDonations === 0 ? "FEC sync weekly" : undefined}
           />
         </div>
       </div>

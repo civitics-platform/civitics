@@ -28,6 +28,7 @@ import {
   type RecordFigures,
   type RecordStatus,
 } from "@/lib/person-records";
+import { nothingHeldLine } from "@/lib/state-office-money";
 import { termRange } from "@/lib/term-line";
 
 const UNREAD: RecordFigures = { votes: null, donorRecords: null, donationCents: null };
@@ -78,8 +79,8 @@ function datesLine(r: PersonRecord): string | null {
   return termRange(r);
 }
 
-function figuresLine(f: RecordFigures): string | null {
-  if (holdsNothing(f)) return "This record holds no votes or donations of its own.";
+function figuresLine(f: RecordFigures, stateOffice: boolean): string | null {
+  if (holdsNothing(f)) return nothingHeldLine(stateOffice);
   const parts: string[] = [];
   if ((f.votes ?? 0) > 0) parts.push(`${f.votes!.toLocaleString()} votes on record`);
   if ((f.donationCents ?? 0) > 0) {
@@ -123,7 +124,7 @@ export function PersonRecords({
           const status = recordStatus(r);
           const place = [r.bodyName, r.stateName, r.districtName].filter(Boolean).join(" · ");
           const dates = datesLine(r);
-          const figs = figuresLine(f);
+          const figs = figuresLine(f, r.stateOffice);
           const source = r.sourceKey ? resolveSource(r.sourceKey) : null;
           const isThisPage = r.officialId === pageOfficialId;
           return (

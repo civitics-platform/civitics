@@ -8,6 +8,7 @@ import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded, recordDegradedRead } from "@/lib/degraded-render";
 import { fetchAllRows, fetchChunkedByIds } from "@/lib/paginate";
 import { joinIds, readGovernors } from "@/lib/governor";
+import { isStateOfficeRow } from "@/lib/state-office-money";
 import { directoryPersonCards, isTransientReadError, type DirectoryLink } from "@/lib/person-records";
 import { OfficialsList } from "./components/OfficialsList";
 import { PageViewTracker } from "../components/PageViewTracker";
@@ -39,6 +40,8 @@ export type OfficialRow = {
   tags?: EntityTag[];
   source_ids: Record<string, string>;
   is_synthetic?: boolean;
+  // cc-496: a governor's or a state legislator's row, whose money is not loaded.
+  state_office?: boolean;
   // FIX-618: DISPLAY-ONLY engagement rollup (claimed/engaged/active-community).
   // Attached server-side so the client "Most engaged" sort can order the full set.
   engagement?: EngagementRollup;
@@ -110,7 +113,7 @@ export default async function OfficialsPage({
 
   const OFFICIAL_SELECT =
     `id, full_name, first_name, last_name, role_title, party,
-     photo_url, district_name, term_start, term_end, is_active, source_ids, is_synthetic,
+     photo_url, district_name, term_start, term_end, is_active, source_ids, record_source:metadata->>source, is_synthetic,
      jurisdictions!jurisdiction_id(name),
      governing_bodies!governing_body_id(short_name, type)`;
 
@@ -133,6 +136,7 @@ export default async function OfficialsPage({
     tags: [],
     source_ids: o.source_ids ?? {},
     is_synthetic: o.is_synthetic ?? false,
+    state_office: isStateOfficeRow({ record_source: o.record_source, ...o.source_ids }),
   });
 
   // Builder split across variable assignment; the awaited

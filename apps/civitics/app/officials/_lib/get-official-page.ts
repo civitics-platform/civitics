@@ -4,7 +4,7 @@ import { withDbTimeout } from "@/lib/supabase-check";
 // The pure classifier lives under src/ so the app test runner (src/**/*.test.ts)
 // discovers it; this module keeps the side-effecting fetcher.
 import type { PageEnvelope } from "@/lib/official-page-outcome";
-export { classifyOfficialPage } from "@/lib/official-page-outcome";
+export { classifyOfficialPage, pageIndexed } from "@/lib/official-page-outcome";
 export type { OfficialPageOutcome, PageEnvelope } from "@/lib/official-page-outcome";
 
 /**

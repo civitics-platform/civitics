@@ -51,6 +51,7 @@ function rec(over: Partial<PersonRecord> & { officialId: string }): PersonRecord
     jurisdictionId: null,
     sourceKey: null,
     sourceUrl: null,
+    stateOffice: false,
     evidenceKind: "feed_fec_id",
     evidenceRef: "x",
     linkedAt: null,

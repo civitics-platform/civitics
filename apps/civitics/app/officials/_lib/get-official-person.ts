@@ -29,6 +29,7 @@ export const PERSON_SELECT =
   "official_person_links!person_id(evidence_kind, evidence_ref, linked_at, " +
   "officials!official_id(id, role_title, tier, is_active, term_start, term_end, district_name, " +
   "primary_source, primary_source_url, cycle:metadata->>cycle, " +
+  "record_source:metadata->>source, openstates_id:source_ids->>openstates_id, congress_gov:source_ids->>congress_gov, " +
   "jurisdictions!jurisdiction_id(id, name), governing_bodies!governing_body_id(id, name, short_name))))";
 
 export type OfficialPerson =

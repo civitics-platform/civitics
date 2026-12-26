@@ -23,6 +23,8 @@
 // The copy never says "primary" or "sibling": a record is a record.
 // SQL twin: packages/data/src/__tests__/search-index-person-rows.test.ts reads person_search_rows(); a G3 or G8 change moves both.
 
+import { isStateOfficeRow } from "./state-office-money";
+
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 /** One linked `officials` row, with the fields the records section prints. */
@@ -46,6 +48,8 @@ export interface PersonRecord {
   /** `officials.primary_source` (a source-registry key) and its URL. */
   sourceKey: string | null;
   sourceUrl: string | null;
+  /** cc-496: a governor's or a state legislator's row, whose money is not loaded (state-office-money.ts). */
+  stateOffice: boolean;
   evidenceKind: string;
   evidenceRef: string;
   linkedAt: string | null;
@@ -377,6 +381,7 @@ export function personFromRow(row: unknown): Person | null {
       jurisdictionId: str(one(o["jurisdictions"])?.["id"]),
       sourceKey: str(o["primary_source"]),
       sourceUrl: str(o["primary_source_url"]),
+      stateOffice: isStateOfficeRow(o),
       evidenceKind: kind,
       evidenceRef: ref,
       linkedAt: str(link?.["linked_at"]),

@@ -34,6 +34,9 @@ export type CachedOfficial = {
   // cc-414: the member's bioguide (source_ids->>congress_gov) — who gets the
   // Bills tab, and the Congress.gov link in it. A column of this read, not a read.
   congress_gov: string | null;
+  // cc-496: whose money the FEC does not cover, by the row's source (state-office-money.ts).
+  record_source: string | null;
+  openstates_id: string | null;
   jurisdiction_id: string | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   jurisdictions: any;
@@ -49,7 +52,7 @@ export const getCachedOfficial = cache(
       supabase
         .from("officials")
         .select(
-          "id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, congress_gov:source_ids->>congress_gov, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name)"
+          "id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, congress_gov:source_ids->>congress_gov, record_source:metadata->>source, openstates_id:source_ids->>openstates_id, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name)"
         )
         .eq("id", id)
         .single(),

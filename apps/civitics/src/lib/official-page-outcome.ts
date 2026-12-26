@@ -59,3 +59,15 @@ export function classifyOfficialPage(
   if (res && res.error) return "failed";
   return "ok";
 }
+
+/**
+ * Whether the page may be indexed. An empty official's page is not (FIX-683),
+ * and nor is a failed render. cc-496 (FIX-1561): a governor's is, though the
+ * row has no vote, no money and no connection: it names who governs the state,
+ * and the sitemap lists it (cc-491). This decides the tag alone. What the page
+ * reads stays `contentBearing`'s, so a governor's page still skips the heavy
+ * reads that would come back empty.
+ */
+export function pageIndexed(outcome: OfficialPageOutcome, governor: boolean): boolean {
+  return outcome === "ok" || (outcome === "skipped" && governor);
+}

@@ -18,10 +18,10 @@
 import { recordDegradedRead, type DegradedSink } from "./degraded-render";
 import { isStateJurisdictionType, OFFICIAL_STATE_EMBED_INNER, onStateJurisdiction } from "./official-state";
 import { isTransientReadError } from "./person-records";
+import { GOVERNORS_SOURCE } from "./state-office-money";
 import { withDbTimeout } from "./supabase-check";
 
-/** `officials.metadata.source` of the pass's rows: packages/data/src/lib/governors-rows.ts, which the app does not import. */
-export const GOVERNORS_SOURCE = "wikidata_governors";
+export { GOVERNORS_SOURCE };
 
 export type Governor = {
   id: string;

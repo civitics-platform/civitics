@@ -39,9 +39,11 @@ import { FlagDataButton } from "../../components/FlagDataButton";
 import { SourceDetailPopover } from "../../components/SourceDetailPopover";
 import { getCachedOfficial } from "../_lib/get-official";
 import { getOfficialContentBearing } from "../_lib/get-official-content";
-import { classifyOfficialPage, getCachedOfficialPage } from "../_lib/get-official-page";
+import { classifyOfficialPage, getCachedOfficialPage, pageIndexed } from "../_lib/get-official-page";
 import { getCachedOfficialPerson, getCachedRecordFigures } from "../_lib/get-official-person";
 import { PersonRecords } from "../components/PersonRecords";
+import { DonorWords } from "../components/DonorWords";
+import { isGovernorRow, isStateOfficeRow, moneyCell } from "@/lib/state-office-money";
 import { headerRecord, headerRoleLine, personHeader, recordAnchor, recordName, recordStatus, type RecordFigures } from "@/lib/person-records";
 import { headerTermLine, yearsInOffice as yearsInOfficeOf, type TermFacts } from "@/lib/term-line";
 import {
@@ -121,7 +123,9 @@ export async function generateMetadata(
     // ...and a FAILED render is noindexed too: the page is about to say this
     // official has no record, and that claim must not be crawled and cached. It
     // is transient by construction — the next render will index normally.
-    ...(outcome === "ok" ? {} : { robots: { index: false, follow: false } }),
+    //
+    // cc-496: a governor's page is indexed without votes or money (pageIndexed).
+    ...(pageIndexed(outcome, isGovernorRow(data)) ? {} : { robots: { index: false, follow: false } }),
   };
 }
 
@@ -478,6 +482,10 @@ export default async function OfficialProfilePage({
     governing_body_name: (o.governing_bodies?.name ?? o.governing_bodies?.short_name ?? null) as string | null,
     attribution: o.attribution,
   };
+
+  // cc-496 (FIX-1561): the donor figures are the FEC's, federal races only. On a
+  // governor's or a state legislator's row a zero says so instead.
+  const stateOffice = isStateOfficeRow(o);
 
   // FIX-246: candidate-tier officials skip incumbent-only sections (votes,
   // committees, promises, career history) since their data is empty by design.
@@ -1214,9 +1222,8 @@ export default async function OfficialProfilePage({
                 distinct-donor count without a grain change, so this is a
                 relabel rather than a recompute. */}
             <StatCell
-              value={donorCount.toLocaleString()}
+              {...moneyCell(stateOffice, donorCount, donorCount.toLocaleString())}
               label={ofRecord("Donor records")}
-              note={donorCount === 0 ? "FEC sync weekly" : undefined}
             />
             {/* FIX-931: "Itemized donations", not "Total raised". This is the
                 ALL-CYCLE sum of itemized donation rows only. It excludes
@@ -1230,15 +1237,11 @@ export default async function OfficialProfilePage({
                 The caveat lives under the grid, not in `note` — that slot is
                 already taken by the IE support/oppose totals. */}
             <StatCell
-              value={formatMoney(totalDonations)}
+              {...moneyCell(stateOffice, totalDonations, formatMoney(totalDonations))}
               label={ofRecord("Itemized donations")}
-              note={
-                ieSupport.total > 0 || ieOppose.total > 0
-                  ? `+${formatMoney(ieSupport.total)} support · ${formatMoney(ieOppose.total)} oppose`
-                  : totalDonations === 0
-                    ? "FEC sync weekly"
-                    : undefined
-              }
+              {...(ieSupport.total > 0 || ieOppose.total > 0
+                ? { note: `+${formatMoney(ieSupport.total)} support · ${formatMoney(ieOppose.total)} oppose` }
+                : {})}
             />
             <StatCell
               value={yearsInOffice !== null ? `${yearsInOffice}y` : "—"}
@@ -1460,32 +1463,27 @@ export default async function OfficialProfilePage({
               )}
               {/* Donor list */}
               <div className="divide-y divide-rule/60">
-                {topDonors.length === 0 ? (
-                  <div className="px-5 py-8 text-center">
-                    <p className="text-sm font-medium text-ink-soft">No donor data available</p>
-                  </div>
-                ) : (
-                  topDonors.map((d, i) => (
-                    <div key={i} className="flex items-center gap-3 px-5 py-3">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ink/5 font-mono text-[10px] font-bold tabular-nums text-ink-soft">
-                        {i + 1}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <p className="truncate text-xs font-medium text-ink">{d.donor_name}</p>
-                        <p className="truncate text-[10px] text-ink-soft/70">
-                          {DONOR_TYPE_LABELS[d.donor_type] ?? d.donor_type}
-                          {d.industry ? ` · ${d.industry}` : ""}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="font-mono text-xs font-semibold tabular-nums text-ink">{formatMoney(d.total_cents)}</p>
-                        <p className="font-mono text-[10px] tabular-nums text-ink-soft/70">
-                          {d.count} transaction{d.count !== 1 ? "s" : ""}
-                        </p>
-                      </div>
+                {topDonors.map((d, i) => (
+                  <div key={i} className="flex items-center gap-3 px-5 py-3">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-ink/5 font-mono text-[10px] font-bold tabular-nums text-ink-soft">
+                      {i + 1}
+                    </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="truncate text-xs font-medium text-ink">{d.donor_name}</p>
+                      <p className="truncate text-[10px] text-ink-soft/70">
+                        {DONOR_TYPE_LABELS[d.donor_type] ?? d.donor_type}
+                        {d.industry ? ` · ${d.industry}` : ""}
+                      </p>
                     </div>
-                  ))
-                )}
+                    <div className="shrink-0 text-right">
+                      <p className="font-mono text-xs font-semibold tabular-nums text-ink">{formatMoney(d.total_cents)}</p>
+                      <p className="font-mono text-[10px] tabular-nums text-ink-soft/70">
+                        {d.count} transaction{d.count !== 1 ? "s" : ""}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+                <DonorWords stateOffice={stateOffice} listed={topDonors.length > 0} />
               </div>
 
               {/* FIX-270: super-PAC independent expenditures (FEC Schedule E).
