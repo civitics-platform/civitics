@@ -62,6 +62,7 @@ steps:
   - {id: s5zu, kind: cc, ref: "cc-483", title: "the governors on prod (FIX-1551)", done: 2026-12-26}
   - {id: s5zv, kind: cc, ref: "cc-490", title: "people tied to a federal post by name alone: each pair read, the untie built (FIX-1469, FIX-1534)", done: 2026-12-26}
   - {id: s5zw, kind: cc, ref: "cc-491", title: "where a governor shows: the state's page with who is next, My representatives, the directory, the sitemap (FIX-1554)", done: 2026-12-26}
+  - {id: s5zx, kind: cc, ref: "cc-495", title: "state campaign money: Illinois read end to end, each state's source and terms, what it would cost", done: 2026-12-26}
   - {id: s5zy, kind: cc, ref: "cc-496", title: "state campaign money: the page says it is not loaded yet; a governor's page is indexable", done: 2026-12-26}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -542,6 +543,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   directory and in the sitemap (OPERATIONS §Who is a state's governor, "Where a governor
   shows"). FIX-1554 closed; search's missing level for the District and the territories was
   split off it.
+- **cc-495** (s5zx) read what state campaign money would take, and loaded nothing: Illinois whole,
+  from the state's own files (171 of our 178 officials there matched to a committee, 12 MB in
+  Postgres for the first 100 donors a cycle), and every state's source and words on reuse
+  (docs/audits/2026-12-26-state-campaign-money.md). Five states are ready on what was read. For
+  15 more, whether this site is "commercial" comes first, and that is Craig's and a lawyer's.
 - **cc-496** (s5zy) made a governor's and a state legislator's page say that state campaign
   money isn't loaded yet, where an empty donor list read as "took no money", and took the
   noindex off a governor's page (FIX-1561; OPERATIONS §Who is a state's governor, "State
