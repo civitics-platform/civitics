@@ -1,20 +1,23 @@
-// Public read-only page; no auth dependency. ISR-eligible: Next.js will
-// render per-searchParams-combination on demand and serve the cached result
-// for the next 5 min. Combined with FIX-201's CDN cache, repeat visitors
-// hit the edge in ~30ms instead of paying the full SSR cost each time.
+// Public read-only page; no auth dependency. It reads searchParams, so Next
+// renders it per request; the 5 minutes it is held are the CDN's
+// (next.config.mjs, FIX-201), by the whole URL: repeat visitors hit the edge in
+// ~30ms instead of paying the full SSR cost each time.
 export const revalidate = 300;
 
 import type { Metadata } from "next";
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
-import { assertRenderNotDegraded } from "@/lib/degraded-render";
+import { assertListLoaded, ownList } from "@/lib/degraded-render";
 import { canonicalFor } from "@/lib/canonical";
 import { INDEX_FILTER_TYPES, proposalTypeLabel } from "@/lib/proposal-detail/labels";
 import { ProposalCard, type ProposalCardData } from "./components/ProposalCard";
 import { FeaturedSection } from "./components/FeaturedSection";
+import { ProposalsSkeleton } from "./components/ProposalsSkeleton";
 import { AGENCY_FULL_NAMES } from "./components/agencyNames";
 import type { EntityTag } from "../components/tags/EntityTags";
 import { PageViewTracker } from "../components/PageViewTracker";
+import { PastEnd } from "../components/PastEnd";
+import { PendingArea, PendingForm, PendingLink, WhilePending } from "../components/PendingLink";
 import { PageHeader } from "@civitics/ui";
 import { Icon } from "@civitics/graph";
 
@@ -346,9 +349,17 @@ export default async function ProposalsPage({
     mainListPromise,
   ]);
 
-  // RPC errors must NOT be swallowed into a fake zero-result. Flag a degraded
-  // state and render the empty block with a "try again" message instead.
-  const topicQueryFailed = useTopicsRpc && Boolean(mainRes?.error);
+  // The RPC's total is count(*) OVER () on each row, so an answer with no rows has
+  // none: that is 0 on the first page, and past the end on any other.
+  const main = useTopicsRpc
+    ? ownList<ProposalRow>("proposals:list-topics-rpc", { ...mainRes, count: Number(mainRes.data?.[0]?.total_count ?? 0) })
+    : ownList<ProposalRow>("proposals:list", mainRes);
+  // FIX-1570: a list that did not load is a 500, never "0 proposals". Before the
+  // reads that build on it.
+  assertListLoaded(main.lost);
+  const pastEnd = main.pastEnd || (useTopicsRpc && page > 1 && main.rows.length === 0);
+  const totalCount = useTopicsRpc && pastEnd ? null : main.total;
+  const totalPages = Math.ceil((totalCount ?? 0) / PAGE_SIZE);
 
   // Post-promotion, regulations_gov_id / congress_gov_url / comment_period_end
   // live in proposals.metadata — flatten back into the legacy ProposalCardData shape.
@@ -381,33 +392,24 @@ export default async function ProposalsPage({
     };
   }
 
-  const rawOpenFeatured   = ((openFeaturedRes.data  ?? []) as ProposalRow[]).map(toCardShape);
-  const rawBills          = ((billsRes.data          ?? []) as ProposalRow[]).map(toCardShape);
-  const rawMostViewed     = ((mostViewedRes.data     ?? []) as ProposalRow[]).map(toCardShape);
-  const rawTrending       = ((trendingRes.data       ?? []) as ProposalRow[]).map(toCardShape);
-  const rawMostCommented  = ((mostCommentedRes.data  ?? []) as ProposalRow[]).map(toCardShape);
-  const rawNewest         = ((newestRes.data         ?? []) as ProposalRow[]).map(toCardShape);
-  const rawMainProposals  = ((mainRes.data           ?? []) as ProposalRow[]).map(toCardShape);
-  // RPC path: total comes from the count(*) OVER() window column on each row (0 rows
-  // → 0 total, the correct zero-match result). Builder path: PostgREST exact count.
-  const totalCount = useTopicsRpc
-    ? Number(
-        (mainRes.data?.[0] as { total_count?: number | string } | undefined)?.total_count ?? 0,
-      )
-    : (mainRes.count ?? 0);
-  const totalPages = Math.ceil(totalCount / PAGE_SIZE);
+  // A featured tab is null when one of its reads did not complete, and is then
+  // left out: its "none right now" is for a read that found none.
+  type Read = { data?: unknown; error?: unknown };
+  const strip = (cards: Read, ids?: Read): ProposalCardData[] | null =>
+    ids?.error || cards.error ? null : ((cards.data ?? []) as ProposalRow[]).map(toCardShape);
+  const rawOpenFeatured   = strip(openFeaturedRes);
+  const rawBills          = strip(billsRes);
+  const rawMostViewed     = strip(mostViewedRes, topViewedIdsRes);
+  const rawTrending       = strip(trendingRes, trendingIdsRes);
+  const rawMostCommented  = strip(mostCommentedRes, mostCommentedIdsRes);
+  const rawNewest         = strip(newestRes);
+  const rawMainProposals  = main.rows.map(toCardShape);
 
   // ─── AI summary cache lookup ──────────────────────────────────────────────
   // Fetch cached summaries for all proposals on this page in one query
   const allProposalIds = [
-    ...rawOpenFeatured.map((p) => p.id),
-    ...rawBills.map((p) => p.id),
-    ...rawMostViewed.map((p) => p.id),
-    ...rawTrending.map((p) => p.id),
-    ...rawMostCommented.map((p) => p.id),
-    ...rawNewest.map((p) => p.id),
-    ...rawMainProposals.map((p) => p.id),
-  ].filter((id, i, arr) => arr.indexOf(id) === i);
+    rawOpenFeatured, rawBills, rawMostViewed, rawTrending, rawMostCommented, rawNewest, rawMainProposals,
+  ].flatMap((cards) => (cards ?? []).map((p) => p.id)).filter((id, i, arr) => arr.indexOf(id) === i);
 
   // .in() bounded: six featured strips at `.limit(6)` plus one main page at
   // PAGE_SIZE (20) — max 56, and every contributing query carries its own
@@ -465,28 +467,24 @@ export default async function ProposalsPage({
     };
   }
 
-  const openFeatured  = rawOpenFeatured.map(enrich);
-  const featuredBills = rawBills.map(enrich);
+  const openFeatured  = rawOpenFeatured?.map(enrich) ?? null;
+  const featuredBills = rawBills?.map(enrich) ?? null;
   // Preserve the score-based ordering returned by the views by reindexing lookup.
   // Most-viewed comes from proposal_popularity_24h (already ordered DESC).
   const popularityOrder = new Map<string, number>(topProposalIds.map((id: string, i: number) => [id, i]));
   const featuredMostViewed = rawMostViewed
-    .map(enrich)
-    .sort((a, b) => (popularityOrder.get(a.id) ?? 999) - (popularityOrder.get(b.id) ?? 999));
+    ?.map(enrich)
+    .sort((a, b) => (popularityOrder.get(a.id) ?? 999) - (popularityOrder.get(b.id) ?? 999)) ?? null;
   const trendingOrder = new Map<string, number>(trendingIds.map((id: string, i: number) => [id, i]));
   const commentedOrder = new Map<string, number>(mostCommentedIds.map((id: string, i: number) => [id, i]));
   const featuredTrending = rawTrending
-    .map(enrich)
-    .sort((a, b) => (trendingOrder.get(a.id) ?? 999) - (trendingOrder.get(b.id) ?? 999));
+    ?.map(enrich)
+    .sort((a, b) => (trendingOrder.get(a.id) ?? 999) - (trendingOrder.get(b.id) ?? 999)) ?? null;
   const featuredMostCommented = rawMostCommented
-    .map(enrich)
-    .sort((a, b) => (commentedOrder.get(a.id) ?? 999) - (commentedOrder.get(b.id) ?? 999));
-  const featuredNewest = rawNewest.map(enrich);
+    ?.map(enrich)
+    .sort((a, b) => (commentedOrder.get(a.id) ?? 999) - (commentedOrder.get(b.id) ?? 999)) ?? null;
+  const featuredNewest = rawNewest?.map(enrich) ?? null;
   const mainProposals = rawMainProposals.map(enrich);
-
-  // FIX-1227: every labelled read above has settled — never cache a render in
-  // which one ran out of time.
-  assertRenderNotDegraded();
 
   const showFeaturedSection =
     statusFilter !== "closed" && !typeFilter && !agencyFilter && !topicsFilter && !searchQ && page === 1;
@@ -500,7 +498,7 @@ export default async function ProposalsPage({
     q: searchQ || undefined,
   };
 
-  const countLabel = buildCountLabel(totalCount, statusFilter, searchQ);
+  const countLabel = totalCount === null ? null : buildCountLabel(totalCount, statusFilter, searchQ);
 
   return (
     <main id="main-content" className="min-h-screen bg-paper">
@@ -515,22 +513,18 @@ export default async function ProposalsPage({
               { label: "Civitics", href: "/" },
               { label: "Proposals" },
             ]}
-            badge={`${totalCount.toLocaleString()} total`}
+            badge={totalCount === null ? undefined : `${totalCount.toLocaleString()} total`}
           />
         </div>
       </div>
 
+      <PendingArea>
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
 
         {/* ─── Featured — tabbed: Closing Soon / Bills / Most Viewed ──────── */}
-        {showFeaturedSection && (
-          openFeatured.length > 0 ||
-          featuredBills.length > 0 ||
-          featuredMostViewed.length > 0 ||
-          featuredTrending.length > 0 ||
-          featuredMostCommented.length > 0 ||
-          featuredNewest.length > 0
-        ) && (
+        {showFeaturedSection && [
+          openFeatured, featuredBills, featuredMostViewed, featuredTrending, featuredMostCommented, featuredNewest,
+        ].some((cards) => cards !== null && cards.length > 0) && (
           <FeaturedSection
             closingSoon={openFeatured}
             bills={featuredBills}
@@ -543,7 +537,7 @@ export default async function ProposalsPage({
 
         {/* ─── Topic filter pills ──────────────────────────────────────── */}
         <nav aria-label="Filter by topic" className="mb-4 flex flex-wrap items-center gap-2">
-          <a
+          <PendingLink
             href={buildUrl(currentParams, { topics: undefined })}
             aria-current={activeTopics.length === 0 ? "true" : undefined}
             className={`inline-flex items-center rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
@@ -553,11 +547,11 @@ export default async function ProposalsPage({
             }`}
           >
             All
-          </a>
+          </PendingLink>
           {TOPIC_PILLS.map((pill) => {
             const isActive = activeTopics.includes(pill.tag);
             return (
-              <a
+              <PendingLink
                 key={pill.tag}
                 href={toggleTopicInUrl(currentParams, pill.tag)}
                 aria-current={isActive ? "true" : undefined}
@@ -569,14 +563,15 @@ export default async function ProposalsPage({
               >
                 <Icon name={pill.icon} className="w-3.5 h-3.5" />
                 {pill.label}
-              </a>
+              </PendingLink>
             );
           })}
         </nav>
 
         {/* ─── Filters ───────────────────────────────────────────────────── */}
         <div className="mb-6 border border-rule bg-card p-4">
-          <form method="GET" action="/proposals" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+          {/* The key: the fields keep what was typed until they are drawn anew, so each address draws its own. */}
+          <PendingForm key={buildUrl(currentParams, {})} action="/proposals" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
             {/* Status */}
             <div className="flex flex-col gap-1 w-full sm:w-auto">
               <label htmlFor="filter-status" className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-soft/70">Status</label>
@@ -669,22 +664,23 @@ export default async function ProposalsPage({
             </button>
 
             {(statusFilter !== "open" || typeFilter || agencyFilter || topicsFilter || sortFilter !== "closing_soon" || searchQ) && (
-              <a
+              <PendingLink
                 href="/proposals"
                 className="border border-rule px-4 py-2 text-sm font-medium text-ink hover:border-accent hover:text-accent transition-colors"
               >
                 Clear
-              </a>
+              </PendingLink>
             )}
-          </form>
+          </PendingForm>
         </div>
 
+        <WhilePending show={<ProposalsSkeleton />}>
         {/* ─── Results header ─────────────────────────────────────────────── */}
         <div className="mb-4 flex items-center justify-between">
           <p className="text-sm text-ink-soft">
             {totalCount === 0 ? "No proposals found" : countLabel}
           </p>
-          {totalPages > 1 && (
+          {totalPages > 1 && !pastEnd && (
             <p className="font-mono text-sm tabular-nums text-ink-soft/70">
               Page {page} of {totalPages}
             </p>
@@ -692,24 +688,22 @@ export default async function ProposalsPage({
         </div>
 
         {/* ─── Proposals grid ─────────────────────────────────────────────── */}
-        {mainProposals.length === 0 ? (
+        {pastEnd ? (
+          <PastEnd page={page} first={buildUrl(currentParams, {})} />
+        ) : mainProposals.length === 0 ? (
           <div className="border border-dashed border-rule bg-card px-8 py-16 text-center">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-paper-2">
               <svg aria-hidden="true" className="h-6 w-6 text-ink-soft/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <p className="text-sm font-semibold text-ink">
-              {topicQueryFailed ? "We couldn’t load results for this topic." : "No proposals match your filters."}
-            </p>
+            <p className="text-sm font-semibold text-ink">No proposals match your filters.</p>
             <p className="mt-1 text-sm text-ink-soft">
-              {topicQueryFailed
-                ? "Something went wrong fetching this topic. Please try again in a moment."
-                : "Try adjusting the status, type, or topic filters, or clear your search."}
+              Try adjusting the status, type, or topic filters, or clear your search.
             </p>
-            <a href="/proposals" className="mt-4 inline-block text-sm font-medium text-accent hover:underline">
+            <PendingLink href="/proposals" className="mt-4 inline-block text-sm font-medium text-accent hover:underline">
               Clear filters →
-            </a>
+            </PendingLink>
           </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -720,15 +714,15 @@ export default async function ProposalsPage({
         )}
 
         {/* ─── Pagination ──────────────────────────────────────────────────── */}
-        {totalPages > 1 && (
+        {totalPages > 1 && !pastEnd && (
           <nav aria-label="Pagination" className="mt-8 flex items-center justify-center gap-2">
             {page > 1 && (
-              <a
+              <PendingLink
                 href={buildUrl(currentParams, { page: String(page - 1) })}
                 className="border border-rule bg-card px-4 py-2 text-sm font-medium text-ink hover:border-accent hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 ← Previous
-              </a>
+              </PendingLink>
             )}
 
             {/* Page numbers — show current ±2 */}
@@ -743,7 +737,7 @@ export default async function ProposalsPage({
                 p === "…" ? (
                   <span key={`ellipsis-${i}`} aria-hidden="true" className="px-1 text-ink-soft/70">…</span>
                 ) : (
-                  <a
+                  <PendingLink
                     key={p}
                     href={buildUrl(currentParams, { page: String(p) })}
                     aria-current={p === page ? "page" : undefined}
@@ -755,21 +749,23 @@ export default async function ProposalsPage({
                     }`}
                   >
                     {p}
-                  </a>
+                  </PendingLink>
                 )
               )}
 
             {page < totalPages && (
-              <a
+              <PendingLink
                 href={buildUrl(currentParams, { page: String(page + 1) })}
                 className="border border-rule bg-card px-4 py-2 text-sm font-medium text-ink hover:border-accent hover:text-accent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 Next →
-              </a>
+              </PendingLink>
             )}
           </nav>
         )}
+        </WhilePending>
       </div>
+      </PendingArea>
     </main>
   );
 }

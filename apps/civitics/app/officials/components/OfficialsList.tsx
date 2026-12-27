@@ -7,6 +7,8 @@ import { Icon } from "@civitics/graph";
 import type { OfficialRow } from "../page";
 import { OfficialCard } from "./OfficialCard";
 import { OfficialGraph } from "./OfficialGraph";
+import { OfficialsSkeleton } from "./OfficialsSkeleton";
+import { PendingArea, PendingLink } from "../../components/PendingLink";
 import { compareEngagement, EMPTY_ENGAGEMENT } from "../../lib/engagement";
 import { chamberChoices, chamberTag, directoryHref, NOT_LISTED_LINE, searchEveryoneHref } from "@/lib/officials-directory";
 
@@ -62,6 +64,8 @@ export function OfficialsList({
   leftOut,
   defaultSelectedId,
   includeFormer = false,
+  tagsLoaded = true,
+  engagementLoaded = true,
 }: {
   officials: OfficialRow[];
   /** Every place the state control lists, `[postal code, name]`. */
@@ -72,6 +76,10 @@ export function OfficialsList({
   leftOut: string | null;
   defaultSelectedId?: string;
   includeFormer?: boolean;
+  /** False when some of the tags were not read: a filter by tag would then find too few, or none. */
+  tagsLoaded?: boolean;
+  /** False when the engagement was not read: nothing could then be sorted by it. */
+  engagementLoaded?: boolean;
 }) {
   const [search, setSearch]         = useState("");
   const [chamberPick, setChamber]   = useState("all");
@@ -91,7 +99,7 @@ export function OfficialsList({
   // The state is the URL's, so the server reads its legislators. The control
   // pushes the address and is no link: a crawler is not handed 56 more pages.
   const router = useRouter();
-  const [loadingState, startLoading] = useTransition();
+  const [loading, startLoading] = useTransition();
   const [statePick, setStatePick] = useState(state ?? "");
   useEffect(() => setStatePick(state ?? ""), [state]);
   const pickState = (code: string) => {
@@ -181,25 +189,27 @@ export function OfficialsList({
               className="w-full border border-rule bg-paper px-3 py-2 text-sm placeholder:text-ink-soft/60 focus:border-accent focus:bg-card focus:outline-none focus:ring-1 focus:ring-accent"
             />
             {/* Active / former toggle (FIX-457) — server round-trip via ?status */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-soft/70">Status</span>
-              <Link
-                href={directoryHref({ state })}
-                className={`rounded px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                  !includeFormer ? "bg-ink text-paper" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
-                }`}
-              >
-                Active
-              </Link>
-              <Link
-                href={directoryHref({ state, former: true })}
-                className={`rounded px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                  includeFormer ? "bg-ink text-paper" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
-                }`}
-              >
-                Include former
-              </Link>
-            </div>
+            <PendingArea value={[loading, startLoading]}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-ink-soft/70">Status</span>
+                <PendingLink
+                  href={directoryHref({ state })}
+                  className={`rounded px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                    !includeFormer ? "bg-ink text-paper" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
+                  }`}
+                >
+                  Active
+                </PendingLink>
+                <PendingLink
+                  href={directoryHref({ state, former: true })}
+                  className={`rounded px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                    includeFormer ? "bg-ink text-paper" : "bg-ink/5 text-ink-soft hover:bg-ink/10"
+                  }`}
+                >
+                  Include former
+                </PendingLink>
+              </div>
+            </PendingArea>
             <div className="flex flex-wrap gap-2">
               {/* Chamber */}
               <select
@@ -230,7 +240,7 @@ export function OfficialsList({
               {/* State */}
               <select
                 aria-label="Filter by state"
-                aria-busy={loadingState}
+                aria-busy={loading}
                 value={statePick}
                 onChange={(e) => pickState(e.target.value)}
                 className="border border-rule bg-card px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
@@ -249,11 +259,11 @@ export function OfficialsList({
                 className="border border-rule bg-card px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               >
                 <option value="default">Party &amp; name</option>
-                <option value="engaged">Most engaged</option>
+                {engagementLoaded && <option value="engaged">Most engaged</option>}
               </select>
             </div>
             {/* Donor pattern pills */}
-            <div role="group" aria-label="Filter by donor pattern" className="flex flex-wrap gap-1 pt-1">
+            {tagsLoaded && <div role="group" aria-label="Filter by donor pattern" className="flex flex-wrap gap-1 pt-1">
               {PATTERN_PILLS.map((pill) => (
                 <button
                   key={pill.tag}
@@ -269,7 +279,7 @@ export function OfficialsList({
                   {pill.icon && <Icon name={pill.icon} className="w-4 h-4" />} {pill.label}
                 </button>
               ))}
-            </div>
+            </div>}
 
             {filtered.length !== officials.length && (
               <p className="font-mono text-xs tabular-nums text-ink-soft">
@@ -279,8 +289,8 @@ export function OfficialsList({
           </div>
 
           {/* Scrollable list */}
-          <div ref={listRef} className={`flex-1 overflow-y-auto transition-opacity ${loadingState ? "opacity-50" : ""}`}>
-            {filtered.length === 0 ? (
+          <div ref={listRef} className="flex-1 overflow-y-auto">
+            {loading ? <OfficialsSkeleton /> : filtered.length === 0 ? (
               <div className="border border-dashed border-rule bg-card px-8 py-16 text-center mx-4 my-8">
                 <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-paper-2">
                   <svg aria-hidden="true" className="h-6 w-6 text-ink-soft/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">

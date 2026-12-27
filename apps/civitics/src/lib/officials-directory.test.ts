@@ -153,11 +153,11 @@ test("A, C: past 1,000 rows every one of the 537 members is in the list, and no 
     [["0", "1000", "last_name.asc,id.asc"], ["1000", "1000", "last_name.asc,id.asc"]]);
 });
 
-test("C: a page that does not complete is a degraded read, and the rows before it are kept", async () => {
+test("C: a page that does not complete loses the list: the rows before it are not the whole of it (FIX-1570)", async () => {
   const sink = createDegradedSink();
   const c = clone(many(1100, () => ({})), (url) => url.searchParams.get("offset") === "1000");
-  const { listed } = await readDirectory(c.db, PLAIN, { sink });
-  assert.equal(listed.length, 1000);
+  const { listed, lost } = await readDirectory(c.db, PLAIN, { sink });
+  assert.deepEqual([listed.length, lost.map((r) => [r.label, r.late])], [0, [["officials:directory", true]]]);
   assert.ok(sink.reads.length > 0 && sink.reads.every((r) => r.label === "officials:directory"));
   assert.ok(c.logged.some((l) => l.includes("[officials:directory] officials not read")));
 });
@@ -313,7 +313,7 @@ test("H, cc-505 G: a member with no vote stored has none on record yet, a legisl
   const said = Object.fromEntries((Object.keys(KIND) as Kind[]).map((k) => [k, line(k)]).filter(([, l]) => l !== null));
   const none = "No votes on record yet.", state = "State votes aren't loaded yet.";
   assert.deepEqual(said, { senator: none, formerLegislatorNowMember: none, formerMember: none, legislator: state, dcCouncil: state });
-  assert.match(code("officials/components/OfficialCard.tsx"), /\{\(votes\.length > 0 \|\| noVotes\) && <div/);
+  assert.match(code("officials/components/OfficialCard.tsx"), /\{votesRead && \(votes\.length > 0 \|\| noVotes\) && <div/);
 });
 
 test("cc-505 F: the home page's link to the directory carries no count", () => {

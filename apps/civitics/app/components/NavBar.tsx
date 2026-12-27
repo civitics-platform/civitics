@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { GlobalSearch } from "./GlobalSearch";
 import { AuthButton } from "./AuthButton";
 import { NotificationsBell } from "./NotificationsBell";
+import { PendingLink } from "./PendingLink";
 import { PorticoMark } from "./brand/PorticoMark";
 
 type NavGroup = {
@@ -54,6 +55,17 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+/** An item's label and note; "opening…" stands for the note while its page is being read. */
+const itemText = (item: NavGroup["items"][number]) => function ItemText(busy: boolean) {
+  const note = busy ? "opening…" : item.note;
+  return (
+    <>
+      {item.label}
+      {note && <span className="whitespace-nowrap font-mono text-[10px] text-ink-soft">{note}</span>}
+    </>
+  );
+};
+
 export function NavBar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -61,6 +73,18 @@ export function NavBar() {
   // Set client-side only: rendering the live date during SSR risks a
   // hydration mismatch (timezone / midnight crossing).
   const [dateLabel, setDateLabel] = useState("");
+  // The page opens in place, under a pointer that has not moved: the dropdown is
+  // put away then, until the pointer or the focus is on its button again. Not on
+  // "enter": a pointer that goes straight back to the button never left the group.
+  const [putAway, setPutAway] = useState(false);
+  const arrived = useCallback(() => {
+    setMobileOpen(false);
+    setPutAway(true);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }, []);
+  const askFor = () => setPutAway(false);
+
+  useEffect(() => setMobileOpen(false), [pathname]);
 
   useEffect(() => {
     setDateLabel(
@@ -125,6 +149,8 @@ export function NavBar() {
               <div key={group.label} className="group relative">
                 <button
                   type="button"
+                  onMouseMove={askFor}
+                  onFocus={askFor}
                   className="flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-xs font-semibold uppercase tracking-[0.05em] text-ink transition-colors group-hover:border-accent group-hover:text-accent group-focus-within:border-accent group-focus-within:text-accent focus-visible:outline-none"
                 >
                   {group.label}
@@ -135,23 +161,26 @@ export function NavBar() {
                     ▼
                   </span>
                 </button>
-                <div className="invisible absolute left-0 top-full z-50 min-w-[230px] translate-y-1.5 border border-rule-strong bg-card pb-1.5 pt-1 opacity-0 shadow-[0_14px_30px_rgba(28,26,22,0.18)] transition-all group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                {/* Open under the pointer or the focus, and while one of its links is being answered. */}
+                <div
+                  className={`invisible absolute left-0 top-full z-50 min-w-[230px] translate-y-1.5 border border-rule-strong bg-card pb-1.5 pt-1 opacity-0 shadow-[0_14px_30px_rgba(28,26,22,0.18)] transition-all ${
+                    putAway
+                      ? ""
+                      : "group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 has-[[aria-busy]]:visible has-[[aria-busy]]:translate-y-0 has-[[aria-busy]]:opacity-100"
+                  }`}
+                >
                   <div className="mb-1 border-b border-rule px-4 pb-2 pt-2 font-mono text-[9px] font-semibold uppercase tracking-[0.22em] text-accent">
                     {group.heading}
                   </div>
                   {group.items.map((item) => (
-                    <a
+                    <PendingLink
                       key={item.label}
                       href={item.href}
+                      onArrived={arrived}
                       className="flex items-baseline justify-between gap-4 px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-paper-2 hover:text-accent focus-visible:bg-paper-2 focus-visible:text-accent focus-visible:outline-none"
                     >
-                      {item.label}
-                      {item.note && (
-                        <span className="whitespace-nowrap font-mono text-[10px] text-ink-soft">
-                          {item.note}
-                        </span>
-                      )}
-                    </a>
+                      {itemText(item)}
+                    </PendingLink>
                   ))}
                 </div>
               </div>
@@ -221,19 +250,14 @@ export function NavBar() {
                   {isOpen && (
                     <div className="pb-2">
                       {group.items.map((item) => (
-                        <a
+                        <PendingLink
                           key={item.label}
                           href={item.href}
+                          onArrived={arrived}
                           className="flex items-baseline justify-between gap-4 rounded-md px-5 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-paper-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-                          onClick={() => setMobileOpen(false)}
                         >
-                          {item.label}
-                          {item.note && (
-                            <span className="whitespace-nowrap font-mono text-[10px] text-ink-soft">
-                              {item.note}
-                            </span>
-                          )}
-                        </a>
+                          {itemText(item)}
+                        </PendingLink>
                       ))}
                     </div>
                   )}

@@ -6,13 +6,16 @@ import { ProposalCard, type ProposalCardData } from "./ProposalCard";
 
 type Tab = "closing_soon" | "trending" | "most_commented" | "new" | "bills" | "most_viewed";
 
+/** Each tab's cards; null when they were not read, and the tab is then left out. */
+type Cards = ProposalCardData[] | null;
+
 interface FeaturedSectionProps {
-  closingSoon:   ProposalCardData[];
-  bills:         ProposalCardData[];
-  mostViewed:    ProposalCardData[];
-  trending:      ProposalCardData[];
-  mostCommented: ProposalCardData[];
-  newest:        ProposalCardData[];
+  closingSoon:   Cards;
+  bills:         Cards;
+  mostViewed:    Cards;
+  trending:      Cards;
+  mostCommented: Cards;
+  newest:        Cards;
 }
 
 const TABS: { id: Tab; label: string; icon: string; emptyMsg: string }[] = [
@@ -54,34 +57,26 @@ const TABS: { id: Tab; label: string; icon: string; emptyMsg: string }[] = [
   },
 ];
 
+const BADGE: Record<Tab, string> = {
+  closing_soon: "closing soonest", trending: "hot", most_commented: "discussed", new: "recent", bills: "recent", most_viewed: "proposals",
+};
+
 export function FeaturedSection({ closingSoon, bills, mostViewed, trending, mostCommented, newest }: FeaturedSectionProps) {
-  const [activeTab, setActiveTab] = useState<Tab>("closing_soon");
+  const cards: Record<Tab, Cards> = {
+    closing_soon: closingSoon, trending, most_commented: mostCommented, new: newest, bills, most_viewed: mostViewed,
+  };
+  const tabs = TABS.filter((t) => cards[t.id] !== null);
+  const [picked, setPicked] = useState<Tab>("closing_soon");
 
-  const proposals =
-    activeTab === "closing_soon"    ? closingSoon
-    : activeTab === "trending"      ? trending
-    : activeTab === "most_commented" ? mostCommented
-    : activeTab === "new"           ? newest
-    : activeTab === "bills"         ? bills
-    : mostViewed;
-
-  const activeTabMeta = TABS.find((t) => t.id === activeTab)!;
+  const activeTabMeta = tabs.find((t) => t.id === picked) ?? tabs[0];
+  if (!activeTabMeta) return null;
+  const activeTab = activeTabMeta.id;
+  const proposals = cards[activeTab] ?? [];
 
   // Count badge copy per tab
   function badge(tab: Tab): string | null {
-    if (tab === "closing_soon" && closingSoon.length > 0)
-      return `${closingSoon.length} closing soonest`;
-    if (tab === "trending" && trending.length > 0)
-      return `${trending.length} hot`;
-    if (tab === "most_commented" && mostCommented.length > 0)
-      return `${mostCommented.length} discussed`;
-    if (tab === "new" && newest.length > 0)
-      return `${newest.length} recent`;
-    if (tab === "bills" && bills.length > 0)
-      return `${bills.length} recent`;
-    if (tab === "most_viewed" && mostViewed.length > 0)
-      return `${mostViewed.length} proposals`;
-    return null;
+    const n = cards[tab]?.length ?? 0;
+    return n > 0 ? `${n} ${BADGE[tab]}` : null;
   }
 
   return (
@@ -96,7 +91,7 @@ export function FeaturedSection({ closingSoon, bills, mostViewed, trending, most
           aria-label="Featured proposals"
           className="flex gap-1 flex-wrap"
         >
-          {TABS.map((tab) => {
+          {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             const count = badge(tab.id);
             return (
@@ -106,7 +101,7 @@ export function FeaturedSection({ closingSoon, bills, mostViewed, trending, most
                 aria-selected={isActive}
                 aria-controls="featured-tab-panel"
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => setPicked(tab.id)}
                 className={`inline-flex items-center gap-1.5 rounded px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
                   isActive
                     ? "bg-ink text-paper"

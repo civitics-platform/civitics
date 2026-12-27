@@ -64,10 +64,13 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
   const [donorCount, setDonorCount]   = useState<number | null>(null);
   const [totalDonations, setTotal]    = useState<number | null>(null);
   const [loading, setLoading]         = useState(true);
+  // FIX-1570: a read that failed says nothing: no "0", and no "No votes on record yet."
+  const [votesRead, setVotesRead]     = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setVotesRead(true);
     setVotes([]);
     setVoteCount(null);
     setDonorCount(null);
@@ -105,11 +108,13 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
       // .in() bounded: the recent-votes read above is `.limit(10)`, max 10 — FIX-902
       const proposalIds = [...new Set(voteRows.map((v) => v.bill_proposal_id).filter(Boolean) as string[])];
       const proposalsById = new Map<string, RecentVote["proposals"]>();
+      let billsRead = true;
       if (proposalIds.length > 0) {
-        const { data: props } = await supabase
+        const { data: props, error: billsError } = await supabase
           .from("proposals")
           .select("id, title, short_title, bill_details(bill_number)")
           .in("id", proposalIds);
+        billsRead = !billsError;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         for (const p of ((props as any[]) ?? [])) {
           const bd = Array.isArray(p.bill_details) ? p.bill_details[0] : p.bill_details;
@@ -130,9 +135,12 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
         proposals: v.bill_proposal_id ? proposalsById.get(v.bill_proposal_id) ?? null : null,
       }));
       setVotes(hydrated);
-      setVoteCount(mvRes.data?.vote_count ?? 0);
-      setDonorCount(mvRes.data?.donor_count ?? 0);
-      setTotal(mvRes.data?.total_donations_cents ?? 0);
+      setVotesRead(!recentRes.error && billsRead);
+      if (!mvRes.error) {
+        setVoteCount(mvRes.data?.vote_count ?? 0);
+        setDonorCount(mvRes.data?.donor_count ?? 0);
+        setTotal(mvRes.data?.total_donations_cents ?? 0);
+      }
       setLoading(false);
     }
 
@@ -259,8 +267,8 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
         </div>
       </div>
 
-      {/* Recent votes: no section for someone with none and nothing to say of it (noVotesLine) */}
-      {(votes.length > 0 || noVotes) && <div className="border-t border-rule px-5 py-4">
+      {/* Recent votes: no section for someone with none and nothing to say of it (noVotesLine), or whose votes were not read */}
+      {votesRead && (votes.length > 0 || noVotes) && <div className="border-t border-rule px-5 py-4">
         <p className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-ink-soft/70">
           Recent Votes
         </p>

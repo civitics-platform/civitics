@@ -18,11 +18,13 @@
  * adds that one row, whatever it is.
  *
  * Every read pages past PostgREST's 1,000-row cap, is bounded, and is recorded
- * as degraded when it did not complete.
+ * as degraded when it did not complete. The list, and the former members when
+ * they are asked for, are what the page is about: `lost` names the ones that did
+ * not load, and the page then answers 500 (FIX-1570).
  */
 
 import type { OfficialRow } from "../../app/officials/page";
-import { recordDegradedRead, type DegradedSink } from "./degraded-render";
+import { lostRead, recordDegradedRead, type DegradedSink, type LostRead } from "./degraded-render";
 import { onStateJurisdiction } from "./official-state";
 import { fetchAllRows, fetchChunkedByIds } from "./paginate";
 import { isTransientReadError } from "./person-records";
@@ -141,10 +143,10 @@ type Db = any;
 type ReadOptions = { ms?: number; sink?: DegradedSink };
 type Stored = { source_ids: Record<string, unknown> | null };
 
-/** Every row `narrow` leaves, in the list's order; a failed read is logged and gives the pages before it. */
+/** Every row `narrow` leaves, in the list's order; a failed read is logged, and is `lost`. */
 async function readRows(
   db: Db, state: string | null, narrow: (query: Db) => Db, label: string, { ms = 3000, sink }: ReadOptions,
-): Promise<Stored[]> {
+): Promise<{ rows: Stored[]; lost: LostRead[] }> {
   const { rows, error } = await fetchAllRows<Stored>((from, to) => {
     const query = narrow(db.from("officials").select(select(state !== null)));
     return withDbTimeout(
@@ -155,14 +157,17 @@ async function readRows(
   if (error) {
     console.error(`[${label}] officials not read: ${error.message}`);
     if (isTransientReadError(error)) recordDegradedRead(label, "read failed", sink);
+    return { rows: [], lost: [lostRead(label, error)] };
   }
-  return rows;
+  return { rows, lost: [] };
 }
+
+const NOT_ASKED: { rows: Stored[]; lost: LostRead[] } = { rows: [], lost: [] };
 
 /** The three reads the URL asks for, at once; and whom the list leaves out of this view, which the page says. */
 export async function readDirectory(
   db: Db, ask: DirectoryAsk, options: ReadOptions = {},
-): Promise<{ listed: OfficialRow[]; leftOut: LeftOut; judgesListed: boolean; former: OfficialRow[]; selected: OfficialRow | null }> {
+): Promise<{ listed: OfficialRow[]; leftOut: LeftOut; judgesListed: boolean; former: OfficialRow[]; selected: OfficialRow | null; lost: LostRead[] }> {
   const [active, former, selected] = await Promise.all([
     readRows(db, ask.state, (q) => {
       const holders = q.eq("is_active", true).neq("tier", "candidate").or(NOT_AN_APPOINTEE);
@@ -170,17 +175,18 @@ export async function readDirectory(
     }, "officials:directory", options),
     ask.includeFormer
       ? readRows(db, ask.state, (q) => q.eq("is_active", false).not("source_ids->>congress_gov", "is", null), "officials:directory-former", options)
-      : [],
-    ask.selected ? readRows(db, null, (q) => q.eq("id", ask.selected), "officials:directory-selected", options) : [],
+      : NOT_ASKED,
+    ask.selected ? readRows(db, null, (q) => q.eq("id", ask.selected), "officials:directory-selected", options) : NOT_ASKED,
   ]);
-  const kinds = active.map((r) => leftOutAs(r.source_ids));
-  const listed = active.filter((_, i) => kinds[i] === null);
+  const kinds = active.rows.map((r) => leftOutAs(r.source_ids));
+  const listed = active.rows.filter((_, i) => kinds[i] === null);
   return {
     listed: listed.map(toOfficialRow),
     leftOut: { judges: kinds.includes("judges"), supervisors: kinds.includes("supervisors") },
     judgesListed: listed.some((r) => r.source_ids?.["courtlistener_person_id"] != null || r.source_ids?.["fjc_nid"] != null),
-    former: former.map(toOfficialRow),
-    selected: selected.map(toOfficialRow)[0] ?? null,
+    former: former.rows.map(toOfficialRow),
+    selected: selected.rows.map(toOfficialRow)[0] ?? null,
+    lost: [...active.lost, ...former.lost],
   };
 }
 

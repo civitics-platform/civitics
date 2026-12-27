@@ -6,7 +6,7 @@ export const revalidate = 300;
 
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
-import { assertRenderNotDegraded, recordDegradedRead } from "@/lib/degraded-render";
+import { assertListLoaded, recordDegradedRead } from "@/lib/degraded-render";
 import { directoryCards, directoryDescription, leftOutLine } from "@/lib/officials-directory";
 import { directoryAsk, readDirectory, readEngagedOutside } from "@/lib/officials-directory-read";
 import { fetchAllRows, fetchChunkedByIds } from "@/lib/paginate";
@@ -119,20 +119,20 @@ export default async function OfficialsPage({
   // FIX-1488's (a person appears once), and the rollup is FIX-618/619's: only
   // officials with an engagement signal have a row in it, so it is read whole,
   // never by the ids of the list (an in(...) that long is refused).
-  const [{ listed, leftOut, judgesListed, former, selected }, engagementByOfficial, links] = await Promise.all([
+  const [{ listed, leftOut, judgesListed, former, selected, lost }, rollup, links] = await Promise.all([
     readDirectory(supabase, ask),
     fetchAllEngagementRollup(supabase, "official"),
     readDirectoryLinks(supabase),
   ]);
+  // FIX-1570: a list that did not load is a 500, never "0 officials". Before the
+  // reads that build on it.
+  assertListLoaded(lost);
+
+  const engagementByOfficial = rollup ?? new Map<string, EngagementRollup>();
   const present = new Set(listed.map((o) => o.id));
   const engaged = await readEngagedOutside(supabase, [...engagementByOfficial.keys()].filter((id) => !present.has(id)), ask);
 
   const { cards: officials, selectedId } = directoryCards({ listed, added: [...engaged, ...former], selected, links });
-
-  // FIX-1227: the list reads have settled — never cache a render in which one
-  // ran out of time. Before the tag read on purpose: "partial tags beat no
-  // tags" (below) is that read's own decision.
-  assertRenderNotDegraded();
 
   // Pre-fetch tags for all officials.
   //
@@ -149,6 +149,7 @@ export default async function OfficialsPage({
   // surface deliberately stays in the helper's DEFAULT non-strict mode: partial
   // tags beat no tags on a directory, so a failed chunk is reported (and
   // logged) rather than thrown.
+  let tagsLoaded = true;
   if (officials.length > 0) {
     const { rows: tagRows, complete: tagsComplete } = await fetchChunkedByIds<
       EntityTag & { entity_id: string }
@@ -169,6 +170,7 @@ export default async function OfficialsPage({
         ),
       { label: "officials:directory-tags" }
     );
+    tagsLoaded = tagsComplete;
     if (!tagsComplete) {
       console.warn("officials:directory-tags — partial tag read; some cards render fewer pills");
     }
@@ -215,6 +217,8 @@ export default async function OfficialsPage({
         leftOut={leftOutLine(leftOut, judgesListed)}
         defaultSelectedId={selectedId ?? undefined}
         includeFormer={ask.includeFormer}
+        tagsLoaded={tagsLoaded}
+        engagementLoaded={rollup !== null}
       />
     </main>
   );

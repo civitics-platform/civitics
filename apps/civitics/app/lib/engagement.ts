@@ -143,11 +143,13 @@ function toRollup(r: any): EngagementRollup {
  * by the ~1000 loaded ids would build a ~40KB `in(...)` URL that the gateway
  * rejects (silently zeroing every badge). `supabase` is any-typed because the MV
  * isn't in the generated DB types yet (same cast the entity_tags fetch uses).
+ * null when the read failed: nobody's engagement is then known, which is not the
+ * same as nobody having any (FIX-1570).
  */
 export async function fetchAllEngagementRollup(
   supabase: any,
   entityType: EngagementEntityType,
-): Promise<Map<string, EngagementRollup>> {
+): Promise<Map<string, EngagementRollup> | null> {
   const out = new Map<string, EngagementRollup>();
   const { data, error } = await withDbTimeout<{ data: any; error: any }>(
     supabase
@@ -161,7 +163,7 @@ export async function fetchAllEngagementRollup(
   if (error) {
     // Display-only signal — never break the page over a missing/stale MV.
     console.error("engagement rollup fetch error:", error.message);
-    return out;
+    return null;
   }
   for (const r of (data ?? []) as any[]) out.set(r.entity_id as string, toRollup(r));
   return out;

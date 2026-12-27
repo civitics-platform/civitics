@@ -142,6 +142,13 @@
   }
 }
 
+@layer components {
+  /* A PendingLink that was clicked and is still being answered (FIX-1570). */
+  a[aria-busy="true"] {
+    @apply bg-paper-2 text-accent motion-safe:animate-pulse;
+  }
+}
+
 @layer utilities {
   /* Civic app must feel like serious infrastructure, not social media */
   .civic-surface {

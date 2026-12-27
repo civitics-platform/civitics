@@ -1,7 +1,7 @@
 // FIX-441: /jurisdictions index. Filterable list of all jurisdictions, driven
-// entirely by URL search params (?type, ?q, ?page) so every distinct view is
-// ISR-cacheable. No client state — filter pills are Links, the text search is a
-// GET form. Read with the publishable client (no cookies → stays static).
+// entirely by URL search params (?type, ?q, ?page), so it is rendered per request
+// and each view is held by the CDN for 5 minutes (next.config.mjs).
+// No client state — filter pills are Links, the text search is a GET form. Read with the publishable client (no cookies).
 //
 // Row counts are large (≈10.5k total; ~3.3k under the default civic-set filter),
 // so the list query is ALWAYS paginated via .range() — never an unbounded select
@@ -10,7 +10,8 @@ import Link from "next/link";
 import { createPublicClient } from "@civitics/db";
 import { JurisdictionCard, type JurisdictionCardData } from "../components/cards/JurisdictionCard";
 import { withDbTimeout } from "@/lib/supabase-check";
-import { assertRenderNotDegraded } from "@/lib/degraded-render";
+import { assertListLoaded, ownList } from "@/lib/degraded-render";
+import { PastEnd } from "../components/PastEnd";
 
 export const revalidate = 300;
 
@@ -165,23 +166,22 @@ export default async function JurisdictionsIndexPage({
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,short_name.ilike.%${safeQ}%`);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, count } = await withDbTimeout<{ data: any[] | null; count: number | null }>(
+  const list = ownList<any>("jurisdictions:list", await withDbTimeout<{ data: any[] | null; count: number | null; error?: unknown }>(
     query
       .order("population", { ascending: false, nullsFirst: false })
       .order("name", { ascending: true })
       .range(from, to),
     3000,
     "jurisdictions:list",
-  );
+  ));
+  // FIX-1570: a list that did not load is a 500, never "0 results".
+  assertListLoaded(list.lost);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const rows = (data ?? []) as any[];
+  const { rows, total, pastEnd } = list;
   const parentMap = await loadParentNames(
     supabase,
     Array.from(new Set(rows.map((r) => r.parent_id).filter(Boolean)))
   );
-  // FIX-1227: never cache a render whose reads ran out of time.
-  assertRenderNotDegraded();
   const jurisdictions: JurisdictionCardData[] = rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -191,8 +191,7 @@ export default async function JurisdictionsIndexPage({
     parentName: r.parent_id ? parentMap.get(r.parent_id) ?? null : null,
   }));
 
-  const total = count ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE));
 
   return (
     <div className="min-h-screen bg-paper-2">
@@ -263,13 +262,17 @@ export default async function JurisdictionsIndexPage({
         </div>
 
         {/* Result count */}
-        <p className="mb-3 text-xs text-ink-soft/70">
-          {total.toLocaleString("en-US")} {total === 1 ? "result" : "results"}
-          {q && <> for &ldquo;{q}&rdquo;</>}
-        </p>
+        {total !== null && (
+          <p className="mb-3 text-xs text-ink-soft/70">
+            {total.toLocaleString("en-US")} {total === 1 ? "result" : "results"}
+            {q && <> for &ldquo;{q}&rdquo;</>}
+          </p>
+        )}
 
         {/* Card list */}
-        {jurisdictions.length === 0 ? (
+        {pastEnd ? (
+          <PastEnd page={page} first={buildHref({ type, q })} />
+        ) : jurisdictions.length === 0 ? (
           <div className="border border-dashed border-rule bg-card p-8 text-center text-sm text-ink-soft/70">
             No jurisdictions match this filter.
           </div>
@@ -282,7 +285,7 @@ export default async function JurisdictionsIndexPage({
         )}
 
         {/* Pagination */}
-        {totalPages > 1 && (
+        {totalPages > 1 && !pastEnd && (
           <nav className="mt-8 flex items-center justify-between" aria-label="Pagination">
             {page > 1 ? (
               <Link

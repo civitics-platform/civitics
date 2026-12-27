@@ -46,13 +46,20 @@
 // in the page. Lexical, like the first rule: the helper's presence, not its
 // placement, is what is checked — placement after the reads is review's job.
 //
+// Third rule (FIX-1570): a page that reads `searchParams` is rendered per
+// request, where assertRenderNotDegraded() ends nothing and the empty page is a
+// 200 the edge holds. Such a page must not call it, `degraded-ok` or not; a
+// `revalidate` one must call `assertListLoaded()` instead, whose throw is a 500.
+// And no `loading.tsx` may sit beside a page that calls that one: the skeleton
+// is sent first, and the 200 with it.
+//
 // Modes:
 //   node scripts/check-render-timeouts.mjs           → check, exit 1 on offenders
 //   node scripts/check-render-timeouts.mjs --audit   → dump EVERY PostgREST read
 //       under the scanned surface with wrapped/exempt columns
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, join, relative } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -298,15 +305,25 @@ function scanFile(path) {
 
 /**
  * For one page.tsx source: null when it complies, otherwise the reason it
- * does not. Pure, so scripts/test-check-render-timeouts.mjs can drive it.
+ * does not. `hasLoading`: a loading.tsx sits beside it. Pure, so
+ * scripts/test-check-render-timeouts.mjs can drive it.
  */
-export function degradedHelperOffence(raw) {
+export function degradedHelperOffence(raw, { hasLoading = false } = {}) {
   const code = stripComments(raw);
+  const perRequest = /\bsearchParams\b/.test(code);
+  const callsOld = /\bassertRenderNotDegraded\s*\(/.test(code);
+  const callsNew = /\bassertListLoaded\s*\(/.test(code);
+  if (perRequest && callsOld) {
+    return "reads searchParams, so it is rendered per request and assertRenderNotDegraded() ends nothing: call assertListLoaded()";
+  }
+  if (callsNew && hasLoading) {
+    return "calls assertListLoaded() under a loading.tsx, which sends the 200 before the list is read";
+  }
   if (!/\bexport\s+const\s+revalidate\s*=\s*\d+/.test(code)) return null;
   if (!/\bwithDbTimeout(?:Value)?\s*(?:<[^;()]*?>)?\s*\(/.test(code)) return null;
-  if (/\bassertRenderNotDegraded\s*\(/.test(code)) return null;
+  if (perRequest ? callsNew : callsOld) return null;
   if (/\/\/[ \t]*degraded-ok:[ \t]*\S/.test(raw)) return null;
-  return "exports revalidate and reads through withDbTimeout, but never calls assertRenderNotDegraded()";
+  return `exports revalidate and reads through withDbTimeout, but never calls ${perRequest ? "assertListLoaded" : "assertRenderNotDegraded"}()`;
 }
 
 // ---------------------------------------------------------------------------
@@ -323,7 +340,7 @@ function main() {
     for (const f of collectFiles(join(ROOT, dir))) {
       all.push(...scanFile(f));
       if (basename(f) === "page.tsx") {
-        const why = degradedHelperOffence(readFileSync(f, "utf8"));
+        const why = degradedHelperOffence(readFileSync(f, "utf8"), { hasLoading: existsSync(join(dirname(f), "loading.tsx")) });
         if (why) degraded.push({ file: relative(ROOT, f).replaceAll("\\", "/"), why });
       }
     }
@@ -343,16 +360,17 @@ function main() {
   const offenders = all.filter((r) => !r.wrapped && !r.optedOut);
 
   if (degraded.length > 0) {
-    console.error(`check:render-timeouts — ${degraded.length} revalidate page(s) can cache a degraded render:\n`);
+    console.error(`check:render-timeouts — ${degraded.length} page(s) can cache or hold a degraded render:\n`);
     for (const d of degraded) console.error(`  ${d.file}  (${d.why})`);
     console.error(
       [
         "",
         "withDbTimeout resolves { data: null } on a timeout, so this page's ISR cache",
         "would hold a render with empty lists and zero stats for the whole revalidate",
-        "window (FIX-1227). Call assertRenderNotDegraded() from @/lib/degraded-render",
-        "once, after the page's reads — or, if a degraded render is genuinely fine to",
-        "cache here, add `// degraded-ok: <reason>`.",
+        "window (FIX-1227), and the edge a per-request one (FIX-1570). Call the helper",
+        "each line names, from @/lib/degraded-render, once, after the page's reads — or,",
+        "if a degraded render is genuinely fine to cache here, add",
+        "`// degraded-ok: <reason>`. degraded-render.ts says which page calls which.",
         "",
       ].join("\n"),
     );
@@ -362,7 +380,7 @@ function main() {
     if (degraded.length > 0) process.exit(1);
     console.log(
       `check:render-timeouts — OK (${all.length} render-path PostgREST reads scanned, 0 unwrapped; ` +
-        "every revalidate page calls assertRenderNotDegraded)",
+        "every revalidate page calls assertRenderNotDegraded or assertListLoaded)",
     );
     process.exit(0);
   }

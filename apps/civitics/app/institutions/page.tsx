@@ -1,15 +1,17 @@
 // FIX-441: /institutions index. Filterable list of all institutions (the
 // public.institutions view = governing_bodies ∪ agencies). Driven by URL search
-// params (?type, ?jurisdiction, ?q, ?page) so every view is ISR-cacheable. No
-// client state — pills are Links, text search is a GET form. Publishable client.
+// params (?type, ?jurisdiction, ?q, ?page), so it is rendered per request and
+// each view is held by the CDN for 5 minutes (next.config.mjs).
+// No client state — pills are Links, text search is a GET form. Publishable client.
 //
 // ~480 rows today, so a single filtered page is comfortable, but the list is
 // still paginated defensively via .range() (PostgREST 1k cap).
 import Link from "next/link";
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
-import { assertRenderNotDegraded } from "@/lib/degraded-render";
+import { assertListLoaded, ownList } from "@/lib/degraded-render";
 import { InstitutionCard, type InstitutionCardData } from "../components/cards/InstitutionCard";
+import { PastEnd } from "../components/PastEnd";
 
 export const revalidate = 300;
 
@@ -122,20 +124,20 @@ export default async function InstitutionsIndexPage({
   const safeQ = q.replace(/[,()\\*]/g, " ").trim();
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,short_name.ilike.%${safeQ}%`);
 
-  const { data, count } = await withDbTimeout(
+  const list = ownList("institutions:list", await withDbTimeout(
     query
       .order("type", { ascending: true })
       .order("name", { ascending: true })
       .range(from, to),
     3000,
     "institutions:list",
-  );
-  // FIX-1227: never cache a render whose reads ran out of time.
-  assertRenderNotDegraded();
+  ));
+  // FIX-1570: a list that did not load is a 500, never "0 results".
+  assertListLoaded(list.lost);
 
-  const institutions = (data ?? []) as InstitutionCardData[];
-  const total = count ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const institutions = list.rows as InstitutionCardData[];
+  const { total, pastEnd } = list;
+  const totalPages = Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE));
 
   return (
     <div className="min-h-screen bg-paper-2">
@@ -225,12 +227,16 @@ export default async function InstitutionsIndexPage({
           </form>
         </div>
 
-        <p className="mb-3 text-xs text-ink-soft/70">
-          {total.toLocaleString("en-US")} {total === 1 ? "result" : "results"}
-          {q && <> for &ldquo;{q}&rdquo;</>}
-        </p>
+        {total !== null && (
+          <p className="mb-3 text-xs text-ink-soft/70">
+            {total.toLocaleString("en-US")} {total === 1 ? "result" : "results"}
+            {q && <> for &ldquo;{q}&rdquo;</>}
+          </p>
+        )}
 
-        {institutions.length === 0 ? (
+        {pastEnd ? (
+          <PastEnd page={page} first={buildHref({ type, jurisdiction, q, status })} />
+        ) : institutions.length === 0 ? (
           <div className="border border-dashed border-rule bg-card p-8 text-center text-sm text-ink-soft/70">
             No institutions match this filter.
           </div>
@@ -242,7 +248,7 @@ export default async function InstitutionsIndexPage({
           </div>
         )}
 
-        {totalPages > 1 && (
+        {totalPages > 1 && !pastEnd && (
           <nav className="mt-8 flex items-center justify-between" aria-label="Pagination">
             {page > 1 ? (
               <Link

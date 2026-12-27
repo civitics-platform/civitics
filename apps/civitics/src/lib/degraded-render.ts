@@ -1,6 +1,29 @@
 /**
  * FIX-1227 — a render whose reads degraded must not be the cached one.
  *
+ * ── Which page calls which
+ *
+ * A page is rendered in one of two ways, and each has its own way to refuse.
+ *
+ *   assertRenderNotDegraded()  a `revalidate` page that is NOT rendered per
+ *     request: the [id] pages of officials, proposals, institutions,
+ *     jurisdictions, districts, donors and meetings, and /franklin. Its
+ *     noStore() ends the ISR render, as measured below.
+ *   assertListLoaded()         a page that reads `searchParams`, and so is
+ *     rendered per request: /officials, /proposals, /institutions,
+ *     /jurisdictions (FIX-1570). There noStore() ends nothing: the answer was a
+ *     200, next.config.mjs stamps s-maxage=300 on it by path, and "0 officials"
+ *     was held for everyone. A page cannot set its own header, so its status is
+ *     the only lever: when the list the page is about did not load, this throws
+ *     and the answer is a 500, which Vercel does not hold. A read that is not
+ *     the list is left out of the page, which is served and held.
+ *
+ * The throw is a 500 only while nothing above the page streams: a `loading.tsx`
+ * beside one of these pages sends the 200 first. Keep it out
+ * (check:render-timeouts fails on one). An in-app click asks for the page's
+ * payload, whose 200 always leaves first, so next.config.mjs keeps that answer
+ * out of the edge cache for these four.
+ *
  * `withDbTimeout` resolves `{ data: null, error }` when a read runs out of
  * time — it never throws — and every page folds that into `.data ?? []`. On a
  * `revalidate = 300` page that render used to be cached and served for five
@@ -49,6 +72,8 @@
 
 import { cache } from "react";
 import { unstable_noStore } from "next/cache";
+import { ListNotLoadedError } from "./list-not-loaded";
+import { isTransientReadError } from "./person-records";
 
 export interface DegradedRead {
   label: string;
@@ -81,7 +106,8 @@ export function recordDegradedRead(
 }
 
 /**
- * Call ONCE per `revalidate` page, after its data phase. If any read recorded a
+ * Call ONCE per `revalidate` page that is not rendered per request, after its
+ * data phase (one that reads `searchParams` calls assertListLoaded). If any read recorded a
  * degradation, log it and opt this render out of Next's cache with
  * `noStore()` — which, on an ISR render, ends it (see the header). Returns the
  * degraded reads (empty on a healthy render).
@@ -95,4 +121,75 @@ export function assertRenderNotDegraded(
   console.error(`[degraded-render] ${sink.reads.length} read(s) did not complete: ${what} — this render is not cached`);
   (options.noStore ?? unstable_noStore)();
   return sink.reads;
+}
+
+// ── FIX-1570: a page rendered per request ───────────────────────────────────
+
+/** One of the page's own reads that gave no list. `late`: it ran out of time, or never got an answer. */
+export interface LostRead {
+  label: string;
+  reason: string;
+  late: boolean;
+}
+
+export interface OwnList<T> {
+  rows: T[];
+  /** How many the list holds; null when the read gave no list, or did not say. */
+  total: number | null;
+  /** The page asked for is past the last one: the list loaded, and this part of it is not there. */
+  pastEnd: boolean;
+  lost: LostRead[];
+}
+
+/** PostgREST: the offset is past the last row. Its details carry the total. */
+const PAST_THE_END = "PGRST103";
+/** Postgres: a filter's value is not one of the enum's, so nothing can match it. */
+const NO_SUCH_VALUE = "22P02";
+
+export function lostRead(label: string, error: unknown): LostRead {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  const reason = [code, message].filter((v) => typeof v === "string" && v !== "").join(" ") || "no answer";
+  return { label, reason, late: isTransientReadError(error) };
+}
+
+/**
+ * The answer of a page's own list read, which asked for a count. Nothing here
+ * turns a failed read into an empty list or a zero: it is `lost`, for
+ * assertListLoaded(). A list without the count it was asked for is lost too.
+ */
+export function ownList<T>(
+  label: string,
+  res: { data: T[] | null; count?: number | null; error?: unknown },
+): OwnList<T> {
+  const none: OwnList<T> = { rows: [], total: null, pastEnd: false, lost: [] };
+  const error = res.error as { code?: unknown; details?: unknown } | null | undefined;
+  if (error?.code === PAST_THE_END) {
+    const held = /only (\d+) rows/.exec(String(error.details ?? ""))?.[1];
+    return { ...none, total: held === undefined ? null : Number(held), pastEnd: true };
+  }
+  if (error?.code === NO_SUCH_VALUE) return { ...none, total: 0 };
+  if (error || res.data === null) return { ...none, lost: [lostRead(label, error)] };
+  if (typeof res.count !== "number" || !Number.isFinite(res.count)) return { ...none, rows: res.data, lost: [{ label: `${label} count`, reason: "no count", late: true }] };
+  return { rows: res.data, total: res.count, pastEnd: false, lost: [] };
+}
+
+/**
+ * Call ONCE per page that reads `searchParams`, after its reads. `lost` is what
+ * the page's own list reads gave none of; every read that did not complete is
+ * logged by name, and a lost list ends the render with a 500.
+ */
+export function assertListLoaded(lost: readonly LostRead[], options: { sink?: DegradedSink } = {}): void {
+  const own = new Set(lost.map((r) => r.label));
+  const extras = (options.sink ?? requestDegradedSink()).reads.filter((r) => !own.has(r.label));
+  const all = [...lost, ...extras];
+  if (all.length === 0) return;
+  const what = all.map((r) => `${r.label} (${r.reason})`).join(", ");
+  console.error(
+    `[degraded-render] ${all.length} read(s) did not complete: ${what} — ` +
+      (lost.length > 0 ? "the page's own list is one of them: answering 500" : "the page is served without them"),
+  );
+  if (lost.length === 0) return;
+  const named = lost.map((r) => r.label).join(", ");
+  if (lost.some((r) => r.late)) throw new ListNotLoadedError(named);
+  throw new Error(`the page's own list could not be read: ${named}`);
 }

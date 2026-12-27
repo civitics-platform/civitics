@@ -2,14 +2,15 @@
 // test-check-render-timeouts.mjs — FIX-1227
 //
 // Fixture suite for check-render-timeouts.mjs's second rule: a `revalidate`
-// page that reads through withDbTimeout must call assertRenderNotDegraded().
+// page that reads through withDbTimeout must call assertRenderNotDegraded(), and
+// its third (FIX-1570): one that reads searchParams calls assertListLoaded().
 // Dependency-free, same shape as the other scripts/test-*.mjs suites. The
 // wrong-but-green shapes (rule 105) are the ones a lexical check could be
 // fooled by: the helper named only in a comment, `revalidate` only in a
 // comment, an opt-out with no reason.
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { degradedHelperOffence } from "./check-render-timeouts.mjs";
 
@@ -48,7 +49,25 @@ check("`// degraded-ok: <reason>` PASSES",
 check("`// degraded-ok:` with no reason still FAILS",
   degradedHelperOffence(HEADER + READ + `// degraded-ok:\nconst x = 1;\n`) !== null);
 
-console.log("check:render-timeouts rule 2 — the live tree");
+console.log("check:render-timeouts rule 3 — a page rendered per request (FIX-1570)");
+{
+  const PER_REQUEST = HEADER + `export default async function P({ searchParams }) {\n` + READ;
+  const planted = PER_REQUEST + `assertRenderNotDegraded();\n`;
+  check("a planted page that reads searchParams and calls the old helper FAILS",
+    /rendered per request/.test(degradedHelperOffence(planted) ?? ""));
+  check("…with `degraded-ok` too", degradedHelperOffence(planted + `// degraded-ok: x\n`) !== null);
+  check("…and with no `revalidate`", degradedHelperOffence(planted.replace(HEADER, "")) !== null);
+  check("…and calling neither FAILS", /assertListLoaded/.test(degradedHelperOffence(PER_REQUEST) ?? ""));
+  check("calling assertListLoaded PASSES", degradedHelperOffence(PER_REQUEST + `assertListLoaded(lost);\n`) === null);
+  check("…but not under a loading.tsx",
+    /loading\.tsx/.test(degradedHelperOffence(PER_REQUEST + `assertListLoaded(lost);\n`, { hasLoading: true }) ?? ""));
+  check("a revalidate page with no searchParams must still call the old one",
+    /assertRenderNotDegraded/.test(degradedHelperOffence(HEADER + READ + `assertListLoaded(lost);\n`) ?? ""));
+  check("`searchParams` only in a comment is not a per-request page",
+    degradedHelperOffence(HEADER + READ + `// no searchParams here\nassertRenderNotDegraded();\n`) === null);
+}
+
+console.log("check:render-timeouts rules 2 and 3 — the live tree");
 {
   const APP = join(HERE, "..", "apps", "civitics", "app");
   const pages = [];
@@ -62,11 +81,14 @@ console.log("check:render-timeouts rule 2 — the live tree");
   walk(APP);
   const scoped = pages.filter((p) => /\bexport\s+const\s+revalidate\s*=\s*\d+/.test(readFileSync(p, "utf8")));
   check("the 12 revalidate pages are found", scoped.length >= 12, `found ${scoped.length}`);
-  const bad = scoped.filter((p) => degradedHelperOffence(readFileSync(p, "utf8")) !== null);
-  check("…and every one calls the helper", bad.length === 0, bad.join(", "));
+  const beside = (p) => ({ hasLoading: existsSync(join(dirname(p), "loading.tsx")) });
+  const bad = pages.filter((p) => degradedHelperOffence(readFileSync(p, "utf8"), beside(p)) !== null);
+  check("…and every page calls the helper it should", bad.length === 0, bad.join(", "));
+  const listed = pages.filter((p) => /\bassertListLoaded\s*\(/.test(readFileSync(p, "utf8"))).map((p) => basename(dirname(p))).sort();
+  check("the four list pages call assertListLoaded", listed.join() === "institutions,jurisdictions,officials,proposals", listed.join());
   // Each one would fail without it — the rule is not passing by accident.
   const bites = scoped.filter((p) => {
-    const stripped = readFileSync(p, "utf8").replace(/\bassertRenderNotDegraded\s*\(\s*\)\s*;?/g, "");
+    const stripped = readFileSync(p, "utf8").replace(/\b(?:assertRenderNotDegraded|assertListLoaded)\s*\([^)]*\)\s*;?/g, "");
     return degradedHelperOffence(stripped) !== null;
   });
   check("…and each FAILS with the helper removed", bites.length === scoped.length, `${bites.length}/${scoped.length}`);

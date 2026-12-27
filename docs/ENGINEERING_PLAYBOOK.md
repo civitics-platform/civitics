@@ -232,7 +232,11 @@ fast degraded render, not a slow full one.
 null. A guard that only covers the reads someone remembered is E5's failure, so
 `pnpm check:render-timeouts` scans for unwrapped reads in CI. A `revalidate` page
 must also call `assertRenderNotDegraded()`, or a timeout-null render gets cached
-as the page (FIX-1227). *FIX-638, FIX-639, FIX-1227 ·
+as the page (FIX-1227). On a page that reads `searchParams` that call ends
+nothing, and four list pages were held for five minutes as "0 officials": there
+the status is the only lever, so `assertListLoaded()` throws a 500 when the
+page's own list did not load, and nothing above the page may stream (FIX-1570).
+*FIX-638, FIX-639, FIX-1227, FIX-1570 ·
 `scripts/check-render-timeouts.mjs` · `apps/civitics/src/lib/supabase-check.ts`*
 
 ### B5. The box creeps to its swap ceiling under an unchanged workload. Gate on the mirror; expect a foreign reader to finish the wedge.
