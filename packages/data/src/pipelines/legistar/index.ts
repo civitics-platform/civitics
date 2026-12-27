@@ -7,7 +7,8 @@
  *
  * Per-metro flow:
  *   1. Bodies         → governing_bodies (+ external_source_refs)
- *   2. Persons        → officials        (+ external_source_refs)
+ *   2. OfficeRecords  → officials        (+ external_source_refs): who sits on
+ *                       the council, council-membership.ts, while its switch is on
  *   3. Matters        → proposals + bill_details (+ external_source_refs)
  *   4. Events         → meetings         (+ external_source_refs)
  *   5. EventItems     → agenda_items     (per-event, batched within event)
@@ -23,6 +24,7 @@
  *   pnpm --filter @civitics/data data:legistar              (all metros)
  *   pnpm --filter @civitics/data data:legistar -- --metro seattle
  *   pnpm --filter @civitics/data data:legistar -- --force   (skip recency guard)
+ *   pnpm --filter @civitics/data data:legistar -- --membership-only …   (step 2 alone: council-membership.ts)
  */
 
 import { createAdminClient } from "@civitics/db";
@@ -31,11 +33,11 @@ import { startSync, completeSync, failSync, type PipelineResult } from "../sync-
 import { slugifyGoverningBodies } from "../../lib/slugify-governing-bodies";
 import { seedPilotMetros } from "../../jurisdictions/pilot-metros";
 import { LegistarClient } from "./client";
-import { currentCouncilMemberPersonIds } from "./mappers";
+import { applySwitch, askOfficeRecords, CityUndecided, report, rowOfPerson, runCity, runCouncilMembershipPipeline, type MembershipOptions } from "./council-membership";
+import { METRO_CLIENTS } from "./metros";
 import type { LegistarEventItem, MetroConfig } from "./types";
 import {
   upsertBodiesBatch,
-  upsertPersonsBatch,
   reconcileCouncilBody,
   upsertMattersBatch,
   upsertEventsBatch,
@@ -43,28 +45,6 @@ import {
   upsertVotesBatch,
   type VoteBatchInput,
 } from "./writer";
-
-// ---------------------------------------------------------------------------
-// Metro registry (jurisdictionId populated at startup from seedPilotMetros)
-// ---------------------------------------------------------------------------
-
-// `client` is the Legistar API client name (feeds the API URL, the
-// `legistar_${client}_last_run` cursor, source_url, and metadata.legistar_client
-// — never rewrite it). `slug` is the display slug embedded in the xsr source
-// string and rendered by resolveSource (`legistar:${slug}` → "Legistar <Slug>").
-// Decoupled in FIX-411 so ugly API client names ('sfgov', 'austintexas') don't
-// leak into user-visible source labels. Seattle's slug already equals its client.
-// `councilBodyId` is the Legistar BodyId of the metro's real primary legislative
-// body (FIX-471). Verified against the live Legistar API: Seattle "City Council"
-// =138, SF "Board of Supervisors"=1, Austin "City Council"=138. Hardcoded because
-// BodyTypeName is too unreliable to pick it (it mis-picked Austin's agenda variant
-// and SF has no `municipal_council`-typed body at all). Adding a new metro? Look
-// up its council BodyId at webapi.legistar.com/v1/<client>/Bodies.
-const METRO_CLIENTS: Array<{ client: string; name: string; slug: string; councilBodyId: number }> = [
-  { client: "seattle",     name: "Seattle",       slug: "seattle",       councilBodyId: 138 },
-  { client: "sfgov",       name: "San Francisco", slug: "san-francisco", councilBodyId: 1   },
-  { client: "austintexas", name: "Austin",        slug: "austin",        councilBodyId: 138 },
-];
 
 // How far back to fetch events on first run (days).
 const FIRST_RUN_EVENT_LOOKBACK_DAYS = 90;
@@ -79,7 +59,6 @@ async function runMetro(
   db: Db,
   config: MetroConfig,
   force: boolean,
-  membershipOnly = false,
 ): Promise<{
   matters: number;
   meetings: number;
@@ -100,10 +79,7 @@ async function runMetro(
   const lastRun = (stateRow?.value as Record<string, unknown> | null)?.last_run as string | undefined;
   const hoursSince = lastRun ? (Date.now() - new Date(lastRun).getTime()) / 3_600_000 : Infinity;
 
-  // Recency guard applies to the full ingest only. --membership-only is the
-  // FIX-471 backfill path and always runs (it's cheap: bodies + persons +
-  // officerecords, no per-event fetches).
-  if (!membershipOnly && !force && hoursSince < 6) {
+  if (!force && hoursSince < 6) {
     console.info(`    Skipping — ran ${hoursSince.toFixed(1)}h ago (min 6h). Use --force to override.`);
     return { matters: 0, meetings: 0, agendaItems: 0, votes: 0, officials: 0, bodies: 0 };
   }
@@ -116,50 +92,25 @@ async function runMetro(
   const bodyRes = await upsertBodiesBatch(db, bodies, config);
   console.info(`    Bodies: ${bodyRes.bodyIdMap.size} upserted (${bodyRes.inserted} new)`);
 
-  // ── Step 2: Persons ─────────────────────────────────────────────────────
-  const persons = await api.fetchPersons();
-  console.info(`    Persons: ${persons.length} fetched`);
-
-  // Resolve THE council body (FIX-471): the hardcoded per-metro council BodyId,
-  // mapped through the just-upserted bodies. No more `.limit(1)` roulette that
-  // parked everyone on an agenda variant.
-  const councilBodyId: string | undefined = bodyRes.bodyIdMap.get(config.councilBodyId);
-
-  // Current membership from OfficeRecords — the real signal (PersonActiveFlag
-  // flags most of the all-time roster and floods the council page).
-  const officeRecords = await api.fetchOfficeRecords();
-  const councilSeats = bodies.find((b) => b.BodyId === config.councilBodyId)?.BodyNumberOfMembers ?? null;
-  const { personIds: currentPersonIds, usedFallback } = currentCouncilMemberPersonIds(
-    officeRecords, config.councilBodyId, councilSeats,
-  );
-  console.info(
-    `    OfficeRecords: ${officeRecords.length} fetched → ${currentPersonIds.size} current council members` +
-    `${usedFallback ? ` (fallback: top-${councilSeats} by recent start; body has no live term dates)` : ""}`,
-  );
-
-  let personRes: Awaited<ReturnType<typeof upsertPersonsBatch>> = {
-    personIdMap: new Map(),
-    inserted: 0, failed: 0, reactivated: 0, deactivated: 0, rekeyed: 0,
-  };
+  // ── Step 2: who sits on the council ──────────────────────────────────────
+  // Undecided or dry, the votes below still find the rows we have.
+  let officials = await rowOfPerson(db, config);
+  const councilBodyId = bodyRes.bodyIdMap.get(config.councilBodyId);
   if (!councilBodyId) {
-    console.warn(`    Persons: council BodyId ${config.councilBodyId} not found among upserted bodies for ${config.name} — skipping persons`);
+    console.warn(`    Council: BodyId ${config.councilBodyId} not found among upserted bodies for ${config.name} — skipped`);
   } else {
-    personRes = await upsertPersonsBatch(db, persons, config, councilBodyId, currentPersonIds);
-    console.info(
-      `    Persons: ${personRes.personIdMap.size} mapped (${personRes.inserted} new, ` +
-      `${personRes.rekeyed} re-keyed → council: ${personRes.reactivated} active / ${personRes.deactivated} former)`,
-    );
     const { demoted } = await reconcileCouncilBody(db, config.jurisdictionId, councilBodyId);
     console.info(`    Council body reconciled → municipal_council; ${demoted} stray council body(ies) demoted`);
-  }
-
-  // --membership-only: FIX-471 backfill stops here (no matters/events/votes,
-  // no cursor bump — those belong to the full ingest).
-  if (membershipOnly) {
-    return {
-      matters: 0, meetings: 0, agendaItems: 0, votes: 0,
-      officials: personRes.personIdMap.size, bodies: bodyRes.bodyIdMap.size,
-    };
+    try {
+      const { on, why } = await applySwitch(db);
+      const run = await runCity(db, config, await askOfficeRecords(config), { apply: on, day: new Date().toISOString().slice(0, 10) });
+      console.info(`    Council members: ${on ? "written" : "dry"} (${why})`);
+      report(run.plan);
+      officials = run.rowOfPerson;
+    } catch (err) {
+      if (!(err instanceof CityUndecided)) throw err;
+      console.warn(`    Council members: ${err.message}`);
+    }
   }
 
   // ── Step 3: Matters ──────────────────────────────────────────────────────
@@ -223,7 +174,7 @@ async function runMetro(
       }
 
       for (const legiVote of legiVotes) {
-        const officialId = personRes.personIdMap.get(legiVote.VotePersonId);
+        const officialId = officials.get(legiVote.VotePersonId);
         if (!officialId) continue;
         voteInputs.push({
           legiVote,
@@ -265,7 +216,7 @@ async function runMetro(
     meetings: eventRes.eventIdMap.size,
     agendaItems: totalItems,
     votes: totalVotes,
-    officials: personRes.personIdMap.size,
+    officials: officials.size,
     bodies: bodyRes.bodyIdMap.size,
   };
 }
@@ -274,34 +225,23 @@ async function runMetro(
 // Main pipeline
 // ---------------------------------------------------------------------------
 
-export async function runLegistarPipeline(): Promise<PipelineResult> {
+export async function runLegistarPipeline(opts: { force?: boolean; metro?: string | undefined } = {}): Promise<PipelineResult> {
   console.info("\n=== Legistar city council pipeline (public) ===");
   const db = createAdminClient();
-  const force = process.argv.includes("--force");
-  // FIX-471: bodies + persons + OfficeRecords membership rewrite only. The
-  // self-healing backfill path — re-keys existing officials onto the real
-  // council body and refreshes is_active from current membership, skipping the
-  // slow per-event matter/vote fetches.
-  const membershipOnly = process.argv.includes("--membership-only");
-  const metroArg = (() => {
-    const idx = process.argv.indexOf("--metro");
-    return idx !== -1 ? (process.argv[idx + 1] ?? null) : null;
-  })();
-
   const logId = await startSync("legistar");
 
   try {
     console.info("\n  Resolving pilot metro jurisdictions...");
     const jurisdictionMap = await seedPilotMetros(db);
 
-    const metros: MetroConfig[] = METRO_CLIENTS
-      .filter((m) => !metroArg || m.client === metroArg)
+    const metros = METRO_CLIENTS
+      .filter((m) => !opts.metro || m.client === opts.metro)
       .map((m) => {
         const jid = jurisdictionMap.get(m.client);
         if (!jid) console.warn(`  ⚠  ${m.name}: jurisdiction not found — skipping`);
         return jid ? { ...m, source: `legistar:${m.slug}`, jurisdictionId: jid } : null;
       })
-      .filter((m): m is MetroConfig => m !== null);
+      .filter((m) => m !== null);
 
     if (metros.length === 0) {
       console.error("  No metros configured — did data:pilot-metros run?");
@@ -317,13 +257,9 @@ export async function runLegistarPipeline(): Promise<PipelineResult> {
     let totalVotes = 0;
     const failures: string[] = [];
 
-    if (membershipOnly) {
-      console.info("\n  Mode: --membership-only (FIX-471 backfill — no matters/events/votes)\n");
-    }
-
     for (const config of metros) {
       try {
-        const r = await runMetro(db, config, force, membershipOnly);
+        const r = await runMetro(db, config, opts.force === true);
         totalBodies += r.bodies;
         totalOfficials += r.officials;
         totalMatters += r.matters;
@@ -374,11 +310,42 @@ export async function runLegistarPipeline(): Promise<PipelineResult> {
 // Standalone entry point
 // ---------------------------------------------------------------------------
 
+export type RunOptions = { membershipOnly: false; force: boolean; metro: string | undefined } | ({ membershipOnly: true } & MembershipOptions);
+
+/** An unknown flag, or one of the membership run's without it, is an error: a mistyped --dry-run must not become an applied run, nor a full ingest. */
+export function parseArgs(argv: readonly string[]): RunOptions | { error: string } {
+  const out: MembershipOptions = { metro: undefined, dryRun: false, planFile: undefined, feed: undefined, undo: undefined };
+  const takes = { "--metro": "metro", "--plan": "planFile", "--feed": "feed", "--undo": "undo" } as const;
+  let force = false, membershipOnly = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--" || a === "--allow-prod") continue; // pnpm's own, and createAdminClient's guard, which the prod key carries
+    if (a === "--force") { force = true; continue; }
+    if (a === "--membership-only") { membershipOnly = true; continue; }
+    if (a === "--dry-run") { out.dryRun = true; continue; }
+    if (!(a in takes)) return { error: `unknown argument ${a}` };
+    const value = argv[++i];
+    if (!value || value.startsWith("--")) return { error: `${a} needs a value` };
+    out[takes[a as keyof typeof takes]] = value;
+  }
+  const { metro } = out;
+  if (metro !== undefined && !METRO_CLIENTS.some((m) => m.client === metro)) return { error: `--metro is one of ${METRO_CLIENTS.map((m) => m.client).join(", ")}` };
+  if (!membershipOnly) return out.dryRun || (out.planFile ?? out.feed ?? out.undo) !== undefined ? { error: "--dry-run, --plan, --feed and --undo go with --membership-only" } : { membershipOnly, force, metro };
+  if (force) return { error: "--force is the full ingest's" };
+  if (out.undo !== undefined && (out.planFile ?? out.feed ?? metro) !== undefined) return { error: "--undo reads one plan, and goes with --dry-run alone" };
+  return { membershipOnly, ...out };
+}
+
 if (require.main === module) {
-  runLegistarPipeline()
-    .then(() => { setTimeout(() => process.exit(0), 500); })
-    .catch((err) => {
+  const args = parseArgs(process.argv.slice(2));
+  if ("error" in args) {
+    console.error(args.error);
+    process.exitCode = 2;
+  } else {
+    // No process.exit(): right after a fetch it aborts node on Windows, and a run that wrote everything reads as failed (cc-474).
+    (args.membershipOnly ? runCouncilMembershipPipeline(args) : runLegistarPipeline(args)).catch((err) => {
       console.error("Pipeline failed:", err);
-      setTimeout(() => process.exit(1), 500);
+      process.exitCode = 1;
     });
+  }
 }

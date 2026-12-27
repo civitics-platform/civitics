@@ -2,19 +2,16 @@
  * Legistar API → shadow schema row converters.
  *
  * Each function takes a Legistar API object and produces a plain row object
- * ready to upsert into the corresponding shadow table (or public table for
- * governing_bodies and officials, which stay in the public schema per the
- * Stage 1 design doc).
+ * ready to upsert into the corresponding table. A council member's row is
+ * council-plan.ts's.
  */
 
 import type {
   LegistarBody,
-  LegistarPerson,
   LegistarMatter,
   LegistarEvent,
   LegistarEventItem,
   LegistarVote,
-  LegistarOfficeRecord,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -98,58 +95,6 @@ export function bodyTypeToGoverningBodyType(typeName: string | null): string {
 }
 
 // ---------------------------------------------------------------------------
-// Current council membership (FIX-471)
-// ---------------------------------------------------------------------------
-
-/**
- * Derive the set of PersonIds who are *current* members of a council body from
- * its OfficeRecords.
- *
- * Primary rule: a person is current iff they hold an OfficeRecord on the council
- * body whose end date is null or in the future.
- *
- * SF fallback: some clients (sfgov) stamp an end date on *every* OfficeRecord,
- * including sitting members, so the primary rule yields zero. When that happens
- * AND we know the body's seat count, fall back to the `expectedSeats` most-recent
- * distinct persons by OfficeRecord start date on that body — an approximation of
- * "the current cohort" that keeps the roster plausibly sized instead of empty.
- * Returns `{ personIds, usedFallback }` so the caller can log which path ran.
- */
-export function currentCouncilMemberPersonIds(
-  officeRecords: LegistarOfficeRecord[],
-  councilBodyId: number,
-  expectedSeats: number | null,
-  now: Date = new Date(),
-): { personIds: Set<number>; usedFallback: boolean } {
-  const onBody = officeRecords.filter((r) => r.OfficeRecordBodyId === councilBodyId);
-
-  const current = new Set<number>();
-  for (const r of onBody) {
-    const end = r.OfficeRecordEndDate ? new Date(r.OfficeRecordEndDate) : null;
-    if (!end || isNaN(end.getTime()) || end >= now) {
-      current.add(r.OfficeRecordPersonId);
-    }
-  }
-  if (current.size > 0) return { personIds: current, usedFallback: false };
-
-  // Fallback: top-N distinct persons by most-recent start date.
-  if (!expectedSeats || expectedSeats <= 0) {
-    return { personIds: current, usedFallback: false };
-  }
-  const byRecentStart = [...onBody].sort((a, b) => {
-    const ta = a.OfficeRecordStartDate ? new Date(a.OfficeRecordStartDate).getTime() : 0;
-    const tb = b.OfficeRecordStartDate ? new Date(b.OfficeRecordStartDate).getTime() : 0;
-    return tb - ta;
-  });
-  const fallback = new Set<number>();
-  for (const r of byRecentStart) {
-    if (fallback.size >= expectedSeats) break;
-    fallback.add(r.OfficeRecordPersonId);
-  }
-  return { personIds: fallback, usedFallback: true };
-}
-
-// ---------------------------------------------------------------------------
 // Governing body row
 // ---------------------------------------------------------------------------
 
@@ -176,50 +121,6 @@ export function bodyToGoverningBodyRow(
       legistar_body_id:   body.BodyId,
       legistar_body_type: body.BodyTypeName,
       member_count:       body.BodyNumberOfMembers ?? null,
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Official row
-// ---------------------------------------------------------------------------
-
-export interface OfficialRow {
-  governing_body_id: string;
-  jurisdiction_id:   string;
-  full_name:         string;
-  first_name:        string;
-  last_name:         string;
-  role_title:        string;
-  is_active:         boolean;
-  source_ids:        Record<string, string>;
-  metadata:          object;
-}
-
-export function personToOfficialRow(
-  person: LegistarPerson,
-  source: string, // e.g. 'legistar:seattle'
-  governingBodyId: string,
-  jurisdictionId: string,
-  isCurrentMember: boolean, // FIX-471: derived from OfficeRecords, NOT PersonActiveFlag
-): OfficialRow {
-  return {
-    governing_body_id: governingBodyId,
-    jurisdiction_id:   jurisdictionId,
-    full_name:         person.PersonFullName,
-    first_name:        person.PersonFirstName,
-    last_name:         person.PersonLastName,
-    role_title:        "Council Member",
-    // Legistar's PersonActiveFlag is "not soft-deleted", not "sits on the
-    // council" — it flags ~40-95% of the all-time roster true, flooding the
-    // council page. is_active now means current council member (FIX-471).
-    is_active:         isCurrentMember,
-    source_ids:        { [source]: String(person.PersonId) },
-    metadata:          {
-      legistar_person_id: person.PersonId,
-      email:              person.PersonEmail ?? null,
-      phone:              person.PersonPhone ?? null,
-      website:            person.PersonWWW  ?? null,
     },
   };
 }

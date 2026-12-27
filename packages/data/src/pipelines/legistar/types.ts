@@ -8,6 +8,8 @@
  * Reference: https://webapi.legistar.com/Home/Examples
  */
 
+import type { Metro } from "./metros";
+
 // ---------------------------------------------------------------------------
 // Bodies (governing bodies — councils, committees)
 // ---------------------------------------------------------------------------
@@ -72,18 +74,21 @@ export interface LegistarPerson {
 // The membership table Legistar exposes but the pipeline historically ignored
 // (FIX-471). Ties a PersonId to a BodyId with a start/end term window and a
 // title/member-type. This — NOT the all-time Persons roster — is the current-
-// membership signal: a person is a *current* member of a body iff they have an
-// OfficeRecord on it whose end date is null or in the future.
+// membership signal; council-rule.ts reads it.
 export interface LegistarOfficeRecord {
   OfficeRecordId:            number;
   OfficeRecordGuid:          string;
   OfficeRecordLastModifiedUtc: string;
   OfficeRecordPersonId:      number;
+  OfficeRecordFullName:      string;          // as the clerk writes it, often with the title in front
+  OfficeRecordFirstName:     string | null;
+  OfficeRecordLastName:      string | null;
+  OfficeRecordEmail:         string | null;
   OfficeRecordBodyId:        number;
   OfficeRecordBodyName:      string | null;
   OfficeRecordTitle:         string | null;   // e.g. "Council Member", "Supervisor", "Chair"
   OfficeRecordMemberTypeId:  number | null;
-  OfficeRecordMemberTypeName: string | null;
+  OfficeRecordMemberType:    string | null;   // "Member", "Chair", "Vice Chair"
   OfficeRecordStartDate:     string | null;   // ISO datetime — term start
   OfficeRecordEndDate:       string | null;   // ISO datetime — term end (null/future = current)
   OfficeRecordSort:          number | null;
@@ -215,29 +220,12 @@ export interface LegistarVote {
 // Internal config types
 // ---------------------------------------------------------------------------
 
-export interface MetroConfig {
-  /** Legistar API client name, e.g. 'seattle', 'sfgov', 'newyork', 'austintexas'. */
-  client:       string;
-  /** Display name for logging. */
-  name:         string;
-  /** Display slug embedded in the xsr source string (`legistar:${slug}`), decoupled
-   *  from the API client name so resolveSource renders clean labels (FIX-411). */
-  slug:         string;
+/** A city as the full ingest runs it. */
+export interface MetroConfig extends Metro {
   /** Source string written to external_source_refs. */
   source:       string;
   /** UUID of this city's jurisdiction in our DB (resolved at startup). */
   jurisdictionId: string;
-  /**
-   * Legistar BodyId of this metro's primary legislative body — the real council
-   * whose members are the ones we surface as a roster (FIX-471). Hardcoded per
-   * metro because Legistar's BodyTypeName is unreliable for identifying it: the
-   * classifier picked "City Council Addendum Agenda" (an agenda variant) over
-   * Austin's real "City Council" (BodyId 138, typed "Primary Legislative Body"),
-   * and SF's Board of Supervisors has no `municipal_council`-typed body at all.
-   * officials.governing_body_id for every person in the metro is keyed to this
-   * body; is_active reflects current membership derived from OfficeRecords.
-   */
-  councilBodyId: number;
 }
 
 /** IDs resolved during the pipeline run for cross-step lookups. */

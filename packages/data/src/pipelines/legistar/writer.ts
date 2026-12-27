@@ -3,7 +3,7 @@
  *
  * Tables written per metro:
  *   public.governing_bodies        bodies (municipal councils + committees)
- *   public.officials               council members (persons)
+ *   public.officials               council members: council-membership.ts writes them
  *   public.proposals               city matters (type from MatterTypeName)
  *   public.bill_details            one per matter (chamber='council')
  *   public.meetings                events
@@ -28,7 +28,6 @@ import { rowsOrThrow } from "@civitics/db";
 import { refreshPrimarySourceDirect } from "../../lib/direct-pg-upsert";
 import {
   bodyToGoverningBodyRow,
-  personToOfficialRow,
   matterToProposalRow,
   matterToBillDetailsRow,
   eventToMeetingRow,
@@ -37,7 +36,6 @@ import {
 } from "./mappers";
 import type {
   LegistarBody,
-  LegistarPerson,
   LegistarMatter,
   LegistarEvent,
   LegistarEventItem,
@@ -203,136 +201,11 @@ export async function upsertBodiesBatch(
 }
 
 // ---------------------------------------------------------------------------
-// Persons
-// ---------------------------------------------------------------------------
-
-export interface PersonBatchResult {
-  personIdMap: Map<number, string>;
-  inserted: number;
-  failed: number;
-}
-
-/**
- * @param councilBodyId    UUID of the metro's primary council body (FIX-471).
- *                         Every person is keyed here, not to an arbitrary body.
- * @param currentPersonIds Legistar PersonIds who currently sit on the council,
- *                         derived from OfficeRecords. is_active mirrors membership.
- */
-export async function upsertPersonsBatch(
-  db: Db,
-  persons: LegistarPerson[],
-  config: MetroConfig,
-  councilBodyId: string,
-  currentPersonIds: Set<number>,
-): Promise<PersonBatchResult & { reactivated: number; deactivated: number; rekeyed: number }> {
-  const out = {
-    personIdMap: new Map<number, string>(),
-    inserted: 0,
-    failed: 0,
-    reactivated: 0,
-    deactivated: 0,
-    rekeyed: 0,
-  };
-  if (persons.length === 0) return out;
-
-  const sourceKey = `${config.source}:person`;
-  const externalIds = persons.map((p) => String(p.PersonId));
-  const { existing } = await lookupRefs(db, sourceKey, "official", externalIds);
-
-  for (const p of persons) {
-    const id = existing.get(String(p.PersonId));
-    if (id) out.personIdMap.set(p.PersonId, id);
-  }
-
-  // ── Existing officials: re-key onto the council body + refresh is_active from
-  // current membership (FIX-471). This is the self-healing backfill — a re-run
-  // corrects rows the old writer parked on the wrong body / flagged active.
-  const currentExistingIds: string[] = [];
-  const formerExistingIds: string[] = [];
-  for (const p of persons) {
-    const officialId = existing.get(String(p.PersonId));
-    if (!officialId) continue;
-    if (currentPersonIds.has(p.PersonId)) currentExistingIds.push(officialId);
-    else formerExistingIds.push(officialId);
-  }
-  const applyUpdate = async (ids: string[], isActive: boolean) => {
-    for (let i = 0; i < ids.length; i += LOOKUP_CHUNK_SIZE) {
-      const chunk = ids.slice(i, i + LOOKUP_CHUNK_SIZE);
-      const { error } = await db
-        .from("officials")
-        .update({ governing_body_id: councilBodyId, is_active: isActive })
-        .in("id", chunk);
-      if (error) {
-        console.error(`    legistar writer: officials re-key (${isActive ? "current" : "former"}) ${i}-${i + chunk.length}: ${error.message}`);
-      } else {
-        out.rekeyed += chunk.length;
-        if (isActive) out.reactivated += chunk.length;
-        else out.deactivated += chunk.length;
-      }
-    }
-  };
-  await applyUpdate(currentExistingIds, true);
-  await applyUpdate(formerExistingIds, false);
-
-  const toInsert = persons.filter((p) => !existing.has(String(p.PersonId)));
-  if (toInsert.length === 0) return out;
-
-  const insertedIds: Array<string | null> = [];
-  for (let i = 0; i < toInsert.length; i += CHUNK_SIZE) {
-    const chunk = toInsert.slice(i, i + CHUNK_SIZE);
-    const records = chunk.map((p) =>
-      personToOfficialRow(
-        p, config.source, councilBodyId, config.jurisdictionId,
-        currentPersonIds.has(p.PersonId),
-      ),
-    );
-    const { data, error } = await db
-      .from("officials")
-      .insert(records)
-      .select("id");
-    if (error || !data) {
-      console.error(`    legistar writer: officials insert ${i}-${i + chunk.length}: ${error?.message}`);
-      out.failed += chunk.length;
-      for (let k = 0; k < chunk.length; k++) insertedIds.push(null);
-      continue;
-    }
-    for (const row of data as Array<{ id: string }>) insertedIds.push(row.id);
-    out.inserted += data.length;
-  }
-
-  const refs: RefRecord[] = [];
-  const newlyBoundIds: string[] = [];
-  for (let i = 0; i < toInsert.length; i++) {
-    const newId = insertedIds[i];
-    if (!newId) continue;
-    out.personIdMap.set(toInsert[i].PersonId, newId);
-    newlyBoundIds.push(newId);
-    refs.push({
-      source: sourceKey,
-      external_id: String(toInsert[i].PersonId),
-      entity_type: "official",
-      entity_id: newId,
-      metadata: { full_name: toInsert[i].PersonFullName },
-    });
-  }
-  await upsertRefs(db, refs);
-
-  // FIX-404: refresh primary_source on newly-bound officials. Existing
-  // matches don't touch xsr (ignoreDuplicates: true) so they don't need refresh.
-  if (newlyBoundIds.length > 0) {
-    await refreshPrimarySourceDirect("official", newlyBoundIds);
-  }
-
-  return out;
-}
-
-// ---------------------------------------------------------------------------
 // Council-body reconcile (FIX-471)
 // ---------------------------------------------------------------------------
 
 /**
- * After persons are re-keyed onto the metro's real council body, make sure the
- * governing_bodies rows reflect reality:
+ * Make sure the governing_bodies rows reflect reality:
  *   1. The council body is typed `municipal_council` and active.
  *   2. Any OTHER Legistar-sourced `municipal_council` body in the same
  *      jurisdiction — the mis-classified agenda/addendum variants the old

@@ -54,6 +54,7 @@ import { runAgencyLeadershipPipeline } from "./agency-leadership";
 import { runGovernorsPipeline, WikidataSilent } from "./governors";
 import { runFederalJudgesPipeline } from "./federal-judges";
 import { JudgesFileUnread } from "./federal-judges/source";
+import { runCouncilMembershipPipeline } from "./legistar/council-membership";
 import { runAgencyEnrichmentPipeline } from "./agency-enrichment";
 import { runOpmFtePipeline } from "./opm-fte";
 import { runPlumBookPipeline } from "./plum-book";
@@ -379,6 +380,7 @@ export interface NightlySyncResults {
     openstates_bulk_people?: NightlyPipelineResult;
     governors?: NightlyPipelineResult;
     federal_judges?: NightlyPipelineResult;
+    council_membership?: NightlyPipelineResult;
     edgar?: NightlyPipelineResult;
     edgar_daily?: NightlyPipelineResult;
     agencies_hierarchy?: NightlyPipelineResult;
@@ -1107,6 +1109,27 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
         console.error("[nightly] federal judges failed:", msg);
         results.pipelines.federal_judges = { status: "failed", error: msg, duration_ms: Date.now() - t0 };
         if (!(err instanceof JudgesFileUnread)) results.errors.push(`Federal judges: ${msg}`);
+      }
+    }
+
+    // cc-508 H: who sits on Seattle's, San Francisco's and Austin's councils, one
+    // request a city. Dry until pipeline_state council_membership_apply is on. A
+    // city that did not answer, or whose answer decides nothing, is recorded
+    // `failed` and does not turn the phase red.
+    {
+      const t0 = Date.now();
+      try {
+        const r = await runCouncilMembershipPipeline();
+        const undecided = (r.metadata?.["undecided"] ?? []) as Array<{ why: string }>;
+        results.pipelines.council_membership = {
+          status: undecided.length > 0 ? "failed" : "complete", rows_added: r.inserted + r.updated, duration_ms: Date.now() - t0,
+          ...(undecided.length > 0 ? { error: undecided.map((u) => u.why).join("; ") } : {}),
+        };
+      } catch (err) {
+        const msg = errMsg(err);
+        console.error("[nightly] council membership failed:", msg);
+        results.pipelines.council_membership = { status: "failed", error: msg, duration_ms: Date.now() - t0 };
+        results.errors.push(`City councils: ${msg}`);
       }
     }
 

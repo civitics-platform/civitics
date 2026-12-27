@@ -53,6 +53,8 @@
     "data:boundaries": "tsx --env-file=../../.env.local src/pipelines/jurisdictions-boundary-backfill/index.ts",
     "data:pilot-metros": "tsx --env-file=../../.env.local src/jurisdictions/pilot-metros.ts",
     "data:legistar": "tsx --env-file=../../.env.local src/pipelines/legistar/index.ts",
+    "data:council-membership": "tsx --env-file=../../.env.local src/pipelines/legistar/index.ts --membership-only",
+    "data:council-membership:prod": "tsx --env-file=../../.env.local.prod src/scripts/council-membership-prod.ts --membership-only --allow-prod",
     "data:ai-summaries": "tsx --env-file=../../.env.local src/pipelines/ai-summaries/index.ts",
     "data:ai-summaries-new": "tsx --env-file=../../.env.local src/pipelines/ai-summaries/index.ts --incremental",
     "data:tag-rules": "tsx --env-file=../../.env.local src/pipelines/tags/rules.ts",

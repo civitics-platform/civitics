@@ -15,10 +15,11 @@ import { sleep } from "../utils";
 
 const BASE_URL  = "https://webapi.legistar.com/v1";
 const PAGE_SIZE = 1000;
+/** A scheduled run waits on this API (cc-508): one that hangs must not hold the nightly. */
+const TIMEOUT_MS = 60_000;
 
 import type {
   LegistarBody,
-  LegistarPerson,
   LegistarMatter,
   LegistarEvent,
   LegistarEventItem,
@@ -35,15 +36,10 @@ export class LegistarClient {
     return this.fetchAll<LegistarBody>("Bodies");
   }
 
-  fetchPersons(): Promise<LegistarPerson[]> {
-    return this.fetchAll<LegistarPerson>("Persons");
-  }
-
   /**
    * Fetch all OfficeRecords (person ↔ body membership rows with term dates).
-   * The membership signal the pipeline uses to derive current council members
-   * (FIX-471). Paginated like every other endpoint, so cities with >1000
-   * historical memberships (none of the current pilot metros) page cleanly.
+   * The membership signal (council-rule.ts). One page a city: Seattle, the
+   * longest, has 864.
    */
   fetchOfficeRecords(): Promise<LegistarOfficeRecord[]> {
     return this.fetchAll<LegistarOfficeRecord>("OfficeRecords");
@@ -107,7 +103,7 @@ export class LegistarClient {
       let data: T[] | null = null;
       for (let attempt = 1; attempt <= 2; attempt++) {
         try {
-          const res = await fetch(url);
+          const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
           if (!res.ok) {
             if (res.status === 404) {
               // Some endpoints return 404 when empty rather than []
