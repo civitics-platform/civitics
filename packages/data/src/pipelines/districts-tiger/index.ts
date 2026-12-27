@@ -13,6 +13,9 @@
  *
  * Run standalone:  pnpm --filter @civitics/data data:districts
  *
+ * With `--congress <n> --states <st,…>` the same command loads that Congress's
+ * lines for those states and nothing else here runs: lines-load.ts (FIX-1568).
+ *
  * Source URL pattern:
  *   https://www2.census.gov/geo/tiger/TIGER2024/SLDU/tl_2024_{ss}_sldu.zip
  *   https://www2.census.gov/geo/tiger/TIGER2024/SLDL/tl_2024_{ss}_sldl.zip
@@ -35,6 +38,8 @@ import { startSync, completeSync, failSync, type PipelineResult } from "../sync-
 import { linkOfficialsToDistricts } from "../../lib/district-link";
 import { openCensusShapefile } from "../../lib/census-shapefile";
 import { STATE_DATA, seedJurisdictions } from "../../jurisdictions/us-states";
+import { ANNUAL_CONGRESS, linesFileName, linesOf, linesUrl, readCongressShapefile } from "./congress-lines";
+import { runLinesCli } from "./lines-load";
 
 const TIGER_YEAR = "2024";
 const TIGER_BASE = `https://www2.census.gov/geo/tiger/TIGER${TIGER_YEAR}`;
@@ -55,9 +60,6 @@ interface SldFeatureProps {
   NAMELSAD?:  string;
   NAMELSAD20?: string;
   LSY?:       string;
-  // Congressional shapefile fields
-  CD119FP?:   string;       // 119th Congress district number
-  CDSESSN?:   string;       // session number
 }
 
 function ensureTmpDir(): void {
@@ -192,89 +194,52 @@ async function processShapefile(
   return out;
 }
 
-// FIX-217: Congressional shapefiles are per-state, like SLDU/SLDL —
-// www2.census.gov/geo/tiger/TIGER2024/CD/tl_2024_{state_fips}_cd119.zip.
-// CD119FP is the district number ("00" for at-large, "01"–"53" for
-// districted). The 119th Congress runs 2025-01-03 → 2027-01-03.
-const CD_BASE = `${TIGER_BASE}/CD`;
-const CD_SESSION = "119";
-
-const FIPS_TO_STATE = new Map(
-  STATE_DATA.map(s => [s.fips, s] as const),
-);
-
+// FIX-217: Congressional shapefiles are per-state, like SLDU/SLDL. The year, the
+// layer and the property of a Congress's file are congress-lines.ts's table.
 async function processCongressionalShapefile(
   shpPath: string,
   dbfPath: string,
   stateIds: Map<string, string>,
   db: ReturnType<typeof createAdminClient>,
 ): Promise<{ inserted: number; failed: number; skipped: number }> {
-  const out = { inserted: 0, failed: 0, skipped: 0 };
-  const source = await openCensusShapefile(shpPath, dbfPath); // FIX-1510: the .cpg names the encoding
-  for (;;) {
-    const { done, value } = await source.read();
-    if (done) break;
-    const feature = value as Feature<Polygon | MultiPolygon, SldFeatureProps>;
-    if (!feature.geometry) { out.skipped++; continue; }
-
-    const props = feature.properties ?? {};
-    const statefp = props.STATEFP;
-    if (!statefp) { out.skipped++; continue; }
-    const state = FIPS_TO_STATE.get(statefp);
-    if (!state) { out.skipped++; continue; }  // territory not in our list
-
-    const districtNum = props.CD119FP ?? "";
-    if (!districtNum || districtNum.toUpperCase() === "ZZ") {
-      out.skipped++;
-      continue;
-    }
-
-    const geoid = props.GEOID20 ?? props.GEOID ?? `${statefp}${districtNum}`;
-    const namelsad = props.NAMELSAD20 ?? props.NAMELSAD ?? `Congressional District ${districtNum}`;
-
-    // At-large districts are CD119FP="00". Render the name as "At-Large"
-    // for one-rep states (AK, DE, MT, ND, SD, VT, WY).
-    const isAtLarge = districtNum === "00";
-    const name = isAtLarge
-      ? `${state.name} At-Large Congressional District`
-      : `${state.name} ${namelsad}`;
-    const shortName = isAtLarge
-      ? `${state.abbr}-AL`
-      : `${state.abbr}-${districtNum.replace(/^0+/, "") || districtNum}`;
-
-    const parentId = stateIds.get(state.name);
+  const { districts, skipped } = await readCongressShapefile(shpPath, dbfPath, linesOf(ANNUAL_CONGRESS));
+  const out = { inserted: 0, failed: 0, skipped };
+  for (const d of districts) {
+    const parentId = stateIds.get(d.state.name);
     if (!parentId) { out.skipped++; continue; }
-
-    const metadata = {
-      source:        "tiger",
-      tiger_year:    TIGER_YEAR,
-      state_fips:    state.fips,
-      state_abbr:    state.abbr,
-      chamber:       "congressional",
-      district_id:   districtNum,
-      cd_session:    props.CDSESSN ?? "119",
-    };
 
     const { error } = await db.rpc("upsert_district_jurisdiction" as never, {
       p_parent_id:    parentId,
-      p_name:         name,
-      p_short_name:   shortName,
-      p_fips_code:    state.fips,
-      p_census_geoid: geoid,
+      p_name:         d.name,
+      p_short_name:   d.shortName,
+      p_fips_code:    d.state.fips,
+      p_census_geoid: d.geoid,
       p_chamber:      "congressional",
-      p_metadata:     metadata,
-      p_geojson:      JSON.stringify(feature.geometry),
+      p_metadata:     d.metadata,
+      p_geojson:      JSON.stringify(d.geometry),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
 
     if (error) {
-      console.warn(`    ${state.abbr} CD-${districtNum}: rpc error — ${error.message}`);
+      console.warn(`    ${d.state.abbr} CD-${d.districtId}: rpc error — ${error.message}`);
       out.failed++;
     } else {
       out.inserted++;
     }
   }
   return out;
+}
+
+/** Congressional rows already on a later Congress's lines than the annual load reads (FIX-1568). */
+async function rowsOnLaterLines(db: ReturnType<typeof createAdminClient>): Promise<number> {
+  const { count, error } = await db
+    .from("jurisdictions")
+    .select("id", { count: "exact", head: true })
+    .eq("type", "district")
+    .eq("metadata->>chamber", "congressional")
+    .gt("metadata->>cd_session", String(ANNUAL_CONGRESS));
+  if (error) throw new Error(`congressional rows' cd_session: ${error.message}`);
+  return count ?? 0;
 }
 
 export async function runTigerDistrictsPipeline(
@@ -373,16 +338,19 @@ export async function runTigerDistrictsPipeline(
       console.info(`  NH floterials: ${n} derived district${n === 1 ? "" : "s"} written`);
     }
 
-    // FIX-217: Pass 2 — Congressional districts (per-state, 119th Congress).
-    // TIGER ships these as one shapefile per state at
-    // tl_{year}_{state_fips}_cd119.zip — same shape as SLD files. DC, PR,
-    // and territories aren't included; STATE_DATA lists US states only.
-    console.info(`\n  --- Congressional districts (119th Congress) ---`);
-    for (const state of STATE_DATA) {
-      const fileName = `tl_${TIGER_YEAR}_${state.fips}_cd${CD_SESSION}.zip`;
-      const url = `${CD_BASE}/${fileName}`;
+    // FIX-217: Pass 2 — Congressional districts, one shapefile per state (same
+    // shape as the SLD files). PR and the territories aren't included.
+    // FIX-1568: skipped once a state holds a later Congress's lines, which this
+    // pass would put back.
+    const congressLines = linesOf(ANNUAL_CONGRESS);
+    const later = await rowsOnLaterLines(db);
+    console.info(`\n  --- Congressional districts (${ANNUAL_CONGRESS}th Congress) ---`);
+    if (later > 0) console.warn(`  skipped: ${later} districts are on a later Congress's lines (lines-load.ts); move ANNUAL_CONGRESS first`);
+    for (const state of later > 0 ? [] : STATE_DATA) {
+      const fileName = linesFileName(congressLines, state.fips);
+      const url = linesUrl(congressLines, state.fips);
       const zipPath = path.join(TMP_DIR, fileName);
-      const extractDir = path.join(TMP_DIR, `${state.abbr}_cd${CD_SESSION}`);
+      const extractDir = path.join(TMP_DIR, `${state.abbr}_${congressLines.layer}`);
 
       let bytes = 0;
       try {
@@ -475,7 +443,12 @@ export async function runTigerDistrictsPipeline(
   }
 }
 
-if (require.main === module) {
+if (require.main === module && process.argv.includes("--congress")) {
+  // FIX-1568: one Congress's lines for named states, and nothing else.
+  runLinesCli(process.argv.slice(2))
+    .then((code) => { if (code !== 0) process.exitCode = code; })
+    .catch((err) => { console.error(err); process.exitCode = 1; });
+} else if (require.main === module) {
   const db = createAdminClient();
   (async () => {
     const { stateIds } = await seedJurisdictions(db);
