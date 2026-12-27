@@ -14,7 +14,7 @@
  *
  * A RECORD THAT IS PLAINLY SHORT IS REFUSED (cc-503, `plainlyShort`). USASpending
  * adds up the transactions it holds, and for some awards it holds few: little from
- * before late 1999, and nothing older than last month for two NASA vehicles whose
+ * before late 1999, and nothing older than 2026-11-09 for two NASA vehicles whose
  * records had just been made again. The running total stands there, unchecked, and
  * a stored row is left. `metadata.records.refused` names each.
  *
@@ -51,7 +51,7 @@ const LOOKUP_KEYS = 1_000;
  * office reports, zero and below included. An office's doubled or tripled total makes
  * the record a half or a third of it. Of the 899 largest read in December 2026, four
  * records lay under 7 % and were all short; the next lay at 20 % and up, and those
- * were right.
+ * look right (docs/audits/2026-12-26-federal-spending.md).
  */
 export function plainlyShort(fileCents: number | null, recordCents: number): boolean {
   return fileCents !== null && fileCents > 0 && recordCents * 10 < fileCents;
