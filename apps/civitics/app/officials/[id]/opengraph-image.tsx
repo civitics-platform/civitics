@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { createClient } from "@supabase/supabase-js";
+import { COUNCIL_MEMBER_COLUMN, shownOfficial } from "@/lib/council-member";
 import { withDbTimeout } from "@/lib/supabase-check";
 import {
   BrandCard,
@@ -44,7 +45,7 @@ export default async function OfficialOgImage({
     const { data } = (await withDbTimeout(
       supabase
         .from("officials")
-        .select("full_name, role_title, party, district_name, jurisdictions!jurisdiction_id(name)")
+        .select(`full_name, role_title, party, district_name, jurisdictions!jurisdiction_id(name), ${COUNCIL_MEMBER_COLUMN}`)
         .eq("id", params.id)
         .single(),
       3000,
@@ -52,7 +53,7 @@ export default async function OfficialOgImage({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     )) as { data: any };
 
-    if (!data?.full_name) {
+    if (!shownOfficial(data)?.full_name) {
       return new ImageResponse(BrandCard(), { ...OG_SIZE, fonts });
     }
 

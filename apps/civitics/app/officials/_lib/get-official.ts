@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createPublicClient, fetchAttributionForEntity, type AttributionShape } from "@civitics/db";
+import { COUNCIL_MEMBER_COLUMN, shownOfficial } from "@/lib/council-member";
 import { withDbTimeout } from "@/lib/supabase-check";
 
 // React.cache() dedupes within a single request. generateMetadata() and the
@@ -52,7 +53,7 @@ export const getCachedOfficial = cache(
       supabase
         .from("officials")
         .select(
-          "id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, congress_gov:source_ids->>congress_gov, record_source:metadata->>source, openstates_id:source_ids->>openstates_id, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name)"
+          `id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, congress_gov:source_ids->>congress_gov, record_source:metadata->>source, openstates_id:source_ids->>openstates_id, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name), ${COUNCIL_MEMBER_COLUMN}`
         )
         .eq("id", id)
         .single(),
@@ -68,8 +69,10 @@ export const getCachedOfficial = cache(
     if (error && error.code !== "PGRST116") {
       console.error(`[getCachedOfficial] PostgREST error for official ${id}:`, error);
     }
-    if (!data) return null;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const row = shownOfficial(data as any);
+    if (!row) return null;
     const attribution = await fetchAttributionForEntity(supabase, "official", id);
-    return { ...(data as Omit<CachedOfficial, "attribution">), attribution };
+    return { ...(row as Omit<CachedOfficial, "attribution">), attribution };
   }
 );
