@@ -66,7 +66,8 @@
  *     held (runUsaSpendingBulkCi);
  *   - the tail: VACUUM (ANALYZE) external_source_refs when a category
  *     completes. NOT financial_relationships / financial_entities — their
- *     owners are the 03:00Z / 04:50Z pg_cron vacuums (FIX-1133).
+ *     owners are `fr-vacuum-analyze` and `fe-vacuum-analyze` (FIX-1133), which
+ *     the dispatcher starts on their dead rows and which defer to a held session.
  *
  * Run standalone — src/scripts/usaspending-bulk.ts (every standalone run takes
  * the claim, local too, FIX-950):
@@ -592,10 +593,10 @@ function sleep(ms: number): Promise<void> {
 /**
  * FIX-1274 C8 — the bulk-rewrite tail (CLAUDE.md, FIX-943), scoped by owner.
  * external_source_refs has NO vacuum owner, so the landing vacuums it.
- * financial_relationships and financial_entities DO — jobid 38
- * `fr-vacuum-analyze` 03:00Z and `fe-vacuum-analyze` 04:50Z — and a script
- * VACUUM of FR on prod is FIX-1133's front-door incident, so they are left to
- * them. A fresh client: VACUUM cannot run inside a transaction block, and the
+ * financial_relationships and financial_entities DO — `fr-vacuum-analyze` and
+ * `fe-vacuum-analyze`, dispatched on their dead rows since October 2026, no
+ * longer at an hour — and a script VACUUM of FR on prod is FIX-1133's front-door
+ * incident, so they are left to them. A fresh client: VACUUM cannot run inside a transaction block, and the
  * direct client is autocommit.
  */
 async function vacuumExternalSourceRefs(): Promise<Record<string, unknown>> {

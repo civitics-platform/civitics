@@ -15,7 +15,8 @@ Three letters are used throughout, for one award:
 > **Built since (cc-497, the same day):** repair R2, with a check on contracts, and
 > the two faults in front of it (FIX-1564). It is rehearsed on the clone and not
 > loaded on prod. See "The repair, rehearsed on the clone", "The second rehearsal"
-> (cc-499) and "The first load on prod" below. Everything above them describes prod
+> (cc-499), "The last changes before the load" (cc-503) and "The first load on prod"
+> below. Everything above them describes prod
 > before any load.
 
 ## In short
@@ -565,11 +566,12 @@ was before FY2026. How many of the last there are was not read.
 **What follows any load:** the contracts arm of the crawl (424 s for 219,168
 rows on 10-11, then the external arm, 1,176 s; the front door failed its check
 during them), recipients' totals and staffing on Tuesday, the contract rollups
-on Thursday, the page caches nightly, search daily, and the 03:00Z vacuum
+on Thursday, the page caches nightly, search daily, and the table's vacuum
 (131 s and 235 s after October's two loads).
 
-**Evenings.** The weekday nightly ended at 21:18Z on 12-25 and the table's vacuum
-starts at 03:00Z. That leaves about 21:30Z to 02:45Z, five hours. Sunday and
+**Evenings.** The weekday nightly ended at 21:18Z on 12-25. The table's vacuum no
+longer starts at 03:00Z: it is started on its dead rows, and it defers to a held
+session (cc-503). That leaves about 21:30Z to 05:00Z. Sunday and
 Monday nights belong to the FEC landing and its pass. So: Tuesday to Saturday,
 from Tue 12-29 21:30Z on. No load of this size has run on a weekday evening.
 
@@ -753,13 +755,13 @@ does not mend:
   four contracts numbered 1943 to 1997 are dated October to December 1999 there.
   `N0002488C2055`, a Navy contract of 1988, reads $33.5M there and $4,248M in the
   file; `MSFC0198806DNAS836200`, NASA's Space Shuttle tank, reads -$2.0M and $3,453M.
-  As built, both rows take the record's figure. The other six contracts of that age
+  As built, both rows take the record's figure (since cc-503 they do not). The other six contracts of that age
   that differ are nearer: Livermore's and the F-22's are at twice the record, the
   known fault of the office's figure.
 - **A contract whose printed total is far too small is not among the largest.**
   `HQ027610C0001` prints $125M, one of its two transaction numbers, and is worth
   $3,093M. 351 unchecked contracts ($6.9B as printed) show two numbers or more and
-  rank below the first 1,000. Asking for those too would take 6 minutes.
+  rank below the first 1,000. Asking for those too would take 6 minutes (cc-503 does).
 - **The rest:** 233,399 contracts ($1,504.6B) are unchecked in the December files; the
   1,000 largest hold $927.1B of it.
 
@@ -890,49 +892,142 @@ HUDCPHI01077PHIT0001 HONEYWELL INC                                     55.1     
 86615622C00007       ARLLUK TECHNOLOGY SOLUTIONS LLC                    8.1      11.6
 ```
 
-- **The delete was not rehearsed on them.** 1,901 of the 1,925 rows have their id in a
+- **The delete was not rehearsed on them** (cc-503 did). 1,901 of the 1,925 rows have their id in a
   `contract_award` edge, and cc-499's rule was to stop there. The edges are built
   whole again by each cycle of the ec-crawl unit. No other column of 139 tables holds
   one. The delete and its revert ran on planted rows, rolled back.
 
+## The last changes before the load (cc-503)
+
+**A record that is plainly short is refused.** Where USASpending's record is under a
+tenth of the files' figure the running total stands. Of cc-499's 899 answers, those
+under half of the file's figure:
+
+| contract | files | record | share | USASpending holds |
+|---|---:|---:|---:|---|
+| `MSFC0198806DNAS836200` | $3,452.8M | -$2.0M | below 0 | 6 transactions from 2004 on: short |
+| `N0002488C2055` | $4,248.2M | $33.5M | 0.8 % | 38, of a contract of 1988: short |
+| `CONT_IDV_80LARC23DA003` | $467.9M | $17.1M | 3.7 % | 4, all since 2026-11-09: short |
+| `CONT_IDV_80JSC021DA020` | $238.4M | $15.5M | 6.5 % | 4, all since 2026-11-09: short |
+| `H9240824C6972` | $207.1M | $42.0M | 20 % | 36 up to 2025-03; the file's line is of 2024-02: right |
+| `BA02` under `W91QUZ11D0017` | $212.6M | $63.0M | 30 % | 40; the file's figure is over the ceiling of $104.4M: right |
+| `FA852616F0007` | $351.2M | $130.2M | 37 % | 10; the file's figure is about the ceiling, $347.4M: probably right |
+| `HT003826FE013` | $261.1M | $97.0M | 37 % | its one transaction, $97.0M: right |
+| `DEAC0343SF00048` | $37,010.0M | $18,009.9M | 49 % | the office's doubled total: right |
+| `F3365791C0006` | $7,412.7M | $3,693.5M | 50 % | the same: right |
+
+Nothing lies between 7 and 20 %, so a tenth parts the two kinds. The two NASA vehicles
+were not known before: USASpending had just made their records again and holds nothing
+older than a month. Their rows keep the office's figure too.
+
+**A contract booked under two numbers is asked for.** 359 unchecked contracts of ours
+($7.0B as printed) show two transaction numbers or more and rank below the 1,000
+largest; 8 of them only when both files are read together. Asked on 12-26 they
+read $20.5B: 311 of the 356 taken were over 5 % too low, 2 too high. The Missile Defense
+Agency's `HQ027610C0001` goes from $125M to $3,093M. Three more old contracts among
+them were refused by the tenth.
+
+**The old rows go by rule** (`scripts/fix1298-old-rows-check.mjs`), no longer by the
+lists above. On the clone, on the real rows, in two passes with a sitting between:
+
+| | rows | April's total |
+|---|---:|---:|
+| go: a twin within 25 % | 1,120 | $1,729.6B |
+| go: over 25 % apart, and USASpending agrees with the keyed row | 75 | $57.4B |
+| go: a new company name, cc-499's twelve | 12 | $8.2B |
+| wait for Craig's yes: a new company name nobody had looked at | 2 | $0.3B |
+| stay: over 25 % apart, and USASpending does not agree yet | 3 | $0.7B |
+| stay: the load did not reach the keyed row | 75 | $33.3B |
+| stay: the number is other awards' | 13 | $20.4B |
+| stay: no keyed row | 625 | $326.3B |
+
+- **1,207 of 1,925 go, $1,795.2B,** in 0.7 and 0.3 seconds. That is more than the 1,084
+  above, because this rehearsal added every award of an old number that the files hold,
+  as the load on prod will.
+- **The two that wait:** `36C10B19N10150045`, Booz Allen Hamilton then, Liberty IT
+  Solutions now, $320.4M; and `91003118F0036`, Tantus Technologies then, Sikich Federal
+  now, $29.0M. April's amount, the keyed row and USASpending are equal to the dollar.
+- **The three that stay** (`47QFCA24F0037`, `693KA723F00002`, `693KA821F00083`): USASpending
+  shows 6 to 19 % more than the December files do. They count twice until a later delta
+  brings their keyed row nearer; then the check takes them.
+- **In the middle of a load** thirteen pairs stayed in the first pass, most of them because
+  the delta had not yet corrected their keyed row. The second pass took ten.
+- **The edges.** 751 contract edges held a deleted id. The contracts arm, run once, took
+  185 s, and none did.
+
+**The read of the old rows had to change.** It scanned the whole index of award keys,
+twice. On the clone that is 7 s warm and 115 s cold. Right after a load it would be far
+longer, because most of the table's pages are then not marked visible and each of the
+keys is looked up in the table. It now asks for each number's own keys: 0.3 s, the same
+1,931 lines. The ranges lean on how the database orders text, so
+`scripts/fix1298-old-rows-prove.sql` shows on prod, before the load, that both ways find
+the same rows.
+
+**Three sittings in place of one run,** on the clone, for the 4,243 awards these numbers and
+the 359 name: the first stopped by the clock in the middle of the questions, the second in
+the middle of the Full, the third went to the end. One undo file; 637 questions, none
+asked twice; 3,918 rows equal to their answer by separate code, 0 wrong. A sitting starts
+in 7 to 32 s, nearly all of it USASpending's file list. The first reads the folds for 48 s
+more, the one that reaches the delta 16 s.
+
 ## The first load on prod
 
-**How it is undone.** Each run keeps what it overwrites in
+**How it is undone.** Each sitting keeps what it overwrites in one file a run,
 `~/civitics-undo/usaspending/` on the machine that runs it, under 100 MB for step 1.
-`scripts/usaspending-undo.mjs` puts it back (OPERATIONS §The USASpending loader). On
-the clone it took 71 s for 210,000 rows and left nothing different; on prod, at the
-rate below, about 1.5 hours for step 1. That replaces the copy of every amount the
-first plan began with.
+`scripts/usaspending-undo.mjs` puts it back (OPERATIONS §The USASpending loader), about
+1.5 hours on prod for step 1. The old rows come back first, with
+`scripts/fix1298-old-rows-revert.sql`; the order is not needed, only tidier.
 
-**Sizes.** Over whole files, against the clone's rows, step 1 sends 2.70 million: 346,791
-changed and 2,353,931 new. Prod already holds more: 97 of the 125 contracts drawn by
-hash in question 5 are stored there. That makes about 2.0 million (1.7 to 2.7). A row
-costs 2.8 ms (1.9 to 4.9), from October's two prod runs.
+**Sizes.** Step 1 rewrites or adds about 2.0 million rows (1.7 to 2.7). A row costs
+2.8 ms (1.9 to 4.9), from October's two prod runs: 1.6 hours. The questions are 1,359, at
+1.4 s each on 12-26: 32 minutes. With the rests, the reads and each sitting's start,
+about 3 hours (2 to 4.5), so three or four sittings of 55 minutes (two to five).
+
+**The evening of step 1,** in PST. It is open until 21:00: whatever starts by itself before
+05:00Z either does not write these tables or defers to a held session.
+
+| from | what | Craig |
+|---|---|---|
+| 15:00 | the proof on the award keys; the hold, to 21:15 | says go |
+| 15:15 | sitting 1: the questions, then the first rows | |
+| 16:15 | the front door's census, 1 minute; sitting 2, and so on | only if the census fails |
+| about 18:30 (17:15 to 20:00) | the last sitting ends; the read and the check of the old rows, 3 minutes | |
+| + 5 minutes | the delete | says yes: to the delete, and to any new name |
+| + 15 minutes | the second hold: 3 times the minutes loaded, 12 hours at most | done |
+| overnight | the hold ends, at about 04:00 to 08:00; the dispatcher starts one unit at a time: the table's vacuum, the crawl's contract edges, the late daily refreshes | |
+
+- **Which evening:** Wednesday first. `contract-flow-rollups-refresh` is due Thursday at
+  14:00Z, so the graph's Spending view reads the new totals the next morning, once each.
+  Thursday and Friday evenings are quiet too, but that view then waits a week. Tuesday
+  evening puts Wednesday's weekly units under the hold. Not Saturday to Monday: the weekly
+  nightly, the FEC landing and their own holds.
+- **How it is stopped:** by not starting the next sitting. The rows that are in stay in,
+  and the same command goes on another evening from its line. The old rows are deleted
+  for what was reached; the check and the delete run again after the next one.
+- **The folds are made already** and lie in the temp folder's `usaspending-bulk/`, 151 MB.
+  Without them sitting 1 downloads 2.4 GB and folds for 5 minutes. They count for as long
+  as USASpending lists the same two files; when a new delta comes the run starts over.
 
 | step | evening | command (`:prod`) | hours | repairs | left after it |
 |---|---|---|---:|---|---|
-| 1 | 1 | `--category contracts --force --max-minutes 200 --breather-s 20` | about 3 (2 to 4.5) | every contract with an action in FY2026, and those changed since 11-10 | contracts 7.8 % |
-| 1b | 2 | the old rows' read, then the delete | 0.1 | the double count, about $1,660B | the same |
-| 2 | 2 | `--category assistance --force` | 0.7 | grants the same way, and about 200,000 new ones under the `F` codes | grants 37.8 % |
-| 3 | 2 | `--fy 2025 --only-stored`, both | 0.8 | awards last paid in FY2025 | 3.1 % / 23.8 % |
-| 4 | 2 | `--fy 2024 --only-stored`, both | 0.8 | FY2024 | 1.9 % / 12.7 % |
-| 5 | 3 | `--fy 2023`, then `2022`, both | 1.6 | FY2023 and FY2022 | 1.0 % / 3.4 % |
-| 6 | 3 on | `--fy 2021` back to `2007`, both | about 12 | the rest | under 0.1 % |
+| 1 | 1 | `--category contracts --force --max-minutes 55 --breather-s 20`, again and again | about 3 (2 to 4.5) | every contract with an action in FY2026, and those changed since 11-10 | contracts 7.8 % |
+| 1b | 1 | the old rows: read, check, delete | 0.2 | the double count, about $1,800B | the same |
+| 2 | 2 | `--category assistance --force --max-minutes 55` | 0.7 | grants the same way, and about 200,000 new ones under the `F` codes | grants 37.8 % |
+| 3 | 2 | `--fy 2025 --only-stored --records 300`, both | 1.0 | awards last paid in FY2025 | 3.1 % / 23.8 % |
+| 4 | 2 | `--fy 2024 --only-stored --records 300`, both | 1.0 | FY2024 | 1.9 % / 12.7 % |
+| 5 | 3 | `--fy 2023`, then `2022`, both | 2.0 | FY2023 and FY2022 | 1.0 % / 3.4 % |
+| 6 | 3 on | `--fy 2021` back to `2007`, both | about 13 | the rest | under 0.1 % |
 
-"Left" is the share of stored rows no step has reached, on the clone.
+"Left" is the share of stored rows no step has reached, on the clone. Every evening has
+its two holds.
 
-- **An evening is 15:15 to 18:45 PST, 3.5 hours.** Step 1 probably fits in one: 2.0
-  million rows are 1.6 hours, the questions 17 minutes, the folds, the rests and the
-  reads about an hour. If it does not, it stops by itself and the same command goes
-  on from its line the next evening. Steps 1b to 4 are 2.4 hours together.
-- **Between step 1 and step 1b the old rows count twice** on every page that adds
-  contracts up. Step 1b needs Craig's word on the 78 and the 12 first, so it is best
-  settled before step 1.
-- **Older years:** `--breather-s 10 --records 300`. Each is a download of 1.5 to 2 GB,
-  23 minutes on this line on 12-26, which can be done the same day: put it in the
-  temp folder's `usaspending-bulk/` under its own name, and the run takes it.
-- **The archives of the December files are kept** in cc-493's scratch folder. Under
-  USASpending's names in the same place they save 4.4 GB of downloads.
+- **Older years** ask for up to 600 split contracts as well. FY2025's Full shows 359 that
+  no FY2026 file does, $30.7B as printed. Each year is a download of 1.5 to 2 GB, 23
+  minutes on this line on 12-26, which can be done the same day: put it in the temp
+  folder's `usaspending-bulk/` under its own name, and the run takes it.
+- **After an older year** the old rows' read and check run again: a keyed row it reached
+  may have a twin that stayed.
+- **The archives of the December files are kept** in cc-493's scratch folder.
 - **Order.** Newest year first: a newer year's file holds the later answer, and an older
   one never overwrites it.
 - **What can wait:** steps 5 and 6. Steps 1 to 4 reach all but 1.9 % of contracts and

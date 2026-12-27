@@ -6523,8 +6523,8 @@ runs' keys of every slice that process stamped.
 `packages/data/src/pipelines/usaspending-bulk/`. It reads USASpending's archives
 and stores one row an award, at the award's total to date. A run plans its files,
 folds each archive to one line an award on disk, asks USASpending for the largest
-contracts those files cannot check, writes the lines in parts of 250,000 awards,
-and then checks itself. Every fact below is on the run's
+contracts those files cannot check, and for those booked under two numbers, writes
+the lines in parts of 250,000 awards, and then checks itself. Every fact below is on the run's
 `data_sync_log` row (`usaspending_bulk`, `usaspending_bulk_assistance`).
 
 | what you want | command, from `packages/data` |
@@ -6533,6 +6533,7 @@ and then checks itself. Every fact below is on the run's
 | catch up after a gap | add `--force`: the newest Full, then the delta |
 | one older year, awards we hold only | `--fy 2025 --only-stored` |
 | go on after a kill or a dial stop | the same command again |
+| a whole load by hand on prod | the same command with `--max-minutes 55`, again and again: *In sittings*, below |
 | take a load back | `node ../../scripts/usaspending-undo.mjs`, below |
 
 A resumed run says `Going on from line N`. The archive and its fold stay in the
@@ -6563,18 +6564,57 @@ after our baseline a delta may have come and gone. `metadata.chain` has the date
 **The largest contracts no file can check** (cc-499). An office's running total can
 be double, and only an award's whole history shows it. So before a contracts run
 writes, the 1,000 largest awards its files leave unchecked are read from
-USASpending's award record, one a second: 17 minutes. Those rows read
+USASpending's award record, one a second at most (1.4 s each on 12-26). Those rows read
 `amount_basis = award_record`. `--records N` sets the number, 0 turns it off.
 `metadata.records` has what was asked, both sums, and the largest differences.
+- **Beside them, a contract booked under two transaction numbers or more** (cc-503).
+  It prints one number's total, so it ranks far too low to be among the largest: one
+  prints $125M and is worth $3,093M. Up to 600 of those are read too, the largest
+  first. The December files show 359, $7.0B as printed and $20.5B by the record.
+  `metadata.records.split` counts them apart. `--records 0` turns off both.
+- **A record under a tenth of the files' figure is refused** (cc-503), zero and below
+  included. USASpending adds up the transactions it holds, and for some awards it
+  holds few: little from before late 1999, and for two NASA ordering vehicles nothing
+  older than 2026-11-09. The running total stands, unchecked; a stored row is left. The
+  log names each, and so does `metadata.records.refused`, with both figures. Of 899
+  records read in December four were under 7 % and all four were short; the next four,
+  at 20 to 37 %, look right.
 - An award that is not answered keeps the running total, as before. After 20 in a
   row without an answer the run stops asking and loads.
 - Only a new reading replaces such a row. A later file that names one has it read
   again first, beside the 1,000; not answered, the row is left
   (`awards.left_record`). The list is `pipeline_state.usaspending_award_records`.
-- USASpending seems to hold little from before late 1999. For two contracts of the
-  1980s its total is far below the office's: the audit names them.
 - The answers are in the temp folder beside the folds, so a resumed run does not ask
-  again. The witness never draws these awards: it would compare a figure with itself.
+  again. The witness never draws these awards: it would compare a figure with itself,
+  or with a record that was refused.
+
+**In sittings** (cc-503). A load by hand on prod is not one run. It is the same
+command with `--max-minutes 55`, again and again, until it says `complete`:
+
+1. **The hold first.** `scripts/usaspending-load-hold.sql`, on a copy, with its instant
+   at the start + 6 h. The dispatcher holds itself after the nightly's landing and for
+   nothing else, and each sitting lets its claim go at its end. Without a hold the
+   crawl arms start on the new rows between two sittings.
+2. **A sitting.** It goes on from its line, appends to the same undo file and asks
+   USASpending for nothing twice. Its start costs 7 to 32 s, nearly all of it
+   USASpending's file list; the first sitting reads the folds for 48 s more, and the one
+   that reaches the delta 16 s.
+3. **The front door, between two sittings:**
+   `pnpm --filter @civitics/data data:census:cancellations:prod`. Exit 0, and the next
+   sitting starts. A FAIL stops the load by not starting it: wait, read again, and
+   stop for the evening if it stays. Nothing has to be killed. In October it took a
+   kill, which left seventeen holds and a stale label behind.
+4. **The old rows,** the same evening: *The old API loader's rows*, below.
+5. **The hold again,** its instant at now + 3 times the minutes the sittings loaded, 12 h
+   at most. In October both loads cost the site pages, mostly after the loader had let
+   go. Under the hold the 06:00Z refreshes come late, up to about 16:00Z; the canary
+   reports them at 36 hours, so it says nothing.
+
+What starts by itself between 23:15Z and 06:00Z on a weekday and does not defer: the
+probes, the watchdogs, the dispatcher's tick, two retentions (01:51Z, 04:15Z),
+`platform-counts-daily` (03:53Z, 5 s) and the canary (05:00Z). None writes these tables.
+The table's vacuum is a dispatched row that defers since 2026-10-17, so the evening is
+open until about 05:00Z.
 
 **Taking a load back** (cc-499). A standalone run keeps the stored row of every award
 it changes, and the key of every award it adds, in a file on the machine it runs on:
@@ -6644,15 +6684,38 @@ SELECT relationship_type, count(*) AS n, count(*) FILTER (WHERE metadata ? 'amou
 **The old API loader's rows.** A contract row keyed by a bare contract number
 (`HT940216C0001`, no `CONT_` in front) is from the loader retired in May 2026. This
 one never touches it. It holds a total from April, so once the properly keyed row of
-the same award holds its total too, the award counts twice.
-- `scripts/fix1298-old-rows-read.sql` sorts them, and says which now have a twin: one
-  keyed row of the same number and the same recipient, reached by the load.
-- `scripts/fix1298-old-rows-delete.sql` deletes the twins and nothing else, once its
-  three constants are filled in from the read. `scripts/fix1298-old-rows-revert.sql`
-  puts them back from `public.fix1298_old_rows`.
+the same award holds its total too, the award counts twice. They go by rule (cc-503),
+**the same evening as the load**, for whatever it has reached by then:
+`contract-flow-rollups-refresh` is due Thursdays at 14:00Z and would put both on the
+graph's Spending view for a week.
+
+| old row | what happens |
+|---|---|
+| one keyed row of the number and the same company, reached, within 25 % | goes |
+| the same, further apart | goes when the keyed row is within 5 % of USASpending's record |
+| one keyed row of the number, another company, reached, between half and double | the same; a pair Craig has not seen is printed first and waits for his yes |
+| everything else | stays, and is printed with its reason |
+
+```bash
+# once, before the load: do the index ranges find every row on this database? `ok` has to be true
+node scripts/db-query.mjs --prod --raw --file scripts/fix1298-old-rows-prove.sql
+# after it, from the PRIMARY; the check opens no database and asks USASpending for about 90 records
+node scripts/db-query.mjs --prod --raw --file scripts/fix1298-old-rows-read.sql > old-rows.txt
+node scripts/fix1298-old-rows-check.mjs old-rows.txt --out old-rows-delete.sql
+```
+
+- The check writes the filled copy of `scripts/fix1298-old-rows-delete.sql`; the gated
+  command is in its header. The delete checks the rule again and refuses when the rows
+  have moved since the read.
+- **More than one evening:** the three commands again after the next one, with another
+  `--out`. The delete adds to its copy, `public.fix1298_old_rows`, and refuses an id
+  that is in it.
+- `scripts/fix1298-old-rows-revert.sql` puts every pass back at once. Drop the copy by
+  hand when the pages have been looked at.
 - The `contract_award` edges keep a deleted row's id and amount until the ec-crawl
-  unit's contracts arm builds them again, which it does whole each cycle; the money
-  rollups follow at `contract-flow-rollups-refresh`.
+  unit's contracts arm builds them again, which it does once the rows have moved; only
+  the functions that build edges read those ids. The money rollups follow at
+  `contract-flow-rollups-refresh`.
 
 The order of the first load on prod, with hours:
 `docs/audits/2026-12-26-federal-spending.md` §The first load on prod.
