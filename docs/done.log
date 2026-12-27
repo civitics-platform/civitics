@@ -2149,3 +2149,5 @@
 2026-12-26 | FIX-1564 | f07473c6 | local-only | [skip vercel] fix(usaspending): FIX-1564 — the loader sees new files again, and reads the new grant codes (cc-497 Item 1)
 2026-12-26 | FIX-1565 | 16da067d | local-only | feat(app): the officials directory lists the people who hold office, and a state brings its legislators (FIX-1565, cc-501 Item 1)
 2026-12-27 | FIX-1534 | 9ff372dc | prod-only | [skip vercel] chore(fixes): record FIX-1534 on prod — no state legislator's, member's or candidate's row holds a confirmation it took by name, unless the pair was read as one person
+2026-12-27 | FIX-1553 | dfdfc9a5 | local-only | fix(app): the directory leaves out judges and supervisors whose source doesn't say who still serves; the House map colors a district by its sitting member (FIX-1569, FIX-1553, cc-505 Item 1)
+2026-12-27 | FIX-1569 | dfdfc9a5 | local-only | fix(app): the directory leaves out judges and supervisors whose source doesn't say who still serves; the House map colors a district by its sitting member (FIX-1569, FIX-1553, cc-505 Item 1)
