@@ -5,7 +5,8 @@
  *   1. The pure helpers of bake-district-maps-lib.ts (the label, the per-state
  *      projection's parameters, the join, the digest, the ring handling, the
  *      county floor), each on three or four shapes. No network, no database.
- *   2. The committed files under apps/civitics/public/maps/2024/, read as
+ *   2. The committed files under apps/civitics/public/maps/2024/ and, for the
+ *      nine states on the 120th Congress's lines, maps/2026/ (FIX-1568), read as
  *      files: they parse; every shape has id / g / n / l; ids are unique in a
  *      file; nothing is over 400 KB; the manifest's per-file numbers are the
  *      files'; every coordinate is finite and inside the file's viewBox (no
@@ -36,6 +37,7 @@ import {
   fitFrameParts,
   frameOnMainParts,
   districtLabel,
+  dropCutPoints,
   dropSmallParts,
   idDigest,
   isAtLargeCd,
@@ -52,7 +54,9 @@ import {
 } from "../scripts/bake-district-maps-lib";
 import { cloneDsn } from "./lib/clone-db";
 
-const MAPS_DIR = fileURLToPath(new URL("../../../../apps/civitics/public/maps/2024/", import.meta.url));
+const mapsDir = (year: number): string => fileURLToPath(new URL(`../../../../apps/civitics/public/maps/${year}/`, import.meta.url));
+const MAPS_DIR = mapsDir(2024);
+const FOLDERS = [MAPS_DIR, mapsDir(2026)];
 const DIGEST_SQL = fileURLToPath(new URL("../../../../scripts/district-maps-read-id-digest.sql", import.meta.url));
 const LOCAL_DSN = cloneDsn();
 const MAX_BYTES = 400_000;
@@ -191,6 +195,18 @@ test("small parts: an island under the floor goes, a shape's largest part never 
   assert.equal(withHole.polys[0]!.length, 1, "a hole under the floor goes");
 });
 
+test("another Congress's lines: the cut's own points on an outline go, the outline's and a border's stay", () => {
+  // A 4 x 2 outline, its west half and its east half. The cut left a point at
+  // (1, 0) on the west's edge, and one at (2, 1) on one side of the border only.
+  // The outline writes one corner past the sixth decimal, as the Census's does.
+  const outline: Ring[][] = [[[[0, 0], [0, 2.00000004], [4, 2], [4, 0], [0, 0]]]];
+  const west: Ring[][] = [[[[0, 0], [0, 2], [2, 2], [2, 1], [2, 0], [1, 0], [0, 0]]]];
+  const east: Ring[][] = [[[[2, 0], [2, 2], [4, 2], [4, 0], [2, 0]]], [[[3, 0], [3.1, 0], [3.1, 0.1], [3, 0]]]];
+  const [w, e] = dropCutPoints([west, east], outline);
+  assert.deepEqual(w, [[[[0, 0], [0, 2.00000004], [2, 2], [2, 0], [0, 0]]]]);
+  assert.deepEqual(e, [[[[2, 0], [2, 2], [4, 2], [4, 0], [2, 0]]]], "a speck with no point of either goes");
+});
+
 test("simplification's shift: a needle moves the dropped point, not the drawn line", () => {
   // A straight arc with a zero-width needle 5 units long at x = 2.
   const needle: Array<[number, number, number]> = [[0, 0, Infinity], [2, 0, 0.001], [2, 5, 0.001], [2.0001, 0, 0.001], [4, 0, Infinity]];
@@ -240,6 +256,10 @@ test("arguments and the database guard", () => {
   assert.equal(a.allowRemote, false);
   assert.throws(() => parseBakeArgs(["--only", "cities"]));
   assert.throws(() => parseBakeArgs(["--bogus"]));
+  assert.equal(a.lines, null);
+  assert.equal(parseBakeArgs(["--lines", "120"]).lines, 120);
+  assert.throws(() => parseBakeArgs(["--lines", "next"]));
+  assert.throws(() => parseBakeArgs(["--lines", "120", "--state", "tx"]), /takes no --only and no --state/);
   assert.equal(isLocalDbUrl("postgresql://postgres:postgres@127.0.0.1:54322/postgres"), true);
   assert.equal(isLocalDbUrl("postgresql://postgres:x@localhost:5432/postgres"), true);
   assert.equal(isLocalDbUrl("postgresql://postgres.abc:x@aws-0-us-west-2.pooler.supabase.com:5432/postgres"), false);
@@ -273,18 +293,18 @@ interface Manifest {
   digests: Record<string, { count: number; md5: string }>;
 }
 
-function mapFiles(): string[] {
-  return readdirSync(MAPS_DIR).filter((f) => f.endsWith(".json")).sort();
+function mapFiles(dir = MAPS_DIR): string[] {
+  return readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
 }
 
-function readManifest(): Manifest {
-  return JSON.parse(readFileSync(join(MAPS_DIR, "manifest.json"), "utf8")) as Manifest;
+function readManifest(dir = MAPS_DIR): Manifest {
+  return JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as Manifest;
 }
 
-function topoFiles(): Array<{ file: string; topo: Topo }> {
-  return mapFiles()
+function topoFiles(dir = MAPS_DIR): Array<{ file: string; topo: Topo }> {
+  return mapFiles(dir)
     .filter((f) => f !== "manifest.json" && f !== "us-places.json")
-    .map((file) => ({ file, topo: JSON.parse(readFileSync(join(MAPS_DIR, file), "utf8")) as Topo }));
+    .map((file) => ({ file, topo: JSON.parse(readFileSync(join(dir, file), "utf8")) as Topo }));
 }
 
 test("files: the manifest names every file on disk, and each parses", () => {
@@ -299,24 +319,27 @@ test("files: the manifest names every file on disk, and each parses", () => {
 
 test("files: under 400 KB, the manifest's bytes and counts are the files'", () => {
   const m = readManifest();
-  for (const f of mapFiles()) {
-    const bytes = statSync(join(MAPS_DIR, f)).size;
-    assert.ok(bytes <= MAX_BYTES, `${f}: ${bytes} bytes`);
-    if (f === "manifest.json") continue;
-    assert.equal(m.files[f]!.bytes, bytes, `${f}: manifest bytes`);
-  }
-  for (const { file, topo } of topoFiles()) {
-    const entry = m.files[file]!;
-    const counts = Object.fromEntries(Object.entries(topo.objects).map(([k, o]) => [k, o.geometries.length]));
-    assert.deepEqual(counts, entry.objects, `${file}: per-object shapes`);
-    assert.equal(Object.values(counts).reduce((s, n) => s + n, 0), entry.shapes, `${file}: shapes`);
+  for (const dir of FOLDERS) {
+    const m = readManifest(dir);
+    for (const f of mapFiles(dir)) {
+      const bytes = statSync(join(dir, f)).size;
+      assert.ok(bytes <= MAX_BYTES, `${f}: ${bytes} bytes`);
+      if (f === "manifest.json") continue;
+      assert.equal(m.files[f]!.bytes, bytes, `${f}: manifest bytes`);
+    }
+    for (const { file, topo } of topoFiles(dir)) {
+      const entry = m.files[file]!;
+      const counts = Object.fromEntries(Object.entries(topo.objects).map(([k, o]) => [k, o.geometries.length]));
+      assert.deepEqual(counts, entry.objects, `${file}: per-object shapes`);
+      assert.equal(Object.values(counts).reduce((s, n) => s + n, 0), entry.shapes, `${file}: shapes`);
+    }
   }
   const places = JSON.parse(readFileSync(join(MAPS_DIR, "us-places.json"), "utf8")) as Place[];
   assert.equal(places.length, m.files["us-places.json"]!.entries);
 });
 
 test("files: every shape has id / g / n / l, ids unique in a file, counties carry d", () => {
-  for (const { file, topo } of topoFiles()) {
+  for (const { file, topo } of FOLDERS.flatMap((dir) => topoFiles(dir))) {
     const ids = new Set<string>();
     for (const [name, obj] of Object.entries(topo.objects)) {
       for (const g of obj.geometries) {
@@ -340,8 +363,7 @@ test("files: every shape has id / g / n / l, ids unique in a file, counties carr
 });
 
 test("files: every coordinate is finite and inside its viewBox (screen units, no lon/lat)", () => {
-  const m = readManifest();
-  for (const { file, topo } of topoFiles()) {
+  for (const { file, topo, m } of FOLDERS.flatMap((dir) => topoFiles(dir).map((f) => ({ ...f, m: readManifest(dir) })))) {
     const [x0, y0, w, h] = m.files[file]!.viewBox!.split(" ").map(Number) as [number, number, number, number];
     assert.ok(topo.transform, `${file}: quantized`);
     const { scale, translate } = topo.transform!;
@@ -386,7 +408,7 @@ test("clone: every id is a jurisdictions row keyed by the shape's g; the digests
   try {
     await c.query("BEGIN READ ONLY");
     const shapes = new Map<string, { g: string; file: string }>();
-    for (const { file, topo } of topoFiles()) {
+    for (const { file, topo } of FOLDERS.flatMap((dir) => topoFiles(dir))) {
       for (const obj of Object.values(topo.objects)) {
         for (const g of obj.geometries) {
           const p = g.properties!;

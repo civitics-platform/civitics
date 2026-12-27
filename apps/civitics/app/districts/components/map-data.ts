@@ -16,6 +16,17 @@ import type { HoldersPayload } from "@/lib/district-maps/holders";
 
 const files = new Map<string, Promise<unknown>>();
 
+/**
+ * When this page view first asked for a map file. Every file it reads after is
+ * read as of that instant, so a page open across the turn to the 120th
+ * Congress's lines (lines-2026.ts) never lays one Congress's districts over
+ * the other's county lists. The effects below run only in the browser, so
+ * nothing rendered ahead of time carries a folder; a new load asks again.
+ */
+let viewAt: number | null = null;
+
+const loadMap = <T,>(file: string): Promise<T> => loadJson<T>(mapUrl(file, (viewAt ??= Date.now())));
+
 function loadJson<T>(url: string): Promise<T> {
   let p = files.get(url) as Promise<T> | undefined;
   if (!p) {
@@ -40,7 +51,7 @@ export function useMapFile(file: string | null): { topology: Topology | null; er
   useEffect(() => {
     if (!file) return;
     let live = true;
-    loadJson<Topology>(mapUrl(file)).then(
+    loadMap<Topology>(file).then(
       (topology) => live && setState({ file, topology, error: false }),
       () => live && setState({ file, topology: null, error: true }),
     );
@@ -83,7 +94,7 @@ export function usePlaces(enabled: boolean): IndexedPlace[] | null {
   useEffect(() => {
     if (!enabled || places) return;
     let live = true;
-    loadJson<PlaceEntry[]>(mapUrl("us-places.json")).then(
+    loadMap<PlaceEntry[]>("us-places.json").then(
       (rows) => live && setPlaces(indexPlaces(rows)),
       () => undefined,
     );

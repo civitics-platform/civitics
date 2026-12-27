@@ -74,9 +74,10 @@ describe("layers-2024 (P4)", () => {
     assert.deepEqual(layersOf("zz"), []);
   });
 
-  it("builds every URL from the year", () => {
-    assert.equal(mapUrl(layerFile("WA", "cd")), "/maps/2024/wa.json");
-    assert.equal(mapUrl(layerFile("wa", "sldl")), "/maps/2024/wa-sldl.json");
-    assert.equal(mapUrl(layerFile("wa", "counties")), "/maps/2024/wa-counties.json");
+  it("builds every URL from the year (lines-2026.test.ts has the files that turn)", () => {
+    const now = Date.UTC(2026, 11, 27);
+    assert.equal(mapUrl(layerFile("WA", "cd"), now), "/maps/2024/wa.json");
+    assert.equal(mapUrl(layerFile("wa", "sldl"), now), "/maps/2024/wa-sldl.json");
+    assert.equal(mapUrl(layerFile("wa", "counties"), now), "/maps/2024/wa-counties.json");
   });
 });

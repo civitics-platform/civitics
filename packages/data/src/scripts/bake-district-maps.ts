@@ -16,6 +16,16 @@
  *   pnpm --filter @civitics/data data:maps:bake -- --no-download    # reuse the temp copies
  *   pnpm --filter @civitics/data data:maps:bake -- --only counties  # rewrite one layer's files
  *
+ *   pnpm --filter @civitics/data data:maps:bake -- --lines 120      # only what the 120th's lines change
+ *
+ * `--lines <congress>` (FIX-1568, cc-506) reads the congressional shapes of the
+ * states whose rows on the clone hold that Congress's lines (load them first:
+ * districts-tiger/lines-load.ts), cuts each to its state's outline in the
+ * cartographic file, and writes `us-cd.json`, those states' `<st>.json` and
+ * `<st>-counties.json`, and a manifest, under maps/<that Congress's year>/.
+ * The Census had no cartographic file for the 120th (read 2026-12-26). Its
+ * TIGER shapes run out to sea; the cut draws a coast as the yearly files do.
+ *
  * Flags: --year 2024, --out <dir> (default apps/civitics/public/maps/<year>
  * from the repo root), --only <states|cd|sldu|sldl|counties|places>,
  * --state <st[,st…]> (per-state files for those states only), --no-download, --dry-run, --allow-remote (a database that is not
@@ -65,6 +75,7 @@ import {
   arcStray,
   cmp,
   conicParams,
+  dropCutPoints,
   dropSmallParts,
   fitFrameParts,
   frameOnMainParts,
@@ -92,6 +103,7 @@ import {
   type ShapeRef,
 } from "./bake-district-maps-lib";
 import { openCensusShapefile } from "../lib/census-shapefile";
+import { linesOf, linesFileName, type CongressLines } from "../pipelines/districts-tiger/congress-lines";
 
 // ── constants ────────────────────────────────────────────────────────────────
 
@@ -319,6 +331,85 @@ function shapesOfLayer(layer: Layer, features: FileFeature[]): LayerShape[] {
     out.push({ key, fileName, stateFp, code, geometry: f.geometry });
   }
   return out.sort((a, b) => cmp(a.key, b.key));
+}
+
+// ── another Congress's lines (--lines) ───────────────────────────────────────
+
+/**
+ * One state's districts cut to its cartographic outline ($2), so they tile it.
+ * The outline is generalized and the TIGER state line is not: where the
+ * outline runs outside it, the sliver between goes to the nearest district,
+ * and the two files' edges stay one line. The shapes come back rounded to a
+ * millionth of a degree, so neighbours keep the same points.
+ * Outer rings run clockwise, as the shapefile's do: d3 reads the other way
+ * round as everything but the shape.
+ *
+ * Steps over temporary tables: as one statement the planner built the outline
+ * and the union again for every row that read them (minutes for Florida; these
+ * take a second).
+ */
+const CUT_TABLES = `
+CREATE TEMP TABLE cut_outline (g geometry);
+CREATE TEMP TABLE cut_district (geoid text, name text, g geometry);
+CREATE TEMP TABLE cut_piece (geoid text, g geometry);
+CREATE INDEX ON cut_piece USING gist (g);
+CREATE TEMP TABLE cut_sliver (g geometry)`;
+
+async function cutState(c: Client, fips: string, outline: Polygon | MultiPolygon): Promise<{ cut: Array<{ geoid: string; name: string; geojson: string; share: number }>; slivers: number }> {
+  await c.query("TRUNCATE cut_outline, cut_district, cut_piece, cut_sliver");
+  await c.query("INSERT INTO cut_outline SELECT ST_MakeValid(ST_GeomFromGeoJSON($1))", [JSON.stringify(outline)]);
+  await c.query(
+    `INSERT INTO cut_district SELECT census_geoid, name, boundary_geometry FROM public.jurisdictions
+      WHERE type = 'district' AND metadata->>'chamber' = 'congressional' AND left(census_geoid, 2) = $1`,
+    [fips],
+  );
+  const slivers = await c.query(
+    `INSERT INTO cut_sliver SELECT (ST_Dump(ST_CollectionExtract(ST_Difference(o.g, u.g), 3))).geom
+       FROM cut_outline o, (SELECT ST_Union(g) AS g FROM cut_district) u`,
+  );
+  await c.query("UPDATE cut_district d SET g = ST_CollectionExtract(ST_Intersection(d.g, o.g), 3) FROM cut_outline o");
+  await c.query("INSERT INTO cut_piece SELECT geoid, ST_Subdivide(g, 128) FROM cut_district");
+  await c.query("ANALYZE cut_piece");
+  const { rows } = await c.query<{ geoid: string; name: string; geojson: string; share: number }>(
+    `WITH given AS MATERIALIZED (
+       SELECT s.g, (SELECT p.geoid FROM cut_piece p ORDER BY p.g <-> ST_PointOnSurface(s.g) LIMIT 1) AS geoid FROM cut_sliver s),
+     whole AS MATERIALIZED (
+       SELECT d.geoid, d.name, ST_Multi(ST_Union(ARRAY[d.g] || ARRAY(SELECT given.g FROM given WHERE given.geoid = d.geoid))) AS g FROM cut_district d)
+     SELECT geoid, name, ST_AsGeoJSON(ST_ForcePolygonCW(g), 6) AS geojson, ST_Area(g) / (SELECT ST_Area(g) FROM cut_outline) AS share FROM whole ORDER BY geoid`,
+  );
+  return { cut: rows, slivers: slivers.rowCount ?? 0 };
+}
+
+/** Puts the clone's shapes for the states on `lines` in place of the cartographic file's; returns those states. */
+async function useCongressLines(c: Client, lines: CongressLines, features: Record<Layer, FileFeature[]>): Promise<string[]> {
+  const on = await c.query<{ st: string; fips: string; n: number; loaded: number }>(
+    `SELECT metadata->>'state_abbr' AS st, left(census_geoid, 2) AS fips, count(*)::int AS n,
+            (count(*) FILTER (WHERE metadata->>'cd_session' = $1 AND metadata->>'tiger_year' = $2))::int AS loaded
+       FROM public.jurisdictions WHERE type = 'district' AND metadata->>'chamber' = 'congressional'
+      GROUP BY 1, 2 HAVING bool_or(metadata->>'cd_session' = $1) ORDER BY 1`,
+    [String(lines.congress), lines.year],
+  );
+  if (on.rows.length === 0) throw new Error(`--lines ${lines.congress}: no row on the clone holds the ${lines.congress}th's lines; load them first (lines-load.ts)`);
+  const partly = on.rows.filter((r) => r.loaded !== r.n);
+  if (partly.length > 0) throw new Error(`--lines ${lines.congress}: loaded in part: ${partly.map((r) => `${r.st} ${r.loaded} of ${r.n}`).join(", ")}`);
+  console.info(`\n── the ${lines.congress}th's lines, cut to the cartographic outline`);
+  await c.query(CUT_TABLES);
+  for (const r of on.rows) {
+    const outline = features.states.find((f) => f.props["STATEFP"] === r.fips);
+    if (!outline) throw new Error(`${r.st}: no outline`);
+    const t0 = Date.now();
+    const { cut, slivers } = await cutState(c, r.fips, outline.geometry);
+    const share = cut.reduce((a, x) => a + Number(x.share), 0);
+    console.info(`  ${r.st}: ${cut.length} districts, ${(100 * share).toFixed(4)} % of the outline, ${slivers} slivers given to a neighbour, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    if (cut.length !== r.n || Math.abs(share - 1) > 1e-4) throw new Error(`${r.st}: the cut districts do not tile the outline`);
+    features.cd = features.cd.filter((f) => f.props["STATEFP"] !== r.fips);
+    const edge = polygonParts(outline.geometry).map((p) => p.coordinates as Ring[]);
+    const shapes = dropCutPoints(cut.map((x) => (JSON.parse(x.geojson) as MultiPolygon).coordinates as Ring[][]), edge);
+    cut.forEach((x, i) => {
+      features.cd.push({ props: { STATEFP: r.fips, GEOID: x.geoid, NAMELSAD: x.name }, geometry: { type: "MultiPolygon", coordinates: shapes[i]! } });
+    });
+  }
+  return on.rows.map((r) => r.st);
 }
 
 // ── projection: a planar MultiPolygon in screen units ────────────────────────
@@ -776,9 +867,11 @@ interface LayerReport {
 async function main(): Promise<void> {
   const args = parseBakeArgs(process.argv.slice(2));
   const year = args.year;
-  const outDir = path.resolve(args.out ?? path.join(REPO_ROOT, "apps", "civitics", "public", "maps", String(year)));
+  const lines = args.lines === null ? null : linesOf(args.lines);
+  const outDir = path.resolve(args.out ?? path.join(REPO_ROOT, "apps", "civitics", "public", "maps", lines?.year ?? String(year)));
   const url = dbUrl(args);
-  const writes = (layer: Layer | "places"): boolean => !args.dryRun && (args.only === null || args.only === layer);
+  const writes = (layer: Layer | "places"): boolean =>
+    !args.dryRun && (lines ? layer === "cd" || layer === "counties" : args.only === null || args.only === layer);
 
   console.info(`bake-district-maps — year ${year}, db ${new URL(url).host}, out ${path.relative(REPO_ROOT, outDir)}${args.dryRun ? " (dry run)" : ""}`);
 
@@ -799,6 +892,8 @@ async function main(): Promise<void> {
   // 2. the clone
   const c = new Client({ connectionString: url, connectionTimeoutMillis: 5000 });
   await c.connect();
+  // Before the read-only transaction: it makes temporary tables, and writes nothing else.
+  const linesStates = lines ? await useCongressLines(c, lines, features) : null;
   await c.query("BEGIN READ ONLY");
   const allRows = await readRows(c);
   const stateRowByParent = new Map<string, JRow>();
@@ -893,7 +988,7 @@ async function main(): Promise<void> {
   // The state-likes we draw: every joined state-like shape (50 + DC + 5).
   const statesDrawn = joins.states.joined
     .map((x) => x.shape.key)
-    .filter((st) => args.states === null || args.states.includes(st.toLowerCase()))
+    .filter((st) => (args.states === null || args.states.includes(st.toLowerCase())) && (linesStates === null || linesStates.includes(st)))
     .sort(cmp);
   const stateProj = new Map<string, StateFrame>();
   for (const st of statesDrawn) {
@@ -1180,7 +1275,7 @@ async function main(): Promise<void> {
 
   // 7. places (B9)
   let placesInfo: Record<string, unknown> | null = (prior?.["places"] as Record<string, unknown>) ?? null;
-  if (writes("places") || args.only === null) {
+  if (writes("places") || (args.only === null && !lines)) {
     const kindOf: Record<string, Place[0]> = { state: "state", federal_district: "federal_district", unincorporated_territory: "territory" };
     const places: Place[] = [];
     const excluded: string[] = [];
@@ -1258,7 +1353,27 @@ async function main(): Promise<void> {
     files: sortedFiles,
     not_written: sortedNotWritten,
   };
-  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 1) + "\n");
+  // --lines: what differs from the yearly folder, and the join of the two layers it writes.
+  const { cd, counties } = manifest.digests as Record<Layer, LayerReport["digest"]>;
+  const linesManifest = lines && linesStates && {
+    year: Number(lines.year),
+    base_year: year,
+    lines: {
+      congress: lines.congress,
+      states: linesStates,
+      source: linesStates.map((st) => linesFileName(lines, stateShapeByPostal.get(st)!.stateFp)),
+      cut: `the Census had no cartographic file for the ${lines.congress}th Congress: these are its TIGER/Line shapes, read from the loaded rows and cut to each state's outline in ${sources.states.file}; every other state in us-cd.json is ${sources.cd.file}'s`,
+    },
+    sources: { states: manifest.sources["states"], cd: manifest.sources["cd"], counties: manifest.sources["counties"] },
+    projection: manifest.projection,
+    simplify: manifest.simplify,
+    properties: manifest.properties,
+    digests: { cd, counties },
+    digest_sql: manifest.digest_sql,
+    county_districts: manifest.county_districts,
+    files: manifest.files,
+  };
+  fs.writeFileSync(manifestPath, JSON.stringify(linesManifest ?? manifest, null, 1) + "\n");
 
   // 9. sizes (B6)
   written.sort((a, b) => cmp(a.file, b.file));

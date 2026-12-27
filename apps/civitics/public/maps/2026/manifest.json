@@ -1,0 +1,864 @@
+{
+ "year": 2026,
+ "base_year": 2024,
+ "lines": {
+  "congress": 120,
+  "states": [
+   "AL",
+   "CA",
+   "FL",
+   "LA",
+   "NC",
+   "OH",
+   "TN",
+   "TX",
+   "UT"
+  ],
+  "source": [
+   "tl_2026_01_cd120.zip",
+   "tl_2026_06_cd120.zip",
+   "tl_2026_12_cd120.zip",
+   "tl_2026_22_cd120.zip",
+   "tl_2026_37_cd120.zip",
+   "tl_2026_39_cd120.zip",
+   "tl_2026_47_cd120.zip",
+   "tl_2026_48_cd120.zip",
+   "tl_2026_49_cd120.zip"
+  ],
+  "cut": "the Census had no cartographic file for the 120th Congress: these are its TIGER/Line shapes, read from the loaded rows and cut to each state's outline in cb_2024_us_state_500k.zip; every other state in us-cd.json is cb_2024_us_cd119_500k.zip's"
+ },
+ "sources": {
+  "states": {
+   "file": "cb_2024_us_state_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:25:58 GMT",
+   "bytes": 3242450
+  },
+  "cd": {
+   "file": "cb_2024_us_cd119_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:26:02 GMT",
+   "bytes": 7045981
+  },
+  "counties": {
+   "file": "cb_2024_us_county_500k.zip",
+   "last_modified": "Thu, 10 Apr 2025 16:26:02 GMT",
+   "bytes": 11626066
+  }
+ },
+ "projection": {
+  "nation": {
+   "name": "geoAlbersUsa",
+   "fit": [
+    975,
+    610
+   ],
+   "files": [
+    "us-states.json",
+    "us-cd.json"
+   ]
+  },
+  "state": {
+   "name": "geoConicEqualArea",
+   "fit": [
+    960,
+    600
+   ],
+   "margin": 10,
+   "rule": "rotate [-mid longitude, 0]; parallels at 1/6 and 5/6 of the latitude span of the frame; fitted to the frame; clipped to the canvas. The frame is the whole outline unless that draws the state under 0.8 of the scale of its largest parts holding 99.9 % of its area (+ each county's and district's largest part); then those parts",
+   "params": {
+    "AL": {
+     "rotate": [
+      86.681154,
+      0
+     ],
+     "parallels": [
+      31.020783,
+      34.210579
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 5,
+      "of": 5,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "CA": {
+     "rotate": [
+      119.270401,
+      0
+     ],
+     "parallels": [
+      34.11361,
+      40.43031
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 15,
+      "of": 15,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "FL": {
+     "rotate": [
+      83.83315,
+      0
+     ],
+     "parallels": [
+      25.601235,
+      29.920957
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 0.9961,
+      "parts": 121,
+      "of": 121,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "LA": {
+     "rotate": [
+      91.430082,
+      0
+     ],
+     "parallels": [
+      29.610417,
+      32.337649
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 0.9992,
+      "parts": 42,
+      "of": 42,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "NC": {
+     "rotate": [
+      79.891245,
+      0
+     ],
+     "parallels": [
+      34.29995,
+      36.130484
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 13,
+      "of": 13,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "OH": {
+     "rotate": [
+      82.669425,
+      0
+     ],
+     "parallels": [
+      38.998862,
+      41.381504
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 16,
+      "of": 16,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "TN": {
+     "rotate": [
+      85.978677,
+      0
+     ],
+     "parallels": [
+      35.265496,
+      36.395594
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "TX": {
+     "rotate": [
+      100.076969,
+      0
+     ],
+     "parallels": [
+      27.614598,
+      34.723483
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 32,
+      "of": 32,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    },
+    "UT": {
+     "rotate": [
+      111.54701,
+      0
+     ],
+     "parallels": [
+      37.831924,
+      41.167746
+     ],
+     "frame": {
+      "mode": "outline",
+      "scale_ratio": 1,
+      "parts": 1,
+      "of": 1,
+      "area_share": 1,
+      "shapes_added": 0,
+      "parts_clipped": 0
+     }
+    }
+   }
+  }
+ },
+ "simplify": {
+  "ladder": [
+   2,
+   1,
+   0.5,
+   0.25,
+   0.125,
+   0.0625,
+   0.03125,
+   0
+  ],
+  "rule": "the largest weight at which the drawn line strays at most stray_max units from the true border and 99 % of dropped points lie within dropped_p99 of the kept line",
+  "stray_max": 1,
+  "dropped_p99": 1,
+  "min_part_area": 0.5
+ },
+ "properties": {
+  "id": "jurisdictions.id",
+  "g": "census_geoid (state-like rows: short_name)",
+  "n": "jurisdictions.name",
+  "l": "short label",
+  "d": "counties only: {cd, sldu, sldl} GEOIDs"
+ },
+ "digests": {
+  "cd": {
+   "count": 436,
+   "md5": "e779e1b342a3df13ae4f6eb3fc1d2910"
+  },
+  "counties": {
+   "count": 3235,
+   "md5": "498d82f58e37f989cfc1479022761373"
+  }
+ },
+ "digest_sql": "scripts/district-maps-read-id-digest.sql",
+ "county_districts": {
+  "pairs_kept": 3875,
+  "pairs_dropped": 5046,
+  "pairs_between_0_1_and_5_pct": 74,
+  "floor": "intersection >= 1 % of the smaller of the county and the district",
+  "kitsap_53035": null,
+  "los_angeles_06037": {
+   "cd": 18,
+   "sldu": 13,
+   "sldl": 24
+  },
+  "stopped": null
+ },
+ "files": {
+  "al-counties.json": {
+   "bytes": 33096,
+   "shapes": 67,
+   "objects": {
+    "counties": 67
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 67,
+     "joined": 67,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 11710,
+    "points_kept": 1810,
+    "stray_p99": 0.618,
+    "stray_max": 0.857,
+    "dropped_point_shift_p99": 0.917,
+    "dropped_point_shift_max": 1.921,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 2
+   }
+  },
+  "al.json": {
+   "bytes": 9184,
+   "shapes": 8,
+   "objects": {
+    "state": 1,
+    "cd": 7
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 7,
+     "joined": 7,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 34357,
+    "points_kept": 839,
+    "stray_p99": 0.644,
+    "stray_max": 0.759,
+    "dropped_point_shift_p99": 0.778,
+    "dropped_point_shift_max": 1.887,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "ca-counties.json": {
+   "bytes": 30598,
+   "shapes": 58,
+   "objects": {
+    "counties": 58
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 58,
+     "joined": 58,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 22495,
+    "points_kept": 1681,
+    "stray_p99": 0.564,
+    "stray_max": 0.778,
+    "dropped_point_shift_p99": 0.746,
+    "dropped_point_shift_max": 2.44,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 6
+   }
+  },
+  "ca.json": {
+   "bytes": 36536,
+   "shapes": 53,
+   "objects": {
+    "state": 1,
+    "cd": 52
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 52,
+     "joined": 52,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 211579,
+    "points_kept": 2909,
+    "stray_p99": 0.456,
+    "stray_max": 0.571,
+    "dropped_point_shift_p99": 0.807,
+    "dropped_point_shift_max": 1.991,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 26
+   }
+  },
+  "fl-counties.json": {
+   "bytes": 38122,
+   "shapes": 67,
+   "objects": {
+    "counties": 67
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 67,
+     "joined": 67,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 17155,
+    "points_kept": 2380,
+    "stray_p99": 0.426,
+    "stray_max": 0.561,
+    "dropped_point_shift_p99": 0.804,
+    "dropped_point_shift_max": 2.296,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 90
+   }
+  },
+  "fl.json": {
+   "bytes": 19331,
+   "shapes": 29,
+   "objects": {
+    "state": 1,
+    "cd": 28
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 28,
+     "joined": 28,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 51049,
+    "points_kept": 1440,
+    "stray_p99": 0.591,
+    "stray_max": 0.836,
+    "dropped_point_shift_p99": 0.896,
+    "dropped_point_shift_max": 2.897,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 180
+   }
+  },
+  "la-counties.json": {
+   "bytes": 54289,
+   "shapes": 64,
+   "objects": {
+    "counties": 64
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 64,
+     "joined": 64,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 17896,
+    "points_kept": 4201,
+    "stray_p99": 0.444,
+    "stray_max": 0.597,
+    "dropped_point_shift_p99": 0.773,
+    "dropped_point_shift_max": 2.128,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 11
+   }
+  },
+  "la.json": {
+   "bytes": 20158,
+   "shapes": 7,
+   "objects": {
+    "state": 1,
+    "cd": 6
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 6,
+     "joined": 6,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 42893,
+    "points_kept": 2070,
+    "stray_p99": 0.614,
+    "stray_max": 0.845,
+    "dropped_point_shift_p99": 0.918,
+    "dropped_point_shift_max": 2.512,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 18
+   }
+  },
+  "nc-counties.json": {
+   "bytes": 51635,
+   "shapes": 100,
+   "objects": {
+    "counties": 100
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 100,
+     "joined": 100,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 21235,
+    "points_kept": 3036,
+    "stray_p99": 0.596,
+    "stray_max": 0.813,
+    "dropped_point_shift_p99": 0.796,
+    "dropped_point_shift_max": 1.987,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "nc.json": {
+   "bytes": 20261,
+   "shapes": 15,
+   "objects": {
+    "state": 1,
+    "cd": 14
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 14,
+     "joined": 14,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 94721,
+    "points_kept": 1868,
+    "stray_p99": 0.606,
+    "stray_max": 0.761,
+    "dropped_point_shift_p99": 0.808,
+    "dropped_point_shift_max": 2.424,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 1
+   }
+  },
+  "oh-counties.json": {
+   "bytes": 33093,
+   "shapes": 88,
+   "objects": {
+    "counties": 88
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 88,
+     "joined": 88,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 2,
+    "quantization": 10000,
+    "points_in": 7835,
+    "points_kept": 1248,
+    "stray_p99": 0.75,
+    "stray_max": 0.931,
+    "dropped_point_shift_p99": 0.787,
+    "dropped_point_shift_max": 2.679,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 5
+   }
+  },
+  "oh.json": {
+   "bytes": 15761,
+   "shapes": 16,
+   "objects": {
+    "state": 1,
+    "cd": 15
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 15,
+     "joined": 15,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 39500,
+    "points_kept": 1431,
+    "stray_p99": 0.422,
+    "stray_max": 0.585,
+    "dropped_point_shift_p99": 0.78,
+    "dropped_point_shift_max": 2.339,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 10
+   }
+  },
+  "tn-counties.json": {
+   "bytes": 54425,
+   "shapes": 95,
+   "objects": {
+    "counties": 95
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 95,
+     "joined": 95,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 16911,
+    "points_kept": 3529,
+    "stray_p99": 0.437,
+    "stray_max": 0.525,
+    "dropped_point_shift_p99": 0.778,
+    "dropped_point_shift_max": 1.655,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 4
+   }
+  },
+  "tn.json": {
+   "bytes": 13569,
+   "shapes": 10,
+   "objects": {
+    "state": 1,
+    "cd": 9
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 9,
+     "joined": 9,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 57288,
+    "points_kept": 1240,
+    "stray_p99": 0.641,
+    "stray_max": 0.835,
+    "dropped_point_shift_p99": 0.909,
+    "dropped_point_shift_max": 2.024,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "tx-counties.json": {
+   "bytes": 88698,
+   "shapes": 254,
+   "objects": {
+    "counties": 254
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 254,
+     "joined": 254,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 42161,
+    "points_kept": 3033,
+    "stray_p99": 0.599,
+    "stray_max": 0.867,
+    "dropped_point_shift_p99": 0.969,
+    "dropped_point_shift_max": 2.265,
+    "rings_pruned": 1,
+    "stepped_down": [],
+    "parts_dropped": 27
+   }
+  },
+  "tx.json": {
+   "bytes": 31964,
+   "shapes": 39,
+   "objects": {
+    "state": 1,
+    "cd": 38
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 38,
+     "joined": 38,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 187224,
+    "points_kept": 2463,
+    "stray_p99": 0.608,
+    "stray_max": 0.867,
+    "dropped_point_shift_p99": 0.908,
+    "dropped_point_shift_max": 2.265,
+    "rings_pruned": 2,
+    "stepped_down": [],
+    "parts_dropped": 254
+   }
+  },
+  "us-cd.json": {
+   "bytes": 195649,
+   "shapes": 436,
+   "objects": {
+    "cd": 436
+   },
+   "viewBox": "0 0 975 610",
+   "join": {
+    "shapes_in_file": 441,
+    "joined": 436,
+    "shapes_with_no_row": [
+     "6098",
+     "6698",
+     "6998",
+     "7298",
+     "7898"
+    ],
+    "not_on_the_national_map": []
+   },
+   "simplify": {
+    "min_weight": 0.5,
+    "quantization": 10000,
+    "points_in": 990810,
+    "points_kept": 12525,
+    "stray_p99": 0.431,
+    "stray_max": 0.628,
+    "dropped_point_shift_p99": 0.871,
+    "dropped_point_shift_max": 4.505,
+    "rings_pruned": 2,
+    "stepped_down": [],
+    "parts_dropped": 1451
+   }
+  },
+  "ut-counties.json": {
+   "bytes": 16933,
+   "shapes": 29,
+   "objects": {
+    "counties": 29
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "counties": {
+     "shapes_in_file": 29,
+     "joined": 29,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": []
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 7659,
+    "points_kept": 1058,
+    "stray_p99": 0.593,
+    "stray_max": 0.797,
+    "dropped_point_shift_p99": 0.749,
+    "dropped_point_shift_max": 1.629,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  },
+  "ut.json": {
+   "bytes": 3855,
+   "shapes": 5,
+   "objects": {
+    "state": 1,
+    "cd": 4
+   },
+   "viewBox": "0 0 960 600",
+   "join": {
+    "cd": {
+     "shapes_in_file": 4,
+     "joined": 4,
+     "shapes_with_no_row": [],
+     "rows_with_no_shape": [],
+     "at_large_drawn_as_outline": false
+    }
+   },
+   "simplify": {
+    "min_weight": 1,
+    "quantization": 10000,
+    "points_in": 17651,
+    "points_kept": 303,
+    "stray_p99": 0.574,
+    "stray_max": 0.654,
+    "dropped_point_shift_p99": 0.825,
+    "dropped_point_shift_max": 1.423,
+    "rings_pruned": 0,
+    "stepped_down": [],
+    "parts_dropped": 0
+   }
+  }
+ }
+}

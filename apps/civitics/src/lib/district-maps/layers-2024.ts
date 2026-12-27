@@ -13,7 +13,9 @@
  * layer cannot ship without this file moving with it.
  */
 
-/** The bake year every map URL is built from. */
+import { LINES_2026_YEAR, onLines2026 } from "./lines-2026";
+
+/** The bake year every map URL is built from, but for the files lines-2026.ts lists. */
 export const MAP_YEAR = 2024;
 
 /** The four layers a place's map can show, in tab order. */
@@ -122,7 +124,10 @@ export function layerObject(layer: Layer | "state"): string {
   return layer;
 }
 
-/** A baked file's URL: `/maps/<year>/<file>`. */
-export function mapUrl(file: string): string {
-  return `/maps/${MAP_YEAR}/${file}`;
+/**
+ * A baked file's URL at an instant: `/maps/<year>/<file>`. From noon Eastern on
+ * 2027-01-03 the files lines-2026.ts lists are 2026's (FIX-1568).
+ */
+export function mapUrl(file: string, atMs: number): string {
+  return `/maps/${onLines2026(file, atMs) ? LINES_2026_YEAR : MAP_YEAR}/${file}`;
 }

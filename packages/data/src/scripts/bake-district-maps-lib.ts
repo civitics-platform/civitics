@@ -50,10 +50,12 @@ export interface BakeArgs {
   allowRemote: boolean;
   /** Print, per file, every weight on the ladder: points kept, bytes, displacement. */
   ladder: boolean;
+  /** Bake only what another Congress's lines change, from the clone's loaded rows (FIX-1568); null = the yearly bake. */
+  lines: number | null;
 }
 
 export function parseBakeArgs(argv: string[]): BakeArgs {
-  const args: BakeArgs = { year: 2024, out: null, only: null, states: null, download: true, dryRun: false, allowRemote: false, ladder: false };
+  const args: BakeArgs = { year: 2024, out: null, only: null, states: null, download: true, dryRun: false, allowRemote: false, ladder: false, lines: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     const next = (): string => {
@@ -80,8 +82,16 @@ export function parseBakeArgs(argv: string[]): BakeArgs {
     else if (a === "--dry-run") args.dryRun = true;
     else if (a === "--allow-remote") args.allowRemote = true;
     else if (a === "--ladder") args.ladder = true;
+    else if (a === "--lines") {
+      const n = Number(next());
+      if (!Number.isInteger(n)) throw new Error("--lines: a Congress, such as 120");
+      args.lines = n;
+    }
     else if (a === "--") continue;
     else throw new Error(`unknown argument: ${a}`);
+  }
+  if (args.lines !== null && (args.only !== null || args.states !== null)) {
+    throw new Error("--lines bakes every state on that Congress's lines; it takes no --only and no --state");
   }
   return args;
 }
@@ -423,6 +433,40 @@ export function dropSmallParts(polys: Ring[][], minArea: number): { polys: Ring[
     out.push([p[0]!, ...holes]);
   });
   return { polys: out, dropped };
+}
+
+// ── another Congress's lines, cut to an outline (--lines) ────────────────────
+
+const gridKey = (p: number[]): string => `${p[0]!.toFixed(6)},${p[1]!.toFixed(6)}`;
+
+/**
+ * Districts that tile an outline, without the points the cut put on its edge.
+ *
+ * Where a TIGER line crosses the outline the cut leaves a point on it. The
+ * outline and the state next door do not have that point, so the edge would
+ * not match theirs: topology could not store it once, and simplification,
+ * which keeps every end of an arc, could not thin it. A point stays when it is
+ * one of the outline's own or when two districts share it (a border between
+ * them, or its end). The outline's own come back as the outline writes them:
+ * the file carries some points past the millionth of a degree the districts
+ * are rounded to. A ring left with under three points is dropped.
+ */
+export function dropCutPoints(districts: Ring[][][], outline: Ring[][]): Ring[][][] {
+  const own = new Map(outline.flat(2).map((p) => [gridKey(p), p]));
+  const holders = new Map<string, number>();
+  for (const d of districts) {
+    for (const k of new Set(d.flat(2).map(gridKey))) holders.set(k, (holders.get(k) ?? 0) + 1);
+  }
+  const kept = (p: Pt): Pt[] => {
+    const mine = own.get(gridKey(p));
+    return mine ? [mine] : holders.get(gridKey(p))! > 1 ? [p] : [];
+  };
+  return districts.map((polys) =>
+    polys
+      .map((rings) => rings.map((r) => closeRing(r.slice(0, -1).flatMap(kept))))
+      .filter((rings) => rings[0]!.length >= 4)
+      .map((rings) => rings.filter((r) => r.length >= 4)),
+  );
 }
 
 // ── simplification's displacement (B3) ───────────────────────────────────────
