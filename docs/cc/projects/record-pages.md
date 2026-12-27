@@ -67,6 +67,7 @@ steps:
   - {id: s5zz, kind: cc, ref: "cc-500", title: "the posts an untie would lose get a row of their own (FIX-1469)", done: 2026-12-26}
   - {id: s5zza, kind: cc, ref: "cc-501", title: "the officials directory lists people who hold office, and a state's legislators", done: 2026-12-26}
   - {id: s5zzb, kind: cc, ref: "cc-502", title: "federal posts untied from rows they were put on by name, on prod (FIX-1469, FIX-1534)", done: 2026-12-27}
+  - {id: s5zzd, kind: cc, ref: "cc-505", title: "the directory lists only sources that know who serves; the graph's House map reads the sitting member (FIX-1553)", done: 2026-12-27}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -569,6 +570,12 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   row of the appointee's own, 12 given way to another post of theirs, 31 restored. The 52 pairs
   read as one person stay tied. FIX-1534 closed; FIX-1469 keeps its irs990 and LittleSis halves
   (OPERATIONS §Who heads an agency, "On prod (cc-502, 2026-12-27)").
+- **cc-505** (s5zzd) took 156 federal judges and 11 San Francisco supervisors off /officials,
+  whose sources do not record when someone left (FIX-1569): 642 people on the clone, and the
+  page says who is left out. A judge comes back when cc-507's pass gives the row an `fjc_nid`.
+  The graph's House map colors a district by its sitting member, by state and number
+  (FIX-1553, `apps/civitics/src/lib/district-maps/map-officials.ts`): 80 blank districts
+  became 4, all vacant.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
