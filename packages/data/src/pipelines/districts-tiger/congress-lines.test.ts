@@ -10,12 +10,16 @@
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Client } from "pg";
 import { readManifest } from "../../scripts/remediation-manifest";
-import { ANNUAL_CONGRESS, CONGRESS_LINES, linesOf, linesUrl, readCongressShapefile, type DistrictLine } from "./congress-lines";
+import {
+  ANNUAL_CONGRESS, CONGRESS_LINES, chamberLinesOf, linesOf, linesUrl, readCongressShapefile, readLinesShapefile,
+  type Chamber, type DistrictLine,
+} from "./congress-lines";
+import { chamberRowsOnLaterLines } from "./index";
 import {
   identityRefusals, parseLinesArgs, planRefusal, planStanding, renderPlan, runLinesCli, stageLines, writeLines,
   type LinesArgs, type PlanRow, type StoredDistrict,
@@ -253,4 +257,141 @@ test("the write: staged, checked against the plan, written, read back; anything 
   const moved = fakeDb(fresh().map((r) => ({ ...r, md5: "edited" })), "nothing");
   await assert.rejects(writeLines(moved.db, args, planOf(file), file), /the rows are not the plan's/);
   assert.deepEqual(moved.writes, [], "nothing is written before the rows are checked");
+});
+
+// ── a chamber of a state legislature (FIX-1572, cc-510) ──────────────────────
+
+const chamberRecord = (chamber: Chamber, num: string, year: string, over: Record<string, string> = {}): Record<string, string> => ({
+  STATEFP: "26", [chamber === "upper" ? "SLDUST" : "SLDLST"]: num, GEOID: `26${num}`,
+  NAMELSAD: `State ${chamber === "upper" ? "Senate" : "House"} District ${Number(num)}`, LSY: year, ...over,
+});
+const CHAMBER_BASE = ["--chamber", "upper", "--states", "mi", "--plan", join(DIR, "chamber-plan.tsv")];
+
+async function michigan(chamber: Chamber, year: string): Promise<DistrictLine[]> {
+  const f = writeShapefile(`mi-${chamber}-${year}`, [chamberRecord(chamber, "001", year), chamberRecord(chamber, "002", year), chamberRecord(chamber, "ZZZ", year)]);
+  const { districts, skipped } = await readLinesShapefile(f.shp, f.dbf, chamberLinesOf(chamber, year));
+  assert.equal(skipped, 1, "ZZZ is no district");
+  return districts;
+}
+
+const storedMi = (d: DistrictLine, i: number, md5: string): StoredDistrict => ({ ...storedOf(d, i, md5), parent_id: "michigan", state: "MI", fips_code: "26" });
+
+test("a chamber's table: 2024 and 2026, sldu and sldl; another year is refused", () => {
+  assert.deepEqual(chamberLinesOf("upper", "2026"), { chamber: "upper", year: "2026", layer: "sldu", property: "SLDUST" });
+  assert.deepEqual(chamberLinesOf("lower", "2024"), { chamber: "lower", year: "2024", layer: "sldl", property: "SLDLST" });
+  assert.equal(linesUrl(chamberLinesOf("upper", "2026"), "26"), "https://www2.census.gov/geo/tiger/TIGER2026/SLDU/tl_2026_26_sldu.zip");
+  assert.throws(() => chamberLinesOf("upper", "2025"), /no legislative lines for TIGER 2025; the table has 2024, 2026/);
+});
+
+test("a chamber's file: the names, labels and ids the annual load wrote", async () => {
+  const [d] = await michigan("upper", "2024");
+  assert.deepEqual([d!.name, d!.shortName, d!.geoid], ["Michigan State Senate District 1", "SD 001", "26001"]);
+  assert.deepEqual(d!.metadata, {
+    source: "tiger", tiger_year: "2024", state_fips: "26", state_abbr: "MI", chamber: "upper", district_id: "001", legislative_session_year: "2024",
+  });
+  assert.equal((await michigan("lower", "2026"))[1]!.shortName, "HD 002");
+});
+
+test("the wrong layer's file, the wrong year's and a Congress's are refused, each by name", async () => {
+  const house = writeShapefile("house", [chamberRecord("lower", "001", "2026")]);
+  await assert.rejects(readLinesShapefile(house.shp, house.dbf, chamberLinesOf("upper", "2026")), /house\.shp: no SLDUST, it holds SLDLST; not TIGER 2026's state senate lines/);
+  const old = writeShapefile("old-year", [chamberRecord("upper", "001", "2024")]);
+  await assert.rejects(readLinesShapefile(old.shp, old.dbf, chamberLinesOf("upper", "2026")), /LSY is 2024, not 2026/);
+  const cd = writeShapefile("cd-file", [record(120, "01")]);
+  await assert.rejects(readLinesShapefile(cd.shp, cd.dbf, chamberLinesOf("upper", "2026")), /no SLDUST, it holds CD120FP/);
+  await assert.rejects(readLinesShapefile(house.shp, house.dbf, linesOf(120)), /no CD120FP, it holds SLDLST; not the 120th Congress's lines/);
+});
+
+test("arguments: a Congress or a chamber, never both; 2026 unless --year says the way back", () => {
+  assert.deepEqual(parsed(CHAMBER_BASE).lines, chamberLinesOf("upper", "2026"));
+  assert.deepEqual(parsed([...CHAMBER_BASE, "--year", "2024"]).lines, chamberLinesOf("upper", "2024"));
+  assert.equal(parsed(CHAMBER_BASE).mode, "plan");
+  const error = (argv: string[]): string => (parseLinesArgs(argv) as { error: string }).error;
+  assert.match(error([...CHAMBER_BASE, "--congress", "120"]), /two kinds of lines; pick one/);
+  assert.match(error(["--chamber", "senate", "--states", "mi", "--plan", "x"]), /--chamber is upper or lower/);
+  assert.match(error([...CHAMBER_BASE, "--year", "2025"]), /no legislative lines for TIGER 2025/);
+  assert.match(error([...BASE, "--year", "2024"]), /--year goes with --chamber/);
+});
+
+test("a chamber's identity: a name that differs is refused; the year and its session may change", async () => {
+  const stored = (await michigan("upper", "2024")).map((d, i) => storedMi(d, i, `old-${i}`));
+  const file = await michigan("upper", "2026");
+  assert.deepEqual(identityRefusals(stored, file), []);
+  const renamed = [{ ...stored[0]!, name: "Michigan Senate District 1" }, stored[1]!];
+  assert.match(identityRefusals(renamed, file)[0]!, /name would change from "Michigan Senate District 1"/);
+  assert.match(identityRefusals([{ ...stored[0]!, short_name: "SD 1" }, stored[1]!], file)[0]!, /short name would change/);
+  assert.match(identityRefusals(stored, await michigan("lower", "2026"))[0]!, /name would change/);
+});
+
+const chamberPlanOf = (file: DistrictLine[]): PlanRow[] => file.map((d, i) => ({
+  geoid: d.geoid, id: `id-${i}`, name: d.name, old_year: "2024", old_session_year: "2024", old_md5: `old-${i}`, old_km2: "1.0",
+  new_year: "2026", new_session_year: "2026", new_md5: `new-${i}`, new_km2: "1.0", kept_share: "0.5000",
+}));
+
+test("a chamber's plan: read back, and refused for the other chamber, the other year or a Congress", async () => {
+  const args = parsed(CHAMBER_BASE);
+  const file = await michigan("upper", "2026");
+  const rows = chamberPlanOf(file);
+  writeFileSync(args.plan, renderPlan(args, "clone", "2026-12-27T00:00:00Z", [], rows));
+  const m = readManifest(args.plan);
+  assert.equal(planRefusal(m, args), null);
+  assert.deepEqual(m.rows, rows);
+  assert.match(planRefusal(m, parsed(["--chamber", "lower", "--states", "mi", "--plan", "x"]))!, /chamber is upper, this run's is lower/);
+  assert.match(planRefusal(m, parsed([...CHAMBER_BASE, "--year", "2024"]))!, /year is 2026, this run's is 2024/);
+  assert.match(planRefusal(m, parsed(["--congress", "120", "--states", "mi", "--plan", "x"]))!, /congress is missing, this run's is 120/);
+  const congress = parsed(BASE);
+  writeFileSync(congress.plan, renderPlan(congress, "clone", "2026-12-27T00:00:00Z", [], planOf(await utah(120))));
+  assert.match(planRefusal(readManifest(congress.plan), parsed(["--chamber", "upper", "--states", "ut", "--plan", "x"]))!, /chamber is missing, this run's is upper/);
+
+  const before = (await michigan("upper", "2024")).map((d, i) => storedMi(d, i, `old-${i}`));
+  assert.deepEqual(planStanding(rows, before), { old: 2, new: 0, refusals: [] });
+  assert.deepEqual(planStanding(rows, file.map((d, i) => storedMi(d, i, `new-${i}`))), { old: 0, new: 2, refusals: [] });
+  const halfLabelled = [{ ...before[0]!, metadata: { ...before[0]!.metadata, legislative_session_year: "2026" } }, before[1]!];
+  assert.equal(planStanding(rows, halfLabelled).refusals.length, 1, "the old shape under a new label is neither");
+});
+
+test("a chamber's write: its own rows only, and its own plan's", async () => {
+  const file = await michigan("upper", "2026");
+  const args = parsed([...CHAMBER_BASE, "--apply"]);
+  const seen: Array<{ sql: string; params: unknown[] }> = [];
+  const { db, writes } = fakeDb((await michigan("upper", "2024")).map((d, i) => storedMi(d, i, `old-${i}`)), "nothing");
+  const spy = { query: (sql: string, params: unknown[] = []) => { seen.push({ sql, params }); return (db.query as (s: string, p: unknown[]) => unknown)(sql, params); } } as unknown as Pick<Client, "query">;
+  assert.deepEqual(await stageLines(spy, chamberPlanOf(file), file), []);
+  await writeLines(spy, args, chamberPlanOf(file), file);
+  assert.deepEqual(writes, ["26001", "26002"]);
+  const upserts = seen.filter((q) => q.sql.includes("upsert_district_jurisdiction"));
+  assert.deepEqual(upserts.map((q) => q.params[6]), ["upper", "upper"]);
+  for (const q of seen.filter((x) => x.sql.includes("AS geoid, j.metadata"))) assert.deepEqual(q.params, [["MI"], "upper"]);
+  assert.deepEqual(seen.find((q) => q.sql.includes("string_agg"))!.params.slice(1), ["upper", ["MI"]]);
+});
+
+test("the committed Congress plans are still this loader's", () => {
+  const audits = join(__dirname, "..", "..", "..", "..", "..", "docs", "audits");
+  const states = "al,ca,fl,la,nc,oh,tn,tx,ut";
+  for (const [congress, file] of [["120", "2026-12-26-district-lines-120-plan.tsv"], ["119", "2026-12-26-district-lines-119-way-back-plan.tsv"]] as const) {
+    const args = parsed(["--congress", congress, "--states", states, "--plan", join(audits, file)]);
+    const m = readManifest(args.plan);
+    assert.equal(planRefusal(m, args), null, file);
+    const rows = m.rows as unknown as PlanRow[];
+    const body = readFileSync(args.plan, "utf8").replace(/\r\n/g, "\n");
+    const line = (key: string): string => body.match(new RegExp(`^# ${key}: (.*)$`, "m"))![1]!;
+    const sources = [...body.matchAll(/^# source (\w\w): (\S+) (\d+) bytes sha256 (\w+)$/gm)].map((x) => ({ state: x[1]!, file: x[2]!, bytes: Number(x[3]), sha256: x[4]! }));
+    assert.equal(renderPlan(args, line("db"), line("built_at"), sources, rows), body, `${file}: written again, the same bytes`);
+  }
+});
+
+test("the yearly load leaves a chamber that is on later lines", async () => {
+  const asked: unknown[][] = [];
+  const client = (count: number | null, error: { message: string } | null = null) => {
+    const q = { eq: (...a: unknown[]) => { asked.push(a); return q; }, gt: (...a: unknown[]) => { asked.push(["gt", ...a]); return Promise.resolve({ count, error }); } };
+    return { from: () => ({ select: () => q }) } as unknown as Parameters<typeof chamberRowsOnLaterLines>[0];
+  };
+  assert.equal(await chamberRowsOnLaterLines(client(38), "MI", "upper"), 38);
+  assert.deepEqual(asked, [["type", "district"], ["metadata->>chamber", "upper"], ["metadata->>state_abbr", "MI"], ["gt", "metadata->>tiger_year", "2024"]]);
+  assert.equal(await chamberRowsOnLaterLines(client(0), "MI", "lower"), 0);
+  await assert.rejects(chamberRowsOnLaterLines(client(null, { message: "down" }), "MI", "upper"), /MI upper rows' tiger_year: down/);
+  const src = readFileSync(join(__dirname, "index.ts"), "utf8");
+  const loop = src.slice(src.indexOf("for (const chamber of chambers)"), src.indexOf("await processShapefile("));
+  assert.match(loop, /if \(later > 0\) \{\s+console\.warn\([^\n]+skipped, [^\n]+\n\s+continue;/);
+  assert.ok(loop.indexOf("continue;") < loop.indexOf("downloadFile("), "skipped before its file is asked for");
 });

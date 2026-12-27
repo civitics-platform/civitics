@@ -11,6 +11,10 @@
  * The 120th has its own row because nine states redrew their districts for the
  * 2026 election. The annual load (index.ts) takes `ANNUAL_CONGRESS`; the
  * loader of a Congress's lines for named states is lines-load.ts.
+ *
+ * FIX-1572 (cc-510) — a second kind: one chamber of a state legislature. Its
+ * layer and property are the same every year (`sldu` / `SLDUST`), so there the
+ * year alone tells two files apart, and the file says it: `LSY`.
  */
 
 import type { Feature, MultiPolygon, Polygon } from "geojson";
@@ -42,12 +46,48 @@ export function linesOf(congress: number): CongressLines {
   return lines;
 }
 
-export function linesFileName(lines: CongressLines, fips: string): string {
+export type Chamber = "upper" | "lower";
+
+/** One chamber's lines in the state legislatures, in one TIGER/Line release. */
+export interface ChamberLines {
+  chamber: Chamber;
+  year: string;
+  layer: string;
+  property: string;
+}
+
+export const CHAMBER_LAYERS: Readonly<Record<Chamber, Pick<ChamberLines, "layer" | "property">>> = {
+  upper: { layer: "sldu", property: "SLDUST" },
+  lower: { layer: "sldl", property: "SLDLST" },
+};
+
+/** The releases a chamber's lines are read from: the annual load's, and the one a chamber redrawn since is loaded from. */
+export const CHAMBER_YEARS = ["2024", "2026"] as const;
+
+export function chamberLinesOf(chamber: Chamber, year: string): ChamberLines {
+  if (!(CHAMBER_YEARS as readonly string[]).includes(year)) throw new Error(`no legislative lines for TIGER ${year}; the table has ${CHAMBER_YEARS.join(", ")}`);
+  return { chamber, year, ...CHAMBER_LAYERS[chamber] };
+}
+
+export type Lines = CongressLines | ChamberLines;
+
+/** `metadata.chamber` of the rows the lines are for. */
+export const rowsChamber = (lines: Lines): "congressional" | Chamber => ("congress" in lines ? "congressional" : lines.chamber);
+
+/** Whose lines they are, in words. */
+export const linesName = (lines: Lines): string =>
+  "congress" in lines ? `the ${lines.congress}th Congress's lines` : `TIGER ${lines.year}'s state ${lines.chamber === "upper" ? "senate" : "house"} lines`;
+
+/** The label a row of these lines carries beside `tiger_year`: its key in `metadata`, and its value. */
+export const linesLabel = (lines: Lines): { key: "cd_session" | "legislative_session_year"; value: string } =>
+  "congress" in lines ? { key: "cd_session", value: String(lines.congress) } : { key: "legislative_session_year", value: lines.year };
+
+export function linesFileName(lines: Lines, fips: string): string {
   return `tl_${lines.year}_${fips}_${lines.layer}.zip`;
 }
 
-export function linesUrl(lines: CongressLines, fips: string): string {
-  return `https://www2.census.gov/geo/tiger/TIGER${lines.year}/CD/${linesFileName(lines, fips)}`;
+export function linesUrl(lines: Lines, fips: string): string {
+  return `https://www2.census.gov/geo/tiger/TIGER${lines.year}/${"congress" in lines ? "CD" : lines.layer.toUpperCase()}/${linesFileName(lines, fips)}`;
 }
 
 export interface StateRef {
@@ -75,12 +115,18 @@ const text = (v: string | number | null | undefined): string => (v == null ? "" 
 
 /**
  * The property a file must carry, checked on its first record: every record of
- * a `.dbf` has the same fields. Another Congress's file is refused by name.
+ * a `.dbf` has the same fields. Another Congress's file, another chamber's and
+ * another year's are refused by name.
  */
-export function checkLinesFile(props: Props, lines: CongressLines, file: string): void {
+export function checkLinesFile(props: Props, lines: Lines, file: string): void {
   if (!(lines.property in props)) {
-    const other = Object.keys(props).filter((k) => /^CD\d+FP$/.test(k));
-    throw new Error(`${file}: no ${lines.property}${other.length ? `, it holds ${other.join(", ")}` : ""}; not the ${lines.congress}th Congress's lines`);
+    const other = Object.keys(props).filter((k) => /^(CD\d+FP|SLD[UL]ST)$/.test(k));
+    throw new Error(`${file}: no ${lines.property}${other.length ? `, it holds ${other.join(", ")}` : ""}; not ${linesName(lines)}`);
+  }
+  if (!("congress" in lines)) {
+    const year = text(props["LSY"]);
+    if (year !== lines.year) throw new Error(`${file}: LSY is ${year || "missing"}, not ${lines.year}; not ${linesName(lines)}`);
+    return;
   }
   const session = text(props["CDSESSN"]);
   if (session !== "" && session !== String(lines.congress)) {
@@ -120,11 +166,41 @@ export function districtLine(feature: Feature<Polygon | MultiPolygon | null, Pro
   };
 }
 
-/** Every district of one file, and how many records were none. Throws on another Congress's file. */
-export async function readCongressShapefile(
+/**
+ * One record of a legislative file as a district, or null for one that is none
+ * (`ZZZ`). The names and labels are the annual load's (index.ts), which wrote
+ * the rows; the loader refuses a file that would change one.
+ */
+export function chamberLine(feature: Feature<Polygon | MultiPolygon | null, Props>, lines: ChamberLines): DistrictLine | null {
+  const props = feature.properties ?? {};
+  const state = FIPS_TO_STATE.get(text(props["STATEFP"]));
+  const districtId = text(props[lines.property]);
+  const geoid = text(props["GEOID20"] ?? props["GEOID"]);
+  if (!feature.geometry || !state || !geoid || !districtId || districtId.toUpperCase().startsWith("ZZ")) return null;
+  return {
+    state,
+    geoid,
+    districtId,
+    name: `${state.name} ${text(props["NAMELSAD20"] ?? props["NAMELSAD"]) || `District ${districtId}`}`,
+    shortName: `${lines.chamber === "upper" ? "SD" : "HD"} ${districtId}`,
+    metadata: {
+      source: "tiger",
+      tiger_year: lines.year,
+      state_fips: state.fips,
+      state_abbr: state.abbr,
+      chamber: lines.chamber,
+      district_id: districtId,
+      legislative_session_year: text(props["LSY"]),
+    },
+    geometry: feature.geometry,
+  };
+}
+
+/** Every district of one file, and how many records were none. Throws on a file of other lines. */
+export async function readLinesShapefile(
   shpPath: string,
   dbfPath: string,
-  lines: CongressLines,
+  lines: Lines,
 ): Promise<{ districts: DistrictLine[]; skipped: number }> {
   const source = await openCensusShapefile(shpPath, dbfPath); // FIX-1510: the .cpg names the encoding
   const districts: DistrictLine[] = [];
@@ -134,9 +210,13 @@ export async function readCongressShapefile(
     if (done) break;
     const feature = value as Feature<Polygon | MultiPolygon | null, Props>;
     if (first) checkLinesFile(feature.properties ?? {}, lines, shpPath.replace(/^.*[\\/]/, ""));
-    const d = districtLine(feature, lines);
+    const d = "congress" in lines ? districtLine(feature, lines) : chamberLine(feature, lines);
     if (d) districts.push(d);
     else skipped++;
   }
   return { districts, skipped };
 }
+
+/** `readLinesShapefile` for a Congress's file. */
+export const readCongressShapefile = (shpPath: string, dbfPath: string, lines: CongressLines): ReturnType<typeof readLinesShapefile> =>
+  readLinesShapefile(shpPath, dbfPath, lines);

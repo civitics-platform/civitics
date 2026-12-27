@@ -15,6 +15,8 @@
  *
  * With `--congress <n> --states <st,…>` the same command loads that Congress's
  * lines for those states and nothing else here runs: lines-load.ts (FIX-1568).
+ * With `--chamber upper|lower --states <st,…>`, that chamber's TIGER 2026 lines
+ * (FIX-1572).
  *
  * Source URL pattern:
  *   https://www2.census.gov/geo/tiger/TIGER2024/SLDU/tl_2024_{ss}_sldu.zip
@@ -38,7 +40,7 @@ import { startSync, completeSync, failSync, type PipelineResult } from "../sync-
 import { linkOfficialsToDistricts } from "../../lib/district-link";
 import { openCensusShapefile } from "../../lib/census-shapefile";
 import { STATE_DATA, seedJurisdictions } from "../../jurisdictions/us-states";
-import { ANNUAL_CONGRESS, linesFileName, linesOf, linesUrl, readCongressShapefile } from "./congress-lines";
+import { ANNUAL_CONGRESS, linesFileName, linesOf, linesUrl, readCongressShapefile, type Chamber } from "./congress-lines";
 import { runLinesCli } from "./lines-load";
 import { claimForLines } from "../../scripts/district-lines-prod";
 
@@ -49,8 +51,6 @@ const TMP_DIR = path.join(os.tmpdir(), "tiger-sld");
 // States with no SLDL (unicameral) or no SLD at all (DC)
 const NO_SLDL = new Set(["NE"]);
 const NO_SLD = new Set(["DC"]);
-
-type Chamber = "upper" | "lower";
 
 interface SldFeatureProps {
   STATEFP?:   string;
@@ -231,6 +231,19 @@ async function processCongressionalShapefile(
   return out;
 }
 
+/** A state chamber's rows already on a later TIGER year's lines than the annual load reads (FIX-1572). */
+export async function chamberRowsOnLaterLines(db: ReturnType<typeof createAdminClient>, state: string, chamber: Chamber): Promise<number> {
+  const { count, error } = await db
+    .from("jurisdictions")
+    .select("id", { count: "exact", head: true })
+    .eq("type", "district")
+    .eq("metadata->>chamber", chamber)
+    .eq("metadata->>state_abbr", state)
+    .gt("metadata->>tiger_year", TIGER_YEAR);
+  if (error) throw new Error(`${state} ${chamber} rows' tiger_year: ${error.message}`);
+  return count ?? 0;
+}
+
 /** Congressional rows already on a later Congress's lines than the annual load reads (FIX-1568). */
 async function rowsOnLaterLines(db: ReturnType<typeof createAdminClient>): Promise<number> {
   const { count, error } = await db
@@ -270,6 +283,12 @@ export async function runTigerDistrictsPipeline(
       const chambers: Chamber[] = NO_SLDL.has(state.abbr) ? ["upper"] : ["upper", "lower"];
 
       for (const chamber of chambers) {
+        // FIX-1572: a chamber loaded from a later year (lines-load.ts) stays; this pass would put the old lines back.
+        const later = await chamberRowsOnLaterLines(db, state.abbr, chamber);
+        if (later > 0) {
+          console.warn(`  ${state.abbr} ${chamber}: skipped, ${later} districts are on later lines than TIGER ${TIGER_YEAR} (lines-load.ts); move TIGER_YEAR first`);
+          continue;
+        }
         const suffix = chamber === "upper" ? "sldu" : "sldl";
         const url = `${TIGER_BASE}/${suffix.toUpperCase()}/tl_${TIGER_YEAR}_${state.fips}_${suffix}.zip`;
         const zipPath = path.join(TMP_DIR, `${state.abbr}_${suffix}.zip`);
@@ -444,8 +463,8 @@ export async function runTigerDistrictsPipeline(
   }
 }
 
-if (require.main === module && process.argv.includes("--congress")) {
-  // FIX-1568: one Congress's lines for named states, and nothing else.
+if (require.main === module && process.argv.some((a) => a === "--congress" || a === "--chamber")) {
+  // FIX-1568, FIX-1572: one Congress's or one chamber's lines for named states, and nothing else.
   runLinesCli(process.argv.slice(2), claimForLines)
     .then((code) => { if (code !== 0) process.exitCode = code; })
     .catch((err) => { console.error(err); process.exitCode = 1; });

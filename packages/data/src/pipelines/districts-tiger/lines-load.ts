@@ -17,6 +17,14 @@
  *
  * `--congress 119` over the same states is the way back, with a plan of its own.
  *
+ * FIX-1572 (cc-510) — the same for one chamber of the state legislatures:
+ *
+ *   data:districts -- --chamber upper --states mi --plan <tsv> [--apply | --check]
+ *
+ * reads TIGER 2026's `sldu` (`lower`: `sldl`); `--year 2024` is the way back.
+ * The two labels are then `tiger_year` and `legislative_session_year`. A run
+ * takes `--congress` or `--chamber`, never both.
+ *
  * THE PLAN is one line per row: the md5 of the shape it holds and of the one it
  * gets, its area before and after, and the share of its old area it keeps. The
  * apply writes only what the plan lists: a stored shape or a Census file that
@@ -43,7 +51,10 @@ import { dbIdentity, isLocalIdentity, manifestComment } from "../../scripts/prom
 import { readManifest, type Manifest } from "../../scripts/remediation-manifest";
 import { gitRefusal } from "../../scripts/senate-out-of-term";
 import { STATE_DATA } from "../../jurisdictions/us-states";
-import { linesFileName, linesOf, linesUrl, readCongressShapefile, type CongressLines, type DistrictLine, type StateRef } from "./congress-lines";
+import {
+  CHAMBER_YEARS, chamberLinesOf, linesFileName, linesLabel, linesName, linesOf, linesUrl, readLinesShapefile, rowsChamber,
+  type DistrictLine, type Lines, type StateRef,
+} from "./congress-lines";
 
 export const PLAN_FORMAT = "district-lines/1";
 
@@ -51,7 +62,7 @@ export const PLAN_FORMAT = "district-lines/1";
 
 export interface LinesArgs {
   mode: "plan" | "apply" | "check";
-  lines: CongressLines;
+  lines: Lines;
   states: StateRef[];
   plan: string;
   files: string | null;
@@ -64,7 +75,7 @@ export function parseLinesArgs(argv: readonly string[]): LinesArgs | { error: st
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--") continue;
-    if (["--congress", "--states", "--plan", "--files"].includes(a)) {
+    if (["--congress", "--chamber", "--year", "--states", "--plan", "--files"].includes(a)) {
       const v = argv[++i];
       if (!v || v.startsWith("--")) return { error: `${a} needs a value` };
       values.set(a, v);
@@ -72,11 +83,15 @@ export function parseLinesArgs(argv: readonly string[]): LinesArgs | { error: st
     else return { error: `unknown argument: ${a}` };
   }
   if (flags.has("--apply") && flags.has("--check")) return { error: "--apply and --check are two modes; pick one" };
+  const chamber = values.get("--chamber");
+  if (chamber !== undefined && values.has("--congress")) return { error: "--congress and --chamber are two kinds of lines; pick one" };
+  if (chamber !== undefined && chamber !== "upper" && chamber !== "lower") return { error: "--chamber is upper or lower" };
+  if (chamber === undefined && values.has("--year")) return { error: "--year goes with --chamber; a Congress's year is the table's" };
   const congress = Number(values.get("--congress") ?? NaN);
-  if (!Number.isInteger(congress)) return { error: "--congress needs a Congress, such as 120" };
-  let lines: CongressLines;
+  if (chamber === undefined && !Number.isInteger(congress)) return { error: "--congress needs a Congress, such as 120 (or --chamber upper|lower)" };
+  let lines: Lines;
   try {
-    lines = linesOf(congress);
+    lines = chamber !== undefined ? chamberLinesOf(chamber, values.get("--year") ?? CHAMBER_YEARS[CHAMBER_YEARS.length - 1]!) : linesOf(congress);
   } catch (err) {
     return { error: (err as Error).message };
   }
@@ -100,7 +115,7 @@ export function parseLinesArgs(argv: readonly string[]): LinesArgs | { error: st
 
 // ── the rows and the plan ────────────────────────────────────────────────────
 
-/** A stored congressional row, without its shape. */
+/** A stored district row, without its shape. */
 export interface StoredDistrict {
   id: string;
   parent_id: string;
@@ -114,7 +129,7 @@ export interface StoredDistrict {
   md5: string;
 }
 
-const LABELS = ["tiger_year", "cd_session"];
+const LABELS = ["tiger_year", "cd_session", "legislative_session_year"];
 
 /**
  * Every way the file's districts and the stored rows are not the same
@@ -152,10 +167,24 @@ export function identityRefusals(stored: readonly StoredDistrict[], file: readon
   return out;
 }
 
-export const PLAN_COLUMNS = [
-  "geoid", "id", "name", "old_year", "old_congress", "old_md5", "old_km2", "new_year", "new_congress", "new_md5", "new_km2", "kept_share",
-] as const;
-export type PlanRow = Record<(typeof PLAN_COLUMNS)[number], string>;
+type LabelColumn = "congress" | "session_year";
+type PlanColumn = "geoid" | "id" | "name" | "old_year" | "old_md5" | "old_km2" | "new_year" | "new_md5" | "new_km2" | "kept_share";
+export type PlanRow = Record<PlanColumn, string> & Partial<Record<`${"old" | "new"}_${LabelColumn}`, string>>;
+
+/** The plan's name for the label beside the year: a Congress's plan says `congress`, a chamber's `session_year`. */
+const labelColumn = (lines: Lines): LabelColumn => ("congress" in lines ? "congress" : "session_year");
+
+export function planColumns(lines: Lines): Array<keyof PlanRow> {
+  const label = labelColumn(lines);
+  return ["geoid", "id", "name", "old_year", `old_${label}`, "old_md5", "old_km2", "new_year", `new_${label}`, "new_md5", "new_km2", "kept_share"];
+}
+
+/** The header lines that say which lines a plan is for, and that its reader checks. */
+const planLines = (lines: Lines): Array<[string, string]> =>
+  "congress" in lines ? [["congress", String(lines.congress)]] : [["chamber", lines.chamber], ["year", lines.year]];
+
+const planTitle = (lines: Lines): string =>
+  "congress" in lines ? `The ${lines.congress}th Congress's district lines` : `TIGER ${lines.year}'s state ${lines.chamber === "upper" ? "senate" : "house"} district lines`;
 
 export interface SourceFile {
   state: string;
@@ -165,18 +194,19 @@ export interface SourceFile {
 }
 
 export function renderPlan(args: Pick<LinesArgs, "lines" | "states">, db: string, builtAt: string, sources: readonly SourceFile[], rows: readonly PlanRow[]): string {
+  const columns = planColumns(args.lines);
   return [
-    `# The ${args.lines.congress}th Congress's district lines — packages/data/src/pipelines/districts-tiger/lines-load.ts (FIX-1568)`,
+    `# ${planTitle(args.lines)} — packages/data/src/pipelines/districts-tiger/lines-load.ts (${"congress" in args.lines ? "FIX-1568" : "FIX-1572"})`,
     `# format: ${PLAN_FORMAT}`,
-    `# congress: ${args.lines.congress}`,
+    ...planLines(args.lines).map(([k, v]) => `# ${k}: ${v}`),
     `# states: ${args.states.map((s) => s.abbr).join(",")}`,
     `# rows: ${rows.length}`,
     `# db: ${db}`,
     `# built_at: ${builtAt}`,
     ...sources.map((s) => `# source ${s.state}: ${s.file} ${s.bytes} bytes sha256 ${s.sha256}`),
     "# md5 is of ST_AsEWKB(boundary_geometry); km2 is on the spheroid; kept_share is the part of the old shape's area inside the new one.",
-    PLAN_COLUMNS.join("\t"),
-    ...rows.map((r) => PLAN_COLUMNS.map((c) => r[c]).join("\t")),
+    columns.join("\t"),
+    ...rows.map((r) => columns.map((c) => r[c] ?? "").join("\t")),
   ].join("\n") + "\n";
 }
 
@@ -186,21 +216,24 @@ export function planRefusal(m: Manifest, args: Pick<LinesArgs, "lines" | "states
     const got = manifestComment(m, key);
     return got === want ? null : `plan ${m.path}: ${key} is ${got ?? "missing"}, this run's is ${want}`;
   };
-  const missing = PLAN_COLUMNS.filter((c) => !m.header.includes(c));
-  return says("format", PLAN_FORMAT) ?? says("congress", String(args.lines.congress)) ?? says("states", args.states.map((s) => s.abbr).join(",")) ??
+  const missing = planColumns(args.lines).filter((c) => !m.header.includes(c));
+  const whose = planLines(args.lines).map(([k, v]) => says(k, v)).find((r) => r !== null) ?? null;
+  return says("format", PLAN_FORMAT) ?? whose ?? says("states", args.states.map((s) => s.abbr).join(",")) ??
     (missing.length ? `plan ${m.path} lacks column(s) ${missing.join(", ")}` : says("rows", String(m.rows.length)));
 }
 
 /** Where the stored rows stand against the plan: on its old shapes, on its new ones, or on neither. */
 export function planStanding(plan: readonly PlanRow[], stored: readonly StoredDistrict[]): { old: number; new: number; refusals: string[] } {
+  const on = (s: StoredDistrict, md5: string, year: string, congress: string | undefined, session: string | undefined): boolean =>
+    s.md5 === md5 && s.metadata["tiger_year"] === year && s.metadata["cd_session"] === congress && s.metadata["legislative_session_year"] === session;
   const byGeoid = new Map(stored.map((s) => [s.geoid, s]));
   const out = { old: 0, new: 0, refusals: [] as string[] };
   for (const p of plan) {
     const s = byGeoid.get(p.geoid);
     if (!s) out.refusals.push(`${p.geoid} ${p.name}: no row holds it`);
     else if (s.id !== p.id || s.name !== p.name) out.refusals.push(`${p.geoid}: the row is ${s.id} ${s.name}, the plan's is ${p.id} ${p.name}`);
-    else if (s.md5 === p.new_md5 && s.metadata["cd_session"] === p.new_congress && s.metadata["tiger_year"] === p.new_year) out.new++;
-    else if (s.md5 === p.old_md5 && s.metadata["cd_session"] === p.old_congress && s.metadata["tiger_year"] === p.old_year) out.old++;
+    else if (on(s, p.new_md5, p.new_year, p.new_congress, p.new_session_year)) out.new++;
+    else if (on(s, p.old_md5, p.old_year, p.old_congress, p.old_session_year)) out.old++;
     else out.refusals.push(`${p.geoid} ${p.name}: its shape is neither the plan's old one nor its new one`);
   }
   for (const s of stored) if (!plan.some((p) => p.geoid === s.geoid)) out.refusals.push(`${s.geoid} ${s.name}: a row the plan does not list`);
@@ -230,7 +263,7 @@ async function readStateFile(args: LinesArgs, state: StateRef, tmp: string): Pro
     else if (/\.dbf$/i.test(base)) dbf = out;
   }
   if (!shp || !dbf) throw new Error(`${file}: no .shp and .dbf inside`);
-  const { districts } = await readCongressShapefile(shp, dbf, args.lines);
+  const { districts } = await readLinesShapefile(shp, dbf, args.lines);
   const stray = districts.filter((d) => d.state.abbr !== state.abbr);
   if (stray.length) throw new Error(`${file}: holds ${stray[0]!.name}, not ${state.name}'s`);
   return { source: { state: state.abbr, file, bytes: zip.length, sha256: createHash("sha256").update(zip).digest("hex") }, districts };
@@ -248,13 +281,14 @@ async function readFiles(args: LinesArgs): Promise<{ sources: SourceFile[]; dist
 
 // ── the database ─────────────────────────────────────────────────────────────
 
-const CONGRESSIONAL = `j.type = 'district' AND j.metadata->>'chamber' = 'congressional'`;
+/** The rows one run is about: congressional, or one legislative chamber's. */
+const chamberRows = (param: number): string => `j.type = 'district' AND j.metadata->>'chamber' = $${param}`;
 
 export const STORED_SQL = `
 SELECT j.id::text, j.parent_id::text, p.short_name AS state, j.name, j.short_name, j.fips_code, j.census_geoid AS geoid, j.metadata,
        md5(ST_AsEWKB(j.boundary_geometry)) AS md5
   FROM public.jurisdictions j JOIN public.jurisdictions p ON p.id = j.parent_id
- WHERE ${CONGRESSIONAL} AND p.short_name = ANY($1::text[])
+ WHERE ${chamberRows(2)} AND p.short_name = ANY($1::text[])
  ORDER BY j.census_geoid`;
 
 /** The shape as `upsert_district_jurisdiction` stores it, against the row's own. */
@@ -268,11 +302,16 @@ SELECT md5(ST_AsEWKB(n.g)) AS new_md5, ST_IsValid(n.g) AS valid,
 
 const STAGED_MD5_SQL = `SELECT geoid, md5(ST_AsEWKB(ST_Multi(ST_GeomFromGeoJSON(geojson))::geometry(MultiPolygon, 4326))) AS md5 FROM pg_temp.district_lines`;
 
-/** Every column but the shape, the centroid, the two labels and `updated_at` (the table's trigger stamps it). */
+/**
+ * Every column but the shape, the centroid, the labels and `updated_at` (the
+ * table's trigger stamps it), over every congressional row; for a legislative
+ * chamber, over the run's states ($3): the 1,942 upper rows take 15 s, and it
+ * is read twice while the rows are locked.
+ */
 const REST_SQL = `
 SELECT count(*)::int AS n,
        md5(string_agg((to_jsonb(j) - 'boundary_geometry' - 'centroid' - 'updated_at' - 'metadata')::text || (j.metadata - $1::text[])::text, ',' ORDER BY j.id)) AS md5
-  FROM public.jurisdictions j WHERE ${CONGRESSIONAL}`;
+  FROM public.jurisdictions j WHERE ${chamberRows(2)} AND ($3::text[] IS NULL OR j.metadata->>'state_abbr' = ANY($3))`;
 
 const BAD_SHAPES_SQL = `
 SELECT j.census_geoid AS geoid FROM public.jurisdictions j
@@ -281,7 +320,7 @@ SELECT j.census_geoid AS geoid FROM public.jurisdictions j
 type Db = Pick<Client, "query">;
 
 const readStored = async (c: Db, args: LinesArgs, lock = false): Promise<StoredDistrict[]> =>
-  (await c.query<StoredDistrict>(STORED_SQL + (lock ? " FOR UPDATE OF j" : ""), [args.states.map((s) => s.abbr)])).rows;
+  (await c.query<StoredDistrict>(STORED_SQL + (lock ? " FOR UPDATE OF j" : ""), [args.states.map((s) => s.abbr), rowsChamber(args.lines)])).rows;
 
 function printRefusals(refusals: readonly string[]): void {
   console.error(`✗ REFUSED — ${refusals.length} reason(s). Nothing was written.`);
@@ -296,6 +335,8 @@ async function runPlan(args: LinesArgs, c: Client, identity: string): Promise<nu
   const refusals = identityRefusals(stored, districts);
   const rows: PlanRow[] = [];
   const byGeoid = new Map(stored.map((s) => [s.geoid, s]));
+  const label = linesLabel(args.lines);
+  const column = labelColumn(args.lines);
   if (refusals.length === 0) {
     for (const d of districts) {
       const s = byGeoid.get(d.geoid)!;
@@ -303,8 +344,8 @@ async function runPlan(args: LinesArgs, c: Client, identity: string): Promise<nu
       if (!r.valid) refusals.push(`${d.geoid} ${d.name}: the Census shape is not valid`);
       rows.push({
         geoid: d.geoid, id: s.id, name: s.name,
-        old_year: String(s.metadata["tiger_year"] ?? ""), old_congress: String(s.metadata["cd_session"] ?? ""), old_md5: s.md5, old_km2: r.old_km2,
-        new_year: args.lines.year, new_congress: String(args.lines.congress), new_md5: r.new_md5, new_km2: r.new_km2, kept_share: r.kept_share,
+        old_year: String(s.metadata["tiger_year"] ?? ""), [`old_${column}`]: String(s.metadata[label.key] ?? ""), old_md5: s.md5, old_km2: r.old_km2,
+        new_year: args.lines.year, [`new_${column}`]: label.value, new_md5: r.new_md5, new_km2: r.new_km2, kept_share: r.kept_share,
       });
     }
   }
@@ -326,7 +367,7 @@ async function runPlan(args: LinesArgs, c: Client, identity: string): Promise<nu
 }
 
 const standingLine = (args: LinesArgs, s: { old: number; new: number; refusals: string[] }): string =>
-  `  ${s.new} on the ${args.lines.congress}th's lines, ${s.old} on the plan's old ones, ${s.refusals.length} on neither`;
+  `  ${s.new} on ${"congress" in args.lines ? `the ${args.lines.congress}th's lines` : linesName(args.lines)}, ${s.old} on the plan's old ones, ${s.refusals.length} on neither`;
 
 async function runCheck(args: LinesArgs, c: Client, plan: PlanRow[]): Promise<number> {
   const s = planStanding(plan, await readStored(c, args));
@@ -352,16 +393,16 @@ export async function writeLines(c: Db, args: LinesArgs, plan: readonly PlanRow[
   const stored = await readStored(c, args, true);
   const refusals = [...identityRefusals(stored, districts), ...planStanding(plan, stored).refusals];
   if (refusals.length > 0) throw new Error(`the rows are not the plan's:\n    ${refusals.join("\n    ")}`);
-  const rest = async (): Promise<{ n: number; md5: string }> => (await c.query<{ n: number; md5: string }>(REST_SQL, [LABELS])).rows[0]!;
+  const rest = async (): Promise<{ n: number; md5: string }> => (await c.query<{ n: number; md5: string }>(REST_SQL, [LABELS, rowsChamber(args.lines), "congress" in args.lines ? null : args.states.map((s) => s.abbr)])).rows[0]!;
   const before = await rest();
   const planned = new Map(plan.map((p) => [p.geoid, p]));
   const parents = new Map(stored.map((s) => [s.geoid, s.parent_id]));
   for (const d of districts) {
     const p = planned.get(d.geoid)!;
     const { id } = (await c.query<{ id: string }>(
-      `SELECT public.upsert_district_jurisdiction($1::uuid, $2, $3, $4, t.geoid, 'congressional', $5::jsonb, t.geojson)::text AS id
+      `SELECT public.upsert_district_jurisdiction($1::uuid, $2, $3, $4, t.geoid, $7, $5::jsonb, t.geojson)::text AS id
          FROM pg_temp.district_lines t WHERE t.geoid = $6`,
-      [parents.get(d.geoid), d.name, d.shortName, d.state.fips, JSON.stringify(d.metadata), d.geoid],
+      [parents.get(d.geoid), d.name, d.shortName, d.state.fips, JSON.stringify(d.metadata), d.geoid, rowsChamber(args.lines)],
     )).rows[0]!;
     if (id !== p.id) throw new Error(`${d.geoid} ${d.name}: the write went to ${id}, the plan's row is ${p.id}`);
   }
@@ -430,7 +471,7 @@ export async function runLinesCli(argv: readonly string[], claim: Claim, dsn: st
     console.error(`✗ ${identity} is not the local clone; data:districts:lines:prod is the prod command.`);
     return 2;
   }
-  console.info(`# The ${args.lines.congress}th Congress's district lines (${args.mode}) — ${args.states.map((s) => s.abbr).join(", ")} · ${identity}`);
+  console.info(`# ${planTitle(args.lines)} (${args.mode}) — ${args.states.map((s) => s.abbr).join(", ")} · ${identity}`);
 
   let plan: PlanRow[] = [];
   if (args.mode !== "plan") {

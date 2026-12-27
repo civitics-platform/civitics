@@ -13,6 +13,9 @@
  * (`data:districts -- --congress …`) it takes the same claim, so the rehearsal
  * is the path prod runs. Runbook: docs/OPERATIONS.md §The 120th Congress's
  * district lines.
+ *
+ * One chamber of a state legislature goes the same way, with `--chamber upper
+ * --states mi` in place of `--congress …` (FIX-1572, cc-510).
  */
 
 import { readProdSessionState, runUnderProdSession, withClient } from "../lib/prod-session";
