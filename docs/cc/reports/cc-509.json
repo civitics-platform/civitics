@@ -1,0 +1,43 @@
+{
+  "cc": "509",
+  "prompt": "cc-prompt-509-fix1570-a-list-page-that-timed-out-says-so-and-is-not-held-as-an-empty-one-officials-proposals-institutions-jurisdictions-one-deploy.md",
+  "started_at": "2026-12-27T19:31:32Z",
+  "finished_at": "2026-12-27T20:10:21Z",
+  "head_before": "6698a06e",
+  "head_after": "b05d58fa",
+  "commits": [
+    {
+      "sha": "fa469c58",
+      "subject": "feat(app): a list page whose own list timed out says it didn't load, and nobody holds it — /officials, /proposals, /institutions and /jurisdictions answer 500 where they answered 200 with \"0 officials\" (FIX-1570, cc-509 Item 1)"
+    },
+    {
+      "sha": "142d30cc",
+      "subject": "[skip vercel] docs(fixes): file FIX-1575 (three more pages held as empty) and FIX-1576 (the nav's Donors link is a 404); plan step s5zzg (cc-509 Item 3)"
+    },
+    {
+      "sha": "b05d58fa",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-509 — FIX-1570 closed local-only; FIX-1575 and FIX-1576 filed; 40 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1570"
+  ],
+  "fixes_filed": [
+    "FIX-1575",
+    "FIX-1576"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1570",
+      "what": "Craig's look: a nav click to Officials and to Proposals, and a filter on each, feel no slower than before",
+      "after": "2026-12-27T20:07Z"
+    }
+  ]
+}
