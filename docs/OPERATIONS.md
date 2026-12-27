@@ -1343,8 +1343,8 @@ right since cc-421's push, 2026-12-15 05:17:38Z (the same migration, which
 carries both columns); the search index (`entity_search_index`) takes them at
 its first daily rebuild after that instant (cc-425 read all 17 index rows
 right, rebuilt at 2026-12-15 06:03:13Z). New Mexico's and Puerto Rico's county
-lists are `jurisdiction_page_cache`, which nothing has refreshed since June, so
-they still show the old names (FIX-1520). The before and the after are
+lists are `jurisdiction_page_cache`, right since cc-432 refreshed it on
+2026-12-18 and the daily's since cc-504 (FIX-1520). The before and the after are
 `scripts/fix1510-read-county-names.sql`; the revert is
 `scripts/fix1510-revert-county-names-utf8.sql`, on Craig's word only.
 
@@ -3257,19 +3257,51 @@ Four stores serve pages from a snapshot:
 | `jurisdiction_page_cache` | a jurisdiction's page, by PK (`lookupJurisdictionCache`); `get_jurisdiction_page`; the sitemap's jurisdictions and districts; the empty-leaf noindex on jurisdiction and district pages | `refresh_jurisdiction_page_cache()` | active, and a country or state, or holding an active official, an active institution, a proposal, an active child or a meeting |
 | `agency_page_cache` | `get_agency_page` | `refresh_agency_page_cache()` | active agencies |
 | `gb_page_cache` | `get_gb_page` | `refresh_gb_page_cache()` | active governing bodies |
-| `official_content_ids` | `get_sitemap_official_ids` (the sitemap's officials) | `refresh_official_content_ids()` | active officials that `official_is_content_bearing` |
+| `official_content_ids` | `get_sitemap_official_ids` (the sitemap's officials) | `refresh_official_content_ids()` | officials active or of tier `former` that `official_is_content_bearing` (FIX-1523) |
 
 The three caches upsert and never delete a row. A page with no row is read
-live (`get_*_page_live`). `official_content_ids` is truncated and refilled.
-Nothing checks a row's age.
+live (`get_*_page_live`). `official_content_ids` is one statement: the ids
+that left are deleted, the ones that joined inserted, the rest stamped.
 
-**Nothing scheduled refreshes them.** Their only callers are the post-steps
-of `packages/data/src/scripts/rebuild-entity-connections.ts`. That script has
-been break-glass (`workflow_dispatch` only) since FIX-688 moved the rebuild
+**The daily owns them since 03:17Z 2026-12-27 (cc-504,
+`20261227002000_fix1520_daily_refreshes_page_stores.sql`).**
+`refresh_derived_mvs('daily')` runs the four refreshers after
+`rebuild_all_primary_sources` and before the prunes, each its own unit with
+its own COMMIT, so one that fails does not take the others with it. The
+refreshers themselves did not change. Body `1779de0b…` → `c79ebb6c…`, 13 units
+→ 17; `fix1520-daily-page-stores.test.ts` pins it.
+
+| unit | the clone's daily, 02:51Z 12-27 | prod's first, 06:03Z 12-27 | rows on prod after it |
+|---|---|---|---|
+| `refresh_jurisdiction_page_cache` | 3.3 s | 35.0 s | 62 |
+| `refresh_agency_page_cache` | 2.3 s | 5.7 s | 140 |
+| `refresh_gb_page_cache` | 1.2 s | 2.8 s | 476 (420 before) |
+| `refresh_official_content_ids` | 4.0 s | 13.0 s | 18,521 (18,135 before) |
+| the whole daily | 177.6 s | 223.2 s, 17 of 17 | |
+
+Prod's three dailies before it took 172 to 180 s. The band the slot was given
+is 525 s. One `gb_page_cache` row keeps its June stamp on both databases: its
+body is inactive, so no refresh covers it, and the caches never delete.
+
+- **Nobody runs these by hand on a schedule.** After a load or an untie, the
+  next 06:03Z daily brings the pages up to date.
+- **Out of turn**, when a page should not wait for the morning:
+  `scripts/fix1520-refresh-jurisdiction-pages.sql`,
+  `fix1520-refresh-agency-pages.sql`, `fix1522-refresh-gb-pages.sql` and
+  `fix1523-refresh-sitemap-officials.sql`, each as its header says.
+- **To read it:** `scripts/fix1520-read-daily-page-stores.sql`
+  (`--timeout 30s`): the last three dailies by unit, the four stores' stamps
+  and counts, the live md5s.
+- **To undo it:** `scripts/fix1520-revert-daily-page-stores.sql`, through the
+  gate, as its header says.
+
+**Before that, from 2026-06-28, nothing scheduled refreshed them.** Their only
+callers were the post-steps of
+`packages/data/src/scripts/rebuild-entity-connections.ts`. That script has been
+break-glass (`workflow_dispatch` only) since FIX-688 moved the rebuild
 into pg_cron on 2026-06-28, and the in-database rebuild calls none of the
-four. No `cron.job` command, `job_registry` row or routine names a
-refresher. Every row in a store carries the same `refreshed_at`, and none of
-those instants is the end of a script run: the script's last three runs were
+four. What follows is that record, by date. Every row in a store carried the
+same `refreshed_at`, and none of those instants was the end of a script run: the script's last three runs were
 06-21 (failed), 06-24 (complete) and 06-28 10:28Z (failed).
 
 On prod at 04:07:46Z 12-16 (cc-425):
@@ -3554,7 +3586,8 @@ Craig's go, asked at 03:48Z 12-19.
   (Abigail Doerr, a former council member with no bioguide, so not in the old
   set).
 - R1, the read before and after: `scripts/fix1522-fix1523-read-push.sql`
-  (`--timeout 30s`). Neither store has a scheduled owner. With comments
+  (`--timeout 30s`). Neither store had a scheduled owner then; the daily is
+  theirs since cc-504. With comments
   stripped, no cron job, registry row or routine names a store or a
   refresher. `promote_candidate_to_elected` names `official_content_ids` in a
   comment only.
@@ -4372,9 +4405,8 @@ here. Each derived layer has its owner:
   `refresh-derived-mvs-daily`. Since FIX-1478 (cc-347) the search index keeps
   a former member of Congress (an inactive row with a bioguide) as status
   `former`, labelled `Former <role>`, with no chamber and no `activity_at`;
-- the three page caches and `official_content_ids` have no scheduled owner:
-  nothing has refreshed them since June (FIX-1520, §The page caches and the
-  sitemap's officials set);
+- the three page caches and `official_content_ids` are four units of the same
+  daily (FIX-1520, §The page caches and the sitemap's officials set);
 - `refresh_group_donor_rollup` is weekly.
 
 To land a member's votes, run the re-read walker (§The votes re-read
@@ -5498,7 +5530,9 @@ Every line held, Craig's look read "all as expected", and FIX-1488 closed.
 1. Switch off: `DELETE FROM public.pipeline_state WHERE key =
    'search_index_person_rows';`, on prod as `scripts/fix1488-switch-off.sql`
    behind the gate (cc-450). The next rebuild restores every row.
-2. FIX-1496's revert (`scripts/fix1496-revert-search-index-state.sql`, cc-400)
+2. FIX-1558's revert (`scripts/fix1558-revert-search-level.sql`, cc-504) puts
+   FIX-1496's body (`fd45f82f…`) back, then FIX-1496's
+   (`scripts/fix1496-revert-search-index-state.sql`, cc-400)
    puts file 2's body (`57b6eef5…`) back. Its guard admits `fd45f82f…` or
    `57b6eef5…`. The next rebuild writes `state` from the key alone again.
 3. `scripts/fix1488-revert-person-search-rows.sql`: the four old bodies behind
@@ -5776,11 +5810,41 @@ Run 1's extra 120 s is the `_conn` stage (`ec_stats_table_currency()`'s
 fingerprint probe and the stats read), not the body: outside `_conn` the two
 runs took about 95 s and 67 s. Prod's daily unit, switch off: 153.1 s (12-11), 147.8 s (12-12).
 
-**Reverts, in order (from cc-400).** `scripts/fix1496-revert-search-index-state.sql`
+**Reverts, in order (from cc-504).** `scripts/fix1558-revert-search-level.sql`
+puts `fd45f82f…` back first. Then `scripts/fix1496-revert-search-index-state.sql`
 puts file 2's body (`57b6eef5…`) back; its guard admits `fd45f82f…` or
 `57b6eef5…`. `scripts/fix1488-revert-person-search-rows.sql`'s guard admits
 only `57b6eef5…` or `7fde9dce…`, so the order is FIX-1496's, then FIX-1488's,
 then FIX-1478's. Nothing on prod is reverted without Craig.
+
+#### The index's level: the District and the territories (FIX-1558, cc-504)
+
+`jurisdiction_level` comes from the jurisdiction's type, in four CASEs of
+`rebuild_entity_search_index` (officials, a person's one row, jurisdictions,
+institutions). Until `20261227001000` they knew `country`, `state` and the
+local types, so everything on a `federal_district` or an
+`unincorporated_territory` had no level and the State filter left it out: the
+District's mayor, five governors, Puerto Rico's legislature, the councils.
+Both types now read `state`. The House delegates stay `federal`: their level
+comes from the body they sit in. Body `fd45f82f…` → `534ce69e…`;
+`fix1558-search-level.test.ts` pins it.
+
+On the clone's daily of 02:51:06Z 12-27, 115 of the 358,526 rows there before
+and after changed level, each from none to `state`: 94 officials, 15
+institutions and 6 jurisdictions, all in the six places.
+
+**What prints it.** The LEVEL column of `/search`'s table. On the place's own
+row it prints the place's type ("Federal district", "Unincorporated
+territory"), which the row carries
+(`apps/civitics/src/lib/browse/level-label.ts`). An official's or an
+institution's row does not carry the type of place, so there it prints State.
+The State filter, its count and "Same level: State" name the filter.
+
+**On prod** the first daily on the new body (06:03Z 12-27, the search unit
+124.4 s) gave a level to all 102 officials there who had none: Puerto Rico 82,
+the District 16, and the governors of American Samoa, Guam, the Northern
+Marianas and the Virgin Islands. The six places and their 21 institutions read
+`state` too. No official in the index is without a level.
 
 #### An official's state (cc-396, FIX-1498)
 
@@ -6989,8 +7053,8 @@ is left.
   with the same counts (cc-474, below). It is done on both.**
 - **Then refresh the agency pages** when its NOTICE counts any in
   `agency_page_cache` (9 on the clone): `scripts/fix1520-refresh-agency-pages.sql`.
-  Until then those pages list a law with a link to no page. Nothing schedules that
-  refresh.
+  Until then those pages list a law with a link to no page. Since cc-504 the 06:00Z
+  daily does it anyway: run the file only for a refresh out of turn.
 
 **The switch.** The run writes only while `pipeline_state`
 `agency_leadership_apply` reads `{"enabled": true}`. With no row, any other
@@ -7323,7 +7387,8 @@ as one person.
   in Git Bash; PowerShell's `>` writes UTF-16, which the restore cannot read). A line a row,
   `FIX-1469 removed {…}`, holds the whole of what it took, and the restore is written from it.
 
-**The order after it:** `data:plum-book --force`, agency-leadership, **the restore**, then
+**The order after it:** `data:plum-book --force`, agency-leadership, **the restore**. The
+agency pages follow at the next 06:00Z daily (FIX-1520), or at once by
 `scripts/fix1520-refresh-agency-pages.sql`. The first two give each appointee a row of their
 own, or the PLUM Book row of theirs already at that agency. Search and the connection counts
 follow by their own schedules. One agency's stored appointment count, the FTC's, stays one too
@@ -7528,7 +7593,7 @@ never by a title: on the clone five of the Postal Service's board are titled Gov
 | `/search`, the office's page | as before |
 
 - **The state's page reads the governor live,** not from `jurisdiction_page_cache`, which
-  nothing refreshes on a schedule (FIX-1520). The page is kept 300 seconds and so is each
+  the daily refreshes once a day (FIX-1520). The page is kept 300 seconds and so is each
   read on it, so a change can take two visits and about ten minutes to show.
 - **A failed read** is a degraded read there: that render is not kept. In My
   representatives it costs the governor alone, and the log has
