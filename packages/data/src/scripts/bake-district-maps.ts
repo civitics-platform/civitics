@@ -25,6 +25,10 @@
  * `<st>-counties.json`, and a manifest, under maps/<that Congress's year>/.
  * The Census had no cartographic file for the 120th (read 2026-12-26). Its
  * TIGER shapes run out to sea; the cut draws a coast as the yearly files do.
+ * A state chamber whose rows hold that same TIGER year's lines (FIX-1572,
+ * cc-510) is baked with them: its `<st>-sldu.json` or `<st>-sldl.json`, and its
+ * state's `<st>-counties.json`, which lists the districts. So load everything
+ * the folder holds, then bake once.
  *
  * Flags: --year 2024, --out <dir> (default apps/civitics/public/maps/<year>
  * from the repo root), --only <states|cd|sldu|sldl|counties|places>,
@@ -103,7 +107,7 @@ import {
   type ShapeRef,
 } from "./bake-district-maps-lib";
 import { openCensusShapefile } from "../lib/census-shapefile";
-import { linesOf, linesFileName, type CongressLines } from "../pipelines/districts-tiger/congress-lines";
+import { chamberLinesOf, linesOf, linesFileName, type CongressLines } from "../pipelines/districts-tiger/congress-lines";
 
 // ── constants ────────────────────────────────────────────────────────────────
 
@@ -355,13 +359,13 @@ CREATE TEMP TABLE cut_piece (geoid text, g geometry);
 CREATE INDEX ON cut_piece USING gist (g);
 CREATE TEMP TABLE cut_sliver (g geometry)`;
 
-async function cutState(c: Client, fips: string, outline: Polygon | MultiPolygon): Promise<{ cut: Array<{ geoid: string; name: string; geojson: string; share: number }>; slivers: number }> {
+async function cutState(c: Client, fips: string, chamber: string, outline: Polygon | MultiPolygon): Promise<{ cut: Array<{ geoid: string; name: string; geojson: string; share: number }>; slivers: number }> {
   await c.query("TRUNCATE cut_outline, cut_district, cut_piece, cut_sliver");
   await c.query("INSERT INTO cut_outline SELECT ST_MakeValid(ST_GeomFromGeoJSON($1))", [JSON.stringify(outline)]);
   await c.query(
     `INSERT INTO cut_district SELECT census_geoid, name, boundary_geometry FROM public.jurisdictions
-      WHERE type = 'district' AND metadata->>'chamber' = 'congressional' AND left(census_geoid, 2) = $1`,
-    [fips],
+      WHERE type = 'district' AND metadata->>'chamber' = $2 AND left(census_geoid, 2) = $1`,
+    [fips, chamber],
   );
   const slivers = await c.query(
     `INSERT INTO cut_sliver SELECT (ST_Dump(ST_CollectionExtract(ST_Difference(o.g, u.g), 3))).geom
@@ -380,36 +384,48 @@ async function cutState(c: Client, fips: string, outline: Polygon | MultiPolygon
   return { cut: rows, slivers: slivers.rowCount ?? 0 };
 }
 
-/** Puts the clone's shapes for the states on `lines` in place of the cartographic file's; returns those states. */
-async function useCongressLines(c: Client, lines: CongressLines, features: Record<Layer, FileFeature[]>): Promise<string[]> {
-  const on = await c.query<{ st: string; fips: string; n: number; loaded: number }>(
-    `SELECT metadata->>'state_abbr' AS st, left(census_geoid, 2) AS fips, count(*)::int AS n,
-            (count(*) FILTER (WHERE metadata->>'cd_session' = $1 AND metadata->>'tiger_year' = $2))::int AS loaded
-       FROM public.jurisdictions WHERE type = 'district' AND metadata->>'chamber' = 'congressional'
-      GROUP BY 1, 2 HAVING bool_or(metadata->>'cd_session' = $1) ORDER BY 1`,
+/** The states whose rows hold the lines being baked, by layer. */
+type LinesStates = Record<"cd" | "sldu" | "sldl", string[]>;
+
+/**
+ * Puts the clone's shapes for the states on `lines`, and for the state chambers
+ * on the same TIGER year's, in place of the cartographic file's.
+ */
+async function useLines(c: Client, lines: CongressLines, features: Record<Layer, FileFeature[]>): Promise<LinesStates> {
+  const { rows } = await c.query<{ layer: keyof LinesStates; chamber: string; st: string; fips: string; n: number; loaded: number }>(
+    `SELECT CASE metadata->>'chamber' WHEN 'congressional' THEN 'cd' WHEN 'upper' THEN 'sldu' ELSE 'sldl' END AS layer,
+            metadata->>'chamber' AS chamber, metadata->>'state_abbr' AS st, left(census_geoid, 2) AS fips, count(*)::int AS n,
+            (count(*) FILTER (WHERE metadata->>'tiger_year' = $2 AND COALESCE(metadata->>'cd_session', $1) = $1))::int AS loaded
+       FROM public.jurisdictions WHERE type = 'district' AND metadata->>'chamber' IN ('congressional', 'upper', 'lower')
+      GROUP BY 1, 2, 3, 4 HAVING bool_or(metadata->>'tiger_year' = $2) ORDER BY 1, 3`,
     [String(lines.congress), lines.year],
   );
-  if (on.rows.length === 0) throw new Error(`--lines ${lines.congress}: no row on the clone holds the ${lines.congress}th's lines; load them first (lines-load.ts)`);
-  const partly = on.rows.filter((r) => r.loaded !== r.n);
-  if (partly.length > 0) throw new Error(`--lines ${lines.congress}: loaded in part: ${partly.map((r) => `${r.st} ${r.loaded} of ${r.n}`).join(", ")}`);
-  console.info(`\n── the ${lines.congress}th's lines, cut to the cartographic outline`);
+  const on: LinesStates = { cd: [], sldu: [], sldl: [] };
+  for (const r of rows) on[r.layer].push(r.st);
+  if (on.cd.length === 0) throw new Error(`--lines ${lines.congress}: no row on the clone holds the ${lines.congress}th's lines; load them first (lines-load.ts)`);
+  const partly = rows.filter((r) => r.loaded !== r.n);
+  if (partly.length > 0) throw new Error(`--lines ${lines.congress}: loaded in part: ${partly.map((r) => `${r.st} ${r.layer} ${r.loaded} of ${r.n}`).join(", ")}`);
+  console.info(`\n── the ${lines.congress}th's lines, and the state chambers on TIGER ${lines.year}'s, cut to the cartographic outline`);
   await c.query(CUT_TABLES);
-  for (const r of on.rows) {
+  for (const r of rows) {
     const outline = features.states.find((f) => f.props["STATEFP"] === r.fips);
     if (!outline) throw new Error(`${r.st}: no outline`);
     const t0 = Date.now();
-    const { cut, slivers } = await cutState(c, r.fips, outline.geometry);
+    const { cut, slivers } = await cutState(c, r.fips, r.chamber, outline.geometry);
     const share = cut.reduce((a, x) => a + Number(x.share), 0);
-    console.info(`  ${r.st}: ${cut.length} districts, ${(100 * share).toFixed(4)} % of the outline, ${slivers} slivers given to a neighbour, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-    if (cut.length !== r.n || Math.abs(share - 1) > 1e-4) throw new Error(`${r.st}: the cut districts do not tile the outline`);
-    features.cd = features.cd.filter((f) => f.props["STATEFP"] !== r.fips);
+    console.info(`  ${r.st} ${r.layer}: ${cut.length} districts, ${(100 * share).toFixed(4)} % of the outline, ${slivers} slivers given to a neighbour, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+    if (cut.length !== r.n || Math.abs(share - 1) > 1e-4) throw new Error(`${r.st} ${r.layer}: the cut districts do not tile the outline`);
+    features[r.layer] = features[r.layer].filter((f) => f.props["STATEFP"] !== r.fips);
     const edge = polygonParts(outline.geometry).map((p) => p.coordinates as Ring[]);
     const shapes = dropCutPoints(cut.map((x) => (JSON.parse(x.geojson) as MultiPolygon).coordinates as Ring[][]), edge);
     cut.forEach((x, i) => {
-      features.cd.push({ props: { STATEFP: r.fips, GEOID: x.geoid, NAMELSAD: x.name }, geometry: { type: "MultiPolygon", coordinates: shapes[i]! } });
+      features[r.layer].push({
+        props: { STATEFP: r.fips, GEOID: x.geoid, NAMELSAD: x.name, NAME: x.geoid.slice(2) },
+        geometry: { type: "MultiPolygon", coordinates: shapes[i]! },
+      });
     });
   }
-  return on.rows.map((r) => r.st);
+  return on;
 }
 
 // ── projection: a planar MultiPolygon in screen units ────────────────────────
@@ -893,7 +909,11 @@ async function main(): Promise<void> {
   const c = new Client({ connectionString: url, connectionTimeoutMillis: 5000 });
   await c.connect();
   // Before the read-only transaction: it makes temporary tables, and writes nothing else.
-  const linesStates = lines ? await useCongressLines(c, lines, features) : null;
+  const linesOn = lines ? await useLines(c, lines, features) : null;
+  const linesStates = linesOn ? [...new Set(Object.values(linesOn).flat())].sort(cmp) : null;
+  /** Whether a state's file of a layer is written: with --lines, only where its lines changed, and those states' counties. */
+  const writesFor = (layer: "cd" | "sldu" | "sldl" | "counties", st: string): boolean =>
+    linesOn ? !args.dryRun && (layer === "counties" || linesOn[layer].includes(st)) : writes(layer);
   await c.query("BEGIN READ ONLY");
   const allRows = await readRows(c);
   const stateRowByParent = new Map<string, JRow>();
@@ -1218,7 +1238,7 @@ async function main(): Promise<void> {
     const outline = project(stShape.geometry, proj);
     if (!outline) throw new Error(`${st}: the outline did not project`);
 
-    if ((writes("states") || writes("cd")) && !reports.states.stopped && !reports.cd.stopped) {
+    if (((!lines && writes("states")) || writesFor("cd", st)) && !reports.states.stopped && !reports.cd.stopped) {
       const cdJoined = joins.cd.joined.filter((x) => x.shape.stateFp === fp);
       let cdDrawn: Drawn[];
       if (cdJoined.length === 1 && isAtLargeCd(cdJoined[0]!.shape.key)) {
@@ -1240,7 +1260,7 @@ async function main(): Promise<void> {
     }
 
     for (const layer of ["sldu", "sldl", "counties"] as const) {
-      if (!writes(layer)) continue;
+      if (!writesFor(layer, st)) continue;
       const file = `${lower}-${layer}.json`;
       if (reports[layer].stopped) {
         notWritten[file] = `layer stopped: ${reports[layer].stopped}`;
@@ -1354,21 +1374,25 @@ async function main(): Promise<void> {
     not_written: sortedNotWritten,
   };
   // --lines: what differs from the yearly folder, and the join of the two layers it writes.
-  const { cd, counties } = manifest.digests as Record<Layer, LayerReport["digest"]>;
-  const linesManifest = lines && linesStates && {
+  const { cd, sldu, sldl, counties } = manifest.digests as Record<Layer, LayerReport["digest"]>;
+  const linesManifest = lines && linesOn && {
     year: Number(lines.year),
     base_year: year,
     lines: {
       congress: lines.congress,
-      states: linesStates,
-      source: linesStates.map((st) => linesFileName(lines, stateShapeByPostal.get(st)!.stateFp)),
-      cut: `the Census had no cartographic file for the ${lines.congress}th Congress: these are its TIGER/Line shapes, read from the loaded rows and cut to each state's outline in ${sources.states.file}; every other state in us-cd.json is ${sources.cd.file}'s`,
+      states: linesOn.cd,
+      source: linesOn.cd.map((st) => linesFileName(lines, stateShapeByPostal.get(st)!.stateFp)),
+      chambers: (["upper", "lower"] as const).flatMap((chamber) => {
+        const from = chamberLinesOf(chamber, lines.year);
+        return linesOn[from.layer as "sldu" | "sldl"].map((st) => ({ state: st, layer: from.layer, source: linesFileName(from, stateShapeByPostal.get(st)!.stateFp) }));
+      }),
+      cut: `the Census had no cartographic file for the ${lines.congress}th Congress: these are its TIGER/Line shapes, read from the loaded rows and cut to each state's outline in ${sources.states.file}; every other state in us-cd.json is ${sources.cd.file}'s. The state chambers are cut the same way`,
     },
     sources: { states: manifest.sources["states"], cd: manifest.sources["cd"], counties: manifest.sources["counties"] },
     projection: manifest.projection,
     simplify: manifest.simplify,
     properties: manifest.properties,
-    digests: { cd, counties },
+    digests: { cd, sldu, sldl, counties },
     digest_sql: manifest.digest_sql,
     county_districts: manifest.county_districts,
     files: manifest.files,
