@@ -2151,3 +2151,4 @@
 2026-12-27 | FIX-1534 | 9ff372dc | prod-only | [skip vercel] chore(fixes): record FIX-1534 on prod — no state legislator's, member's or candidate's row holds a confirmation it took by name, unless the pair was read as one person
 2026-12-27 | FIX-1553 | dfdfc9a5 | local-only | fix(app): the directory leaves out judges and supervisors whose source doesn't say who still serves; the House map colors a district by its sitting member (FIX-1569, FIX-1553, cc-505 Item 1)
 2026-12-27 | FIX-1569 | dfdfc9a5 | local-only | fix(app): the directory leaves out judges and supervisors whose source doesn't say who still serves; the House map colors a district by its sitting member (FIX-1569, FIX-1553, cc-505 Item 1)
+2026-12-27 | FIX-1566 | 1766fbfd | local-only | [skip vercel] feat(judges): who serves as a federal judge comes from the Federal Judicial Center's list, and CourtListener's writer keeps other sources' ids (FIX-1566, cc-507 Item 2)
