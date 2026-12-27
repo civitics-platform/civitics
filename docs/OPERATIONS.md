@@ -1186,7 +1186,8 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:maps:bake` | Census cartographic boundary files → the static district maps under `apps/civitics/public/maps/<year>/` (annual, after `data:districts`; local clone only; see "District maps — the bake" below) | Free |
 | `data:openstates` | OpenStates → state legislators | Free |
 | `data:governors` | Wikidata → who holds each state's governorship; dry until switched on (FIX-1551; see "Who is a state's governor" below) | Free |
-| `data:courtlistener` | CourtListener → judges | Free |
+| `data:courts` | CourtListener → federal judges' names, and court opinions | Free |
+| `data:federal-judges` | Federal Judicial Center → which federal judges serve, on which court, since when; dry until switched on (cc-507; see "Which federal judges serve" below) | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
 | `data:ai-summaries` | AI plain-language summaries via Claude Haiku | ~$0.035/run |
 | `data:tag-ai` | AI-based topic/issue classification | ~$0.60/run |
@@ -1279,6 +1280,7 @@ person edits a line or runs a script. The Congress rows are read in full in
 | the Census year and session: `TIGER_YEAR`, `CD_SESSION = "119"` and `CD119FP` (`districts-tiger`), the same in the map bake, `MAP_YEAR` in the app | when Census publishes new lines | the districts load, the drawn maps, an address's district | **no**, and they move together: a `cd120` file has no `CD119FP`, so `CD_SESSION` alone loads nothing | none |
 | the election dates (`elections/calendar.ts`) | after each election | `next_election_date`, weekly | yes, until the lists run out in 2032 | FIX-022 |
 | the governors (`governors/rule.ts`), by the start and end Wikidata's office gives | inauguration days: 20 between 1 and 19 January 2027 | the nightly's governors' pass | yes once its switch is on; it is off, so nothing is stored | FIX-1551 |
+| the federal judges (`federal-judges/rule.ts`), by the commission, senior and termination dates of the Judicial Center's file | any week | the weekly federal judges' pass | yes once its switch is on | FIX-1566 |
 | the President and Vice President (`executive/seed.ts`) | 20 January 2029 | the nightly's executive seed | no | FIX-321 |
 | the State of Franklin's open comment periods (`seed/franklin/index.ts`) | 2026-12-31 | the demo's five open proposals | no: a new date and a re-seed | none |
 
@@ -7156,9 +7158,9 @@ as one person.
   post. A name is not evidence, and a state in common is a hint. Change a verdict in the file
   and commit it.
 - **When the store has moved since,** fill the file again from a new reading: the verdicts
-  stay with their pairs, and a new pair comes in `unknown`, not read. The weekly
-  CourtListener run does move it: it writes a judge's `source_ids` whole, so the PLUM id goes
-  and the appointment stays.
+  stay with their pairs, and a new pair comes in `unknown`, not read. Until cc-507 the weekly
+  CourtListener run moved it: it wrote a judge's `source_ids` whole, so the PLUM id went and
+  the appointment stayed (FIX-1566).
   `node scripts/db-query.mjs --prod --raw --timeout 30s --file scripts/fix1469-read-name-tied-rows.sql > <read.txt>`,
   then `node scripts/fix1469-name-tied-pairs.mjs facts --read <read.txt> --tsv <file.tsv> --out <file.tsv>`.
 - **Write the SQL from it:** `node scripts/fix1469-name-tied-pairs.mjs untie --tsv <file.tsv> [--unknown] --out <file.sql>`.
@@ -7473,6 +7475,107 @@ and nothing is decided; the nightly records it `failed` and its phase stays gree
 `new`, `changed`, or `ended:` with where the end came from. A second run over the same
 answers plans nothing. In January 2027 a plan ends 20 governors and inserts 20, between
 01-01 and 01-19.
+
+### Which federal judges serve (federal-judges) (FIX-1566, cc-507)
+
+`pipelines/federal-judges/` runs in the nightly's weekly block, right after
+CourtListener's pass, and by hand as `pnpm --filter @civitics/data data:federal-judges`.
+It covers the Supreme Court, the thirteen courts of appeals, and every judge
+CourtListener has brought us. `rule.ts` says where a judge stands on a day, `plan.ts`
+what to write, `source.ts` reads the file, `index.ts` runs.
+
+**Where it is on.** The clone, since cc-507. Not prod.
+
+**The source is the Federal Judicial Center's** Biographical Directory of Article III
+judges, a public government work: one file,
+`https://www.fjc.gov/sites/default/files/history/judges.csv`, one line a judge with up to
+six services, made new each night at about 06:05Z. Its page asks that published references
+cite "History of the Federal Judiciary, http://www.fjc.gov, Federal Judicial Center,
+Washington, DC". No key. Its robots.txt asks for 30 seconds between requests; a run makes
+one. The columns on sex, race and birthplace are not read.
+
+CourtListener names judges and often holds no end date. Its writer took a missing one as
+serving, and on the clone 32 of 156 judges so marked had left, Souter, Stevens and O'Connor
+among them ([`docs/audits/2026-12-27-federal-judges.md`](audits/2026-12-27-federal-judges.md)).
+
+**The rule, by date.**
+
+- A service is in force once its commission, or a recess appointment, has begun, until its
+  termination. A judge with a death on the file serves nowhere. A date written in advance
+  counts from its day.
+- A judge with one in force serves. With a senior date on it they serve without the seat, and
+  the title says Senior. A justice who has retired and is living has a senior date in the file
+  too: the title would read "Senior Associate Justice". Anthony Kennedy and Stephen Breyer are
+  the two, and neither has a row.
+- The court is that of the latest commission in force. For a judge who has left, it is the
+  court they left last, and `term_end` is that day.
+- A court we keep no body for (every district court) gives the row no body, and its name in
+  `metadata.court_name`.
+
+**Whose row it is.** The Center's `nid` on the row (`source_ids.fjc_nid`) first. Else the
+surname, court and commission day of one service. Else CourtListener's own link, which its
+writer keeps as `source_ids.fjc_jid` (the Center's older id). One row to one judge, or no
+match. A row of CourtListener's that matches nobody is never active; the plan's `unmatched`
+says what is missing.
+
+**What a run writes.** On a matched row: `fjc_nid`, `is_active`, `tier` (`elected` while they
+serve, `former` after), `term_start`, `term_end`, the court's body and `role_title`: Chief
+Justice, Associate Justice, Circuit Judge or District Judge, with "Senior " before it. Never
+the name, and no other source's id or key. A judge in active service on one of the fourteen
+courts with no row gets one, `metadata.source` `fjc_judges`. No row outside the judges' is
+written, and none is deleted.
+
+**What CourtListener's writer may still write.** On a row with an `fjc_nid`: names and ids. On
+any other: its dates and court too, but never that a judge serves. It merges `source_ids` and
+`metadata`, the incoming key winning, and writes only what differs.
+
+**The switch.** The pass writes only while `pipeline_state` `federal_judges_apply` reads exactly
+`{"enabled": true}`. With no row, any other value, or a read that fails, it is dry: it reads,
+decides, and writes only its own `data_sync_log` row (pipeline `federal_judges`), with
+`metadata.dry_run: true`. `scripts/federal-judges-switch-on.sql` writes the row and `-off.sql`
+takes it out.
+
+**When a run refuses.** A file of fewer than 3,500 judges, or of fewer than 7 justices in active
+service, is not whole: the run fails, writes nothing, and turns the nightly's phase red. So does
+a column gone from the file. A site that does not answer (it was silent for ten minutes on
+2026-12-27) is asked once more after 30 seconds, then recorded `failed`, and the phase stays green.
+
+**The arguments.** `--dry-run` holds whatever the switch says. `--plan <file>` writes the whole
+plan. `--file <judges.csv>` reads a kept copy and asks the site for nothing; fetch it with
+`curl -R`, which keeps the file's own date. `data:federal-judges:prod` runs against prod under
+the supervised session's claim; with `--dry-run` it takes none.
+
+**How to read a plan.** `source`: the file's own date (`dated`) and its newest entry. `counts`
+first, then:
+
+| key | what it holds |
+|---|---|
+| `courts` | each court's seats by law, how many read active before, how many are in active service, how many senior |
+| `stops` | who stops reading active, with the end and the Center's reason |
+| `made` | who gets a row |
+| `unmatched` | CourtListener rows that match nobody, what is missing, and the Center's judges of that name (`near`) |
+| `same_name` | any other row under a made judge's name: for the person linker's reader, not joined |
+| `nid_gone`, `duplicates` | rows whose `fjc_nid` the file no longer has, and second rows of one: left as they are |
+| `link_differs` | matched rows whose CourtListener link names another judge |
+| `rows` | every write, with `before` and `after` |
+
+A second run over the same file plans nothing.
+
+**On prod, in this order,** from the primary's `packages/data`:
+
+1. Let one weekly CourtListener run on this code go first: it brings the links. Its log row's
+   `metadata.judges.linked_to_fjc` is over 0. Without them Priscilla Owen's row matches nobody, and
+   Priscilla Richman gets a second one.
+2. `pnpm run data:federal-judges:prod -- --dry-run --plan <plan-dry.json>`, and read it.
+3. `scripts/federal-judges-switch-on.sql`, by the gated line in its header.
+4. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "federal judges" --then "pnpm run data:federal-judges:prod -- --plan <plan-applied.json>"`
+5. Step 2 again: it plans nothing.
+
+**The way back.** `scripts/federal-judges-switch-off.sql` first, or the next weekly run writes it
+all again. Then `pnpm run data:federal-judges:prod -- --undo <plan-applied.json>`: each changed row
+gets its `before` where it still reads what the run wrote, a row written since is left and named,
+and a made row stays, not active. With `--dry-run` it counts and writes nothing. On the clone it put
+back all 357 changed rows exactly.
 
 ### Windows-Specific: Exit Code Fix
 

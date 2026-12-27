@@ -68,6 +68,7 @@ steps:
   - {id: s5zza, kind: cc, ref: "cc-501", title: "the officials directory lists people who hold office, and a state's legislators", done: 2026-12-26}
   - {id: s5zzb, kind: cc, ref: "cc-502", title: "federal posts untied from rows they were put on by name, on prod (FIX-1469, FIX-1534)", done: 2026-12-27}
   - {id: s5zzd, kind: cc, ref: "cc-505", title: "the directory lists only sources that know who serves; the graph's House map reads the sitting member (FIX-1553)", done: 2026-12-27}
+  - {id: s5zze, kind: cc, ref: "cc-507", title: "who serves as a federal judge, from the Federal Judicial Center (FIX-1566)", done: 2026-12-27}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -576,6 +577,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   The graph's House map colors a district by its sitting member, by state and number
   (FIX-1553, `apps/civitics/src/lib/district-maps/map-officials.ts`): 80 blank districts
   became 4, all vacant.
+- **cc-507** (s5zze) took who serves as a federal judge from the Federal Judicial Center's list,
+  where a missing end date had been read as serving: on the clone 32 of 156 had left. The Supreme
+  Court reads its nine and each court of appeals its seats, 111 judges got a row, and
+  CourtListener's writer keeps other sources' ids (FIX-1566). It is dry on prod until its switch
+  is on, supervised (OPERATIONS §Which federal judges serve).
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

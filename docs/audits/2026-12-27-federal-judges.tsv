@@ -1,0 +1,158 @@
+list	name	row	courtlistener	fjc_nid	court	title	since	end	reason_or_what_is_missing	other_rows_of_the_name_or_the_centers_near_judges
+left	Diane Wood	4986dce6-cece-4a44-a73c-b42f13f04421	3535	1390036	Seventh Circuit	Circuit Judge	1995-06-30	2024-04-30	Retirement	
+left	Ralph Winter	0c9201de-4378-4b99-a612-afd602531e7b	3518	1389966	Second Circuit	Circuit Judge	1981-12-10	2020-12-08	Death	
+left	Ann Williams	a619c811-2d33-42e8-a91d-af49fc969e36	3481	1389816	Seventh Circuit	Circuit Judge	1999-11-15	2018-01-16	Retirement	
+left	Harry Wellford	c22b0286-5d27-44ef-8710-2a4f77ce1df5	3420	1389576	Sixth Circuit	Circuit Judge	1982-08-20	2021-04-17	Death	
+left	Paul Watford	bfbfb4be-cb33-4131-ba20-a36e229d8e68	3385	1393991	Ninth Circuit	Circuit Judge	2012-05-22	2023-05-31	Resignation	
+left	Thomas Vanaskie	1f6e5097-3e5c-4c78-864d-cb22a405f54b	3309	1389126	Third Circuit	Circuit Judge	2010-04-26	2019-01-02	Retirement	
+left	Franklin Van Antwerpen	b627ea0d-a899-49cb-9eae-f2c6e8ca3776	3294	1389056	Third Circuit	Circuit Judge	2004-05-24	2016-07-25	Death	
+left	Stephen Trott	8afc33fc-df83-4a68-94dd-2157f40344de	3267	1388956	Ninth Circuit	Circuit Judge	1988-03-25	2026-12-12	Retirement	
+left	Juan Torruella	cad16dda-429d-4b64-bc22-af1b69e7ae56	3246	1388876	First Circuit	Circuit Judge	1984-10-04	2020-10-26	Death	
+left	John Tinder	95fe5961-d067-43d9-90cb-8f1f3ba880c8	3235	1388836	Seventh Circuit	Circuit Judge	2007-12-21	2015-10-09	Retirement	
+left	Chester Straub	7d350406-b7c2-4aa9-99d3-b2da976600e0	3124	1390726	Second Circuit	Circuit Judge	1998-06-03	2024-07-13	Death	
+left	John Stevens	069ea700-8a1d-48f9-9601-9f9d1a6602a7	3104	1388326	Supreme Court	Associate Justice	1975-12-17	2019-07-16	Death	
+left	Walter Stapleton	d6b6852c-91ec-4f69-ba87-2dae66ada1ea	3082	1388251	Third Circuit	Circuit Judge	1985-04-04	2024-11-23	Death	
+left	Norman Stahl	c0c0903e-b862-4e4d-be9b-3ca23a2e3b3d	3073	1388211	First Circuit	Circuit Judge	1992-06-30	2023-04-08	Death	
+left	David Souter	cd978d65-5164-479c-8fa9-f8a294acea37	3046	1388096	Supreme Court	Associate Justice	1990-10-03	2025-05-08	Death	
+left	Dolores Sloviter	dadaa84e-5be9-489f-972f-d663663a0a6b	2997	1387916	Third Circuit	Circuit Judge	1979-06-21	2022-10-12	Death	
+left	Dennis Shedd	853955d4-607e-472a-9c98-5e3438331c4d	2938	1387711	Fourth Circuit	Circuit Judge	2002-11-26	2022-05-02	Retirement	
+left	Bruce Selya	bb1881fd-983b-4bd1-aa7b-1016273e5bfe	2904	1387581	First Circuit	Circuit Judge	1986-10-14	2025-02-22	Death	
+left	William Riley	24b7841a-119b-48f7-a981-945dd53a95eb	2723	1391291	Eighth Circuit	Circuit Judge	2001-08-03	2023-01-27	Death	
+left	Stephen Reinhardt	f6d95ab0-7873-47f0-8cdf-32cdf98db58b	2694	1386841	Ninth Circuit	Circuit Judge	1980-09-11	2018-03-29	Death	
+left	Thomas Reavley	155480af-7d41-4200-afa6-8ac6e79ae255	2675	1386766	Fifth Circuit	Circuit Judge	1979-07-13	2020-12-01	Death	
+left	Harry Pregerson	532a88dc-22c0-4cb9-8d43-a3fb682f5d47	2621	1386571	Ninth Circuit	Circuit Judge	1979-11-02	2017-11-25	Death	
+left	Edward Prado	d6e28fac-f594-4d90-a9af-a0d63e65829b	2612	1386541	Fifth Circuit	Circuit Judge	2003-05-05	2018-04-02	Retirement	
+left	Richard Posner	fa3ddf88-a603-499b-99a1-260782bf6614	2606	1386511	Seventh Circuit	Circuit Judge	1981-12-01	2017-09-02	Retirement	
+left	Rosemary Pooler	c3ec3d66-d363-4a97-aeb6-8cc496643ea7	2594	1386451	Second Circuit	Circuit Judge	1998-06-03	2023-08-10	Death	
+left	Kathleen O'Malley	75c93b9d-421d-452a-a9ae-6b62312356c2	2454	1385911	Federal Circuit	Circuit Judge	2010-12-27	2022-03-11	Retirement	
+left	Sandra O'Connor	d277388a-1207-49b5-ad69-6afab5957089	2449	1385891	Supreme Court	Associate Justice	1981-09-22	2023-12-01	Death	
+left	John Noonan	fe444609-d8d0-4aed-bc52-2c9384cd877b	2422	1385791	Ninth Circuit	Circuit Judge	1985-12-17	2017-04-17	Death	
+left	Diana Murphy	fa7ee8b4-3ee4-4d0d-9cff-8bc32d2a4452	2355	1385516	Eighth Circuit	Circuit Judge	1994-10-11	2018-05-16	Death	
+left	Herbert Milburn	0b6b2d24-7b47-4627-a550-c41232eebb40	2244	1385111	Sixth Circuit	Circuit Judge	1984-10-04	2016-04-01	Death	
+left	Gilbert Merritt	0bb1e510-4098-4c51-8012-a23161bd700d	2226	1385046	Sixth Circuit	Circuit Judge	1977-10-31	2022-01-17	Death	
+left	Michael Melloy	492c9e42-81cc-4c9b-a452-405e4e654226	2213	1384996	Eighth Circuit	Circuit Judge	2002-02-14	2026-10-20	Death	
+serves_and_read_not_active	Amy Barrett	867fb33d-8dfe-4db8-95f6-d763fe0f3220	8543	3979311	Supreme Court	Associate Justice	2020-10-26		in active service	
+serves_and_read_not_active	Carl Stewart	6c3d8b99-5b71-4a89-8bc0-692e90a4b23d	3107	1388336	Fifth Circuit	Circuit Judge	1994-05-09		in active service	
+serves_and_read_not_active	Norman Smith	6369cd50-6c9e-43a6-849f-f2ff48239ccf	3016	1392521	Ninth Circuit	Senior Circuit Judge	2007-03-19		senior since 2018-08-11	
+made	Nancy Gbana Abudu			13651551	Eleventh Circuit	Circuit Judge	2023-05-26		in active service, and had no row	
+made	Seth Robert Aframe			13761681	First Circuit	Circuit Judge	2024-05-23		in active service, and had no row	
+made	G. Steven Agee			1392706	Fourth Circuit	Circuit Judge	2008-07-01		in active service, and had no row	
+made	Samuel A. Alito Jr.			1377101	Supreme Court	Associate Justice	2006-01-31		in active service, and had no row	
+made	Robert Edwin Bacharach			1394126	Tenth Circuit	Circuit Judge	2013-02-28		in active service, and had no row	
+made	David Jeremiah Barron			1394531	First Circuit	Circuit Judge	2014-05-23		in active service, and had no row	
+made	DeAndrea Gist Benjamin			13233251	Fourth Circuit	Circuit Judge	2023-02-21		in active service, and had no row	
+made	Nicole Gina Berner			13761561	Fourth Circuit	Circuit Judge	2024-03-19		in active service, and had no row	
+made	Joseph Frank Bianco			1392311	Second Circuit	Circuit Judge	2019-05-13		in active service, and had no row	
+made	Rachel Sarah Bloomekatz			13760736	Sixth Circuit	Circuit Judge	2023-07-20		in active service, and had no row	
+made	Emil Joseph Bove III			13762036	Third Circuit	Circuit Judge	2025-08-20		in active service, and had no row	EMIL BOVE, PRINCIPAL ASSOCIATE DEPUTY ATTORNEY GENERAL, plum_book, US, not active, 7202b775-95e4-4e17-b526-ce9fb30a5240
+made	Andrew Lynn Brasher			6383991	Eleventh Circuit	Circuit Judge	2020-06-30		in active service, and had no row	
+made	Consuelo Maria Callahan			1391846	Ninth Circuit	Circuit Judge	2003-05-28		in active service, and had no row	
+made	Michael A. Chagares			1392371	Third Circuit	Circuit Judge	2006-04-20		in active service, and had no row	
+made	Raymond T. Chen			1394261	Federal Circuit	Circuit Judge	2013-08-02		in active service, and had no row	
+made	Morgan Christen			1393881	Ninth Circuit	Circuit Judge	2012-01-11		in active service, and had no row	
+made	Cindy Kyounga Chung			13257261	Third Circuit	Circuit Judge	2023-02-21		in active service, and had no row	
+made	Eric L. Clay			1390456	Sixth Circuit	Circuit Judge	1997-08-01		in active service, and had no row	
+made	Steven M. Colloton			1391956	Eighth Circuit	Circuit Judge	2003-09-10		in active service, and had no row	
+made	Tiffany Patrice Cunningham			10376611	Federal Circuit	Circuit Judge	2021-08-06		in active service, and had no row	
+made	Stephanie Dawkins Davis			7545481	Sixth Circuit	Circuit Judge	2022-06-14		in active service, and had no row	
+made	Ana Isabel de Alba			12145571	Ninth Circuit	Circuit Judge	2023-11-15		in active service, and had no row	
+made	Roopali H. Desai			12484631	Ninth Circuit	Circuit Judge	2022-10-03		in active service, and had no row	
+made	Albert Diaz			1393541	Fourth Circuit	Circuit Judge	2010-12-22		in active service, and had no row	
+made	Daniel Desmond Domenico			6273446	Tenth Circuit	Circuit Judge	2026-11-20		in active service, and had no row	
+made	Dana Marie Douglas			12942526	Fifth Circuit	Circuit Judge	2022-12-16		in active service, and had no row	
+made	Joshua Dale Dunlap			13762074	First Circuit	Circuit Judge	2025-11-07		in active service, and had no row	
+made	Timothy B. Dyk			1391141	Federal Circuit	Circuit Judge	2000-05-25		in active service, and had no row	
+made	Frank Hoover Easterbrook			1380341	Seventh Circuit	Circuit Judge	1985-04-04		in active service, and had no row	
+made	Jennifer Walker Elrod			1392631	Fifth Circuit	Circuit Judge	2007-10-19		in active service, and had no row	
+made	Kurt Damian Engelhardt			1391351	Fifth Circuit	Circuit Judge	2018-05-10		in active service, and had no row	
+made	Richard Edward Neel Federico			13761401	Tenth Circuit	Circuit Judge	2023-12-13		in active service, and had no row	
+made	Benjamin Michael Flowers			13762147	Sixth Circuit	Circuit Judge	2026-10-02		in active service, and had no row	
+made	Arianna Julia Freeman			12588691	Third Circuit	Circuit Judge	2022-10-20		in active service, and had no row	
+made	Michelle Taryn Friedland			1394436	Ninth Circuit	Circuit Judge	2014-04-29		in active service, and had no row	
+made	Bradley Nelson Garcia			13645541	District of Columbia Circuit	Circuit Judge	2023-05-16		in active service, and had no row	
+made	Gustavo Antonio Gelpí Jr.			1392456	First Circuit	Circuit Judge	2021-10-19		in active service, and had no row	
+made	Neil M. Gorsuch			1392461	Supreme Court	Associate Justice	2017-04-08		in active service, and had no row	
+made	Ronald Murray Gould			1391066	Ninth Circuit	Circuit Judge	1999-11-22		in active service, and had no row	
+made	James Earl Graves Jr.			1393611	Fifth Circuit	Circuit Judge	2011-02-15		in active service, and had no row	
+made	Roger L. Gregory			1391276	Fourth Circuit	Circuit Judge	2001-07-25		in active service, and had no row	
+made	Richard Allen Griffin			1392281	Sixth Circuit	Circuit Judge	2005-06-10		in active service, and had no row	
+made	Raymond W. Gruender			1392106	Eighth Circuit	Circuit Judge	2004-06-05		in active service, and had no row	
+made	Thomas Michael Hardiman			1392056	Third Circuit	Circuit Judge	2007-04-02		in active service, and had no row	
+made	Pamela Ann Harris			1394626	Fourth Circuit	Circuit Judge	2014-07-29		in active service, and had no row	
+made	Harris L. Hartz			1391356	Tenth Circuit	Circuit Judge	2001-12-10		in active service, and had no row	
+made	Catharina Haynes			1392681	Fifth Circuit	Circuit Judge	2008-04-18		in active service, and had no row	
+made	Karen LeCraft Henderson			1382051	District of Columbia Circuit	Circuit Judge	1990-07-05		in active service, and had no row	
+made	Whitney Downs Hermandorfer			13762030	Sixth Circuit	Circuit Judge	2025-07-17		in active service, and had no row	
+made	Stephen Andrew Higginson			1393836	Fifth Circuit	Circuit Judge	2011-11-02		in active service, and had no row	
+made	Jerome A. Holmes			1392476	Tenth Circuit	Circuit Judge	2006-08-09		in active service, and had no row	
+made	Todd Michael Hughes			1394276	Federal Circuit	Circuit Judge	2013-09-24		in active service, and had no row	
+made	Ketanji Brown Jackson			1394151	Supreme Court	Associate Justice	2022-04-08		in active service, and had no row	
+made	Candace Rae Jackson-Akiwumi			10300101	Seventh Circuit	Circuit Judge	2021-07-01		in active service, and had no row	
+made	Anthony Devos Johnstone			13618506	Ninth Circuit	Circuit Judge	2023-05-05		in active service, and had no row	
+made	Edith Hollan Jones			1382901	Fifth Circuit	Circuit Judge	1985-04-04		in active service, and had no row	
+made	Adalberto Jose Jordan			1390991	Eleventh Circuit	Circuit Judge	2012-02-17		in active service, and had no row	
+made	Elena Kagan			1393281	Supreme Court	Associate Justice	2010-08-06		in active service, and had no row	
+made	Maria Araujo Kahn			13373966	Second Circuit	Circuit Judge	2023-03-10		in active service, and had no row	
+made	Brett M. Kavanaugh			1392406	Supreme Court	Associate Justice	2018-10-06		in active service, and had no row	
+made	Jane Louise Kelly			1394186	Eighth Circuit	Circuit Judge	2013-04-25		in active service, and had no row	
+made	Raymond M. Kethledge			1392731	Sixth Circuit	Circuit Judge	2008-07-07		in active service, and had no row	
+made	Embry Jerode Kidd			13761891	Eleventh Circuit	Circuit Judge	2025-01-02		in active service, and had no row	
+made	Robert Bruce King			1390786	Fourth Circuit	Circuit Judge	1998-10-09		in active service, and had no row	
+made	Thomas Lee Kirsch II			9353346	Seventh Circuit	Circuit Judge	2020-12-17		in active service, and had no row	
+made	Lucy Haeran Koh			1393231	Ninth Circuit	Circuit Judge	2021-12-14		in active service, and had no row	
+made	Joshua Paul Kolar			13761466	Seventh Circuit	Circuit Judge	2024-01-31		in active service, and had no row	
+made	Cheryl Ann Krause			1394601	Third Circuit	Circuit Judge	2014-07-09		in active service, and had no row	
+made	Barbara Lagoa			7395471	Eleventh Circuit	Circuit Judge	2019-12-06		in active service, and had no row	
+made	Eunice Cheryl Lee			10534666	Second Circuit	Circuit Judge	2021-08-16		in active service, and had no row	
+made	John Zihun Lee			1393976	Seventh Circuit	Circuit Judge	2022-09-09		in active service, and had no row	John Lee, Candidate for Representative, fec_bulk_cn, NV, active, 10f126c9-0207-436e-bb62-1ae81b71ac76
+made	Raymond Joseph Lohier Jr.			1393561	Second Circuit	Circuit Judge	2010-12-20		in active service, and had no row	
+made	James B. Loken			1383986	Eighth Circuit	Circuit Judge	1990-10-17		in active service, and had no row	
+made	Alan David Lourie			1384036	Federal Circuit	Circuit Judge	1990-04-06		in active service, and had no row	
+made	Robert Joshua Luck			7390466	Eleventh Circuit	Circuit Judge	2019-11-19		in active service, and had no row	
+made	Nancy Lee Maldonado			12282101	Seventh Circuit	Circuit Judge	2024-07-11		in active service, and had no row	
+made	Jennifer Lee Mascott			13762064	Third Circuit	Circuit Judge	2025-10-10		in active service, and had no row	
+made	Scott Milne Matheson Jr.			1393591	Tenth Circuit	Circuit Judge	2010-12-27		in active service, and had no row	
+made	Andre Bernard Mathis			12588661	Sixth Circuit	Circuit Judge	2022-09-27		in active service, and had no row	
+made	Carolyn Baldwin McHugh			1394386	Tenth Circuit	Circuit Judge	2014-03-14		in active service, and had no row	
+made	Salvador Mendoza Jr.			1394566	Ninth Circuit	Circuit Judge	2022-09-15		in active service, and had no row	
+made	Sarah Ann Leilani Merriam			10826741	Second Circuit	Circuit Judge	2022-09-23		in active service, and had no row	
+made	Patricia Ann Millett			1394311	District of Columbia Circuit	Circuit Judge	2013-12-10		in active service, and had no row	
+made	Lara Elizabeth Montecalvo			12588656	First Circuit	Circuit Judge	2022-09-20		in active service, and had no row	
+made	Tamika Renee Montgomery-Reeves			12941021	Third Circuit	Circuit Judge	2023-02-07		in active service, and had no row	
+made	Alison Julie Nathan			1393801	Second Circuit	Circuit Judge	2022-03-30		in active service, and had no row	
+made	Florence Y. Pan			10761211	District of Columbia Circuit	Circuit Judge	2022-09-26		in active service, and had no row	
+made	Myrna Pérez			10924786	Second Circuit	Circuit Judge	2021-11-12		in active service, and had no row	
+made	Peter Joseph Phipps			5374591	Third Circuit	Circuit Judge	2019-07-17		in active service, and had no row	
+made	Cornelia Thayer Livingston Pillard			1394316	District of Columbia Circuit	Circuit Judge	2013-12-17		in active service, and had no row	
+made	Doris Lenea Pryor			12905966	Seventh Circuit	Circuit Judge	2022-12-09		in active service, and had no row	
+made	Irma Carrillo Ramirez			13761386	Fifth Circuit	Circuit Judge	2023-12-08		in active service, and had no row	
+made	Luis Felipe Restrepo			1394241	Third Circuit	Circuit Judge	2016-01-13		in active service, and had no row	
+made	Julie Rikelman			13718106	First Circuit	Circuit Judge	2023-06-23		in active service, and had no row	
+made	Kevin Gafford Ritz			13761862	Sixth Circuit	Circuit Judge	2024-09-19		in active service, and had no row	
+made	Beth Robinson			10959341	Second Circuit	Circuit Judge	2021-11-05		in active service, and had no row	
+made	Gabriel Patrick Sanchez			11345676	Ninth Circuit	Circuit Judge	2022-01-24		in active service, and had no row	Gabriel Sanchez, State Representative, no source, GA, active, 5914a026-a479-4644-bcbf-0f6a23938cb4
+made	Matthew Alexander Schwartz			13762140	Second Circuit	Circuit Judge	2026-07-24		in active service, and had no row	
+made	Justin Daniel Smith			13762133	Eighth Circuit	Circuit Judge	2026-06-18		in active service, and had no row	
+made	Srikanth Srinivasan			1394216	District of Columbia Circuit	Circuit Judge	2013-05-24		in active service, and had no row	
+made	Amy Joan St. Eve			1391621	Seventh Circuit	Circuit Judge	2018-05-23		in active service, and had no row	
+made	Leonard Philip Stark			1393291	Federal Circuit	Circuit Judge	2022-03-16		in active service, and had no row	
+made	Richard Joseph Sullivan			1392581	Second Circuit	Circuit Judge	2018-10-17		in active service, and had no row	RICHARD SULLIVAN, MANAGING DIRECTOR, plum_book, US, active, 13d62118-04bd-4d66-b34d-bce1d1aec59b
+made	Jennifer Sung			11201336	Ninth Circuit	Circuit Judge	2021-12-20		in active service, and had no row	
+made	Rebecca Liane Taibleson			13762070	Seventh Circuit	Circuit Judge	2025-11-03		in active service, and had no row	
+made	Amul Roger Thapar			1392666	Sixth Circuit	Circuit Judge	2017-05-25		in active service, and had no row	
+made	Holly Aiyisha Thomas			11386196	Ninth Circuit	Circuit Judge	2022-01-24		in active service, and had no row	
+made	Daniel Mack Traynor			7544351	Eighth Circuit	Circuit Judge	2026-07-24		in active service, and had no row	
+made	Eric Chunyee Tung			13762075	Ninth Circuit	Circuit Judge	2025-11-07		in active service, and had no row	
+made	Robert Leon Wilkins			1393586	District of Columbia Circuit	Circuit Judge	2014-01-15		in active service, and had no row	
+made	Cory Todd Wilson			8479971	Fifth Circuit	Circuit Judge	2020-07-02		in active service, and had no row	Cory Wilson, DEPUTY ASSISTANT SECRETARY, CYBERSECURITY AND CRITICAL INFRASTRUCTURE PROTECTION, plum_book, US, active, 36a3f67b-aff8-4fcd-a97d-21ba73a6024f | Cory Wilson, Federal Judge, no source, US, active, 69089c92-b82b-4345-900c-d406b1f55b61
+unmatched	Matthew McFarland	ea3bd77d-6622-40cd-ac98-f787907d6385	8115		ca4	Federal Judge	2005-02-09	2019-12-31	no McFarland was commissioned to ca4 on 2005-02-09; the row holds no link to the Center	7539421 Matthew Walden McFarland: U.S. District Court for the Southern District of Ohio 2019-12-31
+unmatched	Robert Colville	62c1b19d-c469-4033-bda9-2d78eca040a2	15331		circtwdpa	Federal Judge	2019-12-31		read active; no Colville was commissioned to circtwdpa on 2019-12-31; the row holds no link to the Center	7545466 Robert John Colville: U.S. District Court for the Western District of Pennsylvania 2019-12-31
+unmatched	Cory Wilson	69089c92-b82b-4345-900c-d406b1f55b61	14470		ca5	Federal Judge	2020-07-03		read active; no Wilson was commissioned to ca5 on 2020-07-03; the row holds no link to the Center	8479971 Cory Todd Wilson: U.S. Court of Appeals for the Fifth Circuit 2020-07-02
+unmatched	John Owen	b884e371-8ab5-4403-8fde-ba1c91ef9384	6531		ca9	Federal Judge	2014-04-02		read active; no Owen was commissioned to ca9 on 2014-04-02; the row holds no link to the Center	
+unmatched	Lewis Woodruff	f3087c06-725a-4452-b2d4-186ac0b5e6e5	3546		ca2	Federal Judge	1869-12-22	1875-09-10	no Woodruff was commissioned to ca2 on 1869-12-22; the row holds no link to the Center	1390081 Lewis Bartholomew Woodruff: U.S. Circuit Courts for the Second Circuit 1869-12-22
+unmatched	Oliver Wolcott	6517036c-5a4d-498a-a4c2-ad87c86fba60	3524		ca2	Federal Judge	1801-02-20	1802-07-01	no Wolcott was commissioned to ca2 on 1801-02-20; the row holds no link to the Center	1389996 Oliver Wolcott: U.S. Circuit Court for the Second Circuit 1801-02-20
+unmatched	William Tilghman	24e431c9-177f-4bd5-98a3-28160777b4b8	3229		ca3	Federal Judge	1801-03-03	1802-07-01	no Tilghman was commissioned to ca3 on 1801-03-03; the row holds no link to the Center	1388811 William Tilghman: U.S. Circuit Court for the Third Circuit 1801-03-03
+unmatched	George Taylor	b85e63b9-814d-4c00-a1f3-0379e9a14527	3181		ca4	Federal Judge	1801-02-20	1802-07-01	no Taylor was commissioned to ca4 on 1801-02-20; the row holds no link to the Center	1390346 George Caldwell Taylor: U.S. District Court for the Eastern District of Tennessee 1928-05-26 | 1388616 George Keith Taylor: U.S. Circuit Court for the Fourth Circuit 1801-02-20
+unmatched	Jeremiah Smith	690e83f8-de43-4998-ad06-84d0da6c76ce	3010		ca1	Federal Judge	1801-02-20	1802-07-01	no Smith was commissioned to ca1 on 1801-02-20; the row holds no link to the Center	1387966 Jeremiah Smith: U.S. Circuit Court for the First Circuit 1801-02-20
+unmatched	George Shepley	75af5b4c-7c43-40b1-969a-dcd68973ad6d	2946		ca1	Federal Judge	1869-12-22	1878-07-20	no Shepley was commissioned to ca1 on 1869-12-22; the row holds no link to the Center	1387741 George Foster Shepley: U.S. Circuit Courts for the First Circuit 1869-12-22
+unmatched	Henry Potter	bae31404-e78f-4aa1-af9d-8ec5770e8985	2607		ca5	Federal Judge	1802-01-26	1802-04-07	no Potter was commissioned to ca5 on 1802-01-26; the row holds no link to the Center	1386516 Henry Potter: U.S. Circuit Court for the Fifth Circuit 1802-01-26; U.S. District Court for the Albemarle, Cape Fear & Pamptico Districts of North Carolina 1802-04-07

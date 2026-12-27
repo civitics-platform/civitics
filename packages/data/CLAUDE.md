@@ -185,6 +185,17 @@ financial summary.
 - `--force` does NOT claim over live writers: the claim refuses (exit 2) until
   they finish.
 
+### CourtListener and the federal judges (cc-507)
+**CourtListener names judges and brings opinions; the Federal Judicial Center says who serves.**
+A judge with no end date in CourtListener is not thereby serving.
+- `federal-judges/` owns `is_active`, `tier`, dates, court and title of every row with
+  `source_ids.fjc_nid`. `courtlistener/writer.ts` writes such a row's names and ids alone, and
+  marks no judge active.
+- Both merge `source_ids` and `metadata` (FIX-1566). A court we keep no body for is a null body,
+  never the first of the map.
+- Dry until `pipeline_state.federal_judges_apply` is on: `docs/OPERATIONS.md` §Which federal
+  judges serve.
+
 ### OpenStates
 **Bulk-first, API as fallback** (FIX-160). `data:states` is the bulk people
 pipeline (no term dates); `data:states-api` is people + bills over the
