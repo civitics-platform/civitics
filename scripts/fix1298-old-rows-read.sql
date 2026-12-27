@@ -83,10 +83,10 @@ WITH old AS MATERIALIZED (
     FROM old o LEFT JOIN of_number n ON n.number = o.number LEFT JOIN same s ON s.id = o.id
     LEFT JOIN keyed k ON k.key = COALESCE(s.key, n.largest)
 ), edge AS (
-  SELECT count(*) AS edges, round(sum(e.amount_cents) / 100.0) AS dollars
+  SELECT count(DISTINCT e.id) AS edges
     FROM classed c
     CROSS JOIN LATERAL (
-      SELECT ec.amount_cents FROM public.entity_connections ec
+      SELECT ec.id FROM public.entity_connections ec
        WHERE ec.from_type = 'agency' AND ec.from_id = c.from_id AND ec.to_type = 'financial_entity' AND ec.to_id = c.to_id
          AND ec.connection_type = 'contract_award' AND c.id = ANY (ec.evidence_ids)
       OFFSET 0) e
@@ -102,7 +102,7 @@ SELECT line FROM (
          'keyed_recipient', (SELECT fe.display_name FROM public.financial_entities fe WHERE fe.id = c.keyed_to))
     FROM classed c
   UNION ALL
-  SELECT 3, 0, jsonb_build_object('section', 'holder', 'table', 'entity_connections', 'edges_with_an_id_that_may_go', edges, 'their_dollars', dollars,
+  SELECT 3, 0, jsonb_build_object('section', 'holder', 'table', 'entity_connections', 'edges_with_an_id_that_may_go', edges,
          'refreshed_by', 'the ec-crawl unit''s contracts arm, which builds every contract_award edge again when the rows have moved') FROM edge
   UNION ALL
   SELECT 4, 0, jsonb_build_object('section', 'end', 'rows', count(*)) FROM classed

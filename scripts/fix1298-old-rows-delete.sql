@@ -28,7 +28,7 @@
 --
 -- RUN IT THE SAME EVENING AS THE LOAD. contract-flow-rollups-refresh is due
 -- Thursdays at 14:00Z; with the load before it and this after, the graph's Spending
--- view would show about $1,660B twice for a week.
+-- view would show about $1,800B twice for a week.
 --
 -- WHAT STILL HOLDS THEIR IDS: entity_connections.evidence_ids of the contract_award
 -- edges. Only the functions that build those edges read them, no page does. An
@@ -152,7 +152,7 @@ BEGIN
 
   RAISE NOTICE 'FIX-1298: deleted % old rows, $% of April totals; public.fix1298_old_rows holds % in all',
     c_expected, (SELECT round(sum(cents) / 100.0) FROM fix1298_pairs), v_before + c_expected;
-  SELECT count(*) INTO v_n
+  SELECT count(DISTINCT e.id) INTO v_n
     FROM fix1298_pairs p
     JOIN public.entity_connections e
       ON e.from_type = 'agency' AND e.from_id = p.from_id AND e.to_type = 'financial_entity' AND e.to_id = p.to_id
