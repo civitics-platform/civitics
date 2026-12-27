@@ -59,6 +59,7 @@ export function OfficialsList({
   officials,
   places,
   state,
+  leftOut,
   defaultSelectedId,
   includeFormer = false,
 }: {
@@ -67,6 +68,8 @@ export function OfficialsList({
   places: ReadonlyArray<readonly [string, string]>;
   /** The place the page was read for, or null for the whole list. */
   state: string | null;
+  /** Whom this view leaves out, and why, as a sentence; null when nobody is. */
+  leftOut: string | null;
   defaultSelectedId?: string;
   includeFormer?: boolean;
 }) {
@@ -152,7 +155,7 @@ export function OfficialsList({
           </span>
         </div>
         <p className="mt-1 text-xs text-ink-soft">
-          {NOT_LISTED_LINE}{" "}
+          {NOT_LISTED_LINE}{leftOut && ` ${leftOut}`}{" "}
           {/* prefetch={false}: the address changes with every letter typed below. */}
           <Link href={searchEveryoneHref(typedName)} prefetch={false} className="font-medium text-accent hover:underline">
             Search everyone

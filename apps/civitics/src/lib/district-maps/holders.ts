@@ -50,7 +50,7 @@ function str(v: unknown): string | null {
  * ("06" → 6), else the GEOID's last two digits. 0 (at-large) and 98 (a
  * delegate's district) are no number.
  */
-export function congressionalNumber(row: HolderJurisdictionRow): number | null {
+export function congressionalNumber(row: Pick<HolderJurisdictionRow, "census_geoid" | "metadata">): number | null {
   const raw = str(row.metadata?.["district_id"]) ?? (row.census_geoid && row.census_geoid.length === 4 ? row.census_geoid.slice(2) : null);
   if (!raw || !/^\d+$/.test(raw)) return null;
   const n = parseInt(raw, 10);

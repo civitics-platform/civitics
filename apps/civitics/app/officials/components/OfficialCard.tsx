@@ -259,7 +259,7 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
         </div>
       </div>
 
-      {/* Recent votes: a governor casts none, so theirs has no section */}
+      {/* Recent votes: no section for someone with none and nothing to say of it (noVotesLine) */}
       {(votes.length > 0 || noVotes) && <div className="border-t border-rule px-5 py-4">
         <p className="mb-3 font-mono text-xs font-semibold uppercase tracking-wider text-ink-soft/70">
           Recent Votes

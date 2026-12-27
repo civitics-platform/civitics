@@ -10,6 +10,9 @@
  * mostly candidates, so 19 of the clone's 537 sitting members were in it and
  * the page's own search could not find the rest.
  *
+ * LEFT OUT of it (cc-505): the rows of a source that does not record who still
+ * serves (`leftOutAs` below). `?selected=` still opens one.
+ *
  * A STATE (`?state=NH`) brings its legislators and keeps that state's rows of
  * the list. `?status=all` adds former members of Congress. `?selected=<id>`
  * adds that one row, whatever it is.
@@ -24,6 +27,7 @@ import { onStateJurisdiction } from "./official-state";
 import { fetchAllRows, fetchChunkedByIds } from "./paginate";
 import { isTransientReadError } from "./person-records";
 import { isGovernorRow, isStateOfficeRow } from "./state-office-money";
+import type { LeftOut } from "./officials-directory";
 import { withDbTimeout } from "./supabase-check";
 import { placeName } from "./us-places-list";
 
@@ -54,6 +58,20 @@ export const APPOINTEE_SOURCES = ["plum_book", "congress_nominations"] as const;
 const NOT_AN_APPOINTEE = `metadata->>source.is.null,metadata->>source.not.in.(${APPOINTEE_SOURCES.join(",")})`;
 /** isStateOfficeRow's rule: a member of Congress who was a state legislator is a member. */
 const NOT_A_STATE_LEGISLATOR = "source_ids->>openstates_id.is.null,source_ids->>congress_gov.not.is.null";
+
+/**
+ * Whom `is_active` is not true of, by the source that wrote it (cc-505).
+ *
+ * CourtListener's positions often carry no end, and its writer marks a judge
+ * active for want of one: O'Connor, Souter and Stevens among them. A judge with
+ * an `fjc_nid` was matched to the Federal Judicial Center's own list (cc-507),
+ * which does say, and is listed. San Francisco's Legistar feed is years old.
+ */
+export function leftOutAs(sourceIds: Record<string, unknown> | null | undefined): keyof LeftOut | null {
+  const has = (key: string): boolean => sourceIds?.[key] != null;
+  if (has("courtlistener_person_id") && !has("fjc_nid")) return "judges";
+  return has("legistar:sfgov") ? "supervisors" : null;
+}
 
 const select = (ofState: boolean): string =>
   `id, full_name, role_title, party, photo_url, district_name, term_start, term_end, is_active, tier,
@@ -114,37 +132,38 @@ export function toOfficialRow(o: any): OfficialRow {
     tags: [],
     is_synthetic: o.is_synthetic ?? false,
     state_office: isStateOfficeRow(source),
-    governor: isGovernorRow(source),
+    votes: o.source_ids?.congress_gov != null ? "congress" : isStateOfficeRow(source) && !isGovernorRow(source) ? "state" : null,
   };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
 type ReadOptions = { ms?: number; sink?: DegradedSink };
+type Stored = { source_ids: Record<string, unknown> | null };
 
 /** Every row `narrow` leaves, in the list's order; a failed read is logged and gives the pages before it. */
 async function readRows(
   db: Db, state: string | null, narrow: (query: Db) => Db, label: string, { ms = 3000, sink }: ReadOptions,
-): Promise<OfficialRow[]> {
-  const { rows, error } = await fetchAllRows<unknown>((from, to) => {
+): Promise<Stored[]> {
+  const { rows, error } = await fetchAllRows<Stored>((from, to) => {
     const query = narrow(db.from("officials").select(select(state !== null)));
     return withDbTimeout(
       (state ? onStateJurisdiction(query, state) : query).order("last_name").order("id").range(from, to) as
-        PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+        PromiseLike<{ data: Stored[] | null; error: { message: string } | null }>,
       ms, label, sink);
   });
   if (error) {
     console.error(`[${label}] officials not read: ${error.message}`);
     if (isTransientReadError(error)) recordDegradedRead(label, "read failed", sink);
   }
-  return rows.map(toOfficialRow);
+  return rows;
 }
 
-/** The three reads the URL asks for, at once. */
+/** The three reads the URL asks for, at once; and whom the list leaves out of this view, which the page says. */
 export async function readDirectory(
   db: Db, ask: DirectoryAsk, options: ReadOptions = {},
-): Promise<{ listed: OfficialRow[]; former: OfficialRow[]; selected: OfficialRow | null }> {
-  const [listed, former, selected] = await Promise.all([
+): Promise<{ listed: OfficialRow[]; leftOut: LeftOut; judgesListed: boolean; former: OfficialRow[]; selected: OfficialRow | null }> {
+  const [active, former, selected] = await Promise.all([
     readRows(db, ask.state, (q) => {
       const holders = q.eq("is_active", true).neq("tier", "candidate").or(NOT_AN_APPOINTEE);
       return ask.state ? holders : holders.or(NOT_A_STATE_LEGISLATOR);
@@ -154,29 +173,37 @@ export async function readDirectory(
       : [],
     ask.selected ? readRows(db, null, (q) => q.eq("id", ask.selected), "officials:directory-selected", options) : [],
   ]);
-  return { listed, former, selected: selected[0] ?? null };
+  const kinds = active.map((r) => leftOutAs(r.source_ids));
+  const listed = active.filter((_, i) => kinds[i] === null);
+  return {
+    listed: listed.map(toOfficialRow),
+    leftOut: { judges: kinds.includes("judges"), supervisors: kinds.includes("supervisors") },
+    judgesListed: listed.some((r) => r.source_ids?.["courtlistener_person_id"] != null || r.source_ids?.["fjc_nid"] != null),
+    former: former.map(toOfficialRow),
+    selected: selected.map(toOfficialRow)[0] ?? null,
+  };
 }
 
 /**
  * The officials with an engagement signal (a claim, a question, a comment) that
  * the list does not hold, so "Most engaged" can order them; a former one only
- * beside the former members. The ids are the rollup's, which grows with use, so
- * the read is chunked (FIX-902).
+ * beside the former members, and never one the list leaves out. The ids are the
+ * rollup's, which grows with use, so the read is chunked (FIX-902).
  */
 export async function readEngagedOutside(
   db: Db, ids: readonly string[], ask: DirectoryAsk, { ms = 3000, sink }: ReadOptions = {},
 ): Promise<OfficialRow[]> {
   if (ids.length === 0) return [];
-  const { rows, complete } = await fetchChunkedByIds<unknown>(
+  const { rows, complete } = await fetchChunkedByIds<Stored>(
     [...ids],
     (chunk, { label }) => {
       let query = db.from("officials").select(select(ask.state !== null)).in("id", chunk);
       if (!ask.includeFormer) query = query.eq("is_active", true);
       return withDbTimeout(ask.state ? onStateJurisdiction(query, ask.state) : query, ms, label, sink) as
-        PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>;
+        PromiseLike<{ data: Stored[] | null; error: { message: string } | null }>;
     },
     { label: "officials:directory-extra" },
   );
   if (!complete) console.warn("officials:directory-extra — partial read; some engaged officials are missing from the list");
-  return rows.map(toOfficialRow);
+  return rows.filter((r) => leftOutAs(r.source_ids) === null).map(toOfficialRow);
 }

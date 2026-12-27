@@ -7,7 +7,7 @@ export const revalidate = 300;
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded, recordDegradedRead } from "@/lib/degraded-render";
-import { directoryCards } from "@/lib/officials-directory";
+import { directoryCards, directoryDescription, leftOutLine } from "@/lib/officials-directory";
 import { directoryAsk, readDirectory, readEngagedOutside } from "@/lib/officials-directory-read";
 import { fetchAllRows, fetchChunkedByIds } from "@/lib/paginate";
 import { isTransientReadError, type DirectoryLink } from "@/lib/person-records";
@@ -44,7 +44,9 @@ export type OfficialRow = {
   is_synthetic?: boolean;
   // cc-496: a governor's or a state legislator's row, whose money is not loaded.
   state_office: boolean;
-  governor: boolean;
+  // cc-505: whose votes the card speaks of when it holds none: a member of
+  // Congress, sitting or former, or a state legislator. null for anyone else.
+  votes: "congress" | "state" | null;
   // FIX-618: DISPLAY-ONLY engagement rollup (claimed/engaged/active-community).
   // Attached server-side so the client "Most engaged" sort can order the full set.
   engagement?: EngagementRollup;
@@ -117,7 +119,7 @@ export default async function OfficialsPage({
   // FIX-1488's (a person appears once), and the rollup is FIX-618/619's: only
   // officials with an engagement signal have a row in it, so it is read whole,
   // never by the ids of the list (an in(...) that long is refused).
-  const [{ listed, former, selected }, engagementByOfficial, links] = await Promise.all([
+  const [{ listed, leftOut, judgesListed, former, selected }, engagementByOfficial, links] = await Promise.all([
     readDirectory(supabase, ask),
     fetchAllEngagementRollup(supabase, "official"),
     readDirectoryLinks(supabase),
@@ -199,7 +201,7 @@ export default async function OfficialsPage({
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         <PageHeader
           title="Officials"
-          description="The people who hold office: Congress, the president, governors, judges and councils. Pick a state for its legislators."
+          description={directoryDescription(judgesListed)}
           breadcrumb={[
             { label: "Civitics", href: "/" },
             { label: "Officials" },
@@ -210,6 +212,7 @@ export default async function OfficialsPage({
         officials={officials}
         places={US_PLACES}
         state={ask.state}
+        leftOut={leftOutLine(leftOut, judgesListed)}
         defaultSelectedId={selectedId ?? undefined}
         includeFormer={ask.includeFormer}
       />

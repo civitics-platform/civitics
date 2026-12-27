@@ -588,7 +588,7 @@ export default async function HomePage({
         <Hero stats={stats} receiptDate={receiptDate} />
         <PledgeBand />
         <ClosingSoonPanel proposals={featuredProposals} nowIso={now} activeCount={stats.proposals} />
-        <OfficialsLedger officials={featuredOfficials} totalOfficials={stats.officials} />
+        <OfficialsLedger officials={featuredOfficials} />
         <InvestigationsBand items={investigations} />
         <Commons threads={commonsThreads} nowIso={now} />
         <GraphBand />

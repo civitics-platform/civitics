@@ -1,12 +1,12 @@
 /**
  * cc-501 (FIX-1565) — the officials directory lists the people who hold office,
- * and a state brings its legislators.
+ * and a state brings its legislators. cc-505 — not the ones whose source does
+ * not record who still serves.
  *
  * PostgREST is a stubbed fetch under the real client that answers the request
- * it is sent: `answers` below applies the filters, the order and the range of
- * the address to a table of the clone's shapes (2026-12-26), 1,000 rows at
- * most. So a filter that drops a kind of row drops it here too. This runner
- * does not render JSX, so the page's and the list's wiring is read as source.
+ * it is sent from a table of the clone's shapes (2026-12-26): postgrest-stub.ts.
+ * This runner does not render JSX, so the page's and the list's wiring is read
+ * as source.
  */
 
 import { afterEach, test } from "node:test";
@@ -17,9 +17,10 @@ import { createClient } from "@supabase/supabase-js";
 import { resolveBrowseParams } from "./browse/legacy";
 import { createDegradedSink } from "./degraded-render";
 import {
-  chamberChoices, chamberTag, directoryCards, directoryHref, noVotesLine, NOT_LISTED_LINE, searchEveryoneHref,
+  chamberChoices, chamberTag, directoryCards, directoryDescription, directoryHref, leftOutLine, noVotesLine, NOT_LISTED_LINE, searchEveryoneHref,
 } from "./officials-directory";
-import { directoryAsk, readDirectory, readEngagedOutside, toOfficialRow, type DirectoryAsk } from "./officials-directory-read";
+import { directoryAsk, leftOutAs, readDirectory, readEngagedOutside, toOfficialRow, type DirectoryAsk } from "./officials-directory-read";
+import { answers } from "./postgrest-stub";
 import { US_PLACES } from "./us-places-list";
 
 const APP = join(__dirname, "..", "..", "app");
@@ -37,7 +38,7 @@ const US = { name: "United States", type: "country", short_name: "US" };
 const NH = { name: "New Hampshire", type: "state", short_name: "NH" };
 const IL = { name: "Illinois", type: "state", short_name: "IL" };
 const DC = { name: "District of Columbia", type: "federal_district", short_name: "DC" };
-const SEATTLE = { name: "Seattle", type: "city", short_name: "SEA" };
+const SEATTLE = { name: "Seattle", type: "city", short_name: "SEA" }, SF = { name: "San Francisco", type: "city", short_name: "SF" };
 const HOUSE = { short_name: "House", type: "legislature_lower" }, SENATE = { short_name: "Senate", type: "legislature_upper" };
 
 let made = 0;
@@ -53,9 +54,11 @@ const KIND = {
   president: row({ role_title: "President of the United States", metadata: { source: "executive_seed" }, governing_bodies: { short_name: "Presidency", type: "executive" } }),
   agencyHead: row({ role_title: "Secretary of State", metadata: { source: "wikidata_agency_leadership" } }),
   governor: row({ full_name: "JB Pritzker", role_title: "Governor", metadata: { source: "wikidata_governors" }, jurisdictions: IL, governing_bodies: { short_name: null, type: "executive" } }),
-  judge: row({ role_title: "Federal Judge", governing_bodies: { short_name: "CA9", type: "judicial" } }),
+  judge: row({ role_title: "Federal Judge", source_ids: { courtlistener_person_id: "1213" }, governing_bodies: { short_name: "CA9", type: "judicial" } }),
+  judgeInTheList: row({ role_title: "Circuit Judge", source_ids: { courtlistener_person_id: "77", fjc_nid: "1391096" }, governing_bodies: { short_name: "CA9", type: "judicial" } }),
   council: row({ role_title: "Council Member", source_ids: { "legistar:seattle": "186" }, jurisdictions: SEATTLE, governing_bodies: { short_name: "City Council", type: "municipal_council" } }),
   formerLegislatorNowMember: row({ role_title: "Representative", source_ids: { congress_gov: "X000001", openstates_id: "ocd-person/9" }, jurisdictions: NH, governing_bodies: HOUSE }),
+  supervisor: row({ full_name: "Aaron Peskin", last_name: "Peskin", role_title: "Council Member", source_ids: { "legistar:sfgov": "402", fec_id: "H0" }, jurisdictions: SF, governing_bodies: { short_name: "Board of Supervisors", type: "municipal_council" } }),
   legislator: row({ role_title: "Representative", last_name: null, source_ids: { openstates_id: "ocd-person/1" }, jurisdictions: NH, governing_bodies: { short_name: "NH House", type: "legislature_lower" } }),
   dcCouncil: row({ role_title: "State Senator", last_name: null, source_ids: { openstates_id: "ocd-person/2" }, jurisdictions: DC, governing_bodies: { short_name: "DC Senate", type: "legislature_upper" } }),
   candidate: row({ full_name: "Warren Weisman", role_title: "Candidate for President", tier: "candidate", metadata: { source: "fec_bulk_cn" }, governing_bodies: { short_name: "Presidency", type: "executive" } }),
@@ -63,51 +66,11 @@ const KIND = {
   plum: row({ role_title: "Governor", last_name: null, metadata: { source: "plum_book" } }), // the Postal Service's board
   nominee: row({ last_name: null, metadata: { source: "congress_nominations" }, jurisdictions: IL }),
   formerMember: row({ role_title: "Senator", is_active: false, source_ids: { congress_gov: "M000303" }, jurisdictions: NH, governing_bodies: SENATE }),
-  formerJudge: row({ role_title: "Federal Judge", is_active: false }),
+  formerJudge: row({ role_title: "Federal Judge", is_active: false, source_ids: { courtlistener_person_id: "9" } }),
 } satisfies Record<string, Row>;
 type Kind = keyof typeof KIND;
 
-// ── PostgREST, as far as these reads go ─────────────────────────────────────
-
-const valueAt = (r: Row, column: string): string | null => {
-  const [path, key] = column.split("->>") as [string, string?];
-  let v: unknown = r;
-  for (const part of path.split(".")) v = (v as Record<string, unknown> | null)?.[part];
-  if (key) v = (v as Record<string, unknown> | null)?.[key];
-  return v == null ? null : String(v);
-};
-/** SQL's three values: null is neither true nor false, so `not` of it is null and the row is dropped. */
-function holds(v: string | null, test: string): boolean | null {
-  if (test.startsWith("not.")) { const h = holds(v, test.slice(4)); return h === null ? null : !h; }
-  if (test === "is.null") return v === null;
-  if (v === null) return null;
-  const [op, ...rest] = test.split("."), arg = rest.join(".");
-  if (op === "eq") return v === arg;
-  if (op === "neq") return v !== arg;
-  if (op === "in") return arg.slice(1, -1).split(",").includes(v);
-  throw new Error(`not stubbed: ${test}`);
-}
-/** `metadata->>source.not.in.(a,b)` → the column, and the test on it. */
-const TERM = /^(.+?)\.((?:not\.)?(?:eq|neq|in|is)\..+)$/;
-function answers(table: readonly Row[], url: URL): Row[] {
-  let rows = [...table];
-  const p = url.searchParams;
-  for (const [key, value] of p) {
-    if (["select", "order", "offset", "limit"].includes(key)) continue;
-    const tests = key === "or" ? value.slice(1, -1).split(/,(?![^(]*\))/).map((t) => TERM.exec(t)!.slice(1) as [string, string]) : [[key, value] as [string, string]];
-    rows = rows.filter((r) => tests.some(([column, test]) => holds(valueAt(r, column), test) === true));
-  }
-  const keys = (p.get("order") ?? "").split(",").filter(Boolean).map((k) => k.replace(/\.asc$/, ""));
-  rows.sort((a, b) => {
-    for (const k of keys) {
-      const x = valueAt(a, k), y = valueAt(b, k);
-      if (x !== y) return x === null ? 1 : y === null ? -1 : x < y ? -1 : 1;
-    }
-    return 0;
-  });
-  const from = Number(p.get("offset") ?? 0);
-  return rows.slice(from, from + Math.min(Number(p.get("limit") ?? 1000), 1000));
-}
+// ── The reads, answered ─────────────────────────────────────────────────────
 
 const aliased = (r: Row) => ({ ...r, record_source: r.metadata["source"] ?? null });
 const official = (kind: Kind) => toOfficialRow(aliased(KIND[kind]));
@@ -138,8 +101,45 @@ const ONE_OF_EACH = Object.values(KIND);
 
 test("A: the list is the people who hold office; a candidate, a state legislator and an appointee are not in it", async () => {
   const { listed, former, selected } = await readDirectory(clone(ONE_OF_EACH).db, PLAIN);
-  assert.deepEqual(kinds(listed), ["agencyHead", "council", "formerLegislatorNowMember", "governor", "judge", "president", "senator"]);
+  assert.deepEqual(kinds(listed), ["agencyHead", "council", "formerLegislatorNowMember", "governor", "judgeInTheList", "president", "senator"]);
   assert.deepEqual([former, selected], [[], null]);
+});
+
+test("cc-505 A: a judge the Judicial Center's list has not confirmed and a San Francisco supervisor are not listed, by source and never by title", async () => {
+  assert.deepEqual(
+    [{ courtlistener_person_id: "1" }, { courtlistener_person_id: "1", plum_id: "p" }, { courtlistener_person_id: "1", fjc_nid: "2" }, { courtlistener_person_id: "1", fjc_nid: 2 }, { fjc_nid: "2" },
+      { "legistar:sfgov": "1" }, { "legistar:sfgov": 1, fec_id: "H0" }, { "legistar:seattle": "1" }, { congress_gov: "W000817" }, {}, null].map(leftOutAs),
+    ["judges", "judges", null, null, null, "supervisors", "supervisors", null, null, null, null]);
+  const titled = row({ role_title: "Federal Judge" });
+  const { listed } = await readDirectory(clone([titled]).db, PLAIN);
+  assert.deepEqual(listed.map((r) => r.id), [titled.id]);
+});
+
+test("cc-505 A: a selected judge or supervisor still opens; one with an engagement signal does not come back into the list", async () => {
+  for (const kind of ["judge", "supervisor"] as const) {
+    const read = await readDirectory(clone(ONE_OF_EACH).db, { ...PLAIN, selected: KIND[kind].id });
+    assert.equal(kinds(read.listed).includes(kind), false);
+    const cards = directoryCards({ listed: read.listed, added: [], selected: read.selected, links: [] });
+    assert.deepEqual([cards.selectedId, kinds(cards.cards).includes(kind)], [KIND[kind].id, true], kind);
+  }
+  const ids = [KIND.judge.id, KIND.supervisor.id, KIND.judgeInTheList.id, KIND.candidate.id];
+  assert.deepEqual(kinds(await readEngagedOutside(clone(ONE_OF_EACH).db, ids, PLAIN)), ["candidate", "judgeInTheList"]);
+});
+
+test("cc-505 B: the page says whom this view leaves out, and only them", async () => {
+  const said = async (table: readonly Row[], state: string | null = null) => {
+    const { leftOut, judgesListed } = await readDirectory(clone(table).db, { ...PLAIN, state });
+    return leftOutLine(leftOut, judgesListed);
+  };
+  const both = [KIND.senator, KIND.judge, KIND.supervisor], rule = "left out until our record of who serves is right.";
+  assert.equal(await said(both), `Federal judges and San Francisco's supervisors are ${rule}`);
+  assert.equal(await said([KIND.supervisor, KIND.judgeInTheList]), `San Francisco's supervisors are ${rule}`);
+  assert.equal(await said([...both, KIND.judgeInTheList]), `Some federal judges and San Francisco's supervisors are ${rule}`);
+  assert.equal(await said([KIND.senator, KIND.judgeInTheList, KIND.formerJudge]), null);
+  assert.equal(await said(both, "IL"), null, "the judges sit on the country and the supervisors on a city");
+  assert.equal(await said([...both, row({ source_ids: { courtlistener_person_id: "5" }, jurisdictions: IL })], "IL"), `Federal judges are ${rule}`);
+  assert.match(code("officials/page.tsx"), /leftOut=\{leftOutLine\(leftOut, judgesListed\)\}/);
+  assert.match(code("officials/components/OfficialsList.tsx"), /\{NOT_LISTED_LINE\}\{leftOut && ` \$\{leftOut\}`\}\{" "\}/);
 });
 
 test("A, C: past 1,000 rows every one of the 537 members is in the list, and no row twice", async () => {
@@ -209,10 +209,12 @@ test("D: the line says who is not here, and the search it links to carries the n
   assert.match(list, /Search everyone for “\{typedName\}”/);
 });
 
-test("F: the count says officials, and the page says who they are", () => {
+test("F: the count says officials, and the page says who they are; judges are named when the list holds one", async () => {
   assert.doesNotMatch(code("officials/components/OfficialsList.tsx"), /\bmembers\b/);
-  assert.ok(code("officials/page.tsx").includes(
-    `description="The people who hold office: Congress, the president, governors, judges and councils. Pick a state for its legislators."`));
+  const says = async (...table: Row[]) => directoryDescription((await readDirectory(clone(table).db, PLAIN)).judgesListed);
+  assert.equal(await says(KIND.senator, KIND.judge), "The people who hold office: Congress, the president, governors and councils. Pick a state for its legislators.");
+  assert.equal(await says(KIND.senator, KIND.judgeInTheList), "The people who hold office: Congress, the president, governors, judges and councils. Pick a state for its legislators.");
+  assert.match(code("officials/page.tsx"), /description=\{directoryDescription\(judgesListed\)\}/);
 });
 
 // ── E, I: former members, and the selected one ──────────────────────────────
@@ -286,6 +288,8 @@ test("G: the tag, the filter, the card's body and its level, for each kind", () 
     agencyHead: [null, null, null, "Federal"],
     governor: [null, null, null, "State"],
     judge: [null, null, "CA9", "Federal"],
+    judgeInTheList: [null, null, "CA9", "Federal"],
+    supervisor: [null, null, "Board of Supervisors", "Local"],
     formerJudge: [null, null, null, "Federal"],
     council: [null, null, "City Council", "Local"],
     legislator: ["NH House", "NH House", "NH House", "State"],
@@ -304,12 +308,15 @@ test("G: the filter's choices are the two chambers of Congress, then the state c
   assert.deepEqual(chamberChoices([nhSenate, ...rows("legislator", "legislator", "senator")]), ["Senate", "House", "NH House", "NH Senate"]);
 });
 
-test("H: a governor's card says nothing of votes, a legislator's that they are not loaded, everyone else's what it did", () => {
+test("H, cc-505 G: a member with no vote stored has none on record yet, a legislator's are not loaded, and nobody else's card speaks of votes", () => {
   const line = (k: Kind) => noVotesLine(official(k));
-  assert.equal(line("governor"), null);
-  assert.equal(line("legislator"), "State votes aren't loaded yet.");
-  for (const k of ["senator", "judge", "council", "president", "candidate", "formerLegislatorNowMember"] as const) {
-    assert.equal(line(k), "Voting record loading — check back as we sync congressional data.", k);
-  }
+  const said = Object.fromEntries((Object.keys(KIND) as Kind[]).map((k) => [k, line(k)]).filter(([, l]) => l !== null));
+  const none = "No votes on record yet.", state = "State votes aren't loaded yet.";
+  assert.deepEqual(said, { senator: none, formerLegislatorNowMember: none, formerMember: none, legislator: state, dcCouncil: state });
   assert.match(code("officials/components/OfficialCard.tsx"), /\{\(votes\.length > 0 \|\| noVotes\) && <div/);
+});
+
+test("cc-505 F: the home page's link to the directory carries no count", () => {
+  assert.match(code("components/home/OfficialsLedger.tsx"), /href="\/officials"[^>]*>\s*All officials →\s*<\/a>/);
+  assert.match(code("page.tsx"), /<OfficialsLedger officials=\{featuredOfficials\} \/>/);
 });

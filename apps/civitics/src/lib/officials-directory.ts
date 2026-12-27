@@ -27,6 +27,20 @@ export function searchEveryoneHref(name: string): string {
 
 export const NOT_LISTED_LINE = "Candidates and agency appointees aren't listed here.";
 
+/** Whom the view shown leaves out because their source doesn't say who still serves (`leftOutAs`, the read's rule). */
+export type LeftOut = { judges: boolean; supervisors: boolean };
+
+/** Names only the ones left out of this view; null, and nothing printed, when nobody is. */
+export function leftOutLine({ judges, supervisors }: LeftOut, judgesListed: boolean): string | null {
+  const judgesAre = judgesListed ? "Some federal judges" : "Federal judges";
+  const who = [judges && judgesAre, supervisors && "San Francisco's supervisors"].filter(Boolean).join(" and ");
+  return who ? `${who} are left out until our record of who serves is right.` : null;
+}
+
+/** The page's description names judges when the list holds one. */
+export const directoryDescription = (judgesListed: boolean): string =>
+  `The people who hold office: Congress, the president, ${judgesListed ? "governors, judges and councils" : "governors and councils"}. Pick a state for its legislators.`;
+
 // ── What a row says ─────────────────────────────────────────────────────────
 
 /** The tag at the end of a row, from its `chamber`: only a legislature's row has one. */
@@ -41,13 +55,13 @@ export function chamberChoices(rows: ReadonlyArray<{ chamber: string | null }>):
 }
 
 /**
- * Under "Recent Votes" when none are stored. A governor casts none, so nothing
- * is said; no state's votes are loaded, so a legislator's say that.
+ * Under "Recent Votes" when none are stored. No state's votes are loaded, so a
+ * legislator's card says that; a member of Congress has cast none we hold. For
+ * anyone else nothing is said, and the card has no such section: a governor, the
+ * president and a judge cast none, and a council's are not read.
  */
-export function noVotesLine(row: { governor: boolean; state_office: boolean }): string | null {
-  if (row.governor) return null;
-  if (row.state_office) return "State votes aren't loaded yet.";
-  return "Voting record loading — check back as we sync congressional data.";
+export function noVotesLine({ votes }: { votes: "congress" | "state" | null }): string | null {
+  return votes === "congress" ? "No votes on record yet." : votes === "state" ? "State votes aren't loaded yet." : null;
 }
 
 // ── One card a person ───────────────────────────────────────────────────────

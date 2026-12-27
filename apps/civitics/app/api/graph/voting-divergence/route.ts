@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import type { NextRequest } from "next/server";
-import { createAdminClient, noStoreFetch, afterKey } from "@civitics/db";
+import { createAdminClient, noStoreFetch } from "@civitics/db";
+import { readLegislatorsByDistrict, readMembersByDistrict, type OfficialsByDistrict } from "@/lib/district-maps/map-officials";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 
 export const dynamic = "force-dynamic";
@@ -42,12 +43,10 @@ interface ResponseRow {
 const VALID_MEASURES = new Set(["party_cohesion", "divergence", "small_dollar_share"]);
 const VALID_BANDS    = new Set(["state", "congressional", "sld_u", "sld_l"]);
 
-interface OfficialRow {
-  id: string;
-  jurisdiction_id: string | null;
-  party: string | null;
-}
-
+type DistrictRow = {
+  id: string; name: string; geom_geojson: string | null; floterial: boolean;
+  state_abbr: string | null; district_id: string | null;
+};
 
 export async function GET(req: NextRequest) {
   if (supabaseUnavailable()) return unavailableResponse();
@@ -77,7 +76,7 @@ export async function GET(req: NextRequest) {
   // Fetch districts + their boundaries via the existing query_districts RPC,
   // which returns ST_AsGeoJSON-converted polygons rather than raw PostGIS.
   // For 'state' band, query the jurisdictions table directly.
-  let jRows: Array<{ id: string; name: string; geom_geojson: string | null; floterial: boolean }>;
+  let jRows: DistrictRow[];
   if (isStateBand) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase as any)
@@ -90,7 +89,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
     jRows = (data ?? []).map((r: { id: string; name: string }) => ({
-      id: r.id, name: r.name, geom_geojson: null, floterial: false,
+      id: r.id, name: r.name, geom_geojson: null, floterial: false, state_abbr: null, district_id: null,
     }));
   } else {
     // FIX-217: query_districts RPC, paginated per-state. Server-side
@@ -99,7 +98,7 @@ export async function GET(req: NextRequest) {
     // single call hit a Supabase statement timeout; per-state slices stay
     // well under both timeout and payload limits.
     const stateAbbrs = ["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","DC"];
-    const allRows: Array<{ id: string; name: string; geom_geojson: string | null; floterial: boolean }> = [];
+    const allRows: DistrictRow[] = [];
     for (const st of stateAbbrs) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as any).rpc("query_districts", {
@@ -127,10 +126,11 @@ export async function GET(req: NextRequest) {
         console.error(`[voting-divergence] ${st}: ${error.message}`);
         continue;
       }
-      for (const r of (data ?? []) as Array<{ id: string; name: string; geom_geojson: string; floterial: boolean | null }>) {
+      for (const r of (data ?? []) as Array<Omit<DistrictRow, "floterial"> & { floterial: boolean | null }>) {
         allRows.push({
           id: r.id, name: r.name, geom_geojson: r.geom_geojson,
           floterial: r.floterial === true,
+          state_abbr: r.state_abbr, district_id: r.district_id,
         });
       }
     }
@@ -140,73 +140,17 @@ export async function GET(req: NextRequest) {
   const districts = jRows;
   if (districts.length === 0) return withPublicCdnCache(NextResponse.json([]));
 
-  const districtIds = districts.map(d => d.id);
-  const districtIdSet = new Set(districtIds);
-
-  // FIX-217: bucket linked officials by district. Run two narrow queries
-  // (federal Reps + state legs) in parallel rather than one nationwide
-  // pagination — keeps each query small and fast on Vercel where total
-  // function-execution budget is tight after the per-state district
-  // fetch loop. role_title is an indexed enum so each filtered query
-  // returns < 5,000 rows.
-  const officialsByDistrict = new Map<string, OfficialRow[]>();
-
-  async function fetchAndBucket(roleFilter: 'Representative' | 'state-leg'): Promise<void> {
-    // FIX-984. Two things were wrong here, both fixed by the same rewrite:
-    //
-    //  1. NO `.order()` at all, so `.range()` paged an unordered result -- free
-    //     to hand back the same official twice and drop another, which shifts a
-    //     district's party mix and therefore its divergence score.
-    //  2. ONE builder object was reused for every page. supabase-js filter
-    //     builders MUTATE and return `this`, so each `.range()` overwrote the
-    //     previous call's header on the same instance; a fresh builder per page
-    //     is the documented contract every other walk in this repo follows.
-    //
-    // The builder is now a factory, ordered on and keyset-seeked by the `id`
-    // pkey.
-    const PAGE = 1000;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const buildPage = (after: string | null): any => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let q = (supabase as any)
-        .from("officials")
-        .select("id, party, metadata, role_title")
-        .not("metadata->>district_jurisdiction_id", "is", null);
-      if (roleFilter === 'Representative') {
-        q = q.eq("role_title", "Representative");
-      } else {
-        q = q.in("role_title", ["State Senator", "State Representative", "State Delegate", "State Assemblymember"]);
-      }
-      return afterKey(q.order("id", { ascending: true }).limit(PAGE), "id", after);
-    };
-    let afterId: string | null = null;
-    let scanned = 0;
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-      const { data, error } = await buildPage(afterId);
-      if (error) {
-        console.error(`[voting-divergence] ${roleFilter} fetch:`, error.message);
-        break;
-      }
-      const rows = data as Array<{ id: string; party: string | null; metadata: { district_jurisdiction_id?: string } | null }> | null;
-      if (!rows || rows.length === 0) break;
-      for (const o of rows) {
-        const jid = o.metadata?.district_jurisdiction_id;
-        if (!jid || !districtIdSet.has(jid)) continue;
-        if (!officialsByDistrict.has(jid)) officialsByDistrict.set(jid, []);
-        officialsByDistrict.get(jid)!.push({ id: o.id, jurisdiction_id: jid, party: o.party });
-      }
-      scanned += rows.length;
-      if (rows.length < PAGE) break;
-      afterId = rows[rows.length - 1]!.id;
-      if (scanned > 20_000) break;
-    }
+  // Who sits in each district: map-officials.ts. No official is matched to a
+  // state's own row, so the state band has none and draws no color, as before.
+  let officialsByDistrict: OfficialsByDistrict = new Map();
+  try {
+    if (bandLevel === "congressional") officialsByDistrict = await readMembersByDistrict(supabase, districts);
+    else if (!isStateBand) officialsByDistrict = await readLegislatorsByDistrict(supabase, districts);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error("[voting-divergence] officials fetch:", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
-
-  await Promise.all([
-    fetchAndBucket('Representative'),
-    fetchAndBucket('state-leg'),
-  ]);
 
   // FIX-217 — Choropleth measure on SLDs.
   //

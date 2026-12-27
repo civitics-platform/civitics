@@ -24,14 +24,7 @@ function seat(o: HomeOfficialCardData): string {
  * data the old card grid showed (votes / donors / raised); no Q&A column
  * (doesn't exist yet). Party reads as a small red/blue square, never a wash.
  */
-export function OfficialsLedger({
-  officials,
-  totalOfficials,
-}: {
-  officials: HomeOfficialCardData[];
-  /** FIX-1070 — null means the hero-stats read did not complete. */
-  totalOfficials: number | null;
-}) {
+export function OfficialsLedger({ officials }: { officials: HomeOfficialCardData[] }) {
   return (
     <section className="border-b border-rule py-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -44,9 +37,7 @@ export function OfficialsLedger({
             href="/officials"
             className="shrink-0 font-mono text-[11.5px] font-semibold uppercase tracking-[0.1em] text-accent hover:underline"
           >
-            {totalOfficials !== null && totalOfficials > 0
-              ? `All ${totalOfficials.toLocaleString("en-US")} officials →`
-              : "All officials →"}
+            All officials →
           </a>
         </div>
         <p className="mb-5 mt-1.5 text-sm text-ink-soft">
