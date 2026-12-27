@@ -1,0 +1,43 @@
+{
+  "cc": "506",
+  "prompt": "cc-prompt-506-the-120th-congress-district-lines-nine-states-redrew-the-loader-and-the-maps-built-rehearsed-and-put-back-on-the-clone-the-maps-turn-by-the-clock-one-deploy.md",
+  "started_at": "2026-12-27T02:47:11Z",
+  "finished_at": "2026-12-27T03:45:48Z",
+  "head_before": "a360cb8b",
+  "head_after": "9f5e47f9",
+  "commits": [
+    {
+      "sha": "a867288b",
+      "subject": "[skip vercel] feat(data): a Congress's district lines load for named states, dry by default — the year, the layer and the property move in one table; the other Congress's file is refused; ids and names that would change are refused (FIX-1568, cc-506 Item 1)"
+    },
+    {
+      "sha": "0068204f",
+      "subject": "[skip vercel] feat(data): the district lines' two plans, rehearsed on the clone, and the shapes are sent before the transaction opens — 173 rows changed and nothing else, 2,410 of 2,410 blocks answered as the Census's file, the way back equal to the byte (FIX-1568, cc-506 Item 2)"
+    },
+    {
+      "sha": "7c29df4a",
+      "subject": "feat(app): the drawn district maps turn to the 120th Congress's lines at noon Eastern on 2027-01-03 — nine states' files and the nation's under maps/2026, read by no page before then (FIX-1568, cc-506 Item 3)"
+    },
+    {
+      "sha": "36048aad",
+      "subject": "[skip vercel] docs(ops): the morning of 2027-01-03 as a list, with the way back; the 120th's lines read district by district; three state chambers on new lines filed; plan steps s4c and s4d (FIX-1568, FIX-1572, cc-506 Items 4 and 5)"
+    },
+    {
+      "sha": "9f5e47f9",
+      "subject": "[skip vercel] fix(data): the district lines' prod command is a script that takes the session's claim itself, as every :prod command must (FIX-1568, cc-506 Item 1)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1568",
+    "FIX-1572"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "district-maps",
+  "owed": []
+}
