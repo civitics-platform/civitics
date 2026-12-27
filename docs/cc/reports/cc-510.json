@@ -1,0 +1,38 @@
+{
+  "cc": "510",
+  "prompt": "cc-prompt-510-fix1572-michigans-senate-and-mississippis-two-chambers-on-their-new-lines-same-loader-same-maps-same-morning-as-congress-one-deploy.md",
+  "started_at": "2026-12-27T19:31:18Z",
+  "finished_at": "2026-12-27T19:58:48Z",
+  "head_before": "6698a06e",
+  "head_after": "d93c64cf",
+  "commits": [
+    {
+      "sha": "92e093e5",
+      "subject": "[skip vercel] feat(data): the district lines' loader takes a state chamber beside a Congress — the wrong layer's file, the wrong year's and both flags at once are refused; the yearly load leaves a chamber on later lines (FIX-1572, cc-510 Item 1)"
+    },
+    {
+      "sha": "4e0fe0ba",
+      "subject": "[skip vercel] feat(data): the Michigan Senate's plan and its way back, rehearsed on the clone — 38 rows changed and nothing else, 2,418 of 2,418 blocks answered as the Census's file, the way back equal to the byte (FIX-1572, cc-510 Item 2)"
+    },
+    {
+      "sha": "50901954",
+      "subject": "feat(app): the drawn map of Michigan's Senate, and its counties' lists, turn to the new lines at noon Eastern on 2027-01-03 with Congress's — two files more under maps/2026, read by no page before then (FIX-1572, cc-510 Item 3)"
+    },
+    {
+      "sha": "d93c64cf",
+      "subject": "[skip vercel] docs(ops): the morning of 2027-01-03 gains the Michigan Senate's check and load, with two addresses and the way back; when each chamber's lines hold, and why Mississippi's are not loaded; plan step s4e (FIX-1572, cc-510 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Mississippi Senate and Mississippi House: not planned, not baked, not listed for January 3. The 2026 Census files hold the 2025 court-ordered lines, and the state has gone back to its 2022 lines, which our rows already hold (STOP row 1)"
+  ],
+  "lane": "app",
+  "project": "district-maps",
+  "owed": []
+}
