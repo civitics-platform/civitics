@@ -1,0 +1,45 @@
+{
+  "cc": "505",
+  "prompt": "cc-prompt-505-fix1553-the-directory-stops-listing-judges-and-supervisors-who-left-the-graphs-house-map-reads-the-sitting-member-three-untrue-lines-go-one-deploy.md",
+  "started_at": "2026-12-27T02:47:11Z",
+  "finished_at": "2026-12-27T03:10:43Z",
+  "head_before": "a360cb8b",
+  "head_after": "e31f5548",
+  "commits": [
+    {
+      "sha": "dfdfc9a5",
+      "subject": "fix(app): the directory leaves out judges and supervisors whose source doesn't say who still serves; the House map colors a district by its sitting member (FIX-1569, FIX-1553, cc-505 Item 1)"
+    },
+    {
+      "sha": "a75d643c",
+      "subject": "[skip vercel] docs(plan): the directory lists only sources that know who serves, and the House map reads the sitting member; plan step s5zzd; two filed: a timed-out page held for five minutes, San Francisco's stopped feed (cc-505 Item 3)"
+    },
+    {
+      "sha": "e31f5548",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-505 — FIX-1553 and FIX-1569 closed local-only; 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1569",
+    "FIX-1553"
+  ],
+  "fixes_filed": [
+    "FIX-1569",
+    "FIX-1570",
+    "FIX-1571"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1553",
+      "what": "Craig's look: the House map at Georgia's 13th and Florida's 20th; the directory without judges",
+      "after": "2026-12-27T03:07:05Z"
+    }
+  ]
+}
