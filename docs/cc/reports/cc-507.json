@@ -1,0 +1,44 @@
+{
+  "cc": "507",
+  "prompt": "cc-prompt-507-federal-judges-who-serves-comes-from-the-federal-judicial-centers-own-list-no-judge-is-active-for-want-of-an-end-date-fix1566-behind-a-switch-code-only.md",
+  "started_at": "2026-12-27T02:47:11Z",
+  "finished_at": "2026-12-27T03:36:00Z",
+  "head_before": "a360cb8b",
+  "head_after": "4c1a6203",
+  "commits": [
+    {
+      "sha": "0d66dc88",
+      "subject": "[skip vercel] feat(judges): where a federal judge stands on a day, by the Federal Judicial Center's own services (cc-507 Item 1)"
+    },
+    {
+      "sha": "1766fbfd",
+      "subject": "[skip vercel] feat(judges): who serves as a federal judge comes from the Federal Judicial Center's list, and CourtListener's writer keeps other sources' ids (FIX-1566, cc-507 Item 2)"
+    },
+    {
+      "sha": "359abd9f",
+      "subject": "[skip vercel] docs(judges): the clone's lists of who left, who got a row and who matches nobody; how the federal judges' pass runs on prod and what undoes it; plan step s5zze (FIX-1566, cc-507 Items 4 and 5)"
+    },
+    {
+      "sha": "823e9281",
+      "subject": "[skip vercel] docs(fixes): file FIX-1573 — federal judges who have left read as serving until the pass that knows is switched on on prod (cc-507)"
+    },
+    {
+      "sha": "4c1a6203",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-507 — FIX-1566 closed local-only; 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1566"
+  ],
+  "fixes_filed": [
+    "FIX-1573"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
