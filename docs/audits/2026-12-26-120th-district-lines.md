@@ -93,10 +93,11 @@ The two plans are committed beside this file:
   Capitol from 6 to 2.
 - **2,410 census blocks** drawn from those eleven counties, 1,750 of them blocks
   that changed district: 2,410 of 2,410 answer the block file's district.
-- **Loaded and put back twice.** The second way back read the Census's files
-  afresh, through the prod command's own entry point.
-- **Time.** 37 MB of shapes sent in 7 to 8 s, before the transaction opens; 173
-  rows written in 10 to 14 s; the vacuum 1 to 8 s.
+- **Loaded and put back three times.** The second way back read the Census's files
+  afresh. The third round ran the prod command's own script
+  (`district-lines-prod.ts`) from claim to release.
+- **Time.** 37 MB of shapes sent in 7 to 12 s, before the transaction opens; 173
+  rows written in 7 to 18 s; the vacuum 0.4 to 8 s.
 
 ## 4. What reads the shapes
 

@@ -27,8 +27,9 @@
  *
  * THE APPLY is one transaction, through `upsert_district_jurisdiction` (the one
  * writer of a district's shape and its centroid). It reads every row back
- * before it commits. Then `VACUUM (ANALYZE)` on the table. On prod it runs
- * under the supervised session's claim (`data:districts:lines:prod`).
+ * before it commits. Then `VACUUM (ANALYZE)` on the table. It runs under the
+ * supervised session's claim, which scripts/district-lines-prod.ts takes: the
+ * prod command (`data:districts:lines:prod`).
  */
 
 import { createHash } from "node:crypto";
@@ -38,8 +39,6 @@ import * as path from "node:path";
 import { Client } from "pg";
 import * as unzipper from "unzipper";
 import { buildDbUrl } from "../../lib/heavy-rebuild";
-import { readProdSessionState, runUnderProdSession, withClient } from "../../lib/prod-session";
-import { underGatesClaim } from "../../scripts/agency-leadership-prod";
 import { dbIdentity, isLocalIdentity, manifestComment } from "../../scripts/promote-former-members";
 import { readManifest, type Manifest } from "../../scripts/remediation-manifest";
 import { gitRefusal } from "../../scripts/senate-out-of-term";
@@ -415,8 +414,11 @@ async function runApply(args: LinesArgs, c: Client, plan: PlanRow[], districts: 
 
 // ── the command ──────────────────────────────────────────────────────────────
 
+/** Runs a write under the supervised session's claim (`claimForLines`). */
+export type Claim = (dsn: string, run: () => Promise<void>) => Promise<void>;
+
 /** Runs the command; returns its exit code. Every refusal that needs no write comes before the claim. */
-export async function runLinesCli(argv: readonly string[], dsn: string = buildDbUrl()): Promise<number> {
+export async function runLinesCli(argv: readonly string[], claim: Claim, dsn: string = buildDbUrl()): Promise<number> {
   const args = parseLinesArgs(argv);
   if ("error" in args) {
     console.error(`✗ ${args.error}`);
@@ -460,27 +462,6 @@ export async function runLinesCli(argv: readonly string[], dsn: string = buildDb
       await c.end();
     }
   };
-  if (args.mode !== "apply") {
-    await run();
-    return code;
-  }
-  const claimant = process.env["CIVITICS_PROD_SESSION_CLAIMANT"];
-  const state = claimant ? await withClient(dsn, readProdSessionState) : null;
-  if (underGatesClaim(state, claimant)) {
-    console.info(`  under the held session: ${claimant}`);
-    await run();
-  } else await runUnderProdSession({ script: "district-lines", expectedMinutes: 3 }, run);
+  await (args.mode === "apply" ? claim(dsn, run) : run());
   return code;
-}
-
-if (require.main === module) {
-  // No process.exit(): right after a fetch it aborts node on Windows (libuv async.c, cc-474).
-  runLinesCli(process.argv.slice(2))
-    .then((code) => {
-      if (code !== 0) process.exitCode = code;
-    })
-    .catch((err) => {
-      console.error(err);
-      process.exitCode = 1;
-    });
 }

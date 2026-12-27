@@ -46,7 +46,7 @@
     "data:states": "tsx --env-file=../../.env.local src/pipelines/openstates-bulk/people.ts",
     "data:states-api": "tsx --env-file=../../.env.local src/pipelines/openstates/index.ts",
     "data:districts": "tsx --env-file=../../.env.local src/pipelines/districts-tiger/index.ts",
-    "data:districts:lines:prod": "tsx --env-file=../../.env.local.prod src/pipelines/districts-tiger/lines-load.ts --allow-prod",
+    "data:districts:lines:prod": "tsx --env-file=../../.env.local.prod src/scripts/district-lines-prod.ts --allow-prod",
     "data:maps:bake": "tsx --env-file=../../.env.local src/scripts/bake-district-maps.ts",
     "data:nh:parse": "tsx src/scripts/parse-rsa-662-5.ts",
     "data:nh:migration": "tsx src/scripts/gen-fix914-migration.ts",

@@ -1382,7 +1382,8 @@ and does not use it. The reads and the rehearsal:
 2027-01-03. The stored shapes, which place an address, are loaded by hand that
 morning. In between, a map and an address check can differ.
 
-**The loader** (`packages/data/src/pipelines/districts-tiger/lines-load.ts`)
+**The loader** (`packages/data/src/pipelines/districts-tiger/lines-load.ts`; on
+prod, `src/scripts/district-lines-prod.ts`, which takes the session's claim)
 writes a district's shape, its centroid, `tiger_year` and `cd_session`, on the
 same row. It is dry unless told `--apply`. An id, a name, a short name, a state
 or a `district_id` that would change is refused, and so is the other Congress's
@@ -1402,8 +1403,8 @@ refuses and names them.
 
 **The morning of Sunday 2027-01-03.** From the PRIMARY's `packages/data`, once
 17:00Z (9:00 AM Pacific) has passed. About ten minutes at the keyboard. On the
-clone the load took 8 s to send the shapes and 10 to 14 s to write them; the
-sending is GeoJSON over the home line, so it is the part that varies.
+clone the load took 7 to 12 s to send the shapes and 7 to 18 s to write them; the
+sending is 37 MB over the home line, so it is the part that varies.
 
 1. `git pull --ff-only` in the primary checkout: the plans must be committed and
    unedited, or the apply refuses.
@@ -1430,7 +1431,7 @@ sending is GeoJSON over the home line, so it is the part that varies.
 
 **The way back** is step 3 with `--congress 119` and
 `--plan ../../docs/audits/2026-12-26-district-lines-119-way-back-plan.tsv`. It
-puts back every shape byte for byte (rehearsed twice on the clone). It moves the
+puts back every shape byte for byte (rehearsed three times on the clone). It moves the
 stored shapes only; the drawn maps turn back with a deploy.
 
 **Who is already placed.** A verified constituent's grant names a district row,

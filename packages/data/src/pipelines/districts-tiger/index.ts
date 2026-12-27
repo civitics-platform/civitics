@@ -40,6 +40,7 @@ import { openCensusShapefile } from "../../lib/census-shapefile";
 import { STATE_DATA, seedJurisdictions } from "../../jurisdictions/us-states";
 import { ANNUAL_CONGRESS, linesFileName, linesOf, linesUrl, readCongressShapefile } from "./congress-lines";
 import { runLinesCli } from "./lines-load";
+import { claimForLines } from "../../scripts/district-lines-prod";
 
 const TIGER_YEAR = "2024";
 const TIGER_BASE = `https://www2.census.gov/geo/tiger/TIGER${TIGER_YEAR}`;
@@ -445,7 +446,7 @@ export async function runTigerDistrictsPipeline(
 
 if (require.main === module && process.argv.includes("--congress")) {
   // FIX-1568: one Congress's lines for named states, and nothing else.
-  runLinesCli(process.argv.slice(2))
+  runLinesCli(process.argv.slice(2), claimForLines)
     .then((code) => { if (code !== 0) process.exitCode = code; })
     .catch((err) => { console.error(err); process.exitCode = 1; });
 } else if (require.main === module) {

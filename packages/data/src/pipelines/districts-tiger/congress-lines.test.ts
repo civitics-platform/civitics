@@ -143,13 +143,15 @@ test("arguments: dry unless --apply is given; Congress, states and plan are requ
   assert.match(error([...BASE, "--aply"]), /unknown argument/);
 });
 
+const noClaim = async (): Promise<void> => assert.fail("a refused run took the claim");
+
 test("another database than the clone needs --allow-prod, and is not opened without it", async () => {
-  assert.equal(await runLinesCli(BASE, "postgresql://postgres.x:y@db.example.com:5432/postgres"), 2);
+  assert.equal(await runLinesCli([...BASE, "--apply"], noClaim, "postgresql://postgres.x:y@db.example.com:5432/postgres"), 2);
 });
 
 test("an apply with no plan file is refused before any claim", async () => {
   const missing = join(DIR, "nowhere.tsv");
-  assert.equal(await runLinesCli(["--congress", "120", "--states", "ut", "--plan", missing, "--apply"], "postgresql://postgres:postgres@127.0.0.1:1/postgres"), 1);
+  assert.equal(await runLinesCli(["--congress", "120", "--states", "ut", "--plan", missing, "--apply"], noClaim, "postgresql://postgres:postgres@127.0.0.1:1/postgres"), 1);
   assert.equal(existsSync(missing), false);
 });
 
