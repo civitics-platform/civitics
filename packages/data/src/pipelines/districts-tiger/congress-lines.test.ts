@@ -17,7 +17,7 @@ import type { Client } from "pg";
 import { readManifest } from "../../scripts/remediation-manifest";
 import { ANNUAL_CONGRESS, CONGRESS_LINES, linesOf, linesUrl, readCongressShapefile, type DistrictLine } from "./congress-lines";
 import {
-  identityRefusals, parseLinesArgs, planRefusal, planStanding, renderPlan, runLinesCli, writeLines,
+  identityRefusals, parseLinesArgs, planRefusal, planStanding, renderPlan, runLinesCli, stageLines, writeLines,
   type LinesArgs, type PlanRow, type StoredDistrict,
 } from "./lines-load";
 
@@ -211,40 +211,44 @@ test("standing: on the old lines, on the new ones, or neither", async () => {
 
 // ── the write ────────────────────────────────────────────────────────────────
 
-/** Answers the load's statements from rows in memory; `break` is what goes wrong. */
-function fakeDb(rows: StoredDistrict[], file: DistrictLine[], wrong: "nothing" | "file" | "row" | "column" | "shape"): { db: Pick<Client, "query">; writes: string[] } {
+/** Answers the load's statements from rows in memory; `wrong` is what goes wrong. */
+function fakeDb(rows: StoredDistrict[], wrong: "nothing" | "file" | "row" | "read back" | "column" | "shape"): { db: Pick<Client, "query">; writes: string[] } {
   const writes: string[] = [];
   let rest = 0;
   const query = async (sql: string, params: unknown[] = []): Promise<{ rows: unknown[] }> => {
     if (sql.includes("upsert_district_jurisdiction")) {
-      const i = rows.findIndex((r) => r.geoid === params[4]);
-      writes.push(String(params[4]));
-      rows[i] = { ...rows[i]!, md5: `new-${i}`, metadata: JSON.parse(String(params[5])) as Record<string, unknown> };
+      const i = rows.findIndex((r) => r.geoid === params[5]);
+      writes.push(String(params[5]));
+      rows[i] = { ...rows[i]!, md5: wrong === "read back" ? "other" : `new-${i}`, metadata: JSON.parse(String(params[4])) as Record<string, unknown> };
       return { rows: [{ id: wrong === "row" ? "a-new-row" : rows[i]!.id }] };
     }
     if (sql.includes("AS geoid, j.metadata")) return { rows: [...rows] };
     if (sql.includes("string_agg")) return { rows: [{ n: 436, md5: wrong === "column" ? `rest-${rest++}` : "rest" }] };
     if (sql.includes("ST_IsValid")) return { rows: wrong === "shape" ? [{ geoid: "4901" }] : [] };
-    const i = file.findIndex((d) => JSON.stringify(d.geometry) === params[0]);
-    return { rows: [{ md5: wrong === "file" ? "republished" : `new-${i}` }] };
+    if (sql.startsWith("SELECT geoid, md5")) return { rows: rows.map((r, i) => ({ geoid: r.geoid, md5: wrong === "file" && i === 1 ? "republished" : `new-${i}` })) };
+    return { rows: [] };
   };
   return { db: { query } as unknown as Pick<Client, "query">, writes };
 }
 
-test("the write: every row read back; a wrong file, row, column or shape throws, which rolls it back", async () => {
+test("the write: staged, checked against the plan, written, read back; anything wrong throws, which rolls it back", async () => {
   const file = await utah(120);
   const old = await utah(119);
   const fresh = (): StoredDistrict[] => old.map((d, i) => storedOf(d, i, `old-${i}`));
   const args = parsed([...BASE, "--apply"]);
-  const good = fakeDb(fresh(), file, "nothing");
+  const good = fakeDb(fresh(), "nothing");
+  assert.deepEqual(await stageLines(good.db, planOf(file), file), []);
   await writeLines(good.db, args, planOf(file), file);
   assert.deepEqual(good.writes, ["4901", "4902"]);
+
+  const republished = await stageLines(fakeDb(fresh(), "file").db, planOf(file), file);
+  assert.deepEqual(republished, ["4902 Utah Congressional District 2: the Census file's shape is not the plan's"]);
   for (const [wrong, says] of [
-    ["file", /not the plan's/], ["row", /the write went to a-new-row/], ["column", /a column that must not change did/], ["shape", /not valid/],
+    ["row", /the write went to a-new-row/], ["read back", /read back:/], ["column", /a column that must not change did/], ["shape", /not valid/],
   ] as const) {
-    await assert.rejects(writeLines(fakeDb(fresh(), file, wrong).db, args, planOf(file), file), says, wrong);
+    await assert.rejects(writeLines(fakeDb(fresh(), wrong).db, args, planOf(file), file), says, wrong);
   }
-  const moved = fakeDb(fresh().map((r) => ({ ...r, md5: "edited" })), file, "nothing");
+  const moved = fakeDb(fresh().map((r) => ({ ...r, md5: "edited" })), "nothing");
   await assert.rejects(writeLines(moved.db, args, planOf(file), file), /the rows are not the plan's/);
   assert.deepEqual(moved.writes, [], "nothing is written before the rows are checked");
 });

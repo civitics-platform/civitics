@@ -267,7 +267,7 @@ SELECT md5(ST_AsEWKB(n.g)) AS new_md5, ST_IsValid(n.g) AS valid,
        round((ST_Area(ST_Intersection(j.boundary_geometry, n.g)) / ST_Area(j.boundary_geometry))::numeric, 4)::text AS kept_share
   FROM public.jurisdictions j, n WHERE j.id = $1::uuid`;
 
-const NEW_MD5_SQL = `SELECT md5(ST_AsEWKB(ST_Multi(ST_GeomFromGeoJSON($1))::geometry(MultiPolygon, 4326))) AS md5`;
+const STAGED_MD5_SQL = `SELECT geoid, md5(ST_AsEWKB(ST_Multi(ST_GeomFromGeoJSON(geojson))::geometry(MultiPolygon, 4326))) AS md5 FROM pg_temp.district_lines`;
 
 /** Every column but the shape, the centroid, the two labels and `updated_at` (the table's trigger stamps it). */
 const REST_SQL = `
@@ -336,7 +336,19 @@ async function runCheck(args: LinesArgs, c: Client, plan: PlanRow[]): Promise<nu
   return s.refusals.length === 0 && (s.old === 0 || s.new === 0) ? 0 : 1;
 }
 
-/** The load, in the caller's transaction. Throws on anything that should roll it back. */
+/**
+ * The shapes, sent to a temporary table before the transaction opens: tens of
+ * megabytes over a home line, which would otherwise hold the rows' locks for
+ * as long as they take. Returns the shapes that are not the plan's.
+ */
+export async function stageLines(c: Db, plan: readonly PlanRow[], districts: readonly DistrictLine[]): Promise<string[]> {
+  await c.query("CREATE TEMP TABLE district_lines (geoid text PRIMARY KEY, geojson text NOT NULL)");
+  for (const d of districts) await c.query("INSERT INTO pg_temp.district_lines VALUES ($1, $2)", [d.geoid, JSON.stringify(d.geometry)]);
+  const staged = new Map((await c.query<{ geoid: string; md5: string }>(STAGED_MD5_SQL)).rows.map((r) => [r.geoid, r.md5]));
+  return plan.filter((p) => staged.get(p.geoid) !== p.new_md5).map((p) => `${p.geoid} ${p.name}: the Census file's shape is not the plan's`);
+}
+
+/** The load, in the caller's transaction, from the staged shapes. Throws on anything that should roll it back. */
 export async function writeLines(c: Db, args: LinesArgs, plan: readonly PlanRow[], districts: readonly DistrictLine[]): Promise<void> {
   const stored = await readStored(c, args, true);
   const refusals = [...identityRefusals(stored, districts), ...planStanding(plan, stored).refusals];
@@ -346,13 +358,11 @@ export async function writeLines(c: Db, args: LinesArgs, plan: readonly PlanRow[
   const planned = new Map(plan.map((p) => [p.geoid, p]));
   const parents = new Map(stored.map((s) => [s.geoid, s.parent_id]));
   for (const d of districts) {
-    const geojson = JSON.stringify(d.geometry);
     const p = planned.get(d.geoid)!;
-    const { md5 } = (await c.query<{ md5: string }>(NEW_MD5_SQL, [geojson])).rows[0]!;
-    if (md5 !== p.new_md5) throw new Error(`${d.geoid} ${d.name}: the Census file's shape is not the plan's`);
     const { id } = (await c.query<{ id: string }>(
-      "SELECT public.upsert_district_jurisdiction($1::uuid, $2, $3, $4, $5, 'congressional', $6::jsonb, $7)::text AS id",
-      [parents.get(d.geoid), d.name, d.shortName, d.state.fips, d.geoid, JSON.stringify(d.metadata), geojson],
+      `SELECT public.upsert_district_jurisdiction($1::uuid, $2, $3, $4, t.geoid, 'congressional', $5::jsonb, t.geojson)::text AS id
+         FROM pg_temp.district_lines t WHERE t.geoid = $6`,
+      [parents.get(d.geoid), d.name, d.shortName, d.state.fips, JSON.stringify(d.metadata), d.geoid],
     )).rows[0]!;
     if (id !== p.id) throw new Error(`${d.geoid} ${d.name}: the write went to ${id}, the plan's row is ${p.id}`);
   }
@@ -374,6 +384,15 @@ async function runApply(args: LinesArgs, c: Client, plan: PlanRow[], districts: 
     console.info(`${standingLine(args, standing)}: nothing to write.`);
     return 0;
   }
+  const s0 = Date.now();
+  await c.query("SET statement_timeout = '120s'");
+  const changed = await stageLines(c, plan, districts);
+  if (changed.length > 0) {
+    printRefusals(changed);
+    return 1;
+  }
+  const mb = districts.reduce((n, d) => n + JSON.stringify(d.geometry).length, 0) / 1e6;
+  console.info(`  staged: ${districts.length} shapes (${mb.toFixed(0)} MB), each the plan's, ${((Date.now() - s0) / 1000).toFixed(1)} s`);
   const t0 = Date.now();
   await c.query("BEGIN");
   try {
