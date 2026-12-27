@@ -9,7 +9,7 @@
  * file's own BEGIN / COMMIT taken off: the four paths of each. The clone ends
  * as it began.
  *
- * And the prod keys, src/scripts/<pass>-prod.ts.
+ * And the prod keys, src/scripts/<pass>-prod.ts and courts-judges-prod.ts.
  */
 
 import { test } from "node:test";
@@ -95,10 +95,10 @@ test(`${pass}: clone: absent, on, another value, and the read-back, of each file
 const keyFile = (name: string) => read(path.join(__dirname, "..", "scripts", `${name}-prod.ts`)).replace(/^\s*\/\/.*$/gm, "");
 
 test("a run that may write goes through the gate's claim or takes its own; only --dry-run goes without", () => {
-  for (const name of ["federal-judges", "council-membership"]) {
+  for (const name of ["federal-judges", "council-membership", "courts-judges"]) {
     const key = keyFile(name), calls = [...key.matchAll(/^.*\brun(?:\(\)|\b\);).*$/gm)].map((m) => m[0].trim());
     assert.deepEqual(calls, [
-      "if (args.dryRun) return run();", "return run();",
+      ...(name === "courts-judges" ? [] : ["if (args.dryRun) return run();"]), "return run();", // the judges' names have no dry run
       `await runUnderProdSession({ script: "${name}-prod", expectedMinutes: 5 }, run);`,
     ]);
     assert.match(key, /if \(underGatesClaim\(state, claimant\)\) \{\s*console\.info\(.*\);\s*return run\(\);\s*\}/);
@@ -106,7 +106,7 @@ test("a run that may write goes through the gate's claim or takes its own; only 
 });
 
 test("cc-474: it ends by draining, so a finished run is not read as failed on Windows", () => {
-  for (const name of ["federal-judges", "council-membership"]) {
+  for (const name of ["federal-judges", "council-membership", "courts-judges"]) {
     const key = keyFile(name), tail = key.slice(key.indexOf("if (require.main === module)"));
     assert.match(tail, /main\(\)\.catch\([\s\S]*process\.exitCode = 1;/);
     assert.doesNotMatch(tail, /process\.exit\(/);

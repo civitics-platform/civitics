@@ -125,10 +125,10 @@ test("D and E: a row is matched by surname, court and commission day; one who di
   const s = read(c, "s");
   assert.deepEqual(shows(s), [false, "former", "Associate Justice", "1990-10-03", "2025-05-08", body("scotus")]);
   assert.deepEqual([s["full_name"], s["source_ids"], s["metadata"]], ["David Souter", { courtlistener_person_id: "cl-s", fjc_nid: "1" }, { court: { id: "scotus" }, position_type: "jud" }]);
-  assert.deepEqual([plan.matched, plan.stops, result.updated], [{ nid: 8, service: 1, link: 0 }, [{ id: "s", name: "David Souter", nid: "1", court: name("scotus"), end: "2025-05-08", reason: "Death" }], 1]);
+  assert.deepEqual([plan.matched, plan.stops, result.updated], [{ nid: 8, service: 1, near: 0, link: 0 }, [{ id: "s", name: "David Souter", nid: "1", court: name("scotus"), end: "2025-05-08", reason: "Death" }], 1]);
   assert.deepEqual(plan.rows.map((r) => [r.why, r.before]), [["left 2025-05-08: Death", { is_active: true, tier: "elected", term_end: null, role_title: "Federal Judge", source_ids: { courtlistener_person_id: "cl-s" } }]]);
   const second = await go(c, judges);
-  assert.deepEqual([c.writes.length, second.plan.rows, second.plan.matched], [1, [], { nid: 9, service: 0, link: 0 }], "K");
+  assert.deepEqual([c.writes.length, second.plan.rows, second.plan.matched], [1, [], { nid: 9, service: 0, near: 0, link: 0 }], "K");
 });
 
 test("D: by a recess appointment's day too; by the nid whatever else has changed", async () => {
@@ -148,6 +148,39 @@ test("D: by CourtListener's link when the name has changed; without the link the
   const without = (await go(unlinked, [richman])).plan;
   assert.deepEqual([without.made.map((m) => m.name), without.unmatched.map((u) => [u.name, u.was_active, u.why])],
     [["Priscilla Richman"], [["Priscilla Owen", true, "no Owen was commissioned to ca5 on 2005-06-03; the row holds no link to the Center"]]]);
+});
+
+// ── cc-508 J: the same judge, dated a few days apart ────────────────────────
+
+test("J: Cory Wilson's shape: dated a day apart by the two sources, he is one row and none is made; a second run writes nothing", async () => {
+  const c = world([row("w", "Cory Wilson", "ca5", "2020-07-03", { is_active: false, tier: "former" })]), judges = [judge("1", "Cory Todd Wilson", [service("ca5", "2020-07-02")])];
+  const { plan } = await go(c, judges);
+  assert.deepEqual([plan.matched, plan.made, shows(read(c, "w")), nidOf(read(c, "w"))], [{ nid: 8, service: 0, near: 1, link: 0 }, [], [true, "elected", "Circuit Judge", "2020-07-02", null, body("ca5")], "1"]);
+  assert.deepEqual((await go(c, judges)).plan.rows, []);
+});
+
+test("J: seven days is the most; at eight he matches nobody, and the reason is the exact day's", async () => {
+  for (const [start, matched] of [["2020-07-09", 1], ["2020-06-25", 1], ["2020-07-10", 0]] as const) {
+    const { plan } = await go(world([row("w", "Cory Wilson", "ca5", start)]), [judge("1", "Cory Todd Wilson", [service("ca5", "2020-07-02")])]);
+    assert.deepEqual([plan.matched.near, plan.unmatched.map((u) => u.why)], [matched, matched ? [] : [`no Wilson was commissioned to ca5 on ${start}; the row holds no link to the Center`]]);
+  }
+});
+
+test("J: two judges of one surname on one court, days apart: the first name decides, and with neither's nobody is taken; another court is another judge", async () => {
+  const smiths = [judge("1", "Milan Smith", [service("ca9", "2006-05-18")]), judge("2", "Norman Smith", [service("ca9", "2006-05-20")])];
+  const c = world([row("n", "Norman Smith", "ca9", "2006-05-19")]);
+  await go(c, smiths);
+  assert.equal(nidOf(read(c, "n")), "2");
+  for (const r of [row("x", "Otis Smith", "ca9", "2006-05-19"), row("x", "Milan Smith", "ca2", "2006-05-19")]) assert.equal((await go(world([r]), smiths)).plan.matched.near, 0);
+});
+
+test("J: two rows near one judge: neither is taken; a judge whose own row holds the exact day is not taken by a nearer name", async () => {
+  const wilson = [judge("1", "Cory Todd Wilson", [service("ca5", "2020-07-02")])];
+  const two = (await go(world([row("a", "Cory Wilson", "ca5", "2020-07-03"), row("b", "Cory Wilson", "ca5", "2020-07-01")]), wilson)).plan;
+  assert.deepEqual([two.matched.near, two.made.length], [0, 1]);
+  assert.match(two.unmatched[0]!.why, /Cory Todd Wilson \(1\) fits row b as well/);
+  const c = world([row("a", "Cory Wilson", "ca5", "2020-07-02"), row("b", "Cory Wilson", "ca5", "2020-07-03")]), { plan } = await go(c, wilson);
+  assert.deepEqual([nidOf(read(c, "a")), plan.unmatched.map((u) => u.why)], ["1", ["Cory Todd Wilson (1) is row a; the row holds no link to the Center"]]);
 });
 
 test("D: a link that names another judge than the service does is said; the service stands", async () => {

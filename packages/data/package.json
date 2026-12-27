@@ -43,6 +43,7 @@
     "data:usaspending-bulk-assistance": "tsx --env-file=../../.env.local src/scripts/usaspending-bulk.ts --category=assistance",
     "data:usaspending-bulk:prod": "tsx --env-file=../../.env.local.prod src/scripts/usaspending-bulk.ts --allow-prod",
     "data:courts": "tsx --env-file=../../.env.local src/pipelines/courtlistener/index.ts",
+    "data:courts:judges:prod": "tsx --env-file=../../.env.local.prod src/scripts/courts-judges-prod.ts --allow-prod",
     "data:states": "tsx --env-file=../../.env.local src/pipelines/openstates-bulk/people.ts",
     "data:states-api": "tsx --env-file=../../.env.local src/pipelines/openstates/index.ts",
     "data:districts": "tsx --env-file=../../.env.local src/pipelines/districts-tiger/index.ts",

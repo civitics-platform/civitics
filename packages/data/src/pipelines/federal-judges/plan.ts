@@ -21,7 +21,7 @@ export interface RowValues {
 }
 export interface StoredJudge extends RowValues { id: string }
 
-export type MatchedBy = "nid" | "service" | "link";
+export type MatchedBy = "nid" | "service" | "near" | "link";
 export interface RowWrite {
   /** null: the row is made. */
   id: string | null;
@@ -55,7 +55,7 @@ export interface JudgesPlan {
   /** Rows whose `fjc_nid` the file no longer has, and rows beyond the oldest of one `fjc_nid`: left as they are. */
   nid_gone: string[];
   duplicates: string[];
-  /** Matched by nid or by service, while CourtListener's link names another judge. The match stands. */
+  /** Matched another way, while CourtListener's link names another judge. The match stands. */
   link_differs: string[];
   /** Matched rows that carry a third source's id: both are kept. */
   other_ids: Array<{ id: string; name: string; ids: string[] }>;
@@ -71,6 +71,9 @@ export interface PlanInput {
   /** A court's id → our body for it. */
   bodies: ReadonlyMap<string, string>;
 }
+
+/** J: how far apart two sources may date one commission. */
+const NEAR_DAYS = 7;
 
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 /** CourtListener's id of the court it gave the row, as its own record of the position has it. */
@@ -103,7 +106,7 @@ function valuesOf(s: Standing, bodies: PlanInput["bodies"]): Pick<RowValues, "ti
 
 export function decide({ day, judges, stored, bodies }: PlanInput): JudgesPlan {
   const plan: JudgesPlan = {
-    matched: { nid: 0, service: 0, link: 0 },
+    matched: { nid: 0, service: 0, near: 0, link: 0 },
     standing: {
       "stored serving, in active service": 0, "stored serving, senior": 0, "stored serving, left": 0,
       "stored not serving, in active service": 0, "stored not serving, senior": 0, "stored not serving, left": 0,
@@ -128,7 +131,7 @@ export function decide({ day, judges, stored, bodies }: PlanInput): JudgesPlan {
     else match(r, j, "nid");
   }
 
-  // D, then: one judge found for one row, by the service or else by the link.
+  // D, then: one judge found for one row, by the service, or else by one a few days off (cc-508 J), or else by the link.
   const missing = new Map<string, string>();
   const oneToOne = (by: MatchedBy, find: (r: StoredJudge) => Judge[], none: (r: StoredJudge) => string): void => {
     const found = left.map((r) => ({ r, hits: find(r) }));
@@ -141,7 +144,7 @@ export function decide({ day, judges, stored, bodies }: PlanInput): JudgesPlan {
         : taken.has(j.nid) ? `${nameOf(j)} (${j.nid}) is row ${taken.get(j.nid)}`
         : others.length > 0 ? `${nameOf(j)} (${j.nid}) fits row ${others.join(" and ")} as well`
         : `${nameOf(j)} (${j.nid}) has no service begun`;
-      missing.set(r.id, j || !missing.has(r.id) ? why : `${missing.get(r.id)}; ${why}`);
+      if (why !== "") missing.set(r.id, j || !missing.has(r.id) ? why : `${missing.get(r.id)}; ${why}`);
       left.push(r);
     }
   };
@@ -151,6 +154,15 @@ export function decide({ day, judges, stored, bodies }: PlanInput): JudgesPlan {
     return namesakes(r).filter((j) => j.services.some((s) => courtIdOf(s.court) === court && [s.commission, s.recess].includes(r.term_start)));
   };
   oneToOne("service", sameService, (r) => `no ${r.last_name ?? "judge"} was commissioned to ${courtOf(r) ?? "a court we know"} on ${r.term_start ?? "a day we have"}`);
+  // CourtListener dates Cory Wilson's commission a day after the Center does. The first name has to agree as well,
+  // and what the exact day found and could not decide stays undecided.
+  const nearService = (r: StoredJudge): Judge[] => {
+    const court = courtOf(r), { term_start: start } = r;
+    if (court === null || start === null || sameService(r).length > 0) return [];
+    return namesakes(r).filter((j) => surnameKey(j.first) === surnameKey(r.first_name ?? "")
+      && j.services.some((s) => courtIdOf(s.court) === court && s.commission !== null && Math.abs(Date.parse(s.commission) - Date.parse(start)) <= NEAR_DAYS * 86_400_000));
+  };
+  oneToOne("near", nearService, () => "");
   const linked = (r: StoredJudge): Judge | undefined => byJid.get(text(r.source_ids["fjc_jid"]) ?? "");
   oneToOne("link", (r) => { const j = linked(r); return j ? [j] : []; }, () => "the row holds no link to the Center");
 

@@ -19,6 +19,7 @@
  *
  * Run standalone:
  *   pnpm --filter @civitics/data data:courts
+ *   pnpm --filter @civitics/data data:courts -- --judges-only   (part 1 alone, under a log row of its own: cc-508)
  */
 
 import { createAdminClient } from "@civitics/db";
@@ -108,10 +109,12 @@ async function clGet<T>(path: string, apiKey: string, params: Record<string, str
 export async function runCourtListenerPipeline(
   apiKey: string,
   federalId: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  { judgesOnly = false, db = createAdminClient(), sync = { startSync, completeSync, failSync } }: { judgesOnly?: boolean; db?: any; sync?: { startSync: typeof startSync; completeSync: typeof completeSync; failSync: typeof failSync } } = {},
 ): Promise<PipelineResult> {
-  console.info("\n=== CourtListener pipeline (public) ===");
-  const logId = await startSync("courtlistener");
-  const db = createAdminClient();
+  console.info(`\n=== CourtListener pipeline (public)${judgesOnly ? ": the judges only" : ""} ===`);
+  // Its own name: "courtlistener" is the row the opinions are watched by, and this run brings none.
+  const logId = await sync.startSync(judgesOnly ? "courtlistener_judges" : "courtlistener");
 
   try {
     const courts = await resolveJudicialGovBodies(db, federalId, FEDERAL_COURTS);
@@ -126,6 +129,7 @@ export async function runCourtListenerPipeline(
     const judgeInputs: JudgeInput[] = [];
     const judgesSeen = new Set<number>();
     let judgesQuotaHit = false;
+    let judgesCutShort: string | null = null;
     let judgesCourtUnresolved = 0;
 
     let nextUrl: string | null = null;
@@ -150,9 +154,11 @@ export async function runCourtListenerPipeline(
         if (err instanceof QuotaExhaustedError) {
           console.warn(`  CourtListener daily quota exhausted on judges — stopping. Re-run tomorrow.`);
           judgesQuotaHit = true;
+          judgesCutShort = `quota exhausted on page ${page}`;
           break;
         }
         console.error(`  Judges page ${page}: fetch error —`, err instanceof Error ? err.message : err);
+        judgesCutShort = `page ${page}: ${err instanceof Error ? err.message : String(err)}`;
         break;
       }
 
@@ -206,6 +212,22 @@ export async function runCourtListenerPipeline(
     }
     const judgeRes = await upsertJudgesBatch(db, judgeInputs);
     console.info(`  Judges — inserted: ${judgeRes.inserted}, updated: ${judgeRes.updated}, unchanged: ${judgeRes.unchanged}, failed: ${judgeRes.failed}`);
+
+    const courtsMeta = {
+      inserted: courts.inserted,
+      duplicates: courts.duplicates,
+      failed: courts.failed.length,
+      judges_court_unresolved: judgesCourtUnresolved,
+    };
+    const judgesMeta = { ...judgeRes, fetched: judgeInputs.length, linked_to_fjc: judgeInputs.filter((j) => j.fjcJid !== null).length, cut_short: judgesCutShort };
+
+    if (judgesOnly) {
+      if (courts.inserted > 0) await slugifyGoverningBodies(db);
+      const result: PipelineResult = { inserted: judgeRes.inserted, updated: judgeRes.updated, failed: judgeRes.failed, estimatedMb: 0, metadata: { judges_only: true, courts: courtsMeta, judges: judgesMeta } };
+      await sync.completeSync(logId, result);
+      console.info(`  ✓ Judges only: ${JSON.stringify(judgesMeta)}`);
+      return result;
+    }
 
     // ── Part 2: Opinions (per-court, collected into one batch) ───────────────
     console.info("\n  Fetching recent court opinions...");
@@ -273,13 +295,8 @@ export async function runCourtListenerPipeline(
       failed: totalFailed,
       estimatedMb,
       metadata: {
-        courts: {
-          inserted: courts.inserted,
-          duplicates: courts.duplicates,
-          failed: courts.failed.length,
-          judges_court_unresolved: judgesCourtUnresolved,
-        },
-        judges: { ...judgeRes, linked_to_fjc: judgeInputs.filter((j) => j.fjcJid !== null).length },
+        courts: courtsMeta,
+        judges: judgesMeta,
       },
     };
 
@@ -302,14 +319,14 @@ export async function runCourtListenerPipeline(
     // inserted this run get their slug filled. Idempotent.
     await slugifyGoverningBodies(db);
 
-    await completeSync(logId, result);
+    await sync.completeSync(logId, result);
     return result;
 
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("  CourtListener pipeline fatal error:", msg);
-    await failSync(logId, msg);
-    return { inserted: 0, updated: 0, failed: 1, estimatedMb: 0 };
+    await sync.failSync(logId, msg);
+    return { inserted: 0, updated: 0, failed: 1, estimatedMb: 0, fatal_error: msg };
   }
 }
 
@@ -317,21 +334,41 @@ export async function runCourtListenerPipeline(
 // Standalone entry point
 // ---------------------------------------------------------------------------
 
-if (require.main === module) {
+/** An unknown flag is an error: a mistyped --judges-only must not bring two thousand opinions. */
+export function parseArgs(argv: readonly string[]): { judgesOnly: boolean } | { error: string } {
+  const flags = argv.filter((a) => a !== "--" && a !== "--allow-prod"); // pnpm's own, and createAdminClient's guard, which the prod key carries
+  const unknown = flags.find((a) => a !== "--judges-only");
+  return unknown === undefined ? { judgesOnly: flags.length > 0 } : { error: `unknown argument ${unknown}` };
+}
+
+/** By hand. The judges' run reads the United States' row; the full one seeds the jurisdictions first, as the nightly does. */
+export async function runByHand({ judgesOnly }: { judgesOnly: boolean }): Promise<void> {
   const apiKey = process.env["COURTLISTENER_API_KEY"];
-  if (!apiKey) { console.error("COURTLISTENER_API_KEY not set"); process.exit(1); }
-
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { seedJurisdictions } = require("../../jurisdictions/us-states");
+  if (!apiKey) throw new Error("COURTLISTENER_API_KEY not set");
   const db = createAdminClient();
+  let federalId: string;
+  if (judgesOnly) {
+    const { data, error } = await db.from("jurisdictions").select("id").eq("fips_code", "00").eq("type", "country").single();
+    if (error) throw new Error(`the United States' row was not read: ${error.message}`);
+    federalId = data.id;
+  } else {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    ({ federalId } = await require("../../jurisdictions/us-states").seedJurisdictions(db));
+  }
+  const { fatal_error } = await runCourtListenerPipeline(apiKey, federalId, { judgesOnly });
+  if (fatal_error) process.exitCode = 1;
+}
 
-  (async () => {
-    const { federalId } = await seedJurisdictions(db);
-    await runCourtListenerPipeline(apiKey, federalId);
-  })()
-    .then(() => { setTimeout(() => process.exit(0), 500); })
-    .catch((err) => {
+if (require.main === module) {
+  const args = parseArgs(process.argv.slice(2));
+  if ("error" in args) {
+    console.error(args.error);
+    process.exitCode = 2;
+  } else {
+    // No process.exit(): right after a fetch it aborts node on Windows, and a run that wrote everything reads as failed (cc-474).
+    runByHand(args).catch((err) => {
       console.error("Pipeline failed:", err);
-      setTimeout(() => process.exit(1), 500);
+      process.exitCode = 1;
     });
+  }
 }
