@@ -70,6 +70,7 @@ steps:
   - {id: s5zzc, kind: cc, ref: "cc-504", title: "the daily refreshes the four page stores; search gives DC and the territories a level (FIX-1520, FIX-1558)", done: 2026-12-27}
   - {id: s5zzd, kind: cc, ref: "cc-505", title: "the directory lists only sources that know who serves; the graph's House map reads the sitting member (FIX-1553)", done: 2026-12-27}
   - {id: s5zze, kind: cc, ref: "cc-507", title: "who serves as a federal judge, from the Federal Judicial Center (FIX-1566)", done: 2026-12-27}
+  - {id: s5zzf, kind: cc, ref: "cc-508", title: "who sits on a city council, from its own office records (FIX-1571)", done: 2026-12-27}
   - {id: s5zzg, kind: cc, ref: "cc-509", title: "a list page that timed out says so and is not held (FIX-1570)", done: 2026-12-27}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -590,6 +591,9 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   Court reads its nine and each court of appeals its seats, 111 judges got a row, and
   CourtListener's writer keeps other sources' ids (FIX-1566). It is dry on prod until its switch
   is on, supervised (OPERATIONS §Which federal judges serve).
+- **cc-508** (s5zzf) took who sits on Seattle's, San Francisco's and Austin's councils from their own
+  office records, behind a switch that is off on prod: 102 people ever did, and 1,546 of our rows are
+  of people who did not (FIX-1574). OPERATIONS §Who sits on a city's council.
 - **cc-509** (s5zzg) made the four pages that read searchParams answer 500, and say "This page
   didn't load", when their own list timed out: /officials, /proposals, /institutions and
   /jurisdictions printed "0 officials" and the like on a 200 the edge held for five minutes

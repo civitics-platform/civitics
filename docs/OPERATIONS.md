@@ -1188,6 +1188,7 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:governors` | Wikidata → who holds each state's governorship; dry until switched on (FIX-1551; see "Who is a state's governor" below) | Free |
 | `data:courts` | CourtListener → federal judges' names, and court opinions | Free |
 | `data:federal-judges` | Federal Judicial Center → which federal judges serve, on which court, since when; dry until switched on (cc-507; see "Which federal judges serve" below) | Free |
+| `data:council-membership` | Seattle's, San Francisco's and Austin's own office records → who sits on the council, since when, under which title; dry until switched on (cc-508; see "Who sits on a city's council" below) | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
 | `data:ai-summaries` | AI plain-language summaries via Claude Haiku | ~$0.035/run |
 | `data:tag-ai` | AI-based topic/issue classification | ~$0.60/run |
@@ -7431,7 +7432,7 @@ as one person.
   row, deletes its `plum_book` and `congress_nominations` appointments, and sets `is_active`
   to what the row's own source says. A candidate's and a state legislator's is true, a
   judge's is true while there is no `term_end`. A member's and a merged row's is not written.
-  Nor is a council member's: nothing stores the council's roll, and Legistar runs by hand
+  Nor is a council member's: nothing stores the council's roll, and Legistar's bills and meetings run by hand
   only. The output names each mark it left.
 - **It refuses,** and writes nothing, unless every row still has the name, source, source
   key, both ids and number of appointments the file says. A second run finds nothing.
@@ -7775,8 +7776,9 @@ among them ([`docs/audits/2026-12-27-federal-judges.md`](audits/2026-12-27-feder
   `metadata.court_name`.
 
 **Whose row it is.** The Center's `nid` on the row (`source_ids.fjc_nid`) first. Else the
-surname, court and commission day of one service. Else CourtListener's own link, which its
-writer keeps as `source_ids.fjc_jid` (the Center's older id). One row to one judge, or no
+surname, court and commission day of one service. Else, for a row that day finds nobody for, the
+same court, surname and first name with a commission within seven days (cc-508: CourtListener dates
+Cory Wilson's a day late). Else CourtListener's own link, which its writer keeps as `source_ids.fjc_jid` (the Center's older id). One row to one judge, or no
 match. A row of CourtListener's that matches nobody is never active; the plan's `unmatched`
 says what is missing.
 
@@ -7825,9 +7827,11 @@ A second run over the same file plans nothing.
 
 **On prod, in this order,** from the primary's `packages/data`:
 
-1. Let one weekly CourtListener run on this code go first: it brings the links. Its log row's
-   `metadata.judges.linked_to_fjc` is over 0. Without them Priscilla Owen's row matches nobody, and
-   Priscilla Richman gets a second one.
+1. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "CourtListener judges" --then "pnpm run data:courts:judges:prod"`:
+   CourtListener's judges alone, for the links, and no opinions. Its log row (pipeline
+   `courtlistener_judges`) reads `metadata.judges.linked_to_fjc` over 0 and `cut_short` null.
+   Without the links Priscilla Owen's row matches nobody, and Priscilla Richman gets a second one.
+   The weekly run brings them too, on the nightly dispatched Saturday 21:00Z and no other night.
 2. `pnpm run data:federal-judges:prod -- --dry-run --plan <plan-dry.json>`, and read it.
 3. `scripts/federal-judges-switch-on.sql`, by the gated line in its header.
 4. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "federal judges" --then "pnpm run data:federal-judges:prod -- --plan <plan-applied.json>"`
@@ -7838,6 +7842,89 @@ all again. Then `pnpm run data:federal-judges:prod -- --undo <plan-applied.json>
 gets its `before` where it still reads what the run wrote, a row written since is left and named,
 and a made row stays, not active. With `--dry-run` it counts and writes nothing. On the clone it put
 back all 357 changed rows exactly.
+
+### Who sits on a city's council (council-membership) (FIX-1571, FIX-1574, cc-508)
+
+`pipelines/legistar/council-membership.ts` runs in the nightly's weekly block, right after the
+federal judges' pass, inside the full Legistar ingest, and by hand as
+`pnpm --filter @civitics/data data:council-membership`. It covers Seattle, San Francisco and
+Austin. `metros.ts` holds what each clerk calls a member, `council-rule.ts` says who is one,
+`council-plan.ts` what to write.
+
+**Where it is on.** The clone, since cc-508. Not prod.
+
+**The source is each council's own office records** in Legistar
+(`webapi.legistar.com/v1/<client>/OfficeRecords`), one request a city, no key. The feed's list of
+persons is not one of members: it holds everyone the clerk ever named, and the old writer gave each
+of them the title Council Member. On the clone 1,546 of 1,647 such rows were of people who never sat
+on the council ([`docs/audits/2026-12-27-council-membership.md`](audits/2026-12-27-council-membership.md)).
+
+**The rule.**
+
+- **A member** has an office record on the council itself, under a title in the city's table. Any
+  other title makes nobody a member, and the run prints it with the person's number. A name with a
+  digit in it ("District 8") is a seat, not a person.
+- **The council's other sittings** (Austin's work sessions, Seattle's Council Briefing) speak for a
+  person the council's own records leave out: ten in Austin, two of them in office, and one in
+  Seattle. Their dates are the clerk's entries, so such a member has no dates.
+- **Who serves** has a record in force on the day, its last day included, on a feed that is alive:
+  the newest start that has come is within 30 months. On a feed that has stopped nobody serves.
+  San Francisco's stopped in 2018.
+- **The title shown** is the table's, from the record in force or else the last. Seattle's clerk
+  titles one council member "Mayor", and the table corrects it. Never store a bare "President": the
+  FEC matcher reads that as the White House.
+
+**What a run writes.**
+
+| who | the row |
+|---|---|
+| serves | active, `elected`, `term_start` of the record in force, no `term_end`, the title, the name without a title in front. Made if there is none |
+| left | not active, `former`, the first and the last day of their records. None is made |
+| everybody else in the feed, and a member whose first record has not begun | `metadata.council_member: false`, no body, not active, tier `elected`, which no list and no sitemap holds. None is made |
+| a row with another office's key (a FEC id is none) | nothing; the run names it |
+
+`officials/[id]` and its share image answer a marked row as a missing one
+(`apps/civitics/src/lib/council-member.ts`). A missing official's page has status 200, because the
+page streams, with "noindex" and the not-found page in it. No row is deleted, and the mark comes off
+the day a record on the council begins.
+
+**The switch.** The pass writes only while `pipeline_state` `council_membership_apply` reads exactly
+`{"enabled": true}`. Otherwise it is dry and writes only its own `data_sync_log` row (pipeline
+`council_membership`), with `metadata.dry_run: true`. `scripts/council-membership-switch-on.sql`
+writes the row and `-off.sql` takes it out. The full ingest asks the same switch.
+
+**When a city decides nothing.** It did not answer (asked once more after 30 seconds); it has fewer
+members than seats, so the answer is not whole; or its feed is alive and half its seats or fewer have
+a record in force. The last is a change of term the clerk has not entered: read as it stood on
+2026-12-27, Austin's feed has 5 of 11 in force from 2027-01-07, without the mayor. That city's rows
+stay as they are, the others go on, the log row names it under `metadata.undecided`, and the nightly
+stays green. A failed read or write of ours turns the phase red.
+
+**The arguments.** `--dry-run` holds whatever the switch says. `--plan <file>` writes the whole plan,
+which holds no name of anyone who is not a member. `--metro <client>` takes one city.
+`--feed <folder>` reads kept answers (`seattle.json`, `sfgov.json`, `austintexas.json`) and asks
+Legistar for nothing. `data:council-membership:prod` runs against prod under the supervised
+session's claim; with `--dry-run` it takes none. A second run over the same answers plans nothing.
+
+**On prod, in this order,** from the primary's `packages/data`, after the judges':
+
+1. `pnpm run data:council-membership:prod -- --dry-run --plan <plan-dry.json>`, and read `serving`,
+   `starts`, `stops` and `other_office` for each city.
+2. `scripts/council-membership-switch-on.sql`, by the gated line in its header.
+3. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "city councils" --then "pnpm run data:council-membership:prod -- --plan <plan-applied.json>"`
+4. Step 1 again: it plans nothing.
+
+An official's page follows within five minutes. The councils' own pages, the search and the sitemap
+follow at the next 06:03Z daily.
+
+**The way back.** `scripts/council-membership-switch-off.sql` first, or the next weekly run writes it
+all again. Then `pnpm run data:council-membership:prod -- --undo <plan-applied.json>`: each row gets
+its `before` where it still reads what the run wrote, one written since is left and named by id, and
+a made row stays, not active. On the clone it put back all 1,646 changed rows exactly.
+
+**Not solved here.** Who sits on San Francisco's board today. And two readers still print a marked
+row's stored title, "Council Member", beside the name: the graph's picker, and a donor's page for the
+62 rows that carry a donation matched to them by name.
 
 ### Windows-Specific: Exit Code Fix
 
