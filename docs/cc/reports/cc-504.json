@@ -1,0 +1,56 @@
+{
+  "cc": "504",
+  "prompt": "cc-prompt-504-fix1520-fix1558-the-daily-refreshes-the-four-page-stores-and-search-gives-dc-and-the-territories-a-level-two-files-one-push-supervised.md",
+  "started_at": "2026-12-27T02:47:11Z",
+  "finished_at": "2026-12-27T06:11:37Z",
+  "head_before": "a360cb8b",
+  "head_after": "5a86db4c",
+  "commits": [
+    {
+      "sha": "8f460e9e",
+      "subject": "[skip vercel] feat(db): the 06:00Z daily refreshes the three page caches and the sitemap's officials, and search gives the District and the territories a level: two class-P files, their reverts, the tests and one read file (FIX-1520, FIX-1558, cc-504 Item 1)"
+    },
+    {
+      "sha": "9e104930",
+      "subject": "feat(search): the District and the territories print their own type under LEVEL, not State (FIX-1558, cc-504 F)"
+    },
+    {
+      "sha": "f0798261",
+      "subject": "[skip vercel] docs(ops): the daily owns the three page caches and the sitemap's officials, with the first morning's seconds; the search index's level for the District and the territories; plan step s5zzc (FIX-1520, FIX-1558, cc-504 Item 4)"
+    },
+    {
+      "sha": "b93cfd9f",
+      "subject": "[skip vercel] chore(fixes): record FIX-1520 on prod — the 06:03Z daily of 2026-12-27 refreshed the three page caches and the sitemap's officials, 17 of 17 units in 223.2 s"
+    },
+    {
+      "sha": "96c33f4e",
+      "subject": "[skip vercel] chore(fixes): record FIX-1558 on prod — the State level reaches the District and the five territories: 102 officials had none, now 0"
+    },
+    {
+      "sha": "5a86db4c",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-504 — FIX-1520 and FIX-1558 closed prod-only; 39 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1520",
+    "FIX-1558"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "20261227001000_fix1558_search_level_dc_and_territories.sql",
+    "20261227002000_fix1520_daily_refreshes_page_stores.sql"
+  ],
+  "prod_writes": "one gated push of the two migrations, 03:17:15Z to 03:17:17Z 2026-12-27; each replaces the body of one routine and no row. The scheduled daily then rebuilt the four stores and the search index at 06:03Z",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1558",
+      "what": "Craig's search for Bowser with the State filter",
+      "after": "2026-12-27T06:15Z"
+    }
+  ]
+}
