@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import type { BrowseKind, BrowseRow, BrowseSort } from "@/lib/browse/types";
 import { BROWSE_REGISTRY, ledgerColumnsFor, sortsFor } from "@/lib/browse/registry";
+import { levelValue } from "@/lib/browse/level-label";
 import { alsoLine } from "@/lib/person-records";
 import { SyntheticMark } from "../../../components/integrity/Synthetic";
 import { Chip, chipVariantFor } from "./Chip";
@@ -46,7 +47,7 @@ const DIM = "text-ink-soft";
 /** Facet-column cell (party gets a chip; the rest render as dim titleized text). */
 function facetCell(key: string) {
   return function FacetCell(row: BrowseRow) {
-    const value = row.facets[key];
+    const value = key === "jurisdiction_level" ? levelValue(row) : row.facets[key];
     if (!value) return <span className={DIM}>—</span>;
     if (key === "party") {
       return <Chip variant={chipVariantFor("party", value)}>{value.slice(0, 3).toUpperCase()}</Chip>;
