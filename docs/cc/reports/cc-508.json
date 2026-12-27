@@ -1,0 +1,38 @@
+{
+  "cc": "508",
+  "prompt": "cc-prompt-508-fix1571-who-sits-on-a-city-council-comes-from-its-own-office-records-city-staff-stop-reading-as-former-members-and-two-gaps-before-the-judges-run-on-prod-clone-only.md",
+  "started_at": "2026-12-27T19:31:25Z",
+  "finished_at": "2026-12-27T20:42:01Z",
+  "head_before": "6698a06e",
+  "head_after": "5dda46ba",
+  "commits": [
+    {
+      "sha": "0021e01a",
+      "subject": "[skip vercel] feat(councils): who sits on a city council comes from the council's own office records, behind a switch; files FIX-1574 (FIX-1571, cc-508 Item 1)"
+    },
+    {
+      "sha": "847c3fdb",
+      "subject": "[skip vercel] feat(judges): one judge dated a few days apart by two sources is one row, and CourtListener's judges run alone (FIX-1573, cc-508 Item 2)"
+    },
+    {
+      "sha": "eef2c5be",
+      "subject": "feat(officials): the page of someone who never sat on a city council answers \"not found\" (FIX-1574, cc-508 Item 3)"
+    },
+    {
+      "sha": "5dda46ba",
+      "subject": "[skip vercel] docs(councils): who sits on a city council, its lists and its plan; the prod order for the judges and the councils; plan step s5zzf (FIX-1571, FIX-1573, FIX-1574, cc-508 Items 4 and 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1574"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
