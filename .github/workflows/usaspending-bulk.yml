@@ -23,13 +23,19 @@ name: usaspending-bulk
 # FIX-740 pulled this out of.
 #
 # FIX-1274 (2026-10-10) landed shapes (1) and (3): every run — delta too —
-# checkpoints per CSV part and resumes; the FR upsert skips unchanged rows; the
+# saves its place and resumes; the FR upsert skips unchanged rows; the
 # box gate (box_backoff_gate) is read before each part and every 100k rows; the
 # run heartbeats its data_sync_log row so the nightly's reaper spares it; and
 # a CI run claims nothing — it reads prod_session_state() and writes `skipped`
 # when a supervised session holds the box. The dials (packages/data/src/
 # pipelines/usaspending-bulk/flags.ts): --category, --max-parts,
-# --max-minutes, --gate-wait-s, --breather-s, --keep-archive. This workflow
+# --max-minutes, --gate-wait-s, --breather-s, --keep-archive.
+# FIX-1298 (December 2026): the place is a line of the archive folded to one line
+# an award, no longer a list of CSV parts. The fold is on the runner's disk and
+# goes with it, so each dispatch that resumes downloads and folds again (about 3
+# minutes for the largest file), and asks USASpending again for the award records
+# it had read. A runner keeps no undo file either: a load that may have to be
+# taken back is a supervised one. This workflow
 # passes `--max-minutes 320`, so the 350-min cap below becomes a soft stop at a
 # part boundary (a `partial` row that the next dispatch resumes), never a
 # SIGTERM. The schedule's return is FIX-1274 shape (2), later (FIX-1291 step 4).

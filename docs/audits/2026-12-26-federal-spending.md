@@ -14,8 +14,9 @@ Three letters are used throughout, for one award:
 
 > **Built since (cc-497, the same day):** repair R2, with a check on contracts, and
 > the two faults in front of it (FIX-1564). It is rehearsed on the clone and not
-> loaded on prod. See "The repair, rehearsed on the clone" and "The first load on
-> prod" below. Everything above them describes prod before any load.
+> loaded on prod. See "The repair, rehearsed on the clone", "The second rehearsal"
+> (cc-499) and "The first load on prod" below. Everything above them describes prod
+> before any load.
 
 ## In short
 
@@ -704,58 +705,244 @@ only gains `amount_basis` and `as_of`. That is decision B5's price.
   Corporation ($1.1B, $0.5B), National Archives ($0.8B contracts), Election
   Assistance Commission ($0.7B grants). Their awards are not stored.
 
+## The second rehearsal (cc-499)
+
+What was built after the first one: a one-payment award that is right is left
+alone; the largest contracts no file can check take USASpending's own total; every
+overwritten row is kept in an undo file; the old API loader's rows can be deleted.
+Then the same sixteenth and 20 awards again, with the 1,500 largest unchecked
+contracts and the keyed rows of all 1,925 old numbers added, and one older year,
+which no run had tried. The clone was put back by the undo script, and is equal by
+checksum.
+
+- **Every stored row equals its file's answer or the record's,** by separate code:
+  170,998 contracts and 35,392 grants rewritten or added, 177,228 contracts left
+  alone and right, 0 wrong.
+- **All 20 audited awards are now within 1 % of USASpending's figure.** The
+  University of California contract reads $18,009,881,071.
+- **An award of one payment really is in one year's file only.** Of the 4,541,324 in
+  the FY2026 Full, FY2025's Full names none.
+
+| | cc-497 | cc-499 |
+|---|---:|---:|
+| contract rows sent | 337,616 | 171,792 |
+| write-ahead log, contracts | 6.3 GB | 2.2 GB |
+| seconds to load the contracts, without the questions to USASpending | about 260 | about 300 |
+| grant rows sent / log | 36,258 / 2.7 GB | 36,258 / 0.5 GB |
+| the older year: rows, log, seconds | not tried | 1,736 / 0.1 GB / about 100 |
+| undo files | - | 7.8 MB for 209,786 rows |
+
+The seconds did not fall with the rows: in a sixteenth, most of the time goes to
+reading the folds. On prod it goes to writing.
+
+**The largest contracts.** 900 were asked for and 899 answered, at one a second.
+
+| | |
+|---|---|
+| the files' total for them | $906.0B |
+| USASpending's own | $906.3B |
+| off by over 5 % / over 25 % | 98 / 38 |
+| the file too high | 28 contracts, $32.8B |
+| the file too low | 70 contracts, $32.2B |
+
+The two errors nearly cancel, which is why no total showed them. Three things this
+does not mend:
+
+- **Two old contracts, where USASpending's record is the wrong one.** Its total is the
+  sum of the transactions it holds, and it seems to hold little from before late 1999:
+  four contracts numbered 1943 to 1997 are dated October to December 1999 there.
+  `N0002488C2055`, a Navy contract of 1988, reads $33.5M there and $4,248M in the
+  file; `MSFC0198806DNAS836200`, NASA's Space Shuttle tank, reads -$2.0M and $3,453M.
+  As built, both rows take the record's figure. The other six contracts of that age
+  that differ are nearer: Livermore's and the F-22's are at twice the record, the
+  known fault of the office's figure.
+- **A contract whose printed total is far too small is not among the largest.**
+  `HQ027610C0001` prints $125M, one of its two transaction numbers, and is worth
+  $3,093M. 351 unchecked contracts ($6.9B as printed) show two numbers or more and
+  rank below the first 1,000. Asking for those too would take 6 minutes.
+- **The rest:** 233,399 contracts ($1,504.6B) are unchecked in the December files; the
+  1,000 largest hold $927.1B of it.
+
+**The older year** (`--fy 2025 --only-stored`, contracts) read 5.8 million awards and
+changed 1,736 rows of the rehearsal's. It ended `partial`: 2 of its 30 witness awards
+were off by over 5 %, `HQ027610C0001` and a Defense contract whose newest actions are
+not published yet. An older year may well end so on prod. Every line is loaded; the
+next step can start.
+
+**The old API loader's rows,** after the load, on the clone:
+
+| class | rows | April's total | the keyed rows' |
+|---|---:|---:|---:|
+| twin: same number, same recipient, reached | 1,084 | $1,659.9B | $1,733.8B |
+| the same, not reached by FY2025 or FY2026 | 21 | $11.8B | $0.2B |
+| the number is another recipient's | 23 | $20.5B | |
+| no keyed row | 797 | $483.9B | |
+
+- **The load itself moves rows between the classes,** because it brings each award's
+  recipient up to date. Of the 16 whose number only another recipient carried before
+  it, 5 became twins (Sandia's $48.1B among them), and 12 others joined: their
+  company has been renamed. So the read is run after step 1, not before.
+- **12 of the 23 are the same contract under a new name:** one keyed row, and an amount
+  near April's. They would count twice, $8.2B in all, and the delete does not take
+  them, because the recipient differs.
+
+```text
+number              old row                                    April $M  keyed row                                    now $M
+W52P1J10C0062       VECTRUS SYSTEMS LLC                         4,815.7  V2X SYSTEMS LLC                             4,814.5
+HHSM500201700002C   NATIONAL GOVERNMENT SERVICES, INC.            505.3  WELLPOINT FEDERAL SOLUTIONS, INC.             505.3
+47QFCA24F0033       VERTEX AEROSPACE LLC                          498.7  V2X AEROSPACE LLC                             674.2
+DTFAWA10C00052      LOCKHEED MARTIN SERVICES, LLC                 491.5  LEIDOS INNOVATIONS GLOBAL, INC.               504.3
+75FCMC20C0026       NATIONAL GOVERNMENT SERVICES, INC.            467.3  WELLPOINT FEDERAL SOLUTIONS, INC.             631.5
+75FCMC22C0003       NATIONAL GOVERNMENT SERVICES, INC.            423.6  WELLPOINT FEDERAL SOLUTIONS, INC.             566.0
+NNG11FC20C          LOCKHEED MARTIN INTEGRATED SYSTEMS, LLC       360.2  LOCKHEED MARTIN CORPORATION                   376.2
+15DDHQ19C00000002   VERTEX AEROSPACE LLC                          223.1  V2X AEROSPACE LLC                             223.1
+DOC50PAPT1200041    CARDINAL INTELLECTUAL PROPERTY INC.           193.4  CARDINAL GOVERNMENT SERVICES, INC.            191.9
+140D0420F0343       MAXIMUS FEDERAL CONSULTING, LLC               106.3  MAXIMUS FEDERAL TECHNOLOGY SOLUTIONS, LLC     106.3
+28321321C00060001   COGNOSANTE, LLC                                72.4  ACCENTURE FEDERAL SERVICES LLC                 76.8
+68HERD21F0160       MAXIMUS FEDERAL CONSULTING, LLC                24.3  MAXIMUS FEDERAL TECHNOLOGY SOLUTIONS, LLC      26.2
+```
+
+- **The other 11 are other companies' contracts** that happen to share the number, and
+  stay: `0059` and `0089` (KBR, $6,062.9M and $4,609.6M), `75A50123F61003`,
+  `75F40121F19001`, `75FCMC18F0001`, `0002`, `DOCT0002`, `0005`, `0046`, `0032`, `0001`.
+- **78 twins are over 25 % apart,** 64 of them because the award has grown since April.
+  The delete needs each in one of its two lists. In $M, April's total and the keyed
+  row's now:
+
+```text
+693KA821F00222       Harris Corporation                              6346.1    2366.7
+HT940223C0001        HUMANA GOVERNMENT BUSINESS INC                  5980.1    9928.8
+HT940223C0002        TRIWEST HEALTHCARE ALLIANCE CORP                5676.4    9558.7
+N0002423C2305        BATH IRON WORKS CORPORATION                     5027.3    6855.5
+36C10B22N0051EHRM    ORACLE HEALTH GOVERNMENT SERVICES, INC.         1148.7    2120.6
+DTFAWA10C00080       The MITRE Corporation                           2411.1    1701.7
+70B02C22C00000016    GENERAL ATOMICS AERONAUTICAL SYSTEMS, INC.       555.2    1039.9
+47QFCA24F0020        SALIENT CRGT, INC.                               459.0     933.4
+DJJODT8C0001         CORECIVIC, INC.                                 1032.9     566.8
+47QFCA24F0037        BOOZ ALLEN HAMILTON INC                          496.3     898.3
+47QFCA24F0043        HII MISSION TECHNOLOGIES CORP                    473.9     805.1
+91990019C0051        Educational Testing Service                      436.2     125.5
+70T04024C7672N001    TECHFLOW, INC.                                   512.7     822.5
+47QFRA24F0005        CACI, INC. - FEDERAL                             713.4     983.1
+47QFCA24F0002        PERATON INC.                                     651.0     914.4
+70B04C24F00001129    CACI, INC. - FEDERAL                             469.0     718.1
+693KA923F00076       PTSI MANAGED SERVICES INC                        506.4     736.3
+19AQMM21F0326        ALUTIIQ ESSENTIAL SERVICES LLC                   272.6      44.5
+47QFMA24F0014        CACI, INC. - FEDERAL                             414.2     639.6
+36C10B22N0047EHRM    ORACLE HEALTH GOVERNMENT SERVICES, INC.          519.0     736.2
+70T01022F7663N012    DELOITTE CONSULTING LLP                          331.9     133.1
+140D0423F0882        GUIDEHOUSE INC.                                  403.1     600.3
+75FCMC23F0010        SERCO INC                                        589.3     786.1
+19AQMM24C0062        CGI FEDERAL INC.                                 324.1     495.0
+19AQMM21F7091        DELOITTE CONSULTING LLP                          398.5     235.9
+70SBUR23C00000009    AMENTUM SERVICES, INC.                           194.0     339.4
+75A50124F61008       ADVANCED TECHNOLOGY INTERNATIONAL                418.7     563.7
+80GSFC24CA001        LOCKHEED MARTIN CORPORATION                      363.4     506.7
+36C10B21N0048EHRM    ORACLE HEALTH GOVERNMENT SERVICES, INC.          369.0     502.4
+36C10D23N0010        INTERNATIONAL BUSINESS MACHINES CORPORATION      357.9     489.2
+47QFCA23F0039        LEIDOS, INC.                                     275.5     404.3
+693KA723F00002       RAYTHEON COMPANY                                 104.3     209.4
+89233123CNA000308    NUCLEAR FUEL SERVICES INC                        185.7     288.1
+70B04C24F00000739    LEIDOS, INC.                                     229.2     318.4
+70B04C24F00000413    FOUR POINTS TECHNOLOGY, L.L.C.                   139.7     227.2
+28321324FA0010214    FOUR POINTS TECHNOLOGY, L.L.C.                   150.4     234.8
+6973GH23F01933       TEXTRON AVIATION INC                             132.0      57.0
+86615121F00003       Ernst & Young LLP                                140.7      70.3
+2032H524F00310       MINBURN TECHNOLOGY GROUP, LLC                    173.0     241.7
+12319822F0019        DELOITTE CONSULTING LLP                          174.8     106.9
+12314422F0069        LUMEN TECHNOLOGIES GOVERNMENT SOLUTIONS, INC     134.5     200.7
+2032H523F00382       FOUR LLC                                         194.4     259.4
+86615424C00013       SALIENT CRGT, INC.                                94.8     159.2
+15JPSS24F00000331    MINDPOINT GROUP LLC                               90.3     153.9
+HUDCPHI01077PHIT0001 HONEYWELL INC                                     55.1     109.8
+12314424F0350        MICROSOFT CORPORATION                             58.5     107.3
+15F06724F0001275     BOOZ ALLEN HAMILTON INC                           89.6     137.6
+140D0423F0623        MAGELLAN FEDERAL, INC.                           111.7     153.7
+12314423F0369        ENVIRONMENTAL SYSTEMS RESEARCH INSTITUTE, IN     111.0      76.2
+1331L521F13350347    DELOITTE CONSULTING LLP                           78.8      45.1
+1605C223C0029        HOME BUILDERS INSTITUTE                           86.5     119.3
+15F06723F0001542     XPECT SOLUTIONS LLC                               57.2      88.6
+1333BJ21F00280021    BOOZ ALLEN HAMILTON INC                           79.7     110.4
+693KA821F00083       AT&T ENTERPRISES, LLC                             77.1     105.4
+15F06722F0000818     VERIZON BUSINESS NETWORK SERVICES LLC             64.4      92.6
+1605C424F00015       SERCO INC                                         49.6      73.5
+1605C223C0026        UBC NATIONAL JOB CORPS TRAINING FUND INC          64.7      88.4
+1305M224F0196        LYNKER CORPORATION                                37.4      58.9
+86614124F00029       CAPITOL MANAGEMENT CONSULTING SERVICES, INC.      30.7      52.1
+1605JE23C0001        EDUCATION & TRAINING RESOURCES LLC                58.5      79.0
+86614124F00033       SP TECHNOLOGIES, LLC                              30.4      50.9
+68HERC24F0515        S C & A INC                                       34.5      52.8
+15F06722F0001536     KADIAK LLC                                        42.6      60.8
+12314424F0376        AMAZON WEB SERVICES, INC                          36.4      54.0
+12314422F0254        XEROX CORPORATION                                 30.5      47.5
+15PTDE22F00000031    INSERSO CORPORATION                               45.3      61.8
+68HE0423F0051        C M C, INC.                                       30.0      45.0
+91990024F0014        T-REX SOLUTIONS LLC                               33.3      46.4
+12760423F0176        DYNAMO TECHNOLOGIES, LLC                          33.3      45.6
+86615524C00004       GUIDEHOUSE INC.                                   21.5       9.9
+86615623C00018       HUNTON ANDREWS KURTH LLP                          29.8      40.6
+28321321FDX030006    United Parcel Service, Inc.                       27.3      16.8
+86615324C00012       REVERSE MARKET INSIGHT, INC.                      23.7      34.0
+86615323F00007       PHOENIX OVERSIGHT GROUP LLC                       28.9      39.2
+28321322FDX030142    FOUR POINTS TECHNOLOGY, L.L.C.                    17.4      24.7
+28321324FDX030042    COLOSSAL CONTRACTING LLC                           9.0      13.4
+86615323F00014       HARTWOOD-ARMEDIA JV LLC                           10.1      13.6
+86615622C00007       ARLLUK TECHNOLOGY SOLUTIONS LLC                    8.1      11.6
+```
+
+- **The delete was not rehearsed on them.** 1,901 of the 1,925 rows have their id in a
+  `contract_award` edge, and cc-499's rule was to stop there. The edges are built
+  whole again by each cycle of the ec-crawl unit. No other column of 139 tables holds
+  one. The delete and its revert ran on planted rows, rolled back.
+
 ## The first load on prod
 
-**First, a fault that no load repairs.** The clone holds 1,925 contract rows from
-the API loader retired in May, keyed by the bare contract number
-(`HT940216C0001`). They hold totals from April, $2,176B in all, 84 % of the clone's
-contract dollars. 1,071 of them have a properly keyed row for the same number. Once
-that row holds the total too, those awards count twice, by about $1,500B on every
-page that adds contracts up. The loader never touches the old rows. Prod very
-likely has them and was not read; cc-498 found them on the same day.
+**How it is undone.** Each run keeps what it overwrites in
+`~/civitics-undo/usaspending/` on the machine that runs it, under 100 MB for step 1.
+`scripts/usaspending-undo.mjs` puts it back (OPERATIONS §The USASpending loader). On
+the clone it took 71 s for 210,000 rows and left nothing different; on prod, at the
+rate below, about 1.5 hours for step 1. That replaces the copy of every amount the
+first plan began with.
 
-Hours: writing at 2.8 ms a row, which is what October's two prod runs fit (cc-215,
-cc-217: 1.15 ms a row sent and 1.63 ms a row changed), a 60 s rest between parts,
-and the download, fold and witness. Rows are the clone's sixteenth times 16. Prod
-holds more awards than the clone, so more are updates and fewer are new. "Left" is
-the share of stored rows still holding one payment, on the clone.
+**Sizes.** Over whole files, against the clone's rows, step 1 sends 2.70 million: 346,791
+changed and 2,353,931 new. Prod already holds more: 97 of the 125 contracts drawn by
+hash in question 5 are stored there. That makes about 2.0 million (1.7 to 2.7). A row
+costs 2.8 ms (1.9 to 4.9), from October's two prod runs.
 
-| step | command (`:prod`, with `--max-minutes 270`) | rows | hours | repairs | left after it |
-|---|---|---:|---:|---|---|
-| 0 | count the bare-number rows; save id, amount, date, recipient and metadata of every contract and grant row | – | 0.5 | nothing; it is the way back | all |
-| 1 | `--category contracts --force` | 5.0M + 0.4M | 5 (3.5 to 8), two evenings | every contract with an action in FY2026, and those changed since 11-10 | contracts 7.8 % |
-| 1b | the bare-number rows that now have a twin, by a supervised delete | about 1,100 | 0.1 | the double count | the same |
-| 2 | `--category assistance --force` | 0.5M + 0.1M | 0.7 | grants the same way, and the `F` codes, about 200,000 new rows | grants 37.8 % |
-| 3 | `--fy 2025 --only-stored`, both | 160,000 + 80,000 | 1 | awards last paid in FY2025 | 3.1 % / 23.8 % |
-| 4 | `--fy 2024 --only-stored`, both | 38,000 + 64,000 | 1 | FY2024 | 1.9 % / 12.7 % |
-| 5 | `--fy 2023`, then `2022`, both | 28,000 + 53,000 | 2 | FY2023 and FY2022 | 1.0 % / 3.4 % |
-| 6 | `--fy 2021` back to `2007`, both | 32,000 + 20,000 | about 12, any evening | the rest | under 0.1 % |
+| step | evening | command (`:prod`) | hours | repairs | left after it |
+|---|---|---|---:|---|---|
+| 1 | 1 | `--category contracts --force --max-minutes 200 --breather-s 20` | about 3 (2 to 4.5) | every contract with an action in FY2026, and those changed since 11-10 | contracts 7.8 % |
+| 1b | 2 | the old rows' read, then the delete | 0.1 | the double count, about $1,660B | the same |
+| 2 | 2 | `--category assistance --force` | 0.7 | grants the same way, and about 200,000 new ones under the `F` codes | grants 37.8 % |
+| 3 | 2 | `--fy 2025 --only-stored`, both | 0.8 | awards last paid in FY2025 | 3.1 % / 23.8 % |
+| 4 | 2 | `--fy 2024 --only-stored`, both | 0.8 | FY2024 | 1.9 % / 12.7 % |
+| 5 | 3 | `--fy 2023`, then `2022`, both | 1.6 | FY2023 and FY2022 | 1.0 % / 3.4 % |
+| 6 | 3 on | `--fy 2021` back to `2007`, both | about 12 | the rest | under 0.1 % |
 
-- **Order.** Newest year first: a newer year's file holds the later answer, and an
-  older one never overwrites it. Step 1b comes the same evening as step 1's end.
-- **Evenings.** Tuesday to Saturday, 21:30Z to 02:45Z. Step 1 does not fit in one.
-  It stops by itself and the same command goes on from its line. Two evenings are
-  also better for the table: the 03:00Z vacuum lets the second reuse the space the
-  first one freed. About 4M rewritten rows leave as many dead ones.
-- **What can wait:** steps 5 and 6. Steps 1 to 4 reach all but 1.9 % of contracts
-  and 12.7 % of grants.
-- **Steps 3 to 6 were not rehearsed.** `--only-stored` is tested, and no older
-  year's file was downloaded. Each asks for about 5,000 reads of 1,000 keys and few
-  writes; `--breather-s 10` is reasonable there.
-- **An older year's file seldom holds a whole history,** so those contracts take
-  the running total unchecked.
-- **FY2027 has no Full.** An action signed since 10-01 and last changed before
-  11-10 is in no listed file. An award with one shows its total before that action
-  until the next delta that names it, and an award signed in that window is
-  missing. When the Full is out: `--fy 2027`, without `--only-stored`.
-- **When step 2 is done:** `AWARD_AMOUNTS_PARTIAL` (cc-498) can go to `false`, if
-  Craig accepts what is still left; otherwise after step 4.
+"Left" is the share of stored rows no step has reached, on the clone.
 
-**A cheaper step 1, for Craig and Cowork to choose.** If a row whose amount, date
-and recipient are already right were left alone, step 1 would write roughly 1 to 2
-million rows and fit in one evening. A row without `amount_basis` would then mean
-"not reached, or right already", and the count in OPERATIONS would no longer say
-how far the repair has got.
+- **An evening is 15:15 to 18:45 PST, 3.5 hours.** Step 1 probably fits in one: 2.0
+  million rows are 1.6 hours, the questions 17 minutes, the folds, the rests and the
+  reads about an hour. If it does not, it stops by itself and the same command goes
+  on from its line the next evening. Steps 1b to 4 are 2.4 hours together.
+- **Between step 1 and step 1b the old rows count twice** on every page that adds
+  contracts up. Step 1b needs Craig's word on the 78 and the 12 first, so it is best
+  settled before step 1.
+- **Older years:** `--breather-s 10 --records 300`. Each is a download of 1.5 to 2 GB,
+  23 minutes on this line on 12-26, which can be done the same day: put it in the
+  temp folder's `usaspending-bulk/` under its own name, and the run takes it.
+- **The archives of the December files are kept** in cc-493's scratch folder. Under
+  USASpending's names in the same place they save 4.4 GB of downloads.
+- **Order.** Newest year first: a newer year's file holds the later answer, and an older
+  one never overwrites it.
+- **What can wait:** steps 5 and 6. Steps 1 to 4 reach all but 1.9 % of contracts and
+  12.7 % of grants.
+- **FY2027 has no Full.** An action signed since 10-01 and last changed before 11-10 is
+  in no listed file. An award with one shows its total before that action until the
+  next delta that names it, and an award signed in that window is missing. When the
+  Full is out: `--fy 2027`, without `--only-stored`.
+- **When step 2 is done:** `AWARD_AMOUNTS_PARTIAL` (cc-498) can go to `false`, if Craig
+  accepts what is still left; otherwise after step 4.
 
 ## How this was checked
 

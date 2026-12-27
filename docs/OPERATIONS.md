@@ -6438,8 +6438,9 @@ runs' keys of every slice that process stamped.
 
 `packages/data/src/pipelines/usaspending-bulk/`. It reads USASpending's archives
 and stores one row an award, at the award's total to date. A run plans its files,
-folds each archive to one line an award on disk, writes the lines in parts of
-250,000 awards, and then checks itself. Every fact below is on the run's
+folds each archive to one line an award on disk, asks USASpending for the largest
+contracts those files cannot check, writes the lines in parts of 250,000 awards,
+and then checks itself. Every fact below is on the run's
 `data_sync_log` row (`usaspending_bulk`, `usaspending_bulk_assistance`).
 
 | what you want | command, from `packages/data` |
@@ -6448,6 +6449,7 @@ folds each archive to one line an award on disk, writes the lines in parts of
 | catch up after a gap | add `--force`: the newest Full, then the delta |
 | one older year, awards we hold only | `--fy 2025 --only-stored` |
 | go on after a kill or a dial stop | the same command again |
+| take a load back | `node ../../scripts/usaspending-undo.mjs`, below |
 
 A resumed run says `Going on from line N`. The archive and its fold stay in the
 temp folder (`usaspending-bulk/`) until the category completes, about 4.5 GB for
@@ -6474,6 +6476,46 @@ after our baseline a delta may have come and gone. `metadata.chain` has the date
   deltas. An older year's Full (`--fy N --only-stored`) mends that year.
 - `--accept-gap` reads the delta alone. `metadata.chain.accepted` then says so.
 
+**The largest contracts no file can check** (cc-499). An office's running total can
+be double, and only an award's whole history shows it. So before a contracts run
+writes, the 1,000 largest awards its files leave unchecked are read from
+USASpending's award record, one a second: 17 minutes. Those rows read
+`amount_basis = award_record`. `--records N` sets the number, 0 turns it off.
+`metadata.records` has what was asked, both sums, and the largest differences.
+- An award that is not answered keeps the running total, as before. After 20 in a
+  row without an answer the run stops asking and loads.
+- Only a new reading replaces such a row. A later file that names one has it read
+  again first, beside the 1,000; not answered, the row is left
+  (`awards.left_record`). The list is `pipeline_state.usaspending_award_records`.
+- USASpending seems to hold little from before late 1999. For two contracts of the
+  1980s its total is far below the office's: the audit names them.
+- The answers are in the temp folder beside the folds, so a resumed run does not ask
+  again. The witness never draws these awards: it would compare a figure with itself.
+
+**Taking a load back** (cc-499). A standalone run keeps the stored row of every award
+it changes, and the key of every award it adds, in a file on the machine it runs on:
+`~/civitics-undo/usaspending/<host>.<category>.<run's start>.undo.gz`, with an `.idx`
+beside it. Keep the two together. The path is printed as `Undo file:` and is
+`metadata.undo.file` on the run's row. A resumed run appends to the same file. A run
+does not start with under 3 GB free there, and stops before a batch it cannot keep.
+
+```bash
+# dry, from the PRIMARY's packages/data: it counts and writes nothing
+node ../../scripts/usaspending-undo.mjs --prod --yes-i-mean-prod <file.undo.gz>
+# for real, under a claim
+pnpm run session:wait-for-gate:prod --expected-minutes 120 --census stop --reason "take the USASpending load back" \
+  --then "node ../../scripts/usaspending-undo.mjs --prod --yes-i-mean-prod --apply <file.undo.gz>"
+```
+
+- For several runs of a category name all their files, in any order: the oldest
+  version of a row comes back. Contracts and grants are two calls.
+- A row that something else changed since the load is left, and its key is in
+  `<file>.left.txt`. Stopped half way, the same command goes on.
+- It does not move the loader's place: the next load of the category needs `--force`.
+  Recipients the load created stay, with no award.
+- The edges and the money rollups follow at their own refresh.
+- A GitHub runner keeps no undo file.
+
 **The witness.** `metadata.witness`: `read` awards were compared with USASpending's
 own record, `equal`, `within_1_pct` and `off` (by over 5 %) count them, and `misses`
 lists the ones that are off, in dollars. `status = partial` with
@@ -6484,6 +6526,8 @@ the baseline moved; a re-run would find nothing to do. Look at `misses`:
 - ours far below theirs on a Defense award: an action published since the file was
   made. Defense's actions come out 90 days late;
 - many small ones, all wrong the same way: a column changed its meaning. Stop.
+- an older year (`--fy N --only-stored`) can end `partial` on one or two of the first
+  two kinds, as cc-499's rehearsal of FY2025 did. The next step can start.
 
 `unread` awards were not answered. A run whose `read` is 0 is unconfirmed, and the
 log says so.
@@ -6501,18 +6545,30 @@ SELECT d->>'key' AS award, d->>'dollars' AS dollars
  WHERE l.id = '<the run>';
 ```
 
-**How far the repair has got.** Rows with no `amount_basis` still hold one payment.
-This counts them, and it reads every contract and grant row, so give it a limit:
+**How far the repair has got.** A grant row with no `amount_basis` still holds one
+payment. A contract row with none is one of two things: not reached, or an award of
+one payment that was right already, which the loader leaves alone
+(`awards.right_unlabelled` on each run's row counts them; cc-499). So for contracts
+this counts what was rewritten, and what is left can only be read against a file. It
+reads every contract and grant row, so give it a limit:
 
 ```sql
 SELECT relationship_type, count(*) AS n, count(*) FILTER (WHERE metadata ? 'amount_basis') AS repaired
   FROM financial_relationships WHERE relationship_type IN ('contract', 'grant') GROUP BY 1;
 ```
 
-A contract row keyed by a bare contract number (`HT940216C0001`, no `CONT_` in
-front) is from the API loader retired in May 2026. This loader never touches it. It
-holds a total from April, so once the properly keyed row of the same award holds
-its total too, the award counts twice.
+**The old API loader's rows.** A contract row keyed by a bare contract number
+(`HT940216C0001`, no `CONT_` in front) is from the loader retired in May 2026. This
+one never touches it. It holds a total from April, so once the properly keyed row of
+the same award holds its total too, the award counts twice.
+- `scripts/fix1298-old-rows-read.sql` sorts them, and says which now have a twin: one
+  keyed row of the same number and the same recipient, reached by the load.
+- `scripts/fix1298-old-rows-delete.sql` deletes the twins and nothing else, once its
+  three constants are filled in from the read. `scripts/fix1298-old-rows-revert.sql`
+  puts them back from `public.fix1298_old_rows`.
+- The `contract_award` edges keep a deleted row's id and amount until the ec-crawl
+  unit's contracts arm builds them again, which it does whole each cycle; the money
+  rollups follow at `contract-flow-rollups-refresh`.
 
 The order of the first load on prod, with hours:
 `docs/audits/2026-12-26-federal-spending.md` §The first load on prod.

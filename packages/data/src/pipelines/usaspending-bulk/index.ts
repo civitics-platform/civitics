@@ -945,7 +945,7 @@ export async function runUsaSpendingBulkPipeline(
           const secs = (Date.now() - t0) / 1000;
           console.info(
             `    ✓ ${label}: ${part.counts.sent.toLocaleString()} sent, ${part.counts.changed.toLocaleString()} changed ` +
-            `(${part.counts.added.toLocaleString()} new), ${part.counts.unchanged.toLocaleString()} already right, ` +
+            `(${part.counts.added.toLocaleString()} new), ${(part.counts.unchanged + part.counts.right_unlabelled).toLocaleString()} already right, ` +
             `${(secs / 60).toFixed(1)} min (${Math.round(part.counts.read / Math.max(secs, 0.001))} awards/s)`,
           );
           if (part.ended) break;

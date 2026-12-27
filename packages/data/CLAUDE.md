@@ -138,9 +138,11 @@ financial summary.
   all award sizes. Contracts (`data:usaspending-bulk`) and grants
   (`data:usaspending-bulk-assistance`, FIX-114) run independently.
 - **A contract or grant row holds the award's TOTAL to date (FIX-1298)**, not one
-  payment of it. `metadata.amount_basis` (`running_total` or `sum`) and
-  `metadata.as_of` (the latest action's date, also `occurred_at`) say so. A row
-  WITHOUT `amount_basis` still holds one payment: the repair has not reached it.
+  payment of it. `metadata.amount_basis` (`running_total`, `sum` or
+  `award_record`) and `metadata.as_of` (the latest action's date, also
+  `occurred_at`) say so. A grant row WITHOUT `amount_basis` still holds one
+  payment: the repair has not reached it. A contract row without it is that, or
+  an award of one payment that was right already and was left alone (cc-499).
   A total may be zero or negative. `usaspending_award_id` is the AWARD's key.
 - **The files hold transactions; `usaspending-bulk/reduce.ts` folds each archive
   to one line an award first**, outside Postgres. Never write transactions as
@@ -148,6 +150,12 @@ financial summary.
 - **Contracts print a running total that can be wrong** (one series of several,
   or doubled). `amount.ts` takes the sum instead when the archive holds the whole
   history and the two are over 1 % apart; its header has the rule and the proof.
+  The 1,000 largest that no file can check take USASpending's own total before the
+  load (`records.ts`, `--records`). Only a new reading replaces such a row.
+- **A standalone run keeps every row it overwrites** in
+  `~/civitics-undo/usaspending/` before the statement goes (`undo.ts`);
+  `scripts/usaspending-undo.mjs` puts them back. Never write these rows past
+  `applyAwards`: what does not go through it is in no undo file.
 - An older file never overwrites a newer answer (`writer.ts` `decideAward`).
 - **The file list comes from USASpending's API, and an answer that is not a
   listing fails the run** (`listing.ts`). The archive's own listing answers 403.

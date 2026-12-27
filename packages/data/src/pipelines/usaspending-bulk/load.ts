@@ -223,7 +223,7 @@ export async function loadPart(
     if (at % CHECK_EVERY_ROWS === 0) {
       console.info(
         `    ... line ${at.toLocaleString()}: ${counts.sent.toLocaleString()} sent, ` +
-        `${counts.changed.toLocaleString()} changed, ${counts.unchanged.toLocaleString()} already right`,
+        `${counts.changed.toLocaleString()} changed, ${(counts.unchanged + counts.right_unlabelled).toLocaleString()} already right`,
       );
       await deps.beat();
       const stop: StopSignal | null =
