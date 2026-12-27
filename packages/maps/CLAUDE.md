@@ -26,7 +26,8 @@ Principle: `docs/ONBOARDING.md` §Core Principles.
   SLD-U, SLD-L and the 119th Congress districts (CD119) through
   `upsert_district_jurisdiction()`, annual cadence. One Congress's lines for
   named states load with `-- --congress 120 --states …` (FIX-1568; runbook:
-  `docs/OPERATIONS.md` §The 120th Congress's district lines). TIGER SLD polygons include
+  `docs/OPERATIONS.md` §The 120th Congress's district lines), one state chamber's
+  with `-- --chamber upper|lower --states …` (FIX-1572). TIGER SLD polygons include
   coastal water: clip to land before comparing areas
   (`docs/audits/2026-09-10-fix914-floterials-dry-run.md`). Officials are linked by
   `link_officials_to_districts()` at the end of the districts and bulk-people

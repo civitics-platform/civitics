@@ -1277,9 +1277,10 @@ person edits a line or runs a script. The Congress rows are read in full in
 | the EDGAR quarter | 1 January, April, July, October | the daily 13D/G scan | yes | FIX-1410 |
 | the USAspending fiscal year (`currentFy`) | 1 October | the USAspending bulk run | yes; it reads the year before until the new archive is published | FIX-1268 |
 | the burn-rate layer's month | the 1st of each month | the daily cost check | yes: each reading gets its month from the clock (§Cost detection, "Across a month boundary") | FIX-1494 |
-| the drawn maps' district lines (`lines-2026.ts`) | 17:00Z on 2027-01-03: nine states' files and the nation's turn to the 120th's | `/districts`, a district's page, the Desk | yes, by the browser's clock | FIX-1568 |
+| the drawn maps' district lines (`lines-2026.ts`) | 17:00Z on 2027-01-03: nine states' files and the nation's turn to the 120th's, and Michigan's Senate and counties to its new Senate lines | `/districts`, a district's page, the Desk | yes, by the browser's clock | FIX-1568, FIX-1572 |
 | the stored district lines: `jurisdictions`' shapes, `tiger_year` and `cd_session` | when a Congress elected on new lines convenes: next, the morning of 2027-01-03 | an address check, the street map, the graph's map | **no: loaded by hand** (§The 120th Congress's district lines). The year, the layer and the property are one row of `CONGRESS_LINES` (`districts-tiger/congress-lines.ts`) | FIX-1568 |
-| the annual districts load and the yearly bake: `TIGER_YEAR`, `ANNUAL_CONGRESS`, `MAP_YEAR` | when someone moves them to a new Census year | every state's legislative and congressional lines | **no**. While `ANNUAL_CONGRESS` is 119, the annual load skips its congressional pass once any row is on a later Congress's lines | FIX-1572 |
+| one state chamber's stored lines: its shapes, `tiger_year` and `legislative_session_year` | when members elected on new lines take their seats: next, Michigan's Senate, the same morning | an address check, the street map | **no: loaded by hand** (§A state chamber's new lines) | FIX-1572 |
+| the annual districts load and the yearly bake: `TIGER_YEAR`, `ANNUAL_CONGRESS`, `MAP_YEAR` | when someone moves them to a new Census year | every state's legislative and congressional lines | **no**. While `ANNUAL_CONGRESS` is 119, the annual load skips its congressional pass once any row is on a later Congress's lines; while `TIGER_YEAR` is 2024, it skips each state chamber that is on a later year's, and its log names it. **Before `TIGER_YEAR` moves to 2026, read Mississippi in §A state chamber's new lines** | FIX-1572 |
 | the election dates (`elections/calendar.ts`) | after each election | `next_election_date`, weekly | yes, until the lists run out in 2032 | FIX-022 |
 | the governors (`governors/rule.ts`), by the start and end Wikidata's office gives | inauguration days: 20 between 1 and 19 January 2027 | the nightly's governors' pass | yes once its switch is on; it is off, so nothing is stored | FIX-1551 |
 | the federal judges (`federal-judges/rule.ts`), by the commission, senior and termination dates of the Judicial Center's file | any week | the weekly federal judges' pass | yes once its switch is on | FIX-1566 |
@@ -1419,14 +1420,16 @@ sending is 37 MB over the home line, so it is the part that varies.
    pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "the 120th district lines" --then "pnpm run data:districts:lines:prod -- --congress 120 --states al,ca,fl,la,nc,oh,tn,tx,ut --plan ../../docs/audits/2026-12-26-district-lines-120-plan.tsv --apply"
    ```
 4. Step 2 again. Expect `173 on the 120th's lines, 0 on the plan's old ones`.
-5. Two addresses. Expect Texas 10 (it was 37) and Louisiana 2 (it was 6):
+5. Michigan's Senate: the check, the load, the check (§A state chamber's new
+   lines has the three commands and what each prints). 38 rows; a few seconds.
+6. Two addresses. Expect Texas 10 (it was 37) and Louisiana 2 (it was 6):
    ```bash
    node ../../scripts/db-query.mjs --prod "SELECT name FROM jurisdictions_containing_point(-97.7404, 30.2747) WHERE name LIKE '%Congressional%' UNION ALL SELECT name FROM jurisdictions_containing_point(-91.1874, 30.4571) WHERE name LIKE '%Congressional%'"
    ```
-6. The site: `/districts?state=tx` draws the new lines, and a district's street
+7. The site: `/districts?state=tx` draws the new lines, and a district's street
    map agrees with its drawing (that answer is held at the edge for 5 minutes,
    and served stale for up to 10 more).
-7. How many verified people were placed on the old lines:
+8. How many verified people were placed on the old lines:
    `node ../../scripts/db-query.mjs --prod --file ../../scripts/fix1568-count-placed-constituents.sql`.
 
 **The way back** is step 3 with `--congress 119` and
@@ -1448,6 +1451,55 @@ The Census had no cartographic file for the 120th on 2026-12-26, so the TIGER
 shapes are cut to each state's 2024 outline. `mapUrl(file, atMs)` picks the
 folder; a page view keeps the instant it first asked at (`map-data.ts`), so one
 page never mixes two folders.
+
+### A state chamber's new lines (cc-510, FIX-1572)
+
+**Michigan's Senate, the morning of 2027-01-03, with Congress's.** 14 of its 38
+districts moved: 1 to 11, 13, 23 and 24. The map was first used on 2026-11-03,
+and its members' terms begin at noon on January 1. The drawn maps turn by
+themselves with the 120th's. The stored shapes are step 5 of that morning's
+list, from the PRIMARY's `packages/data`:
+
+1. Which lines prod holds. It writes nothing. Expect `0 on TIGER 2026's state
+   senate lines, 38 on the plan's old ones, 0 on neither`. Anything "on
+   neither": stop.
+   ```bash
+   pnpm run data:districts:lines:prod -- --chamber upper --states mi --plan ../../docs/audits/2026-12-27-district-lines-mi-senate-2026-plan.tsv --check
+   ```
+2. The load, behind the gate. Expect `staged: 38 shapes (1 MB), each the
+   plan's`, then `loaded: 38 rows, one transaction`, then `vacuumed`. On the
+   clone the whole command took 6 s. A refusal has written nothing.
+   ```bash
+   pnpm run session:wait-for-gate:prod --expected-minutes 2 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "the Michigan Senate's district lines" --then "pnpm run data:districts:lines:prod -- --chamber upper --states mi --plan ../../docs/audits/2026-12-27-district-lines-mi-senate-2026-plan.tsv --apply"
+   ```
+3. Step 1 again. Expect `38 on TIGER 2026's state senate lines, 0 on the plan's
+   old ones, 0 on neither`.
+4. Two addresses: the Detroit Public Library and Warren's city hall. Expect
+   Senate 1 (it was 3) and Senate 10 (it was 3):
+   ```bash
+   node ../../scripts/db-query.mjs --prod "SELECT name FROM jurisdictions_containing_point(-83.0666, 42.3586) WHERE name LIKE '%Senate%' UNION ALL SELECT name FROM jurisdictions_containing_point(-83.0280, 42.4930) WHERE name LIKE '%Senate%'"
+   ```
+5. `/districts?state=mi&layer=sldu` draws the new lines.
+
+**The way back** is step 2 with `--year 2024` added and
+`--plan ../../docs/audits/2026-12-27-district-lines-mi-senate-2024-way-back-plan.tsv`.
+It puts back every shape byte for byte. The drawn maps turn back with a deploy.
+
+**The loader** is the 120th's, with `--chamber upper|lower` in place of
+`--congress`. It reads TIGER 2026's `sldu` or `sldl`; `--year 2024` is the way
+back. `SLDUST` names a district in every year's file, so the year is checked on
+the file's own `LSY`. A plan is refused for another chamber, year or state.
+
+**Mississippi's two chambers are NOT loaded, and must not be from TIGER 2026.**
+The Census's 2026 files hold the lines a federal court ordered in 2025. The
+Supreme Court vacated that judgment on 2026-05-18, and the Secretary of State's
+office had the counties put the 2022 lines back, the last of them by 2026-12-31.
+Our rows are TIGER 2024's, which hold the 2022 lines. The Legislature passed new
+maps in December 2026 for the 2027 elections; no Census file holds those yet.
+The sources: `docs/audits/2026-12-26-120th-district-lines.md` §7.
+
+**The maps** are baked with Congress's: load the 120th's plan and the chamber's
+on the clone, run `data:maps:bake -- --lines 120` once, and put both back.
 
 ### District maps — the /districts page (cc-411)
 

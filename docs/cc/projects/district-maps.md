@@ -15,7 +15,8 @@ steps:
   - {id: s4a, kind: cc, ref: "cc-458", title: "the district page names its member through the holders' plan; the leftovers of cc-455", done: 2026-12-22}
   - {id: s4b, kind: cc, ref: "cc-465", title: "a district has one page; the nav and the jurisdictions pages reach the map; the Desk's Back button", done: 2026-12-23}
   - {id: s4c, kind: cc, ref: "cc-506", title: "the 120th's lines, built; the maps turn on 2027-01-03", done: 2026-12-26}
-  - {id: s4d, kind: op, ref: "FIX-1568", title: "the 120th's lines loaded on prod, the morning of 2027-01-03"}
+  - {id: s4d, kind: op, ref: "FIX-1568", title: "the 120th's lines (FIX-1568) and the Michigan Senate's (FIX-1572) loaded on prod, the morning of 2027-01-03"}
+  - {id: s4e, kind: cc, ref: "cc-510", title: "the Michigan Senate's new lines, built; loaded with the 120th's (FIX-1572). Mississippi's two chambers left out: the 2026 files hold lines the state has taken back", done: 2026-12-27}
   - {id: s5, kind: decision, ref: "", title: "the first painted layer (M8: nothing is painted until this is decided)"}
 ---
 

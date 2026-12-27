@@ -165,4 +165,99 @@ as before.
 | Minnesota House 54A; Utah House 20; Wyoming House 29 | 1.1 to 1.9 % | an edge redrawn: the land differs by 0.4 to 1.3 % |
 
 The first three are FIX-1572. When their members took or take their seats on the
-new lines was not read.
+new lines was not read by cc-506; §7 has it.
+
+## 7. The three chambers: when the lines hold, and which are loaded (cc-510, FIX-1572)
+
+Read and rehearsed 2026-12-27 19:30–20:00Z on the local clone. Prod was not
+contacted.
+
+| chamber | the 2026 file's lines | on 2027-01-03 | loaded |
+|---|---|---|---|
+| Michigan Senate | the court-approved plan of 2024 ("Crane A1") | **they hold** | yes, that morning |
+| Mississippi Senate, Mississippi House | the plans a court ordered in 2025 | **they do not hold** | no |
+
+**Michigan.**
+
+- *Agee v. Benson*, W.D. Mich. 1:22-cv-272, opinion and order of 2024-07-26:
+  the Secretary of State "may proceed to implement the Commission's remedial
+  Senate plan for the next election cycle", and "the State will hold its next
+  Senate elections in 2026."
+- Michigan Constitution, art. XI § 2 (legislature.mi.gov, rendered 2026-12-21):
+  the terms of members of the legislature "shall begin at twelve o'clock noon on
+  the first day of January next succeeding their election". Art. IV § 2: four
+  years, elected with the governor.
+- So the lines hold from 2027-01-01 at noon. The commission's own page answered
+  403 and was not read.
+
+**Mississippi.** The 2026 files were collected while the 2025 plans stood. They
+do not any more:
+
+- 2026-05-18: the Supreme Court vacated the judgment and sent it back in light
+  of *Louisiana v. Callais* (No. 25-234; the judgment issued 2026-06-22).
+- 2026-06-09: the Secretary of State's letter to the Lieutenant Governor and the
+  Speaker: "I have instructed my team to begin preparing the Statewide Elections
+  Management System (SEMS) for a reversion to the original 2022 legislative
+  district maps".
+- 2026-09-16: the Secretary of State's office to the circuit clerks. A court had
+  denied the NAACP's motion for a restraining order and "found the previous
+  judgment approving the 2025 redistricting lines was stripped of its binding
+  effect"; "most of the affected counties have completed the changes to revert
+  back to the 2022 redistricting lines"; the rest had "between December 10, 2026
+  and December 31, 2026".
+- 2026-12-11: the press reported that the Legislature had passed new maps for
+  both chambers, by joint resolution, in a special session. The resolution was
+  not read. The next general election for all seats is in November 2027.
+- Our rows are TIGER 2024's, published before the 2025 plans. **They hold the
+  2022 lines, so an address in Mississippi is placed as the state places it.**
+
+Both letters were read as the copies the Mississippi Free Press published on
+2026-09-21. No page of sos.ms.gov was read.
+
+**How much of its old area each redrawn district keeps,** least first, against
+the 2026 file:
+
+- **Michigan Senate (14, loaded on 01-03):** 8 0 %, 10 12 %, 24 28 %, 6 35 %, 11 38 %, 13 48 %, 3 57 %, 1 58 %, 23 61 %, 2 74 %, 5 86 %, 9 88 %, 7 96 %, 4 97 %.
+- **Mississippi Senate (9, not loaded):** 45 8 %, 19 36 %, 2 40 %, 44 47 %, 11 80 %, 41 83 %, 34 84 %, 1 85 %, 42 95 %.
+- **Mississippi House (5, not loaded):** 16 51 %, 22 74 %, 39 85 %, 36 88 %, 41 93 %.
+
+The Census's block files say the same of Michigan: 23,770 of 254,730 blocks
+changed district, in exactly those 14, in five counties (Wayne 11,185, Oakland
+8,223, Macomb 3,815, Lapeer 433, Genesee 114).
+
+**The files,** beside the bake's saved sources
+(`%TEMP%/civitics-district-maps/2026/`), read from there with `--files`:
+
+| file | on the Census's server | md5 |
+|---|---|---|
+| `tl_2026_26_sldu.zip` | 2026-10-06 | `8a8923040ef221280ea298bc1160bbae` |
+| `tl_2026_28_sldu.zip` | 2026-10-06 | `f4e9c56976742eca47a1af568038f8bb` |
+| `tl_2026_28_sldl.zip` | 2026-10-06 | `ea13398ca62b229656965e21fcae40f5` |
+| `tl_2024_26_sldu.zip`, the way back | | `a1c658c32f05b72909bc9a452368e7e0` |
+| `sldu26.zip`, the block file (the witness) | 2026-08-31 | `4b7bea591cbfadceebb986c4c66892a0` |
+
+**The rehearsal,** Michigan's Senate, twice. The second time the 120th's 173 rows
+were loaded beside it, as they will be that morning.
+
+| | the 38 shapes and centroids | their other columns, but `updated_at` |
+|---|---|---|
+| before | `846d9023306213ebd655f90055e852be` | `7a3d3943c8fd6cd2905ab96bf00c93b9` |
+| on the 2026 lines | `6648e659e6c8fd1937d46dd78328a4d8` | `3f917dbd32e3dff9b54db809e330f2e9`; without the two labels, equal to before |
+| after the way back | `846d9023306213ebd655f90055e852be` | `7a3d3943c8fd6cd2905ab96bf00c93b9` |
+
+- The other 10,510 rows of the table did not change, `updated_at` included.
+- Each of the 38 shapes is valid, holds the 2026 Gazetteer's interior point and
+  has its area within 0.0001 %.
+- 2,418 census blocks in nine counties, 1,788 of them moved, asked through the
+  function an address check calls: 2,418 answer the block file's district.
+- The Detroit Public Library goes from 3 to 1 and Warren's city hall from 3 to
+  10. The block files say the same of both.
+- 38 shapes sent in 1.7 s, written in 0.4 s, vacuumed in 0.4 s.
+
+**Who holds the seats, on the clone.** Each of the 28 has one sitting legislator.
+The 14 in Michigan are the outgoing Senate's, whose terms end on 2027-01-01; who
+won on 2026-11-03 was not read.
+The 14 in Mississippi are the winners of 2025-11-04 (Wikipedia's two election
+pages). One is out of date: Senate 34 is listed there as vacant, Juan Barnett
+having resigned, and our row still has Barnett in it. OpenStates gives none of
+the 28 a start or an end date.
