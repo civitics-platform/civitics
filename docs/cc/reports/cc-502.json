@@ -1,0 +1,52 @@
+{
+  "cc": "502",
+  "prompt": "cc-prompt-502-fix1469-fix1534-the-untie-on-prod-supervised-craigs-verdicts-a-fresh-reading-his-go-the-untie-the-import-the-pass-the-restore-one-agency-page-refresh.md",
+  "started_at": "2026-12-27T01:25:59Z",
+  "finished_at": "2026-12-27T01:53:00Z",
+  "head_before": "23b5e9a0",
+  "head_after": "443b028a",
+  "commits": [
+    {
+      "sha": "8db298b1",
+      "subject": "[skip vercel] docs(audits): prod before the untie of the federal posts put on a row by name — 197 pairs, none new; 145 rows and 154 posts would come off, 51 marks go back to active, and what the import and the pass would write without it (FIX-1469, FIX-1534, cc-502 Item 1)"
+    },
+    {
+      "sha": "14710cff",
+      "subject": "[skip vercel] docs(audits): what the untie took off on prod, whole — 145 rows, 154 appointments, 124 PLUM ids, 4 nomination ids; the restore is written from it, and it is what undoes the untie (FIX-1469, FIX-1534, cc-502 Item 3)"
+    },
+    {
+      "sha": "f0c4ce27",
+      "subject": "[skip vercel] docs(audits): what the restore put back on prod, whole — 111 posts back by the import and the pass, 12 replaced by another of the person's, 31 inserted on 31 rows of their own; it is what undoes the restore (FIX-1469, FIX-1534, cc-502 Item 6)"
+    },
+    {
+      "sha": "15b3423a",
+      "subject": "[skip vercel] docs(ops): the untie on prod — five commands with their claims, 154 posts off 145 rows and each accounted for, 51 marks back, what is left tied and what undoes it; the audit's runs and readings; plan step s5zzb (FIX-1469, FIX-1534, cc-502 Item 9)"
+    },
+    {
+      "sha": "9ff372dc",
+      "subject": "[skip vercel] chore(fixes): record FIX-1534 on prod — no state legislator's, member's or candidate's row holds a confirmation it took by name, unless the pair was read as one person"
+    },
+    {
+      "sha": "443b028a",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-502 — FIX-1534 recorded prod-only; 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1534"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "on Craig's go: (1) the untie, claim 01:38:04.017Z to 01:38:15.223Z 12-27, 145 officials rows changed and 154 appointments deleted; (2) the PLUM Book import, forced, claim 01:38:40.713Z to 01:39:16.632Z, 226 writes and its data_sync_log row; (3) one applied agency-leadership run, claim 01:41:37.743Z to 01:42:31.035Z, 8 writes and its data_sync_log row; (4) the restore, claim 01:42:46.988Z to 01:42:53.828Z, 31 officials rows and 31 appointments inserted; (5) the agency pages' refresh, claim 01:47:09.931Z to 01:47:22.074Z, 140 agency_page_cache rows and its VACUUM (ANALYZE). Before and between them, five dry runs' own data_sync_log rows: the import's from 01:26:30Z and 01:43:49Z, the pass's from 01:27:03Z, 01:40:08Z and 01:44:16Z",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1534",
+      "what": "Craig's look: the links of the report's last section; the searches after the next 06:00Z rebuild",
+      "after": "2026-12-27T06:15Z"
+    }
+  ]
+}
