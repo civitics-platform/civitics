@@ -57,7 +57,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-const SOURCE_COMMIT = "62776332540f730afeb0255cf6e21a7de907b0a4";
+const SOURCE_COMMIT = "0659917089935b00a40c88a550add7609b1ae866";
 
 const UPSTREAM_OWNER = "disposable-email-domains";
 const UPSTREAM_REPO = "disposable-email-domains";
