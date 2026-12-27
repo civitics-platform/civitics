@@ -16,7 +16,7 @@
 -- Pinned at 2026-12-18 (a mismatch is a STOP; the first DO block RAISEs before
 -- the refresher runs):
 --   refresh_official_content_ids  md5(prosrc) 63a10ad30c0777f1b86ae4d224653d92  (FIX-1523)
---   official_is_content_bearing   md5(prosrc) 982cc3e59385dcf39e9d18e738db6eed
+--   official_is_content_bearing   md5(prosrc) 854205af33a3a7fdffa202c9bb3ddba6  (FIX-1577, 20261227004000)
 --   get_sitemap_official_ids      md5(prosrc) e82d829396e65e25afc3ed514010cf7e
 --
 --   BEGIN; SET LOCAL lock_timeout = '5s';
@@ -58,7 +58,7 @@ BEGIN
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname = 'public'
      AND ((p.proname = 'refresh_official_content_ids' AND md5(p.prosrc) = '63a10ad30c0777f1b86ae4d224653d92')
-       OR (p.proname = 'official_is_content_bearing'  AND md5(p.prosrc) = '982cc3e59385dcf39e9d18e738db6eed')
+       OR (p.proname = 'official_is_content_bearing'  AND md5(p.prosrc) = '854205af33a3a7fdffa202c9bb3ddba6')
        OR (p.proname = 'get_sitemap_official_ids'     AND md5(p.prosrc) = 'e82d829396e65e25afc3ed514010cf7e'));
   IF v_hold <> 3 THEN
     RAISE EXCEPTION 'FIX-1523: % of 3 pins hold (%); FIX-1523''s held file is not live or a body moved — nothing written', v_hold, COALESCE(v_md5, 'none');
@@ -163,7 +163,7 @@ SELECT jsonb_pretty(jsonb_build_object(
                     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                    WHERE n.nspname = 'public'
                      AND ((p.proname = 'refresh_official_content_ids' AND md5(p.prosrc) = '63a10ad30c0777f1b86ae4d224653d92')
-                       OR (p.proname = 'official_is_content_bearing'  AND md5(p.prosrc) = '982cc3e59385dcf39e9d18e738db6eed')
+                       OR (p.proname = 'official_is_content_bearing'  AND md5(p.prosrc) = '854205af33a3a7fdffa202c9bb3ddba6')
                        OR (p.proname = 'get_sitemap_official_ids'     AND md5(p.prosrc) = 'e82d829396e65e25afc3ed514010cf7e')))
 )) AS readback;
 

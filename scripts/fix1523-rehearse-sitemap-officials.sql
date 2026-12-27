@@ -12,7 +12,7 @@
 -- under src_md5 / pins_hold; pins_hold false means FIX-1523 is not live or a
 -- body moved: do not trust the row.
 --   refresh_official_content_ids  md5(prosrc) 63a10ad30c0777f1b86ae4d224653d92  (FIX-1523, supabase/migrations/20261219002000_fix1523_sitemap_officials_former_members.sql)
---   official_is_content_bearing   md5(prosrc) 982cc3e59385dcf39e9d18e738db6eed
+--   official_is_content_bearing   md5(prosrc) 854205af33a3a7fdffa202c9bb3ddba6  (FIX-1577, 20261227004000)
 --   get_sitemap_official_ids      md5(prosrc) e82d829396e65e25afc3ed514010cf7e
 --
 -- want    the new body's own set, copied from its prosrc:
@@ -80,7 +80,7 @@ SELECT jsonb_pretty(jsonb_build_object(
                   FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                  WHERE n.nspname = 'public'
                    AND ((p.proname = 'refresh_official_content_ids' AND md5(p.prosrc) = '63a10ad30c0777f1b86ae4d224653d92')
-                     OR (p.proname = 'official_is_content_bearing'  AND md5(p.prosrc) = '982cc3e59385dcf39e9d18e738db6eed')
+                     OR (p.proname = 'official_is_content_bearing'  AND md5(p.prosrc) = '854205af33a3a7fdffa202c9bb3ddba6')
                      OR (p.proname = 'get_sitemap_official_ids'     AND md5(p.prosrc) = 'e82d829396e65e25afc3ed514010cf7e'))),
   'set_before',  (SELECT count(*) FROM cur),
   'set_after',   (SELECT n FROM t1),

@@ -4,9 +4,10 @@
 -- an official again.
 --
 -- FIX-1471 (show LittleSis edges on officials again once FIX-1469 has
--- re-derived the bindings) is THIS FILE plus WITHHOLD_OFFICIAL_EXTERNAL_EDGES
+-- re-derived the bindings) is THIS FILE and
+-- scripts/fix1577-revert-content-bearing.sql plus WITHHOLD_OFFICIAL_EXTERNAL_EDGES
 -- = false in packages/db/src/withheld-edges.ts. The constant alone fails
--- packages/data/src/__tests__/withheld-edges-sql.test.ts until this file is on
+-- packages/data/src/__tests__/withheld-edges-sql.test.ts until both files are on
 -- the database.
 --
 -- NOT a migration: a payload for the gated class-P path or --call. The bodies

@@ -480,8 +480,10 @@ proves nothing about the sources.
 - **Showing LittleSis edges on officials again (FIX-1471) is two steps, not
   one:** `WITHHOLD_OFFICIAL_EXTERNAL_EDGES = false` in
   `packages/db/src/withheld-edges.ts` AND a gated push of
-  `scripts/fix1477-revert-withheld-edges-sql.sql`, because `find_entity_path`
-  and `get_group_connections` carry the cut in their SQL bodies (FIX-1477).
+  `scripts/fix1477-revert-withheld-edges-sql.sql` and
+  `scripts/fix1577-revert-content-bearing.sql`, because `find_entity_path` and
+  `get_group_connections` (FIX-1477) and `official_is_content_bearing`
+  (FIX-1577) carry the cut in their SQL bodies.
   The constant alone fails `withheld-edges-sql.test.ts` on the clone.
 - **`officials.party` is a Postgres ENUM named `party`,** and its labels are
   lowercase by definition: `democrat, republican, independent, libertarian,

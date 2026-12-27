@@ -1,21 +1,23 @@
 /**
- * FIX-1477 (cc-347) — the two SQL readers carry W1 in their bodies, tied to the
- * one switch.
+ * FIX-1477 (cc-347), FIX-1577 (cc-511) — the three SQL readers carry W1 in their
+ * bodies, tied to the one switch.
  *
  * FIX-1470 withheld LittleSis edges that touch an official from every PostgREST
  * read; find_entity_path (pathfinder, snapshot) and get_group_connections (the
  * sunburst's group read) are SQL bodies, so 20261201000000 put W1's SQL twin in
  * each edge read. packages/db/src/withheld-edges.ts exports that text as
- * WITHHELD_EDGE_SQL_PREDICATE.
+ * WITHHELD_EDGE_SQL_PREDICATE. official_is_content_bearing (a page's noindex, the
+ * sitemap's officials) is the third, since 20261227004000.
  *
  * Text (always): the migration carries the predicate on find_entity_path's four
  * expansions and in get_group_connections' WHERE before its LIMIT; the revert
  * file carries the old bodies without it.
  *
  * Clone (CIVITICS_CLONE_TESTS=1): while WITHHOLD_OFFICIAL_EXTERNAL_EDGES is true
- * both LIVE bodies contain the predicate, and when it is false they must not —
+ * the LIVE bodies contain the predicate, and when it is false they must not —
  * so FIX-1471 (show the edges again) fails here until
- * scripts/fix1477-revert-withheld-edges-sql.sql is on the database. Then the
+ * scripts/fix1477-revert-withheld-edges-sql.sql and
+ * scripts/fix1577-revert-content-bearing.sql are on the database. Then the
  * behaviour: find_entity_path(Rep. Jimmy Panetta, Central Intelligence Agency, 1)
  * returns no row, the non-official external pair SMITH, LANTY L -> Wachovia
  * Corporation (edge 59bdbed4…) still returns its one-hop path, and
@@ -36,6 +38,9 @@ import { cloneDsn } from "./lib/clone-db";
 const REPO = path.join(__dirname, "..", "..", "..", "..");
 const MIGRATION = path.join(REPO, "supabase", "migrations", "20261201000000_fix1477_withheld_edges_sql_readers.sql");
 const REVERT = path.join(REPO, "scripts", "fix1477-revert-withheld-edges-sql.sql");
+const CB_MIGRATION = path.join(REPO, "supabase", "migrations", "20261227004000_fix1577_content_bearing_without_withheld_edges.sql");
+const CB_REVERT = path.join(REPO, "scripts", "fix1577-revert-content-bearing.sql");
+const CB_SIG = "CREATE OR REPLACE FUNCTION public.official_is_content_bearing(";
 const FEP_SIG = "CREATE OR REPLACE FUNCTION public.find_entity_path(";
 const GGC_SIG = "CREATE OR REPLACE FUNCTION public.get_group_connections(";
 const LOCAL_DSN = cloneDsn();
@@ -73,6 +78,13 @@ test("revert: the old bodies, without the predicate", () => {
   assert.ok(src.includes("FIX-1471"), "the revert's header names FIX-1471");
 });
 
+test("official_is_content_bearing: the migration carries it once, its revert does not and names FIX-1471", () => {
+  assert.equal(count(body(read(CB_MIGRATION), CB_SIG)), 1);
+  const revert = read(CB_REVERT);
+  assert.equal(count(body(revert, CB_SIG)), 0);
+  assert.ok(revert.includes("FIX-1471") && revert.includes("fix1477-revert-withheld-edges-sql.sql"), "the revert's header names FIX-1471 and the other revert");
+});
+
 // ---------------------------------------------------------------------------
 // Clone
 // ---------------------------------------------------------------------------
@@ -100,12 +112,15 @@ test("clone: the live bodies agree with WITHHOLD_OFFICIAL_EXTERNAL_EDGES", async
       (await c.query<{ s: string }>(`SELECT prosrc AS s FROM pg_proc WHERE oid = '${regproc}'::regprocedure`)).rows[0]!.s;
     const fep = count(await src("public.find_entity_path(uuid,uuid,integer)"));
     const ggc = count(await src("public.get_group_connections(uuid[],integer)"));
+    const cb = count(await src("public.official_is_content_bearing(uuid)"));
     if (WITHHOLD_OFFICIAL_EXTERNAL_EDGES) {
       assert.equal(fep, 4, "the switch withholds, so find_entity_path's four expansions must carry the cut");
       assert.equal(ggc, 1, "the switch withholds, so get_group_connections must carry the cut");
+      assert.equal(cb, 1, "the switch withholds, so official_is_content_bearing must not count a withheld edge");
     } else {
       assert.equal(fep, 0, "the switch shows the edges: push scripts/fix1477-revert-withheld-edges-sql.sql");
       assert.equal(ggc, 0, "the switch shows the edges: push scripts/fix1477-revert-withheld-edges-sql.sql");
+      assert.equal(cb, 0, "the switch shows the edges: push scripts/fix1577-revert-content-bearing.sql");
     }
   } finally {
     await c.end();
