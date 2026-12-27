@@ -60,6 +60,8 @@ const REVERT = path.join(REPO, "scripts", "fix1488-revert-person-search-rows.sql
 const READ = path.join(REPO, "scripts", "fix1488-read-person-search-rows.sql");
 const READ_PREMISES = path.join(REPO, "scripts", "fix1488-read-push-premises.sql");
 const MIGRATION_1478 = path.join(REPO, "supabase", "migrations", "20261201001000_fix1478_search_index_keeps_former_members.sql");
+/** cc-504: FIX-1558's revert puts FIX-1496's rebuild body back, so FIX-1496's revert admits the clone. */
+const REVERT_1558 = path.join(REPO, "scripts", "fix1558-revert-search-level.sql");
 /** cc-400: FIX-1496's revert puts file 2's rebuild body back, so file 2's guard admits the clone. */
 const REVERT_1496 = path.join(REPO, "scripts", "fix1496-revert-search-index-state.sql");
 const LOCAL_DSN = cloneDsn();
@@ -418,6 +420,7 @@ test("clone D10: person_search_rows() orders, names and heads each planted perso
   try {
     await c.query("BEGIN");
     try {
+      await c.query(read(REVERT_1558));
       await c.query(read(REVERT_1496));
       await c.query(read(FILE1));
       await c.query(read(FILE2));
@@ -479,6 +482,7 @@ test("clone heavy: with the switch off, a full rebuild's officials block names n
   try {
     await c.query("BEGIN");
     try {
+      await c.query(read(REVERT_1558));
       await c.query(read(REVERT_1496));
       await c.query(read(FILE1));
       await c.query(read(FILE2));

@@ -37,7 +37,7 @@ const KEY = "search_index_person_rows";
 const ON_VALUE = { enabled: true };
 /** The five bodies the switch was proven on, and the migration whose read-back asserts each. */
 const PINS: Record<string, [string, string]> = {
-  rebuild_entity_search_index: ["fd45f82fb5d014406960f8a3bcf9ec33", "20261212001000_fix1496_search_index_state_from_jurisdiction.sql"],
+  rebuild_entity_search_index: ["534ce69ec76ad79c98c9523f0a9807a1", "20261227001000_fix1558_search_level_dc_and_territories.sql"],
   get_browse_page: ["6320e49367ba2974002972a40f5c3eb4", "20261210002000_fix1488_2_person_search_rows.sql"],
   get_browse_facets: ["1030417516c32da9fd6b603bf670cce9", "20261210002000_fix1488_2_person_search_rows.sql"],
   get_sitemap_official_ids: ["e82d829396e65e25afc3ed514010cf7e", "20261210002000_fix1488_2_person_search_rows.sql"],

@@ -16,6 +16,9 @@
 -- GUARD: RAISEs unless the five bodies read their pins (md5(prosrc), one
 -- function a name). The pins are the bodies the switch was proven on (cc-400;
 -- the clone at 01:13Z 12-21; prod read by cc-450 before the go).
+-- rebuild_entity_search_index's pin moved from fd45f82f… to FIX-1558's body
+-- (20261227001000, cc-504): one line more in each level CASE, the switch's own
+-- line untouched.
 -- THE ROW: absent → the one INSERT; present and exactly {"enabled": true} →
 -- no write, NOTICE "already on"; any other value → RAISE, nothing written.
 -- READ-BACK: RAISEs unless the row reads exactly {"enabled": true} and the
@@ -36,7 +39,7 @@ DECLARE
   c_key  CONSTANT text  := 'search_index_person_rows';
   c_on   CONSTANT jsonb := '{"enabled": true}'::jsonb;
   c_pins CONSTANT jsonb := jsonb_build_object(
-    'rebuild_entity_search_index', 'fd45f82fb5d014406960f8a3bcf9ec33',
+    'rebuild_entity_search_index', '534ce69ec76ad79c98c9523f0a9807a1',
     'get_browse_page',             '6320e49367ba2974002972a40f5c3eb4',
     'get_browse_facets',           '1030417516c32da9fd6b603bf670cce9',
     'get_sitemap_official_ids',    'e82d829396e65e25afc3ed514010cf7e',

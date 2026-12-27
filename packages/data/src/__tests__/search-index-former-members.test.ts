@@ -19,7 +19,10 @@
  * (search-index-person-rows.test.ts pins that line by line). Since cc-400 it is
  * FIX-1496's 20261212001000_fix1496_search_index_state_from_jurisdiction.sql
  * (57b6eef5… → fd45f82f…): file 2's body with the state rule in its two
- * officials statements (fix1496-search-index-state.test.ts pins that). When the clone's
+ * officials statements (fix1496-search-index-state.test.ts pins that). Since cc-504 it is
+ * FIX-1558's 20261227001000_fix1558_search_level_dc_and_territories.sql
+ * (fd45f82f… → 534ce69e…): FIX-1496's body with one line more in each level CASE
+ * (fix1558-search-level.test.ts pins that). When the clone's
  * index was rebuilt on either body (any 'former' row), every former row reads
  * as above and belongs to an inactive bioguide official that is not a merge
  * stub.
@@ -40,11 +43,12 @@ const REVERT = path.join(REPO, "scripts", "fix1478-revert-search-index-former-me
 const SIG = "CREATE OR REPLACE FUNCTION public.rebuild_entity_search_index(";
 const LOCAL_DSN = cloneDsn();
 /**
- * The live body's home and md5: FIX-1496's file (cc-400). FIX-1488's file 2's
- * was 57b6eef5… (cc-391); 20261201001000's was 7fde9dce….
+ * The live body's home and md5: FIX-1558's file (cc-504). FIX-1496's was
+ * fd45f82f… (cc-400); FIX-1488's file 2's 57b6eef5… (cc-391);
+ * 20261201001000's 7fde9dce….
  */
-const LIVE = path.join(REPO, "supabase", "migrations", "20261212001000_fix1496_search_index_state_from_jurisdiction.sql");
-const LIVE_MD5 = "fd45f82fb5d014406960f8a3bcf9ec33";
+const LIVE = path.join(REPO, "supabase", "migrations", "20261227001000_fix1558_search_level_dc_and_territories.sql");
+const LIVE_MD5 = "534ce69ec76ad79c98c9523f0a9807a1";
 
 /** FIX-1519 (cc-445 H1): the official was not written since the index row was stamped. */
 const JUDGED = "o.updated_at <= e.refreshed_at";
@@ -121,7 +125,7 @@ async function clone(t: { skip: (m: string) => void }): Promise<Client | null> {
   }
 }
 
-test("clone: the live body is the newest file's (FIX-1496's), SECURITY DEFINER, search_path only", async (t) => {
+test("clone: the live body is the newest file's (FIX-1558's), SECURITY DEFINER, search_path only", async (t) => {
   const c = await clone(t);
   if (!c) return;
   try {

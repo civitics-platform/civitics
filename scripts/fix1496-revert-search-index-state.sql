@@ -16,7 +16,9 @@
 --     --then "node ../../scripts/db-query.mjs --prod --call --yes-i-mean-prod \
 --             --timeout 30s --file ../../scripts/fix1496-revert-search-index-state.sql"
 --
--- ORDER: this file first. scripts/fix1488-revert-person-search-rows.sql's
+-- ORDER: since cc-504 the live body is FIX-1558's (534ce69e…), so
+-- scripts/fix1558-revert-search-level.sql runs before this file; then this
+-- file. scripts/fix1488-revert-person-search-rows.sql's
 -- guard admits only 57b6eef5… or 7fde9dce…, so FIX-1488's revert runs after
 -- this one, then FIX-1478's.
 -- The guard admits FIX-1496's body or file 2's; the read-back asserts file
