@@ -1,0 +1,45 @@
+{
+  "cc": "499",
+  "prompt": "cc-prompt-499-fix1298-before-the-spending-load-a-single-payment-award-already-right-is-left-alone-the-largest-unchecked-contracts-take-usaspendings-own-total-an-undo-file-the-old-rows-delete-built-code-only.md",
+  "started_at": "2026-12-26T22:48:41Z",
+  "finished_at": "2026-12-27T00:50:00Z",
+  "head_before": "5200626f",
+  "head_after": "f685e420",
+  "commits": [
+    {
+      "sha": "4daacb34",
+      "subject": "[skip vercel] feat(usaspending): a one-payment award that is already right is left alone, and the largest contracts no file can check take USASpending's own total (cc-499 Item 1)"
+    },
+    {
+      "sha": "46b72c31",
+      "subject": "[skip vercel] feat(usaspending): a load keeps every row it overwrites in an undo file on this machine, and a script puts them back (cc-499 Item 2)"
+    },
+    {
+      "sha": "fbf508b3",
+      "subject": "[skip vercel] feat(usaspending): the old API loader's contract rows, which will count twice once the load reaches their award: the read, the delete and the revert (cc-499 Item 3)"
+    },
+    {
+      "sha": "b5869355",
+      "subject": "[skip vercel] docs(usaspending): the second rehearsal, the load's new plan and how a load is taken back (cc-499 Items 4 and 5)"
+    },
+    {
+      "sha": "f685e420",
+      "subject": "[skip vercel] docs(fixes): file FIX-1567 — federal awards of agencies we hold no row for are dropped (cc-499 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1567"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "D's delete was not rehearsed past its read. The stop row fired: 1,901 of the 1,925 old rows have their id in a contract_award edge. The delete and its revert ran only on rows a test planted, in a transaction that was rolled back",
+    "Two commands were refused by Claude Code's own safety check, which could not parse the script text inside them. Neither deleted anything: one wrote two rehearsal scripts, the other wrote one and started the read-only checks. As its message allows, I wrote the files with the file tool and ran the commands plainly. Nothing was left out",
+    "The loop's one command per line and no command substitution were not kept in the first half of the run"
+  ],
+  "lane": "fec",
+  "owed": []
+}
