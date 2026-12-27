@@ -70,6 +70,7 @@ steps:
   - {id: s5zzc, kind: cc, ref: "cc-504", title: "the daily refreshes the four page stores; search gives DC and the territories a level (FIX-1520, FIX-1558)", done: 2026-12-27}
   - {id: s5zzd, kind: cc, ref: "cc-505", title: "the directory lists only sources that know who serves; the graph's House map reads the sitting member (FIX-1553)", done: 2026-12-27}
   - {id: s5zze, kind: cc, ref: "cc-507", title: "who serves as a federal judge, from the Federal Judicial Center (FIX-1566)", done: 2026-12-27}
+  - {id: s5zzg, kind: cc, ref: "cc-509", title: "a list page that timed out says so and is not held (FIX-1570)", done: 2026-12-27}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -589,6 +590,13 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   Court reads its nine and each court of appeals its seats, 111 judges got a row, and
   CourtListener's writer keeps other sources' ids (FIX-1566). It is dry on prod until its switch
   is on, supervised (OPERATIONS §Which federal judges serve).
+- **cc-509** (s5zzg) made the four pages that read searchParams answer 500, and say "This page
+  didn't load", when their own list timed out: /officials, /proposals, /institutions and
+  /jurisdictions printed "0 officials" and the like on a 200 the edge held for five minutes
+  (FIX-1570). `degraded-render.ts` says which page calls which helper. They have no
+  `loading.tsx`: the skeleton is drawn on the page while a filter is pending, and a nav link
+  marks itself on the click. An in-app click's answer is not held for these four. Left to do:
+  /agencies, /commons and /investigations (FIX-1575).
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
