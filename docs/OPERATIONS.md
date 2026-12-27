@@ -6646,7 +6646,7 @@ The nightly's `executive seed: inserted=… updated=… duplicates=… failed=�
 `officials_official_seed_id_key` (unique on `source_ids->>'official_seed_id'`) refuses a second President or Vice President row with 23505, and the seed counts that refused insert as `failed`. A lookup error also counts as `failed` and writes nothing.
 So `failed` > 0 means a seed id was looked up and missed, or the lookup errored. Read the `executive seed:` error lines; `duplicates` > 0 cannot recur while the index exists.
 
-### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, FIX-1469, FIX-1534, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476, cc-479, cc-490, cc-500)
+### Who heads an agency (agency-leadership) (FIX-1491, FIX-1527, FIX-1529, FIX-1531, FIX-1537, FIX-1541, FIX-1544, FIX-1546, FIX-1543, FIX-1545, FIX-1548, FIX-1549, FIX-1469, FIX-1534, cc-459, cc-461, cc-464, cc-466, cc-469, cc-470, cc-475, cc-474, cc-476, cc-479, cc-490, cc-500, cc-502)
 
 `pipelines/agency-leadership/` runs in the nightly's weekly block, and by hand
 as `pnpm --filter @civitics/data data:agency-leadership`. `rule.ts` is the rule,
@@ -7145,10 +7145,11 @@ by. The import of 12-25 09:26Z brought PLUM's record for each, and the pass afte
 ended all three (cc-479, above). Until then they read as serving. Molinaro's confirmation
 on prod is on a row of its own, apart from PLUM's.
 
-**Untying a post put on a row by name** (FIX-1469, FIX-1534, cc-490, cc-500). Until cc-461 and
+**Untying a post put on a row by name** (FIX-1469, FIX-1534, cc-490, cc-500, cc-502). Until cc-461 and
 cc-482 the nominations pass and the import took a candidate's, a legislator's, a council
-member's or a judge's row by name alone. Prod holds 197 such rows, read 05:39Z 2026-12-26,
-94 of them with a post open; the clone held 135. **Prod's are not untied yet.**
+member's or a judge's row by name alone. Prod held 197 such rows and the clone 135. **Both are
+untied: prod on 12-27 (below), the clone on 12-26.** What is left on prod is the 52 pairs read
+as one person.
 
 - **The input is one reviewed file,** `docs/audits/2026-12-26-name-tied-pairs.tsv`: a line a
   row, `same`, `unknown` or `not_same`. `same` needs a page that ties the row's person to the
@@ -7183,7 +7184,7 @@ high until something else is written there: `refresh_agency_staffing_rollup` loo
 appointments, not for deleted ones.
 
 **The restore: a post nothing put back** (cc-500). An appointee PLUM's file no longer lists
-does not come back by the import. On prod that is 31 posts, if every `unknown` is untied too:
+does not come back by the import. On prod that was 31 posts, every `unknown` untied too:
 people of the last administration, all gone by 2025-01-20.
 
 - `node scripts/fix1469-name-tied-pairs.mjs restore --removed <untie-output.txt> --out <file.sql>`
@@ -7212,8 +7213,8 @@ people of the last administration, all gone by 2025-01-20.
   search, as no other's is.
 
 **What it loses.** None, once the restore has run. A post is left out where the same person has
-another one at that agency, since the table keeps one a person and agency: six on the clone,
-and on prod Stephanie Nguyen's at the FTC, whose later post stands there.
+another one at that agency, since the table keeps one a person and agency: six on the clone
+and twelve on prod, Stephanie Nguyen's at the FTC among them.
 
 **A pair that is one person is better left tied:** the person linker joins an appointee's row
 only to a member of Congress or to the president (§Person links), so a candidate's would be
@@ -7233,6 +7234,34 @@ before and after.
 and restored in one transaction that was rolled back: 31 rows and 31 posts, no untied row
 holding one, and everything else hashing the same. Three made pairs went through the whole
 order for real, a second import, pass and restore wrote nothing, and they were taken away.
+
+**On prod (cc-502, 2026-12-27).** On Craig's go, with `unknown` included. Five commands, each
+through the gate with its own claim, 0 failed:
+
+| what | the claim | what it wrote |
+|---|---|---|
+| the untie | 01:38:04Z to 01:38:15Z | 145 rows: 154 appointments, 124 PLUM ids and 4 nomination ids off, 51 marks back to active |
+| the import, forced | 01:38:40Z to 01:39:16Z | 85 people and 85 appointments in, 28 rows, 27 of its own appointments and 1 record changed |
+| the pass | 01:41:37Z to 01:42:31Z | Erica Schwartz (HHS) and Michael Vance (DOS) in, Matthew Harvey's (DOJ) and Matthew Anderson's (NASA) confirmations put on their PLUM Book rows |
+| the restore | 01:42:46Z to 01:42:53Z | 31 rows and 31 posts |
+| the agency pages' refresh | 01:47:09Z to 01:47:22Z | 140 pages, 34 changed |
+
+Of the 154, 111 are back, 12 gave way to another post of the same person at that agency, and 31
+were restored. Four posts had stood on two rows each, so they are 150 posts. No untied row was
+taken again, the 52 `same` rows did not change, and a dry run of the import and of the pass
+after it planned nothing. The import took 36 s, not the 4 minutes of a run with 10,000 writes.
+
+- **Nine posts that read as ended on the old row are open again,** because PLUM lists the person
+  as serving: the import had closed them on the old row, three of them on 12-25.
+- **Fifteen marks were left:** 13 council members' and two merged FEC rows'. Mark Washington's
+  (Austin) reads active, and nothing here can say whether it should.
+- **To undo it:** the untie's own lines are `docs/audits/2026-12-27-untie-prod-removed.txt` and
+  the restore's `docs/audits/2026-12-27-untie-prod-restored.txt`. No script puts the first back;
+  each line holds the row's ids, its mark and its appointments whole. The readings and the runs
+  are in `docs/audits/2026-12-27-untie-prod.md`.
+- **A `same` pair later read as two people:** fill the file again from a new reading, which leaves
+  the untied pairs out, change its verdict and run the order again. An untied pair later read as
+  one person has no script.
 
 ### Who is a state's governor (governors) (FIX-1551, cc-477, cc-480, cc-482, cc-491)
 

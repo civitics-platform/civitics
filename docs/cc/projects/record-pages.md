@@ -66,6 +66,7 @@ steps:
   - {id: s5zy, kind: cc, ref: "cc-496", title: "state campaign money: the page says it is not loaded yet; a governor's page is indexable", done: 2026-12-26}
   - {id: s5zz, kind: cc, ref: "cc-500", title: "the posts an untie would lose get a row of their own (FIX-1469)", done: 2026-12-26}
   - {id: s5zza, kind: cc, ref: "cc-501", title: "the officials directory lists people who hold office, and a state's legislators", done: 2026-12-26}
+  - {id: s5zzb, kind: cc, ref: "cc-502", title: "federal posts untied from rows they were put on by name, on prod (FIX-1469, FIX-1534)", done: 2026-12-27}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -564,6 +565,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   members of Congress among them, and a state picked brings its legislators. Candidates and
   agency appointees left the page for the search, which the page links to. Who is in it, by
   source and tier, is `apps/civitics/src/lib/officials-directory-read.ts`.
+- **cc-502** (s5zzb) untied them on prod, on Craig's go: 154 posts off 145 rows, 111 back on a
+  row of the appointee's own, 12 given way to another post of theirs, 31 restored. The 52 pairs
+  read as one person stay tied. FIX-1534 closed; FIX-1469 keeps its irs990 and LittleSis halves
+  (OPERATIONS §Who heads an agency, "On prod (cc-502, 2026-12-27)").
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
