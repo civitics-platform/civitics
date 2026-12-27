@@ -2152,3 +2152,5 @@
 2026-12-27 | FIX-1553 | dfdfc9a5 | local-only | fix(app): the directory leaves out judges and supervisors whose source doesn't say who still serves; the House map colors a district by its sitting member (FIX-1569, FIX-1553, cc-505 Item 1)
 2026-12-27 | FIX-1569 | dfdfc9a5 | local-only | fix(app): the directory leaves out judges and supervisors whose source doesn't say who still serves; the House map colors a district by its sitting member (FIX-1569, FIX-1553, cc-505 Item 1)
 2026-12-27 | FIX-1566 | 1766fbfd | local-only | [skip vercel] feat(judges): who serves as a federal judge comes from the Federal Judicial Center's list, and CourtListener's writer keeps other sources' ids (FIX-1566, cc-507 Item 2)
+2026-12-27 | FIX-1520 | b93cfd9f | prod-only | [skip vercel] chore(fixes): record FIX-1520 on prod — the 06:03Z daily of 2026-12-27 refreshed the three page caches and the sitemap's officials, 17 of 17 units in 223.2 s
+2026-12-27 | FIX-1558 | 96c33f4e | prod-only | [skip vercel] chore(fixes): record FIX-1558 on prod — the State level reaches the District and the five territories: 102 officials had none, now 0
