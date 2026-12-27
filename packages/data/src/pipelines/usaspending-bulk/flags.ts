@@ -35,7 +35,9 @@
  *   --records N                            contracts: the largest awards no file
  *                                          can check, read from USASpending's own
  *                                          record before the load, one a second.
- *                                          0..5000, default 1000; 0 = none
+ *                                          0..5000, default 1000. Beside them, up
+ *                                          to 600 that show two transaction
+ *                                          numbers. 0 = none of either
  *                                          (records.ts)
  *   --no-undo                              do not keep what is overwritten in an
  *                                          undo file (undo.ts). Refused with

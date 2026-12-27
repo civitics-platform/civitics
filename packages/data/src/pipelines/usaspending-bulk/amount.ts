@@ -26,7 +26,8 @@
  * largest gaps.
  *
  * Where the history is not whole nothing in the file can check the running
- * total. The largest of those take USASpending's own total from its award record
+ * total. The largest of those, and those booked under two numbers or more, take
+ * USASpending's own total from its award record, unless that is plainly short
  * (./records.ts, `award_record`).
  *
  * What stays wrong: for the rest the running total stands, doubled or not, and

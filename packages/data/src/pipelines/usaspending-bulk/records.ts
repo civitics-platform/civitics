@@ -8,6 +8,16 @@
  * `amount_basis` = `award_record`. An award that is not answered keeps the
  * running total, unchecked, as before.
  *
+ * BESIDE THEM, counted apart (cc-503): a contract booked under two transaction
+ * numbers or more prints one number's total, so the file ranks it far too low.
+ * One prints $125M and is worth $3,093M. Up to SPLIT_AWARDS of those are read too.
+ *
+ * A RECORD THAT IS PLAINLY SHORT IS REFUSED (cc-503, `plainlyShort`). USASpending
+ * adds up the transactions it holds, and for some awards it holds few: little from
+ * before late 1999, and nothing older than last month for two NASA vehicles whose
+ * records had just been made again. The running total stands there, unchecked, and
+ * a stored row is left. `metadata.records.refused` names each.
+ *
  * A STORED `award_record` row that a file of this run names again is read again
  * first, and does not count toward the number. Whatever the file prints, such a
  * row is only ever replaced by a new reading: not answered, it is left as it is
@@ -28,23 +38,38 @@ import { decideAward } from "./writer";
 
 /** `--records`: how many a run reads for the first time. */
 export const RECORD_AWARDS = 1_000;
+/** Beside them, the most contracts of two transaction numbers or more. The December 2026 files show 359. */
+export const SPLIT_AWARDS = 600;
 /** So many without an answer in a row, and USASpending is refusing: stop asking. */
 export const REFUSALS_IN_A_ROW = 20;
 const REQUEST_GAP_MS = 1_000;
 const BEAT_EVERY = 60;
 const LOOKUP_KEYS = 1_000;
 
+/**
+ * USASpending's record leaves most of the award out: it is under a tenth of what the
+ * office reports, zero and below included. An office's doubled or tripled total makes
+ * the record a half or a third of it. Of the 899 largest read in December 2026, four
+ * records lay under 7 % and were all short; the next lay at 20 % and up, and those
+ * were right.
+ */
+export function plainlyShort(fileCents: number | null, recordCents: number): boolean {
+  return fileCents !== null && fileCents > 0 && recordCents * 10 < fileCents;
+}
+
 export interface FileAnswer {
   cents: number;
   /** The day of the line it comes from. */
   asOf:  string;
+  /** The transaction numbers the run's files show for the award. */
+  numbers: string[];
 }
 
 export interface Unchecked {
   /** Awards the run's files leave unchecked, at the newest line's running total. */
   unchecked: Map<string, FileAnswer>;
-  /** Of `known`, the awards a file of the run names, with its newest day. */
-  named:     Map<string, string>;
+  /** Of `known`, the awards a file of the run names: the newest line's day and total, null when it prints none. */
+  named:     Map<string, { cents: number | null; asOf: string }>;
 }
 
 /**
@@ -57,20 +82,30 @@ export async function readUnchecked(
   opts: { known: ReadonlySet<string>; agencyOf: (a: AwardSum) => string | undefined; wanted?: (key: string) => boolean },
 ): Promise<Unchecked> {
   const unchecked = new Map<string, FileAnswer>();
-  const named = new Map<string, string>();
+  const named: Unchecked["named"] = new Map();
   for (const rows of files) {
     for await (const { key, award } of rows()) {
       if (opts.wanted && !opts.wanted(key)) continue;
-      if (opts.known.has(key) && award.actionDate > (named.get(key) ?? "")) named.set(key, award.actionDate);
       const total = awardTotal("contracts", award);
+      if (opts.known.has(key)) {
+        const was = named.get(key);
+        // On one day the figure a whole history checks is the one to hold the record against.
+        if (!was || award.actionDate > was.asOf || (award.actionDate === was.asOf && total?.checked)) {
+          named.set(key, { cents: total?.cents ?? null, asOf: award.actionDate });
+        }
+      }
       if (!total || total.checked || !award.recipient || !opts.agencyOf(award)) continue;
-      if (award.actionDate >= (unchecked.get(key)?.asOf ?? "")) unchecked.set(key, { cents: total.cents, asOf: award.actionDate });
+      if (award.actionDate >= (unchecked.get(key)?.asOf ?? "")) {
+        unchecked.set(key, { cents: total.cents, asOf: award.actionDate, numbers: [...award.series.keys()] });
+      }
     }
   }
   for (const rows of files.length > 1 ? files : []) {
     for await (const { key, award } of rows()) {
       const found = unchecked.get(key);
-      if (found && award.actionDate >= found.asOf && awardTotal("contracts", award)?.checked) unchecked.delete(key);
+      if (!found) continue;
+      if (award.actionDate >= found.asOf && awardTotal("contracts", award)?.checked) unchecked.delete(key);
+      else for (const n of award.series.keys()) if (!found.numbers.includes(n)) found.numbers.push(n);
     }
   }
   for (const [key, { cents }] of unchecked) if (cents <= 0) unchecked.delete(key);
@@ -82,23 +117,31 @@ export type StoredBasis = Map<string, { basis: string | null; asOf: string | nul
 
 export interface Chosen {
   key:   string;
-  /** What the files say; null for a stored record that is read again. */
+  /** What the files say; null when they print no total, which only a stored record can be chosen with. */
   cents: number | null;
+  /**
+   * `again`: a stored record a file names. `largest`: one of the largest unchecked.
+   * `split`: none of those, and booked under two transaction numbers or more.
+   */
+  why:   "again" | "largest" | "split";
 }
 
 /**
- * The stored records to read again, then the `limit` largest unchecked awards
- * this run would write. An award it would leave (a later answer is stored, or it
- * is not stored under --only-stored) costs no request.
+ * The stored records to read again; the `limit` largest unchecked awards this run
+ * would write; then up to `split` more that show two transaction numbers, the
+ * largest first. An award it would leave (a later answer is stored, or it is not
+ * stored under --only-stored) costs no request.
  */
 export async function chooseRecords(
   found:  Unchecked,
-  opts: { limit: number; onlyStored: boolean; stored: (keys: string[]) => Promise<StoredBasis> },
+  opts: { limit: number; split: number; onlyStored: boolean; stored: (keys: string[]) => Promise<StoredBasis> },
 ): Promise<Chosen[]> {
-  const again = new Set<string>();
-  const readAgain = (key: string, day: string, s: { basis: string | null; asOf: string | null } | undefined): boolean => {
+  const again = new Map<string, number | null>();
+  const readAgain = (
+    key: string, file: { cents: number | null; asOf: string }, s: { basis: string | null; asOf: string | null } | undefined,
+  ): boolean => {
     if (s?.basis !== "award_record") return false;
-    if (day >= (s.asOf ?? "")) again.add(key);
+    if (file.asOf >= (s.asOf ?? "")) again.set(key, file.cents);
     return true;
   };
   const known = [...found.named.keys()].sort();
@@ -108,20 +151,27 @@ export async function chooseRecords(
     for (const key of chunk) readAgain(key, found.named.get(key)!, stored.get(key));
   }
 
-  const first: Chosen[] = [];
-  const ranked = [...found.unchecked].sort((a, b) => b[1].cents - a[1].cents || (a[0] < b[0] ? -1 : 1));
-  for (let i = 0; i < ranked.length && first.length < opts.limit; i += LOOKUP_KEYS) {
-    const chunk = ranked.slice(i, i + LOOKUP_KEYS);
-    const stored = await opts.stored(chunk.map(([key]) => key));
-    for (const [key, { cents, asOf }] of chunk) {
-      if (again.has(key)) continue;
-      const s = stored.get(key);
-      if (readAgain(key, asOf, s) || first.length >= opts.limit) continue;
-      const input = { amountCents: cents, amountBasis: "running_total" as const, checked: false, asOf };
-      if (decideAward(s, input, opts.onlyStored) === "write") first.push({ key, cents });
+  const pick = async (from: Array<[string, FileAnswer]>, limit: number, why: Chosen["why"]): Promise<Chosen[]> => {
+    const out: Chosen[] = [];
+    for (let i = 0; i < from.length && out.length < limit; i += LOOKUP_KEYS) {
+      const chunk = from.slice(i, i + LOOKUP_KEYS);
+      const stored = await opts.stored(chunk.map(([key]) => key));
+      for (const [key, file] of chunk) {
+        if (again.has(key)) continue;
+        const s = stored.get(key);
+        if (readAgain(key, file, s) || out.length >= limit) continue;
+        const input = { amountCents: file.cents, amountBasis: "running_total" as const, checked: false, asOf: file.asOf };
+        if (decideAward(s, input, opts.onlyStored) === "write") out.push({ key, cents: file.cents, why });
+      }
     }
-  }
-  return [...[...again].sort().map((key) => ({ key, cents: null })), ...first];
+    return out;
+  };
+  const ranked = [...found.unchecked].sort((a, b) => b[1].cents - a[1].cents || (a[0] < b[0] ? -1 : 1));
+  const largest = await pick(ranked, opts.limit, "largest");
+  const taken = new Set(largest.map((c) => c.key));
+  const split = await pick(ranked.filter(([key, f]) => f.numbers.length >= 2 && !taken.has(key)), opts.split, "split");
+  const first = [...again].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, cents]): Chosen => ({ key, cents, why: "again" }));
+  return [...first, ...largest, ...split];
 }
 
 // ---------------------------------------------------------------------------
@@ -169,21 +219,33 @@ export function removeRecordFile(dir: string): void {
   try { fs.unlinkSync(recordsPath(dir)); } catch { /* not there */ }
 }
 
+interface RecordPair {
+  key:    string;
+  /** Dollars. */
+  file:   number;
+  record: number;
+}
+
 export interface RecordsReading {
-  /** Stored records a file names again, and the largest unchecked. */
+  /** Stored records a file names again. */
   read_again:   number;
+  /** The largest unchecked. */
   first_time:   number;
   answered:     number;
   not_answered: number;
   /** Not asked: USASpending refused REFUSALS_IN_A_ROW in a row, or the dial stopped the run. */
   not_asked:    number;
-  /** Of the first-time ones answered: the files' dollars, the record's, and how many differ by over 1 % and 5 %. */
+  /** Of the largest that take the record: the files' dollars, the record's, and how many differ by over 1 % and 5 %. */
   file_dollars:   number;
   record_dollars: number;
   off_1_pct:      number;
   off_5_pct:      number;
-  /** The largest differences, in dollars. */
-  largest_differences: Array<{ key: string; file: number; record: number }>;
+  /** The same of the contracts booked under two transaction numbers or more, beside the largest. */
+  split: { asked: number; taken: number; file_dollars: number; record_dollars: number; off_5_pct: number };
+  /** Records plainly short of the files' figure, all of them, largest first: not taken. */
+  refused: RecordPair[];
+  /** The largest differences among those taken, in dollars. */
+  largest_differences: RecordPair[];
 }
 
 /** Ask for every chosen award that has no answer yet. false from `goOn` stops it, with what it has kept. */
@@ -214,33 +276,52 @@ export async function askRecords(
   return { stopped: null };
 }
 
+/** The answers that are not taken: plainly short of what the files say. */
+export function refusedOf(file: RecordFile): Set<string> {
+  return new Set(file.chosen.filter((c) => {
+    const record = file.answers.get(c.key);
+    return typeof record === "number" && plainlyShort(c.cents, record);
+  }).map((c) => c.key));
+}
+
 /** The totals the load takes, by award. */
 export function figuresOf(file: RecordFile): Map<string, number> {
-  return new Map([...file.answers].filter((a): a is [string, number] => a[1] !== null));
+  const refused = refusedOf(file);
+  return new Map([...file.answers].filter((a): a is [string, number] => a[1] !== null && !refused.has(a[0])));
 }
 
 export function describeRecords(file: RecordFile): RecordsReading {
-  const first = file.chosen.filter((c): c is { key: string; cents: number } => c.cents !== null);
-  const pairs = first
-    .map((c) => ({ key: c.key, file: c.cents, record: file.answers.get(c.key) }))
-    .filter((p): p is { key: string; file: number; record: number } => typeof p.record === "number");
-  const off = (share: number): number =>
-    pairs.filter((p) => Math.abs(p.file - p.record) > share * Math.abs(p.record) + 1).length;
+  const refused = refusedOf(file);
   const dollars = (cents: number): number => Math.round(cents / 100);
+  type Cents = { key: string; file: number; record: number };
+  const pairs = (which: (c: Chosen) => boolean): Cents[] => file.chosen.filter(which)
+    .map((c) => ({ key: c.key, file: c.cents, record: file.answers.get(c.key) }))
+    .filter((p): p is Cents => p.file !== null && typeof p.record === "number")
+    .sort((a, b) => Math.abs(b.file - b.record) - Math.abs(a.file - a.record));
+  const sum = (ps: Cents[], of: "file" | "record"): number => dollars(ps.reduce((s, p) => s + p[of], 0));
+  const off = (ps: Cents[], share: number): number =>
+    ps.filter((p) => Math.abs(p.file - p.record) > share * Math.abs(p.record) + 1).length;
+  const inDollars = (p: Cents): RecordPair => ({ key: p.key, file: dollars(p.file), record: dollars(p.record) });
+  const asked = (why: Chosen["why"]): number => file.chosen.filter((c) => c.why === why).length;
+
+  const largest = pairs((c) => c.why === "largest" && !refused.has(c.key));
+  const split = pairs((c) => c.why === "split" && !refused.has(c.key));
   const answers = [...file.answers.values()];
   return {
-    read_again:   file.chosen.length - first.length,
-    first_time:   first.length,
+    read_again:   asked("again"),
+    first_time:   asked("largest"),
     answered:     answers.filter((a) => a !== null).length,
     not_answered: answers.filter((a) => a === null).length,
     not_asked:    file.chosen.length - answers.length,
-    file_dollars:   dollars(pairs.reduce((s, p) => s + p.file, 0)),
-    record_dollars: dollars(pairs.reduce((s, p) => s + p.record, 0)),
-    off_1_pct:      off(0.01),
-    off_5_pct:      off(0.05),
-    largest_differences: pairs
-      .sort((a, b) => Math.abs(b.file - b.record) - Math.abs(a.file - a.record))
-      .slice(0, 50)
-      .map((p) => ({ key: p.key, file: dollars(p.file), record: dollars(p.record) })),
+    file_dollars:   sum(largest, "file"),
+    record_dollars: sum(largest, "record"),
+    off_1_pct:      off(largest, 0.01),
+    off_5_pct:      off(largest, 0.05),
+    split: {
+      asked: asked("split"), taken: split.length,
+      file_dollars: sum(split, "file"), record_dollars: sum(split, "record"), off_5_pct: off(split, 0.05),
+    },
+    refused: pairs((c) => refused.has(c.key)).map(inDollars),
+    largest_differences: pairs((c) => c.why !== "again" && !refused.has(c.key)).slice(0, 50).map(inDollars),
   };
 }
