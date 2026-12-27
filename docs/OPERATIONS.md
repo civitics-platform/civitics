@@ -1277,7 +1277,9 @@ person edits a line or runs a script. The Congress rows are read in full in
 | the EDGAR quarter | 1 January, April, July, October | the daily 13D/G scan | yes | FIX-1410 |
 | the USAspending fiscal year (`currentFy`) | 1 October | the USAspending bulk run | yes; it reads the year before until the new archive is published | FIX-1268 |
 | the burn-rate layer's month | the 1st of each month | the daily cost check | yes: each reading gets its month from the clock (§Cost detection, "Across a month boundary") | FIX-1494 |
-| the Census year and session: `TIGER_YEAR`, `CD_SESSION = "119"` and `CD119FP` (`districts-tiger`), the same in the map bake, `MAP_YEAR` in the app | when Census publishes new lines | the districts load, the drawn maps, an address's district | **no**, and they move together: a `cd120` file has no `CD119FP`, so `CD_SESSION` alone loads nothing | none |
+| the drawn maps' district lines (`lines-2026.ts`) | 17:00Z on 2027-01-03: nine states' files and the nation's turn to the 120th's | `/districts`, a district's page, the Desk | yes, by the browser's clock | FIX-1568 |
+| the stored district lines: `jurisdictions`' shapes, `tiger_year` and `cd_session` | when a Congress elected on new lines convenes: next, the morning of 2027-01-03 | an address check, the street map, the graph's map | **no: loaded by hand** (§The 120th Congress's district lines). The year, the layer and the property are one row of `CONGRESS_LINES` (`districts-tiger/congress-lines.ts`) | FIX-1568 |
+| the annual districts load and the yearly bake: `TIGER_YEAR`, `ANNUAL_CONGRESS`, `MAP_YEAR` | when someone moves them to a new Census year | every state's legislative and congressional lines | **no**. While `ANNUAL_CONGRESS` is 119, the annual load skips its congressional pass once any row is on a later Congress's lines | FIX-1572 |
 | the election dates (`elections/calendar.ts`) | after each election | `next_election_date`, weekly | yes, until the lists run out in 2032 | FIX-022 |
 | the governors (`governors/rule.ts`), by the start and end Wikidata's office gives | inauguration days: 20 between 1 and 19 January 2027 | the nightly's governors' pass | yes once its switch is on; it is off, so nothing is stored | FIX-1551 |
 | the federal judges (`federal-judges/rule.ts`), by the commission, senior and termination dates of the Judicial Center's file | any week | the weekly federal judges' pass | yes once its switch is on | FIX-1566 |
@@ -1368,6 +1370,84 @@ node scripts/db-query.mjs --prod --file scripts/district-maps-read-id-digest.sql
 A digest that differs means prod's ids or GEOIDs moved since the clone: clone
 again and re-bake before shipping.
 
+### The 120th Congress's district lines (cc-506, FIX-1568)
+
+Nine states elected their 120th delegation on new lines: AL, CA, FL, LA, NC,
+OH, TN, TX, UT, 173 districts. The Census's block files say 145 of the 173 lost
+or gained a block, and no district of any other state did. Missouri passed a map
+and does not use it. The reads and the rehearsal:
+`docs/audits/2026-12-26-120th-district-lines.md`.
+
+**Two halves, turned two ways.** The drawn maps turn by themselves at 17:00Z on
+2027-01-03. The stored shapes, which place an address, are loaded by hand that
+morning. In between, a map and an address check can differ.
+
+**The loader** (`packages/data/src/pipelines/districts-tiger/lines-load.ts`)
+writes a district's shape, its centroid, `tiger_year` and `cd_session`, on the
+same row. It is dry unless told `--apply`. An id, a name, a short name, a state
+or a `district_id` that would change is refused, and so is the other Congress's
+file.
+
+```bash
+pnpm --filter @civitics/data data:districts -- --congress 120 --states al,ca,fl,la,nc,oh,tn,tx,ut --plan <tsv>           # the plan; no row written
+pnpm --filter @civitics/data data:districts -- --congress 120 --states al,ca,fl,la,nc,oh,tn,tx,ut --plan <tsv> --apply   # the load
+pnpm --filter @civitics/data data:districts -- --congress 120 --states al,ca,fl,la,nc,oh,tn,tx,ut --plan <tsv> --check   # which lines the rows hold
+```
+
+The plan names every row with the md5 of the shape it holds and of the one it
+gets, both areas, and the share of its old area it keeps. The apply writes only
+what the plan lists. So the plans built and rehearsed on the clone are the ones
+prod takes: if prod's rows or the Census's files are not the same bytes, it
+refuses and names them.
+
+**The morning of Sunday 2027-01-03.** From the PRIMARY's `packages/data`, once
+17:00Z (9:00 AM Pacific) has passed. About ten minutes at the keyboard. On the
+clone the load took 8 s to send the shapes and 10 to 14 s to write them; the
+sending is GeoJSON over the home line, so it is the part that varies.
+
+1. `git pull --ff-only` in the primary checkout: the plans must be committed and
+   unedited, or the apply refuses.
+2. Which lines prod holds. It writes nothing. Expect `0 on the 120th's lines,
+   173 on the plan's old ones, 0 on neither`. Anything "on neither": stop.
+   ```bash
+   pnpm run data:districts:lines:prod -- --congress 120 --states al,ca,fl,la,nc,oh,tn,tx,ut --plan ../../docs/audits/2026-12-26-district-lines-120-plan.tsv --check
+   ```
+3. The load, behind the gate. One transaction, then a vacuum of `jurisdictions`.
+   Expect `loaded: 173 rows, one transaction`. A refusal has written nothing.
+   ```bash
+   pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "the 120th district lines" --then "pnpm run data:districts:lines:prod -- --congress 120 --states al,ca,fl,la,nc,oh,tn,tx,ut --plan ../../docs/audits/2026-12-26-district-lines-120-plan.tsv --apply"
+   ```
+4. Step 2 again. Expect `173 on the 120th's lines, 0 on the plan's old ones`.
+5. Two addresses. Expect Texas 10 (it was 37) and Louisiana 2 (it was 6):
+   ```bash
+   node ../../scripts/db-query.mjs --prod "SELECT name FROM jurisdictions_containing_point(-97.7404, 30.2747) WHERE name LIKE '%Congressional%' UNION ALL SELECT name FROM jurisdictions_containing_point(-91.1874, 30.4571) WHERE name LIKE '%Congressional%'"
+   ```
+6. The site: `/districts?state=tx` draws the new lines, and a district's street
+   map agrees with its drawing (that answer is held at the edge for 5 minutes,
+   and served stale for up to 10 more).
+7. How many verified people were placed on the old lines:
+   `node ../../scripts/db-query.mjs --prod --file ../../scripts/fix1568-count-placed-constituents.sql`.
+
+**The way back** is step 3 with `--congress 119` and
+`--plan ../../docs/audits/2026-12-26-district-lines-119-way-back-plan.tsv`. It
+puts back every shape byte for byte (rehearsed twice on the clone). It moves the
+stored shapes only; the drawn maps turn back with a deploy.
+
+**Who is already placed.** A verified constituent's grant names a district row,
+and loading lines moves nobody. In the nine states that person goes on being
+shown their old number, with the 120th's member for it, on the Desk and in the
+graph, until they verify an address again (which ends the grants it does not
+match) or the grant lapses, two years after the check. Marks on past comments
+are stamped at writing and do not change.
+
+**The drawn maps.** `data:maps:bake -- --lines 120` writes
+`public/maps/2026/`: `us-cd.json`, the nine states' `<st>.json` and
+`<st>-counties.json`, and a manifest. It needs the clone loaded with the 120th.
+The Census had no cartographic file for the 120th on 2026-12-26, so the TIGER
+shapes are cut to each state's 2024 outline. `mapUrl(file, atMs)` picks the
+folder; a page view keeps the instant it first asked at (`map-data.ts`), so one
+page never mixes two folders.
+
 ### District maps — the /districts page (cc-411)
 
 `/districts` (`apps/civitics/app/districts/page.tsx`) draws the baked files
@@ -1393,7 +1473,8 @@ manifest's before the page shipped.
   only the files its view needs. `manifest.json` is never fetched: which tabs
   a place has is the committed `src/lib/district-maps/layers-2024.ts`, whose
   test fails when it differs from the manifest. A re-bake that adds or drops
-  a layer moves that file in the same commit; the year is `MAP_YEAR` there.
+  a layer moves that file in the same commit; the year is `MAP_YEAR` there. From
+  2027-01-03 17:00Z the files `lines-2026.ts` lists come from `maps/2026/`.
 - **Who holds it:** `GET /api/districts/holders?id=<jurisdiction uuid>`,
   `createPublicClient`, no cookie. A congressional district is the state's
   sitting Representative for its number (`readSittingMembersOfState` +
