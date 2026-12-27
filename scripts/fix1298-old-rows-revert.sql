@@ -1,10 +1,12 @@
 -- =============================================================================
--- scripts/fix1298-old-rows-revert.sql — FIX-1298 (cc-499) — put back the rows
--- scripts/fix1298-old-rows-delete.sql took, from public.fix1298_old_rows.
+-- scripts/fix1298-old-rows-revert.sql — FIX-1298 (cc-499, cc-503) — put back the
+-- rows scripts/fix1298-old-rows-delete.sql took, from public.fix1298_old_rows:
+-- those of every pass at once.
 --
 -- ONE DO block: whole or not at all. Every column comes back as it was, id and
 -- updated_at included. It refuses when the copy is not there, or when a row of the
--- same id or number is. The copy stays; drop it by hand when it has served.
+-- same id or number is. The copy stays; drop it by hand when it has served, and
+-- before the delete is run again.
 -- The edges and the rollups follow at their own refresh, as after the delete.
 --
 -- Run on prod under the gate, from the PRIMARY's packages/data:
