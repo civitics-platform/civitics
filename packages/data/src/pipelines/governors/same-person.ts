@@ -24,7 +24,7 @@ export interface Wanted { qids: string[]; bioguides: string[]; fecs: string[]; n
 /** The rows of other sources carrying one of the ids or one of the names (any case), once each. */
 export async function otherRows(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  db: any, want: Wanted, ownSource: string,
+  db: any, want: Wanted, ownSource: string, pass = "governors",
 ): Promise<OtherRow[]> {
   const in_ = (path: string, vs: string[]) => (vs.length === 0 ? [] : [`source_ids->>${path}.in.(${vs.join(",")})`]);
   const byId = [
@@ -38,9 +38,9 @@ export async function otherRows(
 
   const out = new Map<string, OtherRow>();
   for (const filters of asks.filter((f) => f.length > 0)) {
-    const rows = rowsOrThrow(await db.from("officials").select(COLUMNS).or(filters.join(",")).order("id").limit(PAGE), "governors same-person rows") as unknown as Array<
+    const rows = rowsOrThrow(await db.from("officials").select(COLUMNS).or(filters.join(",")).order("id").limit(PAGE), `${pass} same-person rows`) as unknown as Array<
       Omit<OtherRow, "state" | "source"> & { metadata: { source?: string } | null; jurisdictions: { short_name: string | null } | null }>;
-    if (rows.length === PAGE) throw new Error(`governors same-person rows: the read filled its page of ${PAGE}`);
+    if (rows.length === PAGE) throw new Error(`${pass} same-person rows: the read filled its page of ${PAGE}`);
     for (const { metadata, jurisdictions, source_ids, ...r } of rows) {
       const source = metadata?.source ?? null;
       if (source !== ownSource) out.set(r.id, { ...r, source_ids: source_ids ?? {}, source, state: jurisdictions?.short_name ?? null });

@@ -6,7 +6,10 @@
  *                                    resolved per-court since volume is 14
  *   public.officials                 federal judges; dedup via
  *                                    external_source_refs (source='courtlistener',
- *                                    entity_type='official')
+ *                                    entity_type='official'). Names, and until
+ *                                    the Federal Judicial Center's pass has
+ *                                    matched the row (`fjc_nid`), its dates and
+ *                                    court. Never that a judge serves (cc-507)
  *   public.proposals                 court opinions (type='other',
  *                                    status='enacted')
  *   public.case_details              one per opinion (docket_number,
@@ -20,6 +23,7 @@
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { isDeepStrictEqual } from "node:util";
 import { refreshPrimarySourceDirect } from "../../lib/direct-pg-upsert";
 import { resolveByKey, type LookupResult } from "../../lib/lookup-outcome";
 
@@ -28,7 +32,8 @@ type Db = any;
 const CHUNK_SIZE = 500;
 const LOOKUP_CHUNK_SIZE = 200;
 
-const COURT_FULL_NAMES: Record<string, string> = {
+/** CourtListener's court id → our body's name. Also the federal judges' pass's (../federal-judges). */
+export const COURT_FULL_NAMES: Record<string, string> = {
   scotus: "Supreme Court of the United States",
   ca1:    "U.S. Court of Appeals for the First Circuit",
   ca2:    "U.S. Court of Appeals for the Second Circuit",
@@ -171,12 +176,14 @@ export async function resolveJudicialGovBodies(
 
 export interface JudgeInput {
   courtlistenerPersonId: string;
+  /** CourtListener's own link to the Federal Judicial Center: its `fjc_id`, the Center's older `jid`. */
+  fjcJid: string | null;
   fullName: string;
   firstName: string | null;
   lastName: string | null;
-  governingBodyId: string;
+  /** null: a court we keep no body for. */
+  governingBodyId: string | null;
   jurisdictionId: string;
-  isActive: boolean;
   termStart: string | null;
   termEnd: string | null;
   metadata: Record<string, unknown>;
@@ -185,10 +192,56 @@ export interface JudgeInput {
 export interface JudgeBatchResult {
   inserted: number;
   updated: number;
+  /** Stored already as CourtListener has them: not written. */
+  unchanged: number;
   failed: number;
 }
 
-function buildJudgeRecord(input: JudgeInput): Record<string, unknown> {
+/** The columns of a stored judge this writer reads before it writes one. */
+interface StoredJudgeRow {
+  id: string;
+  is_active: boolean;
+  source_ids: Record<string, unknown> | null;
+  metadata: Record<string, unknown> | null;
+  [column: string]: unknown;
+}
+const STORED_COLUMNS =
+  "id, full_name, first_name, last_name, role_title, governing_body_id, jurisdiction_id, is_active, term_start, term_end, source_ids, metadata";
+
+/** Without the keys that hold nothing: merged, one would blank what is stored. */
+const held = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+const idsOf = (input: JudgeInput): Record<string, unknown> => ({
+  courtlistener_person_id: input.courtlistenerPersonId,
+  ...(input.fjcJid === null ? {} : { fjc_jid: input.fjcJid }),
+});
+
+/**
+ * What CourtListener says of a judge already stored (cc-507 H). `source_ids` and
+ * `metadata` are merged, the incoming key winning: replaced whole, a PLUM id or
+ * the Center's went at each weekly run (FIX-1566). A row the Center's pass has
+ * matched keeps its `is_active`, dates, title and court; any other is never made
+ * active, and stops when CourtListener has an end date.
+ */
+export function judgeUpdate(input: JudgeInput, stored: StoredJudgeRow): Record<string, unknown> {
+  const names = {
+    full_name: input.fullName, first_name: input.firstName, last_name: input.lastName,
+    source_ids: { ...stored.source_ids, ...idsOf(input) },
+  };
+  if (stored.source_ids?.["fjc_nid"] !== undefined) return names;
+  return {
+    ...names,
+    role_title: "Federal Judge",
+    governing_body_id: input.governingBodyId,
+    jurisdiction_id: input.jurisdictionId,
+    is_active: stored.is_active && input.termEnd === null,
+    term_start: input.termStart,
+    term_end: input.termEnd,
+    metadata: { ...stored.metadata, ...held(input.metadata) },
+  };
+}
+
+/** A judge new to us. Not active: whether one serves is the Center's to say, and its pass runs next. */
+function judgeInsert(input: JudgeInput): Record<string, unknown> {
   return {
     full_name: input.fullName,
     first_name: input.firstName,
@@ -196,12 +249,13 @@ function buildJudgeRecord(input: JudgeInput): Record<string, unknown> {
     role_title: "Federal Judge",
     governing_body_id: input.governingBodyId,
     jurisdiction_id: input.jurisdictionId,
-    is_active: input.isActive,
+    is_active: false,
+    tier: "former",
     is_verified: false,
     term_start: input.termStart,
     term_end: input.termEnd,
-    source_ids: { courtlistener_person_id: input.courtlistenerPersonId },
-    metadata: input.metadata,
+    source_ids: idsOf(input),
+    metadata: held(input.metadata),
   };
 }
 
@@ -209,7 +263,7 @@ export async function upsertJudgesBatch(
   db: Db,
   inputs: JudgeInput[],
 ): Promise<JudgeBatchResult> {
-  const out: JudgeBatchResult = { inserted: 0, updated: 0, failed: 0 };
+  const out: JudgeBatchResult = { inserted: 0, updated: 0, unchanged: 0, failed: 0 };
   if (inputs.length === 0) return out;
 
   // Client-side dedupe by personId (same judge can hold multiple positions
@@ -217,52 +271,59 @@ export async function upsertJudgesBatch(
   const byKey = new Map<string, JudgeInput>();
   for (const input of inputs) byKey.set(input.courtlistenerPersonId, input);
   const deduped = [...byKey.values()];
-  const ids = deduped.map((i) => i.courtlistenerPersonId);
 
-  // Lookup existing via external_source_refs
-  const existingMap = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += LOOKUP_CHUNK_SIZE) {
-    const chunk = ids.slice(i, i + LOOKUP_CHUNK_SIZE);
-    const { data, error } = await db
+  // Lookup existing via external_source_refs, then the rows themselves. A
+  // judge whose lookup failed is neither inserted (that made a second row) nor
+  // written over (that lost the other sources' ids): the next run has them.
+  const toUpdate: Array<{ stored: StoredJudgeRow; input: JudgeInput }> = [];
+  const toInsert: JudgeInput[] = [];
+  for (let i = 0; i < deduped.length; i += LOOKUP_CHUNK_SIZE) {
+    const chunk = deduped.slice(i, i + LOOKUP_CHUNK_SIZE);
+    const unread = (what: string, message: string): void => {
+      console.error(`    courtlistener writer: judge ${what} ${i}-${i + chunk.length}: ${message}`);
+      out.failed += chunk.length;
+    };
+    const refs = await db
       .from("external_source_refs")
       .select("entity_id, external_id")
       .eq("source", "courtlistener")
       .eq("entity_type", "official")
-      .in("external_id", chunk);
-    if (error) {
-      console.error(`    courtlistener writer: judge lookup ${i}-${i + chunk.length}: ${error.message}`);
-      continue;
-    }
-    for (const r of (data ?? []) as Array<{ entity_id: string; external_id: string }>) {
-      existingMap.set(r.external_id, r.entity_id);
-    }
-  }
+      .in("external_id", chunk.map((c) => c.courtlistenerPersonId));
+    if (refs.error) { unread("lookup", refs.error.message); continue; }
+    const rowOf = new Map(((refs.data ?? []) as Array<{ entity_id: string; external_id: string }>).map((r) => [r.external_id, r.entity_id]));
 
-  const toUpdate: Array<{ id: string; input: JudgeInput }> = [];
-  const toInsert: JudgeInput[] = [];
-  for (const input of deduped) {
-    const existingId = existingMap.get(input.courtlistenerPersonId);
-    if (existingId) toUpdate.push({ id: existingId, input });
-    else toInsert.push(input);
+    const rows = rowOf.size === 0
+      ? { data: [], error: null }
+      : await db.from("officials").select(STORED_COLUMNS).in("id", [...rowOf.values()]);
+    if (rows.error) { unread("rows read", rows.error.message); continue; }
+    const storedOf = new Map(((rows.data ?? []) as StoredJudgeRow[]).map((r) => [r.id, r]));
+
+    for (const input of chunk) {
+      const id = rowOf.get(input.courtlistenerPersonId);
+      const stored = id === undefined ? undefined : storedOf.get(id);
+      if (id === undefined) toInsert.push(input);
+      else if (stored) toUpdate.push({ stored, input });
+      else {
+        console.error(`    courtlistener writer: ${input.fullName} (${input.courtlistenerPersonId}): the ref names row ${id}, which is not there`);
+        out.failed++;
+      }
+    }
   }
 
   const insertedIds: Array<string | null> = [];
 
-  // ── Updates: full-row upsert on id (partial records violate NOT NULLs via
-  // the INSERT clause of ON CONFLICT DO UPDATE, even when the row exists).
-  if (toUpdate.length > 0) {
-    for (let i = 0; i < toUpdate.length; i += CHUNK_SIZE) {
-      const chunk = toUpdate.slice(i, i + CHUNK_SIZE);
-      const records = chunk.map(({ id, input }) => ({ id, ...buildJudgeRecord(input) }));
-      const { error } = await db
-        .from("officials")
-        .upsert(records, { onConflict: "id" });
-      if (error) {
-        console.error(`    courtlistener writer: judge update ${i}-${i + chunk.length}: ${error.message}`);
-        out.failed += chunk.length;
-      } else {
-        out.updated += chunk.length;
-      }
+  // ── Updates: one a row, of the changed columns only. An upsert needs every
+  // NOT NULL column for its INSERT arm, the title among them.
+  for (const { stored, input } of toUpdate) {
+    const want = judgeUpdate(input, stored);
+    const changed = Object.entries(want).filter(([column, value]) => !isDeepStrictEqual(stored[column], value));
+    if (changed.length === 0) { out.unchanged++; continue; }
+    const { error } = await db.from("officials").update(Object.fromEntries(changed)).eq("id", stored.id);
+    if (error) {
+      console.error(`    courtlistener writer: judge update ${stored.id}: ${error.message}`);
+      out.failed++;
+    } else {
+      out.updated++;
     }
   }
 
@@ -270,7 +331,7 @@ export async function upsertJudgesBatch(
   if (toInsert.length > 0) {
     for (let i = 0; i < toInsert.length; i += CHUNK_SIZE) {
       const chunk = toInsert.slice(i, i + CHUNK_SIZE);
-      const records = chunk.map(buildJudgeRecord);
+      const records = chunk.map(judgeInsert);
       const { data, error } = await db
         .from("officials")
         .insert(records)
@@ -314,7 +375,7 @@ export async function upsertJudgesBatch(
   // (insert path) or whose row was rewritten (update path).
   const refreshedIds = [
     ...insertedIds.filter((id): id is string => Boolean(id)),
-    ...toUpdate.map((u) => u.id),
+    ...toUpdate.map((u) => u.stored.id),
   ];
   if (refreshedIds.length > 0) {
     await refreshPrimarySourceDirect("official", refreshedIds);

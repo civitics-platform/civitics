@@ -52,6 +52,8 @@ import { scoreComments } from "../scripts/score-comments";
 import { runAgenciesHierarchyPipeline } from "./agencies-hierarchy";
 import { runAgencyLeadershipPipeline } from "./agency-leadership";
 import { runGovernorsPipeline, WikidataSilent } from "./governors";
+import { runFederalJudgesPipeline } from "./federal-judges";
+import { JudgesFileUnread } from "./federal-judges/source";
 import { runAgencyEnrichmentPipeline } from "./agency-enrichment";
 import { runOpmFtePipeline } from "./opm-fte";
 import { runPlumBookPipeline } from "./plum-book";
@@ -376,6 +378,7 @@ export interface NightlySyncResults {
     openstates?: NightlyPipelineResult;
     openstates_bulk_people?: NightlyPipelineResult;
     governors?: NightlyPipelineResult;
+    federal_judges?: NightlyPipelineResult;
     edgar?: NightlyPipelineResult;
     edgar_daily?: NightlyPipelineResult;
     agencies_hierarchy?: NightlyPipelineResult;
@@ -1088,6 +1091,23 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
       }
     } else {
       results.pipelines.courtlistener = { status: "skipped", error: "COURTLISTENER_API_KEY not set" };
+    }
+
+    // cc-507: who serves as a federal judge, by the Federal Judicial Center's
+    // list, over the rows CourtListener's pass just brought. Dry until
+    // pipeline_state federal_judges_apply is on. A site that does not answer is
+    // recorded `failed` and does not turn the phase red; a file cut short does.
+    {
+      const t0 = Date.now();
+      try {
+        const r = await runFederalJudgesPipeline();
+        results.pipelines.federal_judges = { status: "complete", rows_added: r.inserted + r.updated, duration_ms: Date.now() - t0 };
+      } catch (err) {
+        const msg = errMsg(err);
+        console.error("[nightly] federal judges failed:", msg);
+        results.pipelines.federal_judges = { status: "failed", error: msg, duration_ms: Date.now() - t0 };
+        if (!(err instanceof JudgesFileUnread)) results.errors.push(`Federal judges: ${msg}`);
+      }
     }
 
     if (osKey) {

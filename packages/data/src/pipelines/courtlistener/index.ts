@@ -5,6 +5,10 @@
  *   Dedup via external_source_refs (source='courtlistener', entity_type='official').
  *   Existing judges from the pre-cutover run are backfilled into source_refs
  *   by migration 20260425000200.
+ *   It brings the names. Whether a judge serves, since when and on which court is
+ *   the Federal Judicial Center's to say (cc-507): CourtListener often holds no
+ *   end date, and a judge with none was read as serving. ../federal-judges runs
+ *   right after this one.
  *
  * Part 2: Court opinions → public.proposals + public.case_details
  *   Dedup via external_source_refs (source='courtlistener', entity_type='proposal').
@@ -46,6 +50,8 @@ interface CLPosition {
     name_first: string;
     name_last:  string;
     date_dob:   string | null;
+    /** The Federal Judicial Center's `jid`; null for the people CourtListener has not linked. */
+    fjc_id?:    number | null;
   };
 }
 
@@ -116,7 +122,7 @@ export async function runCourtListenerPipeline(
     );
 
     // ── Part 1: Judges ───────────────────────────────────────────────────────
-    console.info("\n  Fetching active federal judges...");
+    console.info("\n  Fetching federal judges...");
     const judgeInputs: JudgeInput[] = [];
     const judgesSeen = new Set<number>();
     let judgesQuotaHit = false;
@@ -163,24 +169,22 @@ export async function runCourtListenerPipeline(
           ? (pos.court as Record<string, unknown>)["id"] ?? ""
           : pos.court ?? "");
         const courtSlug = courtStr.split("/").filter(Boolean).pop() ?? courtStr;
-        // FIX-1436: a judge whose court did not resolve tonight is skipped,
-        // not re-pointed at whichever court the map holds first.
-        const governingBodyId = courtsFailed.has(courtSlug)
-          ? undefined
-          : courtGovBodyMap.get(courtSlug) ?? [...courtGovBodyMap.values()][0];
-        if (!governingBodyId) {
+        // FIX-1436: a judge whose court did not resolve tonight is skipped. One
+        // of a court we keep no body for has none, and never the map's first,
+        // which is the Supreme Court (cc-507 H).
+        if (courtsFailed.has(courtSlug)) {
           judgesCourtUnresolved++;
           continue;
         }
 
         judgeInputs.push({
           courtlistenerPersonId: String(personId),
+          fjcJid: person.fjc_id ? String(person.fjc_id) : null,
           fullName: person.name_full || `${person.name_first} ${person.name_last}`.trim(),
           firstName: person.name_first || null,
           lastName: person.name_last || null,
-          governingBodyId,
+          governingBodyId: courtGovBodyMap.get(courtSlug) ?? null,
           jurisdictionId: federalId,
-          isActive: !pos.date_termination,
           termStart: pos.date_start ?? null,
           termEnd: pos.date_termination ?? null,
           metadata: {
@@ -201,7 +205,7 @@ export async function runCourtListenerPipeline(
       console.warn(`  Judges: ${judgesCourtUnresolved} skipped — their court did not resolve tonight`);
     }
     const judgeRes = await upsertJudgesBatch(db, judgeInputs);
-    console.info(`  Judges — inserted: ${judgeRes.inserted}, updated: ${judgeRes.updated}, failed: ${judgeRes.failed}`);
+    console.info(`  Judges — inserted: ${judgeRes.inserted}, updated: ${judgeRes.updated}, unchanged: ${judgeRes.unchanged}, failed: ${judgeRes.failed}`);
 
     // ── Part 2: Opinions (per-court, collected into one batch) ───────────────
     console.info("\n  Fetching recent court opinions...");
@@ -275,6 +279,7 @@ export async function runCourtListenerPipeline(
           failed: courts.failed.length,
           judges_court_unresolved: judgesCourtUnresolved,
         },
+        judges: { ...judgeRes, linked_to_fjc: judgeInputs.filter((j) => j.fjcJid !== null).length },
       },
     };
 
