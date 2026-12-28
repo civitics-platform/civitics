@@ -21,7 +21,7 @@ import { GOVERNORS_SOURCE as READERS_SOURCE } from "./governor";
 import { pageIndexed } from "./official-page-outcome";
 import { personFromRow } from "./person-records";
 import * as money from "./state-office-money";
-import { GOVERNORS_SOURCE, isGovernorRow, isStateOfficeRow, moneyCell, nothingHeldLine, type RowSource } from "./state-office-money";
+import { GOVERNORS_SOURCE, ILLINOIS_MONEY_USE_LINE, illinoisMoneySourceLine, isGovernorRow, isStateOfficeRow, moneyCell, nothingHeldLine, type RowSource } from "./state-office-money";
 
 const APP = join(__dirname, "..", "..", "app");
 const code = (rel: string) =>
@@ -155,4 +155,12 @@ test("E: the tag alone: what the page reads for an empty row is still decided by
   assert.equal((page.match(/holdsIndexedOffice\(/g) ?? []).length, 1, "asked for the tag and nowhere else");
   assert.match(page, /contentBearing \? getCachedOfficialPage\(params\.id\) : Promise\.resolve\(\{ data: null \}\)/);
   assert.match(page, /contentBearing \? await getCachedOfficialPage\(params\.id\) : null/);
+});
+
+// ── cc-517: Illinois's words, written ahead of the page ─────────────────────
+
+test("cc-517: Illinois's source line names the Board and the files' own day; the statute's two bars are said", () => {
+  assert.equal(illinoisMoneySourceLine("2026-12-28"), "Source: Illinois State Board of Elections, files of December 28, 2026.");
+  assert.equal(illinoisMoneySourceLine("2027-01-01"), "Source: Illinois State Board of Elections, files of January 1, 2027.");
+  assert.match(ILLINOIS_MONEY_USE_LINE, /solicit contributions or for business solicitation \(10 ILCS 5\/9-17\)\.$/);
 });

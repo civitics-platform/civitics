@@ -83,3 +83,17 @@ export function nothingHeldLine(stateOffice: boolean): string {
     ? `This record holds no votes of its own. ${STATE_MONEY_HEADING}.`
     : "This record holds no votes or donations of its own.";
 }
+
+// ── Illinois's own files (cc-517, FIX-1563): built and held, printed by no page yet ──
+
+export const ILLINOIS_MONEY_SOURCE = "Illinois State Board of Elections";
+
+/** The source, with the day the state made the files (`state_campaign_totals.file_date`, "2026-12-28"). */
+export function illinoisMoneySourceLine(fileDate: string): string {
+  const day = new Date(`${fileDate}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
+  return `Source: ${ILLINOIS_MONEY_SOURCE}, files of ${day}.`;
+}
+
+/** Goes wherever a donor's name does. The statute, read at ilga.gov on 2026-12-28, bars selling or using what is copied for either purpose. */
+export const ILLINOIS_MONEY_USE_LINE =
+  "Information from these reports may not be sold or used to solicit contributions or for business solicitation (10 ILCS 5/9-17).";

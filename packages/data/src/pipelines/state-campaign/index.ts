@@ -1,0 +1,140 @@
+/**
+ * Illinois's state campaign money (FIX-1563, cc-517): from the State Board of
+ * Elections' own files into state_campaign_totals and state_campaign_donors, and
+ * into no other table. docs/OPERATIONS.md §State campaign money, Illinois.
+ *
+ * rules.ts says what a line means, whose committee it is and who a donor is;
+ * files.ts fetches and reads; plan.ts adds up; store.ts compares and writes.
+ *
+ * THE SWITCH. A run writes only when `pipeline_state` `state_campaign_il_apply`
+ * reads exactly {"enabled": true}. Otherwise it is dry: it prints the plan and
+ * writes nothing at all, no data_sync_log row either.
+ *
+ *   tsx src/pipelines/state-campaign/index.ts [--dir <folder> [--file-date YYYY-MM-DD]] [--dry-run] [--plan <file>]
+ *
+ * Without --dir it fetches the seven files (1.3 GB, about 22 minutes) into a new
+ * temp folder and leaves them there.
+ */
+
+import { writeFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
+import { withDirectClient } from "../../lib/direct-pg-upsert";
+import { readProdSessionState } from "../../lib/prod-session";
+import { vacuumTables } from "../../lib/vacuum-tail";
+import { prodSessionHoldReason } from "../nightly-hold";
+import { completeSync, failSync, skipSync, startSync } from "../sync-log";
+import { fetchFiles, fileDay } from "./files";
+import { planOf, STATE, type Plan } from "./plan";
+import { changesOf, countOf, isNothing, planRows, readOfficials, readStored, TABLE_NAMES, writePlan, type Changes, type Db } from "./store";
+
+const PIPELINE = "state_campaign_il";
+
+/** `pipeline_state` key: exactly {"enabled": true} lets the run write; no row, or any other value, is a dry run. */
+export const APPLY_SWITCH_KEY = "state_campaign_il_apply";
+
+export async function applySwitch(db: Db): Promise<{ on: boolean; why: string }> {
+  const { rows } = await db.query("SELECT value FROM public.pipeline_state WHERE key = $1", [APPLY_SWITCH_KEY]);
+  const on = isDeepStrictEqual(rows[0]?.value, { enabled: true });
+  return { on, why: `pipeline_state.${APPLY_SWITCH_KEY} is ${rows.length ? (on ? "on" : "not enabled") : "absent"}` };
+}
+
+/** 6,595,104 receipts on 2026-12-26, and the state deletes none. */
+const MIN_RECEIPTS = 6_000_000;
+const NINE_TENTHS = 0.9;
+
+/** Why a plan must not be written, or null: files cut short or misread, or a match that has come apart. */
+export function refusal(c: Plan["counts"]): string | null {
+  if (c.receipts < MIN_RECEIPTS) return `Receipts.txt has ${c.receipts} rows, under ${MIN_RECEIPTS}: it is not whole`;
+  if (c.malformed * 1000 > c.receipts) return `${c.malformed} of ${c.receipts} receipts have not the cells they should`;
+  if (c.with_a_committee < c.officials * NINE_TENTHS) return `${c.with_a_committee} of ${c.officials} officials have a committee, under nine in ten`;
+  if (c.agree_since_2012 < c.pairs_since_2012 * NINE_TENTHS) return `${c.agree_since_2012} of ${c.pairs_since_2012} totals since 2012 agree with the state's, under nine in ten`;
+  return null;
+}
+
+export interface RunOptions { dir: string | undefined; fileDate: string | undefined; dryRun: boolean; planFile: string | undefined }
+
+/** An unknown flag is an error: a mistyped --dry-run must not become an applied run. */
+export function parseArgs(argv: readonly string[]): RunOptions | { error: string } {
+  const out: RunOptions = { dir: undefined, fileDate: undefined, dryRun: false, planFile: undefined };
+  const takes = { "--dir": "dir", "--file-date": "fileDate", "--plan": "planFile" } as const;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "--" || a === "--allow-prod") continue; // pnpm's own, and createAdminClient's guard, which the prod keys carry
+    if (a === "--dry-run") { out.dryRun = true; continue; }
+    if (!(a in takes)) return { error: `unknown argument ${a}` };
+    const value = argv[++i];
+    if (!value || value.startsWith("--")) return { error: `${a} needs a value` };
+    out[takes[a as keyof typeof takes]] = value;
+  }
+  if (out.fileDate !== undefined && (out.dir === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(out.fileDate))) return { error: "--file-date is a day, YYYY-MM-DD, and goes with --dir" };
+  return out;
+}
+
+function print(plan: Plan, changes: Changes | null): void {
+  console.info(`  the files: ${JSON.stringify(plan.counts)}`);
+  for (const u of plan.unmatched) console.info(`  not loaded: ${u.name}, ${u.office}${u.district ? ` ${u.district}` : ""}: ${u.why} (on record: ${u.on_record.join("; ") || "nobody"})`);
+  console.info(changes ? `  against what is stored: ${JSON.stringify(countOf(changes))}` : `  ${TABLE_NAMES.join(" and ")} are not in this database`);
+}
+
+/**
+ * `yields`: a run nobody claimed the box for gives way to a supervised prod
+ * session. The prod launcher, which holds that session itself, passes false.
+ */
+export async function runStateCampaignIl(opts: RunOptions, { yields }: { yields: boolean }): Promise<void> {
+  console.info("\n=== State campaign money: Illinois ===");
+  const { officials, on, why } = await withDirectClient(async (db) => ({ officials: await readOfficials(db, "Illinois"), ...(await applySwitch(db)) }));
+  const apply = on && !opts.dryRun;
+  console.info(`  ${apply ? "APPLY" : "DRY RUN"}: ${opts.dryRun ? "--dry-run" : why}`);
+
+  const logId = apply ? await startSync(PIPELINE) : "";
+  try {
+    const dir = opts.dir ?? (await fetchFiles());
+    const fileDate = opts.fileDate ?? fileDay(dir);
+    const plan = await planOf(dir, officials, { day: new Date().toISOString().slice(0, 10), fileDate });
+    const no = refusal(plan.counts);
+    const planned = await withDirectClient(async (db) => { const s = await readStored(db, STATE); return s && changesOf(planRows(plan), s); });
+    print(plan, planned);
+    if (opts.planFile) writeFileSync(opts.planFile, JSON.stringify({ counts: plan.counts, refused: no, changes: planned && countOf(planned), unmatched: plan.unmatched, totals: plan.totals }, null, 1) + "\n");
+    if (no) throw new Error(`refused, nothing written: ${no}`);
+    if (!apply) { console.info("  ✓ Done (dry: nothing written)"); return; }
+
+    const written = await withDirectClient(async (db) => {
+      const session = yields ? await readProdSessionState(db) : null;
+      if (session?.held) return prodSessionHoldReason(session.reason);
+      await db.query("BEGIN");
+      let changes: Changes;
+      try { changes = await writePlan(db, STATE, planRows(plan)); await db.query("COMMIT"); }
+      catch (err) { await db.query("ROLLBACK").catch(() => {}); throw err; }
+      if (!isNothing(changes)) await vacuumTables(db, TABLE_NAMES, "after state-campaign-il's write");
+      return changes;
+    });
+    if (typeof written === "string") {
+      console.warn(`  ${written}: nothing written`);
+      await skipSync(logId, written);
+      return;
+    }
+    const n = countOf(written);
+    await completeSync(logId, {
+      inserted: n.totals.add + n.donors.add, updated: n.totals.change + n.donors.change, failed: 0, estimatedMb: 0,
+      metadata: { ...plan.counts, written: n, unmatched: plan.unmatched.map((u) => `${u.name} (${u.id}): ${u.why}`) },
+    });
+    console.info(`  ✓ Done. Written: ${JSON.stringify(n)}`);
+  } catch (err) {
+    await failSync(logId, err instanceof Error ? err.message : String(err));
+    throw err;
+  }
+}
+
+if (require.main === module) {
+  const args = parseArgs(process.argv.slice(2));
+  if ("error" in args) {
+    console.error(args.error);
+    process.exitCode = 2;
+  } else {
+    // No process.exit(): right after a fetch it aborts node on Windows, and a run that wrote everything reads as failed (cc-474).
+    runStateCampaignIl(args, { yields: true }).catch((err) => {
+      console.error(err);
+      process.exitCode = 1;
+    });
+  }
+}
