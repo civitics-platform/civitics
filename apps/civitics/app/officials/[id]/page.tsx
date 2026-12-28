@@ -45,6 +45,7 @@ import { PersonRecords } from "../components/PersonRecords";
 import { DonorWords } from "../components/DonorWords";
 import { holdsIndexedOffice, isStateOfficeRow, moneyCell } from "@/lib/state-office-money";
 import { headerRecord, headerRoleLine, personHeader, recordAnchor, recordName, recordStatus, type RecordFigures } from "@/lib/person-records";
+import { recordEndsLine, recordEndsOn, recordEndsRole } from "@/lib/record-ends";
 import { headerTermLine, yearsInOffice as yearsInOfficeOf, type TermFacts } from "@/lib/term-line";
 import {
   SyntheticMark,
@@ -98,10 +99,15 @@ export async function generateMetadata(
       ? personHeader(person.records, { roleTitle: data.role_title, isActive: data.is_active }).roleTitle
       : data.role_title;
 
+  // cc-512: a row whose record ends says so, as the page's header does; not
+  // where the header names another record of this person.
+  const recordEnds = !person || headerRecord(person.records)?.officialId === data.id ? recordEndsOn(data) : null;
+
   const description = [
-    roleTitle,
+    recordEnds ? recordEndsRole(roleTitle, recordEnds) : roleTitle,
     data.party ? `(${data.party.charAt(0).toUpperCase() + data.party.slice(1)})` : null,
     data.district_name,
+    recordEnds ? recordEndsLine(data.jurisdictions?.name, recordEnds) : null,
   ].filter(Boolean).join(" · ");
 
   return {
@@ -920,13 +926,17 @@ export default async function OfficialProfilePage({
         chamber: official.chamber,
         term: { termStart: official.term_start, termEnd: official.term_end, isActive: official.is_active },
       };
+  // cc-512: a city's feed that stopped says who sat then, not who left or when.
+  // Only where the header describes this page's own row.
+  const recordEnds = hRec && hRec.officialId !== official.id ? null : recordEndsOn(o);
+  if (recordEnds) headerLines.term = { ...headerLines.term, termEnd: null };
   // T7: counted to the end of a record that has ended, to today otherwise.
   const yearsInOffice = yearsInOfficeOf(headerLines.term, new Date());
   // T8: where the count is not this page's own record's, its label names the record.
   const yearsLabel = hRec && hRec.officialId !== official.id ? `Years in office (${recordName(hRec)} record)` : "Years in office";
   // cc-472: the record the role line names is a candidacy, not an office held.
   const headerIsCandidacy = hRec ? recordStatus(hRec) === "candidacy" : isCandidate;
-  const roleLine = headerRoleLine(header, headerIsCandidacy);
+  const roleLine = recordEnds ? recordEndsRole(header.roleTitle, recordEnds) : headerRoleLine(header, headerIsCandidacy);
   const termText = headerTermLine(headerLines.term, headerIsCandidacy, now);
 
   // ── JSON-LD structured data (schema.org/Person) ───────────────────────────
@@ -1080,7 +1090,7 @@ export default async function OfficialProfilePage({
                   )}
                   {/* FIX-1475 (G8): on a person's page, Former only when no
                       linked record is an office held now. Unlinked: as before. */}
-                  {header.former && (
+                  {header.former && !recordEnds && (
                     <span className="rounded px-2.5 py-0.5 text-xs font-semibold bg-ink/5 text-ink-soft">
                       Former
                     </span>
@@ -1113,6 +1123,11 @@ export default async function OfficialProfilePage({
                     first record in the records section's order. cc-472 A:
                     "Former" in words, not in the pill alone. */}
                 <p className="mt-0.5 text-base text-ink-soft">{roleLine}</p>
+                {recordEnds && (
+                  <p className="mt-1 max-w-prose text-sm text-ink-soft">
+                    {recordEndsLine(official.state_name, recordEnds)}
+                  </p>
+                )}
                 {/* FIX-474 — link to the official's governing body (institution page).
                     FIX-1487 (T8): these lines read headerLines — one record. */}
                 {headerLines.bodyId && headerLines.bodyName && (

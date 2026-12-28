@@ -274,7 +274,8 @@ test("cc-472 A/B: the page draws the two lines from the header's record, and the
   const read = (rel: string) => readFileSync(join(__dirname, "..", "..", "app", "officials", "[id]", rel), "utf8").replace(/\r\n/g, "\n");
   const page = read("page.tsx");
   assert.match(page, /const headerIsCandidacy = hRec \? recordStatus\(hRec\) === "candidacy" : isCandidate;/);
-  assert.match(page, /const roleLine = headerRoleLine\(header, headerIsCandidacy\);/);
+  // cc-512: a row whose city's record ends has its own words; every other row, these.
+  assert.match(page, /const roleLine = recordEnds \? [^:]+ : headerRoleLine\(header, headerIsCandidacy\);/);
   assert.match(page, /const termText = headerTermLine\(headerLines\.term, headerIsCandidacy, now\);/);
   assert.match(page, /<p className="mt-0\.5 text-base text-ink-soft">\{roleLine\}<\/p>/);
   assert.match(page, /jobTitle: header\.roleTitle,/);

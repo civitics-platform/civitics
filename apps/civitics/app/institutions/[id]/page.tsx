@@ -32,6 +32,7 @@ import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { canonicalForEntity } from "@/lib/canonical";
 import { recentVoteLines, recentVoteRows, type RecentVote } from "@/lib/institution-recent-votes";
+import { readOnRecord, recordEndsLine, recordMonth } from "@/lib/record-ends";
 import { agencySpendingBox } from "@/lib/federal-spending";
 import { PartialAwardsNote, partialAwardsCellNote } from "@civitics/graph/partial-awards-note";
 
@@ -978,6 +979,13 @@ async function GoverningBodyView({
     is_synthetic: o.is_synthetic ?? false,
   }));
 
+  // cc-512: a body where nobody is active may be one whose feed stopped with
+  // people on it. A body with members asks for nothing here.
+  const onRecord = roster.length === 0
+    ? await readOnRecord(supabase, institution.id, { label: "institutions:on-record" })
+    : null;
+  assertRenderNotDegraded();
+
   // Party balance over ALL active members (not just the rendered roster slice).
   const partyCounts = new Map<string, number>();
   for (const r of (payload?.party_balance ?? []) as Array<{ party: string | null }>) {
@@ -1202,6 +1210,23 @@ async function GoverningBodyView({
                 </div>
               </details>
             )}
+          </section>
+        )}
+
+        {onRecord && (
+          <section className="mt-6">
+            <SectionHeader
+              title={`On record in ${recordMonth(onRecord.day)}`}
+              subtitle={recordEndsLine(jurisdiction?.name, onRecord.day)}
+            />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {onRecord.members.map((o) => (
+                <OfficialRosterCard
+                  key={o.id}
+                  official={{ ...o, role_title: o.role_title ?? "Member", is_synthetic: o.is_synthetic ?? false }}
+                />
+              ))}
+            </div>
           </section>
         )}
 

@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { createClient } from "@supabase/supabase-js";
 import { COUNCIL_MEMBER_COLUMN, shownOfficial } from "@/lib/council-member";
+import { RECORD_ENDS_COLUMN, recordEndsLine, recordEndsOn, recordEndsRole } from "@/lib/record-ends";
 import { withDbTimeout } from "@/lib/supabase-check";
 import {
   BrandCard,
@@ -45,7 +46,7 @@ export default async function OfficialOgImage({
     const { data } = (await withDbTimeout(
       supabase
         .from("officials")
-        .select(`full_name, role_title, party, district_name, jurisdictions!jurisdiction_id(name), ${COUNCIL_MEMBER_COLUMN}`)
+        .select(`full_name, role_title, party, district_name, is_active, jurisdictions!jurisdiction_id(name), ${COUNCIL_MEMBER_COLUMN}, ${RECORD_ENDS_COLUMN}`)
         .eq("id", params.id)
         .single(),
       3000,
@@ -58,14 +59,21 @@ export default async function OfficialOgImage({
     }
 
     const stateName = data.jurisdictions?.name ?? data.district_name ?? null;
+    // cc-512: a row whose record ends says so, as its page does.
+    const recordEnds = recordEndsOn(data);
     const kicker = upperKicker([
-      data.role_title,
+      recordEnds ? recordEndsRole(data.role_title, recordEnds) : data.role_title,
       data.party ? cap(String(data.party)) : null,
-      stateName,
+      // The sentence under the name says which city.
+      recordEnds ? null : stateName,
     ]);
 
     return new ImageResponse(
-      RecordCard({ kicker: kicker || "PUBLIC OFFICIAL", title: clampTitle(String(data.full_name)) }),
+      RecordCard({
+        kicker: kicker || "PUBLIC OFFICIAL",
+        title: clampTitle(String(data.full_name)),
+        ...(recordEnds ? { note: recordEndsLine(data.jurisdictions?.name, recordEnds) } : {}),
+      }),
       { ...OG_SIZE, fonts },
     );
   } catch {

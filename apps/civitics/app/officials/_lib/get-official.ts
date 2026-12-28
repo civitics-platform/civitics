@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createPublicClient, fetchAttributionForEntity, type AttributionShape } from "@civitics/db";
 import { COUNCIL_MEMBER_COLUMN, shownOfficial } from "@/lib/council-member";
+import { RECORD_ENDS_COLUMN } from "@/lib/record-ends";
 import { withDbTimeout } from "@/lib/supabase-check";
 
 // React.cache() dedupes within a single request. generateMetadata() and the
@@ -40,6 +41,8 @@ export type CachedOfficial = {
   openstates_id: string | null;
   // cc-512: a serving federal judge's page is indexed (holdsIndexedOffice).
   fjc_nid: string | null;
+  // cc-512: the day the city's record of this person ends (record-ends.ts).
+  record_ends: string | null;
   jurisdiction_id: string | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   jurisdictions: any;
@@ -55,7 +58,7 @@ export const getCachedOfficial = cache(
       supabase
         .from("officials")
         .select(
-          `id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, congress_gov:source_ids->>congress_gov, record_source:metadata->>source, openstates_id:source_ids->>openstates_id, fjc_nid:source_ids->>fjc_nid, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name), ${COUNCIL_MEMBER_COLUMN}`
+          `id, full_name, first_name, last_name, role_title, party, photo_url, email, website_url, phone, district_name, term_start, term_end, is_active, tier, is_synthetic, congress_gov:source_ids->>congress_gov, record_source:metadata->>source, openstates_id:source_ids->>openstates_id, fjc_nid:source_ids->>fjc_nid, jurisdiction_id, jurisdictions!jurisdiction_id(name, is_synthetic), governing_bodies!governing_body_id(id, name, short_name), ${COUNCIL_MEMBER_COLUMN}, ${RECORD_ENDS_COLUMN}`
         )
         .eq("id", id)
         .single(),

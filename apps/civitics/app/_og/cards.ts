@@ -147,9 +147,12 @@ export function BrandCard(): ReactElement {
 export function RecordCard({
   kicker,
   title,
+  note,
 }: {
   kicker: string;
   title: string;
+  /** One sentence under the title; without it the card is as it always was. */
+  note?: string;
 }): ReactElement {
   // Scale the name/title to the frame so both a short senator name and a long
   // bill title stay on-card without overflow.
@@ -228,6 +231,9 @@ export function RecordCard({
         },
         title,
       ),
+      ...(note
+        ? [h("div", { style: { display: "flex", marginTop: 26, fontFamily: "Fraunces", fontStyle: "italic", fontSize: 30, lineHeight: 1.3, color: INK_SOFT } }, note)]
+        : []),
     ),
     // Receipt-rule footer
     h(
