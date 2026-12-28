@@ -147,12 +147,12 @@ test("E: a governor's empty page is indexed, sitting or former; another empty ro
     assert.equal(pageIndexed("failed", g), false);
   }
   const page = code("officials/[id]/page.tsx");
-  assert.match(page, /\.\.\.\(pageIndexed\(outcome, isGovernorRow\(data\)\) \? \{\} : \{ robots: \{ index: false, follow: false \} \}\)/);
+  assert.match(page, /\.\.\.\(pageIndexed\(outcome, holdsIndexedOffice\(data\)\) \? \{\} : \{ robots: \{ index: false, follow: false \} \}\)/);
 });
 
 test("E: the tag alone: what the page reads for an empty row is still decided by the row's record", () => {
   const page = code("officials/[id]/page.tsx");
-  assert.equal((page.match(/isGovernorRow\(/g) ?? []).length, 1, "asked for the tag and nowhere else");
+  assert.equal((page.match(/holdsIndexedOffice\(/g) ?? []).length, 1, "asked for the tag and nowhere else");
   assert.match(page, /contentBearing \? getCachedOfficialPage\(params\.id\) : Promise\.resolve\(\{ data: null \}\)/);
   assert.match(page, /contentBearing \? await getCachedOfficialPage\(params\.id\) : null/);
 });

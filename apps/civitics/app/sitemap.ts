@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 import { createPublicClient } from "@civitics/db";
 import { SITE_ORIGIN } from "@/lib/canonical";
 import { joinIds, readGovernors } from "@/lib/governor";
+import { readServingJudgeIds } from "@/lib/serving-judges";
 
 // FIX-513: give crawlers a canonical, bounded walk of the site instead of letting
 // them spelunk the faceted /proposals?... URL space (ClaudeBot probed /sitemap.xml,
@@ -154,7 +155,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const supabase = createPublicClient();
-    const [proposals, institutions, contentOfficials, cacheMembers, { governors }] = await Promise.all([
+    const [proposals, institutions, contentOfficials, cacheMembers, { governors }, judges] = await Promise.all([
       // OFFSET (FIX-984 exception): the order is composite -- introduced_at DESC
       // with `id` only as the tiebreak that makes it total -- so a keyset cursor
       // would have to be the (introduced_at, id) row value, and the sitemap
@@ -191,9 +192,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       // cc-491 (FIX-1554) — the active governors. The set above needs a vote,
       // money or a connection, and a governor's row has none. Degrades to none.
       readGovernors(supabase, "all", { label: "sitemap:governors", ms: QUERY_TIMEOUT_MS }),
+      // cc-512 — the serving federal judges, for the same reason. Degrades to none.
+      readServingJudgeIds(supabase, { label: "sitemap:judges", ms: QUERY_TIMEOUT_MS }),
     ]);
     // First, so the cap never cuts them.
-    const officials = joinIds(governors.map((g) => g.id), (contentOfficials ?? []).map((o) => o.id))
+    const officials = joinIds(governors.map((g) => g.id), judges, (contentOfficials ?? []).map((o) => o.id))
       .slice(0, LIMITS.officials)
       .map((id) => ({ id }));
 

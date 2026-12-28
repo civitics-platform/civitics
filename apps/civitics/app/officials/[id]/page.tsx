@@ -43,7 +43,7 @@ import { classifyOfficialPage, getCachedOfficialPage, pageIndexed } from "../_li
 import { getCachedOfficialPerson, getCachedRecordFigures } from "../_lib/get-official-person";
 import { PersonRecords } from "../components/PersonRecords";
 import { DonorWords } from "../components/DonorWords";
-import { isGovernorRow, isStateOfficeRow, moneyCell } from "@/lib/state-office-money";
+import { holdsIndexedOffice, isStateOfficeRow, moneyCell } from "@/lib/state-office-money";
 import { headerRecord, headerRoleLine, personHeader, recordAnchor, recordName, recordStatus, type RecordFigures } from "@/lib/person-records";
 import { headerTermLine, yearsInOffice as yearsInOfficeOf, type TermFacts } from "@/lib/term-line";
 import {
@@ -124,8 +124,9 @@ export async function generateMetadata(
     // official has no record, and that claim must not be crawled and cached. It
     // is transient by construction — the next render will index normally.
     //
-    // cc-496: a governor's page is indexed without votes or money (pageIndexed).
-    ...(pageIndexed(outcome, isGovernorRow(data)) ? {} : { robots: { index: false, follow: false } }),
+    // cc-496, cc-512: a governor's page and a serving federal judge's are
+    // indexed without votes or money (pageIndexed).
+    ...(pageIndexed(outcome, holdsIndexedOffice(data)) ? {} : { robots: { index: false, follow: false } }),
   };
 }
 

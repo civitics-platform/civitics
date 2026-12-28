@@ -26,10 +26,30 @@ export type RowSource = {
   congress_gov?: unknown;
 };
 
+/** Two more, for `isServingJudgeRow`. */
+export type JudgeRow = {
+  /** `source_ids->>fjc_nid`: the Federal Judicial Center's id of a judge. */
+  fjc_nid?: unknown;
+  is_active?: unknown;
+};
+
 const has = (v: unknown): boolean => typeof v === "string" && v.trim() !== "";
 
 export function isGovernorRow(row: RowSource): boolean {
   return row.record_source === GOVERNORS_SOURCE;
+}
+
+/**
+ * A federal judge who sits today (cc-512): an active row matched to the Judicial
+ * Center's own list, which says who has left (packages/data/src/pipelines/federal-judges).
+ */
+export function isServingJudgeRow(row: JudgeRow): boolean {
+  return row.is_active === true && has(row.fjc_nid);
+}
+
+/** Holds an office whose page is indexed though it shows no vote, money or connection (`pageIndexed`). */
+export function holdsIndexedOffice(row: RowSource & JudgeRow): boolean {
+  return isGovernorRow(row) || isServingJudgeRow(row);
 }
 
 /** A governor's row or a state legislator's: money raised for this office is not on record here. */
