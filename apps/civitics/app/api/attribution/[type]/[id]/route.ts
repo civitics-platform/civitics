@@ -30,6 +30,7 @@ import {
 } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
+import { COUNCIL_MEMBER_COLUMN, shownOfficial } from "@/lib/council-member";
 
 // Inline because public.source_priority() lives DB-side and we want one
 // round-trip for the xsr fetch (PostgREST can't apply a SQL function in a
@@ -76,7 +77,7 @@ export async function GET(
   // don't need a second round-trip.
   const entitySelect =
     type === "financial_entity" ? "id, fec_committee_id, updated_at"
-    : type === "official"        ? "id, source_ids, updated_at"
+    : type === "official"        ? `id, source_ids, updated_at, ${COUNCIL_MEMBER_COLUMN}`
     :                              "id";
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -91,7 +92,9 @@ export async function GET(
     console.error(`[/api/attribution] entity check failed`, entityRes.error);
     return NextResponse.json({ error: "db_error" }, { status: 500 });
   }
-  if (!entityRes?.data) {
+  // cc-512: a city clerk's record carries the person's name, so somebody who
+  // never sat on a council has none here. Only an official's row has the mark.
+  if (!shownOfficial(entityRes?.data)) {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
   const entityRow = entityRes.data as {

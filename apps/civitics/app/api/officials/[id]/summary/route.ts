@@ -40,6 +40,7 @@ export const dynamic = "force-dynamic";
 import { NextRequest } from "next/server";
 import { calculateCostUsd, createAdminClient, noStoreFetch, summaryPromptVersion, OFFICIAL_STATE_EMBED, officialState } from "@civitics/db";
 import { createAiClient, MODELS } from "@civitics/ai";
+import { shownOfficials } from "@/lib/council-member";
 // FIX-796 — header handler-owned: only the two summary-bearing 200s are
 // CDN-cached, so a transient null is never pinned at the edge. FIX-1029 makes
 // that true BY CONSTRUCTION rather than by discipline: this route no longer
@@ -126,11 +127,11 @@ export async function GET(
   // reported as "this official does not exist". Two different facts, two
   // different answers.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const officialRes = await (db as any)
+  const officialRes = await shownOfficials((db as any)
     .from("officials")
     // cc-404 — the jurisdiction embed, for the State line (officialState).
     .select(`id, full_name, role_title, party, metadata, is_active, ${OFFICIAL_STATE_EMBED}`)
-    .eq("id", id)
+    .eq("id", id))
     .maybeSingle();
 
   const officialsOutcome = officialsReadOutcome(officialRes);

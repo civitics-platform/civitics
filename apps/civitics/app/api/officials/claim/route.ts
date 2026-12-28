@@ -4,6 +4,7 @@ import { createServerClient, createAdminClient } from "@civitics/db";
 import { computeExpiry } from "./_lib";
 import { createNotification } from "@/lib/notifications";
 import { buildClaimOutcomeNotification } from "@/lib/claim-notification";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -81,10 +82,10 @@ export async function POST(request: NextRequest) {
 
   // 4. Official lookup. Emails live in metadata->>'email' — the first-class
   // email column is unpopulated across the dataset.
-  const { data: official } = await admin
+  const { data: official } = await shownOfficials(admin
     .from("officials")
     .select("id, full_name, term_end, current_term_end, metadata")
-    .eq("id", officialId)
+    .eq("id", officialId))
     .maybeSingle();
   if (!official) {
     return NextResponse.json({ error: "official_not_found" }, { status: 404 });

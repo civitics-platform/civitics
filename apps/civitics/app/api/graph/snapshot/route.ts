@@ -22,6 +22,7 @@ import type { Json } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import { fetchChunkedByIds } from "@/lib/paginate";
 import { quotedFilterValue } from "@/lib/search/postgrest-filter";
+import { COUNCIL_MEMBER_COLUMN, edgesOfShown, markedOfficialIds, shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 // revalidate = 60 is overridden by force-dynamic; Cache-Control header is set manually.
@@ -134,10 +135,10 @@ async function resolveEntityByName(
   // Parallel ILIKE across the four entity tables; officials win ties.
   const like = `%${name}%`;
   const [officialsRes, agenciesRes, financialRes, proposalsRes] = await Promise.all([
-    supabase
+    shownOfficials(supabase
       .from("officials")
       .select("id, full_name, role_title, party, metadata")
-      .ilike("full_name", like)
+      .ilike("full_name", like))
       .limit(1)
       .maybeSingle(),
     supabase
@@ -223,10 +224,10 @@ async function resolveEntityById(
   let queries = 1;
 
   // Try officials first (most common case)
-  const { data: official } = await supabase
+  const { data: official } = await shownOfficials(supabase
     .from("officials")
     .select("id, full_name, party, role_title, metadata")
-    .eq("id", id)
+    .eq("id", id))
     .maybeSingle();
 
   if (official) {
@@ -413,6 +414,19 @@ async function buildForceData(
     }
   }
 
+  // The officials' names, before anything is counted: an edge to somebody who
+  // never sat on a council is not drawn (cc-512).
+  // FIX-902: chunked, as the other three name reads below.
+  const offRes = await fetchChunkedByIds<{ id: string; full_name: string; council_member: string | null }>(
+    [...new Set(all.flatMap((c) => [
+      ...(c.from_type === "official" ? [c.from_id] : []),
+      ...(c.to_type === "official" ? [c.to_id] : []),
+    ]))],
+    (ids) => supabase.from("officials").select(`id, full_name, ${COUNCIL_MEMBER_COLUMN}`).in("id", ids),
+    { label: "snapshot:official-names" },
+  );
+  all = edgesOfShown(all, markedOfficialIds(offRes.rows));
+
   // Collect unique entities
   const entityMap = new Map<string, { type: string; id: string }>();
   for (const c of all) {
@@ -448,24 +462,18 @@ async function buildForceData(
 
   // Fetch names
   const ids = [...entityMap.values()];
-  const officialIds = ids.filter((e) => e.type === "official").map((e) => e.id);
   const financialIds = ids.filter((e) => e.type === "financial_entity").map((e) => e.id);
   const proposalIds = ids.filter((e) => e.type === "proposal").map((e) => e.id);
   const gbIds = ids
     .filter((e) => ["governing_body", "agency"].includes(e.type))
     .map((e) => e.id);
 
-  // FIX-902: chunked. These four lists partition the node set of an edge
+  // FIX-902: chunked. These three lists and the officials' above partition the node set of an edge
   // collection that is capped at `limit` (≤500) direct edges plus two depth-2
   // half-pages — so any one of them can exceed 200 on a high-degree entity. A
   // 414 here is the FIX-431/FIX-732 failure: nodes render with "Unknown" labels
   // on an HTTP 200, which reads as missing data rather than a failed lookup.
-  const [offRes, finRes, propRes, gbRes] = await Promise.all([
-    fetchChunkedByIds<{ id: string; full_name: string }>(
-      officialIds,
-      (ids) => supabase.from("officials").select("id, full_name").in("id", ids),
-      { label: "snapshot:official-names" },
-    ),
+  const [finRes, propRes, gbRes] = await Promise.all([
     fetchChunkedByIds<{ id: string; display_name: string }>(
       financialIds,
       (ids) => supabase.from("financial_entities").select("id, display_name").in("id", ids),

@@ -24,6 +24,7 @@
  */
 
 import type { OfficialRow } from "../../app/officials/page";
+import { shownOfficials } from "./council-member";
 import { lostRead, recordDegradedRead, type DegradedSink, type LostRead } from "./degraded-render";
 import { onStateJurisdiction } from "./official-state";
 import { fetchAllRows, fetchChunkedByIds } from "./paginate";
@@ -176,7 +177,7 @@ export async function readDirectory(
     ask.includeFormer
       ? readRows(db, ask.state, (q) => q.eq("is_active", false).not("source_ids->>congress_gov", "is", null), "officials:directory-former", options)
       : NOT_ASKED,
-    ask.selected ? readRows(db, null, (q) => q.eq("id", ask.selected), "officials:directory-selected", options) : NOT_ASKED,
+    ask.selected ? readRows(db, null, (q) => shownOfficials(q.eq("id", ask.selected)), "officials:directory-selected", options) : NOT_ASKED,
   ]);
   const kinds = active.rows.map((r) => leftOutAs(r.source_ids));
   const listed = active.rows.filter((_, i) => kinds[i] === null);
@@ -203,7 +204,7 @@ export async function readEngagedOutside(
   const { rows, complete } = await fetchChunkedByIds<Stored>(
     [...ids],
     (chunk, { label }) => {
-      let query = db.from("officials").select(select(ask.state !== null)).in("id", chunk);
+      let query = shownOfficials<Db>(db.from("officials").select(select(ask.state !== null)).in("id", chunk));
       if (!ask.includeFormer) query = query.eq("is_active", true);
       return withDbTimeout(ask.state ? onStateJurisdiction(query, ask.state) : query, ms, label, sink) as
         PromiseLike<{ data: Stored[] | null; error: { message: string } | null }>;

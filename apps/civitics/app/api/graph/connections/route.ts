@@ -6,6 +6,7 @@ import { voteEdgeTier, VOTE_EDGE_TYPES, VOTE_FINAL_TIER_OR_FILTER } from "@/lib/
 import type { Database } from "@civitics/db";
 import type { GraphEdgeV2 as GraphEdge, GraphNodeV2 as GraphNode, EdgeType, NodeTypeV2 as NodeType, IndividualDisplayMode } from "@civitics/graph";
 import { BRACKET_TIERS } from "@civitics/graph";
+import { COUNCIL_MEMBER_COLUMN, edgesOfShown, markedOfficialIds } from "@/lib/council-member";
 
 type ConnectionRow = Database["public"]["Tables"]["entity_connections"]["Row"];
 
@@ -796,7 +797,7 @@ export async function GET(request: Request) {
     // FIX-804 — state rides the officials name batch via the single
     // officials_jurisdiction_id_fkey embed (jurisdictions.name is the plain
     // state name). NOT metadata->>'state' — that is {} for federal officials.
-    type OfficialNameRow = { id: string; full_name: string; party: string | null; is_synthetic: boolean | null; jurisdictions: { name: string } | null };
+    type OfficialNameRow = { id: string; full_name: string; party: string | null; is_synthetic: boolean | null; jurisdictions: { name: string } | null; council_member: string | null };
     type AgencyNameRow   = { id: string; name: string; acronym: string | null; is_synthetic: boolean | null };
     type ProposalNameRow = { id: string; title: string | null; is_synthetic: boolean | null };
     type BillDetailRow   = { proposal_id: string; bill_number: string | null };
@@ -811,7 +812,7 @@ export async function GET(request: Request) {
         withDbTimeout(supabase.from("financial_entities").select(mvFinSelect).in("id", ids), 5000, label),
         { ...STRICT, label: "connections:fin-mv-meta" }),
       fetchChunkedByIds<OfficialNameRow>(officialIds, (ids, { label }) =>
-        withDbTimeout(supabase.from("officials").select("id, full_name, party, is_synthetic, jurisdictions(name)").in("id", ids), 5000, label),
+        withDbTimeout(supabase.from("officials").select(`id, full_name, party, is_synthetic, jurisdictions(name), ${COUNCIL_MEMBER_COLUMN}`).in("id", ids), 5000, label),
         { ...STRICT, label: "connections:official-names" }),
       fetchChunkedByIds<AgencyNameRow>(agencyIds, (ids, { label }) =>
         withDbTimeout(supabase.from("agencies").select("id, name, acronym, is_synthetic").in("id", ids), 5000, label),
@@ -834,6 +835,16 @@ export async function GET(request: Request) {
     const proposalRows    = proposalRes.rows;
     const billDetailRows  = billDetailRes.rows;
     const gbRows          = gbRes.rows;
+
+    // cc-512 — somebody who never sat on a council is not drawn: their edges
+    // go, and with them each node that had no other edge.
+    const marked = markedOfficialIds(officialRows);
+    if (marked.size > 0) {
+      connections = edgesOfShown(connections, marked);
+      const drawn = new Set(connections.flatMap((c) => [`${c.from_type}:${c.from_id}`, `${c.to_type}:${c.to_id}`]));
+      for (const key of [...entityMap.keys()]) if (!drawn.has(key)) entityMap.delete(key);
+      for (const [key, tail] of [...tailAggs]) if (marked.has(tail.officialId)) tailAggs.delete(key);
+    }
 
     const mvFinMeta = new Map(mvFinMetaRows.map((r) => [r.id, r]));
 

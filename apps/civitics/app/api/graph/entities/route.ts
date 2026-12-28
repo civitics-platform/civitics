@@ -16,6 +16,7 @@ import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import { OFFICIAL_STATE_EMBED, officialState, type OfficialStateRow } from "@/lib/official-state";
 import { quotedFilterValue } from "@/lib/search/postgrest-filter";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -82,10 +83,10 @@ export async function GET(request: Request) {
   const like = `%${q}%`;
   const [officialsRes, agenciesRes, financialRes, proposalsRes] = await Promise.all([
     withDbTimeout(
-      supabase
+      shownOfficials(supabase
         .from("officials")
         .select("id, full_name, role_title, party, primary_source, primary_source_url")
-        .ilike("full_name", like)
+        .ilike("full_name", like))
         .limit(20),
     ),
     withDbTimeout(

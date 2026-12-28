@@ -1,6 +1,7 @@
 import { createAdminClient, noStoreFetch } from "@civitics/db";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -71,10 +72,10 @@ export async function GET(request: Request) {
   if (entityId) {
     // Official name (for the title) + party (party-mode grouping is degenerate:
     // one official has one party).
-    const { data: o } = await supabase
+    const { data: o } = await shownOfficials(supabase
       .from("officials")
       .select("full_name, party")
-      .eq("id", entityId)
+      .eq("id", entityId))
       .maybeSingle();
     const officialName = o?.full_name ?? null;
     const officialParty = o?.party ?? "Unknown";

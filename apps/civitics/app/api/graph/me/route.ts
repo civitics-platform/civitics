@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createServerClient } from "@civitics/db";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export async function GET() {
 
   const [officialsRes, agenciesRes] = await Promise.all([
     officialIds.length
-      ? supabase.from("officials").select("id, full_name, role_title, party, photo_url").in("id", officialIds)
+      ? shownOfficials(supabase.from("officials").select("id, full_name, role_title, party, photo_url").in("id", officialIds))
       : Promise.resolve({ data: [] }),
     agencyIds.length
       ? supabase.from("agencies").select("id, name").in("id", agencyIds)

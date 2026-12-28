@@ -4,6 +4,7 @@ import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/s
 import { MERGE_SHELL_FILTERS, pickerPersons, pickerSubtitle, type PickerOfficial } from "@/lib/graph-picker";
 import { groupPersonRows } from "@/lib/person-records";
 import { quotedFilterValue } from "@/lib/search/postgrest-filter";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -65,13 +66,14 @@ export async function GET(req: Request) {
       // FIX-1488 (D6a): a merge shell leaves the read — FIX-939's test, the
       // one the index rebuild uses. D6b: tier, is_active, term_start and the
       // cycle name a linked record and order a person's rows (G3).
-      MERGE_SHELL_FILTERS.reduce(
+      // cc-512: nor is anybody named who never sat on a council.
+      shownOfficials(MERGE_SHELL_FILTERS.reduce(
         (q, [column, operator, value]) => q.filter(column, operator, value),
         supabase
           .from("officials")
           .select("id, full_name, role_title, party, tier, is_active, term_start, cycle:metadata->>cycle")
           .ilike("full_name", like),
-      ).limit(20),
+      )).limit(20),
     ),
     withDbTimeout(
       supabase

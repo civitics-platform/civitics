@@ -11,6 +11,7 @@ import { createAdminClient, noStoreFetch, isMergeStubSourceIds } from "@civitics
 import { OFFICIAL_STATE_EMBED, officialChamber, officialState } from "@/lib/official-state";
 import { meetingsEnabled } from "@/lib/meetings-flag";
 import { jurisdictionHref } from "@/lib/jurisdiction-href";
+import { shownOfficials } from "@/lib/council-member";
 
 interface EntityDetail {
   id: string;
@@ -78,11 +79,11 @@ export async function GET(req: NextRequest) {
 
   try {
     if (type === "official") {
-      const { data } = await db2
+      const { data } = await shownOfficials(db2
         .from("officials")
         // FIX-939: source_ids so the merge-stub check below can run.
         .select(`id, full_name, role_title, party, photo_url, is_active, metadata, source_ids, primary_source, primary_source_url, ${OFFICIAL_STATE_EMBED}`)
-        .eq("id", id)
+        .eq("id", id))
         .single();
       if (!data) return NextResponse.json(null, { status: 404 });
       // FIX-939 — a FIX-933 merge stub is a $0 same-person duplicate of a real

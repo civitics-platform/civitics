@@ -26,6 +26,7 @@ import { SourceBadge } from "../../components/SourceBadge";
 import { FlagDataButton } from "../../components/FlagDataButton";
 import { SourceDetailPopover } from "../../components/SourceDetailPopover";
 import { SyntheticMark } from "../../components/integrity/Synthetic";
+import { COUNCIL_MEMBER_COLUMN, markedOfficialIds } from "@/lib/council-member";
 
 // Donor / PAC / committee / corporation profile. Mirrors the officials page
 // model: public-read RLS, createPublicClient → real ISR (5-min revalidate),
@@ -367,6 +368,9 @@ export default async function DonorProfilePage({
   const recipientEntityIds = [...new Set(outboundTop.filter((r) => r.to_type === "financial_entity").map((r) => r.to_id))];
 
   const officialInfo = new Map<string, { full_name: string; role_title: string; party: string | null }>();
+  // cc-512: a recipient who never sat on a council was matched to this money by
+  // name alone, and is left out of both lists. The totals are as stored.
+  const marked = new Set<string>();
   if (officialIds.length > 0) {
     const BATCH = 200;
     for (let i = 0; i < officialIds.length; i += BATCH) {
@@ -374,11 +378,12 @@ export default async function DonorProfilePage({
       const { data } = (await withDbTimeout(
         sb
           .from("officials")
-          .select("id, full_name, role_title, party")
+          .select(`id, full_name, role_title, party, ${COUNCIL_MEMBER_COLUMN}`)
           .in("id", batch),
         3000,
         "donors:recipient-officials"
       )) as DbRes;
+      for (const id of markedOfficialIds(data ?? [])) marked.add(id);
       for (const o of data ?? []) {
         officialInfo.set(o.id, {
           full_name:  o.full_name,
@@ -413,7 +418,7 @@ export default async function DonorProfilePage({
 
   // The top 50 recipients arrive aggregated and ordered (FIX-1228); only the
   // names are resolved here.
-  const topRecipients: RecipientRow[] = outboundTop.map((r) => {
+  const topRecipients: RecipientRow[] = outboundTop.filter((r) => !marked.has(r.to_id)).map((r) => {
     let name = "Unknown";
     let subtitle: string | null = null;
     let party: string | null = null;
@@ -450,6 +455,7 @@ export default async function DonorProfilePage({
   // ── Aggregate independent expenditures by (target × direction) (FIX-668) ──
   const ieTargetMap = new Map<string, IeTargetRow>();
   for (const r of ieRows) {
+    if (marked.has(r.to_id)) continue;
     const direction: IeTargetRow["direction"] =
       r.relationship_type === "ie_oppose" ? "oppose" : "support";
     const key = `${r.to_id}|${direction}`;

@@ -13,6 +13,8 @@
 // that link to a specific comment (the Commons ledger) append their own
 // `#comment-${commentId}`.
 
+import { shownOfficials } from "./council-member";
+
 export const COMMONS_ENTITY = {
   proposal:         { chip: "PROPOSAL",      table: "proposals",          col: "title",        base: "/proposals" },
   official:         { chip: "OFFICIAL",      table: "officials",          col: "full_name",    base: "/officials" },
@@ -65,7 +67,8 @@ export async function resolveEntityLabels(
       // .in() bounded: all three callers pass a capped list — commons/page.tsx
       // and app/page.tsx at `.limit(50)`, desk/page.tsx at `.limit(30)` — and
       // this splits it across four type buckets, so max 50 — FIX-902
-      const { data } = await client.from(cfg.table).select(`id,${cfg.col}`).in("id", [...ids]);
+      const read = client.from(cfg.table).select(`id,${cfg.col}`).in("id", [...ids]);
+      const { data } = await (et === "official" ? shownOfficials(read) : read);
       for (const row of (data ?? []) as Record<string, string>[]) {
         const label = row[cfg.col];
         if (label) {

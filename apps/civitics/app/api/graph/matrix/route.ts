@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { createAdminClient, noStoreFetch } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 import { OFFICIAL_STATE_EMBED, officialChamber, officialState, type OfficialStateRow } from "@/lib/official-state";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -113,12 +114,12 @@ export async function GET(req: NextRequest) {
 
   const [{ data: officialRows, error: oErr }, { data: pairRows, error: vErr }] =
     await Promise.all([
-      supabase
+      shownOfficials(supabase
         .from("officials")
         .select(`id, full_name, party, district_name, metadata, role_title, is_active, source_ids, ${OFFICIAL_STATE_EMBED}`)
         // .in() bounded: `ids` is UUID-validated and `.slice(0, MAX_OFFICIALS)`d
         // to 25 at parse time, max 25 — FIX-902
-        .in("id", ids),
+        .in("id", ids)),
       // FIX-510 — pairwise agreement computed server-side. The old path fetched
       // every vote row for these officials (votes.official_id = ANY(ids)) and
       // built the matrix in JS; for 25 high-volume officials that is 59k+ rows,

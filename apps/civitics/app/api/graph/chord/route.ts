@@ -5,6 +5,7 @@ import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/s
 import type { GroupFilter } from "@civitics/graph";
 import { labelToIndustryKey } from "@civitics/graph/industries";
 import { withPublicCdnCache } from "@/lib/cdn-cache";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -500,7 +501,7 @@ export async function GET(req: NextRequest) {
       const officialsPromise = withDbTimeout<{ data: Array<{ id: string; full_name: string }> | null; error: unknown }>(
         // .in() bounded: entityIds is UUID-validated and `.slice(0, 12)`d at
         // parse time (FIX-503), max 12 — FIX-902
-        supabase.from('officials').select('id, full_name').in('id', entityIds)
+        shownOfficials(supabase.from('officials').select('id, full_name').in('id', entityIds))
       );
 
       type DonorRow = { id: string; label: string; icon: string; total_cents: number; pac_count: number; industry?: string };
@@ -641,7 +642,7 @@ export async function GET(req: NextRequest) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data: officialData } = await withDbTimeout<{ data: { id: string; full_name: string } | null; error: unknown }>(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (supabase as any).from('officials').select('id, full_name').eq('id', entityId).maybeSingle()
+        shownOfficials((supabase as any).from('officials').select('id, full_name').eq('id', entityId)).maybeSingle()
       );
       const officialName = officialData?.full_name ?? entityId;
 

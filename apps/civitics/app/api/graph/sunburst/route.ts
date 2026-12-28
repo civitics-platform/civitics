@@ -5,6 +5,7 @@ import { createAdminClient, noStoreFetch, fetchIndustryTagsByEntityId, withoutWi
 import { supabaseUnavailable, unavailableResponse, withDbTimeout } from "@/lib/supabase-check";
 import type { GroupFilter } from "@civitics/graph";
 import { fetchChunkedByIds, ID_CHUNK_SIZE } from "@/lib/paginate";
+import { COUNCIL_MEMBER_COLUMN, markedOfficialIds, shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,10 @@ export async function GET(req: NextRequest) {
 
     const supabase = createAdminClient({ fetch: noStoreFetch });
 
+    // cc-512 — of the ids buildNameMap has read, those of somebody who never
+    // sat on a council: buildChildren leaves them out.
+    const marked = new Set<string>();
+
     // ── Helper: resolve names for a list of to_ids ─────────────────────────
     const buildNameMap = async (allToIds: string[]): Promise<Map<string, { name: string; entityType: string; party?: string }>> => {
       const nameMap = new Map<string, { name: string; entityType: string; party?: string }>();
@@ -36,9 +41,9 @@ export async function GET(req: NextRequest) {
       // slice falls back to a raw uuid or "Unknown". Chunking here fixes all
       // four reads and every caller at once.
       const [officialsRes, proposalsRes, agenciesRes, financialRes] = await Promise.all([
-        fetchChunkedByIds<{ id: string; full_name: string; party: string | null }>(
+        fetchChunkedByIds<{ id: string; full_name: string; party: string | null; council_member: string | null }>(
           allToIds,
-          (ids) => supabase.from("officials").select("id, full_name, party").in("id", ids),
+          (ids) => supabase.from("officials").select(`id, full_name, party, ${COUNCIL_MEMBER_COLUMN}`).in("id", ids),
           { label: "sunburst:official-names" },
         ),
         fetchChunkedByIds<{ id: string; title: string }>(
@@ -62,6 +67,7 @@ export async function GET(req: NextRequest) {
         console.warn("[sunburst] name lookup incomplete — some slices render with unresolved labels");
       }
 
+      for (const id of markedOfficialIds(officialsRes.rows)) marked.add(id);
       for (const o of officialsRes.rows) {
         nameMap.set(o.id, { name: o.full_name, entityType: "official", party: o.party ?? undefined });
       }
@@ -99,6 +105,7 @@ export async function GET(req: NextRequest) {
     ) => {
       const byType = new Map<string, typeof connections>();
       for (const conn of connections) {
+        if (marked.has(conn.to_id)) continue;
         const type = conn.connection_type ?? "other";
         if (!byType.has(type)) byType.set(type, []);
         byType.get(type)!.push(conn);
@@ -331,10 +338,10 @@ export async function GET(req: NextRequest) {
       data: { full_name: string | null; party: string | null; role_title: string | null } | null;
       error: { message: string } | null;
     }>(
-      supabase
+      shownOfficials(supabase
         .from("officials")
         .select("full_name, party, role_title")
-        .eq("id", entityId)
+        .eq("id", entityId))
         .single()
     );
 

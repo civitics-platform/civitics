@@ -4,6 +4,7 @@ import type { NextRequest } from "next/server";
 import { createAdminClient, noStoreFetch, afterKey } from "@civitics/db";
 import { supabaseUnavailable, unavailableResponse } from "@/lib/supabase-check";
 import { fetchChunkedByIds } from "@/lib/paginate";
+import { shownOfficials } from "@/lib/council-member";
 
 export const dynamic = "force-dynamic";
 
@@ -150,10 +151,10 @@ export async function GET(req: NextRequest) {
   }
   const entityId = raw;
 
-  const { data: official } = await supabase
+  const { data: official } = await shownOfficials(supabase
     .from("officials")
     .select("id, full_name")
-    .eq("id", entityId)
+    .eq("id", entityId))
     .maybeSingle();
   if (!official) return NextResponse.json({ error: "official not found" }, { status: 404 });
   const o = official as OfficialRow;
