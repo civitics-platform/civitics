@@ -1,0 +1,45 @@
+{
+  "cc": "514",
+  "prompt": "cc-prompt-514-san-franciscos-eleven-a-date-the-clerk-wrote-ahead-is-not-the-day-somebody-left-the-row-says-when-its-record-ends-prod-on-craigs-go-the-boards-sources-read-supervised.md",
+  "started_at": "2026-12-28T02:18:52Z",
+  "finished_at": "2026-12-28T03:28:00Z",
+  "head_before": "07d8f245",
+  "head_after": "0872b28f",
+  "commits": [
+    {
+      "sha": "63b924d3",
+      "subject": "[skip vercel] fix(councils): a feed that has stopped ends nobody by a date later than its own last day, and the row says when the record ends; files FIX-1578 (FIX-1578, cc-514 Item 1)"
+    },
+    {
+      "sha": "05325850",
+      "subject": "[skip vercel] docs(councils): eleven San Francisco supervisors say when their city's record ends, on prod since 2026-12-28, with the applied plan; the Board's sources read; plan step s5zzk; files FIX-1585 (FIX-1578, FIX-1585, cc-514 Items 2 to 4)"
+    },
+    {
+      "sha": "0872b28f",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-514 — FIX-1578 closed local+prod; FIX-1585 filed; 42 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1578"
+  ],
+  "fixes_filed": [
+    "FIX-1578",
+    "FIX-1585"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "on Craig's go, one gated run of the councils' pass, 03:23:57Z to 03:24:07Z 2026-12-28: eleven officials rows of San Francisco lost term_end and gained metadata.record_ends. None made, none deleted. Each run, dry ones too, writes its own data_sync_log row",
+  "ci": "green",
+  "stopped_items": [
+    "H, the sitemap's count for FIX-1577: not read, because its 06:03Z daily had not run when this finished; it stays owed under cc-511"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1578",
+      "what": "Craig's look: Rafael Mandelman's page and the Board's",
+      "after": "2026-12-28T03:24Z"
+    }
+  ]
+}

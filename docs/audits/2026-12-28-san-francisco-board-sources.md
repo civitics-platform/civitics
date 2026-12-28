@@ -18,8 +18,8 @@ The city's page on `sf.gov` adds the district and who presides, in one more requ
 | **Wikidata**, member of the San Francisco Board of Supervisors (Q116005093) | 5 of 11 | 5 of 11 | none | yes, the Q number | 1 | CC0 | member since 2018-07-11, president since 2025-01-08 |
 | **Former supervisors**, `sf.gov/former-supervisors` | those who left | by term | no | no | 1 | "may be copied or distributed", credit requested | not on it |
 
-`sfbos.org`, the address in our rows' `metadata.website`, now leads to `sf.gov`, and its old pages to
-an archive.
+`sfbos.org`'s front page now leads to `sf.gov`. The addresses in our rows' `metadata.website` are dead:
+the two tried, Mandelman's and Peskin's, end in a "not found" on an archive.
 
 ## The eleven, as read
 
