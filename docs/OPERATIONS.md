@@ -3312,7 +3312,7 @@ Four stores serve pages from a snapshot:
 | `jurisdiction_page_cache` | a jurisdiction's page, by PK (`lookupJurisdictionCache`); `get_jurisdiction_page`; the sitemap's jurisdictions and districts; the empty-leaf noindex on jurisdiction and district pages | `refresh_jurisdiction_page_cache()` | active, and a country or state, or holding an active official, an active institution, a proposal, an active child or a meeting |
 | `agency_page_cache` | `get_agency_page` | `refresh_agency_page_cache()` | active agencies |
 | `gb_page_cache` | `get_gb_page` | `refresh_gb_page_cache()` | active governing bodies |
-| `official_content_ids` | `get_sitemap_official_ids` (the sitemap's officials) | `refresh_official_content_ids()` | officials active or of tier `former` that `official_is_content_bearing` (FIX-1523) |
+| `official_content_ids` | `get_sitemap_official_ids` (the sitemap's officials) | `refresh_official_content_ids()` | officials active or of tier `former` that `official_is_content_bearing` (FIX-1523): a vote, money received, or an edge the site shows (FIX-1577) |
 
 The three caches upsert and never delete a row. A page with no row is read
 live (`get_*_page_live`). `official_content_ids` is one statement: the ids
@@ -3337,6 +3337,13 @@ refreshers themselves did not change. Body `1779de0b…` → `c79ebb6c…`, 13 u
 Prod's three dailies before it took 172 to 180 s. The band the slot was given
 is 525 s. One `gb_page_cache` row keeps its June stamp on both databases: its
 body is inactive, so no refresh covers it, and the caches never delete.
+
+**The sitemap's officials drop to about 14,492 at the 06:03Z daily of
+2026-12-28** (FIX-1577, `20261227004000`, on prod since 23:42Z 12-27). Until
+then `official_is_content_bearing` counted the LittleSis edges the site
+withholds, and 4,030 of the 18,521 officials had an empty page. Those pages
+carry `noindex` now. So does a justice's page: a judge has no vote, no money and
+no shown edge.
 
 - **Nobody runs these by hand on a schedule.** After a load or an untie, the
   next 06:03Z daily brings the pages up to date.
@@ -7749,7 +7756,10 @@ It covers the Supreme Court, the thirteen courts of appeals, and every judge
 CourtListener has brought us. `rule.ts` says where a judge stands on a day, `plan.ts`
 what to write, `source.ts` reads the file, `index.ts` runs.
 
-**Where it is on.** The clone, since cc-507. Not prod.
+**Where it is on.** The clone, since cc-507, and prod, since 01:14Z 2026-12-28 (cc-511): the weekly
+run applies there too. The first run made 110 rows and changed 364, and the dry run after it planned
+nothing. The names are in
+[`docs/audits/2026-12-27-judges-and-councils-prod.md`](audits/2026-12-27-judges-and-councils-prod.md).
 
 **The source is the Federal Judicial Center's** Biographical Directory of Article III
 judges, a public government work: one file,
@@ -7843,7 +7853,9 @@ A second run over the same file plans nothing.
 all again. Then `pnpm run data:federal-judges:prod -- --undo <plan-applied.json>`: each changed row
 gets its `before` where it still reads what the run wrote, a row written since is left and named,
 and a made row stays, not active. With `--dry-run` it counts and writes nothing. On the clone it put
-back all 357 changed rows exactly.
+back all 357 changed rows exactly. Prod's applied plan is
+`../../docs/audits/2026-12-27-federal-judges-prod-plan.json`. Read dry on 2026-12-28, it would put back
+all 474.
 
 ### Who sits on a city's council (council-membership) (FIX-1571, FIX-1574, cc-508)
 
@@ -7853,7 +7865,10 @@ federal judges' pass, inside the full Legistar ingest, and by hand as
 Austin. `metros.ts` holds what each clerk calls a member, `council-rule.ts` says who is one,
 `council-plan.ts` what to write.
 
-**Where it is on.** The clone, since cc-508. Not prod.
+**Where it is on.** The clone, since cc-508, and prod, since 01:17Z 2026-12-28 (cc-511): the weekly
+run applies there too. The first run made one row and changed 1,646, and the dry run after it planned
+nothing. The names are in
+[`docs/audits/2026-12-27-judges-and-councils-prod.md`](audits/2026-12-27-judges-and-councils-prod.md).
 
 **The source is each council's own office records** in Legistar
 (`webapi.legistar.com/v1/<client>/OfficeRecords`), one request a city, no key. The feed's list of
@@ -7922,7 +7937,9 @@ follow at the next 06:03Z daily.
 **The way back.** `scripts/council-membership-switch-off.sql` first, or the next weekly run writes it
 all again. Then `pnpm run data:council-membership:prod -- --undo <plan-applied.json>`: each row gets
 its `before` where it still reads what the run wrote, one written since is left and named by id, and
-a made row stays, not active. On the clone it put back all 1,646 changed rows exactly.
+a made row stays, not active. On the clone it put back all 1,646 changed rows exactly. Prod's applied
+plan is `../../docs/audits/2026-12-27-council-membership-prod-plan.json`. Read dry on 2026-12-28, it
+would put back all 1,647.
 
 **Not solved here.** Who sits on San Francisco's board today. And two readers still print a marked
 row's stored title, "Council Member", beside the name: the graph's picker, and a donor's page for the
