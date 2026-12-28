@@ -6452,9 +6452,8 @@ owns both; the run's defaults, the drop trigger and the recorded probe read it.
 
 #### The kept aggregate (FIX-1533, first step)
 
-Each drop's merged aggregate goes to R2 after the sort. The next landing's shadow
-reads it (below). It is there so that a landing can one day send only what
-changed since the last.
+Each drop's merged aggregate goes to R2 after the sort. The next landing compares
+its own with it (below), and may then send only what changed.
 
 - **Where:** bucket `civitics-cache`, `fec/<cycle>/aggregate/<stamp>/`, the stamp
   being the zip's FEC `Last-Modified` (`20261227T191823Z`). `agg.sorted.gz` has
@@ -6491,11 +6490,84 @@ changed since the last.
   it, and it moves for nearly every donor every week. The first line names the
   rule each side's dates were chosen by and, under `date`, the last day it took.
 
+#### What a landing sends: every row, or what changed (FIX-1533)
+
+**The switch is off, so every landing is whole.** Built and rehearsed in cc-488
+(`docs/audits/2026-12-28-fec-changed-only-rehearsal.md`). Turning it on is
+Craig's word, asked for after 2027-01-17's read.
+
+A **changed-only** landing sends the donors that changed since the last landing.
+On each donation route it also sends the donors with a record to a recipient whose
+id of ours moved, is new or left. A donor's records on a route go whole or not at
+all. The totals, the recipient committees, the under-$200 brackets and the keeper
+still read the whole file.
+
+The mode is decided once a landing, before its first writer, and kept in
+`pipeline_state.fec_bulk_run_state` (`landing_mode`, `landing_mode_reason`,
+`landing_base`). The log says it in one line, `[landing-mode] whole — the switch is
+off`, and so do the receipts, first.
+
+**A landing is whole when** any one of these holds, and the reason is printed:
+
+| reason | what it means |
+|---|---|
+| `the switch is off` | no `{"on": true}` at `pipeline_state.fec_landing_changed_only`; malformed or unreadable is off |
+| `FEC_LANDING_WHOLE is set` | the variable, read once a run: `1` is whole whatever the switch says. No workflow sets it |
+| `a scoped run`, `the run was started by hand` | only the nightly's own run may be changed-only |
+| `the run lists 2 cycles' individual files` | a donor's row has no cycle, and each landing writes its own name, place and job over the other's. **From the week FEC publishes the next cycle's files, every landing is whole** |
+| `an older drop landed in part …` | a donor that changed in that drop and changed back in this one compares as unchanged. The drop is noted at `pipeline_state.fec_landing_part_landed`, and counts until a later landing finishes; nothing clears it |
+| `its run state cannot be saved` | another landing's is pending, or FEC gave the file no `Last-Modified` |
+| `no base to compare with: …` | the shadow's own reason: nothing kept, a local database, another format or floor, a hash that does not match, five minutes gone, `FEC_LANDING_SHADOW=off` |
+| `the base's writer version is …` | what the writers store has changed (`FEC_WRITER_VERSION`) |
+| `the base's recipient maps are missing …`, `the base kept no committee map` | moved ids could not be told |
+| `the first drop of a month is whole` | by the two files' own `Last-Modified`, in UTC |
+| `the base has no landed.json`, and any reason that starts with the base's landing | the base did not land clean (below) |
+| `begun changed-only from …, and turned whole: …` | a second night that could not compare with the same base. Every individual stage starts again at row 0 |
+
+**`landed.json`** lies beside each drop's aggregate, written by every landing once
+the watermark is saved: the drop, the mode, the base, the nights it took, the rows
+sent and refused by writer, which stages finished, every stage error the run went
+on from, and whether a later night's records or ids differed from the first's
+(`inputs_moved`). The sums live in the run state, so they cover a killed night. A
+base is trusted only when every stage finished, nothing was refused, no error was
+gone on from, every night was counted and `inputs_moved` is false. The expenditure
+stage counts too: a night FEC's expenditure file cannot be read makes the next
+landing whole. If the record is not written, that is one warning and the next
+landing is whole.
+
+**On and off,** from the primary's `packages/data`, behind the class-P gate each
+file names:
+
+- on: `scripts/fix1533-switch-on.sql`; off: `scripts/fix1533-switch-off.sql`. Both
+  touch one row and no donation.
+- **To go back, run the off file. The next landing is then whole,** which repairs
+  whatever a changed-only one left. One under way keeps its mode, its second night
+  too; `FEC_LANDING_WHOLE=1` turns that one whole.
+
+**What a changed-only landing does not repair.** It sends nothing for a donor whose
+gifts did not change, so a row somebody else changed or deleted stays so until the
+next whole landing, the first drop of the next month at the latest. Before a large
+one, or after a scoped run by hand, make the next landing whole. The list by script
+is in the audit.
+
+**What reads differently after one:**
+
+- `metadata.landing_shadow`: `mode`, `mode_reason` and `sent` by writer; `missed`
+  reads `not measured`. The INSERTs carry no `RETURNING`.
+- `fec_emit_runs` gains no row for the two individual slices, and the residue audit
+  and its remediation refuse them until a whole landing: `the newest complete run
+  for this slice is not the last drop's`. They refuse beside an unfinished landing
+  too. The PAC slices are as ever.
+- `fec_cycle_full_pass_at()` (FIX-957) keeps the last whole landing's time.
+- `rows_inserted` on the sync row falls to what was sent, and the landing is shorter.
+  **Under 30 minutes of nightly, the dispatcher does not take it for a landing**
+  and sets no hold (`landing_after_minutes`).
+
 #### The landing's shadow (FIX-1533)
 
-Every Sunday still lands whole. Beside it, `landing-shadow.ts` counts what a
-landing that sent only the changed donors would have left out. **Going live waits
-on two shadow Sundays with 0 missed,** and on Craig.
+Beside a whole landing, `landing-shadow.ts` counts what a landing that sent only
+the changed donors would have left out. **Going live waits on two shadow Sundays
+with 0 missed,** and on Craig.
 
 1. **The base.** Before the first writer, the last landed drop's kept aggregate
    comes down from R2 (about 132 MB). The cycle's watermark names it, since that
@@ -6534,7 +6606,9 @@ on two shadow Sundays with 0 missed,** and on Craig.
 
 | field | what it says |
 |---|---|
-| `version` | the report's shape: 2 from cc-473, which added `failed` and `stage_error` |
+| `version` | the report's shape: 2 from cc-473, which added `failed` and `stage_error`; 3 from cc-488, which added the next two |
+| `mode`, `mode_reason` | what the landing sent, and why; null when the stage stopped before that was decided |
+| `sent` | rows sent this night by writer, with a base or without |
 | `base`, `base_ok`, `reason` | the base's stamp or `none`; whether it was merged and the shadow ran to its end; why not |
 | `resumed` | an earlier night landed part of this drop, so the counts are this night's alone |
 | `latest_date`, `writer_version` | each side's date rule and bound, and writers' version. A difference moves many rows at once |
@@ -6543,12 +6617,13 @@ on two shadow Sundays with 0 missed,** and on Craig.
 | `records`, `gone` | pairs at $200, by route: `C` a candidate, `M` a committee |
 | `would_send` | records of changed donors, by writer. Two that are one stored row count twice here and once in `sent` |
 | `recipients` | FEC ids `moved`, `new` and `left` in each map; `not computable` when the base kept no maps |
-| `stages` | by writer: `sent`, `would_send`, `written`, `changed` (the server's own count of `written`), `missed`, `partial`, and `failed`, the rows of `sent` in batches the database refused. Null: did not run to its end this night, or no shadow was counting |
+| `stages` | by writer: `sent`, `would_send`, `written`, `changed` (the server's own count of `written`), `missed` (`not measured` on a changed-only landing), `partial`, and `failed`, the rows of `sent` in batches the database refused. Null: did not run to its end this night, or no shadow was counting |
 | `stage_error` | the error that stopped the individual stage, or null. The run goes on without the rest of the cycle and its sync row still ends `complete` |
 
 **A landing with `failed` over 0 or a `stage_error` is not a base a changed-only
-landing may trust** (the live step's rule, not built). The watermark moves past a
-failed batch, and the refused rows are no miss. Where the report does not say it:
+landing may trust.** The watermark moves past a failed batch, and the refused rows
+are no miss. `landed.json` is what enforces it, over all the landing's nights. Where
+this report does not say it:
 
 - a landing that took two nights has a report on each night's row, and the second
   does not repeat the first's `failed`. Read both;
