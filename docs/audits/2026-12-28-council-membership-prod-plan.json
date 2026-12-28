@@ -1,0 +1,964 @@
+{
+ "dry_run": false,
+ "day": "2026-12-28",
+ "undecided": [],
+ "cities": [
+  {
+   "city": "Seattle",
+   "source": "legistar:seattle",
+   "newest_start": "2026-11-24",
+   "alive": true,
+   "record_ends": null,
+   "rows_stored": 628,
+   "serving": [
+    {
+     "name": "Dan Strauss",
+     "title": "Council Member",
+     "start": "2020-01-01",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Joy Hollingsworth",
+     "title": "Council President",
+     "start": "2024-01-02",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Robert Kettle",
+     "title": "Council Member",
+     "start": "2024-01-02",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Maritza Rivera",
+     "title": "Council Member",
+     "start": "2024-01-02",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Rob Saka",
+     "title": "Council Member",
+     "start": "2024-01-02",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Alexis Mercedes Rinck",
+     "title": "Council Member",
+     "start": "2024-11-26",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Eddie Lin",
+     "title": "Council Member",
+     "start": "2025-11-25",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Dionne Foster",
+     "title": "Council Member",
+     "start": "2026-01-01",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Nilu Jenks",
+     "title": "Council Member",
+     "start": "2026-11-24",
+     "end": null,
+     "by": "council"
+    }
+   ],
+   "left": [
+    {
+     "name": "Tim Burgess",
+     "title": "Council Member",
+     "start": "2012-01-01",
+     "end": "2017-09-18",
+     "by": "council"
+    },
+    {
+     "name": "Kshama Sawant",
+     "title": "Council Member",
+     "start": "2014-01-01",
+     "end": "2023-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Mike O'Brien",
+     "title": "Council Member",
+     "start": "2014-01-01",
+     "end": "2019-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Sally Clark",
+     "title": "Council Member",
+     "start": "2012-01-01",
+     "end": "2015-04-11",
+     "by": "council"
+    },
+    {
+     "name": "Sally Bagshaw",
+     "title": "Council Member",
+     "start": "2014-01-01",
+     "end": "2019-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Nick Licata",
+     "title": "Council Member",
+     "start": "1998-01-01",
+     "end": "2015-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Tom Rasmussen",
+     "title": "Council Member",
+     "start": "2012-01-01",
+     "end": "2015-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Bruce Harrell",
+     "title": "Council President",
+     "start": "2012-01-01",
+     "end": "2019-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Jean Godden",
+     "title": "Council Member",
+     "start": "2012-01-01",
+     "end": "2015-12-31",
+     "by": "council"
+    },
+    {
+     "name": "John Okamoto",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "M. Lorena González",
+     "title": "Council Member",
+     "start": "2015-11-25",
+     "end": "2021-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Lisa Herbold",
+     "title": "Council Member",
+     "start": "2016-01-01",
+     "end": "2023-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Rob Johnson",
+     "title": "Council Member",
+     "start": "2016-01-01",
+     "end": "2019-04-05",
+     "by": "council"
+    },
+    {
+     "name": "Debora Juarez",
+     "title": "Council Member",
+     "start": "2016-01-01",
+     "end": "2026-11-24",
+     "by": "council"
+    },
+    {
+     "name": "Kirsten Harris-Talley",
+     "title": "Council Member",
+     "start": "2017-10-06",
+     "end": "2017-11-30",
+     "by": "council"
+    },
+    {
+     "name": "Teresa Mosqueda",
+     "title": "Council Member",
+     "start": "2017-11-30",
+     "end": "2024-01-02",
+     "by": "council"
+    },
+    {
+     "name": "Abel Pacheco",
+     "title": "Council Member",
+     "start": "2019-04-22",
+     "end": "2019-11-26",
+     "by": "council"
+    },
+    {
+     "name": "Alex Pedersen",
+     "title": "Council Member",
+     "start": "2019-11-26",
+     "end": "2023-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Andrew Lewis",
+     "title": "Council Member",
+     "start": "2020-01-01",
+     "end": "2023-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Tammy J. Morales",
+     "title": "Council Member",
+     "start": "2020-01-01",
+     "end": "2025-01-06",
+     "by": "council"
+    },
+    {
+     "name": "Sara Nelson",
+     "title": "Council President",
+     "start": "2022-01-01",
+     "end": "2025-12-31",
+     "by": "council"
+    },
+    {
+     "name": "Cathy Moore",
+     "title": "Council Member",
+     "start": "2024-01-02",
+     "end": "2025-07-07",
+     "by": "council"
+    },
+    {
+     "name": "Tanya Woo",
+     "title": "Council Member",
+     "start": "2024-01-23",
+     "end": "2024-11-26",
+     "by": "council"
+    },
+    {
+     "name": "Mark Solomon",
+     "title": "Council Member",
+     "start": "2025-01-27",
+     "end": "2025-11-25",
+     "by": "council"
+    }
+   ],
+   "at_record_end": [],
+   "starts": [],
+   "stops": [],
+   "not_yet": [],
+   "unlisted": [
+    {
+     "title": "Chair",
+     "person": 184
+    },
+    {
+     "title": "Chair",
+     "person": 187
+    }
+   ],
+   "left_without_row": [],
+   "never_members": 595,
+   "other_office": [],
+   "rows": []
+  },
+  {
+   "city": "San Francisco",
+   "source": "legistar:san-francisco",
+   "newest_start": "2018-07-16",
+   "alive": false,
+   "record_ends": "2018-11-16",
+   "rows_stored": 409,
+   "serving": [],
+   "left": [
+    {
+     "name": "Tom Ammiano",
+     "title": "Supervisor",
+     "start": "1995-01-08",
+     "end": "2008-11-30",
+     "by": "council"
+    },
+    {
+     "name": "Sue Bierman",
+     "title": "Supervisor",
+     "start": "1993-01-08",
+     "end": "2001-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Amos Brown",
+     "title": "Supervisor",
+     "start": "1996-05-29",
+     "end": "2001-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Leslie Katz",
+     "title": "Supervisor",
+     "start": "1996-06-01",
+     "end": "2001-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Mark Leno",
+     "title": "Supervisor",
+     "start": "1998-04-22",
+     "end": "2002-12-01",
+     "by": "council"
+    },
+    {
+     "name": "Jose Medina",
+     "title": "Supervisor",
+     "start": "1997-01-08",
+     "end": "1999-01-21",
+     "by": "council"
+    },
+    {
+     "name": "Gavin Newsom",
+     "title": "Supervisor",
+     "start": "1997-02-13",
+     "end": "2004-01-08",
+     "by": "council"
+    },
+    {
+     "name": "Mabel Teng",
+     "title": "Supervisor",
+     "start": "1995-01-08",
+     "end": "2001-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Michael Yaki",
+     "title": "Supervisor",
+     "start": "1995-02-05",
+     "end": "2001-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Leland Y. Yee",
+     "title": "Supervisor",
+     "start": "1997-01-08",
+     "end": "2002-12-01",
+     "by": "council"
+    },
+    {
+     "name": "Barbara Kaufman",
+     "title": "Supervisor",
+     "start": "1993-01-08",
+     "end": "2001-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Alicia Becerril",
+     "title": "Supervisor",
+     "start": "1999-01-25",
+     "end": "2001-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Jake McGoldrick",
+     "title": "Supervisor",
+     "start": "2001-01-08",
+     "end": "2009-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Chris Daly",
+     "title": "Supervisor",
+     "start": "2001-01-08",
+     "end": "2011-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Sophie Maxwell",
+     "title": "Supervisor",
+     "start": "2001-01-08",
+     "end": "2011-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Gerardo Sandoval",
+     "title": "Supervisor",
+     "start": "2001-01-08",
+     "end": "2009-01-03",
+     "by": "council"
+    },
+    {
+     "name": "Tony Hall",
+     "title": "Supervisor",
+     "start": "2001-01-08",
+     "end": "2004-08-05",
+     "by": "council"
+    },
+    {
+     "name": "Matt Gonzalez",
+     "title": "Board President",
+     "start": "2001-01-08",
+     "end": "2005-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Bevan Dufty",
+     "title": "Supervisor",
+     "start": "2002-12-11",
+     "end": "2011-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Fiona Ma",
+     "title": "Supervisor",
+     "start": "2002-12-11",
+     "end": "2006-12-04",
+     "by": "council"
+    },
+    {
+     "name": "Michela Alioto-Pier",
+     "title": "Supervisor",
+     "start": "2004-01-26",
+     "end": "2011-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Sean Elsbernd",
+     "title": "Supervisor",
+     "start": "2004-08-06",
+     "end": "2013-01-07",
+     "by": "council"
+    },
+    {
+     "name": "Ross Mirkarimi",
+     "title": "Supervisor",
+     "start": "2005-01-08",
+     "end": "2012-01-08",
+     "by": "council"
+    },
+    {
+     "name": "Ed Jew",
+     "title": "Supervisor",
+     "start": "2006-12-05",
+     "end": "2007-09-23",
+     "by": "council"
+    },
+    {
+     "name": "Carmen Chu",
+     "title": "Supervisor",
+     "start": "2007-09-24",
+     "end": "2013-02-26",
+     "by": "council"
+    },
+    {
+     "name": "John Avalos",
+     "title": "Supervisor",
+     "start": "2009-01-08",
+     "end": "2017-01-08",
+     "by": "council"
+    },
+    {
+     "name": "Eric Mar",
+     "title": "Supervisor",
+     "start": "2009-01-08",
+     "end": "2017-01-08",
+     "by": "council"
+    },
+    {
+     "name": "David Campos",
+     "title": "Supervisor",
+     "start": "2008-12-04",
+     "end": "2017-01-08",
+     "by": "council"
+    },
+    {
+     "name": "Scott Wiener",
+     "title": "Supervisor",
+     "start": "2011-01-08",
+     "end": "2016-12-04",
+     "by": "council"
+    },
+    {
+     "name": "Mark Farrell",
+     "title": "Supervisor",
+     "start": "2011-01-08",
+     "end": "2018-01-24",
+     "by": "council"
+    },
+    {
+     "name": "Christina Olague",
+     "title": "Supervisor",
+     "start": "2012-01-09",
+     "end": "2013-01-07",
+     "by": "council"
+    },
+    {
+     "name": "London N. Breed",
+     "title": "Supervisor",
+     "start": "2013-01-08",
+     "end": "2018-07-11",
+     "by": "council"
+    },
+    {
+     "name": "Julie Christensen",
+     "title": "Supervisor",
+     "start": "2015-01-08",
+     "end": "2015-12-07",
+     "by": "council"
+    },
+    {
+     "name": "David Chiu",
+     "title": "Supervisor",
+     "start": "2009-01-08",
+     "end": "2014-12-01",
+     "by": "council"
+    },
+    {
+     "name": "Jeff Sheehy",
+     "title": "Supervisor",
+     "start": "2017-01-06",
+     "end": "2018-07-11",
+     "by": "council"
+    }
+   ],
+   "at_record_end": [
+    {
+     "name": "Aaron Peskin",
+     "title": "Supervisor",
+     "start": "2001-01-08",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Jane Kim",
+     "title": "Supervisor",
+     "start": "2011-01-08",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Malia Cohen",
+     "title": "Supervisor",
+     "start": "2011-01-08",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Norman Yee",
+     "title": "Supervisor",
+     "start": "2013-01-08",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Katy Tang",
+     "title": "Supervisor",
+     "start": "2013-02-27",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Ahsha Safai",
+     "title": "Supervisor",
+     "start": "2017-01-09",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Sandra Lee Fewer",
+     "title": "Supervisor",
+     "start": "2017-01-09",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Hillary Ronen",
+     "title": "Supervisor",
+     "start": "2017-01-09",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Catherine Stefani",
+     "title": "Supervisor",
+     "start": "2018-01-30",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Rafael Mandelman",
+     "title": "Supervisor",
+     "start": "2018-07-12",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Vallie Brown",
+     "title": "Supervisor",
+     "start": "2018-07-16",
+     "end": null,
+     "by": "council"
+    }
+   ],
+   "starts": [],
+   "stops": [],
+   "not_yet": [],
+   "unlisted": [],
+   "left_without_row": [],
+   "never_members": 363,
+   "other_office": [],
+   "rows": [
+    {
+     "id": "6a9452f3-5a54-4b7e-8f6f-3d71cf29bd4e",
+     "person": 497,
+     "name": "Vallie Brown",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2019-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "87f30566-ee0b-4ba8-87f7-46bb77f51ce6",
+     "person": 512,
+     "name": "Hillary Ronen",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2021-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "b4b7acd4-2a0d-41e6-83d3-70b59e468ccc",
+     "person": 448,
+     "name": "Norman Yee",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2021-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "394dd6ed-1680-4aba-bd3f-d4e0df3c7a69",
+     "person": 447,
+     "name": "Jane Kim",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2019-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "66cb1bd6-48ab-4ca8-912f-6a83f8a5fd48",
+     "person": 374,
+     "name": "Catherine Stefani",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2019-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "46aa188b-3b96-43b8-b566-8a7580dde793",
+     "person": 197,
+     "name": "Aaron Peskin",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2021-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "67d43a53-ebdf-4a07-ad9f-a59b3192e980",
+     "person": 390,
+     "name": "Katy Tang",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2019-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "cd87a977-2358-45bf-9d58-9d05d68f389c",
+     "person": 449,
+     "name": "Sandra Lee Fewer",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2021-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "64e8cdea-d6d7-42e0-99a1-4a3248b55078",
+     "person": 581,
+     "name": "Malia Cohen",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2019-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "1b3c031d-3644-4e6d-ab44-51aa7775d5fc",
+     "person": 729,
+     "name": "Rafael Mandelman",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2019-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    },
+    {
+     "id": "f25164d8-c13f-47e3-b1f2-db4e6bfa9715",
+     "person": 723,
+     "name": "Ahsha Safai",
+     "why": "on the council when the record ends",
+     "before": {
+      "term_end": "2021-01-31",
+      "record_ends": null
+     },
+     "after": {
+      "term_end": null,
+      "record_ends": "2018-11-16"
+     }
+    }
+   ]
+  },
+  {
+   "city": "Austin",
+   "source": "legistar:austin",
+   "newest_start": "2025-01-06",
+   "alive": true,
+   "record_ends": null,
+   "rows_stored": 611,
+   "serving": [
+    {
+     "name": "Vanessa Fuentes",
+     "title": "Mayor Pro Tem",
+     "start": "2025-01-06",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Kirk Watson",
+     "title": "Mayor",
+     "start": "2025-01-06",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Zohaib 'Zo' Qadri",
+     "title": "Council Member",
+     "start": "2023-01-06",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "José Velásquez",
+     "title": "Council Member",
+     "start": "2023-01-06",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Ryan Alter",
+     "title": "Council Member",
+     "start": "2023-01-06",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Natasha Harper-Madison",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Paige Ellis",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "José 'Chito' Vela",
+     "title": "Council Member",
+     "start": "2025-01-06",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Krista Laine",
+     "title": "Council Member",
+     "start": "2025-01-02",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Mike Siegel",
+     "title": "Council Member",
+     "start": "2025-01-02",
+     "end": null,
+     "by": "council"
+    },
+    {
+     "name": "Marc Duchen",
+     "title": "Council Member",
+     "start": "2025-01-02",
+     "end": null,
+     "by": "council"
+    }
+   ],
+   "left": [
+    {
+     "name": "Alison Alter",
+     "title": "Council Member",
+     "start": "2017-01-01",
+     "end": "2025-01-01",
+     "by": "council"
+    },
+    {
+     "name": "Mackenzie Kelly",
+     "title": "Council Member",
+     "start": "2021-01-01",
+     "end": "2025-01-01",
+     "by": "council"
+    },
+    {
+     "name": "Leslie Pool",
+     "title": "Mayor Pro Tem",
+     "start": "2017-01-01",
+     "end": "2025-01-01",
+     "by": "council"
+    },
+    {
+     "name": "Sabino \"Pio\" Renteria",
+     "title": "Council Member",
+     "start": "2015-01-06",
+     "end": "2019-01-06",
+     "by": "council"
+    },
+    {
+     "name": "Steve Adler",
+     "title": "Mayor",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Kathie Tovo",
+     "title": "Mayor Pro Tem",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Ora Houston",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Delia Garza",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Gregorio Casar",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Ann Kitchen",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Jimmy Flannigan",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    },
+    {
+     "name": "Ellen Troxclair",
+     "title": "Council Member",
+     "start": null,
+     "end": null,
+     "by": "sitting"
+    }
+   ],
+   "at_record_end": [],
+   "starts": [],
+   "stops": [],
+   "not_yet": [
+    {
+     "person": 823,
+     "full_name": "Selena Xie",
+     "start": "2027-01-06"
+    },
+    {
+     "person": 822,
+     "full_name": "Misael Ramos",
+     "start": "2027-01-06"
+    }
+   ],
+   "unlisted": [
+    {
+     "title": "Chairperson",
+     "person": 183
+    }
+   ],
+   "left_without_row": [],
+   "never_members": 588,
+   "other_office": [],
+   "rows": []
+  }
+ ]
+}

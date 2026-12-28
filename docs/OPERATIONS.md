@@ -7857,7 +7857,7 @@ back all 357 changed rows exactly. Prod's applied plan is
 `../../docs/audits/2026-12-27-federal-judges-prod-plan.json`. Read dry on 2026-12-28, it would put back
 all 474.
 
-### Who sits on a city's council (council-membership) (FIX-1571, FIX-1574, cc-508)
+### Who sits on a city's council (council-membership) (FIX-1571, FIX-1574, FIX-1578, cc-508, cc-514)
 
 `pipelines/legistar/council-membership.ts` runs in the nightly's weekly block, right after the
 federal judges' pass, inside the full Legistar ingest, and by hand as
@@ -7869,6 +7869,8 @@ Austin. `metros.ts` holds what each clerk calls a member, `council-rule.ts` says
 run applies there too. The first run made one row and changed 1,646, and the dry run after it planned
 nothing. The names are in
 [`docs/audits/2026-12-27-judges-and-councils-prod.md`](audits/2026-12-27-judges-and-councils-prod.md).
+cc-514's run, at 03:24Z 2026-12-28, took the end date off eleven San Francisco supervisors and gave
+them `metadata.record_ends`; the dry run after it planned nothing.
 
 **The source is each council's own office records** in Legistar
 (`webapi.legistar.com/v1/<client>/OfficeRecords`), one request a city, no key. The feed's list of
@@ -7887,6 +7889,12 @@ on the council ([`docs/audits/2026-12-27-council-membership.md`](audits/2026-12-
 - **Who serves** has a record in force on the day, its last day included, on a feed that is alive:
   the newest start that has come is within 30 months. On a feed that has stopped nobody serves.
   San Francisco's stopped in 2018.
+- **A feed that has stopped ends nobody by a date later than its own last day** (FIX-1578): the clerk
+  wrote those ends ahead. The last day is the newest one on which any of the city's office records,
+  on any body, was changed (`OfficeRecordLastModifiedUtc`; San Francisco's is 2018-11-16), else the
+  newest start that has come. A member whose last record on the council ends after it, or has no end,
+  was on the council when the record ends. One whose record ended on that day or before it left then.
+  On a feed that is alive every date stands as it is.
 - **The title shown** is the table's, from the record in force or else the last. Seattle's clerk
   titles one council member "Mayor", and the table corrects it. Never store a bare "President": the
   FEC matcher reads that as the White House.
@@ -7897,6 +7905,7 @@ on the council ([`docs/audits/2026-12-27-council-membership.md`](audits/2026-12-
 |---|---|
 | serves | active, `elected`, `term_start` of the record in force, no `term_end`, the title, the name without a title in front. Made if there is none |
 | left | not active, `former`, the first and the last day of their records. None is made |
+| was on the council when a stopped feed's record ends | not active, `former`, no `term_end`, and `metadata.record_ends`: the feed's last day, `YYYY-MM-DD`. The key is on no other row, and comes off on the first run that finds the council alive again. None is made |
 | everybody else in the feed, and a member whose first record has not begun | `metadata.council_member: false`, no body, not active, tier `elected`, which no list and no sitemap holds. None is made |
 | a row with another office's key (a FEC id is none) | nothing; the run names it |
 
@@ -7939,11 +7948,17 @@ all again. Then `pnpm run data:council-membership:prod -- --undo <plan-applied.j
 its `before` where it still reads what the run wrote, one written since is left and named by id, and
 a made row stays, not active. On the clone it put back all 1,646 changed rows exactly. Prod's applied
 plan is `../../docs/audits/2026-12-27-council-membership-prod-plan.json`. Read dry on 2026-12-28, it
-would put back all 1,647.
+would put back all 1,647; since cc-514 that holds only once cc-514's own run is undone. Its plan is
+`../../docs/audits/2026-12-28-council-membership-prod-plan.json`, eleven rows.
 
-**Not solved here.** Who sits on San Francisco's board today. And two readers still print a marked
-row's stored title, "Council Member", beside the name: the graph's picker, and a donor's page for the
-62 rows that carry a donation matched to them by name.
+Undo the newest run first. A row a later run has changed no longer reads what the older plan wrote,
+so the older undo leaves it and names it.
+
+**Not solved here.** Who sits on San Francisco's board today (FIX-1585): five sources are read, and one
+is recommended, in
+[`docs/audits/2026-12-28-san-francisco-board-sources.md`](audits/2026-12-28-san-francisco-board-sources.md).
+And the graph's path finder can still name a marked row (FIX-1580); cc-512 took the name out of every
+other reader (FIX-1579).
 
 ### Windows-Specific: Exit Code Fix
 

@@ -74,6 +74,7 @@ steps:
   - {id: s5zzg, kind: cc, ref: "cc-509", title: "a list page that timed out says so and is not held (FIX-1570)", done: 2026-12-27}
   - {id: s5zzh, kind: cc, ref: "cc-511", title: "judges and council members on prod (FIX-1573, FIX-1571)", done: 2026-12-28}
   - {id: s5zzi, kind: cc, ref: "cc-512", title: "serving judges indexed; marked rows named nowhere; a row whose record ends says so", done: 2026-12-28}
+  - {id: s5zzk, kind: cc, ref: "cc-514", title: "San Francisco's eleven say when their record ends; the Board's sources read", done: 2026-12-28}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -615,6 +616,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   is neither filtered nor explained. A row that carries `metadata.record_ends` (cc-514) reads
   "Supervisor when the city's record ends, November 2018", and its council's page lists who was on
   it then (`record-ends.ts`). Left to do: the path finder writes its names in SQL (FIX-1580).
+- **cc-514** (s5zzk) stopped a dead feed from ending anybody: eleven San Francisco supervisors had read
+  as having left on dates the clerk wrote ahead, and their rows now say the city's record ends on
+  2018-11-16 (FIX-1578), on prod since 03:24Z 12-28, on Craig's go. Nobody reads as serving there yet.
+  Left to do: the Board from the city's Legistar site (FIX-1585;
+  `docs/audits/2026-12-28-san-francisco-board-sources.md`). The Board turns over on 2027-01-08.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
