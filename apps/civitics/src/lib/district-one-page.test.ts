@@ -321,6 +321,6 @@ describe("F — the jurisdictions pages link to the map", () => {
     const index = code("jurisdictions/page.tsx");
     const header = index.slice(index.indexOf("<header"), index.indexOf("</header>"));
     assert.match(header, /href="\/districts"[\s\S]*?Find a district on the map/);
-    assert.equal((index.match(/\.from\("jurisdictions"\)/g) ?? []).length, 3, "the index's three reads, as before");
+    assert.equal((index.match(/\.from\("jurisdictions"\)/g) ?? []).length, 2, "the list and the featured places, each with its parent's name (cc-513), and none for the map");
   });
 });
