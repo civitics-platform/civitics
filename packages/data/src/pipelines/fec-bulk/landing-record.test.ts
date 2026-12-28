@@ -28,8 +28,8 @@ const MAPS: LandingMaps = {
   candidates: new Map([["H6OH00001", OFFICIAL], ["S6OH00003", OFFICIAL]]),
   committees: new Map([["C00000002", ENTITY]]),
 };
-/** 9,000 donors, one candidate record each: three batches of the writers' 4,000. */
-const MANY: FixtureRow[] = Array.from({ length: 9_000 }, (_, i) => ({
+/** 5,000 donors, one candidate record each: a whole batch of the writers' 4,000 and part of another. */
+const MANY: FixtureRow[] = Array.from({ length: 5_000 }, (_, i) => ({
   cmte: "C00000001", name: `DONOR${String(i).padStart(5, "0")}, DEE`, amt: 250, dt: "01052026",
 }));
 const KEY = "fec/2026/aggregate/20261213T185443Z/landed.json";
@@ -88,11 +88,11 @@ test("one night: every row counted, every stage finished, and the record lies be
 
 test("a landing killed part way: the second night's record sums both, with the first night's refused batch in it", async () => {
   refuseDonationBatch(1);
-  const first = await night(MANY, { kill: { stage: "indiv-to-candidate", item: 8_500 } });
+  const first = await night(MANY, { kill: { stage: "indiv-to-candidate", item: 4_500 } });
   assert.equal(first.killed, true);
-  // What the dead process left: two batches past, one of them refused.
-  assert.deepEqual(saved().stages["indiv-to-candidate"], { status: "in-progress", cursor: 8_000, total_rows: 9_000 });
-  assert.deepEqual(saved().landing_tally!.rows, { "donor-entities": { sent: 9_000, refused: 0 }, "indiv-to-candidate": { sent: 8_000, refused: 4_000 } });
+  // What the dead process left: one batch past, and it was refused.
+  assert.deepEqual(saved().stages["indiv-to-candidate"], { status: "in-progress", cursor: 4_000, total_rows: 5_000 });
+  assert.deepEqual(saved().landing_tally!.rows, { "donor-entities": { sent: 5_000, refused: 0 }, "indiv-to-candidate": { sent: 4_000, refused: 4_000 } });
 
   pg.refuse = null;
   const second = await night(MANY);
@@ -101,8 +101,8 @@ test("a landing killed part way: the second night's record sums both, with the f
   const record = landedRecord(second.state!, {} as NodeJS.ProcessEnv, "2026-12-14T00:00:00.000Z");
   assert.equal(record.nights, 2);
   assert.deepEqual(record.rows, {
-    "donor-entities": { sent: 9_000, refused: 0 },
-    "indiv-to-candidate": { sent: 9_000, refused: 4_000 },
+    "donor-entities": { sent: 5_000, refused: 0 },
+    "indiv-to-candidate": { sent: 5_000, refused: 4_000 },
     "indiv-to-committee": { sent: 0, refused: 0 },
   });
   assert.deepEqual([record.counted_from_start, record.inputs_moved, record.stage_errors], [true, false, []]);

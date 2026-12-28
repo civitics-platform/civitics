@@ -925,7 +925,7 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
               console.info(`[nightly] fec_bulk resume vacuum complete in ${(vacMs / 1000).toFixed(1)}s (FIX-1100)`);
             }
             try {
-              const r = await runFecBulkPipeline();
+              const r = await runFecBulkPipeline({ nightly: true });
               results.pipelines.fec_bulk = { status: "complete", rows_added: r.inserted, duration_ms: Date.now() - t0 };
             } catch (err) {
               const msg = errMsg(err);

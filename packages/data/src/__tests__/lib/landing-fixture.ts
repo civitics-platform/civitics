@@ -24,7 +24,8 @@ import {
   type OnWritten,
   type StreamedUpsertResult,
 } from "../../pipelines/fec-bulk/writer";
-import { openLanding, type Landing } from "../../pipelines/fec-bulk/landing";
+import type { EmitSink } from "../../pipelines/fec-bulk/emit-set";
+import { openLanding, type Landing, type LandingInput } from "../../pipelines/fec-bulk/landing";
 import type { IndivStreamResult } from "../../pipelines/fec-bulk/indiv";
 import { loadRunState, stageIsComplete, type CursoredStage, type FecBulkRunState } from "../../pipelines/fec-bulk/run-state";
 import { parseFecDate } from "../../pipelines/fec-bulk/util";
@@ -123,6 +124,10 @@ export interface LandingOptions {
   mayFail?: boolean;
   /** Where the run state is kept. Without one the landing saves none, as beside another's pending state. */
   db?: unknown;
+  /** Defaults: the nightly's run, FEC_LANDING_WHOLE unset. */
+  landing?: Partial<Pick<LandingInput, "nightly" | "forceWhole" | "replacesPartLanded" | "isScoped" | "slotFree">>;
+  /** The emit sets a whole landing opens. */
+  sinks?: Partial<Record<CursoredStage, EmitSink>>;
   /** The runner dies when this stage asks for this item: nothing after it runs, no catch, no finally. */
   kill?: { stage: CursoredStage; item: number };
   /** Each reading is 21 s after the last, so that every batch's cursor is saved. */
@@ -158,8 +163,11 @@ export async function landDrop(
     let clock = Date.now();
     const land = landing = await openLanding(
       result,
-      { db: o.db, cycle: "2026", fecHead, latestDateRule: "text", isScoped, pending, slotFree: o.db !== undefined && pending === null, candidates: o.maps.candidates },
-      { now: o.everyCheckpoint ? () => (clock += 21_000) : undefined },
+      {
+        db: o.db, cycle: "2026", fecHead, latestDateRule: "text", isScoped, pending, slotFree: o.db !== undefined && pending === null,
+        candidates: o.maps.candidates, nightly: true, forceWhole: false, replacesPartLanded: false, landedLastModified: o.landed, shadow: started, ...o.landing,
+      },
+      { now: o.everyCheckpoint ? () => (clock += 21_000) : undefined, download: bucket.download, timeoutMs: o.deps?.smallTimeoutMs },
     );
     const source = <T>(stage: CursoredStage, items: AsyncIterable<T>): AsyncIterable<T> =>
       o.kill?.stage === stage ? killedAt(items, o.kill.item) : items;
@@ -171,23 +179,33 @@ export async function landDrop(
       await land.complete(stage);
     };
 
-    await run("donor-entities", () => streamIndividualDonorEntities(
-      source("donor-entities", result.readDonorInputs()), result.stats.donorRows, isScoped, land.resume("donor-entities"), started.watch("donor-entities"),
-    ));
-    await run("indiv-to-candidate", () => streamIndividualDonations({
-      source: source("indiv-to-candidate", result.readAggregations()), totalItems: result.stats.candPairs, cycleYear: 2026,
-      officialIdByCandId: o.maps.candidates, parseDate: parseFecDate, resume: land.resume("indiv-to-candidate"), onWritten: started.watch("indiv-to-candidate"),
-    }));
+    const sink = (stage: CursoredStage): EmitSink | undefined => (land.mode === "whole" ? o.sinks?.[stage] : undefined);
+    await run("donor-entities", async () => {
+      const donors = await land.donors();
+      return streamIndividualDonorEntities(
+        source("donor-entities", donors.source), donors.total, isScoped, land.resume("donor-entities"), started.watch("donor-entities"),
+      );
+    });
+    await run("indiv-to-candidate", async () => {
+      const send = await land.toCandidates();
+      return streamIndividualDonations({
+        source: source("indiv-to-candidate", send.source), totalItems: send.total, cycleYear: 2026, officialIdByCandId: o.maps.candidates,
+        parseDate: parseFecDate, resume: land.resume("indiv-to-candidate"), emitSink: sink("indiv-to-candidate"), onWritten: started.watch("indiv-to-candidate"),
+      });
+    });
     if (!land.saves || !stageIsComplete(land.state, "recipient-entities")) await land.complete("recipient-entities");
     void keeping.keepRecipients(o.maps);
     started.committees(o.maps.committees);
     const named: string[] = [];
     for await (const agg of result.readCommitteeAggregations()) named.push(agg.cmteId);
     land.committees(o.maps.committees, named);
-    await run("indiv-to-committee", () => streamIndividualToCommitteeDonations({
-      source: source("indiv-to-committee", result.readCommitteeAggregations()), totalItems: result.stats.cmtePairs, cycleYear: 2026,
-      entityIdByCmteId: o.maps.committees, parseDate: parseFecDate, resume: land.resume("indiv-to-committee"), onWritten: started.watch("indiv-to-committee"),
-    }));
+    await run("indiv-to-committee", async () => {
+      const send = await land.toCommittees();
+      return streamIndividualToCommitteeDonations({
+        source: source("indiv-to-committee", send.source), totalItems: send.total, cycleYear: 2026, entityIdByCmteId: o.maps.committees,
+        parseDate: parseFecDate, resume: land.resume("indiv-to-committee"), emitSink: sink("indiv-to-committee"), onWritten: started.watch("indiv-to-committee"),
+      });
+    });
   } catch (err) {
     if (err instanceof Killed) killed = true;
     else if (!o.mayFail) throw err;

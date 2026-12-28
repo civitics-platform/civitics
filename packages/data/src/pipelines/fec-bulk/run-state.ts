@@ -81,6 +81,8 @@ export interface StageProgress {
   /** Merged rows-array length recorded when the stage first ran. The
    *  defensive check: a rebuilt array of a different length resets the cursor. */
   total_rows?: number;
+  /** Which records those rows are, as a digest: a changed-only landing's alone (FIX-1533). */
+  set?: string;
 }
 
 /** What a landing sends: every row, or the donors that changed since its base (FIX-1533). */
@@ -257,8 +259,9 @@ export function updateStageCursor(
   stage: TrackedStage,
   cursor: number,
   totalRows: number,
+  set?: string,
 ): void {
-  state.stages[stage] = { status: "in-progress", cursor, total_rows: totalRows };
+  state.stages[stage] = { status: "in-progress", cursor, total_rows: totalRows, ...(set !== undefined && { set }) };
 }
 
 /**
@@ -267,14 +270,18 @@ export function updateStageCursor(
  * rebuilt array length matches the recorded total (see the header comment on
  * determinism vs DB churn). A mismatch resets to 0 with `reset: true` so the
  * caller can log — idempotent upserts make a reset merely slower, never wrong.
+ *
+ * A changed-only landing's count can match while its records do not, so there the
+ * digest of the set has to match as well (FIX-1533).
  */
 export function resolveResumeCursor(
   progress: StageProgress | undefined,
   actualTotalRows: number,
+  set?: string,
 ): { start: number; reset: boolean } {
   const cursor = progress?.cursor ?? 0;
   if (cursor <= 0) return { start: 0, reset: false };
-  if (progress?.total_rows !== actualTotalRows) return { start: 0, reset: true };
+  if (progress?.total_rows !== actualTotalRows || progress.set !== set) return { start: 0, reset: true };
   return { start: Math.min(cursor, actualTotalRows), reset: false };
 }
 
@@ -360,7 +367,8 @@ export function describeRunState(state: FecBulkRunState): string {
     if (p.status === "complete") return `${s}=done`;
     return `${s}=${p.cursor ?? 0}/${p.total_rows ?? "?"}`;
   });
-  return `cycle=${state.cycle} lm="${state.fec_last_modified}" ${parts.join(" ")}`;
+  const mode = landingModeOf(state) === "changed-only" ? ` changed-only from ${state.landing_base}` : "";
+  return `cycle=${state.cycle} lm="${state.fec_last_modified}"${mode} ${parts.join(" ")}`;
 }
 
 // ---------------------------------------------------------------------------

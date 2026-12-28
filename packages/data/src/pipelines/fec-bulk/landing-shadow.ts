@@ -12,8 +12,11 @@
  *   3. each writer then says which rows it really wrote. One whose donor is not
  *      in the changed set is a miss.
  *
- * NOTHING IS SENT LESS AND NOTHING IS DELETED. Every row still goes, and with no
- * base in hand the writers' statements are what they always were.
+ * THE SHADOW SENDS NOTHING LESS AND DELETES NOTHING. On a whole landing every row
+ * goes, and with no base in hand the writers' statements are what they always
+ * were. Whether a landing is whole is landing.ts's to say (cc-488), which takes
+ * the base compared here. On a changed-only one there is no miss to count: the
+ * statements are the plain ones, and `missed` reads "not measured", never 0.
  *
  * BOUNDED, AND IT CANNOT FAIL THE LANDING. The three steps share
  * `SHADOW_TIMEOUT_MS` from the first request. Past it, or on any error, the
@@ -45,16 +48,17 @@ import {
   type AggregateUploader,
 } from "./keep-aggregate";
 import { baseRefusal, hashRefusal, mergeAggregates, type BaseManifest, type LandingDiff } from "./landing-merge";
+import type { LandingBase } from "./landing-mode";
 import { compareRecipients, decodeRecipients, type RecipientMoves, type RecipientsFile } from "./recipients";
-import type { CursoredStage } from "./run-state";
+import type { CursoredStage, LandingMode } from "./run-state";
 import type { FecHead } from "./util";
 import { FEC_WRITER_VERSION, type OnWritten, type StreamedUpsertResult } from "./writer";
 
 /** From the first request to giving up: the download, the check and the merge together. */
 export const SHADOW_TIMEOUT_MS = 5 * 60_000;
 
-/** Bump when the report's shape changes. 2 added `failed` and `stage_error` (cc-473). */
-export const SHADOW_REPORT_VERSION = 2;
+/** Bump when the report's shape changes. 2 added `failed` and `stage_error` (cc-473); 3 the mode, its reason and `sent` (cc-488). */
+export const SHADOW_REPORT_VERSION = 3;
 
 export const GONE_FILE_NAME   = "gone.tsv.gz";
 export const SHADOW_FILE_NAME = "shadow.json";
@@ -69,6 +73,8 @@ export const MAX_MISS_SAMPLES = 200;
 export type MissClass = "recipient moved" | "unexplained";
 export interface MissSample { donor: string; to_id: string | null; class: MissClass }
 
+export interface MissCounts { recipient_moved: number; unexplained: number }
+
 export interface StageCounts {
   /** Rows the whole landing sent, and rows it would have sent for changed donors alone. */
   sent: number;
@@ -76,8 +82,8 @@ export interface StageCounts {
   /** Rows the statements returned as written; `changed` is the server's own count of the same. */
   written: number;
   changed: number;
-  /** Rows written whose donor is not in the changed set: what a changed-only landing would not have sent. */
-  missed: { recipient_moved: number; unexplained: number };
+  /** Rows written whose donor is not in the changed set: what a changed-only landing would not have sent. A changed-only landing did not send them, and cannot say. */
+  missed: MissCounts | "not measured";
   /** The counting failed part way, so `written` and `missed` stop short. */
   partial: boolean;
   /** Of `sent`, the rows in batches the database refused: not stored, and no miss. Absent in version 1. */
@@ -86,9 +92,15 @@ export interface StageCounts {
 
 export interface StageWatch {
   onWritten: OnWritten;
-  counts(result: StreamedUpsertResult, wouldSend: number): StageCounts;
+  counts(result: StreamedUpsertResult, wouldSend: number): StageCounts & { missed: MissCounts };
   samples: MissSample[];
 }
+
+/** A changed-only landing's stage: nothing watched it, so `written` is the server's count. */
+const unwatched = (result: StreamedUpsertResult, wouldSend: number): StageCounts => ({
+  sent: result.upserted + result.failed, would_send: wouldSend, written: result.changed, changed: result.changed,
+  missed: "not measured", partial: false, failed: result.failed,
+});
 
 /** `movedIds`: our ids on either side of a recipient-map entry that moved or left. */
 export function watchStage(changedDonors: ReadonlySet<string>, movedIds: ReadonlySet<string>): StageWatch {
@@ -132,6 +144,11 @@ interface DateChoice { rule: string; bound: string | null }
 /** What `metadata.landing_shadow.cycles[<cycle>]` and `shadow.json` carry. */
 export interface ShadowReport {
   version: number;
+  /** What the landing sent, and why; null when it stopped before that was decided. Absent before version 3. */
+  mode?: LandingMode | null;
+  mode_reason?: string | null;
+  /** Rows sent this night by writer, with a base or without; null for a writer that did not run to its end. Absent before version 3. */
+  sent?: Record<CursoredStage, number | null>;
   /** The base's stamp, or "none" when there was nothing to compare with. */
   base: string;
   /** A base was merged, so the counts below are there. False too once the shadow was given up. */
@@ -196,6 +213,10 @@ export interface LandingShadowDeps {
 
 /** No method throws and `finish` never rejects. Given up, `watch` gives undefined and the rest do nothing. */
 export interface LandingShadow {
+  /** The base as compared, or why there is none. For landing.ts, which decides by it. */
+  base(): LandingBase | { none: string };
+  /** What this landing sends, once that is decided. Before the first `watch`. */
+  decided(mode: LandingMode, reason: string): void;
   /** The committee map as the writer will be handed it. Before that stage. */
   committees(map: ReadonlyMap<string, string>): void;
   /** The stage's hook, or undefined when there is no base: today's statements. */
@@ -212,8 +233,7 @@ const say  = (line: string): void => console.info(`    [landing-shadow] ${line}`
 const warn = (line: string): void => console.warn(`    ! [landing-shadow] ${line} (FIX-1533)`);
 const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-interface Base { diff: LandingDiff; manifest: BaseManifest; recipients: RecipientsFile | null }
-type Compared = { base: Base } | { none: string } | { failed: string };
+type Compared = { base: Omit<LandingBase, "stamp"> } | { none: string } | { failed: string };
 
 /** Steps 1 and 2. Fills `seconds` as each finishes. Rejects on anything but "nothing kept". */
 async function compareWithBase(
@@ -275,6 +295,9 @@ export async function startLandingShadow(
 ): Promise<LandingShadow> {
   const report: ShadowReport = {
     version: SHADOW_REPORT_VERSION,
+    mode: null,
+    mode_reason: null,
+    sent: { "donor-entities": null, "indiv-to-candidate": null, "indiv-to-committee": null },
     base: "none",
     base_ok: false,
     reason: null,
@@ -311,9 +334,15 @@ export async function startLandingShadow(
   catch (err) { giveUp(err); }
 
   return {
+    base: () => shadow?.base ?? { none: report.reason ?? "no base" },
+    // The landing's own facts, like the stage's error: kept when the shadow was given up.
+    decided(mode, reason) { report.mode = mode; report.mode_reason = reason; },
     committees: (map) => call("committees", (s) => s.committees(map)),
     watch: (stage) => call(`watch ${stage}`, (s) => s.watch(stage)),
-    stageDone: (stage, written) => call(`stageDone ${stage}`, (s) => s.stageDone(stage, written)),
+    stageDone(stage, written) {
+      report.sent![stage] = written.upserted + written.failed;
+      call(`stageDone ${stage}`, (s) => s.stageDone(stage, written));
+    },
     stageFailed(message) {
       try { enter("stageFailed"); report.stage_error = message; }
       catch (err) { giveUp(err); }
@@ -326,7 +355,8 @@ export async function startLandingShadow(
   };
 }
 
-interface UnguardedShadow extends Omit<LandingShadow, "stageFailed" | "finish"> {
+interface UnguardedShadow extends Omit<LandingShadow, "stageFailed" | "finish" | "decided" | "base"> {
+  base: LandingBase | null;
   /** Put the report and the gone pairs beside the drop's aggregate. */
   keep(): Promise<void>;
 }
@@ -439,26 +469,30 @@ async function begin(
   };
 
   return {
+    base: base && { stamp: landed!, ...base },
     committees(map) {
       if (!base?.recipients?.committees || typeof report.recipients !== "object" || !report.recipients) return;
       report.recipients.committees = moves("committee", base.recipients.committees, map);
     },
     watch(stage) {
-      if (!base) return undefined;
+      if (!base || report.mode === "changed-only") return undefined;
       const watch = watchStage(base.diff.changedDonors, movedIds);
       watches.set(stage, watch);
       return watch.onWritten;
     },
     stageDone(stage, written) {
-      const watch = watches.get(stage);
-      if (!base || !watch) return;
+      if (!base) return;
       const { wouldSend } = base.diff;
       const would = { "donor-entities": wouldSend.donors, "indiv-to-candidate": wouldSend.C, "indiv-to-committee": wouldSend.M };
-      const c = (report.stages[stage] = watch.counts(written, would[stage]));
+      const c = report.mode === "changed-only" ? unwatched(written, would[stage]) : watches.get(stage)?.counts(written, would[stage]);
+      if (!c) return;
+      report.stages[stage] = c;
+      const missed = c.missed === "not measured" ? "missed not measured"
+        : `missed ${n(c.missed.recipient_moved + c.missed.unexplained)} ` +
+          `(${n(c.missed.recipient_moved)} recipient moved, ${n(c.missed.unexplained)} unexplained)`;
       say(
         `${stage}: sent ${n(c.sent)}, would send ${n(c.would_send)}, written ${n(c.written)}, ` +
-          `missed ${n(c.missed.recipient_moved + c.missed.unexplained)} ` +
-          `(${n(c.missed.recipient_moved)} recipient moved, ${n(c.missed.unexplained)} unexplained), failed ${n(written.failed)}${c.partial ? " — PARTIAL" : ""}`,
+          `${missed}, failed ${n(written.failed)}${c.partial ? " — PARTIAL" : ""}`,
       );
       if (!c.partial && c.written !== c.changed) warn(`${stage}: ${n(c.written)} written rows came back, and the server counted ${n(c.changed)}`);
     },

@@ -56,21 +56,23 @@ export interface RecipientMoves {
   left: number;
 }
 
-/** One map against the base's. `movedIds` holds OUR ids on either side of a moved or left entry. */
+/** One map against the base's. `movedIds` holds OUR ids on either side of a moved or left entry; `fecIds` FEC's, of every entry that moved, is new or left. */
 export function compareRecipients(
   base: Readonly<Record<string, string>>,
   now: ReadonlyMap<string, string>,
-): { counts: RecipientMoves; movedIds: string[] } {
+): { counts: RecipientMoves; movedIds: string[]; fecIds: Set<string> } {
   const counts: RecipientMoves = { moved: 0, new: 0, left: 0 };
   const movedIds: string[] = [];
+  const fecIds = new Set<string>();
   const was = new Map(Object.entries(base));
   for (const [fecId, id] of was) {
     const current = now.get(fecId);
     if (current === id) continue;
     movedIds.push(id);
+    fecIds.add(fecId);
     if (current === undefined) counts.left++;
     else { counts.moved++; movedIds.push(current); }
   }
-  for (const fecId of now.keys()) if (!was.has(fecId)) counts.new++;
-  return { counts, movedIds };
+  for (const fecId of now.keys()) if (!was.has(fecId)) { counts.new++; fecIds.add(fecId); }
+  return { counts, movedIds, fecIds };
 }

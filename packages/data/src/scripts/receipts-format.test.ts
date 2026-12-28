@@ -2346,6 +2346,27 @@ test("cc-473: §5 — a version-2 report prints the rows the database refused an
   ]);
 });
 
+test("cc-488: §5 — the mode comes first; a changed-only landing's misses are not measured, and a night with no base still says what it sent", () => {
+  const v1 = LANDING.landing_shadow!.cycles["2026"]!;
+  const counts = v1.stages["donor-entities"]!;
+  const sent = { "donor-entities": 90_100, "indiv-to-candidate": 80_200, "indiv-to-committee": null };
+  const rows = (s: Partial<typeof v1>) => fecLandingRows({ ...LANDING, landing_shadow: { cycles: { "2026": { ...v1, version: 3, stage_error: null, sent, ...s } } } });
+
+  const only = { ...counts, sent: 90_100, missed: "not measured" as const, failed: 0 };
+  const live = rows({ mode: "changed-only", mode_reason: "measured from 20270117T191823Z", stages: { ...v1.stages, "donor-entities": only } });
+  assert.deepEqual(live[2], ["landing_shadow 2026: mode", "changed-only — measured from 20270117T191823Z"]);
+  assert.deepEqual(live[5], ["landing_shadow 2026: donor-entities", "sent 90,100, would send 90,000, written 41,000, missed not measured, failed 0"]);
+  assert.ok(!live.some(([key]) => key.endsWith("rows sent")), "each stage's line says it");
+
+  assert.deepEqual(rows({ mode: "whole", mode_reason: "the switch is off", base: "none", base_ok: false, reason: "no aggregate is kept" }).slice(2), [
+    ["landing_shadow 2026: mode", "whole — the switch is off"],
+    ["landing_shadow 2026: base", "none — no aggregate is kept"],
+    ["landing_shadow 2026: rows sent", "donor-entities 90,100, indiv-to-candidate 80,200, indiv-to-committee not to its end"],
+  ]);
+  assert.deepEqual(rows({ mode: null, mode_reason: null })[2], ["landing_shadow 2026: mode", "**not decided** — the stage stopped first"]);
+  assert.ok(!fecLandingRows(LANDING).flat().some((cell) => /: mode|rows sent/.test(cell)), "an older report prints as it did");
+});
+
 test("cc-471: §5 — an absent key prints none, a base given up says why, and a failed read is never none", () => {
   const none = { ...LANDING, aggregate_kept: null, landing_shadow: null };
   assert.deepEqual(fecLandingRows(none).slice(1), [["aggregate_kept", "none"], ["landing_shadow", "none"]]);

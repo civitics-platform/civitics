@@ -239,7 +239,7 @@ test("rows the database refuses are counted as failed, and are no miss", async (
   assert.deepEqual(STAGES.map((s) => results[s].failed), [0, 5, 0]);
   const c = report!.stages["indiv-to-candidate"]!;
   assert.deepEqual([c.sent, c.written, c.missed], [5, 0, NONE]);
-  assert.deepEqual([report!.version, report!.base_ok, report!.stage_error], [2, true, null]);
+  assert.deepEqual([report!.version, report!.base_ok, report!.stage_error], [3, true, null]);
   assert.ok(shadowLines().includes("[landing-shadow] indiv-to-candidate: sent 5, would send 5, written 0, missed 0 (0 recipient moved, 0 unexplained), failed 5"), shadowLines().join("\n"));
   assert.ok(shadowLines().some((l) => /^\[landing-shadow\] donor-entities: .*, failed 0$/.test(l)));
 });

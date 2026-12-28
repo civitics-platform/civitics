@@ -738,11 +738,16 @@ export function fecLandingRows(row: FecLandingRow): Array<[string, string]> {
   if (shadows.length === 0) out.push(["landing_shadow", "none"]);
   for (const [cycle, s] of shadows) {
     const at = "landing_shadow " + cycle;
+    // cc-488: what the landing sent, first. A version before 3 names none, and was whole.
+    if (s.mode !== undefined) out.push([at + ": mode", s.mode === null ? "**not decided** — the stage stopped first" : s.mode + " — " + s.mode_reason]);
     const base = s.base_ok
       ? s.base + " (download " + s.seconds.download + " s, check " + s.seconds.check + " s, merge " + s.seconds.merge + " s)"
       : s.base === "none" ? "none — " + s.reason : "**given up** on " + s.base + " — " + s.reason;
     out.push([at + ": base", base + (s.resumed ? "; resumed, this night's rows alone" : "")]);
     if (s.stage_error) out.push([at + ": the landing's stage", "**failed** — " + s.stage_error]);
+    if (!s.base_ok && s.sent) {
+      out.push([at + ": rows sent", Object.entries(s.sent).map(([stage, rows]) => stage + " " + (rows === null ? "not to its end" : n(rows))).join(", ")]);
+    }
     if (!s.base_ok) {
       // Given up part way: the counts are not read, and refused rows are the landing's own.
       for (const [stage, c] of Object.entries(s.stages)) if (c?.failed) out.push([at + ": " + stage, "**failed " + n(c.failed) + "**"]);
@@ -751,11 +756,14 @@ export function fecLandingRows(row: FecLandingRow): Array<[string, string]> {
     if (s.changed_donors !== null) out.push([at + ": changed donors", n(s.changed_donors)]);
     for (const [stage, c] of Object.entries(s.stages)) {
       if (c === null) { out.push([at + ": " + stage, "not run to its end this night"]); continue; }
-      const missed = c.missed.recipient_moved + c.missed.unexplained;
+      const m = c.missed;
+      const missed = m === "not measured" ? 0 : m.recipient_moved + m.unexplained;
       out.push([
         at + ": " + stage,
         "sent " + n(c.sent) + ", would send " + n(c.would_send) + ", written " + n(c.written) +
-          (missed === 0 ? ", missed 0" : ", **missed " + n(missed) + "** (" + n(c.missed.recipient_moved) + " recipient moved, " + n(c.missed.unexplained) + " unexplained)") +
+          (m === "not measured" ? ", missed not measured"
+            : missed === 0 ? ", missed 0"
+            : ", **missed " + n(missed) + "** (" + n(m.recipient_moved) + " recipient moved, " + n(m.unexplained) + " unexplained)") +
           (c.partial ? ", **partial**" : "") +
           (c.failed === undefined ? "" : c.failed === 0 ? ", failed 0" : ", **failed " + n(c.failed) + "**"),
       ]);
@@ -2798,8 +2806,8 @@ export function renderMarkdown(d: ReceiptsData): string {
   p("### The newest landing — what it kept, and its shadow (FIX-1533)");
   p("");
   p(
-    "Every landing still sends every row. `missed` is the rows written whose donor had not changed since the last landing: " +
-      "what a landing that sent only changed donors would have left out.",
+    "`mode` is what the landing sent. A whole one sends every row, and `missed` is the rows it wrote whose donor had not changed " +
+      "since the last landing: what a changed-only one would have left out. A changed-only one cannot say, so it reads not measured.",
   );
   p("");
   for (const line of fecLandingLines(d.fec.landing)) p(line);

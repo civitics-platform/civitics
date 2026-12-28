@@ -157,6 +157,7 @@ import {
 } from "./indiv";
 import { keepAggregate, aggregateKeptMetadata, type AggregateKept } from "./keep-aggregate";
 import { openLanding, noteStageError, type Landing } from "./landing";
+import { readLandingWhole } from "./landing-mode";
 import { keepLanded } from "./landing-record";
 import { startLandingShadow, landingShadowMetadata, type LandingShadow, type ShadowReport } from "./landing-shadow";
 import {
@@ -1168,6 +1169,11 @@ export async function aggregatePas2Text(
 // Main pipeline
 // ---------------------------------------------------------------------------
 
+export interface FecBulkRunOptions {
+  /** The nightly orchestrator's run. Any other is by hand, and its landing is whole (FIX-1533). */
+  nightly?: boolean;
+}
+
 /**
  * FIX-1067 — public entrypoint. Takes the cross-run interlock, then delegates.
  *
@@ -1182,7 +1188,7 @@ export async function aggregatePas2Text(
  * returns a clean zero result, so the caller's workflow carries on immediately
  * instead of queueing behind a run that can legitimately take three hours.
  */
-export async function runFecBulkPipeline(): Promise<PipelineResult> {
+export async function runFecBulkPipeline(opts: FecBulkRunOptions = {}): Promise<PipelineResult> {
   const lock = await acquireFecPipelineLock();
   if (!lock.acquired) {
     console.warn(
@@ -1195,7 +1201,7 @@ export async function runFecBulkPipeline(): Promise<PipelineResult> {
     return { inserted: 0, updated: 0, failed: 0, estimatedMb: 0 };
   }
   try {
-    return await runFecBulkPipelineLocked();
+    return await runFecBulkPipelineLocked(opts);
   } finally {
     await lock.release();
   }
@@ -1224,7 +1230,7 @@ async function recordSkippedRun(blockedBy: string): Promise<void> {
   }
 }
 
-async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
+async function runFecBulkPipelineLocked({ nightly = false }: FecBulkRunOptions): Promise<PipelineResult> {
   console.info("\n=== FEC bulk data pipeline (public, multi-cycle) ===");
   const logId = await startSync("fec_bulk");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1267,6 +1273,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
     console.info(`  Latest-gift date:  by the "${latestDateRule}" rule, none after its file's own day (FEC_LATEST_DATE_RULE, FIX-1535)`);
   }
   const shadowOn = readLandingShadow(); // FIX-1533
+  const forceWhole = readLandingWhole();
   // FIX-701: recipient-committee allow-list (FEC_INDIV_RECIPIENT_CMTES). Empty ⇒
   // no filter. Parsed once so the log line runs a single time; applied per-cycle
   // to both recipient maps just before streamIndiv.
@@ -1802,6 +1809,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
         // FIX-754: resume plan for this cycle. Identity = FEC HEAD Last-Modified
         // vs the stored state — see run-state.ts for the decision table.
         let indivStateSkip = false;
+        let replacesPartLanded = false; // FIX-1533: a state thrown away below had written rows
         if (!indivFailed && !isScoped && runState) {
           const plan = planCycleResume(runState, CYCLE, headProbe?.lastModified ?? null);
           if (plan === "resume" || plan === "skip-indiv") {
@@ -1833,6 +1841,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
             );
             await clearRunState(db);
             runState = null;
+            replacesPartLanded = true;
           } else if (plan === "unverifiable") {
             console.warn(
               `    ⟳ FEC HEAD failed — cannot verify fec_bulk_run_state identity; running ` +
@@ -1888,6 +1897,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
           await clearRunState(db);
           runState = null;
           cycleActiveState = null;
+          replacesPartLanded = true;
         }
 
         // FIX-961: the indiv stage's aggregates live in gzip'd sort files under
@@ -1962,8 +1972,8 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
 
                 // FIX-1533: this drop against the last one that landed, whose name
                 // is the watermark: still the previous drop's here, on a resumed
-                // night too, because it moves only when a cycle finishes. Every row
-                // is still sent; five minutes at most, and it cannot fail the stage.
+                // night too, because it moves only when a cycle finishes. Five minutes
+                // at most, and it cannot fail the stage.
                 shadow = await startLandingShadow(indivResult, {
                   cycle: CYCLE,
                   landedLastModified: indivWatermark[CYCLE]?.last_modified,
@@ -1972,12 +1982,14 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                   resumed: cycleActiveState !== null, isScoped, enabled: shadowOn,
                 });
 
-                // FIX-754: the landing's checkpoints, a new state's own or the
-                // pending one's (landing.ts). No-ops when the machinery is inactive
+                // FIX-1533: whether every row goes or the changed donors' alone, decided
+                // here once (landing.ts), and FIX-754's checkpoints: a new state's own or
+                // the pending one's. Those are no-ops when the machinery is inactive
                 // (scoped run, unverifiable identity, another cycle's state pending).
                 const land = landing = await openLanding(indivResult, {
                   db, cycle: CYCLE, fecHead: indivFecHead, latestDateRule: dateRule.rule, isScoped,
                   pending: cycleActiveState, slotFree: runState === null, candidates: index.byFecId,
+                  nightly, forceWhole, replacesPartLanded, landedLastModified: indivWatermark[CYCLE]?.last_modified, shadow,
                 });
                 if (land.saves) runState = cycleActiveState = land.state;
 
@@ -1997,14 +2009,15 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                   // the id map this used to reconstruct no longer exists.
                   console.info(`    ⟳ [donor-entities] complete in prior run — skipping (FIX-754)`);
                 } else if (stageOn("donor-entities")) {
+                  const donors = await land.donors();
                   console.info(
-                    `    Upserting ${indivResult.stats.donorRows.toLocaleString()} individual donor entities (streamed)...`,
+                    `    Upserting ${donors.total.toLocaleString()} individual donor entities (streamed)...`,
                   );
                   // isScoped ⇒ omit total_donated_cents/total_received_cents so a
                   // partial-slice run doesn't clobber existing donor aggregates.
                   const donorResult = await streamIndividualDonorEntities(
-                    indivResult.readDonorInputs(),
-                    indivResult.stats.donorRows,
+                    donors.source,
+                    donors.total,
                     isScoped,
                     land.resume("donor-entities"),
                     shadow.watch("donor-entities"),
@@ -2029,12 +2042,13 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                   // aggregate, pulled a batch at a time off the fingerprint-sorted
                   // file. The pre-1061 shape materialized 762,891 objects here for
                   // cycle 2026 (2,165,106 for 2020) before the writer saw one row.
+                  const toCandidates = await land.toCandidates();
                   console.info(
-                    `    Upserting ${indivResult.stats.candPairs.toLocaleString()} individual → candidate donation relationships (streamed)...`,
+                    `    Upserting ${toCandidates.total.toLocaleString()} individual → candidate donation relationships (streamed)...`,
                   );
                   const indivRelResult = await streamIndividualDonations({
-                    source:             indivResult.readAggregations(),
-                    totalItems:         indivResult.stats.candPairs,
+                    source:             toCandidates.source,
+                    totalItems:         toCandidates.total,
                     cycleYear:          parseInt(CYCLE, 10),
                     officialIdByCandId: index.byFecId,
                     parseDate:          parseFecDate,
@@ -2042,7 +2056,9 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                     // FIX-1106 — run identity is (cycle, FEC indiv Last-Modified),
                     // the same pair run-state.ts already resumes on, so a resumed
                     // run continues this set and a new drop starts a fresh one.
-                    emitSink:           openEmitSink(CYCLE, "fec_bulk_indiv", indivFecHead?.lastModified ?? null),
+                    // FIX-1533: a changed-only landing opens none. A set is every key of
+                    // the slice, and the audit reads what is not in it as left over.
+                    emitSink:           land.mode === "whole" ? openEmitSink(CYCLE, "fec_bulk_indiv", indivFecHead?.lastModified ?? null) : undefined,
                     onWritten:          shadow.watch("indiv-to-candidate"),
                   });
                   shadow.stageDone("indiv-to-candidate", indivRelResult);
@@ -2148,18 +2164,19 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                   console.info(`    ⟳ [indiv-to-committee] complete in prior run — skipping (FIX-754)`);
                 } else if (stageOn("indiv-to-committee")) {
                   // FIX-1061: streamed, same shape as indiv-to-candidate above.
+                  const toCommittees = await land.toCommittees();
                   console.info(
-                    `    Upserting ${indivResult.stats.cmtePairs.toLocaleString()} individual → committee donation relationships (streamed)...`,
+                    `    Upserting ${toCommittees.total.toLocaleString()} individual → committee donation relationships (streamed)...`,
                   );
                   const indivCmteRelResult = await streamIndividualToCommitteeDonations({
-                    source:           indivResult.readCommitteeAggregations(),
-                    totalItems:       indivResult.stats.cmtePairs,
+                    source:           toCommittees.source,
+                    totalItems:       toCommittees.total,
                     cycleYear:        parseInt(CYCLE, 10),
                     entityIdByCmteId: entityIdByCmteAcc,
                     parseDate:        parseFecDate,
                     resume:           land.resume("indiv-to-committee"),
                     onUnresolved:     () => { indivCmteSkippedUnresolved++; },   // FIX-686
-                    emitSink:         openEmitSink(CYCLE, "fec_bulk_indiv_to_committee", indivFecHead?.lastModified ?? null),  // FIX-1106
+                    emitSink:         land.mode === "whole" ? openEmitSink(CYCLE, "fec_bulk_indiv_to_committee", indivFecHead?.lastModified ?? null) : undefined,  // FIX-1106, FIX-1533
                     onWritten:        shadow.watch("indiv-to-committee"),
                   });
                   shadow.stageDone("indiv-to-committee", indivCmteRelResult);

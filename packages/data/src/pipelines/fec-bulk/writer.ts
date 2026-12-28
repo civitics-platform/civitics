@@ -39,6 +39,8 @@ import type { EmitKey, EmitSink } from "./emit-set";
  *  parameter is optional and the hook must handle its absence. */
 export interface WriterResume {
   progress: StageProgress | undefined;
+  /** Digest of the records this stage sends, when they are not all of them (FIX-1533). */
+  set?: string;
   onProgress: (
     processedRows: number,
     totalRows: number,
@@ -57,11 +59,13 @@ async function beginCursoredStage(
   totalRows: number,
 ): Promise<number> {
   if (!resume) return 0;
-  const { start, reset } = resolveResumeCursor(resume.progress, totalRows);
+  const { start, reset } = resolveResumeCursor(resume.progress, totalRows, resume.set);
   if (reset) {
     console.warn(
-      `    [fec-resume] ${label} rebuilt rows=${totalRows.toLocaleString()} != stored total=` +
-        `${resume.progress?.total_rows?.toLocaleString() ?? "?"} — cursor reset to 0 (idempotent re-upsert)`,
+      resume.progress?.total_rows === totalRows
+        ? `    [fec-resume] ${label}: the same ${totalRows.toLocaleString()} rows in number and not the same set — cursor reset to 0 (idempotent re-upsert)`
+        : `    [fec-resume] ${label} rebuilt rows=${totalRows.toLocaleString()} != stored total=` +
+            `${resume.progress?.total_rows?.toLocaleString() ?? "?"} — cursor reset to 0 (idempotent re-upsert)`,
     );
   }
   await resume.onProgress(start, totalRows);

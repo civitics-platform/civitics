@@ -506,12 +506,12 @@ test("no committee map is kept as null and said; a run whose aggregate is not ke
   } finally { removeTmp(dir); removeTmp(bucket); }
 });
 
-test("two maps compared: moved, new and left, and our ids on either side of a moved or left entry", () => {
+test("two maps compared: moved, new and left, our ids on either side of a moved or left entry, and FEC's of all three", () => {
   const base = { H1: "a", H2: "b", H3: "c", H4: "d" };
   assert.deepEqual(compareRecipients(base, new Map([["H1", "a"], ["H2", "z"], ["H4", "d"], ["H5", "e"]])), {
-    counts: { moved: 1, new: 1, left: 1 }, movedIds: ["b", "z", "c"],
+    counts: { moved: 1, new: 1, left: 1 }, movedIds: ["b", "z", "c"], fecIds: new Set(["H2", "H3", "H5"]),
   });
-  assert.deepEqual(compareRecipients(base, new Map(Object.entries(base))), { counts: { moved: 0, new: 0, left: 0 }, movedIds: [] });
+  assert.deepEqual(compareRecipients(base, new Map(Object.entries(base))), { counts: { moved: 0, new: 0, left: 0 }, movedIds: [], fecIds: new Set() });
 });
 
 test("a recipients file of another version is refused", () => {
