@@ -18,7 +18,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { resolveEmitRun, type EmitRun } from "./audit-fec-emit-residue";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { Client } from "pg";
+import { emitRunId } from "../pipelines/fec-bulk/emit-set";
+import { resolveEmitRun, resolveRun, type EmitRun } from "./audit-fec-emit-residue";
 
 let seq = 0;
 function row(p: Partial<EmitRun> & { started_at: string }): EmitRun {
@@ -124,4 +128,55 @@ test("a run both complete AND superseded is used — completion wins", () => {
   const v = resolveEmitRun([r]);
   assert.equal(v.kind, "use");
   assert.equal(v.kind === "use" && v.run.run_id, r.run_id);
+});
+
+// ---------------------------------------------------------------------------
+// FIX-1533 (cc-488) — an individual slice is judged by the last drop's own run
+// ---------------------------------------------------------------------------
+
+const WHOLE_DROP = "Sun, 03 Jan 2027 19:18:23 GMT", LATER_DROP = "Sun, 10 Jan 2027 19:11:02 GMT";
+/** The two reads resolveRun makes: the slice's runs, and the watermark. */
+const reading = (runs: EmitRun[], landed: string | null) => {
+  const asked: string[] = [];
+  const query = async (sql: string, params: unknown[]) => {
+    asked.push(sql);
+    if (sql.includes("fec_emit_runs")) return { rows: runs };
+    assert.match(sql, /fec_indiv_watermark/);
+    assert.deepEqual(params, ["2026"]);
+    return { rows: landed === null ? [] : [{ last_modified: landed }] };
+  };
+  return { asked, client: { query } as unknown as Client };
+};
+const completeRun = (lastModified: string): EmitRun =>
+  row({ started_at: "2027-01-03T21:40", complete_at: "2027-01-03T23:08", keys: "1361829", run_id: emitRunId(2026, lastModified) });
+
+for (const source of ["fec_bulk_indiv", "fec_bulk_indiv_to_committee"] as const) {
+  test(`${source}: the last drop's run is used; after a changed-only landing the older set is refused`, async () => {
+    const own = await resolveRun(reading([completeRun(WHOLE_DROP)], WHOLE_DROP).client, 2026, source);
+    assert.equal(own.kind, "use");
+
+    const older = await resolveRun(reading([completeRun(WHOLE_DROP)], LATER_DROP).client, 2026, source);
+    assert.equal(older.kind === "refuse" && older.reason, "another-drop");
+    assert.match((older as { why: string }).why, /the last drop landed is Sun, 10 Jan 2027 19:11:02 GMT/);
+
+    const unknown = await resolveRun(reading([completeRun(WHOLE_DROP)], null).client, 2026, source);
+    assert.equal(unknown.kind === "refuse" && unknown.reason, "another-drop", "a watermark that is not there places nothing");
+  });
+}
+
+test("a pac slice keeps today's guards: its run is a process's, and the watermark is not read", async () => {
+  const { client, asked } = reading([row({ started_at: "2027-01-10T21:11", complete_at: "2027-01-10T21:12", keys: "128991" })], LATER_DROP);
+  assert.equal((await resolveRun(client, 2026, "fec_bulk_pac")).kind, "use");
+  assert.equal(asked.length, 1);
+});
+
+test("the older refusals come first, and the remediation asks the same of its manifest's run before it reads a row", async () => {
+  const inFlight = await resolveRun(reading([row({ started_at: "2027-01-10" }), completeRun(WHOLE_DROP)], LATER_DROP).client, 2026, "fec_bulk_indiv");
+  assert.equal(inFlight.kind === "refuse" && inFlight.reason, "incomplete");
+
+  // Its module runs on import, so this one is read, not called.
+  const script = fs.readFileSync(path.join(__dirname, "remediate-fec-emit-residue.ts"), "utf8");
+  const guard = script.indexOf("await otherDropRefusal(client, { runId, cycleYear: cycle, source: source as EmitSource })");
+  assert.ok(guard > 0 && guard < script.indexOf("-- Keyed re-check on this environment"));
+  assert.match(script.slice(guard, guard + 700), /process\.exit\(2\)/);
 });

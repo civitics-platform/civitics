@@ -11,7 +11,7 @@
  * total_received_cents, official_donor_totals, the donor rollup MV, the treemap
  * brackets and the graph money branch.
  *
- * WHY IT REFUSES. Two guards, both of which can fire, and neither is decorative:
+ * WHY IT REFUSES. Three guards, each of which can fire, and none is decorative:
  *
  *   (1) complete_at IS NULL — the run was killed, or is mid-resume, or its
  *       watermark persist failed. Its emit set is a PREFIX of the true set, and
@@ -23,6 +23,11 @@
  *       15:12 UTC. If the ledger survived and the keys did not, every row in the
  *       slice would look like residue — the largest possible wrong answer. The
  *       count cross-check turns that into a refusal.
+ *
+ *   (3) an individual slice whose newest complete run is not the watermark's own
+ *       drop (FIX-1533). A changed-only landing records no set, so the set in hand
+ *       is an older drop's and every row landed since would look like residue. The
+ *       next whole landing, the first of a month at the latest, opens the slice.
  *
  * OUTPUT is per-RECIPIENT, because FIX-1106 measured the residue as
  * per-recipient and not per-donor (Ossoff reproduces the harness exactly: zero
@@ -42,6 +47,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { constructDbUrlFromEnv, envLabel, usd } from "./fec-orphan-classify";
 import { resolveUnderRepoRoot } from "../lib/repo-root";
+import { otherDropRefusal } from "../pipelines/fec-bulk/emit-set";
 
 const SOURCES = ["fec_bulk_indiv", "fec_bulk_indiv_to_committee", "fec_bulk_pac"] as const;
 type Source = (typeof SOURCES)[number];
@@ -87,7 +93,8 @@ function arg(argv: string[], flag: string): string | null {
 export type RunVerdict =
   | { kind: "use"; run: EmitRun }
   | { kind: "none" }
-  | { kind: "refuse"; reason: "incomplete" | "superseded-prefix"; run: EmitRun };
+  | { kind: "refuse"; reason: "incomplete" | "superseded-prefix"; run: EmitRun }
+  | { kind: "refuse"; reason: "another-drop"; run: EmitRun; why: string };
 
 /**
  * Guard 1 — which run's emit set may this slice be judged against.
@@ -124,7 +131,8 @@ export function resolveEmitRun(rowsNewestFirst: readonly EmitRun[]): RunVerdict 
   return { kind: "none" };
 }
 
-async function resolveRun(client: Client, cycle: number, source: Source): Promise<RunVerdict> {
+/** Guards 1 and 3: the slice's run, or why none may judge it. */
+export async function resolveRun(client: Client, cycle: number, source: Source): Promise<RunVerdict> {
   const rows = await q<EmitRun>(
     client,
     `SELECT run_id::text, cycle_year, source, started_at::text, complete_at::text,
@@ -134,7 +142,10 @@ async function resolveRun(client: Client, cycle: number, source: Source): Promis
       ORDER BY started_at DESC`,
     [cycle, source],
   );
-  return resolveEmitRun(rows);
+  const verdict = resolveEmitRun(rows);
+  if (verdict.kind !== "use") return verdict;
+  const why = await otherDropRefusal(client, { runId: verdict.run.run_id, cycleYear: cycle, source });
+  return why === null ? verdict : { kind: "refuse", reason: "another-drop", run: verdict.run, why };
 }
 
 /**
@@ -255,6 +266,17 @@ async function main(): Promise<void> {
           `  after the last complete set. The older complete set's absences would delete\n` +
           `  rows that prefix emitted -- the same reason this guard is "newest" and not\n` +
           `  "newest complete". Wait for a run that completes cycle ${cycle}.`,
+      );
+      process.exit(2);
+    }
+    if (verdict.kind === "refuse") {
+      const { run: older, why } = verdict as Extract<RunVerdict, { reason: "another-drop" }>;
+      console.error(
+        `REFUSING -- the newest complete run for this slice is not the last drop's (FIX-1533).\n` +
+          `  run_id ${older.run_id}  complete_at ${older.complete_at}\n` +
+          `  ${why}.\n` +
+          `  Rows landed since that set would look like residue. Wait for a whole landing of\n` +
+          `  cycle ${cycle}: the first drop of a month is one, and FEC_LANDING_WHOLE=1 makes one.`,
       );
       process.exit(2);
     }

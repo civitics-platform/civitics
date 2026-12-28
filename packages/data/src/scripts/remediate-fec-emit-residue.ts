@@ -44,6 +44,7 @@ import {
 import { readOwnerSchedulesOnce } from "../lib/cron-job-pipelines";
 import { drainFrRewrite, isCancellation } from "../lib/fr-rewrite-drain";
 import { runUnderProdSession } from "../lib/prod-session";
+import { otherDropRefusal, type EmitSource } from "../pipelines/fec-bulk/emit-set";
 
 /** Above this the vacuum answer stops being "let the Monday job collect it". */
 const SUPERVISED_VACUUM_ROWS = 1_000_000;
@@ -151,6 +152,19 @@ async function main(): Promise<void> {
       console.error(
         `\nFAIL REFUSING -- emit-set key count moved (ledger ${runRow.keys}, present ${presentRow?.n}).\n` +
           `  fec_emit_keys is UNLOGGED; a crash truncates it. Re-run the ingest and re-audit.`,
+      );
+      process.exit(2);
+    }
+
+    // FIX-1533 -- and it must still be the last drop's. A changed-only landing since
+    // the manifest was cut records no set, so the run above would still read complete
+    // and whole while the rows that landing wrote are not in it.
+    const otherDrop = await otherDropRefusal(client, { runId, cycleYear: cycle, source: source as EmitSource });
+    if (otherDrop) {
+      console.error(
+        `\nFAIL REFUSING -- the manifest's run ${runId} is not the last drop's.\n` +
+          `  ${otherDrop}.\n` +
+          `  Re-audit after a whole landing of cycle ${cycle} and cut a fresh manifest.`,
       );
       process.exit(2);
     }
