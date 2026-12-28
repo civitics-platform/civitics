@@ -21,7 +21,7 @@ import {
   BASE_DROP, NEXT_DROP, DROP_1, DROP_2, PROD_LIKE, bucketIn, landDrop, type LandingMaps, type LandingOptions,
 } from "../../__tests__/lib/landing-fixture";
 import { createEmitSink, emitRunId } from "./emit-set";
-import { CHANGED_ONLY_SWITCH_KEY, readLandingWhole, recordsOfDonors, switchRefusal } from "./landing-mode";
+import { CHANGED_ONLY_SWITCH_KEY, PART_LANDED_KEY, notePartLanded, readLandingWhole, recordsOfDonors, switchRefusal } from "./landing-mode";
 import { keepLanded, type LandedRecord } from "./landing-record";
 import { FEC_CYCLE_WATERMARK_KEY, FEC_RUN_STATE_KEY, createRunState, markStageComplete, parseRunState } from "./run-state";
 
@@ -167,6 +167,9 @@ test("each thing that makes a landing whole: its reason, and every row sent", as
     ["FEC_LANDING_WHOLE",    /^FEC_LANDING_WHOLE is set$/,                           () => undefined, { landing: { forceWhole: true } }],
     ["by hand",              /^the run was started by hand$/,                        () => undefined, { landing: { nightly: false } }],
     ["older one in part",    /^an older drop landed in part before this one replaced it$/, () => undefined, { landing: { replacesPartLanded: true } }],
+    ["one in part, noted",   /^an older drop landed in part, and nothing has finished since \(Thu, 17 Dec 2026 10:00:00 GMT\)$/, () => { pg.state.set(PART_LANDED_KEY, { "2026": "Thu, 17 Dec 2026 10:00:00 GMT" }); }],
+    ["a note not a date",    /^an older drop landed in part, and nothing has finished since \(x\)$/, () => { pg.state.set(PART_LANDED_KEY, { "2026": "x" }); }],
+    ["two cycles listed",    /^the run lists 2 cycles' individual files, and their donors share rows$/, () => undefined, { landing: { cyclesListed: 2 } }],
     ["scoped",               /^a scoped run$/,                                       () => undefined, { landing: { isScoped: true } }],
     ["local",                /^no base to compare with: the database is local/,      () => undefined, { deps: { env: { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" } as unknown as NodeJS.ProcessEnv } }],
     ["shadow off",           /^no base to compare with: FEC_LANDING_SHADOW=off$/,    () => undefined, { input: { enabled: false } }],
@@ -339,6 +342,45 @@ test("a drop that landed in part and was replaced: what it changed and the next 
   assert.equal(adams(), 99_900);
   await drop(NEXT_DROP, { lastModified: "Sun, 27 Dec 2026 19:10:20 GMT", landing: { replacesPartLanded: true } });
   assert.equal(adams(), 50_000);
+});
+
+test("the note of a part-landed drop outlives the run that threw its state away, and stops counting once a landing has finished", async () => {
+  const raised = BASE_DROP.map((r) => (r.name === "ADAMS, ANN" ? { ...r, amt: 999 } : r));
+  const adams = () => {
+    const donor = pg.rows("financial_entities").find((r) => r["donor_fingerprint"] === "ADAMS ANN|45402")!["id"];
+    return pg.rows("financial_relationships").find((r) => r["from_id"] === donor)!["amount_cents"];
+  };
+  await landBase();
+  const between = "Thu, 17 Dec 2026 10:00:00 GMT";
+  await drop(raised, { lastModified: between, kill: { stage: "indiv-to-committee", item: 0 } });
+  // A newer drop: index.ts notes the state's own, throws the state away, and the runner dies before the new landing begins.
+  await notePartLanded(pg.db, "2026", between);
+  pg.state.delete(FEC_RUN_STATE_KEY);
+  on();
+  assert.equal(adams(), 99_900);
+  const next = await drop(NEXT_DROP, {});
+  assert.match(next.state!.landing_mode_reason!, /^an older drop landed in part, and nothing has finished since/);
+  assert.equal(adams(), 50_000);
+
+  // It finished, so it is the base, and the note is older than it.
+  markStageComplete(next.state!, "independent-expenditures");
+  await keepLanded(next.state!, dir, { upload: bucket.upload, env: PROD_LIKE });
+  pg.state.delete(FEC_RUN_STATE_KEY);
+  const after = await drop(NEXT_DROP, { lastModified: "Sun, 27 Dec 2026 19:10:20 GMT", landed: DROP_2 });
+  assert.equal(after.state!.landing_mode, "changed-only", after.state!.landing_mode_reason);
+});
+
+test("a landing that may not save its state notes its drop as it begins; one that may does not", async () => {
+  await drop(NEXT_DROP, {});
+  assert.equal(pg.state.has(PART_LANDED_KEY), false);
+  pg.state.clear();
+  pg.state.set(PART_LANDED_KEY, { "2028": DROP_1 });
+  await drop(NEXT_DROP, { landing: { slotFree: false } });
+  assert.deepEqual(pg.state.get(PART_LANDED_KEY), { "2028": DROP_1, "2026": DROP_2 });
+
+  warnings = [];
+  await notePartLanded({ from: () => { throw new Error("timeout"); } }, "2026", DROP_2);
+  assert.deepEqual(warnings.length, 1, "a failure is one warning, and no error");
 });
 
 test("a cursor whose count matches and whose set does not starts at row 0", async () => {

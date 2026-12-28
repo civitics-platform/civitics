@@ -157,7 +157,7 @@ import {
 } from "./indiv";
 import { keepAggregate, aggregateKeptMetadata, type AggregateKept } from "./keep-aggregate";
 import { openLanding, noteStageError, type Landing } from "./landing";
-import { readLandingWhole } from "./landing-mode";
+import { notePartLanded, readLandingWhole } from "./landing-mode";
 import { keepLanded } from "./landing-record";
 import { startLandingShadow, landingShadowMetadata, type LandingShadow, type ShadowReport } from "./landing-shadow";
 import {
@@ -1839,6 +1839,7 @@ async function runFecBulkPipelineLocked({ nightly = false }: FecBulkRunOptions):
                 `(stored "${runState.fec_last_modified}" vs FEC "${headProbe?.lastModified}"); ` +
                 `discarding and starting cycle ${CYCLE} fresh (FIX-754)`,
             );
+            await notePartLanded(db, CYCLE, runState.fec_last_modified); // FIX-1533, before the state goes
             await clearRunState(db);
             runState = null;
             replacesPartLanded = true;
@@ -1894,6 +1895,7 @@ async function runFecBulkPipelineLocked({ nightly = false }: FecBulkRunOptions):
             `    ⟳ downloaded ${indivName} Last-Modified "${indivFecHead?.lastModified}" != ` +
               `state "${cycleActiveState.fec_last_modified}" — discarding state, running cycle ${CYCLE} fresh (FIX-754)`,
           );
+          await notePartLanded(db, CYCLE, cycleActiveState.fec_last_modified);
           await clearRunState(db);
           runState = null;
           cycleActiveState = null;
@@ -1989,7 +1991,8 @@ async function runFecBulkPipelineLocked({ nightly = false }: FecBulkRunOptions):
                 const land = landing = await openLanding(indivResult, {
                   db, cycle: CYCLE, fecHead: indivFecHead, latestDateRule: dateRule.rule, isScoped,
                   pending: cycleActiveState, slotFree: runState === null, candidates: index.byFecId,
-                  nightly, forceWhole, replacesPartLanded, landedLastModified: indivWatermark[CYCLE]?.last_modified, shadow,
+                  nightly, forceWhole, replacesPartLanded, cyclesListed: new Set(INDIV_CYCLES).size,
+                  landedLastModified: indivWatermark[CYCLE]?.last_modified, shadow,
                 });
                 if (land.saves) runState = cycleActiveState = land.state;
 

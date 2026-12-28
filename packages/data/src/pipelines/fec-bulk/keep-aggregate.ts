@@ -8,14 +8,16 @@
  * are done, and R2 holds the raw zip under one name per cycle.
  *
  * So the two files and a manifest go to R2 after the sort, and the maps the two
- * donation writers are handed go beside them (cc-471, recipients.ts). No writer,
- * cursor, emit set or watermark knows this module exists.
+ * donation writers are handed go beside them (cc-471, recipients.ts). The next
+ * landing merges its own against them, and may be measured from them (landing.ts).
  *
  *   fec/<cycle>/aggregate/<stamp>/agg.sorted.gz
  *   fec/<cycle>/aggregate/<stamp>/meta.sorted.gz
  *   fec/<cycle>/aggregate/<stamp>/manifest.json      (last: its presence means
  *                                                     both files are whole)
  *   fec/<cycle>/aggregate/<stamp>/recipients.json.gz (when both maps are built)
+ *   fec/<cycle>/aggregate/<stamp>/landed.json        (once the watermark is saved:
+ *                                                     landing-record.ts)
  *
  * `<stamp>` is the indiv file's FEC Last-Modified, the identity a run already
  * has (run-state.ts), so a resumed night overwrites its own key.

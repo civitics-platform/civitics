@@ -136,14 +136,14 @@ test("a run both complete AND superseded is used — completion wins", () => {
 
 const WHOLE_DROP = "Sun, 03 Jan 2027 19:18:23 GMT", LATER_DROP = "Sun, 10 Jan 2027 19:11:02 GMT";
 /** The two reads resolveRun makes: the slice's runs, and the watermark. */
-const reading = (runs: EmitRun[], landed: string | null) => {
+const reading = (runs: EmitRun[], landed: string | null, unfinished: string | null = null) => {
   const asked: string[] = [];
   const query = async (sql: string, params: unknown[]) => {
     asked.push(sql);
     if (sql.includes("fec_emit_runs")) return { rows: runs };
     assert.match(sql, /fec_indiv_watermark/);
     assert.deepEqual(params, ["2026"]);
-    return { rows: landed === null ? [] : [{ last_modified: landed }] };
+    return { rows: [{ last_modified: landed, unfinished }] };
   };
   return { asked, client: { query } as unknown as Client };
 };
@@ -158,6 +158,11 @@ for (const source of ["fec_bulk_indiv", "fec_bulk_indiv_to_committee"] as const)
     const older = await resolveRun(reading([completeRun(WHOLE_DROP)], LATER_DROP).client, 2026, source);
     assert.equal(older.kind === "refuse" && older.reason, "another-drop");
     assert.match((older as { why: string }).why, /the last drop landed is Sun, 10 Jan 2027 19:11:02 GMT/);
+
+    // Begun, killed, and still the watermark's own set: a changed-only landing opens none of its own.
+    const begun = await resolveRun(reading([completeRun(WHOLE_DROP)], WHOLE_DROP, LATER_DROP).client, 2026, source);
+    assert.equal(begun.kind === "refuse" && begun.reason, "another-drop");
+    assert.match((begun as { why: string }).why, /the landing of drop Sun, 10 Jan 2027 19:11:02 GMT is not finished/);
 
     const unknown = await resolveRun(reading([completeRun(WHOLE_DROP)], null).client, 2026, source);
     assert.equal(unknown.kind === "refuse" && unknown.reason, "another-drop", "a watermark that is not there places nothing");

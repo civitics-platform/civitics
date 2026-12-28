@@ -74,6 +74,7 @@ import {
   escapeField,
   unescapeField,
   KEY_FIELD_SEP,
+  openSortedGroups,
   type SortedGroups,
   type ExternalSortStats,
 } from "../../lib/external-sort";
@@ -1005,6 +1006,31 @@ export async function streamIndivText(
 // ---------------------------------------------------------------------------
 // Result adapters
 // ---------------------------------------------------------------------------
+
+/**
+ * The stage's result over two merged files kept from an earlier run, for a
+ * rehearsal to land (scripts/fec-landing-rehearsal.ts, cc-488). The pipeline never
+ * calls it. The files are the caller's: `dispose()` leaves them. The small-dollar
+ * brackets are not in a kept aggregate, so there are none.
+ */
+export function openKeptAggregate(
+  files: { agg: string; meta: string },
+  stats: Pick<IndivStreamStats, "donorRows" | "candPairs" | "cmtePairs">,
+  latestDateRule: LatestDateRule,
+  latestDateBound: string | null,
+): IndivStreamResult {
+  const kept = <T>(file: string, decode: (payload: string) => T): SortedGroups<T> => ({
+    groupCount:  0,
+    outputBytes: fs.statSync(file).size,
+    outputPath:  file,
+    dispose:     async () => undefined,
+    [Symbol.asyncIterator]: () => openSortedGroups(file, decode)[Symbol.asyncIterator](),
+  });
+  const result = makeExternalResult(
+    kept(files.agg, aggCodec(latestDateRule).decode), kept(files.meta, META_CODEC.decode), [], path.dirname(files.agg), latestDateRule, latestDateBound,
+  );
+  return { ...result, stats: { ...EMPTY_STATS, ...stats }, dispose: async () => undefined };
+}
 
 const EMPTY_STATS: IndivStreamStats = {
   linesRead: 0, passedTxType: 0, passedCmte: 0, passedCand: 0,

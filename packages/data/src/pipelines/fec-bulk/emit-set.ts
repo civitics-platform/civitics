@@ -55,19 +55,22 @@ export function emitRunId(cycleYear: number, lastModified: string | null): strin
  * individual slices, so after one the newest complete set is an older drop's.
  * What that set lacks is not left over: the rows landed since are in it as well.
  * Such a slice may be judged only while its newest complete run is of the drop
- * the watermark names. The pac slices have a run a process and no watermark, and
- * keep the guards they had.
+ * the watermark names, and no landing of the cycle is unfinished: one that sends
+ * only what changed opens no set, so nothing else would say that it has begun. The
+ * pac slices have a run a process and no watermark, and keep the guards they had.
  */
 export async function otherDropRefusal(
   client: Pick<Client, "query">,
   run: { runId: string; cycleYear: number; source: EmitSource },
 ): Promise<string | null> {
   if (run.source === "fec_bulk_pac") return null;
-  const { rows } = await client.query<{ last_modified: string | null }>(
-    `SELECT value -> $1 ->> 'last_modified' AS last_modified
-       FROM public.pipeline_state WHERE key = 'fec_indiv_watermark'`,
+  const { rows } = await client.query<{ last_modified: string | null; unfinished: string | null }>(
+    `SELECT (SELECT value -> $1 ->> 'last_modified' FROM public.pipeline_state WHERE key = 'fec_indiv_watermark') AS last_modified,
+            (SELECT value ->> 'fec_last_modified' FROM public.pipeline_state WHERE key = 'fec_bulk_run_state' AND value ->> 'cycle' = $1) AS unfinished`,
     [String(run.cycleYear)],
   );
+  const unfinished = rows[0]?.unfinished ?? null;
+  if (unfinished !== null) return `the landing of drop ${unfinished} is not finished (pipeline_state.fec_bulk_run_state)`;
   const landed = rows[0]?.last_modified ?? null;
   if (landed === null) return `no drop of cycle ${run.cycleYear} is in pipeline_state.fec_indiv_watermark, so the set cannot be placed`;
   const own = emitRunId(run.cycleYear, landed);

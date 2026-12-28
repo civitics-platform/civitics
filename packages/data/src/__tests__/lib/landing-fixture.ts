@@ -125,29 +125,39 @@ export interface LandingOptions {
   /** Where the run state is kept. Without one the landing saves none, as beside another's pending state. */
   db?: unknown;
   /** Defaults: the nightly's run, FEC_LANDING_WHOLE unset. */
-  landing?: Partial<Pick<LandingInput, "nightly" | "forceWhole" | "replacesPartLanded" | "isScoped" | "slotFree">>;
+  landing?: Partial<Pick<LandingInput, "nightly" | "forceWhole" | "replacesPartLanded" | "cyclesListed" | "isScoped" | "slotFree">>;
   /** The emit sets a whole landing opens. */
   sinks?: Partial<Record<CursoredStage, EmitSink>>;
   /** The runner dies when this stage asks for this item: nothing after it runs, no catch, no finally. */
-  kill?: { stage: CursoredStage; item: number };
+  kill?: { stage: CursoredStage; item: number; exit?: () => never };
+  /** The recipient committees' upsert, or on a later night their read: fills `maps.committees` for the ones named. */
+  recipientEntities?: (named: ReadonlySet<string>, doneBefore: boolean) => Promise<void>;
+  /** Around each stage, to time it. */
+  around?: <T>(stage: string, run: () => Promise<T>) => Promise<T>;
   /** Each reading is 21 s after the last, so that every batch's cursor is saved. */
   everyCheckpoint?: boolean;
 }
 
+/** pipeline_state for a landing given none: it reads empty, and keeps nothing. */
+const NO_STATE = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }), upsert: async () => ({ error: null }) }) };
+
 class Killed extends Error {}
-async function* killedAt<T>(source: AsyncIterable<T>, item: number): AsyncGenerator<T> {
+async function* killedAt<T>(source: AsyncIterable<T>, { item, exit }: NonNullable<LandingOptions["kill"]>): AsyncGenerator<T> {
   let n = 0;
-  for await (const x of source) { if (n++ === item) throw new Killed(); yield x; }
+  for await (const x of source) { if (n++ === item) { exit?.(); throw new Killed(); } yield x; }
+}
+
+export interface Landed { results: Record<CursoredStage, StreamedUpsertResult>; report: ShadowReport | null; state: FecBulkRunState | null; killed: boolean }
+type Bucket = Pick<ReturnType<typeof bucketIn>, "upload" | "download">;
+
+/** One landing's night over a small file. */
+export async function landDrop(work: string, rows: FixtureRow[], bucket: Bucket, o: LandingOptions): Promise<Landed> {
+  return landResult(await streamFixture(work, rows), bucket, o);
 }
 
 /** One landing's night, in index.ts's order. `results` holds the stages that ran to their end this night. */
-export async function landDrop(
-  work: string,
-  rows: FixtureRow[],
-  bucket: Pick<ReturnType<typeof bucketIn>, "upload" | "download">,
-  o: LandingOptions,
-): Promise<{ results: Record<CursoredStage, StreamedUpsertResult>; report: ShadowReport | null; state: FecBulkRunState | null; killed: boolean }> {
-  const result = await streamFixture(work, rows);
+export async function landResult(result: IndivStreamResult, bucket: Bucket, o: LandingOptions): Promise<Landed> {
+  const around = o.around ?? (<T>(_stage: string, run: () => Promise<T>) => run());
   const fecHead = { lastModified: o.lastModified, etag: null, contentLength: 1 };
   const isScoped = o.input?.isScoped ?? false;
   const keeping = keepAggregate(result, { cycle: "2026", fecHead, isScoped }, { upload: bucket.upload, env: PROD_LIKE });
@@ -155,25 +165,25 @@ export async function landDrop(
   let shadow: LandingShadow | null = null, landing: Landing | null = null, report: ShadowReport | null = null, killed = false;
   try {
     const pending = o.db ? await loadRunState(o.db) : null;
-    const started = shadow = await startLandingShadow(
+    const started = shadow = await around("compare", () => startLandingShadow(
       result,
       { cycle: "2026", landedLastModified: o.landed, fecHead, candidates: o.maps.candidates, resumed: pending !== null, isScoped, enabled: true, ...o.input },
       { ...bucket, env: PROD_LIKE, ...o.deps },
-    );
+    ));
     let clock = Date.now();
     const land = landing = await openLanding(
       result,
       {
-        db: o.db, cycle: "2026", fecHead, latestDateRule: "text", isScoped, pending, slotFree: o.db !== undefined && pending === null,
-        candidates: o.maps.candidates, nightly: true, forceWhole: false, replacesPartLanded: false, landedLastModified: o.landed, shadow: started, ...o.landing,
+        db: o.db ?? NO_STATE, cycle: "2026", fecHead, latestDateRule: "text", isScoped, pending, slotFree: o.db !== undefined && pending === null,
+        candidates: o.maps.candidates, nightly: true, forceWhole: false, replacesPartLanded: false, cyclesListed: 1, landedLastModified: o.landed, shadow: started, ...o.landing,
       },
       { now: o.everyCheckpoint ? () => (clock += 21_000) : undefined, download: bucket.download, timeoutMs: o.deps?.smallTimeoutMs },
     );
     const source = <T>(stage: CursoredStage, items: AsyncIterable<T>): AsyncIterable<T> =>
-      o.kill?.stage === stage ? killedAt(items, o.kill.item) : items;
+      o.kill?.stage === stage ? killedAt(items, o.kill) : items;
     const run = async (stage: CursoredStage, write: () => Promise<StreamedUpsertResult>): Promise<void> => {
       if (land.saves && stageIsComplete(land.state, stage)) return;
-      const r = results[stage] = await write();
+      const r = results[stage] = await around(stage, write);
       started.stageDone(stage, r);
       land.stageDone(stage, r);
       await land.complete(stage);
@@ -193,11 +203,15 @@ export async function landDrop(
         parseDate: parseFecDate, resume: land.resume("indiv-to-candidate"), emitSink: sink("indiv-to-candidate"), onWritten: started.watch("indiv-to-candidate"),
       });
     });
-    if (!land.saves || !stageIsComplete(land.state, "recipient-entities")) await land.complete("recipient-entities");
+    const named = new Set<string>();
+    await around("recipient-entities", async () => {
+      for await (const agg of result.readCommitteeAggregations()) named.add(agg.cmteId);
+      const doneBefore = land.saves && stageIsComplete(land.state, "recipient-entities");
+      await o.recipientEntities?.(named, doneBefore);
+      if (!doneBefore) await land.complete("recipient-entities");
+    });
     void keeping.keepRecipients(o.maps);
     started.committees(o.maps.committees);
-    const named: string[] = [];
-    for await (const agg of result.readCommitteeAggregations()) named.push(agg.cmteId);
     land.committees(o.maps.committees, named);
     await run("indiv-to-committee", async () => {
       const send = await land.toCommittees();

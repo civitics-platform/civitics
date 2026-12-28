@@ -51,6 +51,64 @@ export function readLandingWhole(raw: string | undefined = process.env.FEC_LANDI
 }
 
 // ---------------------------------------------------------------------------
+// A drop that wrote rows and never finished
+// ---------------------------------------------------------------------------
+
+/**
+ * `pipeline_state` key: the last drop of a cycle that may have landed in part,
+ * `{"2026": "<its Last-Modified>"}`.
+ *
+ * WHY: a donor that changed in that drop and changed back in the next compares as
+ * unchanged against the base, and is stored as the drop between left it. The run
+ * state says that a landing is unfinished, but it is thrown away when a newer drop
+ * replaces it, and some landings may not save one. This outlives both.
+ *
+ * It needs no clearing. It counts only while it is newer than the base, and the
+ * next landing that finishes becomes the base.
+ */
+export const PART_LANDED_KEY = "fec_landing_part_landed";
+
+/** Note `lastModified` for `cycle`; a drop FEC gave no date is noted as now. Never throws: a failure is one warning. */
+export async function notePartLanded(db: Db, cycle: string, lastModified: string | null): Promise<void> {
+  try {
+    const { data, error } = await db.from("pipeline_state").select("value").eq("key", PART_LANDED_KEY).maybeSingle();
+    if (error) throw new Error(error.message);
+    const value = { ...((data?.value ?? {}) as Record<string, string>), [cycle]: lastModified ?? new Date().toUTCString() };
+    const saved = await db.from("pipeline_state").upsert({ key: PART_LANDED_KEY, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    if (saved.error) throw new Error(saved.error.message);
+  } catch (err) {
+    console.warn(`    ! [landing-mode] cycle ${cycle}'s part-landed drop was not noted: ${err instanceof Error ? err.message : String(err)} (FIX-1533)`);
+  }
+}
+
+/** Why a part-landed drop makes the base no measure of what is stored, or null. Throws when it cannot be read. */
+async function partLandedRefusal(db: Db, cycle: string, landedLastModified: string | null | undefined): Promise<string | null> {
+  const { data, error } = await db.from("pipeline_state").select("value").eq("key", PART_LANDED_KEY).maybeSingle();
+  if (error) throw new Error(`${PART_LANDED_KEY}: ${error.message}`);
+  const noted = (data?.value as Record<string, unknown> | null | undefined)?.[cycle];
+  if (noted === undefined) return null;
+  const [part, base] = [parseLastModified(String(noted)), parseLastModified(landedLastModified)];
+  if (part && base && part.getTime() <= base.getTime()) return null;
+  return `an older drop landed in part, and nothing has finished since (${String(noted)})`;
+}
+
+/** Why no landing of this run may be changed-only, whatever its base: the switch, how the run began, what it shares. Null when one may. */
+export async function runRefusal(
+  db: Db,
+  run: { cycle: string; nightly: boolean; saves: boolean; cyclesListed: number; replacesPartLanded: boolean; landedLastModified: string | null | undefined },
+): Promise<string | null> {
+  const off = await switchRefusal(db);
+  if (off) return off;
+  if (!run.nightly) return "the run was started by hand";
+  // A donor's row has no cycle, and each cycle's landing writes its own name, place
+  // and job over it. The base is one cycle's, and cannot tell what another's wrote.
+  if (run.cyclesListed > 1) return `the run lists ${run.cyclesListed} cycles' individual files, and their donors share rows`;
+  if (run.replacesPartLanded) return "an older drop landed in part before this one replaced it";
+  if (!run.saves) return "its run state cannot be saved: another landing's is pending, or FEC gave the file no Last-Modified";
+  return partLandedRefusal(db, run.cycle, run.landedLastModified);
+}
+
+// ---------------------------------------------------------------------------
 // The base
 // ---------------------------------------------------------------------------
 

@@ -28,7 +28,7 @@ import { downloadCacheObjectToDisk } from "@civitics/db/server-storage";
 import type { IndivAggregation, IndivCommitteeAggregation, IndivDonorInput, IndivStreamResult } from "./indiv";
 import { SMALL_OBJECT_TIMEOUT_MS, aggregateKeyPrefix, sha256OfFile, within } from "./keep-aggregate";
 import {
-  baseUnusable, countOf, donorsChanged, landedRefusal, movedRecipients, recordsOfDonors, switchRefusal,
+  baseUnusable, countOf, donorsChanged, landedRefusal, movedRecipients, notePartLanded, recordsOfDonors, runRefusal,
   type LandingBase, type UsableBase,
 } from "./landing-mode";
 import { LANDED_FILE_NAME } from "./landing-record";
@@ -78,12 +78,10 @@ export interface LandingInput {
   nightly: boolean;
   /** `readLandingWhole()`, read once a run. */
   forceWhole: boolean;
-  /**
-   * This run threw away the state of an older drop that had landed in part. The
-   * base knows nothing of the rows it wrote: a donor that changed in that drop and
-   * changed back in this one compares as unchanged, and is stored as neither.
-   */
+  /** This run threw away the state of an older drop that had landed in part (PART_LANDED_KEY, landing-mode.ts). */
   replacesPartLanded: boolean;
+  /** Cycles whose individual files the run lists, whether or not each has a new drop. */
+  cyclesListed: number;
   /** The cycle's watermark as loaded at the run's start: the drop the base is. */
   landedLastModified: string | null | undefined;
   /** This drop's shadow, started: it has the base, and is told the mode. */
@@ -178,11 +176,8 @@ async function decide(result: IndivStreamResult, input: LandingInput, saves: boo
     if (pending && !resumed) return whole(pending.landing_mode_reason ?? "the run state is from before a landing had a mode");
     if (input.forceWhole) return whole("FEC_LANDING_WHOLE is set");
     if (!resumed) {
-      const off = await switchRefusal(input.db);
-      if (off) return whole(off);
-      if (!input.nightly) return whole("the run was started by hand");
-      if (input.replacesPartLanded) return whole("an older drop landed in part before this one replaced it");
-      if (!saves) return whole("its run state cannot be saved: another landing's is pending, or FEC gave the file no Last-Modified");
+      const refused = await runRefusal(input.db, { ...input, saves });
+      if (refused) return whole(refused);
     }
     const base = shadow.base();
     if ("none" in base) return whole(`no base to compare with: ${base.none}`);
@@ -239,6 +234,9 @@ export async function openLanding(result: IndivStreamResult, input: LandingInput
     if (saves) {
       await saveRunState(db, state);
       console.info(`    ⟳ checkpoint state established for cycle ${cycle} (lm="${state.fec_last_modified}") (FIX-754)`);
+    } else if (!input.isScoped) {
+      // Nothing else will say that this landing began. Once it finishes, the base is its own drop.
+      await notePartLanded(db, cycle, fecHead?.lastModified ?? null);
     }
   }
 
