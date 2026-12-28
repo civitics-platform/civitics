@@ -6558,6 +6558,8 @@ is in the audit.
   and its remediation refuse them until a whole landing: `the newest complete run
   for this slice is not the last drop's`. They refuse beside an unfinished landing
   too. The PAC slices are as ever.
+  **They do not yet refuse a whole landing that took two nights,** whose set holds
+  only the last part (FIX-1586): with `nights` over 1 in `landed.json`, run neither.
 - `fec_cycle_full_pass_at()` (FIX-957) keeps the last whole landing's time.
 - `rows_inserted` on the sync row falls to what was sent, and the landing is shorter.
   **Under 30 minutes of nightly, the dispatcher does not take it for a landing**
