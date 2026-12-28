@@ -1,0 +1,53 @@
+{
+  "cc": "511",
+  "prompt": "cc-prompt-511-fix1573-fix1571-judges-and-council-members-on-prod-one-push-of-two-functions-then-two-switches-on-craigs-go-supervised.md",
+  "started_at": "2026-12-27T22:17:02Z",
+  "finished_at": "2026-12-28T01:24:00Z",
+  "head_before": "f8318e8b",
+  "head_after": "f7c126f2",
+  "commits": [
+    {
+      "sha": "5a489c2e",
+      "subject": "[skip vercel] feat(db): the dashboard counts a judge by the Judicial Center's id too, and an official whose only record is a withheld edge leaves the sitemap: two class-P files, their reverts, the tests; files FIX-1577 (FIX-1573, FIX-1577, cc-511 Item 1)"
+    },
+    {
+      "sha": "da691b18",
+      "subject": "[skip vercel] docs(judges, councils): both passes are on on prod since 2026-12-28, with the applied plans, the names and the way back; plan step s5zzh (FIX-1573, FIX-1571, FIX-1574, FIX-1577, cc-511 Items 2 to 5)"
+    },
+    {
+      "sha": "f7c126f2",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-511 — FIX-1573, FIX-1571, FIX-1574 and FIX-1577 closed local+prod; FIX-1577 filed; 38 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1573",
+    "FIX-1571",
+    "FIX-1574",
+    "FIX-1577"
+  ],
+  "fixes_filed": [
+    "FIX-1577"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "20261227003000_fix1573_officials_breakdown_counts_fjc_judges.sql",
+    "20261227004000_fix1577_content_bearing_without_withheld_edges.sql"
+  ],
+  "prod_writes": "one gated push of two function bodies, 23:42:12Z 2026-12-27; CourtListener's judges alone, 355 rows changed, to 23:47Z; on Craig's go, the two switches, the judges' pass (110 made, 364 changed, to 01:15:17Z 2026-12-28) and the councils' pass (1 made, 1,646 changed, to 01:17:36Z). No row deleted",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1573",
+      "what": "Craig's look: the Supreme Court's page and the directory's judges",
+      "after": "2026-12-28T01:15Z"
+    },
+    {
+      "fix": "FIX-1577",
+      "what": "the 06:03Z daily rebuilds the sitemap's officials: about 14,492, was 18,521",
+      "after": "2026-12-28T06:15Z"
+    }
+  ]
+}
