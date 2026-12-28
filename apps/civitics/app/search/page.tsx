@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+// degraded-ok: results that were not read here are asked for again by the browser, and no "none" is printed
 
 /**
  * /search — the W1 Explorer (FIX-751). Params resolve server-side: legacy

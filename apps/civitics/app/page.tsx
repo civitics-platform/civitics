@@ -1,4 +1,5 @@
 export const dynamic = "force-dynamic";
+// degraded-ok: no list of its own, only strips; two of them still say "none" when they were not read (FIX-1584)
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";

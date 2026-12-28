@@ -3,16 +3,18 @@
 //
 // Fixture suite for check-render-timeouts.mjs's second rule: a `revalidate`
 // page that reads through withDbTimeout must call assertRenderNotDegraded(), and
-// its third (FIX-1570): one that reads searchParams calls assertListLoaded().
+// its third (FIX-1570): one that reads searchParams calls assertListLoaded(). Its
+// fourth (FIX-1575): so does any held index with a list, however it came to be
+// rendered per request.
 // Dependency-free, same shape as the other scripts/test-*.mjs suites. The
 // wrong-but-green shapes (rule 105) are the ones a lexical check could be
 // fooled by: the helper named only in a comment, `revalidate` only in a
 // comment, an opt-out with no reason.
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { degradedHelperOffence } from "./check-render-timeouts.mjs";
+import { degradedHelperOffence, edgeRules, importedSources, ownListOffence, pageOffence, routeOf } from "./check-render-timeouts.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -67,7 +69,41 @@ console.log("check:render-timeouts rule 3 — a page rendered per request (FIX-1
     degradedHelperOffence(HEADER + READ + `// no searchParams here\nassertRenderNotDegraded();\n`) === null);
 }
 
-console.log("check:render-timeouts rules 2 and 3 — the live tree");
+console.log("check:render-timeouts rule 4 — a held index with a list, rendered per request (FIX-1575)");
+{
+  const LIST = `const { data } = await withDbTimeout(sb.from("t").select("x").order("name").limit(200), 3000, "p:t");\n`;
+  const page = (top, body = LIST) => `${top}\nexport default async function P() {\n${body}}\n`;
+  const WAYS = {
+    "force-dynamic": page(`export const dynamic = "force-dynamic";`),
+    "revalidate = 0": page(`export const revalidate = 0;`),
+    "cookies()": page("", `const jar = await cookies();\n${LIST}`),
+    "headers()": page("", `const h = headers();\n${LIST}`),
+    "noStore()": page("", `noStore();\n${LIST}`),
+    "searchParams": `export default async function P({ searchParams }) {\n${LIST}}\n`,
+  };
+  for (const [way, src] of Object.entries(WAYS)) {
+    check(`a planted page, per request by ${way}, FAILS`, /assertListLoaded/.test(ownListOffence(src) ?? ""));
+    check("…and PASSES once it calls the helper", ownListOffence(src + "assertListLoaded(lost);\n") === null);
+  }
+  const planted = WAYS["force-dynamic"];
+  check("…the helper named only in a comment still FAILS", ownListOffence(planted + "// assertListLoaded(lost);\n") !== null);
+  check("…`degraded-ok` with a reason PASSES, and without one FAILS",
+    ownListOffence(planted + "// degraded-ok: x\n") === null && ownListOffence(planted + "// degraded-ok:\n") !== null);
+  const bare = page(`export const dynamic = "force-dynamic";`, `const rows = await load();\n`);
+  check("a list read by a module the page imports is the page's", ownListOffence(bare, { imported: [LIST] }) !== null);
+  check("…and so is the request it reads there", ownListOffence(page("", LIST), { imported: ["const jar = await cookies();\n"] }) !== null);
+  check("a page not rendered per request is rule 2's", ownListOffence(page("", LIST)) === null);
+  check("one the edge does not hold, and a record's own page, are out of scope",
+    ownListOffence(planted, { held: false }) === null && ownListOffence(planted, { index: false }) === null);
+  check("a read of one row is no list", ownListOffence(planted.replace('.order("name").limit(200)', ".limit(1).maybeSingle()")) === null);
+
+  const held = await edgeRules();
+  const is = (want, routes) => routes.every((r) => held(r) === want);
+  check("held is what next.config.mjs says", is(true, ["/", "/agencies", "/commons", "/investigations", "/officials/x", "/dashboard"])
+    && is(false, ["/desk", "/initiatives", "/dashboard/notifications", "/admin/grants", "/privacy", "/agenciesx"]));
+}
+
+console.log("check:render-timeouts rules 2, 3 and 4 — the live tree");
 {
   const APP = join(HERE, "..", "apps", "civitics", "app");
   const pages = [];
@@ -81,11 +117,16 @@ console.log("check:render-timeouts rules 2 and 3 — the live tree");
   walk(APP);
   const scoped = pages.filter((p) => /\bexport\s+const\s+revalidate\s*=\s*\d+/.test(readFileSync(p, "utf8")));
   check("the 12 revalidate pages are found", scoped.length >= 12, `found ${scoped.length}`);
-  const beside = (p) => ({ hasLoading: existsSync(join(dirname(p), "loading.tsx")) });
-  const bad = pages.filter((p) => degradedHelperOffence(readFileSync(p, "utf8"), beside(p)) !== null);
+  const held = await edgeRules();
+  const bad = pages.filter((p) => pageOffence(p, held) !== null);
   check("…and every page calls the helper it should", bad.length === 0, bad.join(", "));
   const listed = pages.filter((p) => /\bassertListLoaded\s*\(/.test(readFileSync(p, "utf8"))).map((p) => basename(dirname(p))).sort();
-  check("the four list pages call assertListLoaded", listed.join() === "institutions,jurisdictions,officials,proposals", listed.join());
+  check("the seven list pages call assertListLoaded",
+    listed.join() === "agencies,commons,institutions,investigations,jurisdictions,officials,proposals", listed.join());
+  const without = (p) => readFileSync(p, "utf8").replace(/\bassertListLoaded\s*\([^)]*\)\s*;?/g, "");
+  const seen = pages.filter((p) => listed.includes(routeOf(p).slice(1)))
+    .filter((p) => ownListOffence(without(p), { imported: importedSources(p), held: held(routeOf(p)) }) !== null);
+  check("…and rule 4 sees each of them without it", seen.length === 7, seen.map(routeOf).join());
   // Each one would fail without it — the rule is not passing by accident.
   const bites = scoped.filter((p) => {
     const stripped = readFileSync(p, "utf8").replace(/\b(?:assertRenderNotDegraded|assertListLoaded)\s*\([^)]*\)\s*;?/g, "");

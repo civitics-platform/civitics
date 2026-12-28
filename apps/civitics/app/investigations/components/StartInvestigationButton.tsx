@@ -20,7 +20,8 @@ export function StartInvestigationButton({
   signInNext,
 }: {
   signedIn: boolean;
-  openCount: number;
+  /** null when it is not known: the server still holds the cap. */
+  openCount: number | null;
   cap: number;
   signInNext: string;
 }) {
@@ -32,7 +33,7 @@ export function StartInvestigationButton({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const atCap = signedIn && openCount >= cap;
+  const atCap = signedIn && openCount !== null && openCount >= cap;
 
   function openModal() {
     if (!signedIn) {

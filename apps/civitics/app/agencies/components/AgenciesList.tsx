@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import type { AgencyRow } from "../page";
+import { useState, useMemo, type ReactNode } from "react";
+import type { AgencyCounts, ListedAgency } from "../page";
+import { HandedOver, useHandedOver } from "../../components/HandOver";
 import { AgencyCard, ALL_SECTORS, inferSectorLabels } from "./AgencyCard";
 import { AgencySlideOver } from "./AgencySlideOver";
 import { WhiteHouseFeaturedCard } from "./WhiteHouseFeaturedCard";
@@ -16,17 +17,30 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export function AgenciesList({
-  agencies,
-  featuredAgency,
+  agencies: listed,
+  total,
+  featuredId,
+  late,
 }: {
-  agencies: AgencyRow[];
-  featuredAgency?: AgencyRow | null;
+  agencies: ListedAgency[];
+  /** How many there are. */
+  total: number;
+  featuredId?: string;
+  /** What is read after the list: hands over `counts`. */
+  late: ReactNode;
 }) {
+  const [{ counts }, give] = useHandedOver<{ counts: AgencyCounts }>();
+  const agencies = useMemo(() => !counts ? listed : listed.map((a) => {
+    const mine = counts[a.acronym ?? a.name];
+    return { ...a, totalProposals: mine?.total ?? 0, openProposals: mine?.open ?? 0 };
+  }), [listed, counts]);
+  const featuredAgency = agencies.find((a) => a.id === featuredId);
+
   const [search,       setSearch]       = useState("");
   const [typeFilter,   setTypeFilter]   = useState("all");
   const [sectorFilter, setSectorFilter] = useState("all");
   const [openOnly,     setOpenOnly]     = useState(false);
-  const [selected,     setSelected]     = useState<AgencyRow | null>(null);
+  const [selectedId,   setSelectedId]   = useState<string | null>(null);
 
   const filtersActive =
     search.trim() !== "" || typeFilter !== "all" || sectorFilter !== "all" || openOnly;
@@ -60,7 +74,7 @@ export function AgenciesList({
           <span className="text-rule">/</span>
           <span className="text-sm font-semibold text-ink">Agencies</span>
           <span className="ml-1 rounded-full bg-paper-2 px-2 py-0.5 text-xs font-medium text-ink-soft/70">
-            {agencies.length.toLocaleString()} total
+            {total.toLocaleString()} total
           </span>
         </div>
       </header>
@@ -99,7 +113,8 @@ export function AgenciesList({
               ))}
             </select>
 
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-soft">
+            {/* Its place is kept, and nobody sees or reaches it, while there is nothing to filter by. */}
+            <label className={`flex cursor-pointer items-center gap-2 text-sm text-ink-soft ${counts ? "" : "invisible"}`}>
               <input
                 type="checkbox"
                 checked={openOnly}
@@ -151,14 +166,15 @@ export function AgenciesList({
               <AgencyCard
                 key={agency.id}
                 agency={agency}
-                onClick={() => setSelected(agency)}
+                onClick={() => setSelectedId(agency.id)}
               />
             ))}
           </div>
         )}
       </main>
 
-      <AgencySlideOver agency={selected} onClose={() => setSelected(null)} />
+      <AgencySlideOver agency={agencies.find((a) => a.id === selectedId) ?? null} onClose={() => setSelectedId(null)} />
+      <HandedOver to={give}>{late}</HandedOver>
     </div>
   );
 }

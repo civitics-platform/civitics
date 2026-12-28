@@ -38,6 +38,7 @@ export function isCommonsEntityType(t: string): t is CommonsEntityType {
 // this helper makes. Callers pass their already-`as any`-cast client.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type LabelClient = { from: (table: string) => any };
+export type LabelRead = { data: Record<string, string>[] | null; error?: unknown };
 
 /**
  * Resolve a batch of polymorphic entity refs into `{ label, href, chip }`.
@@ -46,11 +47,15 @@ type LabelClient = { from: (table: string) => any };
  * simply absent from the returned map — callers should skip rather than link
  * to a 404.
  *
+ * `read` runs each query, by a name for it: /commons bounds them, and hears of
+ * one that failed, whose threads would otherwise just be missing (FIX-1575).
+ *
  * @returns Map keyed by `${entity_type}:${entity_id}`.
  */
 export async function resolveEntityLabels(
   client: LabelClient,
-  rows: { entity_type: string; entity_id: string }[]
+  rows: { entity_type: string; entity_id: string }[],
+  read: (query: PromiseLike<LabelRead>, label: string) => PromiseLike<LabelRead> = (query) => query,
 ): Promise<Map<string, ResolvedEntity>> {
   const idsByType = new Map<CommonsEntityType, Set<string>>();
   for (const r of rows) {
@@ -67,9 +72,9 @@ export async function resolveEntityLabels(
       // .in() bounded: all three callers pass a capped list — commons/page.tsx
       // and app/page.tsx at `.limit(50)`, desk/page.tsx at `.limit(30)` — and
       // this splits it across four type buckets, so max 50 — FIX-902
-      const read = client.from(cfg.table).select(`id,${cfg.col}`).in("id", [...ids]);
-      const { data } = await (et === "official" ? shownOfficials(read) : read);
-      for (const row of (data ?? []) as Record<string, string>[]) {
+      const query = client.from(cfg.table).select(`id,${cfg.col}`).in("id", [...ids]);
+      const { data } = await read(et === "official" ? shownOfficials(query) : query, `labels:${cfg.table}`);
+      for (const row of data ?? []) {
         const label = row[cfg.col];
         if (label) {
           out.set(`${et}:${row.id}`, {

@@ -9,9 +9,10 @@
  *     request: the [id] pages of officials, proposals, institutions,
  *     jurisdictions, districts, donors and meetings, and /franklin. Its
  *     noStore() ends the ISR render, as measured below.
- *   assertListLoaded()         a page that reads `searchParams`, and so is
- *     rendered per request: /officials, /proposals, /institutions,
- *     /jurisdictions (FIX-1570). There noStore() ends nothing: the answer was a
+ *   assertListLoaded()         an index that is rendered per request, because it
+ *     reads `searchParams` (/officials, /proposals, /institutions,
+ *     /jurisdictions; FIX-1570) or is `force-dynamic` (/agencies, /commons,
+ *     /investigations; FIX-1575). There noStore() ends nothing: the answer was a
  *     200, next.config.mjs stamps s-maxage=300 on it by path, and "0 officials"
  *     was held for everyone. A page cannot set its own header, so its status is
  *     the only lever: when the list the page is about did not load, this throws
@@ -20,9 +21,12 @@
  *
  * The throw is a 500 only while nothing above the page streams: a `loading.tsx`
  * beside one of these pages sends the 200 first. Keep it out
- * (check:render-timeouts fails on one). An in-app click asks for the page's
- * payload, whose 200 always leaves first, so next.config.mjs keeps that answer
- * out of the edge cache for these four.
+ * (check:render-timeouts fails on one). Below the page's own awaited list a
+ * boundary is safe: the first byte leaves when everything outside a boundary is
+ * ready, so the list has settled by then (measured on `next start`, cc-513; what
+ * is read late goes through extra.ts and components/Late.tsx). An in-app click
+ * asks for the page's payload, whose 200 always leaves first, so next.config.mjs
+ * keeps that answer out of the edge cache for these seven.
  *
  * `withDbTimeout` resolves `{ data: null, error }` when a read runs out of
  * time — it never throws — and every page folds that into `.data ?? []`. On a
@@ -107,7 +111,7 @@ export function recordDegradedRead(
 
 /**
  * Call ONCE per `revalidate` page that is not rendered per request, after its
- * data phase (one that reads `searchParams` calls assertListLoaded). If any read recorded a
+ * data phase (an index that is calls assertListLoaded). If any read recorded a
  * degradation, log it and opt this render out of Next's cache with
  * `noStore()` — which, on an ISR render, ends it (see the header). Returns the
  * degraded reads (empty on a healthy render).
@@ -174,9 +178,11 @@ export function ownList<T>(
 }
 
 /**
- * Call ONCE per page that reads `searchParams`, after its reads. `lost` is what
- * the page's own list reads gave none of; every read that did not complete is
- * logged by name, and a lost list ends the render with a 500.
+ * Call ONCE per index that is rendered per request, once its own list has
+ * settled and before anything late is drawn. `lost` is what the page's own list
+ * reads gave none of; every read that did not complete by then is logged by name
+ * (a later one logs itself, supabase-check.ts), and a lost list ends the render
+ * with a 500.
  */
 export function assertListLoaded(lost: readonly LostRead[], options: { sink?: DegradedSink } = {}): void {
   const own = new Set(lost.map((r) => r.label));

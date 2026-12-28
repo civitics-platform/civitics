@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { AgencyRow } from "../page";
+import type { ListedAgency } from "../page";
 import { SyntheticMark } from "../../components/integrity/Synthetic";
 
 // ─── Style tables (shared with AgenciesList slide-over) ──────────────────────
@@ -65,13 +65,16 @@ export function inferSectorLabels(name: string, acronym: string | null): string[
   return inferSectorTags(name, acronym).map((t) => t.label);
 }
 
+/** A count as the cards print it. One that is not here takes the same line, and says nothing. */
+export const countText = (n: number | undefined): string => (n === undefined ? "\u00a0" : n > 0 ? n.toLocaleString() : "—");
+
 // ─── Card ────────────────────────────────────────────────────────────────────
 
 export function AgencyCard({
   agency,
   onClick,
 }: {
-  agency: AgencyRow;
+  agency: ListedAgency;
   /**
    * If provided, the card renders as a button and calls onClick (used by
    * AgenciesList to open the slide-over). If omitted, the whole card links
@@ -130,17 +133,17 @@ export function AgencyCard({
       <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded border border-rule bg-paper-2">
         <div className="bg-card px-3 py-2 text-center">
           <p className="text-sm font-bold text-ink">
-            {agency.totalProposals > 0 ? agency.totalProposals.toLocaleString() : "—"}
+            {countText(agency.totalProposals)}
           </p>
           <p className="text-[10px] text-ink-soft/70">Total rules</p>
         </div>
         <div className="bg-card px-3 py-2 text-center">
           <p
             className={`text-sm font-bold ${
-              agency.openProposals > 0 ? "text-green-ink" : "text-ink-soft/70"
+              agency.openProposals ? "text-green-ink" : "text-ink-soft/70"
             }`}
           >
-            {agency.openProposals > 0 ? agency.openProposals.toLocaleString() : "—"}
+            {countText(agency.openProposals)}
           </p>
           <p className="text-[10px] text-ink-soft/70">Open now</p>
         </div>

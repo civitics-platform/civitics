@@ -1,7 +1,8 @@
 import Link from "next/link";
-import type { AgencyRow } from "../page";
+import type { ListedAgency } from "../page";
+import { countText } from "./AgencyCard";
 
-export function WhiteHouseFeaturedCard({ agency }: { agency: AgencyRow }) {
+export function WhiteHouseFeaturedCard({ agency }: { agency: ListedAgency }) {
   return (
     <div className="relative overflow-hidden border-2 border-accent bg-gradient-to-r from-accent/10 via-card to-civic-blue/10 p-5 shadow-sm">
       {/* Subtle decorative ring */}
@@ -40,11 +41,11 @@ export function WhiteHouseFeaturedCard({ agency }: { agency: AgencyRow }) {
       <div className="mt-4 flex items-center gap-6">
         <div>
           <span className="text-sm font-bold text-ink">
-            {agency.totalProposals > 0 ? agency.totalProposals.toLocaleString() : "—"}
+            {countText(agency.totalProposals)}
           </span>
           <span className="ml-1.5 text-xs text-ink-soft/70">total rules</span>
         </div>
-        {agency.openProposals > 0 && (
+        {!!agency.openProposals && (
           <div>
             <span className="text-sm font-bold text-green-ink">
               {agency.openProposals.toLocaleString()}

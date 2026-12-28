@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { assertListLoaded } from "@/lib/degraded-render";
+import { extra } from "@/lib/extra";
 import { listInvestigations, viewerCapState } from "./_lib/load";
 import { formatCount } from "./_lib/presentation";
 import { StartInvestigationButton } from "./components/StartInvestigationButton";
+import { Late } from "../components/Late";
 import { PageViewTracker } from "../components/PageViewTracker";
 
 // Reads go through the caller's cookie client (RLS), so this can't be statically
@@ -24,7 +27,10 @@ const STATUS_BADGE: Record<"open" | "closed" | "archived", { label: string; clas
 };
 
 export default async function InvestigationsIndexPage() {
-  const [items, cap] = await Promise.all([listInvestigations(), viewerCapState()]);
+  const viewerRead = extra("investigations:viewer", viewerCapState());
+  const { rows: items, lost } = await listInvestigations();
+  // FIX-1575: a list that did not load is a 500, never "No investigations yet".
+  assertListLoaded(lost);
 
   return (
     <div className="min-h-screen bg-paper">
@@ -39,19 +45,23 @@ export default async function InvestigationsIndexPage() {
             claims can later be reviewed and promoted into the connection graph.
           </p>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <StartInvestigationButton
-              signedIn={cap.signedIn}
-              openCount={cap.openCount}
-              cap={cap.cap}
-              signInNext="/investigations"
-            />
-            {cap.signedIn && (
-              <span className="text-xs text-ink-soft">
-                {cap.openCount} of {cap.cap} open investigations
-              </span>
+          <Late read={viewerRead} room="2.25rem" className="mt-5">
+            {({ signedIn, openCount, cap }) => (
+              <div className="flex flex-wrap items-center gap-3">
+                <StartInvestigationButton
+                  signedIn={signedIn}
+                  openCount={openCount}
+                  cap={cap}
+                  signInNext="/investigations"
+                />
+                {signedIn && openCount !== null && (
+                  <span className="text-xs text-ink-soft">
+                    {openCount} of {cap} open investigations
+                  </span>
+                )}
+              </div>
             )}
-          </div>
+          </Late>
         </header>
 
         {items.length === 0 ? (

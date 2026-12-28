@@ -2,14 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import type { AgencyRow } from "../page";
-import { AGENCY_TYPE_LABELS, AGENCY_TYPE_COLORS, inferSectorTags } from "./AgencyCard";
+import type { ListedAgency } from "../page";
+import { AGENCY_TYPE_LABELS, AGENCY_TYPE_COLORS, countText, inferSectorTags } from "./AgencyCard";
 
 export function AgencySlideOver({
   agency,
   onClose,
 }: {
-  agency: AgencyRow | null;
+  agency: ListedAgency | null;
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -89,13 +89,13 @@ export function AgencySlideOver({
           <div className="grid grid-cols-2 gap-px overflow-hidden border border-rule bg-paper-2">
             <div className="bg-card px-4 py-3 text-center">
               <p className="text-xl font-bold text-ink">
-                {agency.totalProposals > 0 ? agency.totalProposals.toLocaleString() : "—"}
+                {countText(agency.totalProposals)}
               </p>
               <p className="text-[11px] text-ink-soft/70">Total rules</p>
             </div>
             <div className="bg-card px-4 py-3 text-center">
-              <p className={`text-xl font-bold ${agency.openProposals > 0 ? "text-green-ink" : "text-ink-soft/70"}`}>
-                {agency.openProposals > 0 ? agency.openProposals.toLocaleString() : "—"}
+              <p className={`text-xl font-bold ${agency.openProposals ? "text-green-ink" : "text-ink-soft/70"}`}>
+                {countText(agency.openProposals)}
               </p>
               <p className="text-[11px] text-ink-soft/70">Open now</p>
             </div>

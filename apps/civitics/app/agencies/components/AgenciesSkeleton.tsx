@@ -1,5 +1,9 @@
-// QWEN-ADDED: skeleton loading state for agencies list (Next.js Suspense fallback)
-export default function AgenciesLoading() {
+/**
+ * The agencies while they are being read. It was the page's loading.tsx, which
+ * sends a 200 before the list is read (FIX-1575). No filter of this page asks the
+ * server for another list, so nothing draws it today.
+ */
+export function AgenciesSkeleton() {
   return (
     <div className="min-h-screen bg-paper-2">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">

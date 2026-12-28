@@ -1,10 +1,10 @@
 /**
- * FIX-1570 (cc-509, cc-513): a list page whose own list did not load
+ * FIX-1570 (cc-509), FIX-1575 (cc-513): a list page whose own list did not load
  * answers 500, and a read that is not the list is left out, never printed as zero
  * or as none. The page does not wait for such a read, but for the few whose
  * height on the page nobody knows before they are read.
  *
- * The four pages themselves, compiled and rendered (render-tsx.ts) over a
+ * The seven pages themselves, compiled and rendered (render-tsx.ts) over a
  * stubbed fetch under the real client. That the throw is a 500, when the first
  * byte leaves, and what the edge is told, is `next start`'s to show: the runs'
  * reports have it.
@@ -189,9 +189,11 @@ const LISTS: [address: string, label: string][] = [
   ["/officials", "officials:directory"], ["/officials?state=WY", "officials:directory"], ["/officials?status=all", "officials:directory-former"],
   ["/proposals", "proposals:list"], ["/proposals?topics=climate", "proposals:list-topics-rpc"],
   ["/institutions", "institutions:list"], ["/jurisdictions", "jurisdictions:list"],
+  ["/agencies", "agencies:list"], ["/investigations", "investigations:list"],
+  ["/commons", "commons:index"], ["/commons", "commons:labels:proposals"], ["/commons", "commons:labels:agencies"],
 ];
 
-test("the list timed out: every one of the four pages throws the error that is a 500", async () => {
+test("the list timed out: every one of the seven pages throws the error that is a 500", async () => {
   for (const [address, label] of LISTS) await refuses(address, { [label]: LATE }, label);
 });
 
@@ -203,7 +205,7 @@ test("the list timed out while an extra is still being read: the same, and the e
 });
 
 test("the count did not come with the list: the same", async () => {
-  for (const [address, label] of LISTS.filter(([, l]) => ["proposals:list", "institutions:list", "jurisdictions:list"].includes(l))) {
+  for (const [address, label] of LISTS.filter(([, l]) => ["proposals:list", "institutions:list", "jurisdictions:list", "agencies:list"].includes(l))) {
     await refuses(address, { [label]: { body: LOADED[label]!.body, count: null } }, `${label} count`);
   }
 });
@@ -217,7 +219,7 @@ test("a list that failed for another reason throws too, as another kind of error
 
 test("a list that loaded: its count, and no word of none", async () => {
   for (const [address, count] of [["/officials", "2 officials"], ["/proposals", "5,678 total proposals"], ["/proposals?topics=climate", "338 total"],
-    ["/institutions", "1 result"], ["/jurisdictions", "1,234 results"]] as const) {
+    ["/institutions", "1 result"], ["/jurisdictions", "1,234 results"], ["/agencies", "1,300 total"], ["/commons", "Thread 2"], ["/investigations", "Case 2"]] as const) {
     const { says, first, logged } = await visit(address);
     for (const page of [says, first.says]) {
       assert.ok(page.includes(count), `${address}: ${page}`);
@@ -234,6 +236,9 @@ test("a list that loaded and is empty says that none match", async () => {
     ["/proposals?topics=climate", "proposals:list-topics-rpc", "No proposals match your filters."],
     ["/institutions?q=zz", "institutions:list", "No institutions match this filter."],
     ["/jurisdictions?q=zz", "jurisdictions:list", "No jurisdictions match this filter."],
+    ["/agencies", "agencies:list", "No agencies found."],
+    ["/commons", "commons:index", "No threads on the record yet."],
+    ["/investigations", "investigations:list", "No investigations yet."],
   ] as const) {
     const { says } = await visit(address, { [label]: NONE, "engagement:all-rollup": NONE });
     assert.ok(says.includes(sentence), `${address}: ${says}`);
@@ -268,6 +273,7 @@ const EXTRAS: [address: string, label: string, brings: RegExp][] = [
   ["/proposals", "proposals:tags", /#climate/],
   ["/officials", "officials:directory-tags", /Grassroots/], ["/officials", "engagement:all-rollup", /Most engaged/],
   [`/institutions?jurisdiction=${uuid(90)}`, "institutions:jurisdiction-name", /Freedonia/],
+  ["/agencies", "agencies:counts", /Agency Activity/],
 ];
 
 test("an extra that is still being read does not keep the page: it is absent, with no zero and no none, and the list is there", async () => {
@@ -298,6 +304,22 @@ test("/proposals: a filtered list asks for no strip, and a card says its summary
   const { says } = await visit("/proposals?type=bill", strip);
   assert.match(says, /In short\..*#climate/);
   assert.doesNotMatch(says, /Trending|Closing Soon/);
+});
+
+test("/agencies: the counts are the cards' and the chart's when they come, by either read; without them no filter, no bar and no dash", async () => {
+  const { first, says } = await visit("/agencies");
+  assert.match(says, /Agency Activity .*A2 77 A1 41 A3 0 .*77 total rules 6 open now .*41 Total rules — Open now/);
+  assert.match(says, /Open comment periods only/);
+  assert.doesNotMatch(first.says, /Agency Activity|Open comment periods only|— (total rules|open now)/i);
+  assert.match((await visit("/agencies", { "agencies:counts": NONE })).says, /A1 40/, "the RPC, when the view is empty");
+  const lost = await visit("/agencies", { "agencies:counts": LATE, "agencies:counts-rpc": LATE });
+  assert.doesNotMatch(lost.says, /Agency Activity|Open comment periods only|— (total rules|open now)/i);
+  assert.match(lost.says, /1,300 total/);
+});
+
+test("/commons: a thread stands under its record's name; /investigations: a case file's evidence and crew come with it", async () => {
+  assert.match((await visit("/commons")).says, /The Clean Water Bill .*Thread 1 .*Weather Office .*Thread 2/);
+  assert.match((await visit("/investigations")).says, /Start an investigation .*Case 1 4 evidence cards 3 contributors .*Case 2 0 evidence cards 1 contributor/);
 });
 
 test("/proposals: a featured tab whose read timed out is left out, and one that found none says so", async () => {

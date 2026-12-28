@@ -53,13 +53,22 @@
 // And no `loading.tsx` may sit beside a page that calls that one: the skeleton
 // is sent first, and the 200 with it.
 //
+// Fourth rule (FIX-1575): the third saw only pages that read `searchParams`, and
+// three others were held as empty. A page is rendered per request when it reads
+// `searchParams`, cookies() or headers(), calls noStore(), or exports `dynamic =
+// "force-dynamic"` or `revalidate = 0`, itself or through a module it imports.
+// Such a page must call assertListLoaded() when it is an index (no [param] in its
+// address), the edge holds it (asked of next.config.mjs, not of a second list
+// here), and it reads a list: an ordered, ranged or limited read, its own or one
+// import away. Opt-out: `// degraded-ok: <reason>`, as above.
+//
 // Modes:
 //   node scripts/check-render-timeouts.mjs           → check, exit 1 on offenders
 //   node scripts/check-render-timeouts.mjs --audit   → dump EVERY PostgREST read
 //       under the scanned surface with wrapped/exempt columns
 
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(fileURLToPath(import.meta.url), "..", "..");
@@ -327,20 +336,97 @@ export function degradedHelperOffence(raw, { hasLoading = false } = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Rule 4 (FIX-1575) — an index the edge holds must know its own list loaded
+// ---------------------------------------------------------------------------
+
+/** What makes a render happen per request, as code; null when nothing does. */
+function perRequestBy(code) {
+  if (/\bsearchParams\b/.test(code)) return "reads searchParams";
+  if (/\bexport\s+const\s+dynamic\s*=\s*["']force-dynamic["']/.test(code)) return "is force-dynamic";
+  if (/\bexport\s+const\s+revalidate\s*=\s*0\b/.test(code)) return "exports revalidate = 0";
+  if (/(?<![\w.])(?:cookies|headers)\s*\(\s*\)/.test(code)) return "reads the request's cookies or headers";
+  if (/(?<![\w.])(?:unstable_)?noStore\s*\(\s*\)/.test(code)) return "calls noStore()";
+  return null;
+}
+
+/** A read of several rows: a query that is ordered, ranged, or limited to more than one. */
+function readsList(code) {
+  if (!/\.(?:from|rpc)\s*\(/.test(code)) return false;
+  return /\.(?:order|range)\s*\(/.test(code) || /\.limit\s*\(\s*(?!1\s*\))/.test(code);
+}
+
+/**
+ * For one page.tsx source: null when it complies, else why it does not.
+ * `imported` are the sources of the server modules it imports, `held` whether the
+ * edge keeps its answer, `index` whether its address has no [param].
+ */
+export function ownListOffence(raw, { imported = [], held = true, index = true } = {}) {
+  if (!held || !index) return null;
+  const code = stripComments(raw), modules = imported.map(stripComments);
+  const by = perRequestBy(code) ?? (modules.some((m) => perRequestBy(m) !== null) ? "imports a module that reads the request" : null);
+  if (by === null || ![code, ...modules].some(readsList)) return null;
+  if (/\bassertListLoaded\s*\(/.test(code)) return null;
+  if (/\/\/[ \t]*degraded-ok:[ \t]*\S/.test(raw)) return null;
+  return `${by}, so it is rendered per request, and reads a list the edge would hold empty: call assertListLoaded()`;
+}
+
+const APP_DIR = join(ROOT, "apps", "civitics");
+
+/** The sources of the modules a file imports from this app, the browser's own left out. */
+export function importedSources(file) {
+  const out = [];
+  for (const [, name] of stripComments(readFileSync(file, "utf8")).matchAll(/\bfrom\s+["']([^"']+)["']/g)) {
+    const at = name.startsWith("@/") ? join(APP_DIR, "src", name.slice(2)) : name.startsWith(".") ? resolve(dirname(file), name) : null;
+    const path = at && [`${at}.ts`, `${at}.tsx`, join(at, "index.ts"), join(at, "index.tsx")].find((p) => existsSync(p));
+    if (!path) continue;
+    const src = readFileSync(path, "utf8");
+    if (!/^\s*["']use client["']/m.test(src)) out.push(src);
+  }
+  return out;
+}
+
+/** The address of a page.tsx: route groups are not part of it. */
+export function routeOf(file) {
+  const parts = relative(join(APP_DIR, "app"), dirname(file)).split(/[\\/]/).filter((p) => p !== "" && !/^\(.*\)$/.test(p));
+  return `/${parts.join("/")}`;
+}
+
+/** Whether a document at `route` is held, by the config's own rules: the last that names the header wins. */
+export async function edgeRules() {
+  const config = (await import(pathToFileURL(join(APP_DIR, "next.config.mjs")).href)).default;
+  const rules = (await config.headers()).filter((r) => !r.has && r.headers.some((h) => h.key === "Vercel-CDN-Cache-Control"));
+  return (route) => {
+    const last = rules.filter((r) => {
+      const base = r.source.replace(/\/:path\*$/, "");
+      return base === r.source ? route === r.source : route === base || route.startsWith(`${base}/`);
+    }).at(-1);
+    return /s-maxage=[1-9]/.test(last?.headers.find((h) => h.key === "Vercel-CDN-Cache-Control").value ?? "");
+  };
+}
+
+/** Both page rules, for a page on disk. */
+export function pageOffence(file, held) {
+  const raw = readFileSync(file, "utf8"), route = routeOf(file);
+  return degradedHelperOffence(raw, { hasLoading: existsSync(join(dirname(file), "loading.tsx")) })
+    ?? ownListOffence(raw, { imported: importedSources(file), held: held(route), index: !route.includes("[") });
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
 const IS_MAIN = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (IS_MAIN) main();
+if (IS_MAIN) await main();
 
-function main() {
+async function main() {
+  const held = await edgeRules();
   const all = [];
   const degraded = [];
   for (const dir of SCAN_DIRS) {
     for (const f of collectFiles(join(ROOT, dir))) {
       all.push(...scanFile(f));
       if (basename(f) === "page.tsx") {
-        const why = degradedHelperOffence(readFileSync(f, "utf8"), { hasLoading: existsSync(join(dirname(f), "loading.tsx")) });
+        const why = pageOffence(f, held);
         if (why) degraded.push({ file: relative(ROOT, f).replaceAll("\\", "/"), why });
       }
     }
@@ -367,7 +453,7 @@ function main() {
         "",
         "withDbTimeout resolves { data: null } on a timeout, so this page's ISR cache",
         "would hold a render with empty lists and zero stats for the whole revalidate",
-        "window (FIX-1227), and the edge a per-request one (FIX-1570). Call the helper",
+        "window (FIX-1227), and the edge a per-request one (FIX-1570, FIX-1575). Call the helper",
         "each line names, from @/lib/degraded-render, once, after the page's reads — or,",
         "if a degraded render is genuinely fine to cache here, add",
         "`// degraded-ok: <reason>`. degraded-render.ts says which page calls which.",
@@ -380,7 +466,7 @@ function main() {
     if (degraded.length > 0) process.exit(1);
     console.log(
       `check:render-timeouts — OK (${all.length} render-path PostgREST reads scanned, 0 unwrapped; ` +
-        "every revalidate page calls assertRenderNotDegraded or assertListLoaded)",
+        "every revalidate page and every held index with a list calls its helper)",
     );
     process.exit(0);
   }

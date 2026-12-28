@@ -10,7 +10,8 @@
 // ever evaluated in a client bundle.
 import { cookies } from "next/headers";
 import { createServerClient, createAdminClient } from "@civitics/db";
-import { withDbTimeout } from "@/lib/supabase-check";
+import { ownList, type OwnList } from "@/lib/degraded-render";
+import { withDbTimeout, withDbTimeoutValue } from "@/lib/supabase-check";
 import { fetchAuthorMeta } from "../../api/comments/_lib";
 import { fetchChunkedByIds } from "@/lib/paginate";
 import type {
@@ -47,17 +48,19 @@ export type InvestigationListItem = {
   contributor_count: number;
 };
 
-// Index list: featured/seeded first (is_featured DESC), then newest. Counts are
-// visibility-correct — RLS already hid un-cleared private-person cards from
-// non-authors, so they don't inflate the per-row evidence/contributor counts.
-export async function listInvestigations(): Promise<InvestigationListItem[]> {
+// Index list: featured/seeded first (is_featured DESC), then newest. The page's
+// own list (FIX-1575): one that did not load is `lost`, never an empty one. Each
+// row's evidence comes with it, by the foreign key, so its counts are never
+// zeros that were not read; and visibility-correct — RLS already hid un-cleared
+// private-person cards from non-authors.
+export async function listInvestigations(): Promise<OwnList<InvestigationListItem>> {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
 
-  const { data: rows } = await withDbTimeout(
+  const res = await withDbTimeout(
     supabase
       .from("investigations")
-      .select(INVESTIGATION_COLS)
+      .select(`${INVESTIGATION_COLS}, evidence_cards(author_id)`)
       .order("is_featured", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(100),
@@ -65,39 +68,18 @@ export async function listInvestigations(): Promise<InvestigationListItem[]> {
     "investigations:list",
   );
 
-  const investigations = (rows ?? []) as unknown as Investigation[];
-  if (investigations.length === 0) return [];
-
-  // .in() bounded: the investigations read above carries an explicit limit
-  // (100 for the list, `limit` for the home strip), max 100 — FIX-902
-  const ids = investigations.map((i) => i.id);
-  const { data: cards } = await withDbTimeout(
-    supabase
-      .from("evidence_cards")
-      .select("investigation_id, author_id")
-      .in("investigation_id", ids),
-    3000,
-    "investigations:list-cards",
-  );
-
-  const evidenceCount = new Map<string, number>();
-  const authorSet = new Map<string, Set<string>>();
-  for (const c of (cards ?? []) as Array<{ investigation_id: string; author_id: string }>) {
-    evidenceCount.set(c.investigation_id, (evidenceCount.get(c.investigation_id) ?? 0) + 1);
-    const set = authorSet.get(c.investigation_id) ?? new Set<string>();
-    set.add(c.author_id);
-    authorSet.set(c.investigation_id, set);
-  }
-
-  return investigations.map((inv) => {
-    const authors = authorSet.get(inv.id) ?? new Set<string>();
-    authors.add(inv.created_by); // the creator is always a contributor ("crew")
-    return {
-      investigation: inv,
-      evidence_count: evidenceCount.get(inv.id) ?? 0,
-      contributor_count: authors.size,
-    };
-  });
+  type Row = Investigation & { evidence_cards: { author_id: string }[] };
+  const data = res.data as unknown as Row[] | null;
+  const list = ownList("investigations:list", { data, count: data?.length, error: res.error });
+  return {
+    ...list,
+    rows: list.rows.map(({ evidence_cards: cards, ...investigation }) => ({
+      investigation,
+      evidence_count: cards.length,
+      // the creator is always a contributor ("crew")
+      contributor_count: new Set([investigation.created_by, ...cards.map((c) => c.author_id)]).size,
+    })),
+  };
 }
 
 // ── Homepage band (FIX-711) ────────────────────────────────────────────────
@@ -327,7 +309,8 @@ export async function loadCaseFile(id: string): Promise<CaseFile | null> {
 
 export type ViewerCapState = {
   signedIn: boolean;
-  openCount: number;
+  /** null when it was not read. */
+  openCount: number | null;
   /** MAX_OPEN_INVESTIGATIONS_PER_USER (mirrors PR1; new-account halving + the
    *  daily cap are still enforced server-side and surfaced via the 429). */
   cap: number;
@@ -336,10 +319,9 @@ export type ViewerCapState = {
 export async function viewerCapState(): Promise<ViewerCapState> {
   const cookieStore = await cookies();
   const supabase = createServerClient(cookieStore);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { signedIn: false, openCount: 0, cap: 3 };
+  const auth = await withDbTimeoutValue(supabase.auth.getUser(), 3000, "investigations:viewer");
+  const user = auth?.data.user;
+  if (!user) return { signedIn: false, openCount: null, cap: 3 };
 
   const { count } = await withDbTimeout(
     supabase
@@ -351,5 +333,5 @@ export async function viewerCapState(): Promise<ViewerCapState> {
     "investigations:viewer-cap",
   );
 
-  return { signedIn: true, openCount: count ?? 0, cap: 3 };
+  return { signedIn: true, openCount: count, cap: 3 };
 }

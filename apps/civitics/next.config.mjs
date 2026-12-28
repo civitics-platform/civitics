@@ -174,8 +174,8 @@ const nextConfig = {
     //   /maps/*                     edge 1 day / 7 days stale, browser 1 h (cc-411)
     //   PAGE ALLOWLIST (publicPages
     //   + `/` + /dashboard)         edge 300/600 (dashboard: 1800/3600)
-    //   …but an in-app click on     no-store (FIX-1570): the payload's 200 leaves
-    //   the four list pages         before their list is read
+    //   …but an in-app click on     no-store (FIX-1570, FIX-1575): the payload's
+    //   the seven list pages        200 leaves before their list is read
     //   PINNED NO-STORE             /auth, /profile, /desk, /admin,
     //                               /dashboard/notifications, /initiatives*,
     //                               /api/auth, /api/admin, /api/comments*,
@@ -271,13 +271,16 @@ const nextConfig = {
       "investigations",
       "about",
     ];
-    // FIX-1570: the four list pages that read searchParams. A document whose list
+    // FIX-1570, FIX-1575: the list pages rendered per request. A document whose list
     // did not load is a 500, which Vercel does not hold. An in-app click asks for
     // the same address with `RSC: 1`, and Next sends that answer's 200 before the
     // page's reads settle, so a failed one looks like any other here and was held
     // for five minutes for everyone who made the same click. Prefetches stay held:
     // they carry no page, only its place in the tree.
-    const listPages = ["officials", "proposals", "institutions", "jurisdictions"];
+    const listPages = [
+      "officials", "proposals", "institutions", "jurisdictions",
+      "agencies", "commons", "investigations",
+    ];
     return [
       {
         // Security headers on every route. Cache headers are deliberately NOT

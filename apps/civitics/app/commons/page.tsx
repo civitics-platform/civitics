@@ -17,6 +17,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { createServerClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
+import { assertListLoaded, lostRead, ownList } from "@/lib/degraded-render";
 import { resolveEntityLabels, isCommonsEntityType } from "@/lib/entity-labels";
 import { SyntheticMark } from "../components/integrity/Synthetic";
 import { PageViewTracker } from "../components/PageViewTracker";
@@ -71,10 +72,9 @@ export default async function CommonsIndexPage() {
   const now = new Date().toISOString();
 
   // MV order preserved (bridge DESC NULLS FIRST, last_activity_at DESC) — the MV
-  // is already capped (~50 rows, FIX-594). Fail-soft: on timeout the list is
-  // empty and the page renders its empty state.
-  const commonsRes = await withDbTimeout(
-    sbAny
+  // is already capped (~50 rows, FIX-594).
+  const commonsRes = await withDbTimeout<{ data: CommonsRow[] | null; error?: unknown }>(
+    sbAny // db-timeout-exempt: already wrapped — generic-typed withDbTimeout<…>( form the lexical guard's regex misses
       .from("commons_active_threads")
       .select(
         "comment_id,entity_type,entity_id,excerpt,kind,has_answer,reply_count,rater_count,last_activity_at,author_is_synthetic",
@@ -86,12 +86,18 @@ export default async function CommonsIndexPage() {
     "commons:index",
   );
 
-  const commonsRows = ((commonsRes as { data: CommonsRow[] | null }).data ?? []).filter(
-    (r): r is CommonsRow => isCommonsEntityType(r.entity_type),
-  );
+  const { rows, lost } = ownList("commons:index", { ...commonsRes, count: commonsRes.data?.length });
+  const commonsRows = rows.filter((r) => isCommonsEntityType(r.entity_type));
 
   // Shared resolver (FIX-597): one batched label query per present entity_type.
-  const labels = await resolveEntityLabels(sbAny, commonsRows);
+  // A thread with no label is not drawn, so the labels are part of the list.
+  const labels = await resolveEntityLabels(sbAny, commonsRows, async (query, label) => {
+    const res = await withDbTimeout(query, 3000, `commons:${label}`);
+    if (res.error) lost.push(lostRead(`commons:${label}`, res.error));
+    return res;
+  });
+  // FIX-1575: a list that did not load is a 500, never "No threads on the record yet".
+  assertListLoaded(lost);
   const threads: CommonsThread[] = [];
   for (const r of commonsRows) {
     const resolved = labels.get(`${r.entity_type}:${r.entity_id}`);
