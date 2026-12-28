@@ -1,0 +1,58 @@
+{
+  "cc": "513",
+  "prompt": "cc-prompt-513-fix1575-fix1576-three-more-list-pages-say-they-did-not-load-an-extra-never-holds-the-first-byte-the-navs-donors-link-opens-a-page-one-deploy.md",
+  "started_at": "2026-12-28T02:18:47Z",
+  "finished_at": "2026-12-28T03:36:33Z",
+  "head_before": "07d8f245",
+  "head_after": "1ca64973",
+  "commits": [
+    {
+      "sha": "33e82c69",
+      "subject": "feat(app): a list page sends itself when its list is here, and draws the rest as it comes: with trending and tags held, /proposals' first byte is 0.1 s where it was 6.2 (cc-513 Item 2)"
+    },
+    {
+      "sha": "56e4b457",
+      "subject": "feat(app): /agencies, /commons and /investigations say they didn't load, and the render guard sees any held index with a list, however it came to be rendered per request (FIX-1575, cc-513 Item 1)"
+    },
+    {
+      "sha": "760dbd0b",
+      "subject": "fix(app): the nav's Donors link opens the search on the donors, where it opened a 404; a test holds every nav link to a page or a redirect (FIX-1576, cc-513 Item 3)"
+    },
+    {
+      "sha": "6d56c961",
+      "subject": "[skip vercel] docs(app): what a list page awaits and what it draws late; plan step s5zzj (cc-513 Item 4)"
+    },
+    {
+      "sha": "f6ead8cc",
+      "subject": "test(app): the jurisdictions index makes two reads, not three: a place's parent comes with its row (cc-513 Item 2)"
+    },
+    {
+      "sha": "1ca64973",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-513 — FIX-1575 and FIX-1576 closed local-only; FIX-1583 and FIX-1584 filed; 42 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1575",
+    "FIX-1576"
+  ],
+  "fixes_filed": [
+    "FIX-1583",
+    "FIX-1584"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Decision C for four reads (STOP row 4): the closing-soon tab, a card's AI summary, the featured jurisdictions and the officials' person links are still awaited, as their height or rows are not known before they are read"
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1575",
+      "what": "Craig's look: Proposals and Officials open with the list first and the extras after it, and the nav's Donors link opens a page",
+      "after": "2026-12-28T03:31:54Z"
+    }
+  ]
+}
