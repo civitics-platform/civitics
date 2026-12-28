@@ -236,7 +236,12 @@ as the page (FIX-1227). On a page that reads `searchParams` that call ends
 nothing, and four list pages were held for five minutes as "0 officials": there
 the status is the only lever, so `assertListLoaded()` throws a 500 when the
 page's own list did not load, and nothing above the page may stream (FIX-1570).
-*FIX-638, FIX-639, FIX-1227, FIX-1570 ·
+Three more pages were per request by `force-dynamic`, which a guard that looked
+for `searchParams` did not see: ask what makes a render per request, and what the
+edge holds, not for the sign the last case had (FIX-1575). Awaiting every read is
+the other half of the cost: one slow extra kept the first byte of /proposals 6.2 s,
+so a list page awaits its list and streams the rest below it (cc-513).
+*FIX-638, FIX-639, FIX-1227, FIX-1570, FIX-1575 ·
 `scripts/check-render-timeouts.mjs` · `apps/civitics/src/lib/supabase-check.ts`*
 
 ### B5. The box creeps to its swap ceiling under an unchanged workload. Gate on the mirror; expect a foreign reader to finish the wedge.

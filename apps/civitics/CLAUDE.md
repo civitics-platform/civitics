@@ -40,10 +40,13 @@ const { data } = await withDbTimeout(
 `pnpm check:render-timeouts` (a blocking CI step) fails an unwrapped read under
 `apps/civitics/app/**`; api routes, client components, `generateStaticParams`
 and the metadata routes are excluded. It also fails a `revalidate` page that
-does not call `assertRenderNotDegraded()` (FIX-1227). A page that reads
-`searchParams` is rendered per request, where that call ends nothing: it calls
-`assertListLoaded()`, whose throw is a 500 the edge does not hold, and has no
-`loading.tsx` beside it (FIX-1570; `src/lib/degraded-render.ts`). The escape hatch is a
+does not call `assertRenderNotDegraded()` (FIX-1227). A page rendered per request
+(`searchParams`, `cookies()`, `force-dynamic`) is not ended by that call: an index
+the edge holds calls `assertListLoaded()`, whose throw is a 500 it does not hold,
+and has no `loading.tsx` beside it (FIX-1570, FIX-1575;
+`src/lib/degraded-render.ts`). Such a page awaits its own list and count; anything
+else it reads goes through `extra()` and is drawn by `components/Late.tsx` when it
+comes, in room kept for it, so that nothing moves (cc-513). The escape hatch is a
 `// db-timeout-exempt: <reason>` comment on the read line or the line above;
 keep it rare. Why it is a cost defense: playbook B4 (FIX-638, FIX-639).
 
