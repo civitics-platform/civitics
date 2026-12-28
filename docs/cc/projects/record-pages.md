@@ -73,6 +73,7 @@ steps:
   - {id: s5zzf, kind: cc, ref: "cc-508", title: "who sits on a city council, from its own office records (FIX-1571)", done: 2026-12-27}
   - {id: s5zzg, kind: cc, ref: "cc-509", title: "a list page that timed out says so and is not held (FIX-1570)", done: 2026-12-27}
   - {id: s5zzh, kind: cc, ref: "cc-511", title: "judges and council members on prod (FIX-1573, FIX-1571)", done: 2026-12-28}
+  - {id: s5zzi, kind: cc, ref: "cc-512", title: "serving judges indexed; marked rows named nowhere; a row whose record ends says so", done: 2026-12-28}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -606,8 +607,14 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   serve, 34 people stopped reading as serving judges, and 1,546 city employees as council members
   (FIX-1573, FIX-1571, FIX-1574; `docs/audits/2026-12-27-judges-and-councils-prod.md`). San
   Francisco shows nobody serving until another source is found. An official with nothing but
-  withheld edges left the sitemap (FIX-1577). Left to do: the graph's picker and a donor's page
-  still print a city employee's old title.
+  withheld edges left the sitemap (FIX-1577). The graph's picker and a donor's page still printed
+  a city employee's old title until cc-512.
+- **cc-512** (s5zzi) indexed the 235 serving judges' pages and put them in the sitemap, as the
+  governors' are (`holdsIndexedOffice`). It left a row marked never a council member out of every
+  read of `officials` that could name one (FIX-1579): `council-member.test.ts` fails on a read that
+  is neither filtered nor explained. A row that carries `metadata.record_ends` (cc-514) reads
+  "Supervisor when the city's record ends, November 2018", and its council's page lists who was on
+  it then (`record-ends.ts`). Left to do: the path finder writes its names in SQL (FIX-1580).
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
