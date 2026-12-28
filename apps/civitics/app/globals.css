@@ -147,6 +147,20 @@
   a[aria-busy="true"] {
     @apply bg-paper-2 text-accent motion-safe:animate-pulse;
   }
+
+  /* Room held for a part of a page that is read after the page is sent (cc-513,
+     components/Late.tsx). Once drawn, it is kept, whether the part comes or not,
+     so nothing below it moves: a change this long delayed leaves the height as
+     it was. A part that was there before anything was drawn, as when the edge
+     sends the page at once, has no room before its own, and takes that. */
+  .late-room {
+    display: flow-root;
+    min-height: var(--room);
+  }
+  .late-room:has(> [data-arrived]) {
+    min-height: 0;
+    transition: min-height 0s linear 100000s;
+  }
 }
 
 @layer utilities {

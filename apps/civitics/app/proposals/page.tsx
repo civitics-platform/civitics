@@ -4,17 +4,21 @@
 // ~30ms instead of paying the full SSR cost each time.
 export const revalidate = 300;
 
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertListLoaded, ownList } from "@/lib/degraded-render";
+import { extra } from "@/lib/extra";
 import { canonicalFor } from "@/lib/canonical";
 import { INDEX_FILTER_TYPES, proposalTypeLabel } from "@/lib/proposal-detail/labels";
-import { ProposalCard, type ProposalCardData } from "./components/ProposalCard";
-import { FeaturedSection } from "./components/FeaturedSection";
+import { readClosingSoon, readLaterTabs, readTags, withSummaries, type ProposalRow } from "./_lib/cards";
+import { ProposalCard } from "./components/ProposalCard";
+import { FeaturedSection, FeaturedTabs, type FeaturedTab } from "./components/FeaturedSection";
 import { ProposalsSkeleton } from "./components/ProposalsSkeleton";
 import { AGENCY_FULL_NAMES } from "./components/agencyNames";
-import type { EntityTag } from "../components/tags/EntityTags";
+import { EntityTags } from "../components/tags/EntityTags";
+import { Late } from "../components/Late";
 import { PageViewTracker } from "../components/PageViewTracker";
 import { PastEnd } from "../components/PastEnd";
 import { PendingArea, PendingForm, PendingLink, WhilePending } from "../components/PendingLink";
@@ -145,125 +149,12 @@ export default async function ProposalsPage({
 
   const now = new Date().toISOString();
 
-  // ─── Featured section queries (all three tabs) ────────────────────────────
-  const openFeaturedQuery = withDbTimeout(
-    supabase
-      .from("proposals")
-      .select("id,title,type,status,summary_plain,summary_model,introduced_at,metadata,is_synthetic")
-      .eq("status", "open_comment")
-      .gt("metadata->>comment_period_end", now)
-      .order("metadata->>comment_period_end", { ascending: true })
-      .limit(6),
-    3000,
-    "proposals:featured-open",
-  );
-
-  const billsQuery = withDbTimeout(
-    supabase
-      .from("proposals")
-      .select("id,title,type,status,summary_plain,summary_model,introduced_at,metadata,is_synthetic")
-      .eq("type", "bill")
-      .order("introduced_at", { ascending: false, nullsFirst: false })
-      .limit(6),
-    3000,
-    "proposals:featured-bills",
-  );
-
-  // FIX-200: replaced the per-request page_views scan + JS aggregation with
-  // the proposal_popularity_24h materialized view. Refreshed nightly via
-  // refresh_proposal_popularity().
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sbAny2 = supabase as any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const topViewedIdsRes: any = await withDbTimeout(
-    sbAny2
-      .from("proposal_popularity_24h")
-      .select("proposal_id")
-      .order("view_count", { ascending: false })
-      .limit(6),
-    3000,
-    "proposals:top-viewed-ids",
-  );
-  const topProposalIds: string[] = (topViewedIdsRes.data ?? []).map(
-    (r: { proposal_id: string }) => r.proposal_id
-  );
-
-  const mostViewedQuery =
-    topProposalIds.length > 0
-      ? withDbTimeout(
-          supabase
-            .from("proposals")
-            .select("id,title,type,status,summary_plain,summary_model,introduced_at,metadata,is_synthetic")
-            // .in() bounded: proposal_popularity_24h `.limit(6)` above, max 6 — FIX-902
-            .in("id", topProposalIds),
-          3000,
-          "proposals:featured-most-viewed",
-        )
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      : Promise.resolve({ data: [] as any[], error: null });
-
-  // ─── Trending / Most Commented / New queries (FIX-029) ────────────────────
-  // Trending uses the proposal_trending_24h materialized view (nightly refresh).
-  // Most commented uses the proposal_comment_stats live view.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const trendingIdsRes: any = await withDbTimeout(
-    sbAny2
-      .from("proposal_trending_24h")
-      .select("proposal_id, trending_score")
-      .order("trending_score", { ascending: false, nullsFirst: false })
-      .limit(6),
-    3000,
-    "proposals:trending-ids",
-  );
-  const trendingIds = (trendingIdsRes.data ?? []).map((r: { proposal_id: string }) => r.proposal_id);
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mostCommentedIdsRes: any = await withDbTimeout(
-    sbAny2
-      .from("proposal_comment_stats")
-      .select("proposal_id, comment_count")
-      .order("comment_count", { ascending: false, nullsFirst: false })
-      .limit(6),
-    3000,
-    "proposals:most-commented-ids",
-  );
-  const mostCommentedIds = (mostCommentedIdsRes.data ?? []).map((r: { proposal_id: string }) => r.proposal_id);
-
-  const trendingQuery = trendingIds.length > 0
-    ? withDbTimeout(
-        supabase
-          .from("proposals")
-          .select("id,title,type,status,summary_plain,summary_model,introduced_at,metadata,is_synthetic")
-          // .in() bounded: proposal_trending_24h `.limit(6)` above, max 6 — FIX-902
-          .in("id", trendingIds),
-        3000,
-        "proposals:featured-trending",
-      )
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    : Promise.resolve({ data: [] as any[], error: null });
-
-  const mostCommentedQuery = mostCommentedIds.length > 0
-    ? withDbTimeout(
-        supabase
-          .from("proposals")
-          .select("id,title,type,status,summary_plain,summary_model,introduced_at,metadata,is_synthetic")
-          // .in() bounded: proposal_comment_stats `.limit(6)` above, max 6 — FIX-902
-          .in("id", mostCommentedIds),
-        3000,
-        "proposals:featured-most-commented",
-      )
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    : Promise.resolve({ data: [] as any[], error: null });
-
-  const newestQuery = withDbTimeout(
-    supabase
-      .from("proposals")
-      .select("id,title,type,status,summary_plain,summary_model,introduced_at,metadata,is_synthetic")
-      .order("introduced_at", { ascending: false, nullsFirst: false })
-      .limit(6),
-    3000,
-    "proposals:featured-newest",
-  );
+  // ─── The featured strip, on the view nothing narrows ──────────────────────
+  // Begun beside the list. What of it the page waits for: _lib/cards.ts.
+  const showFeaturedSection =
+    statusFilter !== "closed" && !typeFilter && !agencyFilter && !topicsFilter && !searchQ && page === 1;
+  const closingSoonRead = showFeaturedSection ? extra("proposals:featured-open", readClosingSoon(supabase, now)) : null;
+  const laterTabsRead = showFeaturedSection ? extra("proposals:featured", readLaterTabs(supabase)) : null;
 
   // ─── Filtered main list ───────────────────────────────────────────────────
   // PostgREST builder mutated across the filter/sort block below; wrapped in
@@ -337,157 +228,37 @@ export default async function ProposalsPage({
       )
     : withDbTimeout(mainQuery, 3000, "proposals:list");
 
-  // Each query const is already raced through withDbTimeout at its declaration
-  // (and mainListPromise at its ternary), so they're passed through here as-is.
-  const [openFeaturedRes, billsRes, mostViewedRes, trendingRes, mostCommentedRes, newestRes, mainRes] = await Promise.all([
-    openFeaturedQuery,
-    billsQuery,
-    mostViewedQuery,
-    trendingQuery,
-    mostCommentedQuery,
-    newestQuery,
-    mainListPromise,
-  ]);
+  const mainRes = await mainListPromise;
 
   // The RPC's total is count(*) OVER () on each row, so an answer with no rows has
   // none: that is 0 on the first page, and past the end on any other.
   const main = useTopicsRpc
     ? ownList<ProposalRow>("proposals:list-topics-rpc", { ...mainRes, count: Number(mainRes.data?.[0]?.total_count ?? 0) })
     : ownList<ProposalRow>("proposals:list", mainRes);
-  // FIX-1570: a list that did not load is a 500, never "0 proposals". Before the
-  // reads that build on it.
+  // FIX-1570: a list that did not load is a 500, never "0 proposals". The first
+  // byte leaves after this, and carries the status.
   assertListLoaded(main.lost);
   const pastEnd = main.pastEnd || (useTopicsRpc && page > 1 && main.rows.length === 0);
   const totalCount = useTopicsRpc && pastEnd ? null : main.total;
   const totalPages = Math.ceil((totalCount ?? 0) / PAGE_SIZE);
 
-  // Post-promotion, regulations_gov_id / congress_gov_url / comment_period_end
-  // live in proposals.metadata — flatten back into the legacy ProposalCardData shape.
-  type ProposalRow = {
-    id: string;
-    title: string;
-    type: string;
-    status: string;
-    summary_plain: string | null;
-    summary_model: string | null;
-    introduced_at: string | null;
-    metadata: Record<string, string> | null;
-    is_synthetic?: boolean | null;
-  };
-  function toCardShape(r: ProposalRow): ProposalCardData {
-    const meta = (r.metadata ?? {}) as Record<string, string>;
-    return {
-      id:                 r.id,
-      title:              r.title,
-      type:               r.type,
-      status:             r.status,
-      regulations_gov_id: meta.regulations_gov_id ?? null,
-      congress_gov_url:   meta.congress_gov_url   ?? null,
-      comment_period_end: meta.comment_period_end ?? null,
-      summary_plain:      r.summary_plain,
-      summary_model:      r.summary_model,
-      introduced_at:      r.introduced_at,
-      metadata:           meta,
-      is_synthetic:       r.is_synthetic ?? false,
-    };
-  }
+  const [mainProposals, closingSoon] = await Promise.all([withSummaries(supabase, main.rows), closingSoonRead]);
 
-  // A featured tab is null when one of its reads did not complete, and is then
-  // left out: its "none right now" is for a read that found none.
-  type Read = { data?: unknown; error?: unknown };
-  const strip = (cards: Read, ids?: Read): ProposalCardData[] | null =>
-    ids?.error || cards.error ? null : ((cards.data ?? []) as ProposalRow[]).map(toCardShape);
-  const rawOpenFeatured   = strip(openFeaturedRes);
-  const rawBills          = strip(billsRes);
-  const rawMostViewed     = strip(mostViewedRes, topViewedIdsRes);
-  const rawTrending       = strip(trendingRes, trendingIdsRes);
-  const rawMostCommented  = strip(mostCommentedRes, mostCommentedIdsRes);
-  const rawNewest         = strip(newestRes);
-  const rawMainProposals  = main.rows.map(toCardShape);
+  // Every late part's key: each address draws its own (components/Late.tsx).
+  const address = JSON.stringify(searchParams);
+  const tagsRead = extra("proposals:tags", readTags(supabase, [...mainProposals, ...(closingSoon ?? [])].map((p) => p.id)));
+  const cardTags = (id: string) => (
+    <Late key={address} read={tagsRead} room="inherit" arrived="relative z-20">
+      {(byId) => <EntityTags entityType="proposal" entityId={id} tags={byId[id]} variant="compact" />}
+    </Late>
+  );
 
-  // ─── AI summary cache lookup ──────────────────────────────────────────────
-  // Fetch cached summaries for all proposals on this page in one query
-  const allProposalIds = [
-    rawOpenFeatured, rawBills, rawMostViewed, rawTrending, rawMostCommented, rawNewest, rawMainProposals,
-  ].flatMap((cards) => (cards ?? []).map((p) => p.id)).filter((id, i, arr) => arr.indexOf(id) === i);
-
-  // .in() bounded: six featured strips at `.limit(6)` plus one main page at
-  // PAGE_SIZE (20) — max 56, and every contributing query carries its own
-  // explicit limit. Both reads below share this list — FIX-902
-  // ai_summary_cache may not be in generated types — cast to bypass
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sb = supabase as any;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [summaryRes, tagsRes] = (await Promise.all([
-    allProposalIds.length > 0
-      ? withDbTimeout(
-          sb
-            .from("ai_summary_cache")
-            .select("entity_id,summary_text")
-            .eq("entity_type", "proposal")
-            .in("entity_id", allProposalIds),
-          3000,
-          "proposals:summaries",
-        )
-      : Promise.resolve({ data: [] }),
-    allProposalIds.length > 0
-      ? withDbTimeout(
-          sb
-            .from("entity_tags")
-            .select("entity_id,tag,tag_category,display_label,display_icon,visibility,confidence,generated_by,ai_model,metadata")
-            .eq("entity_type", "proposal")
-            .in("entity_id", allProposalIds),
-          3000,
-          "proposals:tags",
-        )
-      : Promise.resolve({ data: [] }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  ])) as [any, any];
-
-  const summaryMap: Record<string, string> = {};
-  for (const s of summaryRes.data ?? []) {
-    if (!summaryMap[s.entity_id]) summaryMap[s.entity_id] = s.summary_text;
-  }
-
-  const tagsMap: Record<string, EntityTag[]> = {};
-  for (const t of tagsRes.data ?? []) {
-    const eid = t.entity_id as string;
-    if (!tagsMap[eid]) tagsMap[eid] = [];
-    tagsMap[eid]!.push(t as EntityTag);
-  }
-
-  // Enrich proposals with agency names, AI summaries, and tags
-  function enrich(p: ProposalCardData): ProposalCardData {
-    const acronym = p.metadata?.agency_id ?? null;
-    return {
-      ...p,
-      agency_name: acronym ? (AGENCY_FULL_NAMES[acronym] ?? null) : null,
-      ai_summary: summaryMap[p.id] ?? null,
-      tags: tagsMap[p.id] ?? [],
-    };
-  }
-
-  const openFeatured  = rawOpenFeatured?.map(enrich) ?? null;
-  const featuredBills = rawBills?.map(enrich) ?? null;
-  // Preserve the score-based ordering returned by the views by reindexing lookup.
-  // Most-viewed comes from proposal_popularity_24h (already ordered DESC).
-  const popularityOrder = new Map<string, number>(topProposalIds.map((id: string, i: number) => [id, i]));
-  const featuredMostViewed = rawMostViewed
-    ?.map(enrich)
-    .sort((a, b) => (popularityOrder.get(a.id) ?? 999) - (popularityOrder.get(b.id) ?? 999)) ?? null;
-  const trendingOrder = new Map<string, number>(trendingIds.map((id: string, i: number) => [id, i]));
-  const commentedOrder = new Map<string, number>(mostCommentedIds.map((id: string, i: number) => [id, i]));
-  const featuredTrending = rawTrending
-    ?.map(enrich)
-    .sort((a, b) => (trendingOrder.get(a.id) ?? 999) - (trendingOrder.get(b.id) ?? 999)) ?? null;
-  const featuredMostCommented = rawMostCommented
-    ?.map(enrich)
-    .sort((a, b) => (commentedOrder.get(a.id) ?? 999) - (commentedOrder.get(b.id) ?? 999)) ?? null;
-  const featuredNewest = rawNewest?.map(enrich) ?? null;
-  const mainProposals = rawMainProposals.map(enrich);
-
-  const showFeaturedSection =
-    statusFilter !== "closed" && !typeFilter && !agencyFilter && !topicsFilter && !searchQ && page === 1;
+  // The strip opens on its first tab. When that one was not read, on the others if
+  // they are here by now, and otherwise there is no strip: it would come from
+  // above, and push the list down.
+  const firstTabs: FeaturedTab[] | null = closingSoon
+    ? [{ id: "closing_soon", cards: closingSoon, tags: Object.fromEntries(closingSoon.map((p) => [p.id, cardTags(p.id)])) }]
+    : await Promise.race([laterTabsRead, new Promise<null>((resolve) => setTimeout(resolve, 0, null))]);
 
   const currentParams: SearchParams = {
     status: statusFilter,
@@ -519,20 +290,14 @@ export default async function ProposalsPage({
       </div>
 
       <PendingArea>
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      {/* --room: a card's tags, two lines of them or one and its research toggle. */}
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8" style={{ "--room": "3.5rem" } as CSSProperties}>
 
-        {/* ─── Featured — tabbed: Closing Soon / Bills / Most Viewed ──────── */}
-        {showFeaturedSection && [
-          openFeatured, featuredBills, featuredMostViewed, featuredTrending, featuredMostCommented, featuredNewest,
-        ].some((cards) => cards !== null && cards.length > 0) && (
-          <FeaturedSection
-            closingSoon={openFeatured}
-            bills={featuredBills}
-            mostViewed={featuredMostViewed}
-            trending={featuredTrending}
-            mostCommented={featuredMostCommented}
-            newest={featuredNewest}
-          />
+        {/* ─── Featured strip ──────────────────────────────────────────── */}
+        {firstTabs && laterTabsRead && (
+          <FeaturedSection key={address} tabs={firstTabs}>
+            {closingSoon && <Late read={laterTabsRead}>{(tabs) => <FeaturedTabs tabs={tabs} />}</Late>}
+          </FeaturedSection>
         )}
 
         {/* ─── Topic filter pills ──────────────────────────────────────── */}
@@ -708,7 +473,7 @@ export default async function ProposalsPage({
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {mainProposals.map((p) => (
-              <ProposalCard key={p.id} proposal={p} />
+              <ProposalCard key={p.id} proposal={p} tags={cardTags(p.id)} />
             ))}
           </div>
         )}

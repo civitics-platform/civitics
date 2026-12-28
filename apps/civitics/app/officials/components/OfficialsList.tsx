@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useRef, useTransition } from "react";
+import { useState, useMemo, useEffect, useRef, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@civitics/graph";
@@ -8,11 +8,20 @@ import type { OfficialRow } from "../page";
 import { OfficialCard } from "./OfficialCard";
 import { OfficialGraph } from "./OfficialGraph";
 import { OfficialsSkeleton } from "./OfficialsSkeleton";
+import { HandedOver, useHandedOver } from "../../components/HandOver";
 import { PendingArea, PendingLink } from "../../components/PendingLink";
-import { compareEngagement, EMPTY_ENGAGEMENT } from "../../lib/engagement";
+import type { EntityTag } from "../../components/tags/EntityTags";
+import { compareEngagement, EMPTY_ENGAGEMENT, type EngagementRollup } from "../../lib/engagement";
 import { chamberChoices, chamberTag, directoryHref, NOT_LISTED_LINE, searchEveryoneHref } from "@/lib/officials-directory";
 
 type SortMode = "default" | "engaged";
+
+// ── What is read after the list (cc-513), and the address it was read for ───
+
+/** `of` names an official's tags by their place in `distinct`. `complete`: false when some were not read. */
+export type Tags = { address: string; complete: boolean; distinct: EntityTag[]; of: Record<string, number[]> };
+/** Everyone's rollup, by id, and the rows with one that the list does not hold. */
+export type Engagement = { address: string; rollups: Record<string, EngagementRollup>; more: OfficialRow[] };
 
 // FIX-900: ISSUE_PILLS (seven issue-area filter chips) lived here. Their
 // predicate was `tag === issueFilter && tag_category === "topic"`, and officials
@@ -58,14 +67,14 @@ function initials(name: string) {
 }
 
 export function OfficialsList({
-  officials,
+  officials: listed,
   places,
   state,
   leftOut,
   defaultSelectedId,
   includeFormer = false,
-  tagsLoaded = true,
-  engagementLoaded = true,
+  address,
+  late,
 }: {
   officials: OfficialRow[];
   /** Every place the state control lists, `[postal code, name]`. */
@@ -76,11 +85,15 @@ export function OfficialsList({
   leftOut: string | null;
   defaultSelectedId?: string;
   includeFormer?: boolean;
-  /** False when some of the tags were not read: a filter by tag would then find too few, or none. */
-  tagsLoaded?: boolean;
-  /** False when the engagement was not read: nothing could then be sorted by it. */
-  engagementLoaded?: boolean;
+  /** Names what this list was read for. */
+  address: string;
+  /** What is read after it: hands over `tags` and `engagement`. */
+  late: ReactNode;
 }) {
+  const [got, give] = useHandedOver<{ tags: Tags; engagement: Engagement }>();
+  const tags = got.tags?.address === address ? got.tags : undefined;
+  // The rollups are everyone's, so they hold for the next address too.
+  const { rollups, more, address: moreFor } = got.engagement ?? {};
   const [search, setSearch]         = useState("");
   const [chamberPick, setChamber]   = useState("all");
   const [partyFilter, setParty]     = useState<"all" | "democrat" | "republican" | "independent">("all");
@@ -107,6 +120,15 @@ export function OfficialsList({
     startLoading(() => router.push(directoryHref({ state: code, former: includeFormer }), { scroll: false }));
   };
 
+  // Neither works before what it works by is here, or when it was not read.
+  const pattern = tags?.complete ? patternFilter : null;
+  const engaged = sortMode === "engaged" && rollups !== undefined;
+  const officials = useMemo(
+    () => (engaged && more && moreFor === address ? [...listed, ...more] : listed),
+    [engaged, listed, more, moreFor, address],
+  );
+  const tagsOf = (id: string): EntityTag[] => (tags?.of[id] ?? []).map((i) => tags!.distinct[i]!);
+
   // A state's own chamber leaves the choices with its state, and the pick with it.
   const chambers = useMemo(() => chamberChoices(officials), [officials]);
   const chamberFilter = chambers.includes(chamberPick) ? chamberPick : "all";
@@ -121,18 +143,15 @@ export function OfficialsList({
         if (q && !o.full_name.toLowerCase().includes(q)) return false;
         if (chamberFilter !== "all" && o.chamber !== chamberFilter) return false;
         if (partyFilter !== "all" && o.party !== partyFilter) return false;
-        if (patternFilter && !(o.tags ?? []).some((t) => t.tag === patternFilter)) return false;
+        if (pattern && !tagsOf(o.id).some((t) => t.tag === pattern)) return false;
         return true;
       })
       .sort((a, b) => {
         // FIX-618: "Most engaged" orders by the display-only engagement rollup
         // (responsiveness → community → recency); falls back to party→name on
         // ties so the list is stable when engagement is sparse/absent.
-        if (sortMode === "engaged") {
-          const cmp = compareEngagement(
-            a.engagement ?? EMPTY_ENGAGEMENT,
-            b.engagement ?? EMPTY_ENGAGEMENT,
-          );
+        if (engaged) {
+          const cmp = compareEngagement(rollups[a.id] ?? EMPTY_ENGAGEMENT, rollups[b.id] ?? EMPTY_ENGAGEMENT);
           if (cmp !== 0) return cmp;
         }
         const pa = PARTY_ORDER[a.party ?? ""] ?? 3;
@@ -141,7 +160,7 @@ export function OfficialsList({
         return a.full_name.localeCompare(b.full_name);
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [officials, search, chamberFilter, partyFilter, patternFilter, sortMode]);
+  }, [officials, search, chamberFilter, partyFilter, pattern, tags, engaged, rollups]);
 
   const selected = useMemo(
     () => officials.find((o) => o.id === selectedId) ?? null,
@@ -254,16 +273,16 @@ export function OfficialsList({
               {/* Sort (FIX-618) */}
               <select
                 aria-label="Sort officials"
-                value={sortMode}
+                value={engaged ? "engaged" : "default"}
                 onChange={(e) => setSortMode(e.target.value as SortMode)}
-                className="border border-rule bg-card px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                className="min-w-[120px] border border-rule bg-card px-2 py-1 text-xs text-ink focus:outline-none focus:ring-1 focus:ring-accent"
               >
                 <option value="default">Party &amp; name</option>
-                {engagementLoaded && <option value="engaged">Most engaged</option>}
+                {rollups && <option value="engaged">Most engaged</option>}
               </select>
             </div>
-            {/* Donor pattern pills */}
-            {tagsLoaded && <div role="group" aria-label="Filter by donor pattern" className="flex flex-wrap gap-1 pt-1">
+            {/* Donor pattern pills. Their place is kept, and nobody sees or reaches them, while there is nothing to filter by. */}
+            <div role="group" aria-label="Filter by donor pattern" className={`flex flex-wrap gap-1 pt-1 ${tags?.complete ? "" : "invisible"}`}>
               {PATTERN_PILLS.map((pill) => (
                 <button
                   key={pill.tag}
@@ -279,7 +298,7 @@ export function OfficialsList({
                   {pill.icon && <Icon name={pill.icon} className="w-4 h-4" />} {pill.label}
                 </button>
               ))}
-            </div>}
+            </div>
 
             {filtered.length !== officials.length && (
               <p className="font-mono text-xs tabular-nums text-ink-soft">
@@ -290,7 +309,7 @@ export function OfficialsList({
 
           {/* Scrollable list */}
           <div ref={listRef} className="flex-1 overflow-y-auto">
-            {loading ? <OfficialsSkeleton /> : filtered.length === 0 ? (
+            {loading || (patternFilter && !tags) ? <OfficialsSkeleton /> : filtered.length === 0 ? (
               <div className="border border-dashed border-rule bg-card px-8 py-16 text-center mx-4 my-8">
                 <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-paper-2">
                   <svg aria-hidden="true" className="h-6 w-6 text-ink-soft/60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -393,7 +412,7 @@ export function OfficialsList({
         <div className="hidden flex-col lg:flex lg:w-3/5 overflow-y-auto">
           {selected ? (
             <div className="flex flex-col gap-0">
-              <OfficialCard official={selected} />
+              <OfficialCard official={selected} tags={tagsOf(selected.id)} engagement={rollups?.[selected.id]} />
               <OfficialGraph
                 officialId={selected.id}
                 officialName={selected.full_name}
@@ -415,7 +434,7 @@ export function OfficialsList({
               ✕ Close
             </button>
           </div>
-          <OfficialCard official={selected} />
+          <OfficialCard official={selected} tags={tagsOf(selected.id)} engagement={rollups?.[selected.id]} />
           <OfficialGraph
             officialId={selected.id}
             officialName={selected.full_name}
@@ -423,6 +442,7 @@ export function OfficialsList({
           />
         </div>
       )}
+      <HandedOver to={give}>{late}</HandedOver>
     </div>
   );
 }

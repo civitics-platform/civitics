@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@civitics/db";
 import type { OfficialRow } from "../page";
-import { EntityTags } from "../../components/tags/EntityTags";
+import { EntityTags, type EntityTag } from "../../components/tags/EntityTags";
 import { SyntheticMark } from "../../components/integrity/Synthetic";
 import { EngagementBadges } from "../../components/EngagementBadges";
-import { engagedTier, communityTier, EMPTY_ENGAGEMENT } from "../../lib/engagement";
+import { engagedTier, communityTier, EMPTY_ENGAGEMENT, type EngagementRollup } from "../../lib/engagement";
 import { noVotesLine } from "@/lib/officials-directory";
 import { moneyCell } from "@/lib/state-office-money";
 import { termRange } from "@/lib/term-line";
@@ -58,7 +58,13 @@ function formatMoney(cents: number): string {
   return "$0";
 }
 
-export function OfficialCard({ official }: { official: OfficialRow }) {
+/** `tags` and `engagement` are read after the list: none, and undefined, until then. */
+export function OfficialCard({ official, tags, engagement = EMPTY_ENGAGEMENT }: {
+  official: OfficialRow;
+  tags: EntityTag[];
+  /** FIX-618: the display-only rollup behind the badges. */
+  engagement?: EngagementRollup;
+}) {
   const [votes, setVotes]             = useState<RecentVote[]>([]);
   const [voteCount, setVoteCount]     = useState<number | null>(null);
   const [donorCount, setDonorCount]   = useState<number | null>(null);
@@ -148,8 +154,6 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
     return () => { cancelled = true; };
   }, [official.id]);
 
-  // FIX-618: display-only engagement rollup attached server-side in page.tsx.
-  const engagement = official.engagement ?? EMPTY_ENGAGEMENT;
   const termText = termRange({ termStart: official.term_start, termEnd: official.term_end, isActive: official.is_active }, "?");
   const partyBorder = PARTY_BORDER[official.party ?? ""] ?? "border-l-4 border-l-rule";
   const partyBadge  = PARTY_BADGE[official.party ?? ""]  ?? "bg-ink/5 text-ink-soft";
@@ -229,11 +233,11 @@ export function OfficialCard({ official }: { official: OfficialRow }) {
               community={communityTier(engagement)}
             />
             {/* Tags */}
-            {official.tags && official.tags.length > 0 && (
+            {tags.length > 0 && (
               <EntityTags
                 entityType="official"
                 entityId={official.id}
-                tags={official.tags}
+                tags={tags}
                 variant="compact"
               />
             )}

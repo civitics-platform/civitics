@@ -11,6 +11,7 @@ import { createPublicClient } from "@civitics/db";
 import { JurisdictionCard, type JurisdictionCardData } from "../components/cards/JurisdictionCard";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertListLoaded, ownList } from "@/lib/degraded-render";
+import { extra } from "@/lib/extra";
 import { PastEnd } from "../components/PastEnd";
 
 export const revalidate = 300;
@@ -72,28 +73,12 @@ export async function generateMetadata({
   return { title };
 }
 
-async function loadParentNames(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
-  parentIds: string[]
-): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
-  if (parentIds.length === 0) return map;
-  // .in() bounded: both callers derive parentIds from a capped row set — the
-  // featured strip at `.limit(20)` and the main list at PAGE_SIZE (50) — and
-  // dedupe first, so max 50 — FIX-902
-  const { data } = await withDbTimeout(
-    supabase.from("jurisdictions").select("id, name").in("id", parentIds) as PromiseLike<{
-      data: { id: string; name: string }[] | null;
-    }>,
-    3000,
-    "jurisdictions:parent-names",
-  );
-  for (const r of (data ?? []) as Array<{ id: string; name: string }>) {
-    map.set(r.id, r.name);
-  }
-  return map;
-}
+/** A card's columns, with its parent's name: one read, by the foreign key (cc-513). */
+const CARD_COLUMNS = "id, name, short_name, type, population, is_synthetic, parent:parent_id(name)";
+
+type PlaceRow = Omit<JurisdictionCardData, "parentName"> & { parent: { name: string } | null };
+
+const toCard = ({ parent, ...r }: PlaceRow): JurisdictionCardData => ({ ...r, parentName: parent?.name ?? null });
 
 export default async function JurisdictionsIndexPage({
   searchParams,
@@ -114,37 +99,23 @@ export default async function JurisdictionsIndexPage({
   // ── Featured: high-traffic shortcuts. Resolved by query (not hardcoded UUIDs,
   //    which differ between local and prod). Country + federal district + the
   //    pilot-metro cities. Only rendered on the unfiltered landing.
+  //    Above the list, and as high as the places it finds are many, which nobody
+  //    knows before it is read: so the page waits for it (cc-513). It is read
+  //    beside the list, under the same limit.
   const showFeatured = type === DEFAULT_TYPE && q === "" && page === 1;
-  let featured: JurisdictionCardData[] = [];
-  if (showFeatured) {
-    const { data } = await withDbTimeout(
-      supabase
-        .from("jurisdictions")
-        .select("id, name, short_name, type, population, parent_id, is_synthetic")
-        .in("type", ["country", "federal_district", "city"])
-        .eq("is_active", true)
-        .order("type", { ascending: true })
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .limit(20) as PromiseLike<{ data: any[] | null }>,
-      3000,
-      "jurisdictions:featured",
-    );
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows = (data ?? []) as any[];
-    const parentMap = await loadParentNames(
-      supabase,
-      Array.from(new Set(rows.map((r) => r.parent_id).filter(Boolean)))
-    );
-    featured = rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      short_name: r.short_name,
-      type: r.type,
-      population: r.population,
-      parentName: r.parent_id ? parentMap.get(r.parent_id) ?? null : null,
-      is_synthetic: r.is_synthetic ?? false,
-    }));
-  }
+  const featuredRead = showFeatured
+    ? extra("jurisdictions:featured", withDbTimeout<{ data: PlaceRow[] | null }>(
+        supabase // db-timeout-exempt: already wrapped — generic-typed withDbTimeout<…>( form the lexical guard's regex misses
+          .from("jurisdictions")
+          .select(CARD_COLUMNS)
+          .in("type", ["country", "federal_district", "city"])
+          .eq("is_active", true)
+          .order("type", { ascending: true })
+          .limit(20),
+        3000,
+        "jurisdictions:featured",
+      ).then(({ data }) => data?.map(toCard) ?? null))
+    : null;
 
   // ── Main list ────────────────────────────────────────────────────────────
   const types = type === "all" ? null : type.split(",");
@@ -154,7 +125,7 @@ export default async function JurisdictionsIndexPage({
   let query = supabase
     // db-timeout-exempt: builder assigned here, wrapped in withDbTimeout(query, …) at the .range() await below — split across a variable assignment the guard's lexical enclosure check can't see.
     .from("jurisdictions")
-    .select("id, name, short_name, type, population, parent_id, is_synthetic", { count: "exact" })
+    .select(CARD_COLUMNS, { count: "exact" })
     .eq("is_active", true);
 
   // .in() bounded: a comma-split of the `type` URL param over the jurisdiction
@@ -166,7 +137,7 @@ export default async function JurisdictionsIndexPage({
   if (safeQ) query = query.or(`name.ilike.%${safeQ}%,short_name.ilike.%${safeQ}%`);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const list = ownList<any>("jurisdictions:list", await withDbTimeout<{ data: any[] | null; count: number | null; error?: unknown }>(
+  const list = ownList<PlaceRow>("jurisdictions:list", await withDbTimeout<{ data: PlaceRow[] | null; count: number | null; error?: unknown }>(
     query
       .order("population", { ascending: false, nullsFirst: false })
       .order("name", { ascending: true })
@@ -174,22 +145,13 @@ export default async function JurisdictionsIndexPage({
     3000,
     "jurisdictions:list",
   ));
-  // FIX-1570: a list that did not load is a 500, never "0 results".
+  // FIX-1570: a list that did not load is a 500, never "0 results". The first
+  // byte leaves after this, and carries the status.
   assertListLoaded(list.lost);
+  const featured = await featuredRead;
 
-  const { rows, total, pastEnd } = list;
-  const parentMap = await loadParentNames(
-    supabase,
-    Array.from(new Set(rows.map((r) => r.parent_id).filter(Boolean)))
-  );
-  const jurisdictions: JurisdictionCardData[] = rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    short_name: r.short_name,
-    type: r.type,
-    population: r.population,
-    parentName: r.parent_id ? parentMap.get(r.parent_id) ?? null : null,
-  }));
+  const { total, pastEnd } = list;
+  const jurisdictions = list.rows.map(toCard);
 
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE));
 
@@ -209,7 +171,7 @@ export default async function JurisdictionsIndexPage({
         </header>
 
         {/* Featured shortcuts */}
-        {featured.length > 0 && (
+        {featured && featured.length > 0 && (
           <section className="mb-8">
             <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-soft/70">
               Featured

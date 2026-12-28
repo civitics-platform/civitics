@@ -132,7 +132,6 @@ export function toOfficialRow(o: any): OfficialRow {
     is_active: o.is_active ?? null,
     state_name: o.jurisdictions?.name ?? null,
     ...seat(o),
-    tags: [],
     is_synthetic: o.is_synthetic ?? false,
     state_office: isStateOfficeRow(source),
     votes: o.source_ids?.congress_gov != null ? "congress" : isStateOfficeRow(source) && !isGovernorRow(source) ? "state" : null,

@@ -7,20 +7,19 @@ export const revalidate = 300;
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertListLoaded, recordDegradedRead } from "@/lib/degraded-render";
+import { extra } from "@/lib/extra";
 import { directoryCards, directoryDescription, leftOutLine } from "@/lib/officials-directory";
 import { directoryAsk, readDirectory, readEngagedOutside } from "@/lib/officials-directory-read";
 import { fetchAllRows, fetchChunkedByIds } from "@/lib/paginate";
 import { isTransientReadError, type DirectoryLink } from "@/lib/person-records";
 import { US_PLACES } from "@/lib/us-places-list";
-import { OfficialsList } from "./components/OfficialsList";
+import { HandOver } from "../components/HandOver";
+import { Late } from "../components/Late";
+import { OfficialsList, type Engagement, type Tags } from "./components/OfficialsList";
 import { PageViewTracker } from "../components/PageViewTracker";
 import { PageHeader } from "@civitics/ui";
 import type { EntityTag } from "../components/tags/EntityTags";
-import {
-  fetchAllEngagementRollup,
-  EMPTY_ENGAGEMENT,
-  type EngagementRollup,
-} from "../lib/engagement";
+import { fetchAllEngagementRollup } from "../lib/engagement";
 
 export const metadata = { title: "Officials" };
 
@@ -40,16 +39,12 @@ export type OfficialRow = {
   chamber: string | null;
   body: string | null;
   level: string | null;
-  tags?: EntityTag[];
   is_synthetic?: boolean;
   // cc-496: a governor's or a state legislator's row, whose money is not loaded.
   state_office: boolean;
   // cc-505: whose votes the card speaks of when it holds none: a member of
   // Congress, sitting or former, or a state legislator. null for anyone else.
   votes: "congress" | "state" | null;
-  // FIX-618: DISPLAY-ONLY engagement rollup (claimed/engaged/active-community).
-  // Attached server-side so the client "Most engaged" sort can order the full set.
-  engagement?: EngagementRollup;
   // FIX-1488 (R5): set on a linked person's one card — the person's page row
   // (the card opens it) and the person's records − 1 ("+N records").
   person_page_id?: string;
@@ -104,6 +99,42 @@ async function readDirectoryLinks(supabase: ReturnType<typeof createPublicClient
   });
 }
 
+/**
+ * The tags of these officials (FIX-899: read by 200 ids at a time, as one read of
+ * them all is an address too long to be answered). A chunk that failed leaves the
+ * others: a card then shows what was read, and `complete` says that a filter by
+ * tag would find too few. Each distinct tag is written once, and officials name
+ * theirs by its place: a few dozen tags cover the whole list.
+ */
+async function readTags(supabase: ReturnType<typeof createPublicClient>, address: string, ids: string[]): Promise<Tags> {
+  // entity_tags is not in the generated types — cast to read it.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = supabase as any;
+  type TagRow = EntityTag & { entity_id: string };
+  const { rows, complete } = await fetchChunkedByIds<TagRow>(
+    ids,
+    (chunk, { label }) =>
+      withDbTimeout(
+        sb
+          .from("entity_tags")
+          .select("entity_id,tag,tag_category,display_label,display_icon,visibility,confidence")
+          .eq("entity_type", "official")
+          .in("entity_id", chunk) as PromiseLike<{ data: TagRow[] | null; error: { message: string } | null }>,
+        3000,
+        label,
+      ),
+    { label: "officials:directory-tags" },
+  );
+  if (!complete) console.warn("officials:directory-tags — partial tag read; some cards render fewer pills");
+  const places = new Map<string, number>(), distinct: EntityTag[] = [], of: Record<string, number[]> = {};
+  for (const { entity_id, ...tag } of rows) {
+    const key = JSON.stringify(tag);
+    if (!places.has(key)) places.set(key, distinct.push(tag) - 1);
+    (of[entity_id] ??= []).push(places.get(key)!);
+  }
+  return { address, complete, distinct, of };
+}
+
 export default async function OfficialsPage({
   searchParams,
 }: {
@@ -111,91 +142,36 @@ export default async function OfficialsPage({
 }) {
   const supabase = createPublicClient();
   const ask = directoryAsk(searchParams);
+  const address = JSON.stringify(ask);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sbAny = supabase as any;
-
-  // cc-501: who is listed, and why, is officials-directory-read.ts. The links are
-  // FIX-1488's (a person appears once), and the rollup is FIX-618/619's: only
+  // Beside the list. The links decide who is on it, a person once (FIX-1488), and
+  // so its count: the page waits for them. The rollup is FIX-618/619's: only
   // officials with an engagement signal have a row in it, so it is read whole,
   // never by the ids of the list (an in(...) that long is refused).
-  const [{ listed, leftOut, judgesListed, former, selected, lost }, rollup, links] = await Promise.all([
-    readDirectory(supabase, ask),
-    fetchAllEngagementRollup(supabase, "official"),
-    readDirectoryLinks(supabase),
-  ]);
-  // FIX-1570: a list that did not load is a 500, never "0 officials". Before the
-  // reads that build on it.
+  const linksRead = extra(LINKS_LABEL, readDirectoryLinks(supabase));
+  const rollupRead = extra("engagement:all-rollup", fetchAllEngagementRollup(supabase, "official"));
+
+  // cc-501: who is listed, and why, is officials-directory-read.ts.
+  const { listed, leftOut, judgesListed, former, selected, lost } = await readDirectory(supabase, ask);
+  // FIX-1570: a list that did not load is a 500, never "0 officials". The first
+  // byte leaves after this, and carries the status.
   assertListLoaded(lost);
 
-  const engagementByOfficial = rollup ?? new Map<string, EngagementRollup>();
-  const present = new Set(listed.map((o) => o.id));
-  const engaged = await readEngagedOutside(supabase, [...engagementByOfficial.keys()].filter((id) => !present.has(id)), ask);
+  const links = await linksRead;
+  const { cards: officials, selectedId } = directoryCards({ listed, added: former, selected, links });
 
-  const { cards: officials, selectedId } = directoryCards({ listed, added: [...engaged, ...former], selected, links });
-
-  // Pre-fetch tags for all officials.
-  //
-  // FIX-899: this was ONE `.in("entity_id", officialIds)` over all ~1,000
-  // officials the index loads — a ~40 KB request URL that PostgREST/Kong
-  // rejects with "URI too long". withDbTimeout returns {data:null} on error and
-  // the `?? []` below coalesced it away, so EVERY official silently got
-  // `tags: []` and the directory rendered no pills at all (the FIX-426
-  // swallowed-error class). Note the comment 15 lines above already warns about
-  // exactly this URL-length trap for the engagement rollup — this read did it
-  // anyway. FIX-901 moved the chunking onto the shared `fetchChunkedByIds`
-  // (200-id chunks, the FIX-774 URL-width bound) so the unchunked form is the
-  // harder thing to write. Each chunk still times out independently and this
-  // surface deliberately stays in the helper's DEFAULT non-strict mode: partial
-  // tags beat no tags on a directory, so a failed chunk is reported (and
-  // logged) rather than thrown.
-  let tagsLoaded = true;
-  if (officials.length > 0) {
-    const { rows: tagRows, complete: tagsComplete } = await fetchChunkedByIds<
-      EntityTag & { entity_id: string }
-    >(
-      officials.map((o) => o.id),
-      (ids, { label }) =>
-        withDbTimeout(
-          sbAny
-            .from("entity_tags")
-            .select("entity_id,tag,tag_category,display_label,display_icon,visibility,confidence")
-            .eq("entity_type", "official")
-            .in("entity_id", ids) as PromiseLike<{
-              data: Array<EntityTag & { entity_id: string }> | null;
-              error: { message: string } | null;
-            }>,
-          3000,
-          label
-        ),
-      { label: "officials:directory-tags" }
-    );
-    tagsLoaded = tagsComplete;
-    if (!tagsComplete) {
-      console.warn("officials:directory-tags — partial tag read; some cards render fewer pills");
-    }
-
-    const tagsByOfficial: Record<string, EntityTag[]> = {};
-    // One object for each distinct tag: React writes a repeated object into the
-    // page once and refers to it after, and a few dozen tags cover the whole list.
-    const distinct = new Map<string, EntityTag>();
-    for (const { entity_id, ...tag } of tagRows) {
-      const key = JSON.stringify(tag);
-      if (!distinct.has(key)) distinct.set(key, tag);
-      (tagsByOfficial[entity_id] ??= []).push(distinct.get(key)!);
-    }
-    for (const o of officials) {
-      o.tags = tagsByOfficial[o.id] ?? [];
-    }
-  }
-
-  // FIX-618: attach the display-only engagement rollup (fetched above) so the
-  // client-side "Most engaged" sort + OfficialCard badges read from the payload.
-  // Officials with no rollup row fall back to EMPTY_ENGAGEMENT (no badges, sorts
-  // last). Runs for the merged set, including officials pulled past the cap.
-  for (const o of officials) {
-    o.engagement = engagementByOfficial.get(o.id) ?? EMPTY_ENGAGEMENT;
-  }
+  // What the list is worked with, not what it is (cc-513): read after it, and
+  // handed to it when it comes (components/HandOver.tsx).
+  const tags = extra("officials:directory-tags", readTags(supabase, address, officials.map((o) => o.id)));
+  const engagement = extra("officials:engagement", rollupRead.then(async (rollup): Promise<Engagement | null> => {
+    if (!rollup) return null;
+    // Those with a signal whom the list does not hold join it under "Most
+    // engaged", which is what they are read for; its other orders stay as they are.
+    const here = new Set([...listed, ...officials].map((o) => o.id));
+    const outside = await readEngagedOutside(supabase, [...rollup.keys()].filter((id) => !here.has(id)), ask);
+    const more = directoryCards({ listed, added: [...outside, ...former], selected, links }).cards.filter((o) => !here.has(o.id));
+    return { address, rollups: Object.fromEntries(rollup), more };
+  }));
 
   return (
     <main id="main-content" className="min-h-screen bg-paper">
@@ -217,8 +193,13 @@ export default async function OfficialsPage({
         leftOut={leftOutLine(leftOut, judgesListed)}
         defaultSelectedId={selectedId ?? undefined}
         includeFormer={ask.includeFormer}
-        tagsLoaded={tagsLoaded}
-        engagementLoaded={rollup !== null}
+        address={address}
+        late={
+          <>
+            <Late key={`tags ${address}`} read={tags}>{(value) => <HandOver name="tags" value={value} />}</Late>
+            <Late key={`engagement ${address}`} read={engagement}>{(value) => <HandOver name="engagement" value={value} />}</Late>
+          </>
+        }
       />
     </main>
   );

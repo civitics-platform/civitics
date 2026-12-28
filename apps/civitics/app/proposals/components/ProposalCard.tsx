@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Icon } from "@civitics/graph";
 import { CommentPeriodBadge } from "./CommentPeriodBadge";
@@ -61,7 +62,8 @@ function isOpenForComment(p: ProposalCardData): boolean {
   );
 }
 
-export function ProposalCard({ proposal }: { proposal: ProposalCardData }) {
+/** `tags` stands in for the proposal's own, for a page that is sent before they are read (cc-513). */
+export function ProposalCard({ proposal, tags }: { proposal: ProposalCardData; tags?: ReactNode }) {
   const statusBadge = STATUS_BADGE[proposal.status] ?? {
     label: proposal.status,
     color: "bg-ink/5 text-ink-soft border-rule",
@@ -153,7 +155,7 @@ export function ProposalCard({ proposal }: { proposal: ProposalCardData }) {
         )}
 
         {/* Tags — raised above the overlay; the tier-2 pills are buttons */}
-        {proposal.tags && proposal.tags.length > 0 && (
+        {tags ?? (proposal.tags && proposal.tags.length > 0 && (
           <div className="relative z-20">
             <EntityTags
               entityType="proposal"
@@ -162,7 +164,7 @@ export function ProposalCard({ proposal }: { proposal: ProposalCardData }) {
               variant="compact"
             />
           </div>
-        )}
+        ))}
 
         <div className="mt-auto space-y-3">
           {/* Deadline badge */}

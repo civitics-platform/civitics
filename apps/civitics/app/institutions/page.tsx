@@ -10,7 +10,9 @@ import Link from "next/link";
 import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertListLoaded, ownList } from "@/lib/degraded-render";
+import { extra } from "@/lib/extra";
 import { InstitutionCard, type InstitutionCardData } from "../components/cards/InstitutionCard";
+import { Late } from "../components/Late";
 import { PastEnd } from "../components/PastEnd";
 
 export const revalidate = 300;
@@ -91,21 +93,19 @@ export default async function InstitutionsIndexPage({
 
   const supabase = createPublicClient();
 
-  // Resolve the active jurisdiction name for the filter chip (drill-downs link
-  // here with ?jurisdiction=<uuid>).
-  let jurisdictionName: string | null = null;
-  if (jurisdiction && UUID_RE.test(jurisdiction)) {
-    const { data } = await withDbTimeout(
-      supabase
-        .from("jurisdictions")
-        .select("name")
-        .eq("id", jurisdiction)
-        .maybeSingle(),
-      3000,
-      "institutions:jurisdiction-name",
-    );
-    jurisdictionName = (data as { name: string } | null)?.name ?? null;
-  }
+  // The name on the jurisdiction chip (drill-downs link here with
+  // ?jurisdiction=<uuid>). Read beside the list, and drawn when it comes.
+  const placeName = extra("institutions:jurisdiction-name", jurisdiction && UUID_RE.test(jurisdiction)
+    ? withDbTimeout(
+        supabase
+          .from("jurisdictions")
+          .select("name")
+          .eq("id", jurisdiction)
+          .maybeSingle(),
+        3000,
+        "institutions:jurisdiction-name",
+      ).then(({ data }) => data?.name ?? "selected jurisdiction")
+    : Promise.resolve("selected jurisdiction"));
 
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
@@ -151,15 +151,17 @@ export default async function InstitutionsIndexPage({
 
         {/* Active jurisdiction filter chip */}
         {jurisdiction && (
-          <div className="mb-4 flex items-center gap-2 text-sm">
-            <span className="text-ink-soft/70">In</span>
-            <span className="rounded-full bg-accent/10 px-3 py-1 font-medium text-accent">
-              {jurisdictionName ?? "selected jurisdiction"}
-            </span>
-            <Link href={buildHref({ type, q, status })} className="text-xs text-ink-soft/70 hover:text-ink-soft">
-              clear ✕
-            </Link>
-          </div>
+          <Late key={JSON.stringify(sp)} read={placeName} room="1.75rem" className="mb-4">
+            {(name) => (
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-ink-soft/70">In</span>
+                <span className="min-w-0 truncate rounded-full bg-accent/10 px-3 py-1 font-medium text-accent">{name}</span>
+                <Link href={buildHref({ type, q, status })} className="shrink-0 text-xs text-ink-soft/70 hover:text-ink-soft">
+                  clear ✕
+                </Link>
+              </div>
+            )}
+          </Late>
         )}
 
         {/* Filters */}

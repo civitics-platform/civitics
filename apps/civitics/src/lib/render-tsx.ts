@@ -1,13 +1,14 @@
 /**
  * Loads a .tsx file of app/ for the unit tests, whose runner does not compile
- * JSX: the file and every .tsx it imports are compiled here, and everything else
- * is the real module. `stand` answers an import by the name it is written with.
- * Imported by tests only.
+ * JSX: the file and every module of app/ it imports are compiled here, and
+ * everything else is the real module. `stand` answers an import by the name it is
+ * written with. Imported by tests only.
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { createElement, isValidElement, Suspense, type ReactNode } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import ts from "typescript";
 
@@ -38,8 +39,33 @@ export function loadTsx(rel: string, stand: Record<string, unknown> = {}): Loade
     if (name === "react/jsx-runtime") return jsxRuntime;
     if (!name.startsWith("@/") && !name.startsWith(".")) return real(name);
     const path = name.startsWith("@/") ? join(SRC, name.slice(2)) : join(from, name);
-    return existsSync(`${path}.tsx`) ? load(`${path}.tsx`) : real(path);
+    if (existsSync(`${path}.tsx`)) return load(`${path}.tsx`);
+    return path.startsWith(APP) && existsSync(`${path}.ts`) ? load(`${path}.ts`) : real(path);
   };
 
   return load(join(APP, rel));
+}
+
+/**
+ * A page's element with its async components answered, which the server's React
+ * does and the one the tests draw with does not (cc-513). `arrived: false` is the
+ * page as it is first sent: what stands in a boundary is its fallback.
+ */
+export async function settle(node: unknown, arrived: boolean): Promise<ReactNode> {
+  return (await settled(node, arrived)) as ReactNode;
+}
+
+async function settled(node: unknown, arrived: boolean): Promise<unknown> {
+  if (Array.isArray(node)) return Promise.all(node.map((n) => settled(n, arrived)));
+  if (isValidElement<Loaded>(node)) {
+    const { type, props, key } = node;
+    if (type === Suspense && !arrived) return settled(props["fallback"], arrived);
+    if (typeof type === "function" && (type.constructor.name === "AsyncFunction" || type.name === "Late")) {
+      return settled(await (type as (p: Loaded) => unknown)(props), arrived);
+    }
+    return createElement(type, { ...((await settled(props, arrived)) as Loaded), key });
+  }
+  if (node === null || typeof node !== "object" || Object.getPrototypeOf(node) !== Object.prototype) return node;
+  const entries = await Promise.all(Object.entries(node).map(async ([k, v]) => [k, await settled(v, arrived)] as const));
+  return Object.fromEntries(entries);
 }
