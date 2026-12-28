@@ -1,0 +1,55 @@
+{
+  "cc": "512",
+  "prompt": "cc-prompt-512-a-serving-judges-page-is-indexed-a-row-marked-never-a-council-member-is-named-nowhere-a-row-whose-record-ends-says-so-one-deploy.md",
+  "started_at": "2026-12-28T02:18:41Z",
+  "finished_at": "2026-12-28T02:51:00Z",
+  "head_before": "07d8f245",
+  "head_after": "68a4a3fd",
+  "commits": [
+    {
+      "sha": "713a0761",
+      "subject": "feat(officials): a serving federal judge's page is indexed and in the sitemap, as a governor's is (cc-512 Item 1)"
+    },
+    {
+      "sha": "b84c33fd",
+      "subject": "fix(officials): somebody who never sat on a council is named nowhere: the search box, the graphs, the entity card, a donor's page; files FIX-1579 and FIX-1580 (FIX-1579, cc-512 Item 2)"
+    },
+    {
+      "sha": "853915dd",
+      "subject": "feat(officials): a row whose city's record ends says so, and its council's page lists who was on it then (cc-512 Item 3)"
+    },
+    {
+      "sha": "6ae9ad74",
+      "subject": "[skip vercel] docs(plan): cc-512's step; files FIX-1581, the District's two chambers it does not have, and FIX-1582, Mississippi's lines (cc-512 Item 4)"
+    },
+    {
+      "sha": "68a4a3fd",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-512 — FIX-1579 closed local; FIX-1580, FIX-1581 and FIX-1582 filed; 42 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1579"
+  ],
+  "fixes_filed": [
+    "FIX-1579",
+    "FIX-1580",
+    "FIX-1581",
+    "FIX-1582"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "The path finder still names a marked row: its names are written in SQL, so it is filed as FIX-1580 and left (Decision E, STOP row 2)"
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1579",
+      "what": "Craig's look: a city employee's name typed into the graph's search finds nobody, and Elena Kagan's page source has no noindex",
+      "after": "2026-12-28T02:45:39Z"
+    }
+  ]
+}
