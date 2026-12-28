@@ -25,7 +25,8 @@ const NAV_GROUPS: NavGroup[] = [
       { label: "Jurisdictions", href: "/jurisdictions", note: "federal → local" },
       { label: "Districts",     href: "/districts",     note: "map · who holds each seat" },
       { label: "Institutions",  href: "/institutions",  note: "agencies & bodies" },
-      { label: "Donors",        href: "/donors",        note: "campaign finance" },
+      // FIX-1576: there is no donors index, so this is the search, scoped to them.
+      { label: "Donors",        href: "/search?scope=money", note: "campaign finance" },
     ],
   },
   {
