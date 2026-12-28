@@ -15,6 +15,8 @@ export interface CouncilValues {
   term_start: string | null; term_end: string | null; governing_body_id: string | null;
   /** `metadata.council_member`: false on a row of nobody who sat on the council, and absent (null here) on every other. */
   council_member: false | null;
+  /** `metadata.record_ends`: the last day of a feed that has stopped, on the row of whoever was on the council then, and absent (null here) on every other (cc-514 B). */
+  record_ends: string | null;
 }
 export interface StoredCouncilRow extends CouncilValues {
   id: string;
@@ -29,7 +31,7 @@ export interface CouncilWrite {
   person: number;
   /** A member's; null for everybody else. */
   name: string | null;
-  why: "serves" | "left" | "never a member" | "not a member yet";
+  why: "serves" | "left" | "on the council when the record ends" | "never a member" | "not a member yet";
   before: Partial<CouncilValues> | null;
   /** The changed columns only; every column on a made row. */
   after: Partial<CouncilValues>;
@@ -41,9 +43,13 @@ export interface CityPlan {
   source: string;
   newest_start: string | null;
   alive: boolean;
+  /** A feed that has stopped: its last day. */
+  record_ends: string | null;
   rows_stored: number;
   serving: Named[];
   left: Named[];
+  /** On the council when a stopped feed's record ends: neither serving, for us, nor known to have left. */
+  at_record_end: Named[];
   /** Who starts and who stops reading as serving. One who never sat on the council is "row <id>". */
   starts: string[];
   stops: string[];
@@ -69,7 +75,7 @@ function diffOf(stored: CouncilValues, want: Partial<CouncilValues>): Pick<Counc
 
 /** C: what a member's row reads. The name is the row's own, cleaned; the feed gives it to a row that is made. */
 const valuesOf = (m: Member, body: string): Omit<CouncilValues, "full_name" | "first_name" | "last_name"> => ({
-  role_title: m.title, is_active: m.serves, tier: m.serves ? "elected" : "former", term_start: m.start, term_end: m.end, governing_body_id: body, council_member: null,
+  role_title: m.title, is_active: m.serves, tier: m.serves ? "elected" : "former", term_start: m.start, term_end: m.end, governing_body_id: body, council_member: null, record_ends: m.record_ends,
 });
 
 export function planCity(input: {
@@ -80,9 +86,10 @@ export function planCity(input: {
   clean: (name: string) => string;
 }): CityPlan {
   const { council, body, stored, clean } = input;
-  const named = (serves: boolean): Named[] => council.members.filter((m) => m.serves === serves).map((m) => ({ name: m.full_name, title: m.title, start: m.start, end: m.end, by: m.by }));
+  const named = (is: (m: Member) => boolean): Named[] => council.members.filter(is).map((m) => ({ name: m.full_name, title: m.title, start: m.start, end: m.end, by: m.by }));
   const plan: CityPlan = {
-    city: input.city, source: input.source, newest_start: council.newest_start, alive: council.alive, rows_stored: stored.length, serving: named(true), left: named(false),
+    city: input.city, source: input.source, newest_start: council.newest_start, alive: council.alive, record_ends: council.record_ends, rows_stored: stored.length,
+    serving: named((m) => m.serves), left: named((m) => !m.serves && m.record_ends === null), at_record_end: named((m) => m.record_ends !== null),
     starts: [], stops: [], not_yet: council.not_yet, unlisted: council.unlisted, left_without_row: [], never_members: 0, other_office: [], rows: [],
   };
   const memberOf = new Map(council.members.map((m) => [m.person, m])), coming = new Set(council.not_yet.map((n) => n.person)), found = new Set<number>();
@@ -98,8 +105,8 @@ export function planCity(input: {
     const diff = diffOf(r, m
       ? { full_name: clean(r.full_name), first_name: r.first_name && clean(r.first_name), last_name: r.last_name && clean(r.last_name), ...valuesOf(m, body) }
       // D: tier `elected` and not active is a row no list and no sitemap holds.
-      : { governing_body_id: null, is_active: false, tier: "elected", term_start: null, term_end: null, council_member: false });
-    if (diff) plan.rows.push({ id: r.id, person: m?.person ?? r.persons[0]!, name: m?.full_name ?? null, why: m ? (m.serves ? "serves" : "left") : r.persons.some((p) => coming.has(p)) ? "not a member yet" : "never a member", ...diff });
+      : { governing_body_id: null, is_active: false, tier: "elected", term_start: null, term_end: null, council_member: false, record_ends: null });
+    if (diff) plan.rows.push({ id: r.id, person: m?.person ?? r.persons[0]!, name: m?.full_name ?? null, why: m ? (m.serves ? "serves" : m.record_ends === null ? "left" : "on the council when the record ends") : r.persons.some((p) => coming.has(p)) ? "not a member yet" : "never a member", ...diff });
   }
 
   for (const m of council.members) {

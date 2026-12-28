@@ -62,10 +62,12 @@ const sourceOf = (metro: Pick<Metro, "slug">): string => `legistar:${metro.slug}
 // ---------------------------------------------------------------------------
 
 const COLUMNS = "id, full_name, first_name, last_name, role_title, tier, is_active, term_start, term_end, governing_body_id, source_ids, metadata";
-type Row = Omit<CouncilValues, "council_member"> & { id: string; source_ids: Record<string, unknown>; metadata: Record<string, unknown> };
+type Row = Omit<CouncilValues, "council_member" | "record_ends"> & { id: string; source_ids: Record<string, unknown>; metadata: Record<string, unknown> };
 type Metadata = Map<string, Record<string, unknown>>;
 
-const valuesOf = ({ metadata, ...r }: Row): Omit<StoredCouncilRow, "persons"> => ({ ...r, council_member: metadata["council_member"] === false ? false : null });
+const valuesOf = ({ metadata, ...r }: Row): Omit<StoredCouncilRow, "persons"> => ({
+  ...r, council_member: metadata["council_member"] === false ? false : null, record_ends: typeof metadata["record_ends"] === "string" ? metadata["record_ends"] : null,
+});
 
 async function rowsById(db: Db, ids: readonly string[]): Promise<Row[]> {
   const rows: Row[] = [];
@@ -92,11 +94,12 @@ async function councilBody(db: Db, metro: Metro): Promise<{ id: string; jurisdic
 // The writes
 // ---------------------------------------------------------------------------
 
-/** The columns as `officials` has them: `council_member` is a key of `metadata`, and the rest of that is kept. */
-function columnsOf({ council_member, ...columns }: Partial<CouncilValues>, metadata: Record<string, unknown>): Record<string, unknown> {
-  if (council_member === undefined) return columns;
-  const { council_member: _, ...rest } = metadata;
-  return { ...columns, metadata: council_member === null ? rest : { ...rest, council_member } };
+/** The columns as `officials` has them: `council_member` and `record_ends` are keys of `metadata`, absent for null, and the rest of that is kept. */
+function columnsOf({ council_member, record_ends, ...columns }: Partial<CouncilValues>, metadata: Record<string, unknown>): Record<string, unknown> {
+  const keys = Object.entries({ council_member, record_ends }).filter(([, v]) => v !== undefined);
+  if (keys.length === 0) return columns;
+  const rest = Object.entries(metadata).filter(([k]) => !keys.some(([key]) => key === k));
+  return { ...columns, metadata: Object.fromEntries([...rest, ...keys.filter(([, v]) => v !== null)]) };
 }
 
 interface Written { made: number; changed: number; failed: number }
@@ -163,8 +166,9 @@ export async function runCity(db: Db, metro: Metro, records: readonly LegistarOf
 const list = (names: readonly string[]): string => (names.length === 0 ? "none" : names.join(", "));
 
 export function report(plan: CityPlan): void {
-  console.info(`  ${plan.city}: ${plan.rows_stored} rows; ${plan.serving.length} serve, ${plan.left.length} left, ${plan.never_members} never sat on the council; writes ${plan.rows.length}`);
-  if (!plan.alive) console.warn(`    the feed has stopped: its newest member began ${plan.newest_start}. Nobody is read as serving`);
+  console.info(`  ${plan.city}: ${plan.rows_stored} rows; ${plan.serving.length} serve, ${plan.left.length} left, ${plan.at_record_end.length} on it when the record ends, ${plan.never_members} never sat on the council; writes ${plan.rows.length}`);
+  if (!plan.alive) console.warn(`    the feed has stopped: its newest member began ${plan.newest_start}, and its record ends ${plan.record_ends}. Nobody is read as serving`);
+  if (plan.at_record_end.length > 0) console.info(`    on the council when the record ends: ${list(plan.at_record_end.map((m) => m.name))}`);
   console.info(`    serve: ${list(plan.serving.map((m) => `${m.name} (${m.title})`))}`);
   console.info(`    start reading as serving: ${list(plan.starts)}; stop: ${list(plan.stops)}`);
   if (plan.not_yet.length > 0) console.info(`    not members yet: ${list(plan.not_yet.map((n) => `${n.full_name} from ${n.start}`))}`);
@@ -205,8 +209,8 @@ export async function runCouncilMembership(db: Db, metros: readonly Metro[], ask
   result.metadata = {
     dry_run: plan.dry_run, day: plan.day, undecided: plan.undecided,
     cities: Object.fromEntries(plan.cities.map((c) => [c.city, {
-      newest_start: c.newest_start, alive: c.alive, rows: c.rows_stored, serving: c.serving.length, left: c.left.length, never_members: c.never_members, starts: c.starts, stops: c.stops, not_yet: c.not_yet.map((n) => n.full_name), unlisted: c.unlisted,
-      left_without_row: c.left_without_row, other_office: c.other_office, writes: { make: c.rows.filter((r) => r.id === null).length, change: c.rows.filter((r) => r.id !== null).length },
+      newest_start: c.newest_start, alive: c.alive, record_ends: c.record_ends, rows: c.rows_stored, serving: c.serving.length, left: c.left.length, at_record_end: c.at_record_end.map((m) => m.name),
+      never_members: c.never_members, starts: c.starts, stops: c.stops, not_yet: c.not_yet.map((n) => n.full_name), unlisted: c.unlisted, left_without_row: c.left_without_row, other_office: c.other_office, writes: { make: c.rows.filter((r) => r.id === null).length, change: c.rows.filter((r) => r.id !== null).length },
     }])),
   };
   return { result, plan };

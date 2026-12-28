@@ -1,5 +1,5 @@
 /**
- * cc-508, decisions A to H: who is a member of a city's council and who serves
+ * cc-508, decisions A to H, and cc-514, A to D: who is a member of a city's council and who serves
  * (council-rule.ts), then the whole run over an in-memory store: what it writes,
  * that a second run writes nothing, and what puts it back. The switch files and
  * the prod key are in src/__tests__/federal-judges-switch.test.ts.
@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { noDatabase } from "../../__tests__/lib/no-database";
 import { applySwitch, CityUndecided, runCouncilMembership, runCouncilMembershipPipeline, undoCouncilMembership, type PlanFile } from "./council-membership";
-import { cleanName, monthsBefore, readCouncil } from "./council-rule";
+import { cleanName, lastDayOf, monthsBefore, readCouncil } from "./council-rule";
 import { parseArgs } from "./index";
 import { METRO_CLIENTS } from "./metros";
 import type { LegistarOfficeRecord } from "./types";
@@ -70,9 +70,37 @@ test("B: on a feed whose newest start is over 30 months old nobody serves, not e
   assert.equal(monthsBefore("2026-12-27", 30), "2024-06-27");
   const old = [rec(1, "Vallie Brown", "Supervisor", "2018-07-16", "2019-01-31", 1), rec(2, "Open Ended", "Supervisor", "2017-01-09", null, 1), rec(3, "District 8", "Supervisor", "2016-12-05", "2017-01-05", 1), rec(4, "Years Ahead", "Supervisor", "2099-01-01", null, 1)];
   const c = readCouncil(old, SF, DAY);
-  assert.deepEqual([c.alive, c.newest_start, c.members.map((m) => [m.full_name, m.serves, m.end])], [false, "2018-07-16", [["Vallie Brown", false, "2019-01-31"], ["Open Ended", false, null]]], "E: and District 8 is nobody");
+  assert.deepEqual([c.alive, c.newest_start, c.members.map((m) => [m.full_name, m.serves])], [false, "2018-07-16", [["Vallie Brown", false], ["Open Ended", false]]], "E: and District 8 is nobody");
   assert.equal(readCouncil(old, SF, "2021-01-16").alive, true, "the bound's own day");
   assert.equal(readCouncil(old, SF, "2021-01-17").alive, false);
+});
+
+/** San Francisco's shape: the council's records written in 2017 and 2018, and a committee's record the last the clerk touched. */
+const touched = (r: LegistarOfficeRecord, day: string): LegistarOfficeRecord => ({ ...r, OfficeRecordLastModifiedUtc: `${day}T21:32:43.387` });
+const SF_FEED = [
+  touched(rec(1, "Rafael Mandelman", "Supervisor", "2018-07-12", "2019-01-31", 1), "2018-07-12"), touched(rec(2, "Aaron Peskin", "Supervisor", "2001-01-08", "2009-01-07", 1), "2017-03-24"), touched(rec(2, "Aaron Peskin", "Supervisor", "2015-12-08", "2021-01-31", 1), "2017-03-24"),
+  touched(rec(3, "Jeff Sheehy", "Supervisor", "2017-01-06", "2018-07-11", 1), "2017-03-24"), touched(rec(4, "Last Day", "Supervisor", "2017-01-09", "2018-11-16", 1), "2017-03-24"), touched(rec(5, "Day After", "Supervisor", "2017-01-09", "2018-11-17", 1), "2017-03-24"),
+  touched(rec(6, "Open Ended", "Supervisor", "2017-01-09", null, 1), "2017-03-24"), touched(rec(7, "On A Committee", "Clerk", "2018-11-14", null, 99), "2018-11-16"),
+];
+const ends = (records: LegistarOfficeRecord[], day = DAY) => readCouncil(records, SF, day).members.map((m) => [m.full_name, m.start, m.end, m.record_ends]);
+
+test("cc-514 A: a feed that has stopped ends nobody by a date later than its own last day; one whose record ended on that day or before it left then", () => {
+  assert.deepEqual(ends(SF_FEED), [
+    ["Rafael Mandelman", "2018-07-12", null, "2018-11-16"], ["Aaron Peskin", "2001-01-08", null, "2018-11-16"], ["Jeff Sheehy", "2017-01-06", "2018-07-11", null],
+    ["Last Day", "2017-01-09", "2018-11-16", null], ["Day After", "2017-01-09", null, "2018-11-16"], ["Open Ended", "2017-01-09", null, "2018-11-16"],
+  ]);
+  assert.ok(readCouncil(SF_FEED, SF, DAY).members.every((m) => !m.serves), "and nobody serves by it");
+});
+
+test("cc-514 A: the feed's last day is the newest a clerk changed any record of the city, else the newest start that has come", () => {
+  assert.equal(lastDayOf(SF_FEED, DAY), "2018-11-16");
+  const undated = SF_FEED.map((r) => ({ ...r, OfficeRecordLastModifiedUtc: null as unknown as string }));
+  assert.equal(lastDayOf([...undated, rec(8, "Years Ahead", "Supervisor", "2099-01-01", null, 1)], DAY), "2018-11-14");
+  assert.equal(lastDayOf([], DAY), null);
+});
+
+test("cc-514 C: a live feed's dates stand as they are, and no one's record ends", () => {
+  assert.deepEqual([readCouncil(SF_FEED, SF, "2020-01-01").record_ends, ends(SF_FEED, "2020-01-01").map(([, , end, record]) => [end, record])], [null, [["2019-01-31", null], [null, null], ["2018-07-11", null], ["2018-11-16", null], ["2018-11-17", null], [null, null]]]);
 });
 
 test("the titles: Seattle's Mayor slip reads Council Member; no city shows a bare President, which the FEC matcher takes for the White House", () => {
@@ -194,6 +222,43 @@ test("F: a row with another office's key is left whole and named; a FEC id is no
   const c = world([row(20, "Alison Alter", true, { source_ids: { "legistar:austin": "20", openstates_id: "ocd-person/1" } }), row(22, "Pat Staffer", true, { source_ids: { "legistar:austin": "22", fec_id: "H0", misattributed_fec_id: "H1" } })]);
   const before = structuredClone(read(c, "r20")), { plan } = await go(c, THEIRS.slice(0, 1));
   assert.deepEqual([read(c, "r20"), plan.cities[0]!.other_office, shows(read(c, "r22"))], [before, [{ id: "r20", name: "Alison Alter", keys: ["openstates_id"] }], NOT_A_MEMBER]);
+});
+
+// ── cc-514: the row of whoever was on the council when a stopped feed's record ends ──
+
+/** Austin's planted feed, stopped: its newest start is five years old, and the clerk's last change a day in March 2025. */
+const STOPPED = "2030-01-01", SEATS = SEATED.map((r) => touched(r, "2025-03-10"));
+const THREE = [row(20, "Written Ahead", false, { term_start: "2023-01-06", term_end: "2027-01-06" }), row(21, "Left Before", false, { term_start: "2017-01-01", term_end: "2024-06-30" }), row(22, "Pat Staffer", false)];
+const ANSWER = [...SEATS, rec(20, "Written Ahead", "Council Member", "2023-01-06", "2027-01-06"), rec(21, "Left Before", "Council Member", "2017-01-01", "2024-06-30")];
+const run = async (c: Store, records: LegistarOfficeRecord[], day = STOPPED) => (await runCouncilMembership(c.db, [AUSTIN], async () => records, { apply: true, day })).plan;
+const marks = (r: Row): unknown => (r["metadata"] as Row)["record_ends"];
+
+test("cc-514 B: such a row is former, has no end and says when the record ends, and the rest of its metadata stays; no other row has the key; a second run plans nothing", async () => {
+  const c = world(THREE), plan = await run(c, ANSWER), [city] = plan.cities;
+  assert.deepEqual([shows(read(c, "r20")), read(c, "r20")["metadata"]], [[false, "former", "Council Member", "2023-01-06", null, "b-austin"], { legistar_person_id: 20, email: "p20@city.gov", record_ends: "2025-03-10" }]);
+  assert.deepEqual([shows(read(c, "r21")), marks(read(c, "r21")), marks(read(c, "r22"))], [[false, "former", "Council Member", "2017-01-01", "2024-06-30", "b-austin"], undefined, undefined]);
+  assert.deepEqual(city!.rows.find((r) => r.id === "r20"), { id: "r20", person: 20, name: "Written Ahead", why: "on the council when the record ends", before: { term_end: "2027-01-06", record_ends: null }, after: { term_end: null, record_ends: "2025-03-10" } });
+  assert.deepEqual([city!.record_ends, city!.serving.length, city!.left.map((m) => m.name), city!.at_record_end.length], ["2025-03-10", 0, ["Left Before"], 12]);
+  const writes = c.writes.length;
+  assert.deepEqual([(await run(c, ANSWER)).cities[0]!.rows, c.writes.length], [[], writes]);
+});
+
+test("cc-514 C: the first run that finds the council alive again takes the key off, from one who sits, one who left and one the clerk took off the council", async () => {
+  const c = world(THREE);
+  await run(c, ANSWER);
+  assert.deepEqual(["r1", "r2", "r20"].map((id) => marks(read(c, id))), ["2025-03-10", "2025-03-10", "2025-03-10"]);
+  const again = SEATS.slice(1).map((r) => ({ ...r, OfficeRecordStartDate: "2029-01-06T00:00:00", OfficeRecordEndDate: "2033-01-06T00:00:00" }));
+  await run(c, [...again, rec(12, "New Member", "Council Member", "2029-01-06", "2033-01-06"), ...ANSWER.slice(SEATS.length)]);
+  assert.deepEqual(["r1", "r2", "r20"].map((id) => [...shows(read(c, id)).slice(0, 2), read(c, id)["term_end"], "record_ends" in (read(c, id)["metadata"] as Row)]), [[false, "elected", null, false], [true, "elected", null, false], [false, "former", "2027-01-06", false]]);
+  assert.ok(c.tables["officials"]!.every((r) => marks(r) === undefined));
+});
+
+test("cc-514 D: --undo puts back the end and takes off the key, and applying again gives the same rows", async () => {
+  const c = world(THREE), before = structuredClone(c.tables["officials"]!), plan = await run(c, ANSWER), applied = structuredClone(c.tables["officials"]!);
+  const kept = JSON.parse(JSON.stringify(plan)) as PlanFile;
+  assert.deepEqual([(await undoCouncilMembership(c.db, kept, true)).metadata, c.tables["officials"]], [{ dry_run: false, undo: true, to_put_back: kept.cities[0]!.rows.length, moved_since: [] }, before]);
+  await run(c, ANSWER);
+  assert.deepEqual(c.tables["officials"], applied);
 });
 
 // ── H: an answer that decides nothing, the switch, the log ──────────────────
