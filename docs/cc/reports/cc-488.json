@@ -1,0 +1,57 @@
+{
+  "cc": "488",
+  "prompt": "cc-prompt-488-fix1533-the-changed-only-landing-built-and-off-the-mode-kept-in-the-run-state-a-landed-record-proves-the-base-two-real-drops-rehearsed-in-a-scratch-database-code-only.md",
+  "started_at": "2026-12-28T04:56:30Z",
+  "finished_at": "2026-12-28T06:20:40Z",
+  "head_before": "e930535d",
+  "head_after": "7027cc0a",
+  "commits": [
+    {
+      "sha": "32e205e4",
+      "subject": "[skip vercel] feat(data): each FEC landing leaves a record of what it did beside its aggregate — rows sent and refused by writer, every stage error, over all its nights — and the run state carries the sums and the landing's mode, whole for now (FIX-1533, cc-488 Item 1)"
+    },
+    {
+      "sha": "1736d056",
+      "subject": "[skip vercel] feat(data): a FEC landing can send only the donors that changed since the last one, and is whole on any doubt about its base; the switch is off, and off sends what it sent (FIX-1533, cc-488 Item 2)"
+    },
+    {
+      "sha": "94e4ac9d",
+      "subject": "[skip vercel] feat(data): the FEC residue audit and its remediation refuse an individual slice unless its newest complete run is the last drop's own (FIX-1533, cc-488 Item 3)"
+    },
+    {
+      "sha": "e156ba3a",
+      "subject": "[skip vercel] fix(data): three nights a changed-only FEC landing would have got wrong are whole, or refused — a part-landed drop whose state was lost, two cycles that share donor rows, and a cleanup beside an unfinished landing (FIX-1533, cc-488 Items 2 and 3)"
+    },
+    {
+      "sha": "69e039da",
+      "subject": "[skip vercel] docs(audit): a changed-only FEC landing leaves the table a whole one leaves, row for row, killed half way and resumed too — rehearsed on 12-27's real aggregate and a drop made from it, in a scratch database (FIX-1533, cc-488 Item 4)"
+    },
+    {
+      "sha": "d02982d8",
+      "subject": "[skip vercel] docs(ops): what a FEC landing sends, every reason it is whole, what landed.json is, how the changed-only landing goes on and off, and what reads differently after one (FIX-1533, cc-488 Item 5)"
+    },
+    {
+      "sha": "7027cc0a",
+      "subject": "[skip vercel] docs(fixes): file FIX-1586 — the FEC residue audit passes a landing that took two nights, whose emit set holds only the last part (cc-488 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1586"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 4's real pair: 12-20's files are gone from this machine and FEC keeps only its latest, so the second drop is made from 12-27's real aggregate. The proof stands; the size of a real Sunday is not measured"
+  ],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1533",
+      "what": "the first landing on this code: landed.json beside the kept aggregate, every stage finished and none refused; mode whole, reason the switch is off",
+      "after": "2027-01-04T02:00Z"
+    }
+  ]
+}
