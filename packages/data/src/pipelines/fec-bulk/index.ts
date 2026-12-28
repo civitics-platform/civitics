@@ -112,30 +112,22 @@ import {
   rebuildSmallDollarForOfficials,
   fetchEntityIdsByCmteId,
   persistNewFecIds,
-  type WriterResume,
   type IndependentExpenditureInput,
   type SmallDollarBracketWriteRow,
 } from "./writer";
 import {
   planCycleResume,
-  createRunState,
+  countNight,
   stageIsComplete,
   markStageComplete,
-  updateStageCursor,
   describeRunState,
   sameLastModified,
   loadRunState,
   saveRunState,
   clearRunState,
   saveCycleStageWatermark,
-  newCheckpointThrottle,
-  shouldPersistCheckpoint,
-  describeCheckpointStats,
   landingDateRule,
-  type CheckpointThrottle,
   type FecBulkRunState,
-  type TrackedStage,
-  type CursoredStage,
 } from "./run-state";
 import {
   extractZipEntryToDisk,
@@ -164,6 +156,8 @@ import {
   MIN_AGGREGATE_CENTS,
 } from "./indiv";
 import { keepAggregate, aggregateKeptMetadata, type AggregateKept } from "./keep-aggregate";
+import { openLanding, noteStageError, type Landing } from "./landing";
+import { keepLanded } from "./landing-record";
 import { startLandingShadow, landingShadowMetadata, type LandingShadow, type ShadowReport } from "./landing-shadow";
 import {
   parseIndivStages,
@@ -1353,6 +1347,9 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
   const aggregateKept: Record<string, AggregateKept> = {};
   // And what each landing's shadow found (landing-shadow.ts).
   const landingShadow: Record<string, ShadowReport> = {};
+  // And each cycle whose individual stage has landed: what landed.json is made of
+  // once the watermark is saved (landing-record.ts).
+  const landed = new Map<string, FecBulkRunState>();
   let totalR2UploadsOk = 0;
   let totalR2UploadsAttempted = 0;
 
@@ -1822,6 +1819,8 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                 etag:          runState.fec_etag,
               };
               runStateCompletedCycle = CYCLE;
+              countNight(runState);
+              landed.set(CYCLE, runState);
               console.info(
                 `    ⟳ all indiv writer stages complete — skipping download/stream for cycle ${CYCLE}`,
               );
@@ -1897,6 +1896,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
         // catch swallows so the run can continue to the next cycle.
         let indivDisposable: { dispose(): Promise<void> } | null = null;
         let shadow: LandingShadow | null = null; // FIX-1533, finished in the same finally
+        let landing: Landing | null = null;
 
         if (indivStateSkip) {
           // FIX-754 fast path: prior run already landed every indiv writer
@@ -1945,11 +1945,11 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
               } else {
                 // FIX-1535: a landing keeps the date rule it began with. The PAC arm
                 // above has no cursor and sends every row, so it takes the run's.
-                const landing = landingDateRule(runState, CYCLE, latestDateRule);
-                if (landing.log) console.info(landing.log);
+                const dateRule = landingDateRule(runState, CYCLE, latestDateRule);
+                if (dateRule.log) console.info(dateRule.log);
                 const indivResult = await streamIndiv(
                   indivPath, cmteToCand, candidateSet, nonCandCmtes, TMP_DIR, keepTxTypes,
-                  landing.rule, fecFileDay(indivFecHead?.lastModified),
+                  dateRule.rule, fecFileDay(indivFecHead?.lastModified),
                 );
 
                 // FIX-1533, first step: the two merged files go to R2, beside the
@@ -1960,22 +1960,6 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                 indivDisposable = keeping;
                 void keeping.kept?.then((k) => { aggregateKept[CYCLE] = k; });
 
-                const resumed = cycleActiveState !== null;
-
-                // FIX-754: establish fresh checkpoint state (resume runs arrive
-                // here with cycleActiveState already set). Requires a verifiable
-                // file identity — mirrors the watermark's non-null-LM rule. The
-                // !runState guard keeps another cycle's pending state (and the
-                // "unverifiable" mode) from being clobbered.
-                if (!isScoped && !cycleActiveState && !runState && indivFecHead?.lastModified) {
-                  cycleActiveState = createRunState(CYCLE, indivFecHead.lastModified, indivFecHead.etag ?? null, landing.rule);
-                  runState = cycleActiveState;
-                  await saveRunState(db, cycleActiveState);
-                  console.info(
-                    `    ⟳ checkpoint state established for cycle ${CYCLE} (lm="${indivFecHead.lastModified}") (FIX-754)`,
-                  );
-                }
-
                 // FIX-1533: this drop against the last one that landed, whose name
                 // is the watermark: still the previous drop's here, on a resumed
                 // night too, because it moves only when a cycle finishes. Every row
@@ -1985,67 +1969,17 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                   landedLastModified: indivWatermark[CYCLE]?.last_modified,
                   fecHead: indivFecHead,
                   candidates: index.byFecId,
-                  resumed, isScoped, enabled: shadowOn,
+                  resumed: cycleActiveState !== null, isScoped, enabled: shadowOn,
                 });
 
-                // FIX-754 helpers: per-chunk cursor persistence + stage markers.
-                // No-ops when the checkpoint machinery is inactive (scoped run,
-                // unverifiable identity, another cycle's state pending).
-                // FIX-996: per-stage checkpoint cadence + accounting. The
-                // throttle is keyed by stage so each cursored writer gets its
-                // own window and its own counters for the stage-end summary.
-                const checkpointThrottles = new Map<CursoredStage, CheckpointThrottle>();
-                const stageResume = (stage: CursoredStage): WriterResume | undefined => {
-                  const st = cycleActiveState;
-                  if (!st) return undefined;
-                  const throttle = newCheckpointThrottle();
-                  checkpointThrottles.set(stage, throttle);
-                  return {
-                    progress: st.stages[stage],
-                    onProgress: async (processedRows, totalRows, client) => {
-                      // The cursor is updated on EVERY chunk — bulkUpsert's
-                      // every-chunk contract is load-bearing for FIX-754's
-                      // accounting (decision: throttle the WRITE, never the
-                      // hook). Only the persist is rate-limited.
-                      updateStageCursor(st, stage, processedRows, totalRows);
-                      const stageDone = processedRows >= totalRows;
-                      if (!shouldPersistCheckpoint(throttle, Date.now(), stageDone)) {
-                        throttle.stats.throttled++;
-                        return;
-                      }
-                      throttle.stats.attempted++;
-                      // best-effort — warns, never throws. Rides `client` (the
-                      // live direct-pg connection) when the writer supplied one.
-                      const ok = await saveRunState(db, st, client);
-                      if (ok) {
-                        throttle.stats.saved++;
-                        throttle.lastSavedAtMs = Date.now();
-                      } else {
-                        throttle.stats.failed++;
-                      }
-                    },
-                  };
-                };
-                const completeStage = async (stage: TrackedStage): Promise<void> => {
-                  if (!cycleActiveState) return;
-                  markStageComplete(cycleActiveState, stage);
-                  await saveRunState(db, cycleActiveState);
-                  // FIX-957: the durable half. Reached only after the stage's
-                  // writer returned without throwing, so a killed or partial
-                  // stage never advances its stamp. See run-state.ts for why
-                  // this lives under its own pipeline_state key rather than in
-                  // the (deliberately ephemeral) resume state.
-                  await saveCycleStageWatermark(
-                    db, CYCLE, stage, cycleActiveState.fec_last_modified,
-                  );
-                  // FIX-996: one summary line per cursored stage. The
-                  // 2026-08-03..08-08 investigation had to derive save cadence
-                  // from cursor arithmetic because nothing counted them.
-                  const throttle = checkpointThrottles.get(stage as CursoredStage);
-                  if (throttle && throttle.stats.attempted > 0) {
-                    console.info(`    [${stage}] ${describeCheckpointStats(throttle.stats)}`);
-                  }
-                };
+                // FIX-754: the landing's checkpoints, a new state's own or the
+                // pending one's (landing.ts). No-ops when the machinery is inactive
+                // (scoped run, unverifiable identity, another cycle's state pending).
+                const land = landing = await openLanding(indivResult, {
+                  db, cycle: CYCLE, fecHead: indivFecHead, latestDateRule: dateRule.rule, isScoped,
+                  pending: cycleActiveState, slotFree: runState === null, candidates: index.byFecId,
+                });
+                if (land.saves) runState = cycleActiveState = land.state;
 
                 // FIX-700 stage: donor-entities.
                 //
@@ -2072,14 +2006,15 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                     indivResult.readDonorInputs(),
                     indivResult.stats.donorRows,
                     isScoped,
-                    stageResume("donor-entities"),
+                    land.resume("donor-entities"),
                     shadow.watch("donor-entities"),
                   );
                   shadow.stageDone("donor-entities", donorResult);
+                  land.stageDone("donor-entities", donorResult);
                   indivDonorsUpserted += donorResult.upserted;
                   indivDonorsFailed   += donorResult.failed;
                   console.info(`    Donors — upserted: ${donorResult.upserted}  failed: ${donorResult.failed}`);
-                  await completeStage("donor-entities");
+                  await land.complete("donor-entities");
                 } else {
                   console.info(`    [donor-entities] — skipped (not in FEC_INDIV_STAGES)`);
                 }
@@ -2103,7 +2038,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                     cycleYear:          parseInt(CYCLE, 10),
                     officialIdByCandId: index.byFecId,
                     parseDate:          parseFecDate,
-                    resume:             stageResume("indiv-to-candidate"),
+                    resume:             land.resume("indiv-to-candidate"),
                     // FIX-1106 — run identity is (cycle, FEC indiv Last-Modified),
                     // the same pair run-state.ts already resumes on, so a resumed
                     // run continues this set and a new drop starts a fresh one.
@@ -2111,10 +2046,11 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                     onWritten:          shadow.watch("indiv-to-candidate"),
                   });
                   shadow.stageDone("indiv-to-candidate", indivRelResult);
+                  land.stageDone("indiv-to-candidate", indivRelResult);
                   indivRelsUpserted += indivRelResult.upserted;
                   indivRelsFailed   += indivRelResult.failed;
                   console.info(`    Donations (→ candidate) — upserted: ${indivRelResult.upserted}  failed: ${indivRelResult.failed}  unresolved: ${indivRelResult.skipped}`);
-                  await completeStage("indiv-to-candidate");
+                  await land.complete("indiv-to-candidate");
                 } else {
                   console.info(`    [indiv-to-candidate] — skipped (not in FEC_INDIV_STAGES)`);
                 }
@@ -2194,7 +2130,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                     }
                     console.info(`    Recipient committees — upserted: ${cmteEntityResult.upserted}  failed: ${cmteEntityResult.failed}`);
                   }
-                  await completeStage("recipient-entities");
+                  await land.complete("recipient-entities");
                 } else {
                   console.info(`    [recipient-entities] — skipped (not in FEC_INDIV_STAGES)`);
                 }
@@ -2204,6 +2140,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                 // landing to compare its own with (recipients.ts).
                 void keeping.keepRecipients({ candidates: index.byFecId, committees: entityIdByCmteAcc });
                 shadow.committees(entityIdByCmteAcc);
+                land.committees(entityIdByCmteAcc, seenInflowCmtes);
 
                 // FIX-700 stage: indiv-to-committee. This is the path that lands
                 // the FIX-677 super-PAC (type-10) receipts — the finish's target.
@@ -2220,17 +2157,18 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                     cycleYear:        parseInt(CYCLE, 10),
                     entityIdByCmteId: entityIdByCmteAcc,
                     parseDate:        parseFecDate,
-                    resume:           stageResume("indiv-to-committee"),
+                    resume:           land.resume("indiv-to-committee"),
                     onUnresolved:     () => { indivCmteSkippedUnresolved++; },   // FIX-686
                     emitSink:         openEmitSink(CYCLE, "fec_bulk_indiv_to_committee", indivFecHead?.lastModified ?? null),  // FIX-1106
                     onWritten:        shadow.watch("indiv-to-committee"),
                   });
                   shadow.stageDone("indiv-to-committee", indivCmteRelResult);
+                  land.stageDone("indiv-to-committee", indivCmteRelResult);
                   indivCmteRelsUpserted += indivCmteRelResult.upserted;
                   indivCmteRelsFailed   += indivCmteRelResult.failed;
                   console.info(`    Donations (→ committee) — upserted: ${indivCmteRelResult.upserted}  failed: ${indivCmteRelResult.failed}`);
                   console.info(`    Donations (→ committee) — skipped_unresolved: ${indivCmteSkippedUnresolved} (FIX-686; should be 0)`);
-                  await completeStage("indiv-to-committee");
+                  await land.complete("indiv-to-committee");
                 } else {
                   console.info(`    [indiv-to-committee] — skipped (not in FEC_INDIV_STAGES)`);
                 }
@@ -2318,6 +2256,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
                 // FIX-754: the cycle's indiv writer work is fully landed — the
                 // end-of-run block persists the watermark then clears the state.
                 if (cycleActiveState) runStateCompletedCycle = CYCLE;
+                if (!isScoped) landed.set(CYCLE, land.state);
 
                 indivCyclesProcessed++;
               }
@@ -2327,6 +2266,7 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
             console.warn(`    indiv stage failed: ${msg} — continuing without indiv data for cycle ${CYCLE}`);
             indivCyclesSkipped++;
             shadow?.stageFailed(msg); // FIX-1533: the sync row still ends complete, so its report says it
+            await landing?.failed(msg);
           } finally {
             // FIX-1533: before the sort files go, because what it keeps lies beside them.
             const shadowed = await shadow?.finish();
@@ -2537,10 +2477,11 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
 
             // FIX-754: mark IE done for this cycle so a kill during totals /
             // the watermark persist doesn't re-run it on resume.
+            const ieLanding = cycleActiveState ?? landed.get(CYCLE); // FIX-1533: the record wants it from a landing with no saved state too
+            if (ieLanding) markStageComplete(ieLanding, "independent-expenditures");
             if (cycleActiveState) {
-              markStageComplete(cycleActiveState, "independent-expenditures");
               await saveRunState(db, cycleActiveState);
-              // FIX-957 — same success-only stamp as completeStage(); this site
+              // FIX-957 — same success-only stamp as the landing's complete(); this site
               // is outside that helper's scope, which is exactly the shape of
               // enumeration gap FIX-960 was filed for.
               await saveCycleStageWatermark(
@@ -2551,6 +2492,9 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
             const msg = errMsg(err);
             console.warn(`    IE stage failed: ${msg} — continuing without IE data for cycle ${CYCLE}`);
             ieCyclesSkipped++;
+            const ieLanding = cycleActiveState ?? landed.get(CYCLE);
+            if (ieLanding) noteStageError(ieLanding, "independent-expenditures", msg); // FIX-1533
+            if (cycleActiveState) await saveRunState(db, cycleActiveState);
           }
         } else {
           ieCyclesSkipped++;
@@ -2738,6 +2682,10 @@ async function runFecBulkPipelineLocked(): Promise<PipelineResult> {
         );
       }
     }
+
+    // FIX-1533: what each landing did, beside its aggregate, now that the watermark
+    // names it. The next landing asks for it before it trusts that aggregate.
+    if (watermarkPersisted) for (const state of landed.values()) await keepLanded(state, TMP_DIR);
 
     // R2 cache upload summary (FIX-192) — per-cycle uploads were drained
     // inside the cycle loop above; this is just the final tally.

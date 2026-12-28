@@ -5,7 +5,8 @@
  * put under `pg.Client`, so `upsertStreamed` runs whole, with its own batching
  * and its own connection, and no database.
  *
- * It models the writers' statements and nothing else: any other SQL throws. The
+ * It models the writers' statements, the emit set's and the run state's checkpoint
+ * (cc-488), and nothing else: any other SQL throws. The
  * same cases run on the clone where a real answer matters
  * (landing-shadow-e2e.test.ts).
  */
@@ -21,6 +22,12 @@ export interface FakePg {
   /** Set, a statement it answers true to is refused, as a lost connection or a bad batch is. */
   refuse: ((sql: string) => boolean) | null;
   rows(table: string): Row[];
+  /** `pipeline_state`, by key: what the checkpoint writes over the writers' connection. */
+  state: Map<string, unknown>;
+  /** `pipeline_state` through PostgREST: the calls run-state.ts makes. */
+  db: unknown;
+  /** The emit keys recorded and still held, by run and source. */
+  emitted: Map<string, number>;
   /** Digest of the INSERT texts, for pinning them. */
   insertsDigest(): string;
   restore(): void;
@@ -61,6 +68,21 @@ export function installFakePg(): FakePg {
     return { rows: wanted.length ? out.map((r) => Object.fromEntries(wanted.map((c) => [c, r[c]]))) : [], rowCount: out.length };
   }
 
+  const state = new Map<string, unknown>();
+  const emitted = new Map<string, number>();
+  const db = {
+    from: (name: string) => {
+      if (name !== "pipeline_state") throw new Error(`fake-pg: no table ${name} through PostgREST`);
+      return {
+        select: () => ({ eq: (_: string, key: string) => ({
+          maybeSingle: async () => ({ data: state.has(key) ? { value: structuredClone(state.get(key)) } : null, error: null }),
+        }) }),
+        upsert: async (row: { key: string; value: unknown }) => { state.set(row.key, structuredClone(row.value)); return { error: null }; },
+        delete: () => ({ eq: async (_: string, key: string) => { state.delete(key); return { error: null }; } }),
+      };
+    },
+  };
+
   const proto = Client.prototype as unknown as Record<string, unknown>;
   const real = { connect: proto["connect"], query: proto["query"], end: proto["end"] };
   proto["connect"] = async () => undefined;
@@ -68,6 +90,17 @@ export function installFakePg(): FakePg {
   proto["query"] = async (sql: string, params: unknown[] = []) => {
     if (fake.refuse?.(sql)) throw new Error("fake-pg: refused");
     if (sql.startsWith("SET statement_timeout")) return { rows: [], rowCount: 0 };
+    if (sql.startsWith("INSERT INTO public.pipeline_state")) {
+      state.set(params[0] as string, JSON.parse(params[1] as string));
+      return { rows: [], rowCount: 1 };
+    }
+    if (/^\s*(WITH superseded|DELETE FROM public\.fec_emit_keys|INSERT INTO public\.fec_emit_(runs|keys))/.test(sql)) {
+      const keysInsert = sql.includes("unnest(");
+      const slice = `${params[0]} ${params[2]}`;
+      if (sql.startsWith("DELETE")) emitted.delete(slice);
+      else emitted.set(slice, (emitted.get(slice) ?? 0) + (keysInsert ? (params[5] as unknown[]).length : 0));
+      return { rows: [], rowCount: 0 };
+    }
     if (sql.startsWith("SELECT id, donor_fingerprint FROM public.financial_entities")) {
       const wanted = new Set(params[0] as string[]);
       const rows = [...table("financial_entities").values()].filter((r) => wanted.has(r["donor_fingerprint"] as string));
@@ -81,6 +114,7 @@ export function installFakePg(): FakePg {
     inserts,
     refuse: null,
     rows: (name) => [...table(name).values()],
+    state, db, emitted,
     insertsDigest: () => createHash("sha256").update(inserts.join("\n")).digest("hex"),
     restore: () => { Object.assign(proto, real); },
   };

@@ -83,6 +83,30 @@ export interface StageProgress {
   total_rows?: number;
 }
 
+/** What a landing sends: every row, or the donors that changed since its base (FIX-1533). */
+export type LandingMode = "changed-only" | "whole";
+
+/** Rows one writer sent, and of those the rows in batches the database refused. */
+export interface SentRows { sent: number; refused: number }
+
+/**
+ * What one landing did, summed over its nights (FIX-1533, cc-488). It is saved with
+ * the cursor, so a killed night's sums stop exactly where its cursor does.
+ */
+export interface LandingTally {
+  /** Processes that worked on it, the one running included. */
+  nights: number;
+  /** False when a night before cc-488 landed part of it: what that night lost is not known. */
+  counted_from_start: boolean;
+  rows: Partial<Record<CursoredStage, SentRows>>;
+  /** Errors the run went on from, a stage at a time. */
+  stage_errors: Array<{ stage: string; error: string; at: string }>;
+  /** Digests of what the rows were made from: the merged files with the candidate ids, and the committee ids. */
+  inputs: { file?: string; committees?: string };
+  /** A later night's differed, so the rows stored are not all those of the aggregate kept. */
+  inputs_moved: boolean;
+}
+
 /** Stored at pipeline_state.fec_bulk_run_state. snake_case keys to match the
  *  fec_indiv_watermark JSONB convention. */
 export interface FecBulkRunState {
@@ -96,7 +120,29 @@ export interface FecBulkRunState {
   /** How this landing chooses a pair's latest-gift date (FIX-1535). A state
    *  written before the field existed has none, and was landed under `text`. */
   latest_date_rule?: LatestDateRule;
+  /** Decided once a landing, before its first writer, and why (FIX-1533). Read it through `landingModeOf`. */
+  landing_mode?: LandingMode;
+  landing_mode_reason?: string;
+  /** The stamp of the kept aggregate a changed-only landing is measured from; null for a whole one. */
+  landing_base?: string | null;
+  landing_tally?: LandingTally;
   stages: Partial<Record<TrackedStage, StageProgress>>;
+}
+
+export function newLandingTally(countedFromStart = true): LandingTally {
+  return { nights: 1, counted_from_start: countedFromStart, rows: {}, stage_errors: [], inputs: {}, inputs_moved: false };
+}
+
+/** A state with neither field, or with one that names no base, is a whole landing's. */
+export function landingModeOf(state: FecBulkRunState): LandingMode {
+  return state.landing_mode === "changed-only" && typeof state.landing_base === "string" ? "changed-only" : "whole";
+}
+
+/** Another night of the landing `state` belongs to. Its tally is made here when the state is from before there was one. */
+export function countNight(state: FecBulkRunState): LandingTally {
+  if (state.landing_tally) state.landing_tally.nights++;
+  else state.landing_tally = { ...newLandingTally(false), nights: 2 };
+  return state.landing_tally;
 }
 
 export function createRunState(

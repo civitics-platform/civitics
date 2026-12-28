@@ -19,7 +19,7 @@
 import type { Client } from "pg";
 import { canonicalDonorName } from "./indiv";
 import { withDirectClient, bulkUpsert } from "../../lib/direct-pg-upsert";
-import { resolveResumeCursor, type StageProgress } from "./run-state";
+import { resolveResumeCursor, type SentRows, type StageProgress } from "./run-state";
 import type { EmitKey, EmitSink } from "./emit-set";
 
 // ---------------------------------------------------------------------------
@@ -43,6 +43,8 @@ export interface WriterResume {
     processedRows: number,
     totalRows: number,
     client?: Client,
+    /** This process's rows in this stage so far, once a batch has gone (FIX-1533). */
+    sums?: SentRows,
   ) => Promise<void> | void;
 }
 
@@ -299,7 +301,9 @@ export async function upsertStreamed<T>(spec: StreamedUpsertSpec<T>): Promise<St
 
       // FIX-996: the cursor rides the live connection, and is advanced only
       // AFTER the batch's statement committed.
-      if (spec.resume) await spec.resume.onProgress(consumed, spec.totalItems, client);
+      if (spec.resume) {
+        await spec.resume.onProgress(consumed, spec.totalItems, client, { sent: upserted + failed, refused: failed });
+      }
     }
   });
 

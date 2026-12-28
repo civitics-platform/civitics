@@ -24,8 +24,9 @@ import {
   type OnWritten,
   type StreamedUpsertResult,
 } from "../../pipelines/fec-bulk/writer";
+import { openLanding, type Landing } from "../../pipelines/fec-bulk/landing";
 import type { IndivStreamResult } from "../../pipelines/fec-bulk/indiv";
-import type { CursoredStage } from "../../pipelines/fec-bulk/run-state";
+import { loadRunState, stageIsComplete, type CursoredStage, type FecBulkRunState } from "../../pipelines/fec-bulk/run-state";
 import { parseFecDate } from "../../pipelines/fec-bulk/util";
 
 const HOUSE = "C00000001";  // → candidate H6OH00001, route C
@@ -120,40 +121,83 @@ export interface LandingOptions {
   deps?: LandingShadowDeps;
   /** A writer is meant to throw: swallowed as index.ts swallows it. Without it the throw is the test's. */
   mayFail?: boolean;
+  /** Where the run state is kept. Without one the landing saves none, as beside another's pending state. */
+  db?: unknown;
+  /** The runner dies when this stage asks for this item: nothing after it runs, no catch, no finally. */
+  kill?: { stage: CursoredStage; item: number };
+  /** Each reading is 21 s after the last, so that every batch's cursor is saved. */
+  everyCheckpoint?: boolean;
 }
 
-/** One landing, in index.ts's order. `results` holds the stages that ran to their end. */
+class Killed extends Error {}
+async function* killedAt<T>(source: AsyncIterable<T>, item: number): AsyncGenerator<T> {
+  let n = 0;
+  for await (const x of source) { if (n++ === item) throw new Killed(); yield x; }
+}
+
+/** One landing's night, in index.ts's order. `results` holds the stages that ran to their end this night. */
 export async function landDrop(
   work: string,
   rows: FixtureRow[],
   bucket: Pick<ReturnType<typeof bucketIn>, "upload" | "download">,
   o: LandingOptions,
-): Promise<{ results: Record<CursoredStage, StreamedUpsertResult>; report: ShadowReport | null }> {
+): Promise<{ results: Record<CursoredStage, StreamedUpsertResult>; report: ShadowReport | null; state: FecBulkRunState | null; killed: boolean }> {
   const result = await streamFixture(work, rows);
   const fecHead = { lastModified: o.lastModified, etag: null, contentLength: 1 };
   const isScoped = o.input?.isScoped ?? false;
   const keeping = keepAggregate(result, { cycle: "2026", fecHead, isScoped }, { upload: bucket.upload, env: PROD_LIKE });
   const results = {} as Record<CursoredStage, StreamedUpsertResult>;
-  let shadow: LandingShadow | null = null, report: ShadowReport | null = null;
+  let shadow: LandingShadow | null = null, landing: Landing | null = null, report: ShadowReport | null = null, killed = false;
   try {
+    const pending = o.db ? await loadRunState(o.db) : null;
     const started = shadow = await startLandingShadow(
       result,
-      { cycle: "2026", landedLastModified: o.landed, fecHead, candidates: o.maps.candidates, resumed: false, isScoped, enabled: true, ...o.input },
+      { cycle: "2026", landedLastModified: o.landed, fecHead, candidates: o.maps.candidates, resumed: pending !== null, isScoped, enabled: true, ...o.input },
       { ...bucket, env: PROD_LIKE, ...o.deps },
     );
-    await landFixture(result, o.maps, (stage) => started.watch(stage), (stage, r) => {
-      results[stage] = r;
+    let clock = Date.now();
+    const land = landing = await openLanding(
+      result,
+      { db: o.db, cycle: "2026", fecHead, latestDateRule: "text", isScoped, pending, slotFree: o.db !== undefined && pending === null, candidates: o.maps.candidates },
+      { now: o.everyCheckpoint ? () => (clock += 21_000) : undefined },
+    );
+    const source = <T>(stage: CursoredStage, items: AsyncIterable<T>): AsyncIterable<T> =>
+      o.kill?.stage === stage ? killedAt(items, o.kill.item) : items;
+    const run = async (stage: CursoredStage, write: () => Promise<StreamedUpsertResult>): Promise<void> => {
+      if (land.saves && stageIsComplete(land.state, stage)) return;
+      const r = results[stage] = await write();
       started.stageDone(stage, r);
-      if (stage !== "indiv-to-candidate") return;
-      void keeping.keepRecipients(o.maps);
-      started.committees(o.maps.committees);
-    });
+      land.stageDone(stage, r);
+      await land.complete(stage);
+    };
+
+    await run("donor-entities", () => streamIndividualDonorEntities(
+      source("donor-entities", result.readDonorInputs()), result.stats.donorRows, isScoped, land.resume("donor-entities"), started.watch("donor-entities"),
+    ));
+    await run("indiv-to-candidate", () => streamIndividualDonations({
+      source: source("indiv-to-candidate", result.readAggregations()), totalItems: result.stats.candPairs, cycleYear: 2026,
+      officialIdByCandId: o.maps.candidates, parseDate: parseFecDate, resume: land.resume("indiv-to-candidate"), onWritten: started.watch("indiv-to-candidate"),
+    }));
+    if (!land.saves || !stageIsComplete(land.state, "recipient-entities")) await land.complete("recipient-entities");
+    void keeping.keepRecipients(o.maps);
+    started.committees(o.maps.committees);
+    const named: string[] = [];
+    for await (const agg of result.readCommitteeAggregations()) named.push(agg.cmteId);
+    land.committees(o.maps.committees, named);
+    await run("indiv-to-committee", () => streamIndividualToCommitteeDonations({
+      source: source("indiv-to-committee", result.readCommitteeAggregations()), totalItems: result.stats.cmtePairs, cycleYear: 2026,
+      entityIdByCmteId: o.maps.committees, parseDate: parseFecDate, resume: land.resume("indiv-to-committee"), onWritten: started.watch("indiv-to-committee"),
+    }));
   } catch (err) {
-    if (!o.mayFail) throw err;
-    shadow?.stageFailed(err instanceof Error ? err.message : String(err));
+    if (err instanceof Killed) killed = true;
+    else if (!o.mayFail) throw err;
+    else {
+      shadow?.stageFailed(err instanceof Error ? err.message : String(err));
+      await landing?.failed(err instanceof Error ? err.message : String(err));
+    }
   } finally {
-    report = (await shadow?.finish()) ?? null;
+    if (!killed) report = (await shadow?.finish()) ?? null;
     await keeping.dispose();
   }
-  return { results, report };
+  return { results, report, state: landing?.state ?? null, killed };
 }
