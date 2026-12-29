@@ -1354,3 +1354,58 @@ hash     grant            5,173,339.22  2026-01-06           5,173,339.22       
 hash     grant              200,987.00  2025-12-10             628,649.85           200,987.00  c        ASST_NON_693JJ22530000Y606AZCYMC026_069
 hash     grant            1,014,200.00  2023-09-05             961,087.61           961,048.10  neither  ASST_NON_693JJ22330000Y240MI23A0915_069
 ```
+
+## Before the load (cc-515)
+
+Read Monday evening 12-28 PST (02:05Z to 02:21Z 12-29), for Wednesday's first load. Read
+only; nothing was made, moved or deleted.
+
+**W1, the old rows' proof on prod,** `scripts/fix1298-old-rows-prove.sql`, once, with no
+unit live, 74 s:
+
+```json
+{"ok": true, "differ": {"keyed_keys": 0, "old_numbers": 0}, "provider": "i", "collation": "en_US.UTF-8", "keyed_keys": 2492, "old_numbers": 1925}
+```
+
+The ranges find every row the whole index does, so the old rows' read and delete can be used on
+prod. The 1,925 old numbers are the clone's. **The keyed keys are not: 2,492 on prod, 1,390 on
+the clone.** Prod already holds 1,102 more awards under the new keys whose number is an old
+row's. Why is not read here. The read after a sitting lists these pairs, so the list may be
+longer than the rehearsal's.
+
+**W2, prod** (02:09:18Z):
+
+- **The loader:** `usaspending_bulk_state` holds two baselines and no run in progress:
+  contracts `20260924` (last run 2026-10-10 23:59Z), assistance `20260923` (2026-10-11
+  09:39Z). `usaspending_award_records`, the split contracts' answers, does not exist yet.
+- **`financial_relationships`:** 16.18 million rows. Heap 5.71 GB, indexes 8.77 GB, 14.48
+  GB with everything. 0 dead rows, every page marked visible, vacuumed 07:53:14Z 12-28.
+- **The database:** 45.79 GB.
+- **The dispatcher's hold:** none in force. The last landing's ended at 05:53:21Z 12-28;
+  the last manual one is November's.
+- **The copy of the old rows,** `public.fix1298_old_rows`: not there, as it should be before
+  the delete.
+
+**W3, this machine:**
+
+- **Both folds are in the temp folder's `usaspending-bulk/`,** each with its
+  `.reduced.json` stamp, and nothing else is: no `contracts.records.jsonl`.
+
+  | fold | bytes | its archive's bytes | version | awards |
+  |---|---:|---:|---:|---:|
+  | `FY2026_All_Contracts_Full_20261219.zip.reduced.gz` | 117,054,088 | 1,361,897,476 | 1 | 5,191,918 |
+  | `FY(All)_All_Contracts_Delta_20261216.zip.reduced.gz` | 41,840,339 | 1,190,233,396 | 1 | 1,666,396 |
+
+  They were written at 05:11Z 12-27, during cc-503's run.
+- **With no record file, sitting 1 asks all its questions:** about 1,359, 32 minutes.
+- **`~/civitics-undo/`** holds one empty folder, `usaspending/`. The disk has 103 GB free.
+- **The December archives** are all four in cc-493's scratch folder: contracts 1,361,897,476
+  and 1,190,233,396 bytes, assistance 1,047,113,776 and 804,162,804.
+
+**W4, USASpending's list** (02:07:21Z): **the same two files.** FY2027 has no Full, so a
+`--force` run falls back to FY2026's, then takes the delta after the baseline `20260924`.
+
+| file | date | bytes today | the fold's stamp |
+|---|---|---:|---|
+| `FY2026_All_Contracts_Full_20261219.zip` | 2026-12-19 | 1,361,897,476 | equal |
+| `FY(All)_All_Contracts_Delta_20261216.zip` | 2026-12-16 | 1,190,233,396 | equal |

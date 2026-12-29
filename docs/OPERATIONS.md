@@ -6641,6 +6641,47 @@ someone else changed since the last landing, a recipient we could not resolve
 last time and can now, a drop that landed in part before a newer one replaced
 it, a changed writer (`writer_version`), or a fault in the rule.
 
+#### The first kept drop (cc-515)
+
+Sunday 2026-12-27's landing, `fec_bulk` 21:09:28Z → 23:08:43Z (7,154.2 s; the Sunday
+before 7,123.2), is the first whose aggregate was kept.
+
+**In R2,** under `fec/2026/aggregate/20261227T191020Z/`, 141.2 MB in five objects:
+
+| object | bytes |
+|---|---:|
+| `agg.sorted.gz` | 62,590,280 |
+| `meta.sorted.gz` | 77,912,835 |
+| `recipients.json.gz` (20,100 candidate ids, 7,906 committee ids) | 692,314 |
+| `manifest.json`, version 2, writers' version 1, dates by `text` | 1,746 |
+| `shadow.json` | 748 |
+
+The upload took 2.2 s beside the first writer. The sync row's `aggregate_kept` reads
+`ok` true with the same two sizes, and its `landing_shadow` reads base `none`: nothing
+was kept at 12-20's stamp. With no base the three writers' statements are the ones they
+always sent.
+
+**The stages,** seconds, by the fec job's log:
+
+| stage | 12-20 | **12-27** | rows sent | rows written |
+|---|---:|---:|---:|---:|
+| donor-entities | 1,149.8 | **1,155.6** | 1,635,803 | 3,752 (0.23 %; 3.97 % on 12-20) |
+| indiv-to-candidate | 2,542.2 | **2,195.2** | 1,361,829 | 10,972 (0.81 %; 7.56 %) |
+| recipient-entities | 11.3 | **13.8** | 5,729 | not printed |
+| indiv-to-committee | 2,338.3 | **2,281.7** | 1,276,094 | 20,825 (1.63 %; 5.26 %) |
+| small-dollar brackets | 0.6 | **1.9** | 10,517 | not printed |
+| small-dollar rollup | 371.6 | **361.1** | | |
+
+**It can be 01-03's base for the shadow.** Every stage finished, no writer had a row
+refused (`rows_failed` 0, and 0 in each writer's line), `stage_error` is null and no run
+state is left. The manifest's key layout, record format and floor are today's.
+
+**It could not be a changed-only landing's base.** It has no `landed.json`: the code that
+writes one landed the day after. The switch is off, so nothing turns on this. The drop of
+01-03 is the first that can leave one.
+
+To read a landing's row whole: `scripts/fix1533-read-landing-row.sql`.
+
 #### The latest-gift date's rule (FIX-1535)
 
 A donation row is one giver, one recipient and one cycle, and its `occurred_at`
@@ -8437,9 +8478,13 @@ two days later. Nothing pages on them, and no dial or canary condition reads
 them.
 
 *Why 90 minutes.* A shorter window reads an ordinary hour as a step. Swap can
-stay 100 MB or more up from one hourly status run to the next: by +113 MB from
-10Z and +141 MB from 16Z on 12-23, two of the 87 hours from 12-20 13:22Z on (the
-hour's median against the ten minutes before it). Over the banks of 11-19 →
+stay 100 MB or more up from one hourly status run to the next: by +108 MB from
+10Z and +140 MB from 16Z on 12-23, and by +107 MB from 09Z on 12-25. That is three
+of the 124 hours from 05:00Z 12-23, when the run went hourly, to 21:14Z 12-28 (the
+hour's median, from four minutes after the run is due, against the ten minutes
+before; the backup hour and the next left out). The middle hour moves +6.5 MB.
+While the run was half-hourly it was 19 hours of 669, so the longer gap has not
+made it commoner (cc-515). Over the banks of 11-19 →
 12-24, a 30-minute floor reached 650 MB on four days (12-10, 12-11, 12-13,
 12-23) and a 60-minute one on three. The 90-minute floor reached it on two,
 12-10 (666) and 12-13 (663), the days a step stood

@@ -251,3 +251,36 @@ Counts for days before about 12-08 are Cloudflare's samples, rounded to tens.
 - **Cloudflare's hours** come from the same snapshots, which keep the last three full
   hours: one snapshot every three hours, no hour missing from 12-01 to 12-24.
 - **Before and after** use 12-01 to 12-06 because 12-07 is the first day of the step.
+
+## After the rule (cc-515)
+
+Read 02:05Z to 02:09Z on Tuesday 12-29 (Monday evening PST). **The crawler no longer
+reaches the site, and the spend is back at the early-December level.** FIX-1557 closes
+on it.
+
+| | the line it had to pass | read |
+|---|---|---|
+| requests from Epochal-Search that reached the site, the last 24 hours | under 500 | **0** |
+| the same, the 24 hours before | under 500 | **0** |
+| all requests that reached the site, Monday 12-28 UTC | under 6,000 | **2,576** |
+| the spend of 12-26 and of 12-27 | under $0.50 each | **$0.30 and $0.17** |
+
+- **It is turned away, and it has nearly stopped asking.** Cloudflare answered it 25 times in
+  the 24 hours to 02:00Z 12-28 and 4 times in the 24 after. Every answer was a 403.
+- **When it stopped:** 735 requests reached the site in the 06:00Z hour of 12-26 and 127 in
+  the next. The days: 7,849 on 12-26, 1,869 on 12-27, 2,576 on 12-28.
+- **Which change did it is not known.** The Cloudflare rule and the crawl delay (committed
+  06:02Z 12-26) changed within a day of each other, so the drop is credited to neither
+  alone. The 403s are the rule's.
+- **The credit:** $13.07 of $20 used and **$6.93 left**, by the snapshot of 21:00Z 12-28,
+  with 14 of the cycle's 31 days counted.
+- **It no longer runs out in this cycle.** At 12-27's spend the cycle ends at about $16, at
+  12-26's at about $18. The receipts still say January 4: their average is over seven
+  days, five of them the crawler's.
+- **One hour is corrected.** The newest snapshot holding 12-28's 15:00Z hour gives it 0, from a
+  coarse Cloudflare sample (its counts are all multiples of 100). The five before it give 90 or
+  96. The 2,576 counts it as 96.
+
+The 24-hour reads are Cloudflare's; its free plan refuses a longer span, so 48 hours is two
+reads. The days are summed from the hours in the stored usage snapshots, all 24 present, each hour as
+its newest snapshot has it.
