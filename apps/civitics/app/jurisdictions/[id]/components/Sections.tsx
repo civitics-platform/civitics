@@ -18,6 +18,9 @@ import { Icon } from "@civitics/graph";
 import { jurisdictionHref } from "@/lib/jurisdiction-href";
 import { jurisdictionTypePlural } from "@/lib/jurisdiction-words";
 
+// A list's one column on a phone is `grid-cols-1`, not the grid's own: that one is as
+// wide as the longest line in it, and a card's `truncate` then cuts nothing (cc-519).
+
 // ─── Shared section wrapper ──────────────────────────────────────────────────
 
 export function Section({
@@ -115,7 +118,7 @@ export function ChildJurisdictionsNav({ items }: { items: ChildJurisdiction[] })
 export function InstitutionsList({ institutions }: { institutions: InstitutionCardData[] }) {
   if (institutions.length <= 5) {
     return (
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {institutions.map((i) => (
           <InstitutionCard key={i.id} institution={i} />
         ))}
@@ -135,7 +138,7 @@ export function InstitutionsList({ institutions }: { institutions: InstitutionCa
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-soft/70">
             {type.replace(/_/g, " ")}
           </p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {items.map((i) => (
               <InstitutionCard key={i.id} institution={i} />
             ))}
@@ -157,7 +160,7 @@ export function OfficialsRoster({
 }) {
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {officials.map((o) => (
           <OfficialRosterCard key={o.id} official={o} />
         ))}
@@ -176,7 +179,7 @@ export function OfficialsRoster({
 export function ProposalsSection({ proposals }: { proposals: ProposalCardData[] }) {
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {proposals.map((p) => (
           <ProposalCard key={p.id} proposal={p} />
         ))}
@@ -195,7 +198,7 @@ export function ProposalsSection({ proposals }: { proposals: ProposalCardData[] 
 
 export function MeetingsSection({ meetings }: { meetings: MeetingCardData[] }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {meetings.map((m) => (
         <MeetingCard key={m.id} meeting={m} />
       ))}
@@ -207,7 +210,7 @@ export function MeetingsSection({ meetings }: { meetings: MeetingCardData[] }) {
 
 export function InitiativesSection({ initiatives }: { initiatives: InitiativeCardData[] }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {initiatives.map((i) => (
         <InitiativeCard key={i.id} initiative={i} />
       ))}
@@ -293,7 +296,7 @@ export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
                 ? <Icon name={EVENT_ICON[e.event_type]} className="w-5 h-5" />
                 : "•"}
             </span>
-            <span className="min-w-0 flex-1 truncate text-sm text-ink-soft">{e.summary}</span>
+            <span className="min-w-0 flex-1 truncate text-sm text-ink-soft" title={e.summary}>{e.summary}</span>
             <span className="shrink-0 text-xs text-ink-soft/70">{formatDate(e.occurred_at)}</span>
           </Link>
         </li>

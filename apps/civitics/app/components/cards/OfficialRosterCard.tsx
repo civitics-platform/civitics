@@ -55,11 +55,11 @@ export function OfficialRosterCard({ official }: { official: OfficialRosterData 
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <h3 className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent">
+        <h3 className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent" title={official.full_name}>
           {official.full_name}
           {official.is_synthetic && <SyntheticMark size="xs" className="ml-1.5" />}
         </h3>
-        <p className="truncate text-xs text-ink-soft">
+        <p className="truncate text-xs text-ink-soft" title={[official.role_title, official.district_name].filter(Boolean).join(" · ")}>
           {official.role_title}
           {official.district_name ? ` · ${official.district_name}` : ""}
         </p>

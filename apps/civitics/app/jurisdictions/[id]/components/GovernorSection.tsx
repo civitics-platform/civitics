@@ -13,7 +13,7 @@ export function GovernorSection({ governor, timeZone }: { governor: Governor; ti
   const next = takesOfficeLine(office, timeZone);
   return (
     <Section title={governor.role_title}>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <OfficialRosterCard official={governor} />
       </div>
       <p className="mt-2 text-sm text-ink-soft">

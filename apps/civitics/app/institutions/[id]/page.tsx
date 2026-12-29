@@ -1194,7 +1194,7 @@ async function GoverningBodyView({
         {roster.length > 0 && (
           <section className="mt-6">
             <SectionHeader title="Members" subtitle={`${partyTotal.toLocaleString()} active`} />
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {visibleRoster.map((o) => (
                 <OfficialRosterCard key={o.id} official={o} />
               ))}
@@ -1204,7 +1204,7 @@ async function GoverningBodyView({
                 <summary className="cursor-pointer text-sm font-medium text-accent hover:text-accent">
                   Show all {roster.length.toLocaleString()} members
                 </summary>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {hiddenRoster.map((o) => (
                     <OfficialRosterCard key={o.id} official={o} />
                   ))}
@@ -1220,7 +1220,7 @@ async function GoverningBodyView({
               title={`On record in ${recordMonth(onRecord.day)}`}
               subtitle={recordEndsLine(jurisdiction?.name, onRecord.day)}
             />
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {onRecord.members.map((o) => (
                 <OfficialRosterCard
                   key={o.id}
@@ -1231,7 +1231,8 @@ async function GoverningBodyView({
           </section>
         )}
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        {/* grid-cols-1: the grid's own one column is as wide as the longest line in it (cc-519). */}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2 flex flex-col gap-6">
             {recentVotes.length > 0 && (
               <section>
@@ -1309,7 +1310,7 @@ async function GoverningBodyView({
                         className="flex items-start justify-between gap-3 border border-rule bg-card px-4 py-3 hover:bg-paper-2 transition-colors"
                       >
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-ink-soft">{p.title}</p>
+                          <p className="truncate text-sm font-medium text-ink-soft" title={p.title}>{p.title}</p>
                           <p className="mt-0.5 text-xs text-ink-soft/70">
                             {p.bill_number ?? p.type}
                             {p.introduced_at ? ` · ${formatDate(p.introduced_at)}` : ""}
@@ -1337,7 +1338,7 @@ async function GoverningBodyView({
                       href={`/institutions/${sb.id}`}
                       className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-paper-2 transition-colors"
                     >
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-soft">{sb.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink-soft" title={sb.name}>{sb.name}</span>
                       <span className="shrink-0 text-xs capitalize text-ink-soft/70">
                         {GB_TYPE_LABELS[sb.type] ?? sb.type.replace(/_/g, " ")}
                       </span>
@@ -1418,11 +1419,11 @@ function RecentVoteRow({ vote }: { vote: RecentVote }) {
           )}
           {l.result && <span className="text-xs font-semibold text-ink-soft">{l.result}</span>}
         </div>
-        <p className="mt-1 truncate text-sm font-medium text-ink-soft">
+        <p className="mt-1 truncate text-sm font-medium text-ink-soft" title={[l.question, l.measureTitle].filter(Boolean).join(" · ")}>
           {l.question}
           {l.measureTitle ? ` · ${l.measureTitle}` : ""}
         </p>
-        {l.rollTitle && <p className="mt-0.5 truncate text-xs text-ink-soft/80">{l.rollTitle}</p>}
+        {l.rollTitle && <p className="mt-0.5 truncate text-xs text-ink-soft/80" title={l.rollTitle}>{l.rollTitle}</p>}
         {l.official && <p className="mt-0.5 text-xs text-ink-soft/70">{l.official}</p>}
       </div>
       {l.date && <span className="shrink-0 text-xs text-ink-soft/70">{l.date}</span>}

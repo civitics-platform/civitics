@@ -62,7 +62,7 @@ export function MeetingCard({ meeting }: { meeting: MeetingCardData }) {
         {meeting.is_synthetic && <SyntheticMark size="xs" className="ml-1.5" />}
       </h3>
       {meeting.bodyName && (
-        <p className="mt-0.5 truncate text-xs text-ink-soft">{meeting.bodyName}</p>
+        <p className="mt-0.5 truncate text-xs text-ink-soft" title={meeting.bodyName}>{meeting.bodyName}</p>
       )}
     </>
   );

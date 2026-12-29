@@ -52,7 +52,7 @@ export function InstitutionCard({ institution }: { institution: InstitutionCardD
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent">
+          <h3 className="truncate text-sm font-semibold text-ink transition-colors group-hover:text-accent" title={institution.name}>
             {institution.name}
             {institution.is_synthetic && <SyntheticMark size="xs" className="ml-1.5" />}
           </h3>

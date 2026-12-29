@@ -52,12 +52,15 @@ const PAGE_SIZE = 1000; // PostgREST max_rows — the real per-request ceiling
 // Param-free public listing pages. The faceted variants are noindex (robots.txt
 // Disallow: /*? + generateMetadata), so only these clean URLs belong in the sitemap.
 const STATIC_PATHS = [
-  "/", "/about", "/proposals", "/officials", "/agencies",
+  "/", "/proposals", "/officials", "/agencies",
   "/institutions", "/jurisdictions", "/graph", "/search",
   // FIX-1119 — "/meetings" removed: it has no index route, so the sitemap was
   // submitting a 404 to search engines. Restore alongside a real index page.
   // cc-411 — "/districts" is back: its index page finds a district on a map.
-  "/districts", "/donors", "/initiatives",
+  // cc-519 — "/donors" and "/about" are out, as "/meetings" is: neither has a page of
+  // its own (app/donors holds [id] alone, app/about its sources).
+  // nav-links.test.ts holds every path here to a page.
+  "/districts", "/initiatives",
 ];
 
 type IdRow = { id: string };

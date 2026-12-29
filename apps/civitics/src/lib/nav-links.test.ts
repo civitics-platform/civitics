@@ -2,6 +2,7 @@
  * FIX-1576 (cc-513): every link of the nav opens a page. FIX-1119 took one out
  * that did not, and the next was Donors. The nav itself, compiled and drawn
  * (render-tsx.ts); an address is a page of app/ or a redirect of next.config.mjs.
+ * So is every page the sitemap lists by name (cc-519): it still had /donors, and /about.
  */
 
 import { test } from "node:test";
@@ -45,6 +46,24 @@ test("every link of the nav has a page or a redirect", async () => {
   assert.ok(links.size >= 14, `found ${links.size}`);
   for (const [label, href] of links) assert.ok(opens(href, redirected), `${label} opens ${href}, which is no page`);
   assert.equal(opens("/donors", redirected), false, "the check sees the link this was filed for");
+});
+
+test("every page the sitemap lists by name is a page or a redirect", async () => {
+  process.env["NEXT_PUBLIC_SUPABASE_URL"] = "http://127.0.0.1:1";
+  process.env["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"] = "test-key";
+  const realFetch = globalThis.fetch, realError = console.error;
+  // Nothing is read, so what is left is the list written in the file.
+  globalThis.fetch = (async () => new Response(JSON.stringify({ message: "down" }), { status: 503 })) as typeof fetch;
+  console.error = nothing;
+  try {
+    const listed: { url: string }[] = await loadTsx("sitemap.ts")["default"](), redirected = await redirects();
+    const paths = listed.map((e) => new URL(e.url).pathname);
+    assert.ok(paths.length >= 10 && paths.includes("/") && paths.includes("/officials"), paths.join());
+    for (const path of paths) assert.ok(opens(path, redirected), `the sitemap lists ${path}, which is no page`);
+  } finally {
+    globalThis.fetch = realFetch;
+    console.error = realError;
+  }
 });
 
 test("Donors opens the search on the donors, as /search reads its address", () => {

@@ -70,6 +70,7 @@ Ask the question with **`pnpm fixes:status FIX-NNN`** (or `pnpm fixes:status` fo
 
 ## GENERAL / CROSS-CUTTING
 - 🟡 S — **A district opens as two pages, and the one that search, cards and grants link to names nobody** — The same district id opens at /districts/<id> (its outline and who holds the seat) and at /jurisdictions/<id> (no officials, but Your status, questions and comments); the index cards, search, the explorer and a state's own list link to the second, and the map of districts is in no menu. One page a district: the jurisdictions address redirects, the district page gains the three sections, and the nav and the jurisdictions pages link to the map (cc-465). <!--id:FIX-1538--> <!--lane:app-->
+- 🟡 S — **The search names congress.gov as the source of every city bill** — rebuild_entity_search_index writes regulations.gov for a regulation and congress.gov for every other proposal, so all 67,155 city bills on the clone carry Congress as their source (cc-518 saw it; cc-519 found the line, last written in 20261227001000_fix1558). It should be the proposal's own primary_source, or the city's record. It is SQL: a CREATE OR REPLACE, one class-P push, and the next daily rebuild applies it. <!--id:FIX-1589--> <!--lane:app-->
 
 
 ---
