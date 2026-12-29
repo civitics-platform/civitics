@@ -1,0 +1,48 @@
+{
+  "cc": "521",
+  "prompt": "cc-prompt-521-a-city-bill-says-what-its-clerk-says-failed-withdrawn-and-tabled-are-not-vetoed-adopted-is-not-introduced-the-clerks-word-kept-a-re-read-timed-on-the-clone-code-only.md",
+  "started_at": "2026-12-29T04:45:21Z",
+  "finished_at": "2026-12-29T06:03:35Z",
+  "head_before": "b91e7c8d",
+  "head_after": "251b36a6",
+  "commits": [
+    {
+      "sha": "c3e9087a",
+      "subject": "[skip vercel] fix(data): a city bill says what its clerk says: failed and withdrawn are not vetoed, adopted and confirmed are not introduced, and the clerk's word is kept; files FIX-1588 (FIX-1588, cc-521 Item 1)"
+    },
+    {
+      "sha": "44e67bb9",
+      "subject": "[skip vercel] feat(data): every city bill's state read again by hand, behind the pass's switch: on the clone 5,413 states change and 69,093 bills gain the clerk's word (FIX-1588, cc-521 Item 2)"
+    },
+    {
+      "sha": "ba35075d",
+      "subject": "[skip vercel] docs(ops): the clerks' words, the re-read and where it goes in the order for prod; the pass brings in no matter that calls itself a test; plan step s5zzp (FIX-1588, cc-521 Item 3)"
+    },
+    {
+      "sha": "251b36a6",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-521 — FIX-1588 filed and closed local-only; 42 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1588"
+  ],
+  "fixes_filed": [
+    "FIX-1588"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "The full run of the clone's gated proofs, which the suite says is due: not made, because cc-520 was running on the same clone"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1588",
+      "what": "prod's city bills by status after cc-522's re-read and catch-up: none reads vetoed that the clerk did not mark a veto",
+      "after": "2026-12-29T05:59:18Z"
+    }
+  ]
+}
