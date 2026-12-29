@@ -20,6 +20,8 @@
  *      preserve (the FIX-545 failure shape).
  *   4. FIX-1550 — source_ids is merged on the same path: another source's id on
  *      a legislator's row survives, and the incoming openstates_id wins.
+ *   5. cc-520 — a row marked as off its state's list is not made to serve by
+ *      this writer, whichever of the two pipelines names the person.
  */
 
 import { test } from "node:test";
@@ -235,4 +237,15 @@ test("FIX-1550 insert path carries the openstates_id alone", async () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await upsertLegislatorsBatch(fakeDb([], [], captured) as any, [legislator()]);
   assert.deepEqual(captured.officialInserts.map((r) => r.source_ids), [{ openstates_id: "ocd-person/aaaa" }]);
+});
+
+test("cc-520 a row holding left_list stays not active and keeps the key; every other row is written active", async () => {
+  for (const [metadata, active] of [[{ left_list: "2026-12-29" }, false], [{ state_abbr: "NH" }, true], [null, true]] as const) {
+    const captured: Captured = { officialUpserts: [], officialInserts: [], metadataPrefetchIds: [] };
+    const db = fakeDb([{ entity_id: "off-1", external_id: "ocd-person/aaaa" }], [{ id: "off-1", metadata }], captured);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await upsertLegislatorsBatch(db as any, [legislator()]);
+    const [written] = captured.officialUpserts;
+    assert.deepEqual([written!.is_active, "tier" in written!, written!.metadata], [active, false, { ...metadata, org_classification: "lower", state: "NH" }]);
+  }
 });

@@ -41,7 +41,8 @@ import {
 } from "./usaspending-bulk/flags";
 import { runCourtListenerPipeline } from "./courtlistener";
 import { runOpenStatesPipeline } from "./openstates";
-import { runBulkPeoplePipeline } from "./openstates-bulk/people";
+import { runStateLegislatorsPipeline } from "./openstates-bulk/membership";
+import { runBulkPeoplePipeline, type StateLists } from "./openstates-bulk/people";
 import { runOfficialsPipeline, runVotesPipeline, runCommitteesPipeline } from "./congress";
 import { runLegislatorIdBindStep, runLegislatorIdReport } from "./congress/legislator-ids-report";
 import { runExecutiveSeed } from "./executive/seed";
@@ -274,7 +275,7 @@ export async function runAllPipelines(): Promise<void> {
   // -------------------------------------------------------------------------
   {
     try {
-      const r = await runBulkPeoplePipeline(stateIds);
+      const { lists: _, ...r } = await runBulkPeoplePipeline(stateIds);
       results.push({ name: "openstates_bulk", ...r });
     } catch (err) {
       const msg = errMsg(err);
@@ -379,6 +380,7 @@ export interface NightlySyncResults {
     courtlistener?: NightlyPipelineResult;
     openstates?: NightlyPipelineResult;
     openstates_bulk_people?: NightlyPipelineResult;
+    state_legislators?: NightlyPipelineResult;
     governors?: NightlyPipelineResult;
     federal_judges?: NightlyPipelineResult;
     council_membership?: NightlyPipelineResult;
@@ -663,16 +665,39 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
 
   // 1c. Daily — OpenStates bulk people (no API quota; refreshes basic legislator
   //     fields). Term dates + bills are still pulled by the weekly API run below.
+  let stateLists: StateLists | null = null;
   {
     const t0 = Date.now();
     try {
       const r = await runBulkPeoplePipeline(stateIds);
+      stateLists = r.lists;
       results.pipelines.openstates_bulk_people = { status: "complete", rows_added: r.inserted + r.updated, duration_ms: Date.now() - t0 };
     } catch (err) {
       const msg = errMsg(err);
       console.error("[nightly] openstates bulk people failed:", msg);
       results.pipelines.openstates_bulk_people = { status: "failed", error: msg };
       results.errors.push(`OpenStates bulk people: ${msg}`);
+    }
+  }
+
+  // 1c-left. Daily — the state legislators their state's list no longer names
+  //     (cc-520), from the files 1c has just read. Dry until pipeline_state
+  //     state_legislators_apply is on. A state whose file failed is recorded
+  //     `failed`, its rows left as they are, and does not turn the fec-phase red.
+  if (stateLists !== null) {
+    const t0 = Date.now();
+    try {
+      const r = await runStateLegislatorsPipeline({ lists: stateLists });
+      const notRead = (r.metadata?.["not_read"] ?? []) as Array<{ state: string; why: string }>;
+      results.pipelines.state_legislators = {
+        status: notRead.length > 0 ? "failed" : "complete", rows_added: r.updated, duration_ms: Date.now() - t0,
+        ...(notRead.length > 0 ? { error: notRead.map((s) => `${s.state}: ${s.why}`).join("; ") } : {}),
+      };
+    } catch (err) {
+      const msg = errMsg(err);
+      console.error("[nightly] state legislators failed:", msg);
+      results.pipelines.state_legislators = { status: "failed", error: msg, duration_ms: Date.now() - t0 };
+      results.errors.push(`State legislators: ${msg}`);
     }
   }
 

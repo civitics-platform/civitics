@@ -209,7 +209,9 @@ function buildOfficialInsert(
     jurisdiction_id: input.jurisdictionId,
     party: input.party,
     district_name: input.districtName,
-    is_active: true,
+    // A row its state's list no longer names serves again by the pass that marked it, and no
+    // other way: the weekly API run comes through here too (openstates-bulk/membership.ts).
+    is_active: existing?.metadata["left_list"] === undefined,
     is_verified: false,
     website_url: input.websiteUrl,
     source_ids: { ...existing?.source_ids, openstates_id: input.openstatesId },

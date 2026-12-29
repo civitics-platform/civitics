@@ -14,13 +14,9 @@
  * Run standalone:  pnpm --filter @civitics/data data:states
  */
 
-import * as fs from "fs";
-import * as os from "os";
-import * as path from "path";
-import * as https from "https";
-import { parse } from "csv-parse/sync";
 import { createAdminClient } from "@civitics/db";
 import type { Database } from "@civitics/db";
+import { errMsg } from "../utils";
 import { startSync, completeSync, failSync, type PipelineResult } from "../sync-log";
 import { slugifyGoverningBodies } from "../../lib/slugify-governing-bodies";
 import { linkOfficialsToDistricts } from "../../lib/district-link";
@@ -31,85 +27,10 @@ import {
   type GovBodyKey,
   type LegislatorInput,
 } from "../openstates/writer";
+import { chamberKey, deleteTmpDir, NotFoundError, readStateList, type PersonRow, type StateList } from "./state-list";
 
 type PartyValue = Database["public"]["Tables"]["officials"]["Row"]["party"];
 type GovBodyType = Database["public"]["Enums"]["governing_body_type"];
-
-const TMP_DIR = path.join(os.tmpdir(), "openstates-bulk");
-const CSV_BASE = "https://data.openstates.org/people/current";
-
-function ensureTmpDir(): void {
-  if (!fs.existsSync(TMP_DIR)) fs.mkdirSync(TMP_DIR, { recursive: true });
-}
-
-function safeUnlink(p: string): void {
-  try { fs.unlinkSync(p); } catch { /* ignore */ }
-}
-
-function deleteTmpDir(): void {
-  try {
-    if (fs.existsSync(TMP_DIR)) {
-      for (const f of fs.readdirSync(TMP_DIR)) safeUnlink(path.join(TMP_DIR, f));
-    }
-  } catch { /* ignore */ }
-}
-
-class NotFoundError extends Error {
-  constructor() { super("404"); }
-}
-
-function downloadFile(url: string, destPath: string): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const follow = (targetUrl: string): void => {
-      const file = fs.createWriteStream(destPath);
-      https.get(targetUrl, (res) => {
-        const { statusCode, headers } = res;
-        if (statusCode === 301 || statusCode === 302) {
-          res.resume();
-          file.destroy();
-          follow(headers.location ?? targetUrl);
-          return;
-        }
-        if (statusCode === 404) {
-          res.resume();
-          file.destroy();
-          safeUnlink(destPath);
-          reject(new NotFoundError());
-          return;
-        }
-        if (statusCode !== 200) {
-          res.resume();
-          file.destroy();
-          safeUnlink(destPath);
-          reject(new Error(`HTTP ${statusCode} — ${targetUrl}`));
-          return;
-        }
-        res.pipe(file);
-        file.on("finish", () => file.close(() => resolve(file.bytesWritten)));
-        file.on("error", (err) => {
-          safeUnlink(destPath);
-          reject(err);
-        });
-      }).on("error", (err) => {
-        file.destroy();
-        reject(err);
-      });
-    };
-    follow(url);
-  });
-}
-
-interface PersonRow {
-  id: string;
-  name: string;
-  current_party: string;
-  current_district: string;
-  current_chamber: string;
-  links?: string;
-  // remaining columns (given_name, family_name, gender, email, biography,
-  // birth_date, death_date, image, sources, capitol_*, district_*, twitter,
-  // youtube, instagram, facebook, wikidata) parsed but unused for now
-}
 
 /** Also the governors' (../governors/plan.ts). */
 export function mapParty(party: string): PartyValue {
@@ -120,16 +41,6 @@ export function mapParty(party: string): PartyValue {
   if (p.includes("libertarian")) return "libertarian";
   if (p.includes("green"))       return "green";
   return "other";
-}
-
-function chamberKey(chamber: string): "upper" | "lower" {
-  const c = (chamber || "").toLowerCase();
-  if (c === "lower") return "lower";
-  // "upper" or "legislature" (Nebraska unicameral) → bucket as upper. NE's
-  // unicameral seats are senators ("Senator John Smith"), and Census TIGER
-  // only publishes SLDU (not SLDL) for NE — so the upper bucket matches both
-  // the role title and the district boundary set.
-  return "upper";
 }
 
 function chamberType(chamber: string): GovBodyType {
@@ -144,12 +55,16 @@ function pickWebsiteUrl(links: string | undefined, openstatesId: string): string
   return `https://openstates.org/person/${openstatesId.replace("ocd-person/", "")}/`;
 }
 
+/** Each state's list as this run read it, or why it has none: membership.ts decides from it who has left. */
+export type StateLists = Map<string, StateList | { why: string }>;
+
 export async function runBulkPeoplePipeline(
   stateIds: Map<string, string>,
-): Promise<PipelineResult> {
+): Promise<PipelineResult & { lists: StateLists }> {
   console.info("\n=== OpenStates bulk people pipeline ===");
   const logId = await startSync("openstates_bulk_people");
   const db = createAdminClient();
+  const lists: StateLists = new Map();
 
   let inserted = 0, updated = 0, failed = 0;
   let bytesDownloaded = 0;
@@ -157,8 +72,6 @@ export async function runBulkPeoplePipeline(
   let statesSkipped = 0;
 
   try {
-    ensureTmpDir();
-
     // Pre-resolve governing_bodies for every (state × chamber)
     const govBodyKeys: GovBodyKey[] = [];
     for (const state of STATE_DATA) {
@@ -184,38 +97,20 @@ export async function runBulkPeoplePipeline(
         continue;
       }
 
-      const lower = state.abbr.toLowerCase();
-      const url = `${CSV_BASE}/${lower}.csv`;
-      const dest = path.join(TMP_DIR, `${lower}.csv`);
-
-      let bytes: number;
+      let records: PersonRow[];
       try {
-        bytes = await downloadFile(url, dest);
+        const list = await readStateList(state.abbr);
+        lists.set(state.abbr, list);
+        records = list.people;
+        bytesDownloaded += list.bytes;
       } catch (err) {
+        lists.set(state.abbr, { why: errMsg(err) });
         if (err instanceof NotFoundError) {
           console.info(`  ${state.abbr}: no CSV available`);
         } else {
-          console.warn(`  ${state.abbr}: download failed — ${err instanceof Error ? err.message : err}`);
+          console.warn(`  ${state.abbr}: ${errMsg(err)}`);
           failed++;
         }
-        statesSkipped++;
-        continue;
-      }
-      bytesDownloaded += bytes;
-
-      const csvText = fs.readFileSync(dest, "utf8");
-      let records: PersonRow[];
-      try {
-        records = parse(csvText, {
-          columns: true,
-          skip_empty_lines: true,
-          trim: true,
-          relax_column_count: true,
-        }) as PersonRow[];
-      } catch (err) {
-        console.warn(`  ${state.abbr}: CSV parse failed — ${(err as Error).message}`);
-        failed++;
-        safeUnlink(dest);
         statesSkipped++;
         continue;
       }
@@ -252,7 +147,6 @@ export async function runBulkPeoplePipeline(
       const summary = `${records.length} rows · +${inputs.length} valid${chamberMisses ? ` · ${chamberMisses} chamber-miss` : ""}`;
       console.info(`  ${state.abbr}: ${summary}`);
       statesProcessed++;
-      safeUnlink(dest);
     }
 
     deleteTmpDir();
@@ -292,13 +186,13 @@ export async function runBulkPeoplePipeline(
     await slugifyGoverningBodies(db);
 
     await completeSync(logId, result);
-    return result;
+    return { ...result, lists };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error("  Bulk people pipeline fatal error:", msg);
     await failSync(logId, msg);
     deleteTmpDir();
-    return { inserted, updated, failed, estimatedMb: +(bytesDownloaded / 1024 / 1024).toFixed(2) };
+    return { inserted, updated, failed, estimatedMb: +(bytesDownloaded / 1024 / 1024).toFixed(2), lists };
   }
 }
 
