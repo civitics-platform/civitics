@@ -10,7 +10,7 @@
  *       → takes the claim itself, or is refused (exit 2) when another holds it.
  *
  * Fetch the files first, with a --dry-run, and pass their folder: the claim is
- * then held for the read and the write, not for a 22-minute download. Without
+ * then held for the read and the write, not for a 25-minute download. Without
  * --dry-run the run still writes only while its switch is on
  * (pipeline_state state_campaign_il_apply; OPERATIONS §State campaign money, Illinois).
  */

@@ -12,7 +12,7 @@
  *
  *   tsx src/pipelines/state-campaign/index.ts [--dir <folder> [--file-date YYYY-MM-DD]] [--dry-run] [--plan <file>]
  *
- * Without --dir it fetches the seven files (1.3 GB, about 22 minutes) into a new
+ * Without --dir it fetches the seven files (1.3 GB, about 25 minutes) into a new
  * temp folder and leaves them there.
  */
 

@@ -18,15 +18,15 @@ import { cents, cycleOf, pick, type Candidate } from "./rules";
 export const FILES_URL = "https://elections.il.gov/campaigndisclosuredatafiles";
 const USER_AGENT = "state-campaign-reader/1.0";
 
-/** The seven files read, each with the header line this code was written against. */
+/** The seven files read, each with the header line this code was written against; the 1 GB one last. */
 export const HEADERS = {
-  Receipts: "ID|CommitteeID|FiledDocID|ETransID|LastOnlyName|FirstName|RcvDate|Amount|AggregateAmount|LoanAmount|Occupation|Employer|Address1|Address2|City|State|Zip|D2Part|Description|VendorLastOnlyName|VendorFirstName|VendorAddress1|VendorAddress2|VendorCity|VendorState|VendorZip|Archived|Country|RedactionRequested",
   Candidates: "ID|LastName|FirstName|Address1|Address2|City|State|Zip|Office|DistrictType|District|ResidenceCounty|PartyAffiliation|RedactionRequested",
   CanElections: "ID|CandidateID|ElectionType|ElectionYear|IncChallOpen|WonLost|FairCampaign|LimitsOff|LimitsOffReason",
   CmteCandidateLinks: "ID|CommitteeID|CandidateID",
   Committees: "ID|TypeOfCommittee|StateCommittee|StateID|LocalCommittee|LocalID|ReferName|Name|Address1|Address2|Address3|City|State|Zip|Status|StatusDate|CreationDate|CreationAmount|DispFundsReturn|DispFundsPolComm|DispFundsCharity|DispFunds95|DispFundsDescrip|CanSuppOpp|PolicySuppOpp|PartyAffiliation|Purpose",
   D2Totals: "ID|CommitteeID|FiledDocID|BegFundsAvail|IndivContribI|IndivContribNI|XferInI|XferInNI|LoanRcvI|LoanRcvNI|OtherRctI|OtherRctNI|TotalReceipts|InKindI|InKindNI|TotalInKind|XferOutI|XferOutNI|LoanMadeI|LoanMadeNI|ExpendI|ExpendNI|IndependentExpI|IndependentExpNI|TotalExpend|DebtsI|DebtsNI|TotalDebts|TotalInvest|EndFundsAvail|Archived",
   FiledDocs: "ID|CommitteeID|FiledDocType|DocName|Amend|Comment|Pages|ElectionType|ElectionYear|RptPdBegDate|RptPdEndDate|RcvdAt|RcvdDateTime|Source|Provider|SignerLastOnlyName|SignerFirstName|SbmttrLastOnlyName|SbmttrFirstName|SbmttrAddress1|SbmttrAddress2|SbmttrCity|SbmttrState|SbmttrZip|B9SignerLastOnlyName|B9SignerFirstName|Archived|Clarification|RedactionRequested",
+  Receipts: "ID|CommitteeID|FiledDocID|ETransID|LastOnlyName|FirstName|RcvDate|Amount|AggregateAmount|LoanAmount|Occupation|Employer|Address1|Address2|City|State|Zip|D2Part|Description|VendorLastOnlyName|VendorFirstName|VendorAddress1|VendorAddress2|VendorCity|VendorState|VendorZip|Archived|Country|RedactionRequested",
 } as const;
 export type FileName = keyof typeof HEADERS;
 export const FILE_NAMES = Object.keys(HEADERS) as FileName[];
@@ -131,27 +131,34 @@ const TRIES = 6;
 const SILENT_MS = 120_000;
 
 /**
- * One file into `dir`, whole. A dropped connection goes on from the byte it
- * reached; a file the state has remade meanwhile (another ETag) starts again.
+ * One file into `dir`, whole. It always asks by Range: the site answers that with
+ * plain bytes and the file's full size, and any other request from node with a
+ * compressed stream of no stated length. A dropped connection goes on from the
+ * byte it reached; a file remade meanwhile (another ETag) starts again.
  */
 export async function fetchFile(dir: string, name: string, ask: typeof fetch = fetch, waitMs = 5_000): Promise<void> {
   const path = join(dir, `${name}.txt`), url = `${FILES_URL}/${name}.txt`;
   let etag = "", why = "";
   for (let attempt = 1; attempt <= TRIES; attempt++) {
-    const have = etag && existsSync(path) ? statSync(path).size : 0;
+    const have = etag ? statSync(path).size : 0;
     const stop = new AbortController();
     let timer = setTimeout(() => stop.abort(), SILENT_MS);
     try {
-      const res = await ask(url, { headers: { "User-Agent": USER_AGENT, ...(have ? { Range: `bytes=${have}-`, "If-Range": etag } : {}) }, signal: stop.signal });
-      if ((res.status !== 200 && res.status !== 206) || !res.body) throw new Error(`HTTP ${res.status}`);
-      const from = res.status === 206 ? have : 0;
-      const whole = from + Number(res.headers.get("content-length") ?? NaN);
+      const headers = { "User-Agent": USER_AGENT, "Accept-Encoding": "identity", Range: `bytes=${have}-`, ...(have ? { "If-Range": etag } : {}) };
+      const res = await ask(url, { headers, signal: stop.signal });
+      if (res.status !== 206 || !res.body) {
+        etag = "";
+        await res.body?.cancel();
+        throw new Error(have && res.status === 200 ? "the state has remade the file: starting again" : `HTTP ${res.status}`);
+      }
+      const whole = Number(/^bytes \d+-\d+\/(\d+)$/.exec(res.headers.get("content-range") ?? "")?.[1]);
       const modified = res.headers.get("last-modified");
-      if (!Number.isFinite(whole) || !modified) throw new Error("the answer has no Content-Length or no Last-Modified");
-      etag = res.headers.get("etag") ?? "";
+      if (!whole || !modified) throw new Error("the answer has not the file's size, or not its date");
       const body = Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]);
       body.on("data", () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), SILENT_MS); });
-      await pipeline(body, createWriteStream(path, { flags: from ? "a" : "w" }));
+      const file = createWriteStream(path, { flags: have ? "a" : "w" });
+      etag = res.headers.get("etag") ?? "";
+      await pipeline(body, file);
       const got = statSync(path).size;
       if (got !== whole) throw new Error(`${got} bytes of ${whole}`);
       writeFileSync(join(dir, `${name}.headers`), `Last-Modified: ${modified}\nContent-Length: ${whole}\n`);
@@ -167,11 +174,14 @@ export async function fetchFile(dir: string, name: string, ask: typeof fetch = f
   throw new Error(`${url} was not read whole after ${TRIES} tries: ${why}`);
 }
 
-/** The seven files into a new temp folder, two at a time: 1.3 GB, about 22 minutes on 2026-12-26. */
+/**
+ * The seven files into a new temp folder: 1.3 GB, about 25 minutes. One after
+ * another, because the site gives one client about 0.8 MB a second however many
+ * connections it opens (four on 2026-12-28).
+ */
 export async function fetchFiles(): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), "state-campaign-il-"));
   console.info(`  the state's files go to ${dir}. They hold donors' home addresses: delete the folder when you are done with it`);
-  const [receipts, ...small] = FILE_NAMES;
-  await Promise.all([fetchFile(dir, receipts!), (async () => { for (const name of small) await fetchFile(dir, name); })()]);
+  for (const name of FILE_NAMES) await fetchFile(dir, name);
   return dir;
 }

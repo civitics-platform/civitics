@@ -108,20 +108,22 @@ test("the files' day is Illinois's, one for all seven, and is asked for when the
 });
 
 test("F: a dropped download goes on from its byte, and starts again when the state has remade the file", async () => {
-  const text = "0123456789", dated = "Mon, 28 Dec 2026 14:15:07 GMT";
-  const asked: Array<string | undefined> = [];
-  /** Answers with `send` of the bytes it owes; each call takes the next script. */
-  const server = (answers: Array<{ etag: string; send: number; ignoreRange?: boolean }>) => (async (_url: unknown, init?: RequestInit) => {
-    const range = (init?.headers as Record<string, string>)["Range"]; asked.push(range);
-    const a = answers.shift()!, from = range && !a.ignoreRange ? Number(/\d+/.exec(range)![0]) : 0;
-    return new Response(text.slice(from, from + a.send), { status: from ? 206 : 200, headers: { "content-length": String(text.length - from), "last-modified": dated, etag: a.etag } });
+  const text = "0123456789", asked: Array<[string, string | undefined]> = [];
+  /** The site, as it answered on 2026-12-28: a Range gets 206 and the full size; an If-Range that no longer holds gets 200. Each answer sends `send` bytes. */
+  const server = (answers: Array<{ etag: string; send: number }>) => (async (_url: unknown, init?: RequestInit) => {
+    const h = init?.headers as Record<string, string>, from = Number(/^bytes=(\d+)-$/.exec(h["Range"]!)![1]), a = answers.shift()!;
+    asked.push([h["Range"]!, h["If-Range"]]);
+    assert.equal(h["Accept-Encoding"], "identity");
+    if (h["If-Range"] && h["If-Range"] !== a.etag) return new Response(text, { status: 200, headers: { "last-modified": "x" } });
+    return new Response(text.slice(from, from + a.send), { status: 206, headers: { "content-range": `bytes ${from}-9/10`, "last-modified": "Mon, 28 Dec 2026 14:15:07 GMT", etag: a.etag } });
   }) as typeof fetch;
   const dir = folder(), got = (n: string) => readFileSync(join(dir, `${n}.txt`), "utf8");
   await fetchFile(dir, "A", server([{ etag: "1", send: 4 }, { etag: "1", send: 6 }]), 0);
   assert.equal(got("A"), text);
-  await fetchFile(dir, "B", server([{ etag: "1", send: 4 }, { etag: "2", send: 10, ignoreRange: true }]), 0);
+  assert.deepEqual(asked.splice(0), [["bytes=0-", undefined], ["bytes=4-", "1"]]);
+  await fetchFile(dir, "B", server([{ etag: "1", send: 4 }, { etag: "2", send: 6 }, { etag: "2", send: 10 }]), 0);
   assert.equal(got("B"), text);
-  assert.deepEqual(asked, [undefined, "bytes=4-", undefined, "bytes=4-"]);
+  assert.deepEqual(asked.splice(0), [["bytes=0-", undefined], ["bytes=4-", "1"], ["bytes=0-", undefined]]);
   assert.match(readFileSync(join(dir, "A.headers"), "utf8"), /^Last-Modified: Mon, 28 Dec 2026/);
   const down = (async () => new Response("no", { status: 503 })) as typeof fetch;
   await assert.rejects(fetchFile(dir, "C", down, 0), /not read whole after 6 tries: HTTP 503/);
