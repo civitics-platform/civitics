@@ -1,0 +1,53 @@
+{
+  "cc": "519",
+  "prompt": "cc-prompt-519-fix1583-fix1584-a-page-the-edge-holds-is-read-as-nobody-the-home-pages-case-files-too-a-strip-not-read-is-left-out-the-sitemaps-donors-a-citys-page-at-380-px-one-deploy.md",
+  "started_at": "2026-12-29T04:45:19Z",
+  "finished_at": "2026-12-29T05:24:31Z",
+  "head_before": "b91e7c8d",
+  "head_after": "5f34abe2",
+  "commits": [
+    {
+      "sha": "58f53206",
+      "subject": "fix(app): a page the edge holds is read as nobody: the home page no longer shows a creator's own archived case file to everyone, the investigations pages leave the held list, and a guard fails the next one (FIX-1583, cc-519 Item 1)"
+    },
+    {
+      "sha": "60eb1498",
+      "subject": "fix(app): the home page and the dashboard leave out what they did not read, and say none only when they read it and there were none (FIX-1584, cc-519 Item 2)"
+    },
+    {
+      "sha": "ba61b74c",
+      "subject": "fix(app): the sitemap lists no page that does not exist, and a city's or a council's page no longer scrolls sideways on a phone; FIX-1589 filed (cc-519 Item 3)"
+    },
+    {
+      "sha": "76db7d28",
+      "subject": "[skip vercel] docs(cc): plan step s5zzn, a held page is read as nobody and a strip not read is left out (cc-519 Item 4)"
+    },
+    {
+      "sha": "5f34abe2",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-519 — FIX-1583 and FIX-1584 closed local-only; FIX-1589 filed; 42 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1583",
+    "FIX-1584"
+  ],
+  "fixes_filed": [
+    "FIX-1589"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Decision A for /dashboard (STOP row 3): it stays on the admin client, because nobody but the service role may run get_pv_top_transitions and get_pv_entry_pages; /institutions/[id], /graph/[code] and /graph/embed/[code] keep theirs too, and an admin read is the same for every reader"
+  ],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1583",
+      "what": "Craig's look: signed in, /investigations and the home page open as before; signed out, the home page is the same page",
+      "after": "2026-12-29T05:19:54Z"
+    }
+  ]
+}
