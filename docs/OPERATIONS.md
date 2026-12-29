@@ -8104,18 +8104,21 @@ either. `scripts/state-campaign-il-switch-on.sql` writes the row and `-off.sql` 
 **What an applied run writes.** One transaction makes Illinois's rows in the two tables equal the plan,
 reads them back, and rolls back if they differ. A row that is the same already is not touched, so a second
 run over the same files writes nothing. It vacuums both tables after, and leaves one `data_sync_log` row
-(pipeline `state_campaign_il`). An official who has left office is not in our list, so their rows go.
+(pipeline `state_campaign_il`).
 
 **When a run refuses,** it writes nothing and exits 1:
 
 - a file whose columns have changed, or seven files of two days (fetched across a morning's remake);
 - under 6,000,000 receipts, or more than one in a thousand without the cells they should have;
-- under nine in ten of our officials with a committee, or of the totals since 2012 equal to the state's.
+- under 160 officials with a committee, of Illinois's 178 seats, or under nine in ten of the totals since 2012
+  equal to the state's.
 
 **January.** The rule reads from the day which elections seat an office. The legislature turns over on the
 second Wednesday of January (2027-01-13) and the governor on the second Monday. From that day the winners of
 2026 hold the seats, and only 145 of today's 178 rows match, so the run refuses and last month's rows stay
-until our list of legislators has the new members.
+until `data:states` has brought the new members. Nothing marks a legislator who has left: every row with an
+`openstates_id` reads active. This run stores nothing for them, because they match no seat, and their earlier
+rows go.
 
 **The arguments.** `--dir <folder>` reads files already fetched; their day comes from the `.headers` file
 beside each, as this run and `curl -D` write them, or from `--file-date YYYY-MM-DD`. `--dry-run` holds

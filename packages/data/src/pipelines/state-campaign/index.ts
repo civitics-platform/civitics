@@ -40,13 +40,19 @@ export async function applySwitch(db: Db): Promise<{ on: boolean; why: string }>
 
 /** 6,595,104 receipts on 2026-12-26, and the state deletes none. */
 const MIN_RECEIPTS = 6_000_000;
+/**
+ * Of Illinois's 178 seats: 118 in the House, 59 in the Senate, the governor. Not
+ * a share of our rows: nothing marks a legislator who has left, so after an
+ * election they stay in the list beside the new ones.
+ */
+const MIN_MATCHED = 160;
 const NINE_TENTHS = 0.9;
 
 /** Why a plan must not be written, or null: files cut short or misread, or a match that has come apart. */
 export function refusal(c: Plan["counts"]): string | null {
   if (c.receipts < MIN_RECEIPTS) return `Receipts.txt has ${c.receipts} rows, under ${MIN_RECEIPTS}: it is not whole`;
   if (c.malformed * 1000 > c.receipts) return `${c.malformed} of ${c.receipts} receipts have not the cells they should`;
-  if (c.with_a_committee < c.officials * NINE_TENTHS) return `${c.with_a_committee} of ${c.officials} officials have a committee, under nine in ten`;
+  if (c.with_a_committee < MIN_MATCHED) return `${c.with_a_committee} officials have a committee, under ${MIN_MATCHED} of the 178 seats`;
   if (c.agree_since_2012 < c.pairs_since_2012 * NINE_TENTHS) return `${c.agree_since_2012} of ${c.pairs_since_2012} totals since 2012 agree with the state's, under nine in ten`;
   return null;
 }

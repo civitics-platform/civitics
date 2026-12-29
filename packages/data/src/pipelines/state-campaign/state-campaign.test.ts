@@ -216,7 +216,8 @@ test("F: files cut short, misread, or a match that has come apart are refused", 
   assert.equal(refusal(good), null);
   assert.match(refusal({ ...good, receipts: 5_000_000 })!, /not whole/);
   assert.match(refusal({ ...good, malformed: 7_000 })!, /have not the cells/);
-  assert.match(refusal({ ...good, with_a_committee: 160 })!, /160 of 178 officials/);
+  assert.match(refusal({ ...good, with_a_committee: 159 })!, /159 officials have a committee, under 160 of the 178 seats/);
+  assert.equal(refusal({ ...good, officials: 204 }), null, "those who left in January are still in our list, beside the new");
   assert.match(refusal({ ...good, agree_since_2012: 800 })!, /800 of 924/);
 });
 
