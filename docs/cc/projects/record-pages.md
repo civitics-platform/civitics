@@ -79,6 +79,7 @@ steps:
   - {id: s5zzl, kind: cc, ref: "cc-517", title: "Illinois's state campaign money built and held (FIX-1563)", done: 2026-12-29}
   - {id: s5zzm, kind: cc, ref: "cc-518", title: "the cities' bills timed, a weekly pass built dry, and each list says how new it is", done: 2026-12-29}
   - {id: s5zzn, kind: cc, ref: "cc-519", title: "a held page is read as nobody; a strip not read is left out (FIX-1583, FIX-1584)", done: 2026-12-29}
+  - {id: s5zzo, kind: cc, ref: "cc-520", title: "a state legislator no longer on their state's list has left, built dry; the 51 lists read (FIX-1550)", done: 2026-12-29}
   - {id: s5zzp, kind: cc, ref: "cc-521", title: "a city bill says what its clerk says; the clerk's word kept; the re-read timed", done: 2026-12-29}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
@@ -653,6 +654,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   prod that goes after the switch and before the catch-up (OPERATIONS §The cities' bills). Left to do, for
   the app: the pages print "Enacted" for an appointment confirmed and for minutes adopted, and could print
   the clerk's word instead (`docs/audits/2026-12-29-legistar-bill-states.md`).
+- **cc-520** (s5zzo) built the pass that marks a state legislator who has left, dry until a switch is on
+  (FIX-1590): whoever their state's own list no longer names. Prod shows 697 of them as serving, 202 in New
+  Hampshire. Left to do: the supervised run on prod (OPERATIONS §Who serves in a state legislature). The
+  lists run one to three weeks behind, so January's new members come late
+  (`docs/audits/2026-12-29-state-legislators-lists.md`). FIX-1550 was cc-476's already.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed
