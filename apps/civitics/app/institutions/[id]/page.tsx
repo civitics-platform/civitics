@@ -32,6 +32,7 @@ import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { canonicalForEntity } from "@/lib/canonical";
 import { recentVoteLines, recentVoteRows, type RecentVote } from "@/lib/institution-recent-votes";
+import { theseBillsLine } from "@/lib/newest-bill";
 import { readOnRecord, recordEndsLine, recordMonth } from "@/lib/record-ends";
 import { agencySpendingBox } from "@/lib/federal-spending";
 import { PartialAwardsNote, partialAwardsCellNote } from "@civitics/graph/partial-awards-note";
@@ -1244,7 +1245,7 @@ async function GoverningBodyView({
             )}
 
             <section>
-              <SectionHeader title="Active Proposals" />
+              <SectionHeader title="Active Proposals" subtitle={theseBillsLine(payload?.active_proposals ?? []) ?? undefined} />
               {activeProposals.length === 0 ? (
                 <EmptyState message="No active proposals on record for this body." />
               ) : (

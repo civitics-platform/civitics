@@ -45,6 +45,7 @@ import { lookupJurisdictionCache } from "@/lib/jurisdiction-cache";
 import { canonicalForEntity } from "@/lib/canonical";
 import { jurisdictionMapHref } from "@/lib/district-maps/map-link";
 import { governorOfPlace } from "@/lib/governor";
+import { cityBillsLine } from "@/lib/newest-bill";
 import { PartialAwardsNote } from "@civitics/graph/partial-awards-note";
 import { anonClient, loadJurisdiction, UUID_RE } from "./load";
 
@@ -296,7 +297,7 @@ export default async function JurisdictionPage({ params }: { params: Promise<{ i
         )}
 
         {proposals.length > 0 && (
-          <Section title="Recent proposals">
+          <Section title="Recent proposals" subtitle={cityBillsLine(jurisdiction.name, proposals) ?? undefined}>
             <ProposalsSection proposals={proposals} />
           </Section>
         )}
