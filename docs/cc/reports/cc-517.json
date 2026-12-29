@@ -1,0 +1,40 @@
+{
+  "cc": "517",
+  "prompt": "cc-prompt-517-fix1563-illinois-state-campaign-money-built-and-held-two-tables-of-its-own-the-first-100-donors-an-official-a-cycle-loaded-on-the-clone-behind-a-switch-code-only.md",
+  "started_at": "2026-12-28T23:35:11Z",
+  "finished_at": "2026-12-29T00:26:00Z",
+  "head_before": "ee7b2203",
+  "head_after": "74063b0a",
+  "commits": [
+    {
+      "sha": "41bd8980",
+      "subject": "[skip vercel] feat(db): state campaign money gets two tables of its own, built and held, with their revert (FIX-1563, cc-517 Item 1)"
+    },
+    {
+      "sha": "40c050dd",
+      "subject": "[skip vercel] feat(data): Illinois's state campaign money from the state's own files, dry until switched on; its workflow starts by hand alone (FIX-1563, cc-517 Item 2)"
+    },
+    {
+      "sha": "1e07d069",
+      "subject": "[skip vercel] fix(data): the state's files are asked for by Range, the one request its site answers to node with plain bytes and a size; one after another (FIX-1563, cc-517 Item 2)"
+    },
+    {
+      "sha": "708a112f",
+      "subject": "[skip vercel] docs(ops): Illinois's state campaign money: the rules, the two tables, the switch and the order for prod; the seven officials not loaded, by name; plan step s5zzl (FIX-1563, cc-517 Items 3 and 4)"
+    },
+    {
+      "sha": "74063b0a",
+      "subject": "[skip vercel] fix(data): the floor on matched officials counts Illinois's 178 seats, not our rows, which keep every legislator who has left (FIX-1563, cc-517 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
