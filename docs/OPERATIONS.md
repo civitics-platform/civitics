@@ -1191,6 +1191,7 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:courts` | CourtListener → federal judges' names, and court opinions | Free |
 | `data:federal-judges` | Federal Judicial Center → which federal judges serve, on which court, since when; dry until switched on (cc-507; see "Which federal judges serve" below) | Free |
 | `data:council-membership` | Seattle's, San Francisco's and Austin's own office records → who sits on the council, since when, under which title; dry until switched on (cc-508; see "Who sits on a city's council" below) | Free |
+| `data:legistar-bills` | Seattle's and Austin's bills, meetings and council votes, since each city's cursor; dry until switched on (FIX-1587; see "The cities' bills" below) | Free |
 | `data:state-campaign:il` | Illinois State Board of Elections → what our Illinois legislators and governor raised for state office, and from whom; dry until switched on (FIX-1563; see "State campaign money, Illinois" below) | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
 | `data:ai-summaries` | AI plain-language summaries via Claude Haiku | ~$0.035/run |
@@ -8037,6 +8038,75 @@ is recommended, in
 [`docs/audits/2026-12-28-san-francisco-board-sources.md`](audits/2026-12-28-san-francisco-board-sources.md).
 And the graph's path finder can still name a marked row (FIX-1580); cc-512 took the name out of every
 other reader (FIX-1579).
+
+### The cities' bills, meetings and votes (legistar-bills) (FIX-1587, cc-518)
+
+`pipelines/legistar/bills.ts` runs in the nightly's weekly block, right after the councils' pass,
+which says who the votes can name. By hand it is `pnpm --filter @civitics/data data:legistar-bills`,
+and the full Legistar ingest (`data:legistar`) runs it as its second half. It covers Seattle and
+Austin. What a week costs and sets off, read on the clone:
+[`docs/audits/2026-12-28-legistar-bills-timed.md`](audits/2026-12-28-legistar-bills-timed.md).
+
+**What it asks**, one request at a time: the bodies; every matter changed since the city's cursor,
+less 14 days; every meeting from that day on, those ahead among them; each meeting's items
+(`Events/<id>/EventItems`: the feed refuses `EventItems?$filter=…` with a 403); and, for the council's
+own meetings, the votes of each item the clerk marked passed or failed. The item flag
+`EventItemRollCallFlag` is the attendance call, not a vote. **Austin's feed holds no vote.**
+
+**A committee's votes are not taken.** They recommend, and our pages head every city roll "Votes on
+passage or confirmation": `public.vote_roll_class` classes federal rolls alone. To take them, class
+them first.
+
+**What it writes:** `governing_bodies` (a new body only), `proposals` with `bill_details`, `meetings`,
+`agenda_items`, `votes`, and an `external_source_refs` row for each but the votes. Never `officials`.
+A row is written when it is new or a column differs, so a second run over the same answers writes
+nothing. The city's numbers are its own, so a vote's `roll_call_id` is `legistar-<client>-<item>`;
+`voted_at` is the meeting's day; `chamber` is `council`. A meeting's hour is the city's own clock
+(`metros.ts`), whatever zone the machine is in. A clerk's temporary number (`TMP-11618`) gives way to
+the bill's own when it gets one.
+
+**Votes left out,** each kind counted in the log: by a person with no `officials` row; by a row marked
+`council_member: false`; on a bill whose number another bill of that year has, which has no
+`bill_details`; and in a word we do not know.
+
+**The switch.** The weekly run writes only while `pipeline_state` `legistar_bills_apply` reads exactly
+`{"enabled": true}`. Otherwise it is dry: it asks the feed, prints what it would write, moves no
+cursor, and writes only its `data_sync_log` row (pipeline `legistar_bills`), with
+`metadata.dry_run: true`. `scripts/legistar-bills-switch-on.sql` and `-off.sql` set it. `data:legistar`
+does not ask the switch. While it is off the cursor stands still, so each week's dry run asks for everything since
+April 2026 again: about 800 requests and 6 minutes of the phase's 120.
+
+**The bound.** A city has 15 minutes and 1,500 requests (`BUDGET`). `--max-minutes` and `--max-requests` set others by hand. At either the run
+ends, and the cursor (`pipeline_state` `legistar_<client>_last_run`) goes to the day of the meeting it
+was at: everything before that day is written, and the next run goes on from there. A request that is
+refused waits 30 s and is asked once more. A meeting that is refused twice is passed over and named;
+the next two weekly runs ask again. Three refusals in a row end the city's run. A row of ours that
+could not be written holds the cursor where it was.
+
+**One city's failure leaves the other alone.** In the nightly a feed that refuses is recorded `failed`
+and does not turn the phase red; a row that was not written does.
+
+**San Francisco is not in it.** A city whose newest bill is over 30 months old (`ALIVE_MONTHS`, the
+councils' own test) is a feed that has stopped. San Francisco's newest is of 2020-09-17, and its feed
+answers every request for meetings with a 400, for a setting the city has not made. It comes back in by
+itself on the first weekly run that finds a newer bill.
+
+**On prod, in this order,** from the primary's `packages/data`:
+
+1. `pnpm run data:legistar-bills:prod -- --dry-run`. Read each city's counts, the votes left out, and
+   where the cursor would go. No `✗` and no `STOPPED` line. It takes about 6 minutes from an April cursor.
+2. **The question to Craig,** with those counts.
+3. `scripts/legistar-bills-switch-on.sql`, by the gated line in its header.
+4. `pnpm run session:wait-for-gate:prod --expected-minutes 15 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "city bills" --then "pnpm run data:legistar-bills:prod"`
+   This is the catch-up from each city's cursor. It outlasts the Bash tool's 10 minutes: run it in the
+   background, or in a terminal.
+5. Step 1 again: `would make` and `would change` near 0 for both cities.
+
+The vote arm takes a vote once it is an hour old. The cities' and the councils' pages, the search and the
+vote counts follow at the next 06:03Z daily.
+
+**The way back.** `scripts/legistar-bills-switch-off.sql` stops the weekly run. There is no undo: the
+bills, meetings and votes a run brought in stay, and so does the cursor.
 
 ### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517)
 
