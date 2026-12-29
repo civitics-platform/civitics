@@ -2169,3 +2169,4 @@
 2026-12-29 | FIX-1562 | da41aab4 | prod-only | [skip vercel] chore(fixes): record FIX-1562 on prod — the receipts of 2026-12-29 carry the credit, the holds, the feeds and the events line (cc-515 M1)
 2026-12-29 | FIX-1583 | 58f53206 | local-only | fix(app): a page the edge holds is read as nobody: the home page no longer shows a creator's own archived case file to everyone, the investigations pages leave the held list, and a guard fails the next one (FIX-1583, cc-519 Item 1)
 2026-12-29 | FIX-1584 | 60eb1498 | local-only | fix(app): the home page and the dashboard leave out what they did not read, and say none only when they read it and there were none (FIX-1584, cc-519 Item 2)
+2026-12-29 | FIX-1588 | 44e67bb9 | local-only | [skip vercel] feat(data): every city bill's state read again by hand, behind the pass's switch: on the clone 5,413 states change and 69,093 bills gain the clerk's word (FIX-1588, cc-521 Item 2)
