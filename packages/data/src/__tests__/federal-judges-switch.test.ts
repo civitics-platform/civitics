@@ -1,6 +1,7 @@
 /**
- * cc-507 I, cc-508 H, cc-517 F — the switches of the federal judges, the city
- * councils and Illinois's campaign money, each as two committed files:
+ * cc-507 I, cc-508 H, cc-517 F, cc-518 C — the switches of the federal judges, the
+ * city councils, Illinois's campaign money and the cities' bills, each as two
+ * committed files:
  *   scripts/<pass>-switch-on.sql    the one INSERT
  *   scripts/<pass>-switch-off.sql   its rollback, the one DELETE
  *
@@ -17,6 +18,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { Client } from "pg";
 import { APPLY_SWITCH_KEY as JUDGES_KEY } from "../pipelines/federal-judges";
+import { APPLY_SWITCH_KEY as CITY_BILLS_KEY } from "../pipelines/legistar/bills";
 import { APPLY_SWITCH_KEY as COUNCILS_KEY } from "../pipelines/legistar/council-membership";
 import { APPLY_SWITCH_KEY as IL_MONEY_KEY } from "../pipelines/state-campaign";
 import { read, stripComments } from "./lib/migration-text";
@@ -28,7 +30,10 @@ const PASSES = [
   { pass: "federal-judges", key: JUDGES_KEY, others: /agency.leadership|governor|fix1551|plum/i },
   { pass: "council-membership", key: COUNCILS_KEY, others: /agency.leadership|governor|judge|fjc|plum/i },
   { pass: "state-campaign-il", key: IL_MONEY_KEY, others: /agency.leadership|governor|judge|fjc|plum|council/i },
+  { pass: "legistar-bills", key: CITY_BILLS_KEY, others: /agency.leadership|governor|judge|fjc|plum|council|--undo/i },
 ];
+/** Each prod key, and the minutes its own claim says it needs. */
+const PROD_KEYS = { "federal-judges": 5, "council-membership": 5, "courts-judges": 5, "state-campaign-il": 5, "legistar-bills": 15 };
 const sqlOf = (pass: string, name: "on" | "off") => read(path.join(ROOT, "scripts", `${pass}-switch-${name}.sql`));
 const LOCAL_DSN = cloneDsn();
 
@@ -97,18 +102,18 @@ test(`${pass}: clone: absent, on, another value, and the read-back, of each file
 const keyFile = (name: string) => read(path.join(__dirname, "..", "scripts", `${name}-prod.ts`)).replace(/^\s*\/\/.*$/gm, "");
 
 test("a run that may write goes through the gate's claim or takes its own; only --dry-run goes without", () => {
-  for (const name of ["federal-judges", "council-membership", "courts-judges", "state-campaign-il"]) {
+  for (const [name, minutes] of Object.entries(PROD_KEYS)) {
     const key = keyFile(name), calls = [...key.matchAll(/^.*\brun(?:\(\)|\b\);).*$/gm)].map((m) => m[0].trim());
     assert.deepEqual(calls, [
       ...(name === "courts-judges" ? [] : ["if (args.dryRun) return run();"]), "return run();", // the judges' names have no dry run
-      `await runUnderProdSession({ script: "${name}-prod", expectedMinutes: 5 }, run);`,
+      `await runUnderProdSession({ script: "${name}-prod", expectedMinutes: ${minutes} }, run);`,
     ]);
     assert.match(key, /if \(underGatesClaim\(state, claimant\)\) \{\s*console\.info\(.*\);\s*return run\(\);\s*\}/);
   }
 });
 
 test("cc-474: it ends by draining, so a finished run is not read as failed on Windows", () => {
-  for (const name of ["federal-judges", "council-membership", "courts-judges", "state-campaign-il"]) {
+  for (const name of Object.keys(PROD_KEYS)) {
     const key = keyFile(name), tail = key.slice(key.indexOf("if (require.main === module)"));
     assert.match(tail, /main\(\)\.catch\([\s\S]*process\.exitCode = 1;/);
     assert.doesNotMatch(tail, /process\.exit\(/);

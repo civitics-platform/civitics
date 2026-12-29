@@ -31,6 +31,7 @@
  */
 
 import { XMLParser } from "fast-xml-parser";
+import { zonedInstant } from "../../lib/zoned-instant";
 
 export type Chamber = "House" | "Senate";
 export type DetailSource = "clerk_xml" | "lis_roll_xml";
@@ -213,24 +214,8 @@ const MONTHS: Record<string, number> = {
 
 const ymd = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 
-/** Minutes America/New_York is ahead of UTC at an instant (−300 or −240). */
-function easternOffsetMinutes(utcMs: number): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/New_York", hourCycle: "h23",
-    year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-  }).formatToParts(new Date(utcMs));
-  const get = (t: string) => Number(parts.find((p) => p.type === t)!.value);
-  return (Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute")) - utcMs) / 60_000;
-}
-
 /** An Eastern wall-clock time as a UTC ISO instant. */
-export function easternInstant(date: string, hour: number, minute: number): string {
-  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  const wall = Date.UTC(y, m - 1, d, hour, minute);
-  let utc = wall + 5 * 3_600_000;
-  for (let i = 0; i < 2; i++) utc = wall - easternOffsetMinutes(utc) * 60_000;
-  return new Date(utc).toISOString();
-}
+export const easternInstant = (date: string, hour: number, minute: number): string => zonedInstant(date, hour, minute, "America/New_York");
 
 /** "7:02 PM" → [19, 2]. */
 function clock12(s: string): [number, number] | null {

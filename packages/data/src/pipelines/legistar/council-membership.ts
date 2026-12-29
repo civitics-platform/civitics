@@ -44,18 +44,18 @@ const WRITERS = 8;
 /** `pipeline_state` key: exactly {"enabled": true} lets a run write; no row, or any other value, is a dry run. */
 export const APPLY_SWITCH_KEY = "council_membership_apply";
 
-/** Fails closed: a switch that cannot be read is off. */
-export async function applySwitch(db: Db): Promise<{ on: boolean; why: string }> {
-  const { data, error } = await db.from("pipeline_state").select("value").eq("key", APPLY_SWITCH_KEY).maybeSingle();
-  if (error) return { on: false, why: `pipeline_state.${APPLY_SWITCH_KEY} could not be read: ${error.message}` };
+/** Fails closed: a switch that cannot be read is off. The bills' pass has its own key (bills.ts). */
+export async function applySwitch(db: Db, key = APPLY_SWITCH_KEY): Promise<{ on: boolean; why: string }> {
+  const { data, error } = await db.from("pipeline_state").select("value").eq("key", key).maybeSingle();
+  if (error) return { on: false, why: `pipeline_state.${key} could not be read: ${error.message}` };
   const on = isDeepStrictEqual(data?.value, { enabled: true });
-  return { on, why: `pipeline_state.${APPLY_SWITCH_KEY} is ${data ? (on ? "on" : "not enabled") : "absent"}` };
+  return { on, why: `pipeline_state.${key} is ${data ? (on ? "on" : "not enabled") : "absent"}` };
 }
 
 /** A city whose answer decides nothing: none came, or it is not whole. Its rows stay as they are, and the other cities go on. */
 export class CityUndecided extends Error {}
 
-const sourceOf = (metro: Pick<Metro, "slug">): string => `legistar:${metro.slug}`;
+export const sourceOf = (metro: Pick<Metro, "slug">): string => `legistar:${metro.slug}`;
 
 // ---------------------------------------------------------------------------
 // What is stored
@@ -83,7 +83,7 @@ export async function rowOfPerson(db: Db, metro: Pick<Metro, "slug">): Promise<M
 }
 
 /** Our row of the council itself, and the city it is in. */
-async function councilBody(db: Db, metro: Metro): Promise<{ id: string; jurisdiction_id: string }> {
+export async function councilBody(db: Db, metro: Metro): Promise<{ id: string; jurisdiction_id: string }> {
   const [ref] = rowsOrThrow<{ entity_id: string }>(await db.from("external_source_refs").select("entity_id").eq("source", `${sourceOf(metro)}:body`).eq("entity_type", "governing_body").eq("external_id", String(metro.councilBodyId)), "council membership body ref");
   const [body] = ref ? rowsOrThrow<{ id: string; jurisdiction_id: string }>(await db.from("governing_bodies").select("id, jurisdiction_id").eq("id", ref.entity_id), "council membership body") : [];
   if (!body) throw new Error(`council membership: no row of ${metro.name}'s council (body ${metro.councilBodyId}) is stored`);

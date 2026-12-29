@@ -6,6 +6,8 @@
  * council-plan.ts's.
  */
 
+import { zonedInstant } from "../../lib/zoned-instant";
+import type { Metro } from "./metros";
 import type {
   LegistarBody,
   LegistarMatter,
@@ -55,16 +57,20 @@ export function matterStatusToProposalStatus(statusName: string | null): string 
   return "introduced";
 }
 
-/** Map Legistar VoteValueName → shadow.votes.vote CHECK enum. */
+/**
+ * Map Legistar VoteValueName → the votes.vote CHECK. Each clerk has its own
+ * words (webapi.legistar.com/v1/<client>/VoteTypes): Seattle's are "In Favor"
+ * and "Opposed", and its "(NV)" is an absence written on a vote (cc-518).
+ */
 export function legistarVoteValue(valueName: string): string | null {
   const v = valueName.toLowerCase().trim();
-  if (v === "yes" || v === "yea" || v === "aye")                   return "yes";
-  if (v === "no"  || v === "nay" || v === "naye")                  return "no";
+  if (v === "yes" || v === "yea" || v === "aye" || v === "in favor") return "yes";
+  if (v === "no"  || v === "nay" || v === "naye" || v === "opposed") return "no";
   if (v === "abstain" || v === "abstaining" || v === "pass")       return "abstain";
   if (v === "present")                                             return "present";
   if (v === "excused" || v === "absent" || v === "not voting" || v === "nv") return "not_voting";
-  if (v === "recused")                                             return "not_voting";
-  return null; // unknown — caller should skip
+  if (v === "recused" || v === "disqualified" || v === "absent(nv)" || v === "late arv(nv)") return "not_voting";
+  return null; // unknown: the caller leaves the vote out and counts the word
 }
 
 /** Map Legistar BodyTypeName → public.governing_body_type enum.
@@ -223,38 +229,26 @@ export interface ShadowMeetingRow {
   metadata:          object;
 }
 
+/** When a meeting begins: the feed's day and "2:00 PM", on the city's own clock. No hour on file is midnight. */
+export function eventInstant(event: Pick<LegistarEvent, "EventDate" | "EventTime">, timeZone: string): string {
+  const at = /(\d+):(\d+)\s*([AP])M/i.exec(event.EventTime ?? "");
+  const hour = at ? (Number(at[1]) % 12) + (at[3]!.toUpperCase() === "P" ? 12 : 0) : 0;
+  return zonedInstant(event.EventDate.slice(0, 10), hour, at ? Number(at[2]) : 0, timeZone);
+}
+
 export function eventToMeetingRow(
   event: LegistarEvent,
   governingBodyId: string,
-  client: string,
+  metro: Pick<Metro, "client" | "timeZone">,
+  now: Date,
 ): ShadowMeetingRow {
-  // Parse combined date + time
-  let scheduled_at: string;
-  try {
-    const base = new Date(event.EventDate);
-    if (event.EventTime) {
-      // EventTime like "2:00 PM" — parse and splice in
-      const timeParts = event.EventTime.match(/(\d+):(\d+)\s*(AM|PM)/i);
-      if (timeParts) {
-        let hours = parseInt(timeParts[1], 10);
-        const mins = parseInt(timeParts[2], 10);
-        const ampm = timeParts[3].toUpperCase();
-        if (ampm === "PM" && hours !== 12) hours += 12;
-        if (ampm === "AM" && hours === 12) hours = 0;
-        base.setHours(hours, mins, 0, 0);
-      }
-    }
-    scheduled_at = base.toISOString();
-  } catch {
-    scheduled_at = new Date(event.EventDate).toISOString();
-  }
+  const scheduled_at = eventInstant(event, metro.timeZone);
 
   const status = (() => {
     const s = event.EventAgendaStatusName?.toLowerCase() ?? "";
     if (s.includes("cancel")) return "cancelled";
     if (s.includes("in progress")) return "in_progress";
-    const d = new Date(event.EventDate);
-    return d < new Date() ? "completed" : "scheduled";
+    return new Date(scheduled_at) < now ? "completed" : "scheduled";
   })();
 
   return {
@@ -269,7 +263,7 @@ export function eventToMeetingRow(
     video_url:         event.EventVideoPath ?? null,
     metadata:          {
       legistar_event_id:    event.EventId,
-      legistar_client:      client,
+      legistar_client:      metro.client,
       agenda_status:        event.EventAgendaStatusName ?? null,
       minutes_status:       event.EventMinutesStatusName ?? null,
     },
@@ -291,6 +285,12 @@ export interface ShadowAgendaItemRow {
   metadata:    object;
 }
 
+/**
+ * The votes are on the items the clerk marked passed or failed. The roll-call
+ * flag is the attendance call, which names no matter and has no votes (cc-518).
+ */
+export const tookAVote = (item: Pick<LegistarEventItem, "EventItemPassedFlag">): boolean => item.EventItemPassedFlag !== null;
+
 export function eventItemToAgendaItemRow(
   item: LegistarEventItem,
   meetingId: string,
@@ -298,7 +298,10 @@ export function eventItemToAgendaItemRow(
   client: string,
 ): ShadowAgendaItemRow {
   const outcome = item.EventItemActionName?.toLowerCase() ?? null;
-  const mappedOutcome = !outcome ? null
+  // The clerk's own pass or fail, where the item was voted on; else the word for what was done.
+  const mappedOutcome = item.EventItemPassedFlag === 1 ? "passed"
+    : item.EventItemPassedFlag === 0 ? "failed"
+    : !outcome ? null
     : outcome.includes("pass") || outcome.includes("approv") || outcome.includes("adopt") ? "passed"
     : outcome.includes("fail") || outcome.includes("reject") || outcome.includes("denied") ? "failed"
     : outcome.includes("table") ? "tabled"
@@ -306,7 +309,7 @@ export function eventItemToAgendaItemRow(
     : outcome.includes("withdr") ? "withdrawn"
     : null;
 
-  const itemType = item.EventItemRollCallFlag === 1 ? "vote"
+  const itemType = tookAVote(item) ? "vote"
     : item.EventItemTitle?.toLowerCase().includes("public comment") ? "public_comment"
     : "discussion";
 
@@ -351,7 +354,8 @@ export function legistarVoteToRow(
   legiVote: LegistarVote,
   billProposalId: string,
   officialId: string,
-  votedAt: string,
+  /** The meeting's day: the feed dates no vote, and every other collector stores a day. */
+  day: string,
   agendaItemId: string | null,
   client: string,
 ): ShadowVoteRow | null {
@@ -362,8 +366,9 @@ export function legistarVoteToRow(
     bill_proposal_id: billProposalId,
     official_id:      officialId,
     vote:             voteValue,
-    voted_at:         votedAt,
-    roll_call_id:     String(legiVote.VoteEventItemId),
+    voted_at:         `${day}T00:00:00.000Z`,
+    // With the city: an item's number is the city's own, and two cities can share one.
+    roll_call_id:     `legistar-${client}-${legiVote.VoteEventItemId}`,
     vote_question:    null,
     chamber:          "council",
     agenda_item_id:   agendaItemId,

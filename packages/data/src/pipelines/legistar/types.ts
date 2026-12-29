@@ -189,7 +189,7 @@ export interface LegistarEventItem {
   EventItemActionText:  string | null;
   EventItemPassedFlag:  0 | 1 | null;
   EventItemPassedFlagName: string | null; // "Pass" | "Fail" | "No Action"
-  EventItemRollCallFlag: 0 | 1;           // 1 = a vote was taken on this item
+  EventItemRollCallFlag: 0 | 1;           // 1 = the attendance roll call, not a vote (cc-518)
   EventItemFlagExtra:   0 | 1;
   EventItemTitle:       string | null;
   EventItemMatterId:    number | null;

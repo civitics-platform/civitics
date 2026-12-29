@@ -1,31 +1,30 @@
 /**
- * Legistar writer — post-cutover, batched writes against public.
+ * Legistar writer: what a city's answers become in our tables.
  *
- * Tables written per metro:
- *   public.governing_bodies        bodies (municipal councils + committees)
- *   public.officials               council members: council-membership.ts writes them
- *   public.proposals               city matters (type from MatterTypeName)
- *   public.bill_details            one per matter (chamber='council')
- *   public.meetings                events
- *   public.agenda_items            event items (one per matter discussed)
- *   public.votes                   roll-call votes on agenda items
- *   public.external_source_refs    dedup primary for every entity above
- *                                  (source = `legistar:${client}:${type}`)
+ *   governing_bodies   bodies (the council, its committees); made, never changed here
+ *   proposals          matters, with one bill_details each (chamber 'council')
+ *   meetings           events
+ *   agenda_items       event items
+ *   votes              each member's vote on an item
+ *   external_source_refs   the feed's number → our row, for all but votes
+ *                          (source `legistar:<slug>:<type>`)
  *
- * Pre-cutover this wrote through shadowClient() to shadow.*, which was
- * dropped at promotion. Every dedup path now goes through
- * external_source_refs (UNIQUE(source, external_id)) instead of
- * per-row SELECT → INSERT/UPDATE; one page of matters (200 rows) used to
- * cost ~800 round-trips, now it's 4.
+ * Every batch reads what is stored first and writes a row only when it is new
+ * or a column differs, so a second run over the same answers writes nothing,
+ * and a dry run (`apply` false) does everything but the writes (cc-518). A new
+ * row's id is made here, not by the database: a dry run then resolves a new
+ * bill's items and votes exactly as an applied one. The ref goes in before the
+ * row, so a run that dies between the two is finished by the next one.
  *
- * Legistar's API is the dominant runtime cost (per-event eventitem +
- * vote fetches are sequential), but batching the DB side cuts the fixed
- * per-event overhead from ~N×4 round-trips to ~5.
+ * Who sits on a council, `officials`, is council-membership.ts's alone.
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { rowsOrThrow } from "@civitics/db";
 import { refreshPrimarySourceDirect } from "../../lib/direct-pg-upsert";
+import { chunk } from "../utils";
 import {
   bodyToGoverningBodyRow,
   matterToProposalRow,
@@ -48,156 +47,110 @@ import type {
 // rest of the codebase opts out of strict client typing in pipeline writers;
 // follow the same pattern here to avoid cast-every-insert noise.
 type Db = any;
+type Row = Record<string, unknown>;
 
 const CHUNK_SIZE = 500;
+/** Ids in one request's address. */
 const LOOKUP_CHUNK_SIZE = 200;
+/** PostgREST updates at once, as the councils' pass has. */
+const WRITERS = 8;
 
-// ---------------------------------------------------------------------------
-// External-source-refs helpers
-// ---------------------------------------------------------------------------
-
-interface RefLookupResult {
-  /** Map from external_id → entity_id for refs that already exist. */
-  existing: Map<string, string>;
+export interface Written { made: number; changed: number; same: number; failed: number }
+export const nothing = (): Written => ({ made: 0, changed: 0, same: 0, failed: 0 });
+export function add(to: Written, w: Written): void {
+  for (const k of ["made", "changed", "same", "failed"] as const) to[k] += w[k];
 }
 
-async function lookupRefs(
-  db: Db,
-  source: string,
-  entityType: string,
-  externalIds: string[],
-): Promise<RefLookupResult> {
-  const existing = new Map<string, string>();
-  if (externalIds.length === 0) return { existing };
+export interface Batch {
+  /** The feed's number → our row's id, for every row given; a dry run's new rows among them. */
+  ids: Map<number, string>;
+  /** The ids that are new. */
+  made: string[];
+  written: Written;
+}
 
-  for (let i = 0; i < externalIds.length; i += LOOKUP_CHUNK_SIZE) {
-    const chunk = externalIds.slice(i, i + LOOKUP_CHUNK_SIZE);
-    // FIX-545: this fed the insert-vs-reuse idempotency map; log-and-continue
-    // on a chunk error meant already-bound items looked new and re-inserted.
-    const rows = rowsOrThrow(
-      await db
-        .from("external_source_refs")
-        .select("entity_id, external_id")
-        .eq("source", source)
-        .eq("entity_type", entityType)
-        .in("external_id", chunk),
-      `legistar ref lookup [${source}/${entityType}]`,
-    ) as Array<{ entity_id: string; external_id: string }>;
-    for (const r of rows) {
-      existing.set(r.external_id, r.entity_id);
-    }
+// ---------------------------------------------------------------------------
+// One batch of one table
+// ---------------------------------------------------------------------------
+
+/** Our rows for some of the feed's numbers. A failed read throws: read as empty, it would make every row again (FIX-545). */
+export async function lookupRefs(db: Db, source: string, entityType: string, keys: readonly number[]): Promise<Map<number, string>> {
+  const found = new Map<number, string>();
+  for (const some of chunk([...keys], LOOKUP_CHUNK_SIZE)) {
+    const rows = rowsOrThrow<{ entity_id: string; external_id: string }>(
+      await db.from("external_source_refs").select("entity_id, external_id").eq("source", source).eq("entity_type", entityType).in("external_id", some.map(String)),
+      `legistar ref lookup [${source}/${entityType}]`);
+    for (const r of rows) found.set(Number(r.external_id), r.entity_id);
+  }
+  return found;
+}
+
+/** An instant is the same instant however it is printed; `metadata` is the same when it holds everything ours says. */
+function same(column: string, stored: unknown, want: unknown): boolean {
+  if (column === "metadata") return Object.entries(want as Row).every(([k, v]) => isDeepStrictEqual((stored as Row | null)?.[k], v));
+  if (/_at$/.test(column) && typeof stored === "string" && typeof want === "string") return Date.parse(stored) === Date.parse(want);
+  return stored === want;
+}
+
+interface Table { name: string; source: string; entityType: string; /** What a stored row is compared on; none: it is left as it is. */ compare: readonly string[] }
+interface Wanted { key: number; row: Row; ref?: Row }
+
+async function writeRows(db: Db, table: Table, wanted: readonly Wanted[], apply: boolean): Promise<Batch> {
+  const written = nothing(), refs = await lookupRefs(db, table.source, table.entityType, wanted.map((w) => w.key));
+  const stored = new Map<string, Row>();
+  for (const some of chunk([...refs.values()], LOOKUP_CHUNK_SIZE)) {
+    for (const r of rowsOrThrow<Row>(await db.from(table.name).select(["id", ...table.compare].join(", ")).in("id", some), `legistar stored ${table.name}`)) stored.set(r["id"] as string, r);
   }
 
-  return { existing };
-}
+  const ids = new Map<number, string>(), make: Array<Wanted & { id: string }> = [], change: Array<{ id: string; values: Row }> = [];
+  for (const w of wanted) {
+    const id = refs.get(w.key) ?? randomUUID(), had = stored.get(id);
+    ids.set(w.key, id);
+    if (!had) { make.push({ ...w, id }); continue; }
+    const differs = table.compare.filter((c) => !same(c, had[c], w.row[c]));
+    if (differs.length === 0) { written.same++; continue; }
+    change.push({ id, values: Object.fromEntries(differs.map((c) => [c, c === "metadata" ? { ...(had[c] as Row), ...(w.row[c] as Row) } : w.row[c]])) });
+  }
 
-interface RefRecord {
-  source: string;
-  external_id: string;
-  entity_type: string;
-  entity_id: string;
-  metadata?: Record<string, unknown>;
-}
+  if (!apply) return { ids, made: make.map((m) => m.id), written: { ...written, made: make.length, changed: change.length } };
 
-async function upsertRefs(db: Db, records: RefRecord[]): Promise<void> {
-  if (records.length === 0) return;
-  const withTs = records.map((r) => ({
-    ...r,
-    last_seen_at: new Date().toISOString(),
+  const made: string[] = [];
+  for (const some of chunk(make, CHUNK_SIZE)) {
+    const refRows = some.filter((m) => !refs.has(m.key)).map((m) => ({
+      source: table.source, external_id: String(m.key), entity_type: table.entityType, entity_id: m.id, metadata: m.ref ?? {}, last_seen_at: new Date().toISOString(),
+    }));
+    const ref = refRows.length === 0 ? { error: null } : await db.from("external_source_refs").upsert(refRows, { onConflict: "source,external_id", ignoreDuplicates: true });
+    const { error } = ref.error ? ref : await db.from(table.name).insert(some.map((m) => ({ id: m.id, ...m.row })));
+    if (error) { console.error(`    legistar writer: ${table.name}, ${some.length} new rows: ${error.message}`); written.failed += some.length; continue; }
+    written.made += some.length;
+    made.push(...some.map((m) => m.id));
+  }
+  const queue = [...change];
+  await Promise.all(Array.from({ length: WRITERS }, async () => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      const { error } = await db.from(table.name).update(c.values).eq("id", c.id);
+      if (error) { console.error(`    legistar writer: ${table.name} ${c.id}: ${error.message}`); written.failed++; } else written.changed++;
+    }
   }));
-  for (let i = 0; i < withTs.length; i += CHUNK_SIZE) {
-    const chunk = withTs.slice(i, i + CHUNK_SIZE);
-    const { error } = await db
-      .from("external_source_refs")
-      .upsert(chunk, { onConflict: "source,external_id", ignoreDuplicates: true });
-    if (error) {
-      console.error(`    legistar writer: ref upsert ${i}-${i + chunk.length}: ${error.message}`);
-    }
-  }
+  return { ids, made, written };
 }
 
 // ---------------------------------------------------------------------------
 // Bodies
 // ---------------------------------------------------------------------------
 
-export interface BodyBatchResult {
-  /** LegistarBodyId → governing_bodies.id for every successfully upserted body. */
-  bodyIdMap: Map<number, string>;
-  inserted: number;
-  failed: number;
-}
-
-export async function upsertBodiesBatch(
-  db: Db,
-  bodies: LegistarBody[],
-  config: MetroConfig,
-): Promise<BodyBatchResult> {
-  const out: BodyBatchResult = {
-    bodyIdMap: new Map(),
-    inserted: 0,
-    failed: 0,
-  };
-  if (bodies.length === 0) return out;
-
-  const sourceKey = `${config.source}:body`;
-  const externalIds = bodies.map((b) => String(b.BodyId));
-  const { existing } = await lookupRefs(db, sourceKey, "governing_body", externalIds);
-
-  for (const b of bodies) {
-    const id = existing.get(String(b.BodyId));
-    if (id) out.bodyIdMap.set(b.BodyId, id);
-  }
-
-  const toInsert = bodies.filter((b) => !existing.has(String(b.BodyId)));
-  if (toInsert.length === 0) return out;
-
-  // Insert new bodies (chunked), collect returned IDs
-  const insertedIds: Array<string | null> = [];
-  for (let i = 0; i < toInsert.length; i += CHUNK_SIZE) {
-    const chunk = toInsert.slice(i, i + CHUNK_SIZE);
-    const records = chunk.map((b) => bodyToGoverningBodyRow(b, config.jurisdictionId));
-    const { data, error } = await db
-      .from("governing_bodies")
-      .insert(records)
-      .select("id");
-    if (error || !data) {
-      console.error(`    legistar writer: governing_bodies insert ${i}-${i + chunk.length}: ${error?.message}`);
-      out.failed += chunk.length;
-      for (let k = 0; k < chunk.length; k++) insertedIds.push(null);
-      continue;
-    }
-    for (const row of data as Array<{ id: string }>) insertedIds.push(row.id);
-    out.inserted += data.length;
-  }
-
-  // Build refs + map
-  const refs: RefRecord[] = [];
-  const newlyBoundIds: string[] = [];
-  for (let i = 0; i < toInsert.length; i++) {
-    const newId = insertedIds[i];
-    if (!newId) continue;
-    out.bodyIdMap.set(toInsert[i].BodyId, newId);
-    newlyBoundIds.push(newId);
-    refs.push({
-      source: sourceKey,
-      external_id: String(toInsert[i].BodyId),
-      entity_type: "governing_body",
-      entity_id: newId,
-      metadata: {
-        body_name: toInsert[i].BodyName,
-        body_type: toInsert[i].BodyTypeName,
-      },
-    });
-  }
-  await upsertRefs(db, refs);
-
-  // FIX-404: refresh primary_source on newly-bound governing_bodies. Existing
-  // matches don't touch xsr (ignoreDuplicates: true) so they don't need refresh.
-  if (newlyBoundIds.length > 0) {
-    await refreshPrimarySourceDirect("governing_body", newlyBoundIds);
-  }
-
-  return out;
+/** A body that is new gets a row. One council a city, by its number: another that is typed like one (Austin's "City Council Addendum Agenda") is not. */
+export async function writeBodies(db: Db, bodies: readonly LegistarBody[], config: MetroConfig, apply: boolean): Promise<Batch> {
+  const batch = await writeRows(db, { name: "governing_bodies", source: `${config.source}:body`, entityType: "governing_body", compare: [] }, bodies.map((b) => {
+    const row = bodyToGoverningBodyRow(b, config.jurisdictionId);
+    return {
+      key: b.BodyId, ref: { body_name: b.BodyName, body_type: b.BodyTypeName },
+      row: { ...row, type: b.BodyId === config.councilBodyId ? "municipal_council" : row.type === "municipal_council" ? "other" : row.type },
+    };
+  }), apply);
+  // FIX-404: refresh primary_source on newly-bound rows.
+  if (apply && batch.made.length > 0) await refreshPrimarySourceDirect("governing_body", batch.made);
+  return batch;
 }
 
 // ---------------------------------------------------------------------------
@@ -242,407 +195,121 @@ export async function reconcileCouncilBody(
 }
 
 // ---------------------------------------------------------------------------
-// Matters (the big one)
+// Matters
 // ---------------------------------------------------------------------------
 
-export interface MatterBatchResult {
-  matterIdMap: Map<number, string>;
-  inserted: number;
-  updated: number;
-  failed: number;
+/** A clerk's temporary number ("TMP-11618") becomes the bill's own ("CB 121353"): the number follows. */
+async function renumber(db: Db, matters: readonly LegistarMatter[], ids: ReadonlyMap<number, string>, config: MetroConfig, apply: boolean): Promise<Written> {
+  const written = nothing(), stored = new Map<string, string>();
+  for (const some of chunk(matters.map((m) => ids.get(m.MatterId)!), LOOKUP_CHUNK_SIZE)) {
+    for (const r of rowsOrThrow<{ proposal_id: string; bill_number: string }>(await db.from("bill_details").select("proposal_id, bill_number").in("proposal_id", some), "legistar stored bill numbers")) stored.set(r.proposal_id, r.bill_number);
+  }
+  for (const m of matters) {
+    const id = ids.get(m.MatterId)!, { bill_number } = matterToBillDetailsRow(m, id, config.jurisdictionId), had = stored.get(id);
+    if (had === undefined || had === bill_number) continue;
+    const { error } = apply ? await db.from("bill_details").update({ bill_number }).eq("proposal_id", id) : { error: null };
+    if (!error) written.changed++;
+    // Another bill of that session holds the number: the row keeps the one it has, and the run is not a failure.
+    else if (error.code === "23505") console.warn(`    legistar writer: ${had} keeps its number: another bill is ${bill_number}`);
+    else { console.error(`    legistar writer: bill number ${id}: ${error.message}`); written.failed++; }
+  }
+  return written;
 }
 
-export async function upsertMattersBatch(
-  db: Db,
-  matters: LegistarMatter[],
-  config: MetroConfig,
-  bodyIdMap: Map<number, string>,
-): Promise<MatterBatchResult> {
-  const out: MatterBatchResult = {
-    matterIdMap: new Map(),
-    inserted: 0,
-    updated: 0,
-    failed: 0,
-  };
-  if (matters.length === 0) return out;
+export async function writeMatters(db: Db, matters: readonly LegistarMatter[], config: MetroConfig, bodies: ReadonlyMap<number, string>, apply: boolean): Promise<Batch & { renumbered: number }> {
+  const named = matters.filter((m) => m.MatterTitle || m.MatterName || m.MatterFile);
+  const batch = await writeRows(db, {
+    name: "proposals", source: `${config.source}:matter`, entityType: "proposal",
+    compare: ["type", "status", "governing_body_id", "title", "short_title", "introduced_at", "last_action_at", "resolved_at", "external_url", "metadata"],
+  }, named.map((m) => ({
+    key: m.MatterId, ref: { matter_file: m.MatterFile, matter_type: m.MatterTypeName },
+    row: { ...matterToProposalRow(m, config.jurisdictionId, (m.MatterBodyId && bodies.get(m.MatterBodyId)) || null, config.client) },
+  })), apply);
 
-  // Filter out matters with no displayable title — same behaviour as the
-  // per-row legacy path. Unfiltered garbage matters don't land.
-  const filtered = matters.filter(
-    (m) => m.MatterTitle || m.MatterName || m.MatterFile,
-  );
-
-  const sourceKey = `${config.source}:matter`;
-  const externalIds = filtered.map((m) => String(m.MatterId));
-  const { existing } = await lookupRefs(db, sourceKey, "proposal", externalIds);
-
-  const toUpdate: Array<{ id: string; matter: LegistarMatter }> = [];
-  const toInsert: LegistarMatter[] = [];
-  for (const m of filtered) {
-    const existingId = existing.get(String(m.MatterId));
-    if (existingId) {
-      out.matterIdMap.set(m.MatterId, existingId);
-      toUpdate.push({ id: existingId, matter: m });
-    } else {
-      toInsert.push(m);
+  const made = new Set(batch.made);
+  const numbers = await renumber(db, named.filter((m) => !made.has(batch.ids.get(m.MatterId)!)), batch.ids, config, apply);
+  batch.written.failed += numbers.failed;
+  if (apply && made.size > 0) {
+    // ignoreDuplicates: a city can give one number to two matters of a year. The second has no bill_details, so no votes.
+    const details = named.filter((m) => made.has(batch.ids.get(m.MatterId)!)).map((m) => matterToBillDetailsRow(m, batch.ids.get(m.MatterId)!, config.jurisdictionId));
+    for (const some of chunk(details, CHUNK_SIZE)) {
+      const { error } = await db.from("bill_details").upsert(some, { onConflict: "jurisdiction_id,session,bill_number", ignoreDuplicates: true });
+      if (error) { console.error(`    legistar writer: bill_details, ${some.length} rows: ${error.message}`); batch.written.failed += some.length; }
     }
+    await refreshPrimarySourceDirect("proposal", batch.made);
   }
-
-  // ── Updates: refresh the whole row (ON CONFLICT DO UPDATE validates the
-  // INSERT clause first, so partial records fail NOT NULL even when they'd
-  // route to UPDATE). Mapper output includes title/type/etc. unchanged.
-  if (toUpdate.length > 0) {
-    for (let i = 0; i < toUpdate.length; i += CHUNK_SIZE) {
-      const chunk = toUpdate.slice(i, i + CHUNK_SIZE);
-      const records = chunk.map(({ id, matter }) => {
-        const governingBodyId = matter.MatterBodyId
-          ? bodyIdMap.get(matter.MatterBodyId) ?? null
-          : null;
-        const row = matterToProposalRow(
-          matter,
-          config.jurisdictionId,
-          governingBodyId,
-          config.client,
-        );
-        return { id, ...row };
-      });
-      const { error } = await db
-        .from("proposals")
-        .upsert(records, { onConflict: "id" });
-      if (error) {
-        console.error(`    legistar writer: proposal update ${i}-${i + chunk.length}: ${error.message}`);
-        out.failed += chunk.length;
-      } else {
-        out.updated += chunk.length;
-      }
-    }
-  }
-
-  // ── Inserts: proposals → bill_details → external_source_refs ────────────
-  const insertedIds: Array<string | null> = [];
-  if (toInsert.length > 0) {
-    for (let i = 0; i < toInsert.length; i += CHUNK_SIZE) {
-      const chunk = toInsert.slice(i, i + CHUNK_SIZE);
-      const records = chunk.map((m) => {
-        const governingBodyId = m.MatterBodyId
-          ? bodyIdMap.get(m.MatterBodyId) ?? null
-          : null;
-        return matterToProposalRow(
-          m,
-          config.jurisdictionId,
-          governingBodyId,
-          config.client,
-        );
-      });
-      const { data, error } = await db
-        .from("proposals")
-        .insert(records)
-        .select("id");
-      if (error || !data) {
-        console.error(`    legistar writer: proposal insert ${i}-${i + chunk.length}: ${error?.message}`);
-        out.failed += chunk.length;
-        for (let k = 0; k < chunk.length; k++) insertedIds.push(null);
-        continue;
-      }
-      for (const row of data as Array<{ id: string }>) insertedIds.push(row.id);
-      out.inserted += data.length;
-    }
-
-    // bill_details — compound unique on (jurisdiction_id, session, bill_number),
-    // ignoreDuplicates because cities reuse file numbers across years / cycles.
-    const billDetailRecords = toInsert
-      .map((m, idx) => {
-        const proposalId = insertedIds[idx];
-        if (!proposalId) return null;
-        return matterToBillDetailsRow(m, proposalId, config.jurisdictionId);
-      })
-      .filter((r): r is NonNullable<typeof r> => r !== null);
-
-    for (let i = 0; i < billDetailRecords.length; i += CHUNK_SIZE) {
-      const chunk = billDetailRecords.slice(i, i + CHUNK_SIZE);
-      const { error } = await db
-        .from("bill_details")
-        .upsert(chunk, {
-          onConflict: "jurisdiction_id,session,bill_number",
-          ignoreDuplicates: true,
-        });
-      if (error) {
-        console.error(`    legistar writer: bill_details ${i}-${i + chunk.length}: ${error.message}`);
-      }
-    }
-
-    // external_source_refs
-    const refs: RefRecord[] = [];
-    for (let i = 0; i < toInsert.length; i++) {
-      const newId = insertedIds[i];
-      if (!newId) continue;
-      out.matterIdMap.set(toInsert[i].MatterId, newId);
-      refs.push({
-        source: sourceKey,
-        external_id: String(toInsert[i].MatterId),
-        entity_type: "proposal",
-        entity_id: newId,
-        metadata: {
-          matter_file: toInsert[i].MatterFile,
-          matter_type: toInsert[i].MatterTypeName,
-        },
-      });
-    }
-    await upsertRefs(db, refs);
-  }
-
-  // FIX-404: refresh primary_source on matters whose xsr was just written
-  // (insert path) or whose proposal row was rewritten (update path). Mirrors
-  // the canonical congress/bills.ts pattern.
-  const refreshedIds = [
-    ...insertedIds.filter((id): id is string => Boolean(id)),
-    ...toUpdate.map((u) => u.id),
-  ];
-  if (refreshedIds.length > 0) {
-    await refreshPrimarySourceDirect("proposal", refreshedIds);
-  }
-
-  return out;
+  return { ...batch, renumbered: numbers.changed };
 }
 
 // ---------------------------------------------------------------------------
-// Events
+// Meetings and their items
 // ---------------------------------------------------------------------------
 
-export interface EventBatchResult {
-  eventIdMap: Map<number, string>;
-  inserted: number;
-  failed: number;
+/** A meeting of a body we do not hold is left out: its row needs one. */
+export async function writeEvents(db: Db, events: readonly LegistarEvent[], config: MetroConfig, bodies: ReadonlyMap<number, string>, now: Date, apply: boolean): Promise<Batch> {
+  return writeRows(db, {
+    name: "meetings", source: `${config.source}:event`, entityType: "meeting",
+    compare: ["governing_body_id", "title", "scheduled_at", "location", "status", "agenda_url", "minutes_url", "video_url", "metadata"],
+  }, events.filter((e) => bodies.has(e.EventBodyId)).map((e) => ({
+    key: e.EventId, ref: { event_date: e.EventDate, body_name: e.EventBodyName },
+    row: { ...eventToMeetingRow(e, bodies.get(e.EventBodyId)!, config, now) },
+  })), apply);
 }
 
-export async function upsertEventsBatch(
-  db: Db,
-  events: LegistarEvent[],
-  config: MetroConfig,
-  bodyIdMap: Map<number, string>,
-): Promise<EventBatchResult> {
-  const out: EventBatchResult = {
-    eventIdMap: new Map(),
-    inserted: 0,
-    failed: 0,
-  };
-  if (events.length === 0) return out;
-
-  // Filter to events whose body we know about.
-  const withBody = events.filter((e) => bodyIdMap.has(e.EventBodyId));
-
-  const sourceKey = `${config.source}:event`;
-  const externalIds = withBody.map((e) => String(e.EventId));
-  const { existing } = await lookupRefs(db, sourceKey, "meeting", externalIds);
-
-  for (const e of withBody) {
-    const id = existing.get(String(e.EventId));
-    if (id) out.eventIdMap.set(e.EventId, id);
-  }
-
-  const toInsert = withBody.filter((e) => !existing.has(String(e.EventId)));
-  if (toInsert.length === 0) return out;
-
-  const insertedIds: Array<string | null> = [];
-  for (let i = 0; i < toInsert.length; i += CHUNK_SIZE) {
-    const chunk = toInsert.slice(i, i + CHUNK_SIZE);
-    const records = chunk.map((e) => {
-      const bodyId = bodyIdMap.get(e.EventBodyId)!;
-      return eventToMeetingRow(e, bodyId, config.client);
-    });
-    const { data, error } = await db
-      .from("meetings")
-      .insert(records)
-      .select("id");
-    if (error || !data) {
-      console.error(`    legistar writer: meetings insert ${i}-${i + chunk.length}: ${error?.message}`);
-      out.failed += chunk.length;
-      for (let k = 0; k < chunk.length; k++) insertedIds.push(null);
-      continue;
-    }
-    for (const row of data as Array<{ id: string }>) insertedIds.push(row.id);
-    out.inserted += data.length;
-  }
-
-  const refs: RefRecord[] = [];
-  for (let i = 0; i < toInsert.length; i++) {
-    const newId = insertedIds[i];
-    if (!newId) continue;
-    out.eventIdMap.set(toInsert[i].EventId, newId);
-    refs.push({
-      source: sourceKey,
-      external_id: String(toInsert[i].EventId),
-      entity_type: "meeting",
-      entity_id: newId,
-      metadata: {
-        event_date: toInsert[i].EventDate,
-        body_name: toInsert[i].EventBodyName,
-      },
-    });
-  }
-  await upsertRefs(db, refs);
-
-  return out;
+/** One meeting's items. A stored item keeps its place in the order: (meeting_id, sequence) is unique, and moving a run of them collides. */
+export async function writeItems(db: Db, items: readonly LegistarEventItem[], meeting: { id: string; made: boolean }, bills: ReadonlyMap<number, string>, config: MetroConfig, apply: boolean): Promise<Batch> {
+  const table = { name: "agenda_items", source: `${config.source}:item`, entityType: "agenda_item", compare: ["proposal_id", "title", "item_type", "description", "outcome", "metadata"] };
+  // The feed repeats a number within a meeting now and then, and leaves others out.
+  const taken = new Set(meeting.made ? [] : rowsOrThrow<{ sequence: number }>(await db.from("agenda_items").select("sequence").eq("meeting_id", meeting.id), "legistar agenda order").map((r) => r.sequence));
+  const inOrder = [...items].sort((a, b) => (a.EventItemAgendaSequence ?? 999) - (b.EventItemAgendaSequence ?? 999));
+  return writeRows(db, table, inOrder.map((item) => {
+    const row = eventItemToAgendaItemRow(item, meeting.id, (item.EventItemMatterId && bills.get(item.EventItemMatterId)) || null, config.client);
+    while (taken.has(row.sequence)) row.sequence++;
+    taken.add(row.sequence);
+    return { key: item.EventItemId, row: { ...row } };
+  }), apply);
 }
 
 // ---------------------------------------------------------------------------
-// Agenda items (per event — batched within one event)
+// Votes (one meeting's at a time)
 // ---------------------------------------------------------------------------
 
-export interface AgendaItemBatchResult {
-  /** EventItemId → agenda_items.id for successful upserts. */
-  eventItemIdMap: Map<number, string>;
-  inserted: number;
-  failed: number;
-}
+export interface VoteInput { vote: LegistarVote; bill: string; official: string; day: string; item: string | null }
 
-export async function upsertEventItemsBatch(
-  db: Db,
-  items: LegistarEventItem[],
-  meetingId: string,
-  matterIdMap: Map<number, string>,
-  config: MetroConfig,
-): Promise<AgendaItemBatchResult> {
-  const out: AgendaItemBatchResult = {
-    eventItemIdMap: new Map(),
-    inserted: 0,
-    failed: 0,
-  };
-  if (items.length === 0) return out;
+/** `newBills`: a dry run's, which have no bill_details to find. */
+export async function writeVotes(db: Db, inputs: readonly VoteInput[], config: MetroConfig, apply: boolean, newBills: ReadonlySet<string> = new Set()): Promise<Written & { no_bill: number }> {
+  const out = { ...nothing(), no_bill: 0 };
+  const rows = new Map<string, NonNullable<ReturnType<typeof legistarVoteToRow>>>();
+  for (const v of inputs) {
+    const row = legistarVoteToRow(v.vote, v.bill, v.official, v.day, v.item, config.client);
+    // The feed can repeat a member on one item, and one statement cannot write a row twice.
+    if (row) rows.set(`${row.roll_call_id}|${row.official_id}`, row);
+  }
+  if (rows.size === 0) return out;
 
-  // Sort by sequence to respect unique(meeting_id, sequence).
-  const sorted = [...items].sort(
-    (a, b) => (a.EventItemAgendaSequence ?? 999) - (b.EventItemAgendaSequence ?? 999),
-  );
-
-  const sourceKey = `${config.source}:item`;
-  const externalIds = sorted.map((i) => String(i.EventItemId));
-  const { existing } = await lookupRefs(db, sourceKey, "agenda_item", externalIds);
-
-  for (const item of sorted) {
-    const id = existing.get(String(item.EventItemId));
-    if (id) out.eventItemIdMap.set(item.EventItemId, id);
+  const bills = new Set(apply ? [] : newBills), wanted = [...new Set([...rows.values()].map((r) => r.bill_proposal_id))];
+  for (const some of chunk(wanted, LOOKUP_CHUNK_SIZE)) {
+    for (const r of rowsOrThrow<{ proposal_id: string }>(await db.from("bill_details").select("proposal_id").in("proposal_id", some), "legistar voted bills")) bills.add(r.proposal_id);
+  }
+  const compare = ["bill_proposal_id", "vote", "voted_at", "metadata"] as const, stored = new Map<string, Row>();
+  for (const some of chunk([...new Set([...rows.values()].map((r) => r.roll_call_id))], LOOKUP_CHUNK_SIZE)) {
+    for (const r of rowsOrThrow<Row>(await db.from("votes").select(["roll_call_id", "official_id", ...compare].join(", ")).in("roll_call_id", some), "legistar stored votes")) stored.set(`${r["roll_call_id"] as string}|${r["official_id"] as string}`, r);
   }
 
-  const toInsert = sorted.filter((i) => !existing.has(String(i.EventItemId)));
-  if (toInsert.length === 0) return out;
-
-  // Resolve sequence collisions client-side — Legistar occasionally emits
-  // duplicates within a meeting, which fails the UNIQUE(meeting_id, sequence)
-  // constraint mid-batch with "cannot affect row a second time".
-  const usedSeqs = new Set<number>();
-  // Seed with existing sequences to avoid colliding with rows from a prior
-  // partial run. For small volumes (~20-50 items per meeting) one SELECT is
-  // fine; keep it per-batch, not per-row.
-  const existingItems = rowsOrThrow(
-    await db
-      .from("agenda_items")
-      .select("sequence")
-      .eq("meeting_id", meetingId),
-    "legistar agenda-item sequence preload",
-  ) as Array<{ sequence: number }>;
-  for (const r of existingItems) {
-    usedSeqs.add(r.sequence);
+  const write: Row[] = [];
+  let made = 0;
+  for (const [key, row] of rows) {
+    const had = stored.get(key);
+    if (!bills.has(row.bill_proposal_id)) out.no_bill++;
+    else if (had && compare.every((c) => same(c, had[c], row[c]))) out.same++;
+    else { write.push({ ...row }); if (!had) made++; }
   }
-
-  const records = toInsert.map((item, idx) => {
-    const proposalId = item.EventItemMatterId
-      ? matterIdMap.get(item.EventItemMatterId) ?? null
-      : null;
-    let seq = item.EventItemAgendaSequence ?? item.EventItemMinutesSequence ?? idx;
-    while (usedSeqs.has(seq)) seq++;
-    usedSeqs.add(seq);
-    return {
-      ...eventItemToAgendaItemRow(item, meetingId, proposalId, config.client),
-      sequence: seq,
-    };
-  });
-
-  const insertedIds: Array<string | null> = [];
-  for (let i = 0; i < records.length; i += CHUNK_SIZE) {
-    const chunk = records.slice(i, i + CHUNK_SIZE);
-    const { data, error } = await db
-      .from("agenda_items")
-      .insert(chunk)
-      .select("id");
-    if (error || !data) {
-      console.error(`    legistar writer: agenda_items insert ${i}-${i + chunk.length}: ${error?.message}`);
-      out.failed += chunk.length;
-      for (let k = 0; k < chunk.length; k++) insertedIds.push(null);
-      continue;
-    }
-    for (const row of data as Array<{ id: string }>) insertedIds.push(row.id);
-    out.inserted += data.length;
-  }
-
-  const refs: RefRecord[] = [];
-  for (let i = 0; i < toInsert.length; i++) {
-    const newId = insertedIds[i];
-    if (!newId) continue;
-    out.eventItemIdMap.set(toInsert[i].EventItemId, newId);
-    refs.push({
-      source: sourceKey,
-      external_id: String(toInsert[i].EventItemId),
-      entity_type: "agenda_item",
-      entity_id: newId,
-    });
-  }
-  await upsertRefs(db, refs);
-
-  return out;
-}
-
-// ---------------------------------------------------------------------------
-// Votes (batched upsert of one event's votes at a time)
-// ---------------------------------------------------------------------------
-
-export interface VoteBatchInput {
-  legiVote: LegistarVote;
-  billProposalId: string;
-  officialId: string;
-  votedAt: string;
-  agendaItemId: string | null;
-}
-
-export async function upsertVotesBatch(
-  db: Db,
-  inputs: VoteBatchInput[],
-  config: MetroConfig,
-): Promise<{ upserted: number; failed: number }> {
-  const out = { upserted: 0, failed: 0 };
-  if (inputs.length === 0) return out;
-
-  const records = inputs
-    .map((input) =>
-      legistarVoteToRow(
-        input.legiVote,
-        input.billProposalId,
-        input.officialId,
-        input.votedAt,
-        input.agendaItemId,
-        config.client,
-      ),
-    )
-    .filter((r): r is NonNullable<typeof r> => r !== null);
-
-  // Client-side dedupe by (roll_call_id, official_id) — Legistar can return
-  // duplicate votes for the same official on the same item; ON CONFLICT would
-  // reject them mid-batch.
-  const merged = new Map<string, typeof records[number]>();
-  for (const r of records) merged.set(`${r.roll_call_id}|${r.official_id}`, r);
-  const deduped = [...merged.values()];
-
-  for (let i = 0; i < deduped.length; i += CHUNK_SIZE) {
-    const chunk = deduped.slice(i, i + CHUNK_SIZE);
-    const { error } = await db
-      .from("votes")
-      .upsert(chunk, { onConflict: "roll_call_id,official_id" });
-    if (error) {
-      console.error(`    legistar writer: votes upsert ${i}-${i + chunk.length}: ${error.message}`);
-      out.failed += chunk.length;
-      continue;
-    }
-    out.upserted += chunk.length;
+  if (!apply) return { ...out, made, changed: write.length - made };
+  for (const some of chunk(write, CHUNK_SIZE)) {
+    const { error } = await db.from("votes").upsert(some, { onConflict: "roll_call_id,official_id" });
+    const fresh = some.filter((r) => !stored.has(`${r["roll_call_id"] as string}|${r["official_id"] as string}`)).length;
+    if (error) { console.error(`    legistar writer: votes, ${some.length} rows: ${error.message}`); out.failed += some.length; }
+    else { out.made += fresh; out.changed += some.length - fresh; }
   }
   return out;
 }

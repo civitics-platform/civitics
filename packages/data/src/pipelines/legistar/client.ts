@@ -1,22 +1,24 @@
 /**
  * Legistar Web API client.
  *
- * Wraps the public OData-style REST API at:
  *   https://webapi.legistar.com/v1/{Client}/{Endpoint}
  *
- * Features:
- *   - Automatic $top/$skip pagination (1 000 rows per page)
- *   - OData $filter support for delta fetches
- *   - 150ms inter-request delay (polite crawling)
- *   - One automatic retry with 30s backoff on transient errors
+ * One request at a time, 150 ms apart, 1,000 rows a page. A request the feed
+ * refuses, or does not answer, waits 30 s and is asked once more; three refusals
+ * in a row, over any requests, end the city's run (cc-518). A caller may bound
+ * the requests and the minutes: at the bound the client throws BudgetSpent
+ * before it asks.
  */
 
 import { sleep } from "../utils";
 
 const BASE_URL  = "https://webapi.legistar.com/v1";
 const PAGE_SIZE = 1000;
+const POLITE_MS = 150;
+const RETRY_MS  = 30_000;
 /** A scheduled run waits on this API (cc-508): one that hangs must not hold the nightly. */
 const TIMEOUT_MS = 60_000;
+export const REFUSALS_IN_A_ROW = 3;
 
 import type {
   LegistarBody,
@@ -27,117 +29,107 @@ import type {
   LegistarOfficeRecord,
 } from "./types";
 
-export class LegistarClient {
-  constructor(private readonly clientName: string) {}
+/** How much a run may ask. `until` is a Date.now() instant. */
+export interface FeedBudget { requests: number; until: number }
 
-  // ── Public fetch methods ────────────────────────────────────────────────
+/** The run's bound is reached: nothing more is asked. */
+export class BudgetSpent extends Error {}
+/** The feed refused a request twice, or three in a row. */
+export class FeedRefused extends Error {}
+
+/** What the client asks of outside itself, so a test can answer for it. */
+export interface Outside { fetch: (url: string, init: { signal: AbortSignal }) => Promise<Response>; sleep: (ms: number) => Promise<void> }
+
+export class LegistarClient {
+  requests = 0;
+  refusals = 0;
+  /** Milliseconds spent waiting after a refusal. */
+  waited = 0;
+  private inARow = 0;
+
+  constructor(
+    private readonly clientName: string,
+    private readonly budget?: FeedBudget,
+    private readonly outside: Outside = { fetch: (url, init) => fetch(url, init), sleep },
+  ) {}
+
+  /** The feed answers nothing any more: the city's run is over. */
+  get refusing(): boolean { return this.inARow >= REFUSALS_IN_A_ROW; }
 
   fetchBodies(): Promise<LegistarBody[]> {
     return this.fetchAll<LegistarBody>("Bodies");
   }
 
-  /**
-   * Fetch all OfficeRecords (person ↔ body membership rows with term dates).
-   * The membership signal (council-rule.ts). One page a city: Seattle, the
-   * longest, has 864.
-   */
+  /** Person ↔ body rows with term dates: the membership signal (council-rule.ts). */
   fetchOfficeRecords(): Promise<LegistarOfficeRecord[]> {
     return this.fetchAll<LegistarOfficeRecord>("OfficeRecords");
   }
 
   /**
-   * Fetch all Matters, optionally filtered to rows modified since `since`.
-   * @param since  ISO datetime string, e.g. "2024-01-01T00:00:00"
+   * Every matter changed on or after `since`. By id, so a matter changed while
+   * we page only joins the set: a page can repeat a row and never skip one.
    */
-  fetchMatters(since?: string): Promise<LegistarMatter[]> {
-    const filter = since
-      ? `MatterLastModifiedUtc ge datetime'${since}'`
-      : undefined;
-    return this.fetchAll<LegistarMatter>("Matters", filter);
+  async fetchMatters(since?: string): Promise<LegistarMatter[]> {
+    const all = await this.fetchAll<LegistarMatter>("Matters", { $orderby: "MatterId", ...(since ? { $filter: `MatterLastModifiedUtc ge datetime'${since}'` } : {}) });
+    return [...new Map(all.map((m) => [m.MatterId, m])).values()];
   }
 
-  /**
-   * Fetch Events (meetings), optionally filtered by EventDate.
-   * On first run, caller should pass a 90-day lookback to avoid pulling
-   * a full decade of meeting history.
-   */
-  async fetchEvents(since?: string): Promise<LegistarEvent[]> {
-    // Use date-only — some Legistar clients reject datetime literals with a time component.
-    const dateOnly = since ? since.slice(0, 10) : undefined;
-    const filter = dateOnly ? `EventDate ge datetime'${dateOnly}'` : undefined;
-    try {
-      return await this.fetchAll<LegistarEvent>("Events", filter);
-    } catch (err) {
-      // Some clients (e.g. sfgov) don't support EventDate OData filtering at all.
-      // Fall back to fetching all events so we still get meetings data.
-      if (filter && (err as Error).message?.includes("400")) {
-        console.warn(`    Events: OData date filter not supported by ${this.clientName}, fetching all events`);
-        return this.fetchAll<LegistarEvent>("Events");
-      }
-      throw err;
-    }
+  /** The day of the newest bill introduced by `day`; null when the city has none. One request. */
+  async newestBillDay(day: string): Promise<string | null> {
+    const [m] = await this.get<LegistarMatter[]>(this.url("Matters", { $top: "1", $orderby: "MatterIntroDate desc", $filter: `MatterIntroDate le datetime'${day}'` }));
+    return m?.MatterIntroDate?.slice(0, 10) ?? null;
   }
 
-  /** Fetch all EventItems for a specific meeting. */
+  /** Meetings from `day` (YYYY-MM-DD) on, those still ahead among them, oldest first. */
+  async fetchEvents(day: string): Promise<LegistarEvent[]> {
+    const all = await this.fetchAll<LegistarEvent>("Events", { $orderby: "EventId", $filter: `EventDate ge datetime'${day}'` });
+    return [...new Map(all.map((e) => [e.EventId, e])).values()].sort((a, b) => a.EventDate.localeCompare(b.EventDate) || a.EventId - b.EventId);
+  }
+
+  /** One meeting's items. `EventItems?$filter=EventItemEventId eq …` is refused with a 403 (cc-518). */
   fetchEventItems(eventId: number): Promise<LegistarEventItem[]> {
-    return this.fetchAll<LegistarEventItem>("EventItems", `EventItemEventId eq ${eventId}`);
+    return this.fetchAll<LegistarEventItem>(`Events/${eventId}/EventItems`);
   }
 
-  /** Fetch all Votes for a specific EventItem (agenda item with a roll call). */
   fetchVotes(eventItemId: number): Promise<LegistarVote[]> {
     return this.fetchAll<LegistarVote>(`EventItems/${eventItemId}/Votes`);
   }
 
-  // ── Private pagination ──────────────────────────────────────────────────
-
-  private async fetchAll<T>(
-    endpoint: string,
-    filter?: string,
-  ): Promise<T[]> {
-    const results: T[] = [];
-    let skip = 0;
-
-    while (true) {
-      const url = this.buildUrl(endpoint, skip, filter);
-
-      let data: T[] | null = null;
-      for (let attempt = 1; attempt <= 2; attempt++) {
-        try {
-          const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-          if (!res.ok) {
-            if (res.status === 404) {
-              // Some endpoints return 404 when empty rather than []
-              return results;
-            }
-            throw new Error(`HTTP ${res.status} — ${url}`);
-          }
-          data = (await res.json()) as T[];
-          break;
-        } catch (err) {
-          if (attempt === 2) throw err;
-          console.warn(`    Legistar fetch failed (attempt ${attempt}): ${(err as Error).message} — retrying in 30s`);
-          await sleep(30_000);
-        }
-      }
-
-      if (!data || data.length === 0) break;
-      results.push(...data);
-
-      if (data.length < PAGE_SIZE) break; // last page
-      skip += PAGE_SIZE;
-
-      await sleep(150); // polite crawling
-    }
-
-    return results;
+  private url(endpoint: string, params: Record<string, string>): string {
+    return `${BASE_URL}/${this.clientName}/${endpoint}?${new URLSearchParams(params)}`;
   }
 
-  private buildUrl(endpoint: string, skip: number, filter?: string): string {
-    const params = new URLSearchParams({
-      $top:  String(PAGE_SIZE),
-      $skip: String(skip),
-    });
-    if (filter) params.set("$filter", filter);
-    return `${BASE_URL}/${this.clientName}/${endpoint}?${params}`;
+  private async fetchAll<T>(endpoint: string, params: Record<string, string> = {}): Promise<T[]> {
+    const results: T[] = [];
+    for (;;) {
+      const page = await this.get<T[]>(this.url(endpoint, { $top: String(PAGE_SIZE), $skip: String(results.length), ...params }));
+      results.push(...page);
+      if (page.length < PAGE_SIZE) return results;
+    }
+  }
+
+  private async get<T>(url: string): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      if (this.budget && this.requests >= this.budget.requests) throw new BudgetSpent(`the run's ${this.budget.requests} requests are spent`);
+      if (this.budget && Date.now() >= this.budget.until) throw new BudgetSpent("the run's minutes are spent");
+      if (this.requests++ > 0) await this.outside.sleep(POLITE_MS);
+      try {
+        const res = await this.outside.fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+        // A 404 too: read as "nothing here", it hid for months that the items' address was wrong (cc-518).
+        if (!res.ok) throw new Error(`HTTP ${res.status} — ${url}`);
+        const data = (await res.json()) as T;
+        this.inARow = 0;
+        return data;
+      } catch (err) {
+        this.refusals++;
+        this.inARow++;
+        const message = (err as Error).message;
+        if (this.refusing) throw new FeedRefused(`${REFUSALS_IN_A_ROW} refusals in a row, the last: ${message}`);
+        if (attempt === 2) throw new FeedRefused(message);
+        console.warn(`    Legistar refused (attempt ${attempt}): ${message}; asking again in 30s`);
+        this.waited += RETRY_MS;
+        await this.outside.sleep(RETRY_MS);
+      }
+    }
   }
 }

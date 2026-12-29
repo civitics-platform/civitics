@@ -21,6 +21,8 @@ export interface Metro {
    * one who is not a member holds a titled record on one of these.
    */
   sittings: readonly number[];
+  /** The clock its meetings are printed by: the feed gives a day and "2:00 PM", and no zone. */
+  timeZone: string;
   /** Voting seats. */
   seats: number;
   /**
@@ -36,7 +38,7 @@ export interface Metro {
 
 export const METRO_CLIENTS: readonly Metro[] = [
   {
-    client: "seattle", name: "Seattle", slug: "seattle", councilBodyId: 138, sittings: [211 /* Council Briefing */], seats: 9,
+    client: "seattle", name: "Seattle", slug: "seattle", timeZone: "America/Los_Angeles", councilBodyId: 138, sittings: [211 /* Council Briefing */], seats: 9,
     titles: {
       "Councilmember": "Council Member", "Member": "Council Member", "Council President": "Council President",
       // The clerk's slip: Seattle's mayor has no seat on the council, and Nilu Jenks, whose record says so, has District 5's.
@@ -44,11 +46,11 @@ export const METRO_CLIENTS: readonly Metro[] = [
     },
   },
   {
-    client: "sfgov", name: "San Francisco", slug: "san-francisco", councilBodyId: 1, sittings: [], seats: 11,
+    client: "sfgov", name: "San Francisco", slug: "san-francisco", timeZone: "America/Los_Angeles", councilBodyId: 1, sittings: [], seats: 11,
     titles: { "Supervisor": "Supervisor", "President": "Board President" },
   },
   {
-    client: "austintexas", name: "Austin", slug: "austin", councilBodyId: 138, sittings: [215 /* City Council Work Session */, 224 /* Budget Work Session */], seats: 11,
+    client: "austintexas", name: "Austin", slug: "austin", timeZone: "America/Chicago", councilBodyId: 138, sittings: [215 /* City Council Work Session */, 224 /* Budget Work Session */], seats: 11,
     titles: { "Council Member": "Council Member", "Mayor Pro Tem": "Mayor Pro Tem", "Mayor": "Mayor" },
   },
 ];

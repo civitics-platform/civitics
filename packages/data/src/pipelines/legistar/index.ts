@@ -1,53 +1,36 @@
 /**
- * Legistar pipeline — city council legislation for pilot metros.
+ * The full Legistar ingest, by hand: who sits on each council, then the city's
+ * bills, meetings and votes (Seattle, San Francisco, Austin).
  *
- * Metros: Seattle (seattle), San Francisco (sfgov), Austin (austintexas).
  *   NYC (slug 'nyc') requires an API token and is skipped.
  *   DC uses a separate DC LIMS adapter (dc-lims/), not Legistar.
  *
- * Per-metro flow:
- *   1. Bodies         → governing_bodies (+ external_source_refs)
- *   2. OfficeRecords  → officials        (+ external_source_refs): who sits on
- *                       the council, council-membership.ts, while its switch is on
- *   3. Matters        → proposals + bill_details (+ external_source_refs)
- *   4. Events         → meetings         (+ external_source_refs)
- *   5. EventItems     → agenda_items     (per-event, batched within event)
- *   6. Votes          → votes            (per-event, batched within event)
+ * Per city: its bodies, council-membership.ts while that pass's switch is on,
+ * then bills.ts, which writes here whatever its own switch says, from the
+ * cursor `legistar_<client>_last_run` on and with no bound. Nothing schedules
+ * this file: the nightly's weekly block runs the two passes by themselves.
  *
- * Delta cursor: `legistar_{client}_last_run` in pipeline_state — used as
- * `since` on Matters (MatterLastModifiedUtc) and Events (EventDate).
- *
- * Runtime is dominated by per-event API fetches (eventitems + votes). DB
- * writes are batched so they don't add any measurable overhead on top.
+ * San Francisco's part ends at its meetings: its feed answers "Events" with a
+ * 400, for a setting the city has not made, and its newest bill is of 2020.
  *
  * Run:
  *   pnpm --filter @civitics/data data:legistar              (all metros)
  *   pnpm --filter @civitics/data data:legistar -- --metro seattle
  *   pnpm --filter @civitics/data data:legistar -- --force   (skip recency guard)
- *   pnpm --filter @civitics/data data:legistar -- --membership-only …   (step 2 alone: council-membership.ts)
+ *   pnpm --filter @civitics/data data:legistar -- --membership-only …   (council-membership.ts alone)
+ *   pnpm --filter @civitics/data data:legistar-bills …                  (bills.ts alone)
  */
 
 import { createAdminClient } from "@civitics/db";
-import { sleep } from "../utils";
 import { startSync, completeSync, failSync, type PipelineResult } from "../sync-log";
 import { slugifyGoverningBodies } from "../../lib/slugify-governing-bodies";
 import { seedPilotMetros } from "../../jurisdictions/pilot-metros";
+import { cursorKey, reportBills, runCityBills, type CityBills } from "./bills";
 import { LegistarClient } from "./client";
-import { applySwitch, askOfficeRecords, CityUndecided, report, rowOfPerson, runCity, runCouncilMembershipPipeline, type MembershipOptions } from "./council-membership";
+import { applySwitch, askOfficeRecords, CityUndecided, report, runCity, runCouncilMembershipPipeline, type MembershipOptions } from "./council-membership";
 import { METRO_CLIENTS } from "./metros";
-import type { LegistarEventItem, MetroConfig } from "./types";
-import {
-  upsertBodiesBatch,
-  reconcileCouncilBody,
-  upsertMattersBatch,
-  upsertEventsBatch,
-  upsertEventItemsBatch,
-  upsertVotesBatch,
-  type VoteBatchInput,
-} from "./writer";
-
-// How far back to fetch events on first run (days).
-const FIRST_RUN_EVENT_LOOKBACK_DAYS = 90;
+import type { MetroConfig } from "./types";
+import { reconcileCouncilBody, writeBodies } from "./writer";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -55,49 +38,23 @@ type Db = ReturnType<typeof createAdminClient>;
 // Per-metro orchestrator
 // ---------------------------------------------------------------------------
 
-async function runMetro(
-  db: Db,
-  config: MetroConfig,
-  force: boolean,
-): Promise<{
-  matters: number;
-  meetings: number;
-  agendaItems: number;
-  votes: number;
-  officials: number;
-  bodies: number;
-}> {
+/** null: the city ran less than six hours ago. */
+async function runMetro(db: Db, config: MetroConfig, force: boolean): Promise<CityBills | null> {
   console.info(`\n  ── ${config.name} (${config.client}) ──────────────────────────`);
 
-  const stateKey = `legistar_${config.client}_last_run`;
-  const { data: stateRow } = await db
-    .from("pipeline_state")
-    .select("value")
-    .eq("key", stateKey)
-    .maybeSingle();
-
+  const { data: stateRow } = await db.from("pipeline_state").select("value").eq("key", cursorKey(config)).maybeSingle();
   const lastRun = (stateRow?.value as Record<string, unknown> | null)?.last_run as string | undefined;
   const hoursSince = lastRun ? (Date.now() - new Date(lastRun).getTime()) / 3_600_000 : Infinity;
-
   if (!force && hoursSince < 6) {
     console.info(`    Skipping — ran ${hoursSince.toFixed(1)}h ago (min 6h). Use --force to override.`);
-    return { matters: 0, meetings: 0, agendaItems: 0, votes: 0, officials: 0, bodies: 0 };
+    return null;
   }
 
   const api = new LegistarClient(config.client);
-
-  // ── Step 1: Bodies ───────────────────────────────────────────────────────
-  const bodies = await api.fetchBodies();
-  console.info(`    Bodies: ${bodies.length} fetched`);
-  const bodyRes = await upsertBodiesBatch(db, bodies, config);
-  console.info(`    Bodies: ${bodyRes.bodyIdMap.size} upserted (${bodyRes.inserted} new)`);
-
-  // ── Step 2: who sits on the council ──────────────────────────────────────
-  // Undecided or dry, the votes below still find the rows we have.
-  let officials = await rowOfPerson(db, config);
-  const councilBodyId = bodyRes.bodyIdMap.get(config.councilBodyId);
+  // The council's own row first: the membership hangs on it.
+  const councilBodyId = (await writeBodies(db, await api.fetchBodies(), config, true)).ids.get(config.councilBodyId);
   if (!councilBodyId) {
-    console.warn(`    Council: BodyId ${config.councilBodyId} not found among upserted bodies for ${config.name} — skipped`);
+    console.warn(`    Council: BodyId ${config.councilBodyId} is not in the feed's bodies of ${config.name} — skipped`);
   } else {
     const { demoted } = await reconcileCouncilBody(db, config.jurisdictionId, councilBodyId);
     console.info(`    Council body reconciled → municipal_council; ${demoted} stray council body(ies) demoted`);
@@ -106,119 +63,15 @@ async function runMetro(
       const run = await runCity(db, config, await askOfficeRecords(config), { apply: on, day: new Date().toISOString().slice(0, 10) });
       console.info(`    Council members: ${on ? "written" : "dry"} (${why})`);
       report(run.plan);
-      officials = run.rowOfPerson;
     } catch (err) {
       if (!(err instanceof CityUndecided)) throw err;
       console.warn(`    Council members: ${err.message}`);
     }
   }
 
-  // ── Step 3: Matters ──────────────────────────────────────────────────────
-  const matters = await api.fetchMatters(lastRun);
-  console.info(`    Matters: ${matters.length} fetched`);
-  const matterRes = await upsertMattersBatch(db, matters, config, bodyRes.bodyIdMap);
-  console.info(`    Matters: ${matterRes.matterIdMap.size} upserted (${matterRes.inserted} new, ${matterRes.updated} updated)`);
-
-  // ── Step 4: Events ───────────────────────────────────────────────────────
-  const eventSince = lastRun ?? (() => {
-    const d = new Date();
-    d.setDate(d.getDate() - FIRST_RUN_EVENT_LOOKBACK_DAYS);
-    return d.toISOString().slice(0, 19);
-  })();
-  const events = await api.fetchEvents(eventSince);
-  console.info(`    Events: ${events.length} fetched (since ${eventSince.slice(0, 10)})`);
-  const eventRes = await upsertEventsBatch(db, events, config, bodyRes.bodyIdMap);
-  console.info(`    Events: ${eventRes.eventIdMap.size} upserted (${eventRes.inserted} new)`);
-
-  // ── Steps 5+6: EventItems + Votes (per-event fetch + batch write) ────────
-  let totalItems = 0;
-  let totalVotes = 0;
-  const eventIds = [...eventRes.eventIdMap.keys()];
-  console.info(`    EventItems+Votes: fetching for ${eventIds.length} meetings...`);
-
-  for (let i = 0; i < eventIds.length; i++) {
-    const legiEventId = eventIds[i];
-    const meetingId = eventRes.eventIdMap.get(legiEventId)!;
-
-    let items: LegistarEventItem[];
-    try {
-      items = await api.fetchEventItems(legiEventId);
-    } catch (err) {
-      console.warn(`      Event ${legiEventId}: fetchEventItems failed — ${(err as Error).message}`);
-      continue;
-    }
-    if (items.length === 0) continue;
-
-    const itemRes = await upsertEventItemsBatch(
-      db, items, meetingId, matterRes.matterIdMap, config,
-    );
-    totalItems += itemRes.inserted;
-
-    // For each roll-call item with a resolved proposal, fetch votes and
-    // accumulate into a per-event batch. One upsert call per event.
-    const voteInputs: VoteBatchInput[] = [];
-    for (const item of items) {
-      if (item.EventItemRollCallFlag !== 1) continue;
-      const billProposalId = item.EventItemMatterId
-        ? matterRes.matterIdMap.get(item.EventItemMatterId) ?? null
-        : null;
-      if (!billProposalId) continue;
-
-      const agendaItemId = itemRes.eventItemIdMap.get(item.EventItemId) ?? null;
-
-      let legiVotes;
-      try {
-        legiVotes = await api.fetchVotes(item.EventItemId);
-      } catch {
-        continue; // non-fatal — per-item rate limits can transient-fail
-      }
-
-      for (const legiVote of legiVotes) {
-        const officialId = officials.get(legiVote.VotePersonId);
-        if (!officialId) continue;
-        voteInputs.push({
-          legiVote,
-          billProposalId,
-          officialId,
-          votedAt: new Date().toISOString(), // no per-vote timestamp from Legistar; event date is a better approx for nightly runs
-          agendaItemId,
-        });
-      }
-      await sleep(100); // per-event-item rate limit on votes endpoint
-    }
-
-    if (voteInputs.length > 0) {
-      const voteRes = await upsertVotesBatch(db, voteInputs, config);
-      totalVotes += voteRes.upserted;
-    }
-
-    if ((i + 1) % 20 === 0) {
-      console.info(`    EventItems: ${i + 1}/${eventIds.length} meetings processed (${totalItems} items, ${totalVotes} votes)`);
-    }
-    await sleep(150); // per-event rate limit
-  }
-
-  // ── Persist cursor ───────────────────────────────────────────────────────
-  await db.from("pipeline_state").upsert(
-    {
-      key: stateKey,
-      value: {
-        last_run: new Date().toISOString(),
-        matters: matterRes.matterIdMap.size,
-        meetings: eventRes.eventIdMap.size,
-      },
-    },
-    { onConflict: "key" },
-  );
-
-  return {
-    matters: matterRes.matterIdMap.size,
-    meetings: eventRes.eventIdMap.size,
-    agendaItems: totalItems,
-    votes: totalVotes,
-    officials: officials.size,
-    bodies: bodyRes.bodyIdMap.size,
-  };
+  const run = await runCityBills(db, config, api, { apply: true, now: new Date() });
+  reportBills(run, true);
+  return run;
 }
 
 // ---------------------------------------------------------------------------
@@ -249,48 +102,28 @@ export async function runLegistarPipeline(opts: { force?: boolean; metro?: strin
       return { inserted: 0, updated: 0, failed: 1, estimatedMb: 0 };
     }
 
-    let totalBodies = 0;
-    let totalOfficials = 0;
-    let totalMatters = 0;
-    let totalMeetings = 0;
-    let totalItems = 0;
-    let totalVotes = 0;
-    const failures: string[] = [];
-
+    const runs: CityBills[] = [], failures: string[] = [];
     for (const config of metros) {
       try {
-        const r = await runMetro(db, config, opts.force === true);
-        totalBodies += r.bodies;
-        totalOfficials += r.officials;
-        totalMatters += r.matters;
-        totalMeetings += r.meetings;
-        totalItems += r.agendaItems;
-        totalVotes += r.votes;
+        const run = await runMetro(db, config, opts.force === true);
+        if (run === null) continue;
+        runs.push(run);
+        if (run.stopped) failures.push(`${config.name}: ${run.stopped.why}`);
       } catch (err) {
         const msg = `${config.name}: ${err instanceof Error ? err.message : String(err)}`;
         console.error(`  ✗  ${msg}`);
         failures.push(msg);
       }
     }
+    if (failures.length > 0) console.info(`  cities that did not finish: ${failures.join("; ")}`);
 
-    console.info("\n  ──────────────────────────────────────────────────");
-    console.info("  Legistar pipeline report");
-    console.info("  ──────────────────────────────────────────────────");
-    console.info(`  ${"governing_bodies:".padEnd(36)} ${totalBodies}`);
-    console.info(`  ${"officials (persons):".padEnd(36)} ${totalOfficials}`);
-    console.info(`  ${"proposals (matters):".padEnd(36)} ${totalMatters}`);
-    console.info(`  ${"meetings (events):".padEnd(36)} ${totalMeetings}`);
-    console.info(`  ${"agenda items:".padEnd(36)} ${totalItems}`);
-    console.info(`  ${"votes:".padEnd(36)} ${totalVotes}`);
-    if (failures.length > 0) {
-      console.info(`  ${"metro failures:".padEnd(36)} ${failures.join("; ")}`);
-    }
-
+    const sum = (k: "made" | "changed"): number => runs.reduce((n, r) => n + Object.values(r.written).reduce((m, w) => m + w[k], 0), 0);
     const result: PipelineResult = {
-      inserted: totalMatters + totalMeetings + totalItems + totalVotes,
-      updated: 0,
+      inserted: sum("made"),
+      updated: sum("changed"),
       failed: failures.length,
       estimatedMb: 0,
+      metadata: { cities: Object.fromEntries(runs.map(({ city, ...r }) => [city, r])) },
     };
     // FIX-492 — slugify ingest invariant: municipal-council gbs created by the
     // Legistar writer get their slug filled (needed for /institutions URLs even

@@ -54,6 +54,7 @@ import { runAgencyLeadershipPipeline } from "./agency-leadership";
 import { runGovernorsPipeline, WikidataSilent } from "./governors";
 import { runFederalJudgesPipeline } from "./federal-judges";
 import { JudgesFileUnread } from "./federal-judges/source";
+import { runLegistarBillsPipeline } from "./legistar/bills";
 import { runCouncilMembershipPipeline } from "./legistar/council-membership";
 import { runAgencyEnrichmentPipeline } from "./agency-enrichment";
 import { runOpmFtePipeline } from "./opm-fte";
@@ -381,6 +382,7 @@ export interface NightlySyncResults {
     governors?: NightlyPipelineResult;
     federal_judges?: NightlyPipelineResult;
     council_membership?: NightlyPipelineResult;
+    legistar_bills?: NightlyPipelineResult;
     edgar?: NightlyPipelineResult;
     edgar_daily?: NightlyPipelineResult;
     agencies_hierarchy?: NightlyPipelineResult;
@@ -1130,6 +1132,30 @@ export async function runNightlySync(opts: RunNightlyOptions = {}): Promise<Nigh
         console.error("[nightly] council membership failed:", msg);
         results.pipelines.council_membership = { status: "failed", error: msg, duration_ms: Date.now() - t0 };
         results.errors.push(`City councils: ${msg}`);
+      }
+    }
+
+    // cc-518: Seattle's and Austin's bills, meetings and votes since each city's
+    // cursor, after the pass that says who the votes can name. Dry until
+    // pipeline_state legistar_bills_apply is on; at most 15 minutes and 1,500
+    // requests a city. A feed that refuses is recorded `failed` and does not turn
+    // the phase red; a row of ours that was not written does.
+    {
+      const t0 = Date.now();
+      try {
+        const r = await runLegistarBillsPipeline();
+        const failures = (r.metadata?.["failures"] ?? []) as Array<{ city: string; why: string; feed: boolean }>;
+        const said = failures.map((f) => `${f.city}: ${f.why}`).join("; ");
+        results.pipelines.legistar_bills = {
+          status: failures.length > 0 ? "failed" : "complete", rows_added: r.inserted + r.updated, duration_ms: Date.now() - t0,
+          ...(failures.length > 0 ? { error: said } : {}),
+        };
+        if (failures.some((f) => !f.feed)) results.errors.push(`City bills: ${said}`);
+      } catch (err) {
+        const msg = errMsg(err);
+        console.error("[nightly] city bills failed:", msg);
+        results.pipelines.legistar_bills = { status: "failed", error: msg, duration_ms: Date.now() - t0 };
+        results.errors.push(`City bills: ${msg}`);
       }
     }
 
