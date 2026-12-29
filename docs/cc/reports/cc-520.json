@@ -1,0 +1,42 @@
+{
+  "cc": "520",
+  "prompt": "cc-prompt-520-a-state-legislator-no-longer-on-their-states-list-has-left-built-dry-behind-a-switch-what-the-51-lists-say-today-the-writer-keeps-other-sources-ids-fix1550-two-prod-reads.md",
+  "started_at": "2026-12-29T04:45:21Z",
+  "finished_at": "2026-12-29T06:56:31Z",
+  "head_before": "b91e7c8d",
+  "head_after": "c9518a1f",
+  "commits": [
+    {
+      "sha": "89c5be54",
+      "subject": "[skip vercel] feat(data): a state legislator no longer on their state's list has left, built dry behind a switch, with its undo; files FIX-1590 (FIX-1590, cc-520 Item 2)"
+    },
+    {
+      "sha": "94c89bd4",
+      "subject": "[skip vercel] docs(ops): who serves in a state legislature: the rule, the floor, the switch, the undo and the order for prod; the 52 lists read against prod's rows (FIX-1590, cc-520 Item 4)"
+    },
+    {
+      "sha": "c9518a1f",
+      "subject": "[skip vercel] docs(cc): plan step s5zzo, a state legislator no longer on their state's list has left (FIX-1590, cc-520 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1590"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 1 (FIX-1550): not built. cc-476 closed it on 2026-12-25 at 52c004e4, with its test; the prompt has it open"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1550",
+      "what": "after a nightly import on this code: prod's count of legislators' rows that hold a second source's id is not lower than the 2 read at 04:48Z 2026-12-29",
+      "after": "2026-12-30T01:00Z"
+    }
+  ]
+}
