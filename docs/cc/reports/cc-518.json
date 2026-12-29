@@ -1,0 +1,47 @@
+{
+  "cc": "518",
+  "prompt": "cc-prompt-518-the-three-cities-bills-one-timed-run-on-the-clone-what-a-week-sets-off-a-weekly-pass-built-dry-behind-a-switch-and-each-list-says-how-new-its-newest-bill-is-one-deploy.md",
+  "started_at": "2026-12-29T00:48:49Z",
+  "finished_at": "2026-12-29T01:49:00Z",
+  "head_before": "804ee330",
+  "head_after": "0322dc9c",
+  "commits": [
+    {
+      "sha": "8a25546d",
+      "subject": "[skip vercel] docs(audits): the three cities' bills timed on the clone, and what a week of them sets off; files FIX-1587 (FIX-1587, cc-518 Item 1)"
+    },
+    {
+      "sha": "1c052107",
+      "subject": "[skip vercel] feat(data): the cities' bills, meetings and council votes brought in weekly, dry behind a switch, inside a bound (FIX-1587, cc-518 Item 2)"
+    },
+    {
+      "sha": "b22ace67",
+      "subject": "feat(app): a city's list of bills says how new its newest one is, and San Francisco's that its bills end in 2020 (FIX-1587, cc-518 Item 3)"
+    },
+    {
+      "sha": "0322dc9c",
+      "subject": "[skip vercel] docs(ops): the cities' bills: the pass, the switch, the bound and the order for prod; plan step s5zzm (FIX-1587, cc-518 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1587"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 3, the proposals list: it has no filter by city, so it has no line",
+    "Item 1, San Francisco: its feed refused the request for meetings twice, so its run ended there and its cursor was not set"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1587",
+      "what": "Craig's look: Seattle's page and Austin's council say how new their newest bill is; San Francisco's says its bills end in 2020",
+      "after": "2026-12-29T01:45:10Z"
+    }
+  ]
+}
