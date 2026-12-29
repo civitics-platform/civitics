@@ -27,6 +27,7 @@ import { refreshPrimarySourceDirect } from "../../lib/direct-pg-upsert";
 import { chunk } from "../utils";
 import {
   bodyToGoverningBodyRow,
+  isTestMatter,
   matterToProposalRow,
   matterToBillDetailsRow,
   eventToMeetingRow,
@@ -216,8 +217,11 @@ async function renumber(db: Db, matters: readonly LegistarMatter[], ids: Readonl
   return written;
 }
 
-export async function writeMatters(db: Db, matters: readonly LegistarMatter[], config: MetroConfig, bodies: ReadonlyMap<number, string>, apply: boolean): Promise<Batch & { renumbered: number }> {
-  const named = matters.filter((m) => m.MatterTitle || m.MatterName || m.MatterFile);
+export async function writeMatters(db: Db, matters: readonly LegistarMatter[], config: MetroConfig, bodies: ReadonlyMap<number, string>, apply: boolean): Promise<Batch & { renumbered: number; tests: number }> {
+  const titled = matters.filter((m) => m.MatterTitle || m.MatterName || m.MatterFile), tests = titled.filter(isTestMatter).map((m) => m.MatterId);
+  // A clerk's test is not brought in. One that is here already is kept as any other bill.
+  const here = await lookupRefs(db, `${config.source}:matter`, "proposal", tests), out = new Set(tests.filter((id) => !here.has(id)));
+  const named = titled.filter((m) => !out.has(m.MatterId));
   const batch = await writeRows(db, {
     name: "proposals", source: `${config.source}:matter`, entityType: "proposal",
     compare: ["type", "status", "governing_body_id", "title", "short_title", "introduced_at", "last_action_at", "resolved_at", "external_url", "metadata"],
@@ -238,7 +242,7 @@ export async function writeMatters(db: Db, matters: readonly LegistarMatter[], c
     }
     await refreshPrimarySourceDirect("proposal", batch.made);
   }
-  return { ...batch, renumbered: numbers.changed };
+  return { ...batch, renumbered: numbers.changed, tests: out.size };
 }
 
 // ---------------------------------------------------------------------------

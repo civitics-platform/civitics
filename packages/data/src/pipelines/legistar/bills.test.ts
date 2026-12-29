@@ -12,8 +12,9 @@ import { zonedInstant } from "../../lib/zoned-instant";
 import { STATES_BUDGET } from "./bill-states";
 import { BUDGET, parseBillsArgs, runLegistarBillsPipeline, type BillsOptions, type CityBills } from "./bills";
 import { LegistarClient } from "./client";
-import { eventInstant, legistarVoteValue } from "./mappers";
+import { eventInstant, isTestMatter, legistarVoteValue } from "./mappers";
 import { METRO_CLIENTS, type Metro } from "./metros";
+import type { LegistarMatter } from "./types";
 
 // refreshPrimarySourceDirect() opens its own connection, whatever client it is handed.
 noDatabase();
@@ -203,6 +204,21 @@ test("an item's bill that nobody touched since the cursor is found by its ref; t
   c.tables["external_source_refs"]!.push(ref("seattle", "matter", 7, "proposal", "old"));
   await go(c, feeds(three({ ...SEATTLES, matters: [], events: [event(100, "2026-12-15")], items: { 100: [item(1, 1, 7, 1)] }, votes: { 1: [vote(1, 1, "In Favor", 1), vote(2, 1, "Opposed", 1)] } })), { metro: "seattle" });
   assert.deepEqual(c.tables["votes"]!.map((v) => [v["bill_proposal_id"], v["vote"]]), [["old", "no"]]);
+});
+
+test("a new matter that calls itself a test is not brought in, and its meeting's item names no bill; one that is here already is kept up as any other", async () => {
+  const titles = ["Granicus test #3.", "Test Item.", "Test item number two.", "This is a test item test test", "This is also a test item Approve a resolution", "test file for am"];
+  const real = ["Testing of fire hydrants", "Resolution on the Northwest testing and training proposal", "Test Items Company: authorize a contract", "A test item for the lab"];
+  const as = (MatterTitle: string): LegistarMatter => ({ MatterTitle, MatterName: null, MatterFile: "15-2516" }) as LegistarMatter;
+  assert.deepEqual([titles.map((t) => isTestMatter(as(t))), real.map((t) => isTestMatter(as(t)))], [titles.map(() => true), real.map(() => false)]);
+
+  const c = world({ proposals: [{ id: "old", status: "introduced", metadata: {} }], bill_details: [{ proposal_id: "old", bill_number: "CB 7" }] });
+  c.tables["external_source_refs"]!.push(ref("seattle", "matter", 7, "proposal", "old"));
+  const matters = [matter(10, "CB 10"), matter(11, "Res 11", { MatterTitle: "Granicus test #3." }), matter(7, "CB 7", { MatterTitle: "Test item number two." })];
+  const { metadata } = await go(c, feeds(three({ ...SEATTLES, matters, events: [event(100, "2026-12-15")] })), { metro: "seattle" }), run = metadata.cities["Seattle"]!;
+  assert.deepEqual([run.tests, counts(run)], [1, { bodies: [0, 0, 1], bills: [1, 1, 0], meetings: [1, 0, 0], items: [3, 0, 0], votes: [2, 0, 0] }]);
+  assert.deepEqual(c.tables["proposals"]!.map((p) => p["title"]), ["Test item number two.", "An ordinance, 10"]);
+  assert.equal(c.tables["agenda_items"]!.find((i) => i["title"] === "Item 1002")!["proposal_id"], null);
 });
 
 test("a bill whose number another already has gets no bill_details, and its votes are left out and counted", async () => {

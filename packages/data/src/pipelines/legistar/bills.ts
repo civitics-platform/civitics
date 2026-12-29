@@ -77,6 +77,8 @@ export interface CityBills {
   asked: { matters: number; meetings: number };
   written: Record<Kind, Written>;
   renumbered: number;
+  /** New matters that call themselves a test, not brought in. */
+  tests: number;
   /** Votes not stored: of a person we hold no row for, of one marked never a member (cc-508), of a bill with no number of its own, and in a word we do not know. */
   left_out: { no_row: number; never_member: number; no_bill: number; words: Record<string, number> };
   /** Meetings that did not answer. The next runs ask again for OVERLAP_DAYS. */
@@ -107,7 +109,7 @@ export async function runCityBills(db: Db, metro: Metro, feed: LegistarClient, o
 
   const run: CityBills = {
     city: metro.name, since: cursor && dayBefore(cursor, OVERLAP_DAYS), cursor: null, asked: { matters: 0, meetings: 0 },
-    written: { bodies: nothing(), bills: nothing(), meetings: nothing(), items: nothing(), votes: nothing() }, renumbered: 0,
+    written: { bodies: nothing(), bills: nothing(), meetings: nothing(), items: nothing(), votes: nothing() }, renumbered: 0, tests: 0,
     left_out: { no_row: 0, never_member: 0, no_bill: 0, words: {} }, unread: [], stopped: null, requests: 0, refusals: 0, waited_s: 0, wall_s: 0,
   };
   /** Everything before this is written; null until the first meeting. */
@@ -123,6 +125,7 @@ export async function runCityBills(db: Db, metro: Metro, feed: LegistarClient, o
     const bills = await writeMatters(db, matters, config, bodies.ids, apply);
     add(run.written.bills, bills.written);
     run.renumbered = bills.renumbered;
+    run.tests = bills.tests;
 
     const events = await feed.fetchEvents((run.since ?? dayBefore(now.toISOString(), FIRST_RUN_DAYS)).slice(0, 10));
     run.asked.meetings = events.length;
@@ -204,6 +207,7 @@ export function reportBills(run: CityBills, apply: boolean): void {
   console.info(`  ${run.city}: since ${run.since?.slice(0, 10) ?? "the beginning"}: ${run.asked.matters} matters and ${run.asked.meetings} meetings asked for; ${run.requests} requests, ${run.wall_s} s${run.refusals > 0 ? `, ${run.refusals} refused, ${run.waited_s} s waited` : ""}`);
   for (const [kind, w] of Object.entries(run.written)) console.info(`    ${kind.padEnd(9)}${apply ? "new" : "would make"} ${w.made}, ${apply ? "changed" : "would change"} ${w.changed}, the same ${w.same}${w.failed > 0 ? `, FAILED ${w.failed}` : ""}`);
   if (run.renumbered > 0) console.info(`    bills given their own number: ${run.renumbered}`);
+  if (run.tests > 0) console.info(`    matters that call themselves a test, left out: ${run.tests}`);
   const { words, ...left } = run.left_out;
   if (Object.values(left).some((n) => n > 0)) console.warn(`    votes left out: ${left.no_row} by people with no row, ${left.never_member} by rows marked never a member, ${left.no_bill} on a bill with no number of its own`);
   for (const [word, n] of Object.entries(words)) console.warn(`    votes left out: "${word}" is no word we know (${n})`);

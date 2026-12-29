@@ -1191,7 +1191,7 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:courts` | CourtListener → federal judges' names, and court opinions | Free |
 | `data:federal-judges` | Federal Judicial Center → which federal judges serve, on which court, since when; dry until switched on (cc-507; see "Which federal judges serve" below) | Free |
 | `data:council-membership` | Seattle's, San Francisco's and Austin's own office records → who sits on the council, since when, under which title; dry until switched on (cc-508; see "Who sits on a city's council" below) | Free |
-| `data:legistar-bills` | Seattle's and Austin's bills, meetings and council votes, since each city's cursor; dry until switched on (FIX-1587; see "The cities' bills" below) | Free |
+| `data:legistar-bills` | Seattle's and Austin's bills, meetings and council votes, since each city's cursor; `-- --states` reads again what each clerk says of every bill; dry until switched on (FIX-1587, FIX-1588; see "The cities' bills" below) | Free |
 | `data:state-campaign:il` | Illinois State Board of Elections → what our Illinois legislators and governor raised for state office, and from whom; dry until switched on (FIX-1563; see "State campaign money, Illinois" below) | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
 | `data:ai-summaries` | AI plain-language summaries via Claude Haiku | ~$0.035/run |
@@ -8106,6 +8106,46 @@ nothing. The city's numbers are its own, so a vote's `roll_call_id` is `legistar
 (`metros.ts`), whatever zone the machine is in. A clerk's temporary number (`TMP-11618`) gives way to
 the bill's own when it gets one.
 
+**What a bill's status is (FIX-1588, cc-521).** The clerk's own word is on the row, as the feed has it:
+`metadata.legistar_status`. `proposals.status` is what that word says, by `matterStatusToProposalStatus`
+(`mappers.ts`), and `bill-states.test.ts` holds each of the 41 words the three clerks use with its
+answer, and the 24 more on the clerks' own lists that no bill carries
+(`webapi.legistar.com/v1/<client>/MatterStatuses`, which refuses `curl` and answers node):
+
+| the clerk writes | `status` |
+|---|---|
+| Passed, Passed at Full Council, Approved, Adopted, Confirmed | `enacted` |
+| Failed, Rejected, Did Not Pass, Disapproved | `failed` |
+| Withdrawn | `withdrawn` |
+| Tabled (on Austin's list, on no bill) | `tabled` |
+| Vetoed, but not "Vetoed - Line Item" | `vetoed` |
+| In Committee, Heard in Committee, Not heard in Committee, Held, Referred | `in_committee` |
+| any other word | `introduced` |
+
+The clerk's no is read before any yes, and a yes is a whole word. **Under "any other" are words that do
+not say what became of the bill:** Filed, Killed, Retired, Rescinded, Granted, and Austin's "Agenda
+Ready", which 21,180 of its 21,194 bills carry, those of 2017 among them. The counts are in
+[`docs/audits/2026-12-29-legistar-bill-states.md`](audits/2026-12-29-legistar-bill-states.md). A word a
+clerk has begun to use shows up here:
+
+```sql
+SELECT metadata->>'legistar_client', metadata->>'legistar_status', status, count(*)
+  FROM proposals WHERE metadata ? 'legistar_status' GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC;
+```
+
+**Reading every bill's state again: `--states`.** The weekly pass reads the bills a clerk has touched.
+When the table above changes, the rest are read by hand:
+`pnpm --filter @civitics/data data:legistar-bills -- --states [--metro <client>] [--dry-run]`
+(`bill-states.ts`). It asks each city for its matters' numbers and states and for nothing else, writes
+`status` and `legistar_status` where either differs, and moves no cursor. San Francisco is read too. It
+is dry while the pass's switch is off, logs as `legistar_bill_states`, and is bound to 10 minutes and
+300 requests a city. The feed is read whole before the first write; a run that was cut is run again,
+and writes what is left.
+
+**A matter that calls itself a test is not brought in:** its title begins "Test item", "Test file",
+"This is a test item", "This is also a test item" or "Granicus test" (`isTestMatter`). Nothing else in
+the feed marks one. Those stored before 2026-12-29 stay.
+
 **Votes left out,** each kind counted in the log: by a person with no `officials` row; by a row marked
 `council_member: false`; on a bill whose number another bill of that year has, which has no
 `bill_details`; and in a word we do not know.
@@ -8138,16 +8178,26 @@ itself on the first weekly run that finds a newer bill.
    where the cursor would go. No `✗` and no `STOPPED` line. It takes about 6 minutes from an April cursor.
 2. **The question to Craig,** with those counts.
 3. `scripts/legistar-bills-switch-on.sql`, by the gated line in its header.
-4. `pnpm run session:wait-for-gate:prod --expected-minutes 15 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "city bills" --then "pnpm run data:legistar-bills:prod"`
+4. **The states, before the catch-up** (FIX-1588), so no bill the council adopted stands beside its vote as
+   "Introduced". First dry, all three cities: `pnpm run data:legistar-bills:prod -- --states --dry-run`.
+   The words and what they change should read as the audit's table, less the bills since April. Then one
+   city a command, each under the gate, `seattle`, `austintexas`, `sfgov`:
+   `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "city bill states" --then "pnpm run data:legistar-bills:prod -- --states --metro seattle"`
+   Read the disk between two cities: every bill's row is rewritten, about 12 to 15 KB of WAL each, near
+   1 GB for the three. Seattle holds 5,211 of the 5,413 states that change; Austin's change none and only
+   gain the word. After the last, `VACUUM (ANALYZE) public.proposals` under the gate (12 s on the clone),
+   and the dry run again: it plans nothing.
+5. `pnpm run session:wait-for-gate:prod --expected-minutes 15 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "city bills" --then "pnpm run data:legistar-bills:prod"`
    This is the catch-up from each city's cursor. It outlasts the Bash tool's 10 minutes: run it in the
    background, or in a terminal.
-5. Step 1 again: `would make` and `would change` near 0 for both cities.
+6. Step 1 again: `would make` and `would change` near 0 for both cities.
 
 The vote arm takes a vote once it is an hour old. The cities' and the councils' pages, the search and the
 vote counts follow at the next 06:03Z daily.
 
 **The way back.** `scripts/legistar-bills-switch-off.sql` stops the weekly run. There is no undo: the
-bills, meetings and votes a run brought in stay, and so does the cursor.
+bills, meetings and votes a run brought in stay, and so does the cursor. The states a re-read wrote stay
+too; to change what a word says, change the table and run `--states` again.
 
 ### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517)
 

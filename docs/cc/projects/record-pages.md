@@ -79,6 +79,7 @@ steps:
   - {id: s5zzl, kind: cc, ref: "cc-517", title: "Illinois's state campaign money built and held (FIX-1563)", done: 2026-12-29}
   - {id: s5zzm, kind: cc, ref: "cc-518", title: "the cities' bills timed, a weekly pass built dry, and each list says how new it is", done: 2026-12-29}
   - {id: s5zzn, kind: cc, ref: "cc-519", title: "a held page is read as nobody; a strip not read is left out (FIX-1583, FIX-1584)", done: 2026-12-29}
+  - {id: s5zzp, kind: cc, ref: "cc-521", title: "a city bill says what its clerk says; the clerk's word kept; the re-read timed", done: 2026-12-29}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -646,6 +647,12 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   do: the supervised run on prod (OPERATIONS §The cities' bills; numbers in
   `docs/audits/2026-12-28-legistar-bills-timed.md`), and a class for committees' votes, which the pass
   leaves out.
+- **cc-521** (s5zzp) made a city bill's status say what its clerk says (FIX-1588): failed and withdrawn
+  bills had read as vetoed, and 5,152 the Seattle council adopted or confirmed as introduced. The clerk's
+  own word is on the row, `metadata.legistar_status`. Every bill's state was read again on the clone; on
+  prod that goes after the switch and before the catch-up (OPERATIONS §The cities' bills). Left to do, for
+  the app: the pages print "Enacted" for an appointment confirmed and for minutes adopted, and could print
+  the clerk's word instead (`docs/audits/2026-12-29-legistar-bill-states.md`).
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

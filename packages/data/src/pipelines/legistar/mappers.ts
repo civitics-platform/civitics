@@ -161,13 +161,23 @@ export interface ShadowProposalRow {
   metadata:         object;
 }
 
+/** What a bill is called: its title, else its short name, else its number. */
+const calledOf = (matter: Pick<LegistarMatter, "MatterTitle" | "MatterName" | "MatterFile">): string => (matter.MatterTitle ?? matter.MatterName ?? matter.MatterFile ?? "Untitled").trim();
+
+/**
+ * A matter that calls itself a test, by how its title begins. Nothing else in the
+ * feed marks one: Austin's "Granicus test #3." is typed as minutes, and its
+ * agenda day of 2050 is on a real bill too. Six matters of 69,094 (cc-521).
+ */
+export const isTestMatter = (matter: Pick<LegistarMatter, "MatterTitle" | "MatterName" | "MatterFile">): boolean => /^(this is (also )?a test item|test (item|file)|granicus test)\b/i.test(calledOf(matter));
+
 export function matterToProposalRow(
   matter: LegistarMatter,
   jurisdictionId: string,
   governingBodyId: string | null,
   client: string,
 ): ShadowProposalRow {
-  const title = (matter.MatterTitle ?? matter.MatterName ?? matter.MatterFile ?? "Untitled").trim();
+  const title = calledOf(matter);
   const resolvedAt =
     matter.MatterEnactmentDate ?? matter.MatterPassedDate ?? null;
 
