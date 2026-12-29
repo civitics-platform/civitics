@@ -48,7 +48,8 @@ export function matterTypeToProposalType(typeName: string | null): string {
  * Map Legistar MatterStatusName → public.proposal_status enum. The clerk's no is
  * read before any yes, and a yes is a whole word: "Not Adopted" holds "adopted",
  * "Disapproved" holds "approved", and "For Immediate Adoption" is neither.
- * `vetoed` is a mayor's, and only for a word that says so.
+ * `vetoed` is a mayor's, and only for a word that says so; "Vetoed - Line Item"
+ * is of a bill that stands.
  *
  * A word that does not say by itself what became of the bill ("Filed", "Killed",
  * "Retired", Austin's "Agenda Ready") reads as it did before cc-521; the clerk's
@@ -58,7 +59,7 @@ export function matterTypeToProposalType(typeName: string | null): string {
 export function matterStatusToProposalStatus(statusName: string | null): string {
   const s = (statusName ?? "").toLowerCase();
   if (/\b(failed|denied|rejected|disapproved|did not pass|not (passed|adopted|approved|confirmed|enacted))\b/.test(s)) return "failed";
-  if (/\bvetoed\b/.test(s))                                                       return "vetoed";
+  if (/\bvetoed\b(?!.*line item)/.test(s))                                         return "vetoed";
   if (/\bwithdrawn\b/.test(s))                                                    return "withdrawn";
   if (/\b(tabled|postponed indefinitely|indefinitely postponed)\b/.test(s))       return "tabled";
   if (/\b(passed|adopted|approved|confirmed|enacted)\b/.test(s))                  return "enacted";

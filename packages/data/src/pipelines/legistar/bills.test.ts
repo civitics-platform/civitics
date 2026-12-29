@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { noDatabase } from "../../__tests__/lib/no-database";
 import { zonedInstant } from "../../lib/zoned-instant";
+import { STATES_BUDGET } from "./bill-states";
 import { BUDGET, parseBillsArgs, runLegistarBillsPipeline, type BillsOptions, type CityBills } from "./bills";
 import { LegistarClient } from "./client";
 import { eventInstant, legistarVoteValue } from "./mappers";
@@ -115,6 +116,7 @@ async function go(c: Store, f: ReturnType<typeof feeds>, opts: Partial<BillsOpti
   const log: unknown[] = [];
   await runLegistarBillsPipeline(opts, c.db, {
     feed: (m, budget) => new LegistarClient(m.client, budget, f.outside), now: () => now,
+    states: { read: () => assert.fail("the pass re-reads no state"), write: () => assert.fail("the pass re-reads no state") },
     startSync: async (p: string) => { log.push(p); return "log"; }, completeSync: async (_: string, r: unknown) => { log.push(r); }, failSync: async (_: string, why: string) => { log.push(why); },
   });
   assert.deepEqual([log.length, log[0]], [2, "legistar_bills"]);
@@ -311,6 +313,7 @@ test("every word Seattle's clerk has for a vote cast is one of ours; a word that
 });
 
 test("the arguments: a mistyped flag, a city we do not read and a bound of nothing are refused", () => {
-  assert.deepEqual(parseBillsArgs(["--allow-prod", "--", "--dry-run", "--metro", "seattle", "--max-minutes", "20"]), { dryRun: true, metro: "seattle", minutes: 20, requests: BUDGET.requests });
-  for (const bad of [["--dryrun"], ["--metro", "nyc"], ["--metro"], ["--max-minutes", "0"], ["--max-requests", "x"], ["--force"]]) assert.ok("error" in parseBillsArgs(bad), bad.join(" "));
+  assert.deepEqual(parseBillsArgs(["--allow-prod", "--", "--dry-run", "--metro", "seattle", "--max-minutes", "20"]), { dryRun: true, states: false, metro: "seattle", minutes: 20, requests: BUDGET.requests });
+  assert.deepEqual(parseBillsArgs(["--states", "--metro", "sfgov"]), { dryRun: false, states: true, metro: "sfgov", ...STATES_BUDGET });
+  for (const bad of [["--dryrun"], ["--metro", "nyc"], ["--metro"], ["--max-minutes", "0"], ["--max-requests", "x"], ["--force"], ["--state"]]) assert.ok("error" in parseBillsArgs(bad), bad.join(" "));
 });

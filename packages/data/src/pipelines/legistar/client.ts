@@ -29,6 +29,8 @@ import type {
   LegistarOfficeRecord,
 } from "./types";
 
+export type MatterState = Pick<LegistarMatter, "MatterId"> & { MatterStatusName: string | null };
+
 /** How much a run may ask. `until` is a Date.now() instant. */
 export interface FeedBudget { requests: number; until: number }
 
@@ -71,6 +73,12 @@ export class LegistarClient {
    */
   async fetchMatters(since?: string): Promise<LegistarMatter[]> {
     const all = await this.fetchAll<LegistarMatter>("Matters", { $orderby: "MatterId", ...(since ? { $filter: `MatterLastModifiedUtc ge datetime'${since}'` } : {}) });
+    return [...new Map(all.map((m) => [m.MatterId, m])).values()];
+  }
+
+  /** Every matter's number and state, and nothing else of it: 1,000 are 50 KB, where whole ones are 1.5 MB (cc-521). */
+  async fetchMatterStates(): Promise<MatterState[]> {
+    const all = await this.fetchAll<MatterState>("Matters", { $orderby: "MatterId", $select: "MatterId,MatterStatusName" });
     return [...new Map(all.map((m) => [m.MatterId, m])).values()];
   }
 

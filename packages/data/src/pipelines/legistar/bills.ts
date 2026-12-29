@@ -25,12 +25,14 @@
  * and is left out: San Francisco's, since 2020. OPERATIONS §The cities' bills.
  *
  *   tsx src/pipelines/legistar/bills.ts [--dry-run] [--metro <client>] [--max-minutes <n>] [--max-requests <n>]
+ *   tsx src/pipelines/legistar/bills.ts --states …   (what the clerk says of every bill, and nothing else: bill-states.ts)
  */
 
 import { createAdminClient, rowsOrThrow } from "@civitics/db";
 import { slugifyGoverningBodies } from "../../lib/slugify-governing-bodies";
 import { completeSync, failSync, startSync, type PipelineResult } from "../sync-log";
 import { chunk, errMsg } from "../utils";
+import { DIRECT_STORE, rereadStates, STATES_BUDGET, type StatesStore } from "./bill-states";
 import { BudgetSpent, FeedRefused, LegistarClient, type FeedBudget } from "./client";
 import { applySwitch, councilBody, rowOfPerson, sourceOf } from "./council-membership";
 import { ALIVE_MONTHS, monthsBefore } from "./council-rule";
@@ -43,6 +45,8 @@ import { add, lookupRefs, nothing, writeBodies, writeEvents, writeItems, writeMa
 type Db = any;
 
 const PIPELINE = "legistar_bills";
+/** The re-read's own name in data_sync_log, so it never reads as the weekly run's last. */
+const STATES_PIPELINE = "legistar_bill_states";
 
 /** `pipeline_state` key: exactly {"enabled": true} lets the weekly run write. */
 export const APPLY_SWITCH_KEY = "legistar_bills_apply";
@@ -212,26 +216,33 @@ export function reportBills(run: CityBills, apply: boolean): void {
 // The weekly pass
 // ---------------------------------------------------------------------------
 
-export interface BillsOptions { dryRun: boolean; metro: string | undefined; minutes: number; requests: number }
+export interface BillsOptions { dryRun: boolean; states: boolean; metro: string | undefined; minutes: number; requests: number }
 
 /** What a run asks of outside itself, so a test can answer for it. */
 export interface BillsOutside {
   feed: (metro: Metro, budget: FeedBudget) => LegistarClient;
   now: () => Date;
+  states: StatesStore;
   startSync: typeof startSync; completeSync: typeof completeSync; failSync: typeof failSync;
 }
-const OUTSIDE: BillsOutside = { feed: (m, budget) => new LegistarClient(m.client, budget), now: () => new Date(), startSync, completeSync, failSync };
+const OUTSIDE: BillsOutside = { feed: (m, budget) => new LegistarClient(m.client, budget), now: () => new Date(), states: DIRECT_STORE, startSync, completeSync, failSync };
 
 export async function runLegistarBillsPipeline(opts: Partial<BillsOptions> = {}, db: Db = createAdminClient(), outside: BillsOutside = OUTSIDE): Promise<PipelineResult> {
-  console.info("\n=== The cities' bills, meetings and votes ===");
-  const logId = await outside.startSync(PIPELINE);
+  console.info(opts.states ? "\n=== The cities' bills: what each clerk says of them ===" : "\n=== The cities' bills, meetings and votes ===");
+  const logId = await outside.startSync(opts.states ? STATES_PIPELINE : PIPELINE);
   try {
     const { on, why } = await applySwitch(db, APPLY_SWITCH_KEY), apply = on && opts.dryRun !== true;
     console.info(`  ${apply ? "APPLY" : "DRY RUN"}: ${opts.dryRun ? "--dry-run" : why}`);
-    const minutes = opts.minutes ?? BUDGET.minutes, requests = opts.requests ?? BUDGET.requests;
+    const bound = opts.states ? STATES_BUDGET : BUDGET, minutes = opts.minutes ?? bound.minutes, requests = opts.requests ?? bound.requests;
+    const metros = METRO_CLIENTS.filter((m) => opts.metro === undefined || m.client === opts.metro);
+    if (opts.states) {
+      const result = await rereadStates(metros, { apply, minutes, requests }, outside);
+      await outside.completeSync(logId, result);
+      return result;
+    }
     const runs: CityBills[] = [], left_out: Array<{ city: string; newest_bill: string | null }> = [], failures: Array<{ city: string; why: string; feed: boolean }> = [];
 
-    for (const metro of METRO_CLIENTS.filter((m) => opts.metro === undefined || m.client === opts.metro)) {
+    for (const metro of metros) {
       try {
         const now = outside.now(), day = now.toISOString().slice(0, 10), feed = outside.feed(metro, { requests, until: Date.now() + minutes * 60_000 });
         const newest = await feed.newestBillDay(day);
@@ -269,10 +280,10 @@ export async function runLegistarBillsPipeline(opts: Partial<BillsOptions> = {},
 
 /** An unknown flag is an error: a mistyped --dry-run must not become a run that writes. */
 export function parseBillsArgs(argv: readonly string[]): BillsOptions | { error: string } {
-  const out: BillsOptions = { dryRun: false, metro: undefined, ...BUDGET };
+  const out: BillsOptions = { dryRun: false, states: argv.includes("--states"), metro: undefined, ...(argv.includes("--states") ? STATES_BUDGET : BUDGET) };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
-    if (a === "--" || a === "--allow-prod") continue; // pnpm's own, and createAdminClient's guard, which the prod key carries
+    if (a === "--" || a === "--allow-prod" || a === "--states") continue; // pnpm's own, and createAdminClient's guard, which the prod key carries
     if (a === "--dry-run") { out.dryRun = true; continue; }
     const value = argv[i + 1];
     if (!["--metro", "--max-minutes", "--max-requests"].includes(a)) return { error: `unknown argument ${a}` };
