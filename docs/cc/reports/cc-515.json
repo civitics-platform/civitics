@@ -1,0 +1,63 @@
+{
+  "cc": "515",
+  "prompt": "cc-prompt-515-mon-records-sundays-landing-and-pass-on-uptime-day-14-the-first-kept-aggregate-fix1557-closed-on-the-traffic-read-the-old-rows-proof-and-the-folds-for-wednesday-prod-reads.md",
+  "started_at": "2026-12-29T02:05:03Z",
+  "finished_at": "2026-12-29T02:33:12Z",
+  "head_before": "6f9536a2",
+  "head_after": "8bf33d8b",
+  "commits": [
+    {
+      "sha": "e6e6bbba",
+      "subject": "[skip vercel] chore(scripts): the windows for Sunday 12-27's landing, pass and status ticks and the canary since 12-26, and a read that prints a landing's row whole (cc-515 Item 2)"
+    },
+    {
+      "sha": "714e35df",
+      "subject": "[skip vercel] docs(audits): Sunday 12-27's landing on uptime day 14, the first kept FEC drop, the crawler gone, and the state before Wednesday's contracts load (cc-515 Item 4)"
+    },
+    {
+      "sha": "ee6cbe1e",
+      "subject": "[skip vercel] chore(fixes): record FIX-1532 on prod — both weekend nightlies loaded cycles 2024, 2026 and indiv 2026, with no [fec-cycles] line (cc-515 G1)"
+    },
+    {
+      "sha": "7800cac3",
+      "subject": "[skip vercel] chore(fixes): record FIX-1540 on prod — the ring banks itself from both workflows: 16 banks pulled, no sample disagreeing, no hole since 06:28Z 12-24 (cc-515 R1)"
+    },
+    {
+      "sha": "da41aab4",
+      "subject": "[skip vercel] chore(fixes): record FIX-1562 on prod — the receipts of 2026-12-29 carry the credit, the holds, the feeds and the events line (cc-515 M1)"
+    },
+    {
+      "sha": "00ba61d6",
+      "subject": "[skip vercel] chore(fixes): close FIX-1557 — Epochal-Search no longer reaches the site: 0 requests in 48 hours, 2,576 a day from everyone, 17 cents a day (cc-515 F1)"
+    },
+    {
+      "sha": "8bf33d8b",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-515 — FIX-1557 closed prod-only; FIX-1532, FIX-1540 and FIX-1562 recorded prod-only; 43 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1532",
+    "FIX-1540",
+    "FIX-1562",
+    "FIX-1557"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1503",
+      "what": "NOT EXERCISED in cc-515: the first real fallback run and the good run after it: conditions carried, no false escalation",
+      "after": "2027-01-04T13:00Z"
+    },
+    {
+      "fix": "FIX-1484",
+      "what": "NOT EXERCISED in cc-515: a close that finds a landing waiting: no next_due_at on it, ec_crawl.cooldown_waived_close names it, and the next cycle's first arm within 3 ticks of landing_until; read with scripts/fix1484-read-pass.sql over the next drop weekend",
+      "after": "2027-01-04T16:00Z"
+    }
+  ]
+}
