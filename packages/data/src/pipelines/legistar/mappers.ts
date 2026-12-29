@@ -44,16 +44,27 @@ export function matterTypeToProposalType(typeName: string | null): string {
   return "other";
 }
 
-/** Map Legistar MatterStatusName → public.proposal_status enum. */
+/**
+ * Map Legistar MatterStatusName → public.proposal_status enum. The clerk's no is
+ * read before any yes, and a yes is a whole word: "Not Adopted" holds "adopted",
+ * "Disapproved" holds "approved", and "For Immediate Adoption" is neither.
+ * `vetoed` is a mayor's, and only for a word that says so.
+ *
+ * A word that does not say by itself what became of the bill ("Filed", "Killed",
+ * "Retired", Austin's "Agenda Ready") reads as it did before cc-521; the clerk's
+ * own word is on the row, metadata.legistar_status. Every word the three clerks
+ * use is in bill-states.test.ts with its answer.
+ */
 export function matterStatusToProposalStatus(statusName: string | null): string {
   const s = (statusName ?? "").toLowerCase();
-  if (s.includes("passed") || s.includes("approved") || s.includes("enacted")) return "enacted";
-  if (s.includes("failed") || s.includes("denied") || s.includes("rejected"))  return "vetoed";
+  if (/\b(failed|denied|rejected|disapproved|did not pass|not (passed|adopted|approved|confirmed|enacted))\b/.test(s)) return "failed";
+  if (/\bvetoed\b/.test(s))                                                       return "vetoed";
+  if (/\bwithdrawn\b/.test(s))                                                    return "withdrawn";
+  if (/\b(tabled|postponed indefinitely|indefinitely postponed)\b/.test(s))       return "tabled";
+  if (/\b(passed|adopted|approved|confirmed|enacted)\b/.test(s))                  return "enacted";
   if (s.includes("signed"))                                                      return "signed";
   if (s.includes("in committee") || s.includes("referred") || s.includes("held")) return "in_committee";
   if (s.includes("floor") || s.includes("calendar"))                             return "floor_vote";
-  if (s.includes("withdrawn") || s.includes("tabled"))                           return "vetoed";
-  if (s.includes("introduced") || s.includes("filed"))                           return "introduced";
   return "introduced";
 }
 
@@ -174,6 +185,8 @@ export function matterToProposalRow(
       legistar_matter_id:   matter.MatterId,
       legistar_matter_type: matter.MatterTypeName,
       legistar_client:      client,
+      /** The clerk's own word for where the bill stands, as the feed has it. */
+      legistar_status:      matter.MatterStatusName ?? null,
       file_number:          matter.MatterFile ?? null,
       enactment_number:     matter.MatterEnactmentNumber ?? null,
     },
