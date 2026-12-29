@@ -2167,3 +2167,5 @@
 2026-12-29 | FIX-1540 | 7800cac3 | prod-only | [skip vercel] chore(fixes): record FIX-1540 on prod — the ring banks itself from both workflows: 16 banks pulled, no sample disagreeing, no hole since 06:28Z 12-24 (cc-515 R1)
 2026-12-29 | FIX-1557 | 00ba61d6 | prod-only | [skip vercel] chore(fixes): close FIX-1557 — Epochal-Search no longer reaches the site: 0 requests in 48 hours, 2,576 a day from everyone, 17 cents a day (cc-515 F1)
 2026-12-29 | FIX-1562 | da41aab4 | prod-only | [skip vercel] chore(fixes): record FIX-1562 on prod — the receipts of 2026-12-29 carry the credit, the holds, the feeds and the events line (cc-515 M1)
+2026-12-29 | FIX-1583 | 58f53206 | local-only | fix(app): a page the edge holds is read as nobody: the home page no longer shows a creator's own archived case file to everyone, the investigations pages leave the held list, and a guard fails the next one (FIX-1583, cc-519 Item 1)
+2026-12-29 | FIX-1584 | 60eb1498 | local-only | fix(app): the home page and the dashboard leave out what they did not read, and say none only when they read it and there were none (FIX-1584, cc-519 Item 2)
