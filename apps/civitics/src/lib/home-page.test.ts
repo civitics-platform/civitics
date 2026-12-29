@@ -2,7 +2,8 @@
  * The home page, compiled and rendered (render-tsx.ts) over a stubbed API under the
  * real clients. The edge holds it for everyone, so it is read as nobody: the API
  * here answers as the database's policies do, and a creator's cookie is in the
- * request (FIX-1583).
+ * request (FIX-1583). A strip that was not read is left out, and one that was read
+ * and found none says so (FIX-1584).
  */
 
 import { afterEach, test } from "node:test";
@@ -18,6 +19,9 @@ const realFetch = globalThis.fetch, realError = console.error;
 afterEach(() => { globalThis.fetch = realFetch; console.error = realError; });
 
 type Answer = { status?: number; body: unknown };
+/** Postgres cancels it, as the anon role's 3 s limit does. */
+const LATE: Answer = { status: 500, body: { code: "57014", message: "canceling statement due to statement timeout" } };
+const NONE: Answer = { body: [] };
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const thread = (n: number, entity_type = "proposal") => ({ comment_id: uuid(n), entity_type, entity_id: uuid(n), excerpt: `Thread ${n}`, kind: "comment", has_answer: false, reply_count: 0, rater_count: 2, last_activity_at: "2026-01-05T00:00:00Z", author_is_synthetic: false });
@@ -38,10 +42,10 @@ const LOADED: Record<string, Answer> = {
   "home:hero-stats": { body: { officials_count: 9, active_proposals_count: 8, donor_records_count: 7, spending_records_count: 6 } },
   "home:open-proposals": { body: [{ id: uuid(1), title: "The open rule", type: "regulation", status: "open_comment", summary_plain: null, summary_model: null, introduced_at: null, metadata: { comment_period_end: "2099-01-05T00:00:00Z", agency_id: "EPA" } }] },
   "home:proposals-fallback": { body: [{ id: uuid(2), title: "The latest bill", type: "bill", status: "introduced", summary_plain: null, summary_model: null, introduced_at: null, metadata: {} }] },
-  "home:agencies": { body: [{ id: uuid(3), name: "Weather Office", short_name: null, acronym: "A3", agency_type: "federal", website_url: null, description: null, metadata: {} }] },
+  "home:agencies": { body: [{ id: uuid(3), name: "Weather Office", short_name: null, acronym: null, agency_type: "federal", website_url: null, description: null, metadata: {} }] },
   "home:officials": { body: [{ id: uuid(4), full_name: "Person 4", role_title: "Senator", party: null, photo_url: null, district_name: null, source_ids: { congress_gov: "X" }, jurisdictions: { name: "Wyoming" }, governing_bodies: { short_name: "Senate" } }] },
   "home:proposal-summaries": { body: [] }, "home:proposal-tags": { body: [] },
-  "home:agency-counts": { body: [{ agency_id: "A3", total: 41, open: 5 }] }, "home:agency-counts-rpc": { body: [{ agency_id: "A3", total: 40, open: 4 }] },
+  "home:agency-counts": { body: [{ agency_id: "Weather Office", total: 41, open: 5 }] }, "home:agency-counts-rpc": { body: [{ agency_id: "Weather Office", total: 40, open: 4 }] },
   "home:official-stats": { body: [{ official_id: uuid(4), vote_count: 1234, donor_count: 5, total_donations_cents: 100 }] },
   "home:commons": { body: [thread(1), thread(2), thread(3, "agency")] },
   "home:labels:proposals": { body: [{ id: uuid(1), title: "The Clean Water Bill" }, { id: uuid(2), title: "The Roads Bill" }] },
@@ -102,4 +106,62 @@ test("a held page rendered per request says itself that its reads are not kept: 
     const { dynamic, fetchCache } = loadTsx(page, new Proxy({}, { has: (_, name) => name !== "react/jsx-runtime", get: () => ({}) }));
     assert.deepEqual([dynamic, fetchCache], ["force-dynamic", "force-no-store"], page);
   }
+});
+
+// ── A strip that was not read (FIX-1584) ────────────────────────────────────
+
+/** Each strip: its heading, what it is made of, what it says when it was read and found none. */
+const STRIPS: [heading: string, reads: string[], found: string, none: string][] = [
+  ["Open comment windows", ["home:open-proposals"], "home:open-proposals", "No open comment windows right now"],
+  ["The ledger", ["home:officials", "home:official-stats"], "home:officials", "No officials on the record yet"],
+  ["Cited case files", ["investigations:home"], "investigations:home", "No case files on the record yet"],
+  ["Where the record is debated", ["home:commons", "home:labels:proposals", "home:labels:agencies"], "home:commons", "The Commons is just getting started"],
+  ["The executive record", ["home:agencies"], "home:agencies", "No agencies on the record yet"],
+];
+const NONES = /No (open comment|officials|case files|agencies)|just getting started|unavailable/;
+
+test("every strip read: each is there, with no word of none", async () => {
+  const { says } = await visit();
+  for (const [heading] of STRIPS) assert.ok(says.includes(heading), heading);
+  assert.doesNotMatch(says, NONES);
+  assert.match(says, /The open rule.*Person 4 .*1,234.*Case 1 .*Thread 1 .*Weather Office 41 rules 5 open/);
+});
+
+test("a strip whose read timed out is left out, and the others stand", async () => {
+  for (const [heading, reads] of STRIPS) {
+    for (const label of reads) {
+      const { says } = await visit({ [label]: LATE });
+      assert.ok(!says.includes(heading), `${label}: ${heading}`);
+      assert.doesNotMatch(says, NONES, label);
+      for (const [other] of STRIPS) if (other !== heading) assert.ok(says.includes(other), `${label} took ${other} with it`);
+    }
+  }
+});
+
+test("a strip that was read and found none says so", async () => {
+  for (const [heading, , found, none] of STRIPS) {
+    const over = found === "home:open-proposals" ? { [found]: NONE, "home:proposals-fallback": NONE } : { [found]: NONE };
+    const { says } = await visit(over);
+    assert.ok(says.includes(heading) && says.includes(none), `${found}: ${says}`);
+  }
+});
+
+test("no open window: the latest bills stand in, and are not asked for when the windows were not read", async () => {
+  assert.match((await visit({ "home:open-proposals": NONE })).says, /The latest bill/);
+  assert.match((await visit({ "home:open-proposals": NONE, "home:proposals-fallback": LATE })).says, /No open comment windows right now/);
+  assert.ok(!(await visit({ "home:open-proposals": LATE })).asked.some((a) => a.label === "home:proposals-fallback"));
+});
+
+test("an agency's counts by neither read: its card without them, and never 0 open", async () => {
+  assert.match((await visit({ "home:agency-counts": LATE })).says, /Weather Office 40 rules 4 open/, "the RPC, when the view was not read");
+  const { says } = await visit({ "home:agency-counts": LATE, "home:agency-counts-rpc": LATE });
+  assert.match(says, /WEATH Weather Office/);
+  assert.doesNotMatch(says, /\d rules|\d open/);
+});
+
+test("nothing read at all: the page, its hero with dashes, and none of the strips", async () => {
+  const { says } = await visit(Object.fromEntries(Object.keys(LOADED).map((l) => [l, LATE])));
+  assert.match(says, /OFFICIALS —.*Follow the money/);
+  for (const [heading] of STRIPS) assert.ok(!says.includes(heading), heading);
+  assert.doesNotMatch(says, NONES);
 });

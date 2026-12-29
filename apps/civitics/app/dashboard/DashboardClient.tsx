@@ -70,8 +70,9 @@ type OpenProposal = {
 type ActivityRow = { path: string; views: number };
 
 interface DashboardClientProps {
-  openProposals: OpenProposal[];
-  openProposalCount: number;
+  /** null, as the count below, when it was not read: its part is left out (FIX-1584). */
+  openProposals: OpenProposal[] | null;
+  openProposalCount: number | null;
   tab: "transparency" | "operations";
   initialStatus: StatusData | null;
 }
@@ -803,7 +804,7 @@ function StatsSection({
 }: {
   database: NonNullable<ReturnType<typeof useDashboardData>["data"]>["status"]["database"];
   officialsBreakdown: OfficialsBreakdown;
-  openProposalCount: number;
+  openProposalCount: number | null;
   chordTotalFlowUsd: number;
   chordAvailable: boolean;
   dailyCounts: DailyCountsData;
@@ -854,7 +855,7 @@ function StatsSection({
         sparkline={officialsSpark}
         loading={officials === null}
       />
-      <StatCard
+      {openProposalCount !== null && <StatCard
         icon={<ScrollText size={16} />}
         label="Open Proposals"
         value={openProposalCount}
@@ -871,7 +872,7 @@ function StatsSection({
         }
         sparkline={openProposalsSpark}
         loading={false}
-      />
+      />}
       <StatCard
         icon={<Vote size={16} />}
         label="Votes"
@@ -2717,7 +2718,7 @@ export function DashboardClient({
         />
 
         {/* ── Comment Periods ── */}
-        <CommentPeriodsSection openProposals={openProposals} />
+        {openProposals && <CommentPeriodsSection openProposals={openProposals} />}
 
         {/* ── Donation Flows ── */}
         <ConnectionHighlightsSection chordFlows={data?.chordFlows ?? []} />
@@ -2772,8 +2773,8 @@ export function DashboardClient({
         chordTotalFlowUsd={chordTotalFlowUsd}
       />
 
-      {/* ── Site Activity ── */}
-      <ActivitySection activity={topPages} totalViews={totalViews} lookbackDays={lookbackDays} />
+      {/* ── Site Activity ── not there until its section is read (FIX-1584) */}
+      {activitySectionData && <ActivitySection activity={topPages} totalViews={totalViews} lookbackDays={lookbackDays} />}
 
       {/* ── Development Progress ── */}
       <DevelopmentProgressSection />

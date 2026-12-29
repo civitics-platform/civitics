@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 // The edge holds this page for everyone, so it is read as nobody (FIX-1583). Without
 // the next line Next would keep these reads for a year: no cookies() call tells it not to.
 export const fetchCache = "force-no-store";
-// degraded-ok: no list of its own, only strips; two of them still say "none" when they were not read (FIX-1584)
+// degraded-ok: no list of its own, only strips; one that was not read is left out, and "none" is a read that found none
 
 import { redirect } from "next/navigation";
 import { createPublicClient, agencyFullName } from "@civitics/db";
@@ -22,7 +22,6 @@ import { AgenciesRow } from "./components/home/AgenciesRow";
 import { listInvestigationsForHome } from "./investigations/_lib/home";
 import type { HomeStats, HomeOfficialCardData, CommonsThread } from "./components/home/types";
 import type { ProposalCardData } from "./proposals/components/ProposalCard";
-import type { AgencyRow } from "./agencies/page";
 import type { EntityTag } from "./components/tags/EntityTags";
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
@@ -287,9 +286,12 @@ export default async function HomePage({
     };
   }
 
+  // FIX-1584: a strip is null when a read it is made of did not come, and is left
+  // out below. An empty one was read, and says that there are none.
+
   // ── Proposal fallback: if no open comment periods, show most recent ────────
-  let rawProposals: ProposalCardData[] = ((openProposalsRes.data ?? []) as ProposalRow[]).map(toCardShape);
-  if (rawProposals.length === 0) {
+  let rawProposals = (openProposalsRes.data as ProposalRow[] | null)?.map(toCardShape) ?? null;
+  if (rawProposals?.length === 0) {
     const { data: fallback } = await withDbTimeout(
       supabase
         .from("proposals")
@@ -305,8 +307,7 @@ export default async function HomePage({
   // ── Wave 2: officials + agency stats + proposal enrichment (parallel) ──────
   // .in() bounded: the homepage proposal strip is `.limit(6)` (fallback
   // `.limit(3)`), max 6 — feeds both enrichment reads below — FIX-902
-  const proposalIds = rawProposals.map((p) => p.id);
-  const agencyRows = agencyRowsRes.data ?? [];
+  const proposalIds = (rawProposals ?? []).map((p) => p.id);
 
   const [officialsRes, summaryRes, tagsRes, agencyCountsMvRes] = await timed("wave2", () => Promise.all([
     withDbTimeout(
@@ -360,28 +361,31 @@ export default async function HomePage({
         // db-timeout-exempt: enclosed in the generic-typed withDbTimeout<...>( above (regex can't see it).
         .from("homepage_agency_counts_mv")
         .select("agency_id,total,open"),
-      1000
+      1000,
+      "home:agency-counts",
     ),
   ]));
 
   if (agencyCountsMvRes.error) {
     console.error("agency counts MV read error:", agencyCountsMvRes.error.message);
   }
-  let agencyCountsRows = agencyCountsMvRes.data ?? [];
-  if (agencyCountsRows.length === 0) {
+  let agencyCountsRows = agencyCountsMvRes.data;
+  if (!agencyCountsRows || agencyCountsRows.length === 0) {
     // FIX-330 fallback — MV missing or empty (fresh DB, post-truncate, etc.).
     // Falls back to the FIX-303 RPC at its prior 2000ms request-path budget.
     const agencyCountsRes = await withDbTimeout<{ data: { agency_id: string; total: number | string; open: number | string }[] | null; error: { message: string } | null }>(
       // db-timeout-exempt: enclosed in the generic-typed withDbTimeout<...>( above (regex can't see it).
       sbAny.rpc("get_proposal_counts_by_agency"),
-      2000
+      2000,
+      "home:agency-counts-rpc",
     );
     if (agencyCountsRes.error) {
       console.error("agency counts RPC error:", agencyCountsRes.error.message);
     }
-    agencyCountsRows = agencyCountsRes.data ?? [];
+    agencyCountsRows = agencyCountsRes.data;
   }
-  const agencyCountsMap = new Map<string, { total: number; open: number }>(
+  // null when neither was read: the cards are drawn without their counts.
+  const agencyCountsMap = agencyCountsRows && new Map<string, { total: number; open: number }>(
     agencyCountsRows.map((r) => [
       r.agency_id,
       { total: Number(r.total), open: Number(r.open) },
@@ -409,7 +413,8 @@ export default async function HomePage({
             .from("official_homepage_stats_mv")
             .select("official_id,vote_count,donor_count,total_donations_cents")
             .in("official_id", officialIds),
-          2000
+          2000,
+          "home:official-stats",
         )
       )
     : { data: [] as OfficialStatRow[] };
@@ -440,7 +445,7 @@ export default async function HomePage({
   // Re-apply the ranking ORDER on the read; resolve each row's entity to a
   // label + href via the shared resolver (FIX-597, src/lib/entity-labels — one
   // batched query per present entity_type). Never blocks the page — on
-  // timeout/empty the module renders its sparse state.
+  // timeout the module is left out; with few threads it renders its sparse state.
   type CommonsRow = {
     comment_id: string;
     entity_type: string;
@@ -463,14 +468,21 @@ export default async function HomePage({
         .order("bridge_score", { ascending: false, nullsFirst: false })
         .order("last_activity_at", { ascending: false })
         .limit(8),
-      2000
+      2000,
+      "home:commons",
     )
   );
+  let commonsRead = (commonsRes as { data: CommonsRow[] | null }).data !== null;
   const commonsRows = ((commonsRes as { data: CommonsRow[] | null }).data ?? []).filter(
     (r): r is CommonsRow => isCommonsEntityType(r.entity_type)
   );
   // Shared resolver (FIX-597): one batched label query per present entity_type.
-  const commonsLabels = await resolveEntityLabels(sbAny, commonsRows);
+  // A thread with no label is not drawn, so a label not read is a thread missing.
+  const commonsLabels = await resolveEntityLabels(sbAny, commonsRows, async (query, label) => {
+    const res = await withDbTimeout(query, 2000, `home:${label}`);
+    if (res.error) commonsRead = false;
+    return res;
+  });
   const commonsThreads: CommonsThread[] = [];
   for (const r of commonsRows) {
     if (commonsThreads.length >= 6) break;
@@ -495,10 +507,10 @@ export default async function HomePage({
 
   // ── Investigations: cited case-file band (FIX-711) ─────────────────────────
   // Capped reuse of the /investigations index query shape (no new MV/RPC).
-  // Fail-soft like every other module: on timeout the loader returns [] and the
-  // band renders its empty state. Franklin's synthetic case files are labeled,
-  // not excluded (SF-P2).
-  const investigations = (await timed("wave_investigations", () => listInvestigationsForHome(4))) ?? [];
+  // Fail-soft like every other module: on timeout the loader returns null and the
+  // band is left out. Franklin's synthetic case files are labeled, not excluded
+  // (SF-P2).
+  const investigations = await timed("wave_investigations", () => listInvestigationsForHome(4));
 
   // ─── Shape data ────────────────────────────────────────────────────────────
 
@@ -515,7 +527,9 @@ export default async function HomePage({
     spending:  num(mvStats?.spending_records_count),
   };
 
-  // Officials → HomeOfficialCardData
+  // Officials → HomeOfficialCardData. The ledger is who voted most, and its numbers:
+  // without the stats it would be any four people, each with a dash for a zero.
+  const officialsRead = officialsRes.data !== null && officialStatsTyped.data !== null;
   const featuredOfficials: HomeOfficialCardData[] = topOfficials.map((o) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const jurisdiction = o.jurisdictions as any;
@@ -550,7 +564,7 @@ export default async function HomePage({
     if (!tagsMap[eid]) tagsMap[eid] = [];
     tagsMap[eid]!.push(t);
   }
-  const featuredProposals: ProposalCardData[] = rawProposals.map((p) => {
+  const featuredProposals = rawProposals?.map((p): ProposalCardData => {
     const acronym = p.metadata?.agency_id ?? null;
     return {
       ...p,
@@ -560,10 +574,10 @@ export default async function HomePage({
     };
   });
 
-  // Agencies → AgencyRow[]
-  const featuredAgencies: AgencyRow[] = agencyRows.map((agency) => {
+  // Agencies → ListedAgency[]
+  const featuredAgencies = agencyRowsRes.data?.map((agency) => {
     const key = agency.acronym ?? agency.name;
-    const counts = agencyCountsMap.get(key) ?? { total: 0, open: 0 };
+    const counts = agencyCountsMap ? agencyCountsMap.get(key) ?? { total: 0, open: 0 } : null;
     const meta = agency.metadata as Record<string, unknown> | null;
     return {
       id: agency.id,
@@ -573,8 +587,8 @@ export default async function HomePage({
       agency_type: agency.agency_type,
       website_url: agency.website_url ?? null,
       description: agency.description ?? null,
-      totalProposals: counts.total,
-      openProposals: counts.open,
+      totalProposals: counts?.total,
+      openProposals: counts?.open,
       isFeatured: meta?.["is_whitehouse"] === true,
       is_synthetic: (agency as { is_synthetic?: boolean }).is_synthetic ?? false,
     };
@@ -589,13 +603,13 @@ export default async function HomePage({
       <main id="main-content">
         <Hero stats={stats} receiptDate={receiptDate} />
         <PledgeBand />
-        <ClosingSoonPanel proposals={featuredProposals} nowIso={now} activeCount={stats.proposals} />
-        <OfficialsLedger officials={featuredOfficials} />
-        <InvestigationsBand items={investigations} />
-        <Commons threads={commonsThreads} nowIso={now} />
+        {featuredProposals && <ClosingSoonPanel proposals={featuredProposals} nowIso={now} activeCount={stats.proposals} />}
+        {officialsRead && <OfficialsLedger officials={featuredOfficials} />}
+        {investigations && <InvestigationsBand items={investigations} />}
+        {commonsRead && <Commons threads={commonsThreads} nowIso={now} />}
         <GraphBand />
         <FranklinBand />
-        <AgenciesRow agencies={featuredAgencies} />
+        {featuredAgencies && <AgenciesRow agencies={featuredAgencies} />}
       </main>
       {/* FIX-223: per-phase timings (ms). Inspect with
           JSON.parse(document.getElementById('__perf').textContent) */}

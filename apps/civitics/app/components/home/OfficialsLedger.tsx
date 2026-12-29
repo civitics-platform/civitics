@@ -45,7 +45,7 @@ export function OfficialsLedger({ officials }: { officials: HomeOfficialCardData
         </p>
 
         {officials.length === 0 ? (
-          <p className="text-sm text-ink-soft">Officials data unavailable right now.</p>
+          <p className="text-sm text-ink-soft">No officials on the record yet.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse">

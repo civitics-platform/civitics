@@ -1,12 +1,13 @@
 import Link from "next/link";
-import type { AgencyRow } from "../../agencies/page";
+import type { ListedAgency } from "../../agencies/page";
 
 /**
  * Agencies row — compact paper-card grid in the record style. Same agency
  * rows + proposal counts the old AgencyCard grid showed, restyled for the
- * homepage only (the full AgencyCard keeps serving /agencies).
+ * homepage only (the full AgencyCard keeps serving /agencies). An agency whose
+ * counts were not read has no line of them (FIX-1584).
  */
-export function AgenciesRow({ agencies }: { agencies: AgencyRow[] }) {
+export function AgenciesRow({ agencies }: { agencies: ListedAgency[] }) {
   return (
     <section className="border-b border-rule py-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -27,7 +28,7 @@ export function AgenciesRow({ agencies }: { agencies: AgencyRow[] }) {
         </p>
 
         {agencies.length === 0 ? (
-          <p className="text-sm text-ink-soft">Agency data unavailable right now.</p>
+          <p className="text-sm text-ink-soft">No agencies on the record yet.</p>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {agencies.map((a) => (
@@ -42,12 +43,14 @@ export function AgenciesRow({ agencies }: { agencies: AgencyRow[] }) {
                 <span className="mt-3 line-clamp-2 text-sm font-semibold leading-snug text-ink group-hover:text-accent transition-colors">
                   {a.name}
                 </span>
-                <span className="mt-auto flex items-baseline justify-between gap-2 pt-4 font-mono text-[11px] tabular-nums text-ink-soft">
-                  <span>{a.totalProposals > 0 ? `${a.totalProposals.toLocaleString("en-US")} rules` : "—"}</span>
-                  <span className={a.openProposals > 0 ? "font-bold text-accent" : ""}>
-                    {a.openProposals > 0 ? `${a.openProposals.toLocaleString("en-US")} open` : "0 open"}
+                {a.totalProposals !== undefined && a.openProposals !== undefined && (
+                  <span className="mt-auto flex items-baseline justify-between gap-2 pt-4 font-mono text-[11px] tabular-nums text-ink-soft">
+                    <span>{a.totalProposals > 0 ? `${a.totalProposals.toLocaleString("en-US")} rules` : "—"}</span>
+                    <span className={a.openProposals > 0 ? "font-bold text-accent" : ""}>
+                      {a.openProposals > 0 ? `${a.openProposals.toLocaleString("en-US")} open` : "0 open"}
+                    </span>
                   </span>
-                </span>
+                )}
               </Link>
             ))}
           </div>

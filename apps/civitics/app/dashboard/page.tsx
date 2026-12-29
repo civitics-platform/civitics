@@ -4,7 +4,7 @@
 // rule for /dashboard in next.config.mjs (30 min s-maxage + SWR), which gives
 // us most of the ISR benefit without depending on build-time data fetching.
 export const dynamic = "force-dynamic";
-// degraded-ok: no list of its own; its open comment periods still say "none" when they were not read (FIX-1584)
+// degraded-ok: no list of its own; a part that was not read is left out, and "none" is a read that found none
 
 import { createAdminClient } from "@civitics/db";
 import { PageHeader, TabBar } from "@civitics/ui";
@@ -36,7 +36,10 @@ type OpenProposal = {
 // `proposals` (verified against a live `open_comment` row, FIX-206).
 // PostgREST: `metadata->>comment_period_end` for filter / order, and
 // `metadata->comment_period_end` to read it back through .select().
-async function getOpenProposals(): Promise<OpenProposal[]> {
+//
+// null when it was not read, here and in the two below (FIX-1584): the edge holds
+// this page for half an hour, and "none" is for a read that found none.
+async function getOpenProposals(): Promise<OpenProposal[] | null> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = createAdminClient() as any;
@@ -54,15 +57,16 @@ async function getOpenProposals(): Promise<OpenProposal[]> {
       3000,
       "dashboard:open-proposals",
     );
+    if (!data) return null;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (data ?? []).map((p: any) => ({
+    return data.map((p: any) => ({
       id: p.id as string,
       title: p.title as string,
       agency: (p.metadata?.agency_id as string | undefined) ?? "Federal Agency",
       comment_period_end: (p.metadata?.comment_period_end as string) ?? "",
     }));
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -80,7 +84,7 @@ async function getOpenProposals(): Promise<OpenProposal[]> {
 // materialization. Note the FIX-206 precedent (cheap `estimated` counts)
 // applies to UNFILTERED big-table counts, where the estimate is
 // `pg_class.reltuples`; on a filtered count there is no such shortcut.
-async function getOpenProposalCount(): Promise<number> {
+async function getOpenProposalCount(): Promise<number | null> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = createAdminClient() as any;
@@ -94,9 +98,9 @@ async function getOpenProposalCount(): Promise<number> {
       3000,
       "dashboard:open-proposal-count",
     );
-    return count ?? 0;
+    return count ?? null;
   } catch {
-    return 0;
+    return null;
   }
 }
 
@@ -190,10 +194,9 @@ async function getInitialStatus(): Promise<StatusData | null> {
   }
 }
 
-async function getBrowsingFlows(): Promise<{
-  transitions: PathTransition[];
-  entryPages: EntryPage[];
-}> {
+type BrowsingFlows = { transitions: PathTransition[] | null; entryPages: EntryPage[] | null };
+
+async function getBrowsingFlows(): Promise<BrowsingFlows> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = createAdminClient() as any;
@@ -215,18 +218,18 @@ async function getBrowsingFlows(): Promise<{
     ]);
     type TRow = { from_page: string; to_page: string; sessions: number | string };
     type ERow = { page: string; sessions: number | string };
-    const transitions: PathTransition[] = (tRows ?? []).map((r: TRow) => ({
+    const transitions = tRows?.map((r: TRow): PathTransition => ({
       from_page: r.from_page,
       to_page: r.to_page,
       sessions: Number(r.sessions),
-    }));
-    const entryPages: EntryPage[] = (eRows ?? []).map((r: ERow) => ({
+    })) ?? null;
+    const entryPages = eRows?.map((r: ERow): EntryPage => ({
       page: r.page,
       sessions: Number(r.sessions),
-    }));
+    })) ?? null;
     return { transitions, entryPages };
   } catch {
-    return { transitions: [], entryPages: [] };
+    return { transitions: null, entryPages: null };
   }
 }
 
@@ -254,7 +257,7 @@ export default async function DashboardPage({
   const [openProposals, openProposalCount, browsingFlows, initialStatus] = await Promise.all([
     getOpenProposals(),
     getOpenProposalCount(),
-    isOps ? getBrowsingFlows() : Promise.resolve({ transitions: [] as PathTransition[], entryPages: [] as EntryPage[] }),
+    isOps ? getBrowsingFlows() : Promise.resolve<BrowsingFlows>({ transitions: null, entryPages: null }),
     getInitialStatus(),
   ]);
 
@@ -304,12 +307,14 @@ export default async function DashboardPage({
           {/* Operations-only: Browsing Flows + Moderation */}
           {isOps && (
             <div className="mt-6 space-y-6">
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <BrowsingFlowsSection
-                  transitions={browsingFlows.transitions}
-                  entryPages={browsingFlows.entryPages}
-                />
-              </div>
+              {(browsingFlows.transitions || browsingFlows.entryPages) && (
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <BrowsingFlowsSection
+                    transitions={browsingFlows.transitions}
+                    entryPages={browsingFlows.entryPages}
+                  />
+                </div>
+              )}
               <ModerationSection />
             </div>
           )}

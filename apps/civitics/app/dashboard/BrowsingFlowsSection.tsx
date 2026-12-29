@@ -12,9 +12,10 @@ export type EntryPage = {
   sessions: number;
 };
 
+/** null: not read, and left out. */
 type Props = {
-  transitions: PathTransition[];
-  entryPages: EntryPage[];
+  transitions: PathTransition[] | null;
+  entryPages: EntryPage[] | null;
 };
 
 function pathIcon(page: string): string {
@@ -44,8 +45,8 @@ function pathLabel(page: string): string {
 }
 
 export function BrowsingFlowsSection({ transitions, entryPages }: Props) {
-  const maxSessions = Math.max(1, ...transitions.map((t) => t.sessions));
-  const maxEntry = Math.max(1, ...entryPages.map((e) => e.sessions));
+  const maxSessions = Math.max(1, ...(transitions ?? []).map((t) => t.sessions));
+  const maxEntry = Math.max(1, ...(entryPages ?? []).map((e) => e.sessions));
 
   return (
     <SectionCard>
@@ -56,7 +57,7 @@ export function BrowsingFlowsSection({ transitions, entryPages }: Props) {
       />
 
       {/* Entry pages */}
-      <div className="mt-4">
+      {entryPages && <div className="mt-4">
         <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wide text-ink-soft">
           Where visitors start
         </p>
@@ -107,10 +108,10 @@ export function BrowsingFlowsSection({ transitions, entryPages }: Props) {
             })}
           </ul>
         )}
-      </div>
+      </div>}
 
       {/* Top transitions */}
-      <div className="mt-6 border-t border-rule/60 pt-4">
+      {transitions && <div className="mt-6 border-t border-rule/60 pt-4">
         <p className="mb-2 font-mono text-xs font-semibold uppercase tracking-wide text-ink-soft">
           Common next steps
         </p>
@@ -147,7 +148,7 @@ export function BrowsingFlowsSection({ transitions, entryPages }: Props) {
             })}
           </ul>
         )}
-      </div>
+      </div>}
 
       <p className="mt-4 border-t border-rule/60 pt-3 text-xs leading-relaxed text-ink-soft">
         Aggregate only. We store no IP, no user ID, and only ephemeral session
