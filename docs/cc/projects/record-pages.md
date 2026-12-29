@@ -78,6 +78,7 @@ steps:
   - {id: s5zzk, kind: cc, ref: "cc-514", title: "San Francisco's eleven say when their record ends; the Board's sources read", done: 2026-12-28}
   - {id: s5zzl, kind: cc, ref: "cc-517", title: "Illinois's state campaign money built and held (FIX-1563)", done: 2026-12-29}
   - {id: s5zzm, kind: cc, ref: "cc-518", title: "the cities' bills timed, a weekly pass built dry, and each list says how new it is", done: 2026-12-29}
+  - {id: s5zzn, kind: cc, ref: "cc-519", title: "a held page is read as nobody; a strip not read is left out (FIX-1583, FIX-1584)", done: 2026-12-29}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
