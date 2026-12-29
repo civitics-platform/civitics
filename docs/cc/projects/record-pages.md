@@ -76,6 +76,7 @@ steps:
   - {id: s5zzi, kind: cc, ref: "cc-512", title: "serving judges indexed; marked rows named nowhere; a row whose record ends says so", done: 2026-12-28}
   - {id: s5zzj, kind: cc, ref: "cc-513", title: "three more list pages say they didn't load; an extra never holds the first byte; the nav's Donors link (FIX-1575, FIX-1576)", done: 2026-12-28}
   - {id: s5zzk, kind: cc, ref: "cc-514", title: "San Francisco's eleven say when their record ends; the Board's sources read", done: 2026-12-28}
+  - {id: s5zzl, kind: cc, ref: "cc-517", title: "Illinois's state campaign money built and held (FIX-1563)", done: 2026-12-29}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -631,6 +632,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   2018-11-16 (FIX-1578), on prod since 03:24Z 12-28, on Craig's go. Nobody reads as serving there yet.
   Left to do: the Board from the city's Legistar site (FIX-1585;
   `docs/audits/2026-12-28-san-francisco-board-sources.md`). The Board turns over on 2027-01-08.
+- **cc-517** (s5zzl) built Illinois's state campaign money and held it (FIX-1563): two tables of its own,
+  loaded on the clone for 171 of our 178 officials there, dry until a switch is on, with a workflow that
+  starts by hand only. No page reads them and prod has neither table. The order for prod is in OPERATIONS
+  §State campaign money, Illinois. Left to do: that order, and Craig's verdicts on the seven not loaded
+  (`docs/audits/2026-12-28-il-campaign-money-not-loaded.md`). The legislature turns over on 2027-01-13.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

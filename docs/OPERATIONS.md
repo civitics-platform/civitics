@@ -1191,6 +1191,7 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:courts` | CourtListener → federal judges' names, and court opinions | Free |
 | `data:federal-judges` | Federal Judicial Center → which federal judges serve, on which court, since when; dry until switched on (cc-507; see "Which federal judges serve" below) | Free |
 | `data:council-membership` | Seattle's, San Francisco's and Austin's own office records → who sits on the council, since when, under which title; dry until switched on (cc-508; see "Who sits on a city's council" below) | Free |
+| `data:state-campaign:il` | Illinois State Board of Elections → what our Illinois legislators and governor raised for state office, and from whom; dry until switched on (FIX-1563; see "State campaign money, Illinois" below) | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
 | `data:ai-summaries` | AI plain-language summaries via Claude Haiku | ~$0.035/run |
 | `data:tag-ai` | AI-based topic/issue classification | ~$0.60/run |
@@ -8036,6 +8037,112 @@ is recommended, in
 [`docs/audits/2026-12-28-san-francisco-board-sources.md`](audits/2026-12-28-san-francisco-board-sources.md).
 And the graph's path finder can still name a marked row (FIX-1580); cc-512 took the name out of every
 other reader (FIX-1579).
+
+### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517)
+
+What our Illinois legislators and the governor raised for state office, by two-year cycle, and who
+gave it. The code is `packages/data/src/pipelines/state-campaign/`: `rules.ts` says what a line means,
+`files.ts` fetches and reads, `plan.ts` adds up, `store.ts` compares and writes, `index.ts` runs. By
+hand: `pnpm --filter @civitics/data data:state-campaign:il`.
+
+**Where it is.** On the clone alone, loaded from the files of 2026-12-28: 1,052 rows of totals for 171
+officials, and 86,423 donor rows, 12.7 MB together. Its two tables are not a migration: the file is held at
+`supabase/held/fix1563_state_campaign_money.sql`. No page reads them.
+
+**The source** is seven of the files at
+[elections.il.gov/campaigndisclosuredatafiles](https://elections.il.gov/campaigndisclosuredatafiles/),
+1.3 GB, made new each morning at about 14:10Z. No key and no fee. **They hold donors' home addresses.**
+The code steps over address, occupation and employer cells by offset and never makes a string of one.
+The files stay in the temp folder they went to: never commit one, cut a fixture from one, or upload one.
+The run does not delete the folder; do that when you are done with it.
+
+By statute ([10 ILCS 5/9-17](https://www.ilga.gov/documents/legislation/ilcs/documents/001000050K9-17.htm))
+nobody may sell or use what is copied from the reports to solicit contributions or for business
+solicitation. The sentence for a page is `ILLINOIS_MONEY_USE_LINE` in
+`apps/civitics/src/lib/state-office-money.ts`, with the source's line beside it.
+
+**The two tables.** Nothing goes into `financial_relationships`, `financial_entities` or
+`entity_connections`, so no rollup, crawl, tag or graph sees this money.
+
+- `state_campaign_totals`: one row an official, state and cycle.
+- `state_campaign_donors`: that pair's first 100 named donors, by dollars.
+
+What each column holds is in its COMMENT. Three things to know before printing one:
+
+- **The parts and the total are the standing reports'.** Gifts reported ahead of the next report
+  (Illinois's A-1, for $1,000 or more) are in `notices_cents` and `notices_in_kind_cents` instead.
+- **`own_gifts_cents`, `own_loans_cents`, `named_donors` and the donor list count those notices too.** So a
+  share such as "his own money" is over `state_total_cents + notices_cents`.
+- **In-kind is in no total.** The state keeps it apart, and so do the columns.
+
+**The rules.** They are [cc-495's audit](audits/2026-12-26-state-campaign-money.md)'s.
+`scripts/read-il-campaign-money.mjs` still gives the same figures, and a test runs both over the same cases.
+
+- **Counted:** every receipt the state has not marked `Archived`. It marks a row when a later filing
+  replaces it, so an A-1 goes once the quarterly report carries it.
+- **Cycle:** 2025 and 2026 are 2026, by the receipt's date, or by a report's last day.
+- **Whose committee:** office, district and party must match the state's candidate record, with an
+  election for that seat: its last winner, or someone on its next ballot. Then the name must agree.
+  Never the name alone. A committee tied to two names, or matched to two of our officials, is nobody's.
+- **A donor is a name.** Two people of one name who gave to one official in one cycle are one row. The
+  spelling shown is the newest gift's.
+- **Its kind:** `candidate`, a person whose name reads as the official's; `person`, filed with a first name;
+  `committee`, when most of its dollars were filed as transfers in; `organization`, the rest.
+- **The candidate's own money** is what a person of the official's name gave or lent to the official's own
+  committee. Nicknames count, and "Jr." and "Sr." are ignored, so a parent of the same name counts too: on the
+  clone four donors filed as "Sr." do (Sims, Coffey, Harris, McClure), for $7,000 together.
+- **`itemized_agrees`** is false where our sum of the itemized rows is not the state's. The row is kept.
+
+**The seven not loaded** are in
+[`docs/audits/2026-12-28-il-campaign-money-not-loaded.md`](audits/2026-12-28-il-campaign-money-not-loaded.md),
+with why, for Craig's verdicts. Every run prints its own list.
+
+**The switch.** A run writes only while `pipeline_state` `state_campaign_il_apply` reads exactly
+`{"enabled": true}`. Otherwise it is dry: it prints the plan and writes nothing, no `data_sync_log` row
+either. `scripts/state-campaign-il-switch-on.sql` writes the row and `-off.sql` takes it out.
+
+**What an applied run writes.** One transaction makes Illinois's rows in the two tables equal the plan,
+reads them back, and rolls back if they differ. A row that is the same already is not touched, so a second
+run over the same files writes nothing. It vacuums both tables after, and leaves one `data_sync_log` row
+(pipeline `state_campaign_il`). An official who has left office is not in our list, so their rows go.
+
+**When a run refuses,** it writes nothing and exits 1:
+
+- a file whose columns have changed, or seven files of two days (fetched across a morning's remake);
+- under 6,000,000 receipts, or more than one in a thousand without the cells they should have;
+- under nine in ten of our officials with a committee, or of the totals since 2012 equal to the state's.
+
+**January.** The rule reads from the day which elections seat an office. The legislature turns over on the
+second Wednesday of January (2027-01-13) and the governor on the second Monday. From that day the winners of
+2026 hold the seats, and only 145 of today's 178 rows match, so the run refuses and last month's rows stay
+until our list of legislators has the new members.
+
+**The arguments.** `--dir <folder>` reads files already fetched; their day comes from the `.headers` file
+beside each, as this run and `curl -D` write them, or from `--file-date YYYY-MM-DD`. `--dry-run` holds
+whatever the switch says. `--plan <file>` writes the counts, the unmatched and every totals row, and no donor.
+`data:state-campaign:il:prod` runs against prod under the supervised session's claim; with `--dry-run` it
+takes none. `:ci` is the workflow's: it gives way to a held session just before its write, with a `skipped` row.
+
+**What a runner needs.** 1.3 GB of disk, about 560 MB of memory, and under a minute of work. The rest is the
+state's server: about 25 minutes, because it gives one client about 0.8 MB a second.
+
+**The order for prod.** Each step waits for the one before it.
+
+1. `git mv` the held file into `supabase/migrations/` under the next version, change its header's first
+   paragraph and `fix1563-state-campaign-ddl.test.ts`'s first case to say so, and push it as class P
+   (`pnpm db:push:prod`). Its revert goes to `scripts/`.
+2. From the primary's `packages/data`, `pnpm run data:state-campaign:il:prod -- --dry-run`. It fetches the files
+   and prints their folder. Read the counts, the unmatched, and the governor's five cycles against the audit.
+3. `scripts/state-campaign-il-switch-on.sql`, by the gated line in its header.
+4. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "Illinois state campaign money" --then "pnpm run data:state-campaign:il:prod -- --dir <that folder>"`.
+   Then step 2 again with `--dir`: it plans nothing. Delete the folder.
+5. The workflow, `.github/workflows/state-campaign-il.yml`. It starts by hand only. Run it once: whether the
+   state's site answers a GitHub runner is not known. Then give it its monthly slot, a `job_registry` row
+   and the canary's line, in one change.
+6. The page.
+
+**The way back.** `scripts/state-campaign-il-switch-off.sql` stops the writes. The revert beside the held file
+drops both tables, which nothing else reads; on prod that is destructive SQL and waits for Craig's word.
 
 ### Windows-Specific: Exit Code Fix
 
