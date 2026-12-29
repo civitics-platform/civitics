@@ -212,6 +212,11 @@ now pre-fetches existing metadata for its update targets and merges client-side
 metadata the same way — PostgREST cannot express a server-side jsonb merge, so
 this has to be done in the writer.
 
+**The state's list decides who serves (FIX-1590).** `openstates-bulk/membership.ts` runs right after the bulk
+import and marks a row its state's list no longer names: not active, `former`, `metadata.left_list`. The
+shared writer never makes a row with that key active; only the pass does. Dry until
+`pipeline_state.state_legislators_apply` is on: `docs/OPERATIONS.md` §Who serves in a state legislature.
+
 ### Census TIGER districts (FIX-160, FIX-217)
 - SLD-U, SLD-L and CD119, **per state** (no nationwide CD bundle), from
   `www2.census.gov/geo/tiger/TIGER2024/`. Persisted as `jurisdictions` rows with

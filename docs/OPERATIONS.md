@@ -7977,6 +7977,71 @@ back all 357 changed rows exactly. Prod's applied plan is
 `../../docs/audits/2026-12-27-federal-judges-prod-plan.json`. Read dry on 2026-12-28, it would put back
 all 474.
 
+### Who serves in a state legislature (state-legislators) (FIX-1590, cc-520)
+
+`pipelines/openstates-bulk/membership.ts` runs in the nightly right after the bulk import of the state
+legislators, on the files that import has just fetched, and by hand as
+`pnpm --filter @civitics/data data:state-legislators`. `membership-plan.ts` says what to write.
+
+**Where it is on.** The clone, since cc-520. On prod it is dry: the switch is absent. Read on 2026-12-29,
+prod showed 8,146 legislators as serving, and 697 of them were not on their state's list
+([`docs/audits/2026-12-29-state-legislators-lists.md`](audits/2026-12-29-state-legislators-lists.md)).
+
+**The rule.** The state's list decides who serves: `data.openstates.org/people/current/<state>.csv`, by the
+OpenStates id and never by name.
+
+| the row | what a run writes |
+|---|---|
+| its id is not on its state's list | not active, `former`, and `metadata.left_list`: the day of the run that found it, `YYYY-MM-DD`, never moved by a later run. No `term_end`: the day they left is not known |
+| it holds `left_list` and the list names it again | active, `elected`, and the key goes |
+| it has no OpenStates id | never read |
+| it also holds a member of Congress's, a federal judge's or a council member's key | nothing: that pass decides it. The run names it |
+
+A person the source gave a new id is one row that left and one that came. Nothing merges them.
+
+**When nothing is decided.** A chamber whose list names fewer than nine tenths of its seats
+(`legislature-shapes.ts`) is left as it is, whoever left or came back, and the log row names it under
+`under_floor`. So is a state whose file was not fetched whole or not parsed, under `not_read`: the nightly
+records the pass `failed` and stays green. A file that ends before the length its answer states counts as
+not fetched, for the import too. A failed read or write of ours turns the phase red.
+
+**The import and the weekly API run never make a marked row active** (`openstates/writer.ts`): only this pass
+does. So with the switch off, a marked row stays marked even if its person is back on the list.
+
+**The lists run behind.** After November's elections a list changed 8 to 22 days after the members took their
+seats, most of them state by state in the order of the alphabet. Until a list changes we show whom it names.
+
+**The switch.** The pass writes only while `pipeline_state` `state_legislators_apply` reads exactly
+`{"enabled": true}`. Otherwise it is dry and writes only its own `data_sync_log` row (pipeline
+`state_legislators`), with `metadata.dry_run: true`. `scripts/state-legislators-switch-on.sql` writes the row
+and `-off.sql` takes it out.
+
+**The arguments.** `--dry-run` holds whatever the switch says. `--plan <file>` writes the whole plan, each
+row with its `before`. `--feed <folder>` reads kept files (`mi.csv`) and asks for nothing; without it a run by
+hand makes one request a state, about ten seconds in all. `data:state-legislators:prod` runs against prod
+under the supervised session's claim; with `--dry-run` it takes none. A second run over the same lists plans
+nothing.
+
+**On prod, in this order,** from the primary's `packages/data`:
+
+1. `pnpm run data:state-legislators:prod -- --dry-run --plan <plan-dry.json>`. Read each chamber's count
+   against the audit's table, and `under_floor` and `not_read`. Over 2,000 to mark means a short file got
+   past the floor: stop.
+2. Craig's go, on those counts.
+3. `scripts/state-legislators-switch-on.sql`, by the gated line in its header.
+4. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "state legislators" --then "pnpm run data:state-legislators:prod -- --plan <plan-applied.json>"`.
+   `failed: 0`. Commit the plan beside the audit: it is what `--undo` reads.
+5. Step 1 again: it plans nothing.
+
+An official's page, a district's and the directory follow within five minutes. The chambers' own pages, the
+search and the sitemap follow at the next 06:03Z daily.
+
+**The way back.** `scripts/state-legislators-switch-off.sql` first, or the next nightly writes it all again.
+Then `pnpm run data:state-legislators:prod -- --undo <plan-applied.json>`: each row gets its `before` where it
+still reads what the run wrote, and one written since is left and named by id. The nightly keeps no plan
+file, so a row it marked later is not in that one: its `left_list` is a later day. On the clone the undo put
+back all 690 rows exactly.
+
 ### Who sits on a city's council (council-membership) (FIX-1571, FIX-1574, FIX-1578, cc-508, cc-514)
 
 `pipelines/legistar/council-membership.ts` runs in the nightly's weekly block, right after the
@@ -8277,9 +8342,9 @@ run over the same files writes nothing. It vacuums both tables after, and leaves
 **January.** The rule reads from the day which elections seat an office. The legislature turns over on the
 second Wednesday of January (2027-01-13) and the governor on the second Monday. From that day the winners of
 2026 hold the seats, and only 145 of today's 178 rows match, so the run refuses and last month's rows stay
-until `data:states` has brought the new members. Nothing marks a legislator who has left: every row with an
-`openstates_id` reads active. This run stores nothing for them, because they match no seat, and their earlier
-rows go.
+until `data:states` has brought the new members, whom the state's list may name weeks late. A legislator who
+has left reads active until the pass in §Who serves in a state legislature is switched on. This run stores
+nothing for them, because they match no seat, and their earlier rows go.
 
 **The arguments.** `--dir <folder>` reads files already fetched; their day comes from the `.headers` file
 beside each, as this run and `curl -D` write them, or from `--file-date YYYY-MM-DD`. `--dry-run` holds
