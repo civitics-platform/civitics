@@ -175,9 +175,10 @@ const nextConfig = {
     //   PAGE ALLOWLIST (publicPages
     //   + `/` + /dashboard)         edge 300/600 (dashboard: 1800/3600)
     //   …but an in-app click on     no-store (FIX-1570, FIX-1575): the payload's
-    //   the seven list pages        200 leaves before their list is read
+    //   the six list pages          200 leaves before their list is read
     //   PINNED NO-STORE             /auth, /profile, /desk, /admin,
     //                               /dashboard/notifications, /initiatives*,
+    //                               /investigations* (FIX-1583),
     //                               /api/auth, /api/admin, /api/comments*,
     //                               userScopedApi (api/viewer et al.),
     //                               /api/positions (exact)
@@ -241,18 +242,23 @@ const nextConfig = {
     //                             tab (?mine=1 is its own cache key), /new and
     //                             /problem are auth-redirect pages, /[id] SSRs
     //                             isAuthor + the viewer's own engagement state.
+    //   investigations          — FIX-1583: a creator sees their own archived case
+    //                             files, an author their uncleared cards about a
+    //                             private person, a reader their own ratings.
     const userScopedPages = [
       "desk",
       "admin",
       "dashboard/notifications",
       "initiatives",
+      "investigations",
     ];
     // The page allowlist (FIX-796): viewer-independent public page prefixes.
-    // Every entry was verified to have NO cookies()/auth read in its SSR
+    // No page under one reads cookies() or builds a cookie client in its SSR
     // render path (per-viewer UI is client islands; engagement state hydrates
-    // from the no-store api/viewer overlay). Before adding a prefix here,
-    // verify the same — a viewer-dependent page in this list is the FIX-786
-    // incident. `/` (home) and /dashboard get exact-match rules below.
+    // from the no-store api/viewer overlay): `pnpm check:held-pages` fails one
+    // that does (FIX-1583), here, at `/` (home) and at /dashboard, which get
+    // exact-match rules below. A viewer-dependent page in this list is the
+    // FIX-786 incident.
     // NB: prefixes also cover sub-resources (RSC payloads, opengraph-image
     // routes) under them — all viewer-independent by the same audit.
     const publicPages = [
@@ -268,7 +274,6 @@ const nextConfig = {
       "graph",
       "commons",
       "franklin",
-      "investigations",
       "about",
     ];
     // FIX-1570, FIX-1575: the list pages rendered per request. A document whose list
@@ -279,7 +284,7 @@ const nextConfig = {
     // they carry no page, only its place in the tree.
     const listPages = [
       "officials", "proposals", "institutions", "jurisdictions",
-      "agencies", "commons", "investigations",
+      "agencies", "commons",
     ];
     return [
       {

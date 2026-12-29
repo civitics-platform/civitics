@@ -1,9 +1,11 @@
 export const dynamic = "force-dynamic";
+// The edge holds this page for everyone, so it is read as nobody (FIX-1583). Without
+// the next line Next would keep these reads for a year: no cookies() call tells it not to.
+export const fetchCache = "force-no-store";
 // degraded-ok: no list of its own, only strips; two of them still say "none" when they were not read (FIX-1584)
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createServerClient, agencyFullName } from "@civitics/db";
+import { createPublicClient, agencyFullName } from "@civitics/db";
 import { withDbTimeout } from "../src/lib/supabase-check";
 import { resolveEntityLabels, isCommonsEntityType } from "../src/lib/entity-labels";
 import { GlobalSearch } from "./components/GlobalSearch";
@@ -17,7 +19,7 @@ import { InvestigationsBand } from "./components/home/InvestigationsBand";
 import { GraphBand } from "./components/home/GraphBand";
 import { FranklinBand } from "./components/home/FranklinBand";
 import { AgenciesRow } from "./components/home/AgenciesRow";
-import { listInvestigationsForHome } from "./investigations/_lib/load";
+import { listInvestigationsForHome } from "./investigations/_lib/home";
 import type { HomeStats, HomeOfficialCardData, CommonsThread } from "./components/home/types";
 import type { ProposalCardData } from "./proposals/components/ProposalCard";
 import type { AgencyRow } from "./agencies/page";
@@ -105,8 +107,7 @@ export default async function HomePage({
     redirect("/auth/sign-in?error=auth");
   }
 
-  const cookieStore = await cookies();
-  const supabase = createServerClient(cookieStore);
+  const supabase = createPublicClient();
 
   const now = new Date().toISOString();
   const receiptDate = new Date().toLocaleDateString("en-US", {
@@ -497,7 +498,7 @@ export default async function HomePage({
   // Fail-soft like every other module: on timeout the loader returns [] and the
   // band renders its empty state. Franklin's synthetic case files are labeled,
   // not excluded (SF-P2).
-  const investigations = await timed("wave_investigations", () => listInvestigationsForHome(4));
+  const investigations = (await timed("wave_investigations", () => listInvestigationsForHome(4))) ?? [];
 
   // ─── Shape data ────────────────────────────────────────────────────────────
 

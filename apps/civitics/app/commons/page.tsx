@@ -7,15 +7,16 @@
 // ranking ORDER re-applied on the read (bridge DESC NULLS FIRST → court of
 // record, NEVER re-ranked by volume), same shared label resolver (FIX-597),
 // same chip set, and the same #comment-<id> anchored href per row. Server
-// component, force-dynamic to match how the homepage reads the MV (cookie
-// client, RLS).
+// component, force-dynamic to match how the homepage reads the MV.
 
 export const dynamic = "force-dynamic";
+// The edge holds this page for everyone, so it is read as nobody (FIX-1583). Without
+// the next line Next would keep these reads for a year: no cookies() call tells it not to.
+export const fetchCache = "force-no-store";
 
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cookies } from "next/headers";
-import { createServerClient } from "@civitics/db";
+import { createPublicClient } from "@civitics/db";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { assertListLoaded, lostRead, ownList } from "@/lib/degraded-render";
 import { resolveEntityLabels, isCommonsEntityType } from "@/lib/entity-labels";
@@ -64,8 +65,7 @@ type CommonsRow = {
 };
 
 export default async function CommonsIndexPage() {
-  const cookieStore = await cookies();
-  const supabase = createServerClient(cookieStore);
+  const supabase = createPublicClient();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sbAny = supabase as any;
 
@@ -90,7 +90,8 @@ export default async function CommonsIndexPage() {
   const commonsRows = rows.filter((r) => isCommonsEntityType(r.entity_type));
 
   // Shared resolver (FIX-597): one batched label query per present entity_type.
-  // A thread with no label is not drawn, so the labels are part of the list.
+  // A thread with no label is not drawn, so the labels are part of the list. Nor is
+  // one on an archived case file, whose creator alone may read its name.
   const labels = await resolveEntityLabels(sbAny, commonsRows, async (query, label) => {
     const res = await withDbTimeout(query, 3000, `commons:${label}`);
     if (res.error) lost.push(lostRead(`commons:${label}`, res.error));

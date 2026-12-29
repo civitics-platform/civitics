@@ -26,7 +26,8 @@
  * ready, so the list has settled by then (measured on `next start`, cc-513; what
  * is read late goes through extra.ts and components/Late.tsx). An in-app click
  * asks for the page's payload, whose 200 always leaves first, so next.config.mjs
- * keeps that answer out of the edge cache for these seven.
+ * keeps that answer out of the edge cache for these seven (and nothing at all of
+ * /investigations, which shows its viewer their own; FIX-1583).
  *
  * `withDbTimeout` resolves `{ data: null, error }` when a read runs out of
  * time — it never throws — and every page folds that into `.data ?? []`. On a

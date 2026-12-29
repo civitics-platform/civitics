@@ -1,6 +1,7 @@
 // Investigations MVP PR2 (FIX-579) — server-only SSR loaders for the index +
-// case-file pages. RLS does the visibility work: reads go through the CALLER's
-// cookie client (createServerClient), so an un-cleared private-person card is
+// case-file pages, which the edge does not hold (FIX-1583); the home page's own
+// four, which it does, are home.ts's. RLS does the visibility work: reads go
+// through the CALLER's cookie client (createServerClient), so an un-cleared private-person card is
 // invisible to everyone but its author (PR1 RLS). Contributor / author display
 // names are resolved with the SHARED comments admin resolver (fetchNameMap) — the
 // same server-side pattern the comment list uses to bypass the own-row users RLS
@@ -80,101 +81,6 @@ export async function listInvestigations(): Promise<OwnList<InvestigationListIte
       contributor_count: new Set([investigation.created_by, ...cards.map((c) => c.author_id)]).size,
     })),
   };
-}
-
-// ── Homepage band (FIX-711) ────────────────────────────────────────────────
-// Reuses the index query shape (same investigations + evidence_cards tables,
-// same anon-readable cookie-client reads, same is_featured DESC / created_at
-// DESC ordering) but capped to a handful of rows for the homepage budget, plus
-// a third capped read for the per-file citation count the mockup asks for. No
-// new MV/RPC. Synthetic case files are INCLUDED and labeled by the caller — the
-// homepage surfaces Franklin's seeded files with the SYNTHETIC mark (SF-P2),
-// never excluded.
-export type HomeInvestigation = {
-  id: string;
-  title: string;
-  /** the investigative question — the one-line summary shown on the card */
-  summary: string | null;
-  status: Investigation["status"];
-  isSynthetic: boolean;
-  evidenceCount: number;
-  citationCount: number;
-};
-
-export async function listInvestigationsForHome(limit = 4): Promise<HomeInvestigation[]> {
-  const cookieStore = await cookies();
-  const supabase = createServerClient(cookieStore);
-
-  const { data: rows } = await withDbTimeout(
-    supabase
-      .from("investigations")
-      .select("id, title, question, status, is_synthetic")
-      .order("is_featured", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(limit),
-    3000,
-    "investigations:home",
-  );
-  const investigations = (rows ?? []) as unknown as Array<{
-    id: string;
-    title: string;
-    question: string | null;
-    status: Investigation["status"];
-    is_synthetic: boolean | null;
-  }>;
-  if (investigations.length === 0) return [];
-
-  // .in() bounded: the investigations read above carries an explicit limit
-  // (100 for the list, `limit` for the home strip), max 100 — FIX-902
-  const ids = investigations.map((i) => i.id);
-  const { data: cards } = await withDbTimeout(
-    supabase.from("evidence_cards").select("id, investigation_id").in("investigation_id", ids),
-    3000,
-    "investigations:home-cards",
-  );
-  const cardRows = (cards ?? []) as Array<{ id: string; investigation_id: string }>;
-
-  const evidenceCount = new Map<string, number>();
-  const investigationByCard = new Map<string, string>();
-  for (const c of cardRows) {
-    evidenceCount.set(c.investigation_id, (evidenceCount.get(c.investigation_id) ?? 0) + 1);
-    investigationByCard.set(c.id, c.investigation_id);
-  }
-
-  // Citation count rolls up citations → their card → the card's investigation.
-  const citationCount = new Map<string, number>();
-  // FIX-902: chunked. `cardIds` is every evidence card across the investigations
-  // on this page — no per-investigation cap, so a handful of well-evidenced case
-  // files clears 200 on its own. A 414 zeroes the citation count on every card.
-  const cardIds = cardRows.map((c) => c.id);
-  if (cardIds.length > 0) {
-    const { rows: cites, complete } = await fetchChunkedByIds<{ evidence_card_id: string }>(
-      cardIds,
-      (ids, { label }) =>
-        withDbTimeout(
-          supabase.from("citations").select("evidence_card_id").in("evidence_card_id", ids),
-          3000,
-          label,
-        ),
-      { label: "investigations:home-citations" },
-    );
-    if (!complete) console.warn("investigations:home-citations — partial read; citation counts understated");
-    for (const ct of cites) {
-      const invId = investigationByCard.get(ct.evidence_card_id);
-      if (!invId) continue;
-      citationCount.set(invId, (citationCount.get(invId) ?? 0) + 1);
-    }
-  }
-
-  return investigations.map((inv) => ({
-    id: inv.id,
-    title: inv.title,
-    summary: inv.question,
-    status: inv.status,
-    isSynthetic: inv.is_synthetic ?? false,
-    evidenceCount: evidenceCount.get(inv.id) ?? 0,
-    citationCount: citationCount.get(inv.id) ?? 0,
-  }));
 }
 
 export type CaseFile = {

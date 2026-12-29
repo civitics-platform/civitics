@@ -107,6 +107,15 @@ jobs:
       - name: Render-timeout guard
         run: pnpm check:render-timeouts
 
+      # Blocking (FIX-1583) — a page the edge holds is rendered as nobody. Vercel's
+      # cache does not vary by cookie, so a page under `publicPages` in
+      # apps/civitics/next.config.mjs, `/` or /dashboard that calls cookies() or
+      # headers(), or builds a cookie client, itself or through a module it imports,
+      # hands one reader's page to everyone who asks next. Opt-out per call via
+      # `// viewer-read-ok: <reason>`. Reads the files only, no DB or secrets needed.
+      - name: Held-pages guard
+        run: pnpm check:held-pages:test && pnpm check:held-pages
+
       # Blocking (FIX-1000) — flags two workflow jobs that run the SAME work
       # under different NODE_OPTIONS / timeout-minutes with nothing recording
       # why. nightly.yml's fec-phase and fec-backfill.yml both reach

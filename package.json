@@ -47,6 +47,8 @@
     "check:reads": "node scripts/check-silent-reads.mjs",
     "check:render-timeouts": "node scripts/check-render-timeouts.mjs",
     "check:render-timeouts:test": "node scripts/test-check-render-timeouts.mjs",
+    "check:held-pages": "node scripts/check-held-pages.mjs",
+    "check:held-pages:test": "node scripts/test-check-held-pages.mjs",
     "check:workflow-parity": "node scripts/check-workflow-parity.mjs",
     "check:workflows": "node scripts/check-workflows-parse.mjs",
     "check:workflows:test": "node scripts/test-check-workflows-parse.mjs",

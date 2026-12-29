@@ -50,6 +50,17 @@ comes, in room kept for it, so that nothing moves (cc-513). The escape hatch is 
 `// db-timeout-exempt: <reason>` comment on the read line or the line above;
 keep it rare. Why it is a cost defense: playbook B4 (FIX-638, FIX-639).
 
+## A page the edge holds is read as nobody
+
+Vercel's cache does not vary by cookie. A page under `publicPages` in
+`next.config.mjs`, `/` and `/dashboard` read with `createPublicClient()` and never
+call `cookies()` or `headers()`, nor does a module they import: `pnpm
+check:held-pages` (a blocking CI step, FIX-1583) fails one that does. What only its
+viewer may see goes in a client island over `/api/viewer`, or the page goes in
+`userScopedPages`. A `force-dynamic` page with no `cookies()` call also says
+`export const fetchCache = "force-no-store"`: Next otherwise keeps its reads for a
+year.
+
 ## Hydration Safety
 
 Never nest `<a>`, `<button>` or `<input>` inside a `<Link>`: a clickable card is

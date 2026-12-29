@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { HomeInvestigation } from "../../investigations/_lib/load";
+import type { HomeInvestigation } from "../../investigations/_lib/home";
 import { SyntheticMark } from "../integrity/Synthetic";
 
 /**

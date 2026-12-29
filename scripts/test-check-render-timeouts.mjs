@@ -99,8 +99,8 @@ console.log("check:render-timeouts rule 4 — a held index with a list, rendered
 
   const held = await edgeRules();
   const is = (want, routes) => routes.every((r) => held(r) === want);
-  check("held is what next.config.mjs says", is(true, ["/", "/agencies", "/commons", "/investigations", "/officials/x", "/dashboard"])
-    && is(false, ["/desk", "/initiatives", "/dashboard/notifications", "/admin/grants", "/privacy", "/agenciesx"]));
+  check("held is what next.config.mjs says", is(true, ["/", "/agencies", "/commons", "/officials/x", "/dashboard"])
+    && is(false, ["/desk", "/initiatives", "/investigations", "/dashboard/notifications", "/admin/grants", "/privacy", "/agenciesx"]));
 }
 
 console.log("check:render-timeouts rules 2, 3 and 4 — the live tree");
@@ -126,7 +126,8 @@ console.log("check:render-timeouts rules 2, 3 and 4 — the live tree");
   const without = (p) => readFileSync(p, "utf8").replace(/\bassertListLoaded\s*\([^)]*\)\s*;?/g, "");
   const seen = pages.filter((p) => listed.includes(routeOf(p).slice(1)))
     .filter((p) => ownListOffence(without(p), { imported: importedSources(p), held: held(routeOf(p)) }) !== null);
-  check("…and rule 4 sees each of them without it", seen.length === 7, seen.map(routeOf).join());
+  // /investigations calls it too, but is not held since FIX-1583: rule 4 asks nothing of it.
+  check("…and rule 4 sees each held one without it", seen.length === 6 && !seen.some((p) => routeOf(p) === "/investigations"), seen.map(routeOf).join());
   // Each one would fail without it — the rule is not passing by accident.
   const bites = scoped.filter((p) => {
     const stripped = readFileSync(p, "utf8").replace(/\b(?:assertRenderNotDegraded|assertListLoaded)\s*\([^)]*\)\s*;?/g, "");

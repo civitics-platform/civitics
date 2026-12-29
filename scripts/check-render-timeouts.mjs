@@ -113,7 +113,7 @@ function collectFiles(dir, out = []) {
 // (Copied from check-silent-reads.mjs.)
 // ---------------------------------------------------------------------------
 
-function stripComments(src) {
+export function stripComments(src) {
   const out = src.split("");
   let i = 0;
   while (i < src.length) {

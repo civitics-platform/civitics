@@ -1,10 +1,12 @@
 export const dynamic = "force-dynamic";
+// The edge holds this page for everyone, so it is read as nobody (FIX-1583). Without
+// the next line Next would keep these reads for a year: no cookies() call tells it not to.
+export const fetchCache = "force-no-store";
 
 // TODO: deprecate post Stage 3 — see FIX-418. Stage 3 collapses agencies
 // into governing_bodies; the institutions index page replaces this one.
 
-import { cookies } from "next/headers";
-import { createServerClient, agencyFullName } from "@civitics/db";
+import { createPublicClient, agencyFullName } from "@civitics/db";
 import { assertListLoaded, ownList } from "@/lib/degraded-render";
 import { extra } from "@/lib/extra";
 import { withDbTimeout } from "@/lib/supabase-check";
@@ -43,7 +45,7 @@ export type AgencyCounts = Record<string, { total: number; open: number }>;
  * RPC it stands for when it gives nothing (a fresh database, or a truncated one),
  * under 5 s. null when neither was read.
  */
-async function readCounts(supabase: ReturnType<typeof createServerClient>): Promise<AgencyCounts | null> {
+async function readCounts(supabase: ReturnType<typeof createPublicClient>): Promise<AgencyCounts | null> {
   type Counts = { data: { agency_id: string; total: number | string; open: number | string }[] | null; error: { message: string } | null };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const sbAny = supabase as any;
@@ -72,8 +74,7 @@ async function readCounts(supabase: ReturnType<typeof createServerClient>): Prom
 }
 
 export default async function AgenciesPage() {
-  const cookieStore = await cookies();
-  const supabase = createServerClient(cookieStore);
+  const supabase = createPublicClient();
 
   // Beside the list, which the page does not keep waiting for them (cc-513).
   const countsRead = extra("agencies:counts", readCounts(supabase));

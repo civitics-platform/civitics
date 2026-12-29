@@ -441,9 +441,9 @@ passing, and both failures the clock rather than the data.
 
 - `pnpm build` (or `turbo run typecheck` + `lint` for a code-only change) before
   any non-`[skip vercel]` commit.
-- **`tests.yml` runs THIRTEEN blocking steps** (FIX-1414 added
-  `check:workflows`): `typecheck` · `lint` · `check:reads` ·
-  `check:render-timeouts` · `check:workflow-parity` · `check:workflows` ·
+- **`tests.yml` runs FOURTEEN blocking steps** (FIX-1414 added
+  `check:workflows`, FIX-1583 `check:held-pages`): `typecheck` · `lint` · `check:reads` ·
+  `check:render-timeouts` · `check:held-pages` (after its `:test`) · `check:workflow-parity` · `check:workflows` ·
   `check:proconfig` · `check:no-store-routes` · `check:job-registry` (after its
   `:test`, FIX-1307) · `db-query:test` (FIX-1373) · the three unit suites
   (`@civitics/data`, `@civitics/app-civitics`, `@civitics/db`). Run the ones a
@@ -454,7 +454,7 @@ passing, and both failures the clock rather than the data.
 - The `scripts/test-*.mjs` suites are fast and dependency-free — run them
   (`fixes:test`, `fix:add:test`, `cc:verify:test`, `board:test`,
   `session:worktree:test`, `drain:test`, `check:proconfig:test`,
-  `check:no-store-routes:test`, `check:render-timeouts:test`, `check:job-registry:test`,
+  `check:no-store-routes:test`, `check:render-timeouts:test`, `check:held-pages:test`, `check:job-registry:test`,
   `check:doc-links:test`, `session:held:test`, `hook:test`, `fix1258:test`,
   `check:workflows:test`). `check:workflows:test` is the one exception to
   dependency-free: the check it runs imports js-yaml (a root devDependency), and
