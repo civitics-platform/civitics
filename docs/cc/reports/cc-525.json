@@ -1,0 +1,34 @@
+{
+  "cc": "525",
+  "prompt": "cc-prompt-525-the-cc-runners-probe-supervised-what-a-background-session-a-settings-profile-and-a-denied-command-do-here-the-plan-file-lands-the-reader-takes-four-keys-code-only.md",
+  "started_at": "2026-12-30T05:27:50Z",
+  "finished_at": "2026-12-30T05:58:56Z",
+  "head_before": "87f90afe",
+  "head_after": "33b3c105",
+  "commits": [
+    {
+      "sha": "d4ad0b73",
+      "subject": "[skip vercel] feat(cc): the CC runner's plan file lands, and a prompt may name its kind, fix, step and desk; files FIX-1591 (cc-525 Item 1)"
+    },
+    {
+      "sha": "33b3c105",
+      "subject": "[skip vercel] docs(cc): the CC runner's probe: a background session takes the settings profile, a script can read that it waits on a prompt, and a denied command does not stop it; plan step s1 is done (cc-525 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1591"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 2, decision D: probes a, b and c started in this run's worktree, not in the primary checkout. Claude Code told this session not to cd back to the original repository root",
+    "Item 2, design section 12 item 3: a session started in the primary checkout WITH the profile was not tested; the one Craig started there had no profile",
+    "Teardown: worktree cc-525 is LEFT for the same reason; the two lines are in the report"
+  ],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
