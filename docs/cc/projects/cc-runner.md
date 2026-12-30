@@ -6,7 +6,7 @@ status: active
 plan: design-cc-runner-2026-12-29
 goal: "P1 · Infrastructure"
 steps:
-  - {id: s1, kind: cc, ref: "cc-525", title: "the probe — what a background session, agent view, a settings profile and a denied command do on this machine; this plan file lands; the prompt reader takes kind, fix, step and desk"}
+  - {id: s1, kind: cc, ref: "cc-525", title: "the probe — what a background session, agent view, a settings profile and a denied command do on this machine; this plan file lands; the prompt reader takes kind, fix, step and desk", done: 2026-12-30}
   - {id: s2, kind: cc, ref: "", title: "the runner's core — decide, watch, status, pause, resume, hold, stop, the launch and its markers, the log; the unattended profile and its guard hook; prompts only"}
   - {id: s3, kind: cc, ref: "", title: "direct FIX runs — cc:stub, the contract, /cc reads kind; the build files two small FIXes for it"}
   - {id: s4, kind: cc, ref: "", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed"}
