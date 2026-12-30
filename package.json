@@ -38,6 +38,7 @@
     "fix:reopen": "node scripts/fix-reopen.mjs",
     "cc:verify": "node scripts/cc-verify.mjs",
     "cc:verify:test": "node scripts/test-cc-verify.mjs",
+    "cc:stop-hook:test": "node scripts/test-cc-stop-hook.mjs",
     "cc:json": "node scripts/cc-report-json.mjs",
     "cc:prompt": "node scripts/cc-prompt.mjs",
     "board": "node scripts/board.mjs",

@@ -6,9 +6,10 @@
 //
 //   1. `pnpm fixes:check` — done.log in sync with trunk trailers, no off-trunk
 //      completion, no checkbox contradicting the derived status.
-//   2. `pnpm cc:verify <n>` for every report this run wrote that is newer than
-//      the session started — so a report whose claims the tree contradicts
-//      never reaches the chat unremarked.
+//   2. `pnpm cc:verify <n>` for every report this checkout changed (git says
+//      which: lib/run-reports.mjs, FIX-1592) — so a report whose claims the
+//      tree contradicts never reaches the chat unremarked. At most five reports
+//      and 60 seconds in all; one line says how many were left.
 //
 // ── What it does NOT do ─────────────────────────────────────────────────────
 // It does not block. It writes what it found to stderr, which Claude Code
@@ -26,18 +27,26 @@
 // machine only).
 
 import { execSync } from "node:child_process";
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { BUDGET_MS, leftLine, pickRunReports } from "./lib/run-reports.mjs";
 
+const startedAt = Date.now();
 const notes = [];
 const problems = [];
 
-function run(cmd) {
+function run(cmd, timeout = 120000) {
   try {
-    return { ok: true, out: execSync(cmd, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120000 }) };
+    return { ok: true, out: execSync(cmd, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout }) };
   } catch (e) {
-    return { ok: false, out: `${e.stdout ?? ""}${e.stderr ?? ""}` };
+    return { ok: false, timedOut: e.code === "ETIMEDOUT", out: `${e.stdout ?? ""}${e.stderr ?? ""}` };
   }
+}
+
+/** A git read's stdout, or "" when git cannot answer (no origin/main, say). */
+function gitOut(args) {
+  const res = run(`git ${args}`, 15000);
+  return res.ok ? res.out : "";
 }
 
 function repoRoot() {
@@ -59,25 +68,26 @@ if (!fc.ok) {
   problems.push("contradicts the derived status. Run `pnpm fixes:check` for the detail.");
 }
 
-// ── 2. cc:verify on reports touched this session ────────────────────────────
-// "This session" is approximated by mtime within the last 12 hours. A report
-// from an older run is not this run's claim to defend, and re-verifying the
-// whole directory on every stop would be noise.
-const reportsDir = resolve(root, "docs/cc/reports");
-if (existsSync(reportsDir)) {
-  const cutoff = Date.now() - 12 * 3600_000;
-  const recent = readdirSync(reportsDir)
-    .filter((f) => /^cc-\d+\.md$/.test(f))
-    .filter((f) => {
-      try {
-        return statSync(resolve(reportsDir, f)).mtimeMs >= cutoff;
-      } catch {
-        return false;
-      }
-    });
-  for (const f of recent) {
-    const n = f.match(/^cc-(\d+)\.md$/)[1];
-    const res = run(`node "${resolve(root, "scripts/cc-verify.mjs")}" ${n}`);
+// ── 2. cc:verify on the reports this checkout changed ───────────────────────
+// Not the ones with a new file time: a fresh worktree stamps every report with
+// the time it was made (FIX-1592). A report that is already on origin/main is
+// not picked — /cc verified it before it was pushed.
+let left = 0;
+if (existsSync(resolve(root, "docs/cc/reports"))) {
+  const at = `-C "${root}"`;
+  const base = gitOut(`${at} merge-base HEAD origin/main`).trim();
+  const plan = pickRunReports({
+    status: gitOut(`${at} status --porcelain --no-renames -uall -- docs/cc/reports`),
+    branch: base ? gitOut(`${at} diff --name-status --no-renames ${base} HEAD -- docs/cc/reports`) : "",
+  });
+  left = plan.left;
+  for (const [i, n] of plan.check.entries()) {
+    const remaining = BUDGET_MS - (Date.now() - startedAt);
+    const res = remaining > 0 ? run(`node "${resolve(root, "scripts/cc-verify.mjs")}" ${n}`, remaining) : { timedOut: true };
+    if (res.timedOut) {
+      left += plan.check.length - i; // out of time: unchecked, never "FAILED"
+      break;
+    }
     if (!res.ok) {
       problems.push(`cc:verify ${n} FAILED — the report claims something the tree contradicts:`);
       for (const line of res.out.split("\n").filter((l) => l.includes("FAIL"))) {
@@ -89,13 +99,15 @@ if (existsSync(reportsDir)) {
     }
   }
 }
+const leftNote = leftLine(left);
 
 if (problems.length) {
   process.stderr.write(`\n[cc-stop-hook] ${problems.length} thing(s) to look at before this is done:\n`);
   for (const p of problems) process.stderr.write(`  ${p}\n`);
+  if (leftNote) process.stderr.write(`  ${leftNote}\n`);
   process.stderr.write("\n");
-} else if (notes.length) {
-  process.stderr.write(`[cc-stop-hook] ${notes.join(" ")}\n`);
+} else if (notes.length || leftNote) {
+  process.stderr.write(`[cc-stop-hook] ${[...notes, leftNote].filter(Boolean).join(" ")}\n`);
 }
 // Never blocks. See the header.
 process.exit(0);
