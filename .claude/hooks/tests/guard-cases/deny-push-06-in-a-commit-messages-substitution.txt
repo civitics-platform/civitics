@@ -1,0 +1,1 @@
+git commit -m "pushed: $(pnpm db:push:prod)"

@@ -1,0 +1,1 @@
+powershell -Command "Copy-Item .env.local.prod .env.local"

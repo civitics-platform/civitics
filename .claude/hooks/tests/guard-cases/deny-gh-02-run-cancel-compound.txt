@@ -1,0 +1,1 @@
+gh run list --workflow tests.yml -L 1 && gh run cancel 123456

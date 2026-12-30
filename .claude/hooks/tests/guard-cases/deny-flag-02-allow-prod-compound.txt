@@ -1,0 +1,1 @@
+cd packages/data && pnpm exec tsx src/pipelines/congress/vote-rolls.ts --allow-prod | tail -20

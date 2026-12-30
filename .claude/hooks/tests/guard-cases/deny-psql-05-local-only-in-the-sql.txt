@@ -1,0 +1,1 @@
+psql --host=db.example.supabase.co -c "select '127.0.0.1'"

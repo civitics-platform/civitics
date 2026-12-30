@@ -1,0 +1,1 @@
+cp ../../App/.env.local.prod .env.local

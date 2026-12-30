@@ -1,0 +1,1 @@
+pnpm fix:add --lane hygiene --severity "🟠" --size S --section "INFRASTRUCTURE" --title "db:push:prod reads .env.local.prod twice" --body "pnpm db:push:prod, node scripts/db-query.mjs --prod and --allow-prod all source .env.local.prod."

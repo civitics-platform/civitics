@@ -1,0 +1,1 @@
+gh run view 123456 --log | grep -n "workflow run" | head

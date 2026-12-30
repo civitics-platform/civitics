@@ -1,0 +1,1 @@
+git fetch origin && git rebase origin/main && pnpm db:push:prod -- --dry-run

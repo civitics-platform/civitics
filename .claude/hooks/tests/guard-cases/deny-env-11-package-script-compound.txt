@@ -1,0 +1,1 @@
+pnpm build && pnpm --filter @civitics/data run data:rebuild-connections:ci

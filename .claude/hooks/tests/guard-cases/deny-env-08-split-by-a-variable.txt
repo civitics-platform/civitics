@@ -1,0 +1,1 @@
+T=prod; source .env.local.$T

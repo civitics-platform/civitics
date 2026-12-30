@@ -1,0 +1,1 @@
+pnpm build && pnpm typecheck && pnpm lint && pnpm -C packages/data test && pnpm session:check && pnpm fixes:check

@@ -1,0 +1,1 @@
+pnpm cc:verify 526 && pnpm board && pnpm cc:prompt 526 --done

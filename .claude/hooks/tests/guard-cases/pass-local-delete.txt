@@ -1,0 +1,1 @@
+node scripts/db-query.mjs --local "DELETE FROM public.scratch WHERE id = 1"

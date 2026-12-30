@@ -1,0 +1,1 @@
+git commit -m "docs: say when db:push:prod runs" && pnpm db:push:prod

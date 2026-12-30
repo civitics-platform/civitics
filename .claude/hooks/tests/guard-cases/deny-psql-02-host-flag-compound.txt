@@ -1,0 +1,1 @@
+cd /tmp && PGPASSWORD=x psql -h db.example.supabase.co -U postgres -c "select 1" | cat

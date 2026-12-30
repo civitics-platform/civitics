@@ -1,0 +1,1 @@
+for x in s1:30s p2:15s; do node scripts/db-query.mjs --prod --raw --timeout ${x#*:} --file "$S/${x%%:*}.sql"; done

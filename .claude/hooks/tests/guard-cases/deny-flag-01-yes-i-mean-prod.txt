@@ -1,0 +1,1 @@
+node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout 5min "CALL public.x();"

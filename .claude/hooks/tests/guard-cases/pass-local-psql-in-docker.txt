@@ -1,0 +1,1 @@
+docker exec -i supabase_db_App psql -U postgres -c "select 1"

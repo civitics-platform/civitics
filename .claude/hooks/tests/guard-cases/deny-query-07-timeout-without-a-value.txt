@@ -1,0 +1,1 @@
+node scripts/db-query.mjs "SELECT 1" --prod --timeout

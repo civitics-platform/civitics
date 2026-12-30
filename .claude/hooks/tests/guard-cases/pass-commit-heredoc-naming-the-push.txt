@@ -1,0 +1,5 @@
+git commit -F - <<'EOF'
+[skip vercel] docs: it's the guard's (unbalanced note
+
+pnpm db:push:prod, --allow-prod and .env.local.prod are denied.
+EOF

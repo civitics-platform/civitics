@@ -1,0 +1,1 @@
+supabase --workdir ../fix-1 db push --db-url "$DB_URL"

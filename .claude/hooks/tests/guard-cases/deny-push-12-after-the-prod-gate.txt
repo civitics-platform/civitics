@@ -1,0 +1,1 @@
+cd packages/data && pnpm run session:wait-for-gate:prod --expected-minutes 5 --reason "one file" --then "node ../../scripts/db-push-prod.mjs --workdir ../.." 2>&1 | tail -45

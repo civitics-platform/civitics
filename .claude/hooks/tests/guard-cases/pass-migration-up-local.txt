@@ -1,0 +1,1 @@
+supabase --workdir ../civitics-worktrees/fix-1 migration up --local

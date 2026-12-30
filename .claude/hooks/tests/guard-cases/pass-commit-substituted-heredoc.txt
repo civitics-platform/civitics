@@ -1,0 +1,6 @@
+git commit -m "$(cat <<'EOF'
+feat: the guard doesn't read this :(
+
+It names db:push:prod, `gh pr merge` and .env.local.prod.
+EOF
+)"

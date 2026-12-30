@@ -1,0 +1,1 @@
+node scripts/db-query.mjs --prod --raw --file scripts/fix1298-old-rows-prove.sql

@@ -1,0 +1,1 @@
+gh -R owner/repo pr merge 4 --squash

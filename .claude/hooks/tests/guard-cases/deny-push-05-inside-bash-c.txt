@@ -1,0 +1,1 @@
+timeout 60 bash -lc "set -a; pnpm run db:push:prod"

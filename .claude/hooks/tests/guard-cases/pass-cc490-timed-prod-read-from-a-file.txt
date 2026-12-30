@@ -1,0 +1,1 @@
+node scripts/db-query.mjs --prod --raw --timeout 30s --file <file>

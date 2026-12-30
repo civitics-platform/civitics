@@ -1,0 +1,1 @@
+for n in 1 2 3; do node -e 'console.log(`run ${process.argv[1]} | (x`)' "$n"; done 2>&1 | tail -3

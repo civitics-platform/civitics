@@ -1,0 +1,4 @@
+git commit -F - <<'EOF'
+docs: it's a note about (db:push:prod
+EOF
+pnpm db:push:prod

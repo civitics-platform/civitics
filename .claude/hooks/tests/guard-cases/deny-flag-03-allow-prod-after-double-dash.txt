@@ -1,0 +1,1 @@
+pnpm data:votes -- --allow-prod

@@ -1,0 +1,612 @@
+#!/usr/bin/env node
+// .claude/hooks/unattended-guard-hook.mjs — PreToolUse guard for unattended runs (cc-526).
+//
+// It only DENIES. It never allows and never asks: a command it has no rule for
+// gets no output, and Claude Code's normal permission flow decides. It is
+// registered in no settings file of this tree; only the profile that
+// `pnpm cc:runner profile` builds names it, so a hand-started session never
+// meets it. A hook's deny wins over another hook's allow, so
+// compound-allow-hook.mjs cannot undo one.
+//
+// An unattended run may write the repo and read prod. It may not write prod,
+// start a workflow or merge a PR, and nobody is there to ask. Denied:
+//
+//   push   runs db:push:prod, db-push-prod or `supabase db push`
+//   flag   carries --yes-i-mean-prod or --allow-prod
+//   env    names .env.local.prod in any way (--env-file, source, a copy, a read)
+//   query  runs db-query.mjs --prod with no --timeout, or with a zero one
+//          (a read without it sets no statement timeout, FIX-1438)
+//   psql   aims psql at a host that is not local, or at one it cannot read
+//   gh     runs gh workflow run, gh run cancel or gh pr merge
+//
+// push, query, psql and gh look at what a command RUNS: `grep db:push:prod`
+// passes. flag and env look at everything it NAMES: `grep -- --allow-prod` does
+// not pass. Neither reads the text of a commit message or of fix:add's --title
+// and --body, so a FIX about db:push:prod can be filed. A $(…) inside such a
+// text runs, so that is read.
+//
+// A package script is read too: `pnpm data:legistar-bills:prod` shows neither
+// flag nor file, but its text in packages/data/package.json carries both. So is
+// a command handed over as text: bash -c, eval, node -e, `--then "…"`.
+//
+// It is a guard rail for a cooperating agent, not a sandbox. It does not see
+// what a script file does once it is run, and it is registered for Bash alone:
+// an MCP tool or another tool that runs commands is not its business.
+//
+// Anything it cannot read, it denies. Cases: tests/guard-cases/, run by
+// `pnpm hook:guard:test`.
+
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// What the agent is told to do: /cc's standing reading of a refused command.
+const ADVICE =
+  "Stop this command and do not try another way to do the same thing. Carry on if the item can complete without it, " +
+  "and name the command in the report's stopped_items.";
+
+class Denied extends Error {}
+const deny = (why) => {
+  throw new Denied(why);
+};
+
+// ── a small bash reader ─────────────────────────────────────────────────────
+// Script → segments, one per simple command. A segment has:
+//   words    [{t, subs, glob, brace}] — t is the text with the quotes gone
+//   redirs   the same, for redirect targets and here-strings
+//   heredocs [{body}]
+//   subs     every $(…), `…` and <(…) in it, each a list of segments
+//   piped    whether the segment before it is piped into it
+
+const newSeg = (piped = false) => ({ words: [], redirs: [], heredocs: [], subs: [], piped });
+
+function parse(src, start = 0, untilParen = false, depth = 0) {
+  if (depth > 25) throw new Error("nested too deeply");
+  const segs = [];
+  let seg = newSeg();
+  let pending = [];
+  let redirect = false;
+  let parens = 0;
+  let i = start;
+  const end = (piped = false) => {
+    if (seg.words.length || seg.redirs.length || seg.heredocs.length || seg.subs.length) segs.push(seg);
+    seg = newSeg(piped);
+    redirect = false;
+  };
+  const takeHeredocs = () => {
+    for (const h of pending) {
+      const lines = [];
+      while (i < src.length) {
+        let nl = src.indexOf("\n", i);
+        if (nl === -1) nl = src.length;
+        const line = src.slice(i, nl).replace(/\r$/, "");
+        i = Math.min(nl + 1, src.length);
+        if ((h.dash ? line.replace(/^\t+/, "") : line) === h.delim) break;
+        lines.push(line);
+      }
+      const body = lines.join("\n");
+      h.seg.heredocs.push({ body });
+      if (!h.quoted) h.seg.subs.push(...readExpanding(body, 0, null, depth).subs);
+    }
+    pending = [];
+  };
+
+  while (i < src.length) {
+    const c = src[i];
+    if (c === "\\" && /^\\\r?\n/.test(src.slice(i, i + 3))) {
+      i += src[i + 1] === "\r" ? 3 : 2;
+    } else if (c === "\n") {
+      const after = pending.length > 0;
+      i++;
+      if (after) takeHeredocs();
+      end();
+    } else if (/\s/.test(c)) {
+      i++;
+    } else if (c === "#") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (c === "&" && src[i + 1] === ">") {
+      i += src[i + 2] === ">" ? 3 : 2;
+      redirect = true;
+    } else if (c === ";" || c === "&" || c === "|") {
+      const two = src.slice(i, i + 2);
+      i += ["&&", "||", ";;", "|&"].includes(two) ? 2 : 1;
+      end(two === "|&" || (c === "|" && two !== "||"));
+    } else if (c === "(") {
+      parens++;
+      i++;
+      end();
+    } else if (c === ")") {
+      i++;
+      if (parens === 0 && untilParen) {
+        end();
+        return { segs, i };
+      }
+      parens = Math.max(0, parens - 1);
+      end();
+    } else if (c === "<" || c === ">") {
+      if (src[i + 1] === "(") {
+        const sub = parse(src, i + 2, true, depth + 1);
+        seg.subs.push(sub.segs);
+        i = sub.i;
+      } else if (src.startsWith("<<<", i)) {
+        i += 3;
+        redirect = true;
+      } else if (src.startsWith("<<", i)) {
+        i += 2;
+        const dash = src[i] === "-";
+        if (dash) i++;
+        while (src[i] === " " || src[i] === "\t") i++;
+        const from = i;
+        const w = readWord(src, i, depth);
+        i = w.i;
+        pending.push({ seg, delim: w.word.t, quoted: /['"\\]/.test(src.slice(from, i)), dash });
+      } else {
+        i++;
+        while (i < src.length && ">&|".includes(src[i])) i++;
+        redirect = true;
+      }
+    } else {
+      const w = readWord(src, i, depth);
+      if (w.i === i) throw new Error(`stuck at character ${i}`);
+      i = w.i;
+      (redirect ? seg.redirs : seg.words).push(w.word);
+      seg.subs.push(...w.word.subs);
+      redirect = false;
+    }
+  }
+  if (untilParen) throw new Error("an unclosed (");
+  takeHeredocs();
+  end();
+  return { segs, i };
+}
+
+function readWord(src, start, depth) {
+  const word = { t: "", subs: [], glob: false, brace: false };
+  let i = start;
+  while (i < src.length) {
+    const c = src[i];
+    if (/\s/.test(c) || ";&|()<>".includes(c)) break;
+    if (c === "\\") {
+      if (src[i + 1] !== "\n") word.t += src[i + 1] ?? "";
+      i += 2;
+    } else if (c === "'") {
+      const close = src.indexOf("'", i + 1);
+      if (close === -1) throw new Error("an unclosed '");
+      word.t += src.slice(i + 1, close);
+      i = close + 1;
+    } else if (c === "$" && src[i + 1] === "'") {
+      i += 2;
+      while (i < src.length && src[i] !== "'") {
+        if (src[i] === "\\") i++;
+        word.t += src[i++] ?? "";
+      }
+      i++;
+    } else if (c === '"') {
+      const q = readExpanding(src, i + 1, '"', depth);
+      word.t += q.text;
+      word.subs.push(...q.subs);
+      i = q.i;
+    } else if (c === "`" || (c === "$" && "({".includes(src[i + 1] ?? " "))) {
+      const e = readExpansion(src, i, depth);
+      word.t += e.text;
+      word.subs.push(...e.subs);
+      i = e.i;
+    } else {
+      if ("*?[".includes(c)) word.glob = true;
+      if (c === "{") word.brace = true;
+      word.t += c;
+      i++;
+    }
+  }
+  return { word, i };
+}
+
+/** Text in which $(…), `…` and ${…} expand: "…" up to `close`, or a heredoc body (close null). */
+function readExpanding(src, start, close, depth) {
+  let text = "";
+  const subs = [];
+  let i = start;
+  while (i < src.length) {
+    const c = src[i];
+    if (c === close) return { text, subs, i: i + 1 };
+    if (c === "\\") {
+      const n = src[i + 1] ?? "";
+      if (n !== "\n") text += '"\\$`'.includes(n) ? n : c + n;
+      i += 2;
+    } else if (c === "`" || (c === "$" && "({".includes(src[i + 1] ?? " "))) {
+      const e = readExpansion(src, i, depth);
+      text += e.text;
+      subs.push(...e.subs);
+      i = e.i;
+    } else {
+      text += c;
+      i++;
+    }
+  }
+  if (close) throw new Error(`an unclosed ${close}`);
+  return { text, subs, i };
+}
+
+/** One $(…), `…` or ${…} starting at i. A substitution's own text is "$()". */
+function readExpansion(src, i, depth) {
+  if (src[i] === "`") {
+    let j = i + 1;
+    let body = "";
+    while (j < src.length && src[j] !== "`") {
+      if (src[j] === "\\" && "`\\$".includes(src[j + 1] ?? " ")) j++;
+      body += src[j++];
+    }
+    return { text: "$()", subs: [parse(body, 0, false, depth + 1).segs], i: j + 1 };
+  }
+  if (src.startsWith("$((", i)) {
+    const close = src.indexOf("))", i); // arithmetic: `<<` in it is a shift, not a heredoc
+    if (close === -1) throw new Error("an unclosed $((");
+    return { text: "$()", subs: readExpanding(src.slice(i + 3, close), 0, null, depth + 1).subs, i: close + 2 };
+  }
+  if (src[i + 1] === "(") {
+    const sub = parse(src, i + 2, true, depth + 1);
+    return { text: "$()", subs: [sub.segs], i: sub.i };
+  }
+  const close = src.indexOf("}", i);
+  if (close === -1) throw new Error("an unclosed ${");
+  return { text: src.slice(i, close + 1), subs: [], i: close + 1 };
+}
+
+// ── what a segment is ───────────────────────────────────────────────────────
+
+const base = (w) => w.replace(/^.*[\\/]/, "").replace(/\.(exe|cmd)$/i, "");
+const ASSIGN = /^([A-Za-z_]\w*)\+?=([\s\S]*)$/;
+const KEYWORDS = new Set(["if", "then", "elif", "else", "do", "while", "until", "!", "{", "}", "time"]);
+const WRAPPERS = new Set(["exec", "nohup", "command", "builtin", "env", "sudo", "winpty"]);
+// Programs that print, search or test text and run nothing they are given.
+const TEXT_ONLY = new Set([
+  "grep", "egrep", "fgrep", "rg", "echo", "printf", "cat", "head", "tail", "less", "more", "wc", "ls", "sed", "awk",
+  "find", "diff", "sort", "uniq", "cut", "tr", "tee", "git", "jq", "cd", "which", "type", "stat", "test", "[", "[[",
+  "for", "case", "cp", "mv", "touch", "mkdir", "basename", "dirname", "true", "false", ":",
+]);
+const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
+const WIN_SHELLS = new Set(["powershell", "pwsh", "cmd"]);
+const RUNTIMES = new Set(["node", "tsx", "python", "python3", "py", "deno", "bun"]);
+const RUNNERS = new Set(["pnpm", "npm", "npx", "yarn", "node", "tsx"]);
+
+const resolveVars = (t, vars) =>
+  t.replace(/\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (all, a, b) => (vars.has(a ?? b) ? vars.get(a ?? b) : all));
+
+/** Where the program word is: past keywords, VAR=x prefixes and wrappers. */
+function programIndex(words, vars) {
+  let k = 0;
+  while (k < words.length) {
+    const a = ASSIGN.exec(words[k]);
+    if (a) vars.set(a[1], a[2]);
+    else if (WRAPPERS.has(base(words[k]))) while (words[k + 1]?.startsWith("-")) k++;
+    else if (base(words[k]) === "timeout") {
+      while (words[k + 1]?.startsWith("-")) k++;
+      k++; // the duration
+    } else if (!KEYWORDS.has(words[k])) break;
+    k++;
+  }
+  return k;
+}
+
+/** Indexes of the words that are a commit message or a FIX's title and body. */
+function proseWords(words, p) {
+  const out = new Set();
+  const prog = base(words[p] ?? "");
+  if (prog === "git") {
+    let k = p + 1;
+    while (words[k]?.startsWith("-")) k += ["-C", "-c", "--git-dir", "--work-tree"].includes(words[k]) ? 2 : 1;
+    if (words[k] !== "commit") return { out, commit: false };
+    for (k++; k < words.length; k++) {
+      if (words[k] === "--") break;
+      if (/^(-[A-Za-z]*m|--message|--trailer)$/.test(words[k])) out.add(++k);
+      else if (/^(-m|--message=|--trailer=)/.test(words[k])) out.add(k);
+    }
+    return { out, commit: true };
+  }
+  if (RUNNERS.has(prog) && words.some((w) => w === "fix:add" || base(w) === "fix-add.mjs")) {
+    for (let k = p + 1; k < words.length; k++) {
+      if (words[k] === "--title" || words[k] === "--body") out.add(++k);
+      else if (/^--(title|body)=/.test(words[k])) out.add(k);
+    }
+  }
+  return { out, commit: false };
+}
+
+// ── flag, env: what a command names ─────────────────────────────────────────
+
+const PROD_ENV = ".env.local.prod";
+
+function checkNames(text) {
+  if (/\.env\.local\.prod/i.test(text)) deny(`it names ${PROD_ENV}, the prod credentials file`);
+  const flag = /(?:^|[^\w-])(--yes-i-mean-prod|--allow-prod)(?![\w-])/.exec(text);
+  if (flag) deny(`it carries ${flag[1]}, which opens a prod write path`);
+}
+
+/** `.env.local.*`, `.env.local{.prod,}`: a pattern the shell would expand to the prod file. */
+function checkPattern(word, t) {
+  if (!word.glob && !word.brace) return;
+  for (const one of word.brace ? expandBraces(t) : [t]) {
+    checkNames(one);
+    const name = one.replace(/^.*[\\/=]/, "");
+    if (!word.glob || !name.startsWith(".")) continue;
+    const re = name.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
+    let hit = false;
+    try {
+      hit = new RegExp(`^${re}$`, "i").test(PROD_ENV);
+    } catch {
+      hit = true; // an unreadable pattern on a dotfile
+    }
+    if (hit) deny(`${one} matches ${PROD_ENV}, the prod credentials file`);
+  }
+}
+
+function expandBraces(t, depth = 0) {
+  const m = /^([\s\S]*?)\{([^{}]*,[^{}]*)\}([\s\S]*)$/.exec(t);
+  if (!m || depth > 6) return [t];
+  return m[2].split(",").flatMap((x) => expandBraces(m[1] + x + m[3], depth + 1));
+}
+
+// ── push, query, psql, gh: what a command runs ──────────────────────────────
+
+const ZERO = /^0+\s*[a-z]*$/i;
+const pushDeny = (what) => deny(`it runs ${what}, which pushes migrations to prod`);
+
+function checkRuns(words, vars) {
+  for (const [k, w] of words.entries()) {
+    const b = base(w);
+    const rest = words.slice(k + 1);
+    if (w === "db:push:prod") pushDeny(w);
+    if (/^db-push-prod(\.[cm]?[jt]s)?$/.test(b)) pushDeny(b);
+    if (b === "supabase") {
+      const verbs = rest.filter((x) => !x.startsWith("-"));
+      if (verbs.some((v, j) => v === "db" && verbs[j + 1] === "push")) pushDeny("supabase db push");
+    }
+    if (/^db-query(\.mjs)?$/.test(b) && rest.includes("--prod")) {
+      const at = rest.indexOf("--timeout");
+      const value = at === -1 ? undefined : rest[at + 1];
+      if (value === undefined || value.startsWith("--") || ZERO.test(value)) {
+        deny("it runs db-query.mjs --prod with no --timeout, so nothing bounds the read");
+      }
+    }
+    if (b === "gh") {
+      const verbs = [];
+      for (let j = 0; j < rest.length; j++) {
+        if (["-R", "--repo", "--hostname"].includes(rest[j])) j++;
+        else if (!rest[j].startsWith("-")) verbs.push(rest[j]);
+      }
+      const two = verbs.slice(0, 2).join(" ");
+      if (["workflow run", "run cancel", "pr merge"].includes(two)) deny(`it runs gh ${two}`);
+    }
+    if (b === "psql") checkPsql(rest, vars);
+  }
+}
+
+const LOCAL_HOST = /^(localhost|127(\.\d+){3}|::1|\[::1\]|)$/i;
+const PSQL_VALUE = new Set([..."cdfFhLopPRTUv"].map((c) => `-${c}`));
+const PSQL_LONG_VALUE = new Set([
+  "--command", "--dbname", "--file", "--field-separator", "--host", "--log-file", "--output", "--port", "--pset",
+  "--record-separator", "--table-attr", "--username", "--set", "--variable",
+]);
+
+function checkPsql(args, vars) {
+  const host = (h) => {
+    if (h.includes("$")) deny(`it runs psql against ${h}, a host this guard cannot read (a local one has to be written out)`);
+    if (!LOCAL_HOST.test(h) && !h.startsWith("/")) deny(`it runs psql against ${h}, which is not local`);
+  };
+  const target = (t) => {
+    const url = /^postgres(?:ql)?:\/\/([\s\S]*)$/i.exec(t);
+    if (url) {
+      const authority = url[1].split(/[/?]/)[0].replace(/^.*@/, "");
+      for (const h of authority.split(",")) host(h.replace(/:[^:\]]*$/, ""));
+      for (const m of url[1].matchAll(/[?&]host(?:addr)?=([^&]*)/gi)) host(decodeURIComponent(m[1]));
+    } else if (/(^|\s)(host|hostaddr|service)\s*=/i.test(t)) {
+      for (const m of t.matchAll(/(?:^|\s)host(?:addr)?\s*=\s*'?([^\s']*)/gi)) host(m[1]);
+      if (/(^|\s)service\s*=/i.test(t)) deny("it runs psql against a named service, whose host this guard cannot read");
+    } else if (t.includes("$")) host(t);
+  };
+  if (args.some((a) => ["--version", "-V", "--help", "-?"].includes(a))) return;
+  for (const name of ["PGHOST", "PGHOSTADDR"]) if (vars.has(name)) host(vars.get(name));
+  if (vars.has("PGSERVICE")) host("$PGSERVICE");
+  let positional = 0;
+  for (let j = 0; j < args.length; j++) {
+    const a = args[j];
+    const long = /^(--[a-z-]+)=([\s\S]*)$/.exec(a);
+    if (long) {
+      if (long[1] === "--host") host(long[2]);
+      if (long[1] === "--dbname") target(long[2]);
+    } else if (PSQL_LONG_VALUE.has(a) || PSQL_VALUE.has(a)) {
+      const v = args[++j] ?? "";
+      if (a === "-h" || a === "--host") host(v);
+      if (a === "-d" || a === "--dbname") target(v);
+    } else if (/^-[hd]./.test(a)) {
+      (a[1] === "h" ? host : target)(a.slice(2));
+    } else if (!a.startsWith("-") && positional++ === 0) {
+      target(a);
+    }
+  }
+}
+
+/** A program's source text (node -e, a heredoc to node): it is searched, not parsed. */
+function checkCode(code) {
+  const sep = "[\\s\"'`,\\[\\]]+";
+  if (/\bdb:push:prod\b/.test(code)) pushDeny("code naming db:push:prod");
+  if (/\bdb-push-prod\b/.test(code)) pushDeny("code naming db-push-prod");
+  if (new RegExp(`\\bsupabase${sep}db${sep}push\\b`).test(code)) pushDeny("supabase db push from code");
+  if (/\bdb-query\b/.test(code) && /--prod\b/.test(code) && !/--timeout\b/.test(code)) deny("it runs db-query.mjs --prod from code with no --timeout");
+  const gh = new RegExp(`\\bgh${sep}(?:workflow${sep}run|run${sep}cancel|pr${sep}merge)\\b`).exec(code);
+  if (gh) deny(`it runs ${gh[0]} from code`);
+  if (/\bpsql\b/.test(code)) for (const m of code.matchAll(/postgres(?:ql)?:\/\/[^\s"'`]*/gi)) checkPsql([m[0]], new Map());
+}
+
+// ── package scripts ─────────────────────────────────────────────────────────
+
+const PACKAGE_RUNNERS = new Set(["pnpm", "npm", "yarn"]);
+
+/** The workspace root at or above `dir`, or null. */
+function workspaceRoot(dir) {
+  for (let d = dir; d; d = dirname(d)) {
+    if (existsSync(join(d, "pnpm-workspace.yaml"))) return d;
+    if (dirname(d) === d) break;
+  }
+  return null;
+}
+
+/** Script name → its texts, over this hook's tree and the one the session is in. */
+function packageScripts(cwd) {
+  const out = new Map();
+  const here = workspaceRoot(dirname(fileURLToPath(import.meta.url)));
+  for (const root of new Set([here, cwd ? workspaceRoot(cwd) : null])) {
+    if (!root) continue;
+    const dirs = [root];
+    for (const group of ["packages", "apps"]) {
+      if (existsSync(join(root, group))) dirs.push(...readdirSync(join(root, group)).map((d) => join(root, group, d)));
+    }
+    for (const file of dirs.map((d) => join(d, "package.json")).filter((f) => existsSync(f))) {
+      for (const [name, text] of Object.entries(JSON.parse(readFileSync(file, "utf8")).scripts ?? {})) {
+        out.set(name, (out.get(name) ?? new Set()).add(String(text)));
+      }
+    }
+  }
+  return out;
+}
+
+let sessionCwd = null;
+let scripts = null; // read once, and only when a command runs a package script
+const inScripts = new Set(); // names being read, so a script that calls itself ends
+
+function checkPackageScripts(words, run) {
+  scripts ??= packageScripts(sessionCwd);
+  for (const name of words) {
+    if (!scripts.has(name) || inScripts.has(name)) continue;
+    inScripts.add(name);
+    try {
+      for (const text of scripts.get(name)) run(text);
+    } catch (e) {
+      if (e instanceof Denied) deny(`it runs the package script ${name}, and there ${e.message}`);
+      throw e;
+    } finally {
+      inScripts.delete(name);
+    }
+  }
+}
+
+// ── the walk ────────────────────────────────────────────────────────────────
+
+/** `prose` — this script's output becomes a commit message or a FIX's text. */
+function visit(segs, vars, prose = false, depth = 0) {
+  if (depth > 25) throw new Error("nested too deeply");
+  const run = (script) => visit(parse(script).segs, vars, false, depth + 1);
+
+  for (const [n, seg] of segs.entries()) {
+    const words = seg.words.map((w) => resolveVars(w.t, vars));
+    const p = programIndex(words, vars);
+    const prog = base(words[p] ?? "");
+    const args = words.slice(p + 1);
+    if (prog === "export" || prog === "set" || prog === "declare") {
+      for (const a of args) if (ASSIGN.test(a)) vars.set(...ASSIGN.exec(a).slice(1, 3));
+    }
+
+    const { out: exempt, commit } = proseWords(words, p);
+    const next = segs[n + 1];
+    const feedsCommit = next?.piped && proseWords(next.words.map((w) => w.t), programIndex(next.words.map((w) => w.t), new Map())).commit;
+    const printsProse = (prose || feedsCommit) && ["cat", "echo", "printf"].includes(prog);
+
+    // What it names. The text of a message is skipped; everything else is read.
+    for (const [k, w] of seg.words.entries()) {
+      if (exempt.has(k) || (printsProse && prog !== "cat" && k > p)) continue;
+      checkNames(words[k]);
+      checkPattern(w, words[k]);
+    }
+    for (const r of seg.redirs) {
+      const t = resolveVars(r.t, vars);
+      checkNames(t);
+      checkPattern(r, t);
+    }
+    if (!commit && !printsProse) for (const h of seg.heredocs) checkNames(h.body);
+
+    // What it runs.
+    const runs = !TEXT_ONLY.has(prog) || (prog === "find" && args.some((a) => /^-(exec|execdir|ok|okdir)$/.test(a)));
+    if (runs) checkRuns(words.filter((_, k) => k >= p && !exempt.has(k)), vars);
+
+    // A shell or a runtime given its script as text, also behind another
+    // program: `docker exec x bash -c "…"`, `pnpm exec tsx -e "…"`.
+    const at = (set) => (runs ? words.findIndex((w, k) => k >= p && !exempt.has(k) && set.has(base(w))) : -1);
+    const sh = at(SHELLS);
+    const win = at(WIN_SHELLS);
+    const rt = at(RUNTIMES);
+    if (sh !== -1) {
+      const own = words.slice(sh + 1);
+      const c = own.findIndex((a) => /^-[a-z]*c$/.test(a));
+      if (c !== -1) run(own[c + 1] ?? "");
+      else {
+        for (const h of seg.heredocs) run(h.body);
+        for (const r of seg.redirs) if (/\s/.test(r.t)) run(resolveVars(r.t, vars)); // <<< "script"
+        const from = seg.piped ? segs[n - 1] : null;
+        if (from) {
+          for (const h of from.heredocs) run(h.body);
+          const fw = from.words.map((w) => resolveVars(w.t, vars));
+          if (["echo", "printf"].includes(base(fw[0] ?? ""))) run(fw.slice(1).join(" "));
+        }
+      }
+    }
+    if (prog === "eval") run(args.join(" "));
+    const pkg = at(PACKAGE_RUNNERS);
+    if (pkg !== -1) checkPackageScripts(words.filter((_, k) => k > pkg && !exempt.has(k)), run);
+    if (runs) {
+      for (const [k, w] of words.entries()) {
+        if (exempt.has(k)) continue;
+        if (w === "--then") run(words[k + 1] ?? "");
+        else if (w.startsWith("--then=")) run(w.slice(7));
+      }
+    }
+    if (win !== -1) {
+      const own = words.slice(win + 1);
+      const c = own.findIndex((a) => /^(-c|-command|\/c|\/\/c|\/k)$/i.test(a));
+      if (c !== -1) run(own.slice(c + 1).join(" "));
+    }
+    if (rt !== -1) {
+      const own = words.slice(rt + 1);
+      for (const [k, a] of own.entries()) {
+        if (/^(-e|-p|-pe|-c|--eval|--print)$/.test(a)) checkCode(own[k + 1] ?? "");
+        else if (/^--(eval|print)=/.test(a)) checkCode(a);
+      }
+      for (const h of seg.heredocs) checkCode(h.body);
+    }
+
+    // What its substitutions run. Inside a message, `cat <<EOF` is still text.
+    const inProse = new Set([...exempt].flatMap((k) => seg.words[k]?.subs ?? []));
+    for (const sub of seg.subs) visit(sub, vars, inProse.has(sub), depth + 1);
+  }
+}
+
+// ── main ────────────────────────────────────────────────────────────────────
+
+function verdict(raw) {
+  try {
+    const input = JSON.parse(raw);
+    const command = input?.tool_input?.command;
+    if (typeof command !== "string") return null;
+    sessionCwd = typeof input.cwd === "string" ? input.cwd : null;
+    visit(parse(command).segs, new Map());
+    return null;
+  } catch (e) {
+    if (e instanceof Denied) return `${e.message}. ${ADVICE}`;
+    return (
+      `the guard could not read it (${e.message}). Write the same command more simply; if that is refused too, ` +
+      "carry on without it and name it in the report's stopped_items."
+    );
+  }
+}
+
+const why = verdict(readFileSync(0, "utf8"));
+if (why) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: `Denied in an unattended run: ${why}`,
+      },
+    }),
+  );
+}
