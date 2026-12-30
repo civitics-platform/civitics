@@ -1,0 +1,46 @@
+{
+  "cc": "526",
+  "prompt": "cc-prompt-526-the-cc-runners-boundary-the-stop-hook-checks-only-this-runs-reports-a-guard-hook-that-only-denies-the-profile-a-launcher-two-probe-sessions-no-work-item-started-code-only.md",
+  "started_at": "2026-12-30T06:26:22Z",
+  "finished_at": "2026-12-30T06:49:57Z",
+  "head_before": "85062d0e",
+  "head_after": "cafe0e5d",
+  "commits": [
+    {
+      "sha": "2dfc98dc",
+      "subject": "[skip vercel] fix(cc): the Stop hook verifies the reports this checkout changed, not every report with a new file time; closes FIX-1592 (cc-526 Item 1)"
+    },
+    {
+      "sha": "38e40440",
+      "subject": "[skip vercel] feat(cc): the unattended guard, a hook that only denies: prod pushes, prod write flags, the prod env file, an untimed prod read, psql elsewhere, workflow starts; 77 case runs (cc-526 Item 2)"
+    },
+    {
+      "sha": "0b50fdda",
+      "subject": "[skip vercel] feat(cc): pnpm cc:runner profile, sessions and launch --probe: the unattended profile is built from the tree's own ask list and the guard; no way to start a work item (cc-526 Item 3)"
+    },
+    {
+      "sha": "a68c9b6b",
+      "subject": "[skip vercel] docs(cc): the CC runner's boundary: a session started in the primary with the profile stays there and the guard denies its prod read; the profile also denies what would prompt; plan step s2 is done (cc-526 Items 4 and 5)"
+    },
+    {
+      "sha": "cafe0e5d",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-526 — FIX-1592 closed; 43 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1592"
+  ],
+  "fixes_filed": [
+    "FIX-1592"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Teardown: worktree cc-526 is LEFT. Claude Code told this session not to cd to the original repository root, as it told cc-525; the two commands are in the report"
+  ],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
