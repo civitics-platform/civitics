@@ -25,6 +25,10 @@ the checklist below.
    attended: unattended-ok    # optional; supervised | unattended-ok
    posture: code-only         # optional; code-only | prod-reads | prod-writes
    concurrent_with: [168, 170]  # optional; cc numbers that may be in flight
+   kind: prompt               # optional; from cc-525, for the CC runner; prompt | fix | step, absent means prompt
+   fix: FIX-1591              # optional; from cc-525, for the CC runner; required with kind: fix, only there
+   step: s3                   # optional; from cc-525, for the CC runner; required (with project:) with kind: step, only there
+   desk: ops                  # optional; from cc-525, for the CC runner; one of cc.config.json's desks (ops | app)
    ---
    ```
    **`when:`** has six forms. Every instant must carry a zone (`Z` or

@@ -14,6 +14,9 @@
 /** Used when a config file predates `lanes`. docs/cc/cc.config.json is the source of record. */
 export const DEFAULT_LANES = ["ops", "fec", "app", "hygiene", "design"];
 
+/** The Cowork desks a prompt's `desk:` may name (cc-525) — same source of record, same fallback. */
+export const DEFAULT_DESKS = ["ops", "app"];
+
 /**
  * `design` is a plan-step lane only: Cowork's design notes live outside the
  * repo, so no CC run — and therefore no report — can be in it.
@@ -29,6 +32,8 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 export const FIX_ID_RE = /^FIX-\d+$/;
 export const ATTENDED = new Set(["supervised", "unattended-ok"]);
 export const POSTURES = new Set(["code-only", "prod-reads", "prod-writes"]);
+/** What a prompt file is (cc-525, for the CC runner). Absent means `prompt`. */
+export const PROMPT_KINDS = new Set(["prompt", "fix", "step"]);
 export const STEP_KINDS = new Set(["cc", "design", "receipt", "op", "decision"]);
 /**
  * A plan file's stated status. `archived` (FIX-1243 D4) hides the plan from the
@@ -235,8 +240,12 @@ export function headingTitle(text, max = 160) {
  *              disagrees with the filename: two files think they are different
  *              runs, and running the wrong one is worse than asking).
  *   problems — shape issues, reported but not fatal.
+ *
+ * `kind`, `fix`, `step` and `desk` (cc-525) are optional: a prompt that
+ * carries none of them reads exactly as before. Whether a plan HAS the step a
+ * `kind: step` names is not checked here — that is `cc:stub`'s job.
  */
-export function checkPromptFrontMatter(fm, { n, lanes = DEFAULT_LANES, projectExists } = {}) {
+export function checkPromptFrontMatter(fm, { n, lanes = DEFAULT_LANES, desks = DEFAULT_DESKS, projectExists } = {}) {
   const problems = [];
   if (!fm) return { abort: null, problems: ["no front matter (pre-cc-171 prompt)"] };
 
@@ -274,6 +283,25 @@ export function checkPromptFrontMatter(fm, { n, lanes = DEFAULT_LANES, projectEx
     const list = Array.isArray(fm.concurrent_with) ? fm.concurrent_with : [fm.concurrent_with];
     const bad = list.filter((x) => !/^\d+$/.test(String(x).trim()));
     if (bad.length) problems.push(`concurrent_with: not cc numbers — ${bad.join(", ")}`);
+  }
+
+  const kind = isBlank(fm.kind) ? "prompt" : fm.kind;
+  if (!PROMPT_KINDS.has(kind)) problems.push(`kind: \`${kind}\` is not one of ${[...PROMPT_KINDS].join(" | ")}`);
+  if (isBlank(fm.fix)) {
+    if (kind === "fix") problems.push("fix: required when `kind: fix`");
+  } else {
+    if (typeof fm.fix !== "string" || !FIX_ID_RE.test(fm.fix.trim())) problems.push(`fix: \`${fm.fix}\` does not match FIX-NNN`);
+    if (kind !== "fix") problems.push(`fix: only with \`kind: fix\`, not \`${kind}\``);
+  }
+  if (isBlank(fm.step) || (typeof fm.step === "string" && !fm.step.trim())) {
+    if (kind === "step") problems.push("step: required when `kind: step`");
+  } else {
+    if (typeof fm.step !== "string") problems.push("step: not a single step id");
+    if (kind !== "step") problems.push(`step: only with \`kind: step\`, not \`${kind}\``);
+  }
+  if (kind === "step" && isBlank(fm.project)) problems.push("project: required when `kind: step`");
+  if (!isBlank(fm.desk) && !desks.includes(fm.desk)) {
+    problems.push(`desk: \`${fm.desk}\` is not one of cc.config.json's desks (${desks.join(", ")})`);
   }
   return { abort, problems };
 }

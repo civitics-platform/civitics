@@ -27,12 +27,13 @@
 // `boardDir` (where `pnpm board` writes board.json + index.html). boardDir is
 // OUTSIDE the repo like promptsDir, so it takes the same primary-checkout
 // anchor; CIVITICS_CC_BOARD_DIR overrides it. FIX-1243 adds `sectionLanes`,
-// the FIXES.md section → lane map for bullets with no lane marker.
+// the FIXES.md section → lane map for bullets with no lane marker. cc-525 adds
+// `desks`, the Cowork desks a prompt's `desk:` may name, read as `lanes` is.
 
 import { execSync } from "node:child_process";
 import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { resolve, dirname, isAbsolute } from "node:path";
-import { DEFAULT_LANES } from "./cc-front-matter.mjs";
+import { DEFAULT_DESKS, DEFAULT_LANES } from "./cc-front-matter.mjs";
 
 function git(args, cwd) {
   try {
@@ -100,6 +101,10 @@ export function loadCcConfig() {
     Array.isArray(cfg.lanes) && cfg.lanes.length && cfg.lanes.every((l) => typeof l === "string" && l)
       ? cfg.lanes
       : DEFAULT_LANES;
+  const desks =
+    Array.isArray(cfg.desks) && cfg.desks.length && cfg.desks.every((d) => typeof d === "string" && d)
+      ? cfg.desks
+      : DEFAULT_DESKS;
   // FIX-1243: `## ` header text → lane, for bullets with no lane marker. Only
   // string values survive; a value outside lanes ∪ {bugs} is kept (the board
   // shows it as its own row) — correcting the config is a human's call.
@@ -120,6 +125,7 @@ export function loadCcConfig() {
     // Plan files are committed → this worktree.
     projectsDir: resolve(root, "docs/cc/projects"),
     lanes,
+    desks,
     sectionLanes,
   };
 }

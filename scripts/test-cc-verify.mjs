@@ -17,6 +17,7 @@ import { parseFrontMatter, verifyReport, loadReportFrontMatter, PASS, FAIL, UNCH
 import { renderSidecar } from "./cc-report-json.mjs";
 import { readPrompt, markerBody, teardownLine, startDecision } from "./cc-prompt.mjs";
 import { parseDoneLog, deriveStatus } from "./lib/fix-status.mjs";
+import { loadCcConfig } from "./lib/cc-config.mjs";
 
 const failures = [];
 function assertEq(label, actual, expected) {
@@ -421,6 +422,34 @@ const badPrompt = readPrompt(
 );
 assertEq("prompt problems: lane, when, posture", badPrompt.problems.length, 3);
 assertEq("prompt problems do not abort", badPrompt.abort, null);
+
+// cc-525 — kind / fix / step / desk, for the CC runner. One case per rule, each
+// asserting the exact problems, so a rule that fires twice or on the wrong key fails.
+console.log("\nkind / fix / step / desk (cc:prompt, cc-525):");
+{
+  // `desks` is NOT the default list, so a check that ignored it would fail here.
+  const probs = (lines, { base = PROMPT_FM, ...o } = {}) =>
+    readPrompt(base.replace("posture: code-only", ["posture: code-only", ...lines].join("\n")), { ...pOpts, desks: ["ops", "app", "night"], ...o }).problems;
+  const noProject = PROMPT_FM.replace("project: cc-loop\n", "");
+  assertEq("kind: prompt reads as absent does", probs(["kind: prompt"]), []);
+  assertEq("an unknown kind is a problem", probs(["kind: chore"]), ["kind: `chore` is not one of prompt | fix | step"]);
+  assertEq("kind: fix with a FIX id is clean", probs(["kind: fix", "fix: FIX-1591"]), []);
+  assertEq("kind: fix without fix: is a problem", probs(["kind: fix"]), ["fix: required when `kind: fix`"]);
+  assertEq("a malformed fix id is a problem", probs(["kind: fix", "fix: 1591"]), ["fix: `1591` does not match FIX-NNN"]);
+  assertEq("fix: with no kind is a problem", probs(["fix: FIX-1591"]), ["fix: only with `kind: fix`, not `prompt`"]);
+  assertEq("fix: with kind: step is a problem", probs(["kind: step", "step: s3", "fix: FIX-1591"]), ["fix: only with `kind: fix`, not `step`"]);
+  assertEq("kind: step with step: and project: is clean", probs(["kind: step", "step: s3"]), []);
+  assertEq("kind: step without step: is a problem", probs(["kind: step"]), ["step: required when `kind: step`"]);
+  assertEq("a blank step id counts as none", probs(["kind: step", 'step: "  "']), ["step: required when `kind: step`"]);
+  assertEq("kind: step without project: is a problem", probs(["kind: step", "step: s3"], { base: noProject }), ["project: required when `kind: step`"]);
+  assertEq("step: with no kind is a problem", probs(["step: s3"]), ["step: only with `kind: step`, not `prompt`"]);
+  assertEq("desk: a configured desk is clean", probs(["desk: night"]), []);
+  assertEq("desk: any other is a problem", probs(["desk: fec"]), ["desk: `fec` is not one of cc.config.json's desks (ops, app, night)"]);
+  assertEq("desk: with no list passed, the default list", probs(["desk: night"], { desks: undefined }), ["desk: `night` is not one of cc.config.json's desks (ops, app)"]);
+  assertEq("none of the four aborts", readPrompt(PROMPT_FM.replace("when: any", "when: any\nkind: chore\ndesk: fec"), pOpts).abort, null);
+  assertEq("cc.config.json's desks load", loadCcConfig().desks, ["ops", "app"]);
+}
+
 assertTrue(
   "a long title is trimmed to 160 chars",
   readPrompt(`# ${"x".repeat(400)}\n`, pOpts).title.length === 160,

@@ -14,6 +14,7 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | Reports, written by `/cc` | `docs/cc/reports/cc-<n>.md` + `.json` | `pnpm cc:verify <n>` · `pnpm cc:json <n>` |
 | Where prompts and reports resolve | [cc.config.json](cc.config.json) (`.claude/cc.config.json` overrides) | — |
 | Lanes: ops · fec · app · hygiene · design | `cc.config.json` `lanes` | a prompt's `lane:` |
+| Desks: ops · app (the Cowork desk that reviews a report) | `cc.config.json` `desks` | a prompt's optional `desk:` |
 | FIX lanes | a `<!--lane:X-->` marker on the bullet, else `cc.config.json` `sectionLanes` | `pnpm fix:add --lane <lane>` |
 | Projects (multi-prompt plans) | [projects/](projects/) — one plan file each, with an optional `goal: "P<N> · <group>"` | a prompt's `project:` |
 | Lanes for cc-162…170, which predate `lane:` | [lanes-backfill.json](lanes-backfill.json) | read by the board |

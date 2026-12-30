@@ -47,7 +47,7 @@ import { splitFrontMatter, headingTitle, checkPromptFrontMatter, parseWhen, when
  * invalid one (that is a `problems` line); `reportFinishedMs` is the lookup it
  * takes (see whenStatus).
  */
-export function readPrompt(text, { n, lanes, projectExists, nowMs = Date.now(), reportFinishedMs } = {}) {
+export function readPrompt(text, { n, lanes, desks, projectExists, nowMs = Date.now(), reportFinishedMs } = {}) {
   const { hasFrontMatter } = splitFrontMatter(text);
   let fm = null;
   const extra = [];
@@ -58,7 +58,7 @@ export function readPrompt(text, { n, lanes, projectExists, nowMs = Date.now(), 
       extra.push(`front matter did not parse: ${e.message}`);
     }
   }
-  const { abort, problems } = checkPromptFrontMatter(fm, { n, lanes, projectExists });
+  const { abort, problems } = checkPromptFrontMatter(fm, { n, lanes, desks, projectExists });
   const out = { front_matter: fm, title: headingTitle(text), abort, problems: [...extra, ...problems] };
   const w = parseWhen(fm?.when);
   const status = w.kind === "none" ? null : whenStatus(w, { nowMs, reportFinishedMs });
@@ -192,6 +192,7 @@ function main() {
   const read = readPrompt(readFileSync(file.path, "utf8"), {
     n: Number(n),
     lanes: cfg.lanes,
+    desks: cfg.desks,
     projectExists: (slug) => existsSync(projectPath(slug, cfg)),
     reportFinishedMs: checkoutReportFinishedMs(cfg),
   });

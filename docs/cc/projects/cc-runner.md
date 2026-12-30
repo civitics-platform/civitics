@@ -1,0 +1,58 @@
+---
+slug: cc-runner
+title: The CC runner — ready work starts itself, every run stays visible, a review fires when a desk drains
+lanes: [hygiene]
+status: active
+plan: design-cc-runner-2026-12-29
+goal: "P1 · Infrastructure"
+steps:
+  - {id: s1, kind: cc, ref: "cc-525", title: "the probe — what a background session, agent view, a settings profile and a denied command do on this machine; this plan file lands; the prompt reader takes kind, fix, step and desk"}
+  - {id: s2, kind: cc, ref: "", title: "the runner's core — decide, watch, status, pause, resume, hold, stop, the launch and its markers, the log; the unattended profile and its guard hook; prompts only"}
+  - {id: s3, kind: cc, ref: "", title: "direct FIX runs — cc:stub, the contract, /cc reads kind; the build files two small FIXes for it"}
+  - {id: s4, kind: cc, ref: "", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed"}
+  - {id: s5, kind: op, ref: "", title: "a day of watch --dry-run beside hand starts — every start it would have made is one Craig made, or is explained"}
+  - {id: s6, kind: op, ref: "", title: "live at one in flight, the two direct FIXes first; then two in flight"}
+  - {id: s7, kind: op, ref: "", title: "the review task exists; Craig adds its fire URL and keeps the token in an untracked file; one fire by hand reviews one report"}
+  - {id: s8, kind: cc, ref: "", title: "the runner fires the review when a desk drains, at a runner stop or a verify FAIL, or at four hours; one at a time"}
+  - {id: s9, kind: receipt, ref: "FIX-1591", title: "a week of runner starts — no command past the guard, no session left in needs-input, every report verified"}
+  - {id: s10, kind: cc, ref: "", title: "plan-step runs — kind step, the step's fields in a plan file, at most three unreviewed"}
+  - {id: s11, kind: op, ref: "", title: "the first design built by plan steps"}
+---
+
+# The CC runner
+
+Craig starts every `/cc <n>`, tells each Cowork desk when to review, and
+answers every rec. Of prompts cc-470 to cc-524, 44 of 55 say `unattended-ok`
+(36 code-only, 8 prod-reads); the other 11 are supervised `prod-writes`. The
+runner takes the first two jobs off him for those 44 and leaves the 11 alone.
+
+**The runner is a script, not an agent.** Readiness is `cc:prompt`'s
+`when_status`; everything else it reads is front matter and files in the
+prompts folder. It writes nothing in the repo, runs no git command that
+writes, and opens no database connection of its own.
+
+**One work-item shape.** A work item is a prompt file with a cc number. A
+`kind: fix` or `kind: step` item is a stub whose spec is a FIX bullet or a plan
+step, written by `cc:stub`. The stub is the tag: agents never pick from the
+open list.
+
+**The unattended boundary is structural.** A settings profile used only for
+runner launches turns the `ask` rules into `deny`, and a PreToolUse hook denies
+prod pushes, the service-role path, an untimed prod read and workflow starts.
+Nothing answers a permission prompt.
+
+**Every run is visible.** Each is a named background session; the runner's
+status table and the board's strip are built from the same marker files.
+Pause stops new starts. Stop writes a `.stopped` file, and a stopped item is
+never restarted by the runner.
+
+**A review fires in batches** (Craig, 2026-12-29): when a desk's queue drains,
+at once when the runner stops a run or a report fails verify, and when the
+oldest unreviewed report passes four hours. One review runs at a time. The
+script's own checks still run at every landing. No scheduler is built.
+
+This is not the paced-ops runner, which paces one prod operation.
+
+Steps s2 to s4 are started by hand, since the runner does not exist until they
+land. Each `ref` is filled when its prompt is written. The design doc holds the
+rules, the measured figures and what s1 has to settle before s2 is written.
