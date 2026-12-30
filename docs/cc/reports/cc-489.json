@@ -1,0 +1,39 @@
+{
+  "cc": "489",
+  "prompt": "cc-prompt-489-fix1542-the-emit-keys-cut-on-prod-supervised-the-prune-counts-keys-not-runs-first-then-copy-swap-one-audit-read-craigs-go-and-the-drop-closes-fix1542.md",
+  "started_at": "2026-12-30T03:19:11Z",
+  "finished_at": "2026-12-30T05:20:00Z",
+  "head_before": "6155cb9c",
+  "head_after": "a8d7e2c0",
+  "commits": [
+    {
+      "sha": "ea810d6b",
+      "subject": "[skip vercel] fix(data): the prune after a FEC landing refuses by keys, not by runs: a slice's older runs go unless together they hold more than 3,000,000 (FIX-1542, cc-489 Item 1)"
+    },
+    {
+      "sha": "89e141da",
+      "subject": "[skip vercel] chore(ops): FIX-1542 on prod: the FEC emit keys cut to the newest complete run a slice, 29.3 million keys to 2.9 million, 8.36 GB dropped (FIX-1542, cc-489 Item 6)"
+    },
+    {
+      "sha": "a8d7e2c0",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-489 — FIX-1542 closed prod-only; 42 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1542"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "THREE files under TWO claims, each through session:wait-for-gate:prod --expected-minutes 5 --census stop from the primary's packages/data at ea810d6b, with db-query --prod --call --yes-i-mean-prod. CLAIM 1, files 1 and 2, fix1542-build-kept.sql (--timeout 10min) then fix1542-swap.sql (--timeout 60s), on Craig's go: (1) gate ok=true on poll 1 at 03:58:30.009Z, census pass, 1 render / 1 event in 60 min, edge 0 of 407; (2) blocked_tokens []; (3) claim 03:58:34.283Z to 04:01:53.161Z = 198.9 s, 17 guarded pipelines held and 17 cleared, the end read from the holds' own stamp because the receipt line was cut from the output; (4) 1 data_sync_log row started inside it, not identified; (5) 2 dispatcher ticks inside it. File 1 took 67 s and copied 2903761 keys, equal to the ledger in all four slices; file 2 held both tables 23.6 ms. CLAIM 2, file 3, fix1542-drop-old.sql (--timeout 10min), on Craig's drop it: (1) gate wait 0.3 s, ok=true on poll 1 at 04:57:15.275Z, census pass, 2 renders / 2 events, edge 0 of 259; (2) blocked_tokens []; (3) claim 04:57:19.053Z to 04:57:27.186Z = 8.1 s, 17 held and 17 cleared; (4) 0 data_sync_log rows inside it; (5) 0 dispatcher ticks inside it. The drop took 2.0 s and removed fec_emit_keys_old, 8364490752 bytes.",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "ops",
+  "owed": [
+    {
+      "fix": "FIX-1542",
+      "what": "the first landing after the cut: the prune took the older run of each of the four slices, its seconds, and one run a slice left",
+      "after": "2027-01-04T02:00Z"
+    }
+  ]
+}
