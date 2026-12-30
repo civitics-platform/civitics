@@ -142,6 +142,13 @@ the checklist below.
     the item can complete without it, and flag the reading in
     `stopped_items`.** It replaces the older "any permission prompt (log the
     exact command, STOP)", which read as stopping the whole run.
+    **An unattended run** (started by the CC runner with its profile) meets a
+    guard that denies prod pushes, `--yes-i-mean-prod` and `--allow-prod`,
+    `.env.local.prod` in any form (inside a `:prod` or `:ci` package script
+    too), an untimed `db-query.mjs --prod`, a non-local `psql`, `gh workflow
+    run`, `gh run cancel` and `gh pr merge`; every `ask` rule is a deny too.
+    A denied command follows the same reading: stop THAT command, carry on,
+    name it in `stopped_items`, and do not reach the same end another way.
 11. **After-commit report** — the front matter (see `.claude/commands/cc.md`:
     the FIX-1175 fields plus `lane`, `project` and `owed` from §0 and §9) plus
     the prose sections this run should answer.

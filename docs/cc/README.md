@@ -21,6 +21,9 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | The board | `../Claude/civitics/board/` (`index.html` + `board.json`), never committed | `pnpm board [--projects all]` |
 | Supervised windows (local, untracked) | `.claude/board.local.json`, in the shape of [board.local.example.json](board.local.example.json) | read by the board |
 | In-flight marker | `../Claude/civitics/cc-<n>.running` | `cc:prompt --start` / `--done` |
+| The CC runner, so far a profile builder, a session reader and a probe launcher | `scripts/cc-runner.mjs`; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner profile \| sessions \| launch --probe` · `pnpm cc:runner:test` |
+| The unattended guard, a hook that only denies | `.claude/hooks/unattended-guard-hook.mjs`, named by the profile and by no settings file | `pnpm hook:guard:test` |
+| The unattended profile and the launch log (local, untracked) | `../Claude/civitics/runner/profile.json` + `runner.log` | `pnpm cc:runner profile` |
 | Doc links | every `.md` link and backtick `docs/…` path must resolve | `pnpm check:doc-links` |
 
 The board reads only the tree:

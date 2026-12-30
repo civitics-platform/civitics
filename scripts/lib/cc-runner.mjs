@@ -15,15 +15,18 @@ const PROBE_PREFIX = "cc-probe-";
  * The settings an unattended session starts with. `ask` is the tree's own ask
  * list, read at build time so the two cannot drift: at an ask rule a background
  * session sits until somebody answers, at a deny it carries on (cc-525).
+ * `denyInsteadOfPrompting` does the same for a prompt no ask rule foresaw: with
+ * it, a session met an ask rule and carried on (cc-526's probe f). Both stay,
+ * because the deny rules do not depend on one Claude Code setting.
  * Nothing here may depend on a shell variable: one set at launch never reached
  * the hook (cc-525).
  */
-export function buildProfile({ ask = [], guardFile, denyInsteadOfPrompting = false }) {
+export function buildProfile({ ask = [], guardFile }) {
   return {
     permissions: {
       defaultMode: "auto",
       deny: [...new Set(ask)],
-      ...(denyInsteadOfPrompting ? { denyInsteadOfPrompting: true } : {}),
+      denyInsteadOfPrompting: true,
     },
     // The run makes its own worktree (/cc Step 2), so the session stays put.
     worktree: { bgIsolation: "none" },

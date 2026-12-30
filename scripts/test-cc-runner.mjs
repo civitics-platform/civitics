@@ -43,10 +43,10 @@ eq("the guard, for Bash, by an absolute path with forward slashes", profile.hook
   { matcher: "Bash", hooks: [{ type: "command", command: 'node "C:/repo/.claude/hooks/unattended-guard-hook.mjs"' }] },
 ]);
 eq("nothing refers to a shell variable", /\$|%[A-Z_]+%/.test(JSON.stringify(profile)), false);
-eq("denyInsteadOfPrompting only when asked for", [
-  "denyInsteadOfPrompting" in profile.permissions,
-  buildProfile({ guardFile, denyInsteadOfPrompting: true }).permissions,
-], [false, { defaultMode: "auto", deny: [], denyInsteadOfPrompting: true }]);
+eq("whatever would still ask is denied, with or without ask rules", [
+  profile.permissions.denyInsteadOfPrompting,
+  buildProfile({ guardFile }).permissions,
+], [true, { defaultMode: "auto", deny: [], denyInsteadOfPrompting: true }]);
 eq("a repeated ask rule is one deny", buildProfile({ ask: ["Bash(rm *)", "Bash(rm *)"], guardFile }).permissions.deny, ["Bash(rm *)"]);
 eq("the guard file is in the tree", existsSync(join(HERE, "..", GUARD_PATH)), true);
 eq("a profile with the guard may be launched", profileProblem(profile, guardFile), null);
