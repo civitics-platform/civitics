@@ -6729,16 +6729,17 @@ keys, and the audit refuses it (`emit-set key count disagrees with the ledger`).
 the run state is cleared and the sync row written, it deletes the older complete
 runs' keys of every slice that process stamped.
 
-- **More than two older runs with keys is a backlog, and it deletes nothing:**
-  `! emit keys not pruned — cycle 2026 fec_bulk_pac: 17 older runs still hold keys,
-  over 2; nothing deleted`. The three files below clear it.
+- **More than 3,000,000 keys in a slice's older runs is a backlog, and it deletes
+  nothing:** `! emit keys not pruned — cycle 2026 fec_bulk_indiv: 9 older runs still
+  hold 12,600,000 keys, over 3,000,000; nothing deleted`. The three files below clear
+  it. The count is the ledger's, of the runs that still hold keys (ruling 31a).
 - **A fault is one warning,** `emit keys not pruned: <reason>`, and the landing
   stays complete. Each statement has 5 minutes.
 - **Only a landing prunes.** Saturday's run stamps the two PAC slices and leaves
-  them, so an ordinary Sunday finds two older PAC runs and deletes both. **One PAC
-  run more and those slices are refused, that week and every week after:** a
-  landing that needed a second night, or a week with no drop. The individual
-  slices are not affected.
+  them, so an ordinary Sunday finds two older PAC runs and deletes both. A PAC run
+  is about 130,000 keys, so a landing that needed a second night, or some weeks with
+  no drop, still ends in a prune: over 20 leftover runs reach the limit. An
+  individual run is about 1.4 million: two older ones go, three are refused.
 - **What it costs, full size on the clone:** 9.9 s for a Sunday's 2,896,517 keys,
   1.3 GB read, 0.5 GB dirtied, no WAL (the table is UNLOGGED). No dispatched
   VACUUM row owns the table; autovacuum came for it 20 s later by itself and took

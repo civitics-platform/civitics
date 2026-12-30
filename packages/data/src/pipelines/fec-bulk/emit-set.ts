@@ -273,11 +273,14 @@ export async function stampEmitRunsComplete(
 // ---------------------------------------------------------------------------
 
 /**
- * More older runs than this still holding keys is a backlog, not a week's
- * leftover, and the prune leaves it alone. Two is the ordinary Sunday: the PAC
- * arm stamps on Saturday's run as well, and only a landing prunes.
+ * Older runs holding more keys than this together are a backlog, not a few weeks'
+ * leftover, and the prune leaves them alone (Craig's ruling 31a). Keys and not
+ * runs, because the DELETE costs by the key: a PAC run is about 130,000 and the
+ * PAC arm stamps one on every start, Saturday's and a second night's included,
+ * while only a landing prunes. An individual run is about 1.4 million, so two of
+ * those go and three do not.
  */
-export const PRUNE_MAX_OLDER_RUNS = 2;
+export const PRUNE_MAX_OLDER_KEYS = 3_000_000;
 
 /** Each of the prune's statements; withDirectClient's own 90min is for the landing's writes. */
 export const PRUNE_STATEMENT_TIMEOUT = "5min";
@@ -291,6 +294,9 @@ export const PRUNE_STATEMENT_TIMEOUT = "5min";
  * started after it. The ledger's rows stay: they are the only record of each
  * week's counts.
  *
+ * How many keys they hold is the ledger's own count, stamped at completion, of the
+ * runs that still hold any: a pruned run keeps its count and has no keys.
+ *
  * Which older runs still hold keys is one index probe a run. The LIMIT keeps the
  * probe from being planned as a join over the whole table, and enable_seqscan is
  * off for it because the statistics still name a run whose keys are gone.
@@ -303,8 +309,8 @@ export async function pruneOlderEmitRuns(
   for (const { runId, cycleYear, source } of stamped) {
     const slice = `cycle ${cycleYear} ${source}`;
     await client.query("SET enable_seqscan = off");
-    const older = await client.query<{ run_id: string }>(
-      `SELECT r.run_id::text AS run_id
+    const older = await client.query<{ run_id: string; keys: string }>(
+      `SELECT r.run_id::text AS run_id, r.keys::text AS keys
          FROM public.fec_emit_runs s
          JOIN public.fec_emit_runs r
            ON r.cycle_year = s.cycle_year AND r.source = s.source
@@ -322,10 +328,12 @@ export async function pruneOlderEmitRuns(
     );
     await client.query("RESET enable_seqscan");
 
-    if (older.rows.length > PRUNE_MAX_OLDER_RUNS) {
+    const held = older.rows.reduce((sum, r) => sum + Number(r.keys), 0);
+    if (held > PRUNE_MAX_OLDER_KEYS) {
       console.warn(
-        `  ! emit keys not pruned — ${slice}: ${older.rows.length} older runs still hold keys, over ` +
-          `${PRUNE_MAX_OLDER_RUNS}; nothing deleted (FIX-1542; scripts/fix1542-build-kept.sql clears a backlog)`,
+        `  ! emit keys not pruned — ${slice}: ${older.rows.length} older runs still hold ` +
+          `${held.toLocaleString("en-US")} keys, over ${PRUNE_MAX_OLDER_KEYS.toLocaleString("en-US")}; ` +
+          `nothing deleted (FIX-1542; scripts/fix1542-build-kept.sql clears a backlog)`,
       );
       continue;
     }

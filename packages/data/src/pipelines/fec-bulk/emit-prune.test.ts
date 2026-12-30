@@ -18,7 +18,7 @@ import {
   pruneAfterLanding,
   pruneOlderEmitRuns,
   stampEmitRunsComplete,
-  PRUNE_MAX_OLDER_RUNS,
+  PRUNE_MAX_OLDER_KEYS,
   type EmitSource,
 } from "./emit-set";
 import { cloneDsn } from "../../__tests__/lib/clone-db";
@@ -37,15 +37,19 @@ async function logged(fn: () => Promise<void>): Promise<{ info: string[]; warn: 
   return out;
 }
 
-/** A client whose ledger read answers `older` run ids; `failOn` makes a statement throw. */
-function fake(older: string[], failOn?: RegExp) {
+/** `n` older runs of `keys` keys each, as the ledger read answers them: pg gives a bigint as text. */
+const runs = (n: number, keys: number) => Array.from({ length: n }, (_, i) => ({ run_id: id(i + 1), keys: String(keys) }));
+const PAC = 130_000, INDIV = 1_400_000;
+
+/** A client whose ledger read answers `older`; `failOn` makes a statement throw. */
+function fake(older: Array<{ run_id: string; keys: string }>, failOn?: RegExp) {
   const sql: string[] = [], deleted: unknown[] = [];
   const client = {
     query: async (text: string, params: unknown[] = []) => {
       sql.push(text);
       if (failOn?.test(text)) throw new Error("canceling statement due to statement timeout");
       if (/^\s*DELETE/.test(text)) { deleted.push(params[0]); return { rows: [], rowCount: 7 }; }
-      return { rows: /fec_emit_runs s/.test(text) ? older.map((run_id) => ({ run_id })) : [] };
+      return { rows: /fec_emit_runs s/.test(text) ? older : [] };
     },
   };
   return { client: client as unknown as Client, sql, deleted };
@@ -59,30 +63,44 @@ test("no older run with keys: nothing deleted, nothing said", async () => {
   assert.deepEqual(f.deleted, []);
 });
 
-test("one older run, and two: deleted, oldest first, one line each", async () => {
-  for (const older of [[id(1)], [id(1), id(2)]]) {
+test("under the limit they go, oldest first, one line each: three PAC runs, twenty of them, two individual runs", async () => {
+  for (const older of [runs(1, PAC), runs(3, PAC), runs(20, PAC), runs(2, INDIV)]) {
     const f = fake(older);
-    const out = await logged(() => pruneOlderEmitRuns(f.client, [slice(id(9))]));
-    assert.deepEqual(f.deleted, older);
+    const out = await logged(() => pruneOlderEmitRuns(f.client, [slice(id(99))]));
+    assert.deepEqual(f.deleted, older.map((r) => r.run_id));
     assert.equal(out.info.length, older.length);
     assert.match(out.info[0]!, /emit keys pruned — cycle 1902 fec_bulk_pac: 7 keys of run 0{8}-/);
     assert.deepEqual(out.warn, []);
   }
 });
 
-test("three: a backlog, so nothing is deleted and one line has the count; the next slice still gets its turn", async () => {
-  assert.equal(PRUNE_MAX_OLDER_RUNS, 2);
-  const f = fake([id(1), id(2), id(3)]);
-  const out = await logged(() => pruneOlderEmitRuns(f.client, [slice(id(9)), slice(id(9), "fec_bulk_indiv")]));
-  assert.deepEqual(f.deleted, []);
-  assert.deepEqual(out.info, []);
-  assert.equal(out.warn.length, 2);
-  assert.match(out.warn[0]!, /cycle 1902 fec_bulk_pac: 3 older runs still hold keys, over 2; nothing deleted/);
-  assert.match(out.warn[1]!, /cycle 1902 fec_bulk_indiv: 3 older runs/);
+test("over it is a backlog, so nothing is deleted and one line has both counts; the next slice still gets its turn", async () => {
+  // Three individual runs, and prod's own nine of 2026-12-27.
+  for (const [older, says] of [
+    [runs(3, INDIV), /cycle 1902 fec_bulk_indiv: 3 older runs still hold 4,200,000 keys, over 3,000,000; nothing deleted/],
+    [runs(9, INDIV), /cycle 1902 fec_bulk_indiv: 9 older runs still hold 12,600,000 keys, over 3,000,000; nothing deleted/],
+  ] as const) {
+    const f = fake(older);
+    const out = await logged(() => pruneOlderEmitRuns(f.client, [slice(id(99), "fec_bulk_indiv"), slice(id(99))]));
+    assert.deepEqual(f.deleted, []);
+    assert.deepEqual(out.info, []);
+    assert.equal(out.warn.length, 2);
+    assert.match(out.warn[0]!, says);
+    assert.match(out.warn[1]!, /cycle 1902 fec_bulk_pac: /);
+  }
+});
+
+test("the limit itself is allowed, one key more is not", async () => {
+  assert.equal(PRUNE_MAX_OLDER_KEYS, 3_000_000);
+  for (const [keys, gone] of [[1_500_000, 2], [1_500_001, 0]] as const) {
+    const f = fake(runs(2, keys));
+    await logged(() => pruneOlderEmitRuns(f.client, [slice(id(99))]));
+    assert.equal(f.deleted.length, gone);
+  }
 });
 
 test("its own statement timeout comes first, and the probe cannot become a scan or a join of the whole table", async () => {
-  const f = fake([id(1)]);
+  const f = fake(runs(1, PAC));
   await logged(() => pruneOlderEmitRuns(f.client, [slice(id(9))]));
   assert.equal(f.sql[0], "SET statement_timeout = '5min'");
   assert.deepEqual(f.sql.slice(1).map((s) => s.trim().split(/\s+/).slice(0, 2).join(" ")), ["SET enable_seqscan", "SELECT r.run_id::text", "RESET enable_seqscan", "DELETE FROM"]);
@@ -92,7 +110,7 @@ test("its own statement timeout comes first, and the probe cannot become a scan 
 // ── it cannot touch the landing ──────────────────────────────────────────────
 
 test("a throw inside it, or a connection that never opens, is one warning and no rejection", async () => {
-  const f = fake([id(1), id(2)], /^\s*DELETE/);
+  const f = fake(runs(2, PAC), /^\s*DELETE/);
   for (const withClient of [
     (fn: (c: Client) => Promise<void>) => fn(f.client),
     async () => { throw new Error("connect ECONNREFUSED"); },
@@ -122,7 +140,7 @@ test("the loader calls it once, after the sync row, and only when the run state 
 
 // ── the real statements ──────────────────────────────────────────────────────
 
-test("clone: two older runs go; an unfinished one, a newer one, the stamped one and every ledger row stay; three are left alone", { skip: process.env["CIVITICS_CLONE_TESTS"] !== "1" }, async () => {
+test("clone: older runs go; an unfinished one, a newer one, the stamped one and every ledger row stay; over the limit all are left alone, and a pruned run's count is not counted", { skip: process.env["CIVITICS_CLONE_TESTS"] !== "1" }, async () => {
   const db = new Client({ connectionString: LOCAL_DSN });
   await db.connect();
   const held = async (year: number) =>
@@ -147,19 +165,30 @@ test("clone: two older runs go; an unfinished one, a newer one, the stamped one 
     for (const n of [1, 2, 3, 4]) await run(n, 1904, n);
     const ledger = async () => (await db.query("SELECT count(*)::int AS n FROM public.fec_emit_runs WHERE cycle_year IN (1902, 1904)")).rows[0].n;
     assert.equal(await ledger(), 9);
+    // 1904: the ledger says 1.4 million a run, so its three older runs are over.
+    const says = (n: number, keys: number) => db.query("UPDATE public.fec_emit_runs SET keys = $2 WHERE run_id = $1 AND cycle_year = 1904", [id(n), keys]);
+    for (const n of [1, 2, 3]) await says(n, INDIV);
 
     const out = await logged(() => pruneAfterLanding([slice(id(4)), slice(id(4), "fec_bulk_pac", 1904)], (fn) => fn(db)));
     assert.deepEqual(await held(1902), [[3, 13], [4, 14], [5, 15]]);
     assert.deepEqual(await held(1904), [[1, 11], [2, 12], [3, 13], [4, 14]]);
     assert.equal(await ledger(), 9);
     assert.deepEqual([out.info.length, out.warn.length], [2, 1]);
-    assert.match(out.warn[0]!, /cycle 1904 fec_bulk_pac: 3 older runs/);
+    assert.match(out.warn[0]!, /cycle 1904 fec_bulk_pac: 3 older runs still hold 4,200,000 keys, over 3,000,000/);
 
     // Again: nothing older holds a key, so nothing is said.
     assert.deepEqual(await logged(() => pruneAfterLanding([slice(id(4))], (fn) => fn(db))), { info: [], warn: [] });
+    // Run 1's keys gone, its count still in the ledger: the other two are 2.8 million, and go.
+    await db.query("DELETE FROM public.fec_emit_keys WHERE run_id = $1 AND cycle_year = 1904", [id(1)]);
+    const next = await logged(() => pruneAfterLanding([slice(id(4), "fec_bulk_pac", 1904)], (fn) => fn(db)));
+    assert.deepEqual([next.info.length, next.warn], [2, []]);
+    assert.deepEqual(await held(1904), [[4, 14]]);
+    assert.equal(await ledger(), 9);
+
     // A run whose own row is not complete prunes nothing.
     await run(6, 1904, 6, false);
     assert.deepEqual(await logged(() => pruneAfterLanding([slice(id(6), "fec_bulk_pac", 1904)], (fn) => fn(db))), { info: [], warn: [] });
+    assert.deepEqual(await held(1904), [[4, 14], [6, 16]]);
   } finally {
     await db.query("ROLLBACK");
     await db.end();
