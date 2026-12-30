@@ -6719,7 +6719,8 @@ the loader keeps the largest as text, so December 2025 beats June 2026. On
 `fec_emit_keys` holds the key of every donation row a landing sent;
 `fec_emit_runs` has one row a run, with its count. A slice is a cycle and a
 source. The residue audit reads a slice's newest run and no other, so older keys
-are weight: 26.1 million rows and 7.46 GB on prod by 2026-12-23.
+are weight: 29.3 million keys and 8.36 GB on prod by 2026-12-30, when the three
+files below cut it to 2.9 million and 0.73 GB (cc-489).
 
 **Kept:** the keys of each slice's newest complete run. **The ledger keeps every
 row,** the only record of each week's counts. An old run then has a count and no
@@ -6731,7 +6732,7 @@ runs' keys of every slice that process stamped.
 
 - **More than 3,000,000 keys in a slice's older runs is a backlog, and it deletes
   nothing:** `! emit keys not pruned — cycle 2026 fec_bulk_indiv: 9 older runs still
-  hold 12,600,000 keys, over 3,000,000; nothing deleted`. The three files below clear
+  hold 10,742,785 keys, over 3,000,000; nothing deleted`. The three files below clear
   it. The count is the ledger's, of the runs that still hold keys (ruling 31a).
 - **A fault is one warning,** `emit keys not pruned: <reason>`, and the landing
   stays complete. Each statement has 5 minutes.
@@ -6748,14 +6749,16 @@ runs' keys of every slice that process stamped.
 **Clearing a backlog,** by hand, in this order, each through
 `node scripts/db-query.mjs --prod --call --yes-i-mean-prod --timeout <bound> --file scripts/<file>`:
 
-| | file | what it does | on the clone, 26.1 M rows | bound | undone by |
-|---|---|---|---|---|---|
-| 1 | `fix1542-build-kept.sql` | copies the kept runs into `fec_emit_keys_kept`, builds its index, counts every slice against the ledger | 30–46 s; 1.8 GB read, 1.0 GB written | `10min` | dropping the copy (its header has the line) |
-| 2 | `fix1542-swap.sql` | renames the live table to `fec_emit_keys_old` and the copy to `fec_emit_keys` | locked 10–34 ms, after up to 1 s for an autovacuum to give way | `60s` | `fix1542-revert-swap.sql` |
-| 3 | `fix1542-drop-old.sql` | counts the live table again, drops the old one | 1.6 s; 7.1 GB back | `10min` | nothing |
+| | file | what it does | on the clone, 26.1 M rows | on prod, 29.3 M rows, 2026-12-30 | bound | undone by |
+|---|---|---|---|---|---|---|
+| 1 | `fix1542-build-kept.sql` | copies the kept runs into `fec_emit_keys_kept`, builds its index, counts every slice against the ledger | 30–46 s; 1.8 GB read, 1.0 GB written | 67 s: copy 42.6, index 19.6, analyze 1.9, count 2.3; 1.5 GB read | `10min` | dropping the copy (its header has the line) |
+| 2 | `fix1542-swap.sql` | renames the live table to `fec_emit_keys_old` and the copy to `fec_emit_keys` | locked 10–34 ms, after up to 1 s for an autovacuum to give way | locked 23.6 ms | `60s` | `fix1542-revert-swap.sql` |
+| 3 | `fix1542-drop-old.sql` | counts the live table again, drops the old one | 1.6 s; 7.1 GB back | 2.0 s; 8.36 GB back | `10min` | nothing |
 
-- **Prod is slower.** Its disk gives about 25 MB/s in a burst and 11 at its
-  baseline: file 1 is 2 to 5 minutes, file 3 under 1.
+- **Prod can be slower than that.** Its disk gives about 25 MB/s in a burst and 11 at
+  its baseline: allow 2 to 5 minutes for file 1 on a busy evening.
+- **Read the new table back with one grouped count** (`GROUP BY run_id, cycle_year,
+  source`, 3 s). A count a slice, sent straight after the swap, ran past 2 minutes.
 - **Files 1, 2 and the revert refuse** while `fec_bulk_run_state` is present, the
   loader's lock is held, a nightly phase is running, or another backend is writing
   either table. File 1 also refuses if any slice's newest run is not complete.
