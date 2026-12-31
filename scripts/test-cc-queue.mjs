@@ -173,8 +173,9 @@ eq("an interactive session is nobody's", sessionFor(item(900), [{ name: "cc-900"
 console.log("the switch, the config, the text");
 const on = { switchOn: true, config: { minCc: 529 }, boundaryClosed: true };
 eq("live: closed boundary, switch and minCc", liveProblem(on), null);
-eq("each one missing is a reason", [{ boundaryClosed: false }, { switchOn: false }, { config: {} }, { config: { problem: "p" } }].map((o) => liveProblem({ ...on, ...o })?.slice(0, 12)), ["plan step s2", "there is no ", "minCc is not", "p"]);
-eq("as shipped the boundary is open, whatever the switch says", [BOUNDARY_CLOSED, liveProblem({ switchOn: true, config: { minCc: 529 } }) !== null], [false, true]);
+eq("each one missing is a reason", [{ boundaryClosed: false }, { switchOn: false }, { config: {} }, { config: { problem: "p" } }].map((o) => liveProblem({ ...on, ...o })?.slice(0, 12)), ["the unattend", "there is no ", "minCc is not", "p"]);
+eq("as shipped the boundary is closed, and the switch and minCc are still needed", [BOUNDARY_CLOSED, liveProblem({ switchOn: false })], [true, "there is no runner.live file; minCc is not set in config.json"]);
+eq("marked open, it starts nothing, whatever the switch says", liveProblem({ ...on, boundaryClosed: false }), "the unattended boundary is marked open in the code (BOUNDARY_CLOSED), and this version starts nothing");
 eq("no config", readConfig(null), { maxParallel: 2 });
 eq("a config with PowerShell's BOM", readConfig('\uFEFF{"maxParallel":1,"minCc":529}'), { maxParallel: 1, minCc: 529 });
 eq("a config that is not one", ["{", "[]", '{"minCc":"529"}', '{"maxParallel":0}'].map((t) => typeof readConfig(t).problem), ["string", "string", "string", "string"]);
@@ -243,9 +244,8 @@ function world({ prompts = { 900: {} }, bg = () => ({ ok: true, out: "background
 console.log("launch <n>");
 let w = world({ live: false });
 eq("as shipped, it says each reason and starts nothing", [await w.cc("launch 900", { boundaryClosed: BOUNDARY_CLOSED }), w.calls, w.has("cc-900.launch")], [
-  "REFUSED cc-900 was not started: plan step s2a is still open (cc-527), and this version starts nothing until it is closed; there is no runner.live file; minCc is not set in config.json", [], false,
+  "REFUSED cc-900 was not started: there is no runner.live file; minCc is not set in config.json", [], false,
 ]);
-eq("a closed boundary is not enough", [(await w.cc("launch 900")).includes("there is no runner.live file; minCc is not set"), w.started()], [true, []]);
 w = world();
 eq("the switch and minCc do not start it while the boundary is open", [(await w.cc("launch 900", { boundaryClosed: false })).startsWith("REFUSED"), w.started()], [true, []]);
 w = world({ bg: (x) => ((x.atLaunch = [x.read("cc-900.launch"), x.has("runner/profile.json")]), { ok: true, out: "backgrounded · 92d4a35f · cc-900\n" }) });

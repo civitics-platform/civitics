@@ -330,8 +330,8 @@ used `Fixes:` for both kinds, plus a few one-off `superseded` / `redirected` val
 `pnpm cc:runner` starts the `/cc` runs that need nobody at the keyboard, one background
 session each, and shows where every prompt stands. Run it from the primary checkout.
 
-**Nothing starts yet.** `watch` only says what it would do, and `launch` refuses, until all
-three parts of "Going live" below are done.
+**Nothing starts yet.** `watch` only says what it would do, and `launch` refuses, until both
+parts of "Going live" below are done.
 
 ### Watching
 
@@ -340,6 +340,7 @@ pnpm cc:runner watch --dry-run          # says what it would start; starts nothi
 pnpm cc:runner watch                    # the same, until it is live
 pnpm cc:runner watch --dry-run --once   # one look, then exits; fine beside a running watch
 pnpm cc:runner status                   # every prompt's state, then the counts
+pnpm cc:runner status --all             # the landed ones too; without --all they are only counted
 ```
 
 `watch` looks once a minute and prints a line only when something changes. Leave it open in
@@ -370,12 +371,13 @@ and `cc-<n>.running` if they are there.
 | `held` | A rule keeps it back; the line says which |
 | `ready` | It may start. The lowest number goes first |
 | `starting` | Launched, and the run has not marked itself yet. After 10 minutes it is marked `never started` |
-| `running` | In flight, with hours and minutes. `long` means over 4 hours; it is left alone |
+| `running` | In flight, with hours and minutes. `long` means over 4 hours; it is left alone. If its session has ended with no report, the line says so, and after 30 minutes it is marked `ended without a report` |
 | `needs input` | Its session waits on a prompt. After 30 minutes the runner stops it |
 | `stopped · not working` | Its session is idle and nobody is working in it. After 10 minutes with no report it is marked `ended without a report` |
 | `stopped` | Stopped by you or by the runner; the line says why |
-| `landed · verify FAILs` | Its report is on `main`, and `cc:verify` finds a claim the tree contradicts |
-| `awaiting review` | Its report is on `main` and verifies, and no desk has read it |
+| `landed` | Its report is on `main`, and its number is under `minCc`, or none is set. No review is owed |
+| `landed · verify FAILs` | From `minCc` up: its report is on `main`, and `cc:verify` finds a claim the tree contradicts |
+| `awaiting review` | From `minCc` up: its report is on `main` and verifies, and no desk has read it |
 | `yours` | Supervised. The runner never starts it, stops it or times it out |
 
 The runner times out only sessions it started itself.
@@ -393,21 +395,34 @@ The runner times out only sessions it started itself.
 
 ### Going live
 
-1. Plan step s2a is closed, and `BOUNDARY_CLOSED` in `scripts/lib/cc-queue.mjs` is `true` on `main`.
-2. The config says which number to start from. Prompts below it never start:
+1. The config says which number to start from. Prompts below it never start, and no review is
+   owed for them:
 
    ```powershell
    Set-Content ..\Claude\civitics\runner\config.json '{ "maxParallel": 1, "minCc": 529 }'
    ```
 
-3. The switch is on:
+2. The switch is on:
 
    ```powershell
    New-Item ..\Claude\civitics\runner\runner.live
    ```
 
 A running `watch` picks up either change within a minute. **To go back to dry:**
-`Remove-Item ..\Claude\civitics\runner\runner.live`.
+`Remove-Item ..\Claude\civitics\runner\runner.live`. If the unattended boundary turns out to
+have a hole, set `BOUNDARY_CLOSED` in `scripts/lib/cc-queue.mjs` to `false` on `main`: nothing
+starts then, whatever these two files say.
+
+### What a run it starts cannot do
+
+A guard reads every command first, a subagent's too, and a guard that fails blocks the
+command. The list is in [PROMPT_TEMPLATE.md](cc/PROMPT_TEMPLATE.md), section 10. A run cannot
+start or steer another session: of `claude` it may run only the version and the help, and of
+`cc:runner` only `status` and `sessions`. Each denial is a line in `guard.log`:
+
+```powershell
+Get-Content ..\Claude\civitics\runner\guard.log -Tail 20
+```
 
 ### The files
 
@@ -424,6 +439,7 @@ All are in `..\Claude\civitics`, outside the repo.
 | `runner\runner.live` | you | The switch |
 | `runner\config.json` | you | `maxParallel` (2 if not set) and `minCc` |
 | `runner\runner.log` | the runner | One JSON line for each start, stop, change of state and dry-run "would" |
+| `runner\guard.log` | the guard | One JSON line for each denial in an unattended run: when, which session (and subagent), the tool, the rule, the start of the command |
 | `runner\watch.lock` | `watch` | Which process is watching. One left by a closed terminal is taken over |
 | `runner\verify.json` | the runner | Kept `cc:verify` results; safe to remove |
 | `runner\profile.json` | the runner | The unattended profile, rebuilt at every start |

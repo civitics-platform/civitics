@@ -18,8 +18,9 @@
 //            profile denies `mcp__*` too: a built-in server's tool ran in cc-527's
 //            probe g, although this hook denies that same call when it is asked
 //   session  a tool that starts a session or a schedule, or hands work to a
-//            session this guard may not be in. A subagent stays, because hooks run
-//            inside it too; one started in the cloud (isolation: remote) does not
+//            session this guard may not be in. A subagent stays: its commands come
+//            here too (cc-529's probe h). One started in the cloud (isolation:
+//            remote) does not
 //
 // The rest read the `command` of whatever tool carries one (Bash, Monitor):
 //

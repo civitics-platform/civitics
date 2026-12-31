@@ -16,9 +16,9 @@
 //                                --profile names another file in the runner folder
 //   profile · sessions           builds the unattended profile · lists the sessions
 //
-// NOTHING IS STARTED until runner/runner.live exists, minCc is set in
-// runner/config.json, and BOUNDARY_CLOSED in lib/cc-queue.mjs is true. Until then
-// `watch` runs dry and `launch <n>` refuses.
+// NOTHING IS STARTED until runner/runner.live exists and minCc is set in
+// runner/config.json, nor while BOUNDARY_CLOSED in lib/cc-queue.mjs is false. Until
+// then `watch` runs dry and `launch <n>` refuses.
 //
 // Every file it writes is in the prompts folder, never in the repo, and it runs
 // no git command that writes. Which item starts is decide() in lib/cc-queue.mjs.

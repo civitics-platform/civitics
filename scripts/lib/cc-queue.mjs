@@ -7,12 +7,12 @@ import { parseWhen } from "./cc-front-matter.mjs";
 import { readSession } from "./cc-runner.mjs";
 
 /**
- * cc-527's check left plan step s2a open: an MCP tool ran in the first session,
- * and no session showed that a subagent's command passes the guard. While this is
- * false nothing is started, whatever runner.live says. Set it to true in the
- * change that marks s2a done in docs/cc/projects/cc-runner.md.
+ * Whether the unattended boundary holds. While this is false nothing is started,
+ * whatever runner.live says. True since cc-529's two probes closed plan step s2a
+ * (docs/audits/2026-12-31-cc-runner-boundary-last-holes.md). A hole found later:
+ * set it to false on main, and the runner is dry again.
  */
-export const BOUNDARY_CLOSED = false;
+export const BOUNDARY_CLOSED = true;
 
 export const DEFAULT_MAX_PARALLEL = 2;
 const MIN = 60_000;
@@ -39,7 +39,7 @@ export const LANDED = new Set(["landed", "awaiting review", "landed · verify FA
 /** Why nothing may be started, or null when the runner is live (decision F). */
 export function liveProblem({ switchOn, config = {}, boundaryClosed = BOUNDARY_CLOSED }) {
   const why = [];
-  if (!boundaryClosed) why.push("plan step s2a is still open (cc-527), and this version starts nothing until it is closed");
+  if (!boundaryClosed) why.push("the unattended boundary is marked open in the code (BOUNDARY_CLOSED), and this version starts nothing");
   if (!switchOn) why.push("there is no runner.live file");
   if (config.problem) why.push(config.problem);
   else if (config.minCc === undefined) why.push("minCc is not set in config.json");

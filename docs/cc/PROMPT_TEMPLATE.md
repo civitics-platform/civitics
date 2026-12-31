@@ -152,8 +152,10 @@ the checklist below.
     - **No MCP tool.**
     - **No workflow but `gh workflow run tests.yml --ref <branch>`,** and no
       other `gh` verb that writes; `gh api` only reads.
-    - **No tool that starts a session or a schedule,** and for now no subagent
-      (cc-527).
+    - **No tool that starts a session or a schedule.** A subagent is fine: its
+      commands meet the same guard (cc-529).
+    - **No `claude` but `--version` and `--help`,** and no `cc:runner` but
+      `status` and `sessions`.
 
     Every `ask` rule is a deny too. A denied command follows the same reading:
     stop THAT command, carry on, name it in `stopped_items`, and do not reach

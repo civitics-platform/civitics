@@ -22,17 +22,24 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | Supervised windows (local, untracked) | `.claude/board.local.json`, in the shape of [board.local.example.json](board.local.example.json) | read by the board |
 | In-flight marker | `../Claude/civitics/cc-<n>.running` | `cc:prompt --start` / `--done` |
 | Worktrees finished runs left behind | `../civitics-worktrees/`; classed by `scripts/session-worktree-sweep.mjs` | `pnpm session:worktree:sweep [--apply]` (`/cc` runs it before it makes its own) |
-| The CC runner: which prompt may start, every prompt's state, and the starts and stops (dry until it is switched on) | `scripts/cc-runner.mjs`, its rules in `scripts/lib/cc-queue.mjs`; manual in [OPERATIONS.md](../OPERATIONS.md) §The CC runner; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner watch [--dry-run] \| status \| pause \| resume \| hold <n> \| release <n> \| stop <n> \| launch <n>` · `pnpm cc:runner:test` |
+| The CC runner: which prompt may start, every prompt's state, and the starts and stops (dry until it is switched on) | `scripts/cc-runner.mjs`, its rules in `scripts/lib/cc-queue.mjs`; manual in [OPERATIONS.md](../OPERATIONS.md) §The CC runner; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner watch [--dry-run] \| status \| pause \| resume \| hold <n> \| release <n> \| stop <n> \| launch <n>` · `status --all` · `pnpm cc:runner:test` |
 | The runner's marks on a prompt (local, untracked) | `../Claude/civitics/cc-<n>.launch`, `.hold`, `.stopped`; `.reviewed` is the review's | `pnpm cc:runner status` |
 | The unattended guard, a hook on every tool that only denies | `.claude/hooks/unattended-guard-hook.mjs`, named by the profile and by no settings file | `pnpm hook:guard:test` |
-| The runner's own files (local, untracked): the profile, the log, the pause and live switches, the config, the lock, kept verify results | `../Claude/civitics/runner/` | `pnpm cc:runner profile` · `sessions` |
+| The runner's own files (local, untracked): the profile, the log, the pause and live switches, the config, the lock, kept verify results; `guard.log`, one JSON line for each command or tool the guard denied | `../Claude/civitics/runner/` | `pnpm cc:runner profile` · `sessions` |
 | Doc links | every `.md` link and backtick `docs/…` path must resolve | `pnpm check:doc-links` |
 
 **What an unattended run cannot do** (one the runner starts with its profile):
 no prod write path, no untimed prod read, no `:prod` package script, no MCP tool,
-no workflow but `tests.yml`, no tool that starts a session or a schedule, and for
-now no subagent. The full list is in
+no workflow but `tests.yml`, no tool that starts a session or a schedule, no
+`claude` but its version and help, and no `cc:runner` but `status` and
+`sessions`. A subagent is allowed. The full list is in
 [PROMPT_TEMPLATE.md](PROMPT_TEMPLATE.md), section 10.
+
+**Two rules of the runner's queue** (cc-529):
+- A session the runner started that has ended with no report on `main` is marked
+  `stopped` after 30 minutes, and the next prompt may start.
+- A review is owed from `minCc` up. Under it, or with none set, a run with a
+  report reads `landed`, and `status` only counts it.
 
 The board reads only the tree:
 - reports and prompts;
