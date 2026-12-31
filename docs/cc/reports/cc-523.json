@@ -1,0 +1,42 @@
+{
+  "cc": "523",
+  "prompt": "cc-prompt-523-fix1563-illinois-the-seven-by-a-reviewed-file-a-donor-filed-sr-or-jr-is-not-the-official-the-run-fetches-the-states-files-itself-in-sittings-and-removes-them-code-only.md",
+  "started_at": "2026-12-31T04:08:05Z",
+  "finished_at": "2026-12-31T05:27:00Z",
+  "head_before": "cf977b0a",
+  "head_after": "36011c89",
+  "commits": [
+    {
+      "sha": "f3262113",
+      "subject": "[skip vercel] feat(data): Illinois's seven by a reviewed file: a committee a person has said is theirs stands in for the name check and nothing else (FIX-1563, cc-523 Item 1)"
+    },
+    {
+      "sha": "05553c2e",
+      "subject": "[skip vercel] fix(data): a donor filed Sr., Jr. or III is not an official whose name does not say the same: a person, and not \"his own money\" (FIX-1563, cc-523 Item 2)"
+    },
+    {
+      "sha": "74e59a09",
+      "subject": "[skip vercel] feat(data): Illinois's files are fetched in sittings of so many minutes, and taken away by a flag (FIX-1563, cc-523 Item 3)"
+    },
+    {
+      "sha": "f73e1048",
+      "subject": "[skip vercel] fix(data): an official's Jr. or III is read from the state's record too, so their own gifts and loans filed under it stay their own (FIX-1563, cc-523 Item 2)"
+    },
+    {
+      "sha": "36011c89",
+      "subject": "[skip vercel] docs(ops): Illinois's state campaign money: the reviewed file, who counts as the candidate, the fetch in sittings and the removal, and the order for prod with them; the seven's verdicts; a committee's votes filed; plan step s5zzr (FIX-1563, FIX-1594, cc-523 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1594"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
