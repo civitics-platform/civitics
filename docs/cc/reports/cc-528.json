@@ -1,0 +1,34 @@
+{
+  "cc": "528",
+  "prompt": "cc-prompt-528-the-cc-runners-queue-decide-watch-status-pause-resume-hold-release-stop-launch-dry-until-a-switch-file-exists-nothing-is-started-in-this-run-code-only.md",
+  "started_at": "2026-12-31T03:31:00Z",
+  "finished_at": "2026-12-31T03:49:28Z",
+  "head_before": "6cdecf42",
+  "head_after": "765c75cc",
+  "commits": [
+    {
+      "sha": "32d35c5a",
+      "subject": "[skip vercel] feat(cc): decide(), the CC runner's queue: one state for every item, and which start, stop or time out (cc-528 Item 1)"
+    },
+    {
+      "sha": "4f6fd98a",
+      "subject": "[skip vercel] feat(cc): the runner's commands: watch, status, pause, resume, hold, release, stop and launch <n>; dry until the switch, minCc and a closed boundary (cc-528 Item 2)"
+    },
+    {
+      "sha": "765c75cc",
+      "subject": "[skip vercel] docs(cc): the CC runner's manual, its files in the README, its suite in fixes-integrity, and plan step s2b done (cc-528 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "STOP row 2 fired: s2a is not marked done, so launch <n> and a live watch refuse by a constant, whatever the switch says. Everything else is built"
+  ],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
