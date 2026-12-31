@@ -79,6 +79,7 @@ export function parseArgs(argv: readonly string[]): RunOptions | { error: string
 function print(plan: Plan, changes: Changes | null): void {
   console.info(`  the files: ${JSON.stringify(plan.counts)}`);
   for (const u of plan.unmatched) console.info(`  not loaded: ${u.name}, ${u.office}${u.district ? ` ${u.district}` : ""}: ${u.why} (on record: ${u.on_record.join("; ") || "nobody"})`);
+  for (const r of plan.reviewed_not_taken) console.warn(`  reviewed, not taken: ${r.official} (${r.openstates_id}), committee ${r.committee}: ${r.why}`);
   console.info(changes ? `  against what is stored: ${JSON.stringify(countOf(changes))}` : `  ${TABLE_NAMES.join(" and ")} are not in this database`);
 }
 
@@ -100,7 +101,7 @@ export async function runStateCampaignIl(opts: RunOptions, { yields }: { yields:
     const no = refusal(plan.counts);
     const planned = await withDirectClient(async (db) => { const s = await readStored(db, STATE); return s && changesOf(planRows(plan), s); });
     print(plan, planned);
-    if (opts.planFile) writeFileSync(opts.planFile, JSON.stringify({ counts: plan.counts, refused: no, changes: planned && countOf(planned), unmatched: plan.unmatched, totals: plan.totals }, null, 1) + "\n");
+    if (opts.planFile) writeFileSync(opts.planFile, JSON.stringify({ counts: plan.counts, refused: no, changes: planned && countOf(planned), unmatched: plan.unmatched, reviewed_not_taken: plan.reviewed_not_taken, totals: plan.totals }, null, 1) + "\n");
     if (no) throw new Error(`refused, nothing written: ${no}`);
     if (!apply) { console.info("  ✓ Done (dry: nothing written)"); return; }
 
@@ -122,7 +123,7 @@ export async function runStateCampaignIl(opts: RunOptions, { yields }: { yields:
     const n = countOf(written);
     await completeSync(logId, {
       inserted: n.totals.add + n.donors.add, updated: n.totals.change + n.donors.change, failed: 0, estimatedMb: 0,
-      metadata: { ...plan.counts, written: n, unmatched: plan.unmatched.map((u) => `${u.name} (${u.id}): ${u.why}`) },
+      metadata: { ...plan.counts, written: n, unmatched: plan.unmatched.map((u) => `${u.name} (${u.id}): ${u.why}`), reviewed_not_taken: plan.reviewed_not_taken.map((r) => `${r.official}, ${r.committee}: ${r.why}`) },
     });
     console.info(`  ✓ Done. Written: ${JSON.stringify(n)}`);
   } catch (err) {

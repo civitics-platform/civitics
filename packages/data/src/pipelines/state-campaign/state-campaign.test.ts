@@ -16,6 +16,7 @@ import { pathToFileURL } from "node:url";
 import { dayInIllinois, FILE_NAMES, fetchFile, fileDay, HEADERS, type FileName } from "./files";
 import { parseArgs, refusal } from "./index";
 import { planOf, type Plan } from "./plan";
+import { REVIEWED, type Reviewed } from "./reviewed";
 import * as rules from "./rules";
 import { changesOf, countOf, isNothing } from "./store";
 
@@ -131,8 +132,8 @@ test("F: a dropped download goes on from its byte, and starts again when the sta
 
 // ── The plan, from a folder of made-up files ────────────────────────────────
 
-const ANA: rules.Official = { id: "00000000-0000-0000-0000-00000000000a", name: "Ana Example", party: "democrat", district: "1", office: "State Representative" };
-const BO: rules.Official = { id: "00000000-0000-0000-0000-00000000000b", name: "Bo Sample", party: "republican", district: "2", office: "State Senator" };
+const ANA: rules.Official = { id: "00000000-0000-0000-0000-00000000000a", name: "Ana Example", party: "democrat", district: "1", office: "State Representative", openstates_id: "ocd-person/a" };
+const BO: rules.Official = { id: "00000000-0000-0000-0000-00000000000b", name: "Bo Sample", party: "republican", district: "2", office: "State Senator", openstates_id: "ocd-person/b" };
 
 function files(over: Partial<Record<FileName, string[]>> = {}): string {
   const dir = folder();
@@ -203,6 +204,82 @@ test("D: a committee two of our officials match is neither's; one tied to two na
   assert.deepEqual(tied.unmatched.map((u) => [u.why, u.on_record]), [["a committee tied to two names", ["Friends of Ana Example (77): Ana Example, Bo Sample"]]]);
 });
 
+// ── cc-523 A, B: a committee a person has reviewed ──────────────────────────
+
+const row = (openstates_id: string, committee: number): Reviewed => ({ openstates_id, official: "Ana Example", committee, candidate: "Zed Example", why: "first name differs", reviewed: "reviewed by a test" });
+/** The state's record for House 1 under a first name the rule refuses, with `over` on it. */
+const zed = (over: Record<string, string | number> = {}, election: Record<string, string | number> = {}) => ({
+  Candidates: [line("Candidates", { ID: 1, LastName: "Example", FirstName: "Zed", Office: "State Representative", District: "01", PartyAffiliation: "Democratic", ...over })],
+  CanElections: [line("CanElections", { ID: 1, CandidateID: 1, ElectionType: "GE", ElectionYear: 2024, WonLost: "Won", ...election })],
+});
+const reviewedPlan = (over: Parameters<typeof files>[0], officials: rules.Official[], ...reviewed: Reviewed[]) => planOf(files(over), officials, { day: DAY, fileDate: DAY, reviewed });
+
+test("B: a reviewed row stands in for the name, and the official has that committee alone", async () => {
+  const without = await reviewedPlan(zed(), [ANA]);
+  assert.deepEqual(without.unmatched.map((u) => u.why), ["surname agrees, first name does not"]);
+  const plan = await reviewedPlan(zed(), [ANA], row("ocd-person/a", 77));
+  assert.deepEqual([plan.unmatched, plan.reviewed_not_taken, plan.counts.reviewed, plan.counts.won, plan.counts.with_a_committee], [[], [], 1, 1, 1]);
+  assert.deepEqual(plan.totals.map((t) => [t.official_id, t.committees.map((c) => c.id), t.state_total_cents]), [[ANA.id, [77], 156510]]);
+  const ballot = await reviewedPlan(zed({}, { ElectionType: "GP", ElectionYear: 2026 }), [ANA], row("ocd-person/a", 77));
+  assert.deepEqual([ballot.counts.ballot, ballot.totals.length], [1, 1], "appointed since, and on the seat's next ballot");
+
+  // Two names on two committees, each linked to both people's records: only the reviewed one comes.
+  const two = {
+    Committees: [77, 99].map((ID) => line("Committees", { ID, TypeOfCommittee: "Candidate", Name: `Committee ${ID}`, Status: "A" })),
+    CmteCandidateLinks: [[77, 1], [77, 2], [99, 1], [99, 2]].map(([CommitteeID, CandidateID], i) => line("CmteCandidateLinks", { ID: i, CommitteeID: CommitteeID!, CandidateID: CandidateID! })),
+    Receipts: [receipt({}), receipt({ CommitteeID: 99, Amount: "4000" })],
+  };
+  assert.deepEqual((await reviewedPlan(two, [ANA])).unmatched.map((u) => u.why), ["a committee tied to two names"]);
+  const named = await reviewedPlan(two, [ANA], row("ocd-person/a", 77));
+  assert.deepEqual(named.totals.map((t) => [t.committees.map((c) => c.id), t.contributions_cents]), [[[77], 25010]]);
+});
+
+test("B: a reviewed row whose record no longer fits the seat is not taken, and says what the record is", async () => {
+  for (const [what, over] of [
+    ["another district", zed({ District: "2" })], ["another office", zed({ Office: "State Senator" })], ["another party", zed({ PartyAffiliation: "Republican" })],
+    ["the seat lost", zed({}, { WonLost: "Lost" })], ["an old election", zed({}, { ElectionYear: 2016 })],
+  ] as const) {
+    const plan = await reviewedPlan(over, [ANA], row("ocd-person/a", 77));
+    assert.equal(plan.totals.length, 0, what);
+    assert.equal(plan.unmatched.length, 1, what);
+    assert.match(plan.reviewed_not_taken[0]!.why, /do not hold State Representative 1 under the official's party: Zed Example, State/, what);
+  }
+  const gone = await reviewedPlan(zed(), [ANA], row("ocd-person/a", 12345)), pac = await reviewedPlan(zed(), [ANA], row("ocd-person/a", 88));
+  for (const p of [gone, pac]) assert.deepEqual([p.totals.length, p.reviewed_not_taken.map((r) => r.why)], [0, ["the state has no candidate committee of this number"]]);
+  const byRule = await reviewedPlan({}, [ANA], row("ocd-person/a", 88));
+  assert.deepEqual([byRule.totals.length, byRule.counts.reviewed, byRule.reviewed_not_taken.length], [1, 0, 1], "the rule still finds her own committee");
+});
+
+test("B: a reviewed committee another of our officials matches is nobody's; an id we do not have harms nothing", async () => {
+  const zedToo = { ...ANA, id: "00000000-0000-0000-0000-00000000000c", name: "Zed Example", openstates_id: "ocd-person/c" };
+  const both = await reviewedPlan(zed(), [ANA, zedToo], row("ocd-person/a", 77));
+  assert.equal(both.totals.length, 0);
+  assert.deepEqual(both.unmatched.map((u) => u.why), Array(2).fill("their committee is matched to another of our officials too"));
+  assert.deepEqual([both.counts.reviewed, both.reviewed_not_taken.map((r) => r.why)], [0, ["another of our officials matches the committee too"]]);
+  const two = await reviewedPlan(zed(), [ANA, { ...zedToo, name: "Yan Example" }], row("ocd-person/a", 77), row("ocd-person/c", 77));
+  assert.deepEqual([two.totals.length, two.counts.reviewed], [0, 0], "one committee reviewed for two");
+  // The other's match is to a committee tied to two names: the rule gives it to neither, and the review does not either.
+  const tied = await reviewedPlan({ CmteCandidateLinks: [1, 2].map((c) => line("CmteCandidateLinks", { ID: c, CommitteeID: 77, CandidateID: c })) }, [ANA, { ...zedToo, name: "Ana B Example" }], row("ocd-person/a", 77));
+  assert.equal(tied.totals.length, 0);
+
+  const plain = await reviewedPlan({}, [ANA]), stranger = await reviewedPlan({}, [ANA], row("ocd-person/nobody", 77));
+  assert.deepEqual([stranger.totals, stranger.donors], [plain.totals, plain.donors]);
+  assert.deepEqual(stranger.reviewed_not_taken, [{ official: "Ana Example", openstates_id: "ocd-person/nobody", committee: 77, why: "no serving official of ours has this id" }]);
+});
+
+test("A: the reviewed file's own shape: an OpenStates id and a committee once each, who said so and when", () => {
+  assert.equal(REVIEWED.length, 7);
+  for (const r of REVIEWED) {
+    assert.match(r.openstates_id, /^ocd-person\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, r.official);
+    assert.ok(Number.isInteger(r.committee) && r.committee > 0, r.official);
+    assert.match(r.reviewed, /^reviewed by \S.*, \d{4}-\d{2}-\d{2}$/, r.official);
+    for (const text of [r.official, r.candidate, r.why]) assert.equal(text.trim(), text);
+    assert.ok(r.official && r.candidate && r.why, r.official);
+  }
+  assert.equal(new Set(REVIEWED.map((r) => r.openstates_id)).size, REVIEWED.length);
+  assert.equal(new Set(REVIEWED.map((r) => r.committee)).size, REVIEWED.length);
+});
+
 test("a file whose columns have changed decides nothing", async () => {
   const dir = files();
   writeFileSync(join(dir, "D2Totals.txt"), HEADERS.D2Totals.replace("TotalReceipts|", "").replaceAll("|", "\t"));
@@ -236,7 +313,7 @@ test("F: the same rows are no change; a changed, a new and a gone one are one ea
 });
 
 test("A, I: the pipeline names no table but its two, officials with its jurisdiction, and the switch's; its workflow starts by hand alone", () => {
-  const src = ["index", "plan", "store", "files", "rules"].map((f) => readFileSync(join(__dirname, `${f}.ts`), "utf8")).join("\n");
+  const src = ["index", "plan", "store", "files", "rules", "reviewed"].map((f) => readFileSync(join(__dirname, `${f}.ts`), "utf8")).join("\n");
   assert.deepEqual([...new Set([...src.matchAll(/\bpublic\.(\w+)/g)].map((m) => m[1]))].sort(), ["jurisdictions", "officials", "pipeline_state", "state_campaign_donors", "state_campaign_totals"]);
   assert.doesNotMatch(src, /\b(INSERT INTO|UPDATE|DELETE FROM) public\./, "every write is by TABLES' names");
   const workflow = readFileSync(join(__dirname, "..", "..", "..", "..", "..", ".github", "workflows", "state-campaign-il.yml"), "utf8").replace(/#.*$/gm, "");

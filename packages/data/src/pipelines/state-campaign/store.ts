@@ -18,7 +18,7 @@ export interface Rows { totals: TotalsRow[]; donors: DonorRow[] }
  */
 export async function readOfficials(db: Db, stateName: string): Promise<Official[]> {
   const { rows } = await db.query(
-    `SELECT o.id::text, o.full_name AS name, coalesce(o.party::text, '') AS party, coalesce(o.district_name, '') AS district,
+    `SELECT o.id::text, o.source_ids->>'openstates_id' AS openstates_id, o.full_name AS name, coalesce(o.party::text, '') AS party, coalesce(o.district_name, '') AS district,
             CASE WHEN o.role_title = 'Governor' THEN 'Governor'
                  WHEN o.metadata->>'org_classification' = 'upper' THEN 'State Senator'
                  WHEN o.metadata->>'org_classification' = 'lower' THEN 'State Representative' END AS office

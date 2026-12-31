@@ -100,7 +100,11 @@ export function nameCheck(full: string, last: string, first: string): "same" | "
 // ── Whose committee ─────────────────────────────────────────────────────────
 
 export type Office = "State Representative" | "State Senator" | "Governor";
-export interface Official { id: string; name: string; party: string; district: string; office: Office }
+export interface Official {
+  id: string; name: string; party: string; district: string; office: Office;
+  /** The governor's row may have none. */
+  openstates_id: string | null;
+}
 export interface Candidate {
   id: number; last: string; first: string; office: string; district: string; party: string;
   elections: Array<{ type: string; year: number; result: string }>;
@@ -134,6 +138,26 @@ export type Match =
   | { how: "won" | "ballot"; candidates: Candidate[] }
   | { how: null; why: string; candidates: Candidate[] };
 
+/** What a candidate record must say to be the official's, their name apart. */
+function seatTests(official: Pick<Official, "party" | "office">, day: string) {
+  const { seated, ballot } = seatElections(official.office, day);
+  return {
+    party: PARTY[official.party] ?? official.party,
+    won: (c: Candidate) => c.elections.some((e) => e.type === "GE" && seated.includes(e.year) && e.result === "Won"),
+    running: (c: Candidate) => c.elections.some((e) => e.year === ballot),
+  };
+}
+
+/**
+ * How the seat's records under the official's party hold it, whatever name they
+ * give; null when none does. For a committee a person has reviewed (reviewed.ts).
+ */
+export function seatHeld(official: Pick<Official, "party" | "office">, candidates: readonly Candidate[], day: string): "won" | "ballot" | null {
+  const { party, won, running } = seatTests(official, day);
+  const sameParty = candidates.filter((c) => norm(c.party) === party);
+  return sameParty.some(won) ? "won" : sameParty.some(running) ? "ballot" : null;
+}
+
 /**
  * D: office, district and party, with an election for the seat, then the name as
  * a check. Never the name alone (playbook §E6). `candidates` are the state's
@@ -142,10 +166,7 @@ export type Match =
  *   ballot  on the seat's next ballot under this party and name: appointed since
  */
 export function matchOfficial(official: Pick<Official, "name" | "party" | "office">, candidates: readonly Candidate[], day: string): Match {
-  const { seated, ballot } = seatElections(official.office, day);
-  const party = PARTY[official.party] ?? official.party;
-  const won = (c: Candidate) => c.elections.some((e) => e.type === "GE" && seated.includes(e.year) && e.result === "Won");
-  const running = (c: Candidate) => c.elections.some((e) => e.year === ballot);
+  const { party, won, running } = seatTests(official, day);
   const named = (c: Candidate) => nameCheck(official.name, c.last, c.first);
   const sameParty = candidates.filter((c) => norm(c.party) === party);
   for (const [how, test] of [["won", won], ["ballot", running]] as const) {

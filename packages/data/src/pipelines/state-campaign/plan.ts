@@ -5,7 +5,8 @@
  */
 
 import { linesOf, own, readReports, readSmallFiles, type Committee, type Report } from "./files";
-import { cycleOf, donorName, isOwn, kindOf, matchOfficial, parseReceipt, peopleOf, topDonors, type Candidate, type Donor, type Kind, type Match, type Official } from "./rules";
+import { REVIEWED, type Reviewed } from "./reviewed";
+import { cycleOf, donorName, isOwn, kindOf, matchOfficial, parseReceipt, peopleOf, seatHeld, topDonors, type Candidate, type Donor, type Kind, type Match, type Official } from "./rules";
 
 export const STATE = "IL";
 export const TOP_DONORS = 100;
@@ -26,10 +27,13 @@ export interface DonorRow { official_id: string; state: string; cycle: number; r
 /** An official none of whose figures are stored, and why: for a person to look at, once. */
 export interface Unmatched { id: string; name: string; office: string; district: string; party: string; why: string; on_record: string[] }
 
+/** A row of reviewed.ts the run did not take, and why. */
+export interface NotTaken { official: string; openstates_id: string; committee: number; why: string }
+
 export interface Plan {
-  totals: TotalsRow[]; donors: DonorRow[]; unmatched: Unmatched[];
+  totals: TotalsRow[]; donors: DonorRow[]; unmatched: Unmatched[]; reviewed_not_taken: NotTaken[];
   counts: {
-    file_date: string; day: string; officials: number; won: number; ballot: number; with_a_committee: number;
+    file_date: string; day: string; officials: number; won: number; ballot: number; with_a_committee: number; reviewed: number;
     receipts: number; malformed: number; superseded: number; counted: number; newest_receipt: string;
     /** A notice still counted beside the report that covers its day would be money told twice. None on 2026-12-26. */
     notices_inside_a_report: number;
@@ -41,14 +45,18 @@ export interface Plan {
 
 const person = (c: Pick<Candidate, "first" | "last">) => `${c.first} ${c.last}`.trim();
 
-interface Owned { owner: Map<number, Official>; unmatched: Unmatched[]; won: number; ballot: number }
+interface Owned { owner: Map<number, Official>; unmatched: Unmatched[]; reviewed: number; notTaken: NotTaken[]; won: number; ballot: number }
 
 /**
  * Each official's own committees, by the state's candidate record for the seat.
  * Left out: a committee that supports the official and is not theirs, one whose
  * candidate records name two people, and one that two of our officials match.
+ *
+ * An official with a row in `reviewed` has that committee and no other, while the
+ * state's record still fits their seat. A row that does not fit is not taken, and
+ * the official goes by the rule like everyone else.
  */
-export function committeesOf(officials: readonly Official[], files: { candidates: ReadonlyMap<number, Candidate>; committees: ReadonlyMap<number, Committee>; links: ReadonlyArray<readonly [number, number]> }, day: string): Owned {
+export function committeesOf(officials: readonly Official[], files: { candidates: ReadonlyMap<number, Candidate>; committees: ReadonlyMap<number, Committee>; links: ReadonlyArray<readonly [number, number]> }, day: string, reviewed: readonly Reviewed[] = REVIEWED): Owned {
   const group = <T>(key: 0 | 1, value: (l: readonly [number, number]) => T) => {
     const m = new Map<number, T[]>();
     for (const l of files.links) (m.get(l[key]) ?? m.set(l[key], []).get(l[key])!).push(value(l));
@@ -60,25 +68,44 @@ export function committeesOf(officials: readonly Official[], files: { candidates
   for (const c of files.candidates.values()) { const k = seatKey(c.office, c.district); (seat.get(k) ?? seat.set(k, []).get(k)!).push(c); }
 
   const claims = new Map<number, Official[]>();
+  const claim = (id: number, o: Official) => (claims.get(id) ?? claims.set(id, []).get(id)!).push(o);
+
+  const byHand = new Map<Official, { row: Reviewed; how: "won" | "ballot" }>(), notTaken: NotTaken[] = [];
+  for (const row of reviewed) {
+    const no = (why: string) => notTaken.push({ official: row.official, openstates_id: row.openstates_id, committee: row.committee, why });
+    const o = officials.find((x) => x.openstates_id === row.openstates_id);
+    if (!o) { no("no serving official of ours has this id"); continue; }
+    if (files.committees.get(row.committee)?.type !== "Candidate") { no("the state has no candidate committee of this number"); continue; }
+    const tied = (byCommittee.get(row.committee) ?? []).flatMap((c) => files.candidates.get(c) ?? []);
+    const how = seatHeld(o, tied.filter((c) => seatKey(c.office, c.district) === seatKey(o.office, o.district)), day);
+    if (how) byHand.set(o, { row, how });
+    else no(`the state's records on the committee do not hold ${o.office}${o.district ? ` ${o.district}` : ""} under the official's party: ${tied.map((c) => `${person(c)}, ${c.office} ${c.district}, ${c.party}`.replace(/\s+,/g, ",")).join("; ") || "none"}`);
+  }
+
   const looked = officials.map((o) => {
+    const hand = byHand.get(o);
+    if (hand) { claim(hand.row.committee, o); return { o, m: { how: hand.how, candidates: [] } as Match, mine: [hand.row.committee], shared: [] as string[] }; }
     const m: Match = matchOfficial(o, seat.get(seatKey(o.office, o.district)) ?? [], day);
     const mine: number[] = [], shared: string[] = [];
     for (const id of m.how ? new Set(m.candidates.flatMap((c) => byCandidate.get(c.id) ?? [])) : []) {
       const cm = files.committees.get(id);
       if (!cm || cm.type !== "Candidate") continue;
+      claim(id, o);
       const tied = peopleOf(byCommittee.get(id)!.flatMap((c) => files.candidates.get(c) ?? []));
       if (tied.length > 1) { shared.push(`${cm.name} (${id}): ${tied.map(person).join(", ")}`); continue; }
       mine.push(id);
-      (claims.get(id) ?? claims.set(id, []).get(id)!).push(o);
     }
     return { o, m, mine, shared };
   });
 
-  const out: Owned = { owner: new Map(), unmatched: [], won: 0, ballot: 0 };
+  const out: Owned = { owner: new Map(), unmatched: [], reviewed: 0, notTaken, won: 0, ballot: 0 };
   for (const { o, m, mine, shared } of looked) {
     if (m.how) out[m.how]++;
     const theirs = mine.filter((id) => claims.get(id)!.length === 1);
     for (const id of theirs) out.owner.set(id, o);
+    const row = byHand.get(o)?.row;
+    if (row && theirs.length) out.reviewed++;
+    if (row && !theirs.length) notTaken.push({ official: row.official, openstates_id: row.openstates_id, committee: row.committee, why: "another of our officials matches the committee too" });
     if (theirs.length) continue;
     const why = m.how === null ? m.why : mine.length ? "their committee is matched to another of our officials too" : shared.length ? "a committee tied to two names" : "matched, with no committee of their own on record";
     const on_record = mine.length ? mine.map((id) => `${files.committees.get(id)!.name} (${id}): ${claims.get(id)!.map((x) => x.name).join(", ")}`) : shared.length ? shared : m.candidates.map(person);
@@ -98,9 +125,9 @@ interface Cycle {
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
-export async function planOf(dir: string, officials: readonly Official[], opts: { day: string; fileDate: string }): Promise<Plan> {
+export async function planOf(dir: string, officials: readonly Official[], opts: { day: string; fileDate: string; reviewed?: readonly Reviewed[] }): Promise<Plan> {
   const files = await readSmallFiles(dir);
-  const { owner, unmatched, won, ballot } = committeesOf(officials, files, opts.day);
+  const { owner, unmatched, reviewed, notTaken, won, ballot } = committeesOf(officials, files, opts.day, opts.reviewed);
   const reports = await readReports(dir, new Set(owner.keys()), files.docs);
 
   const byOfficial = new Map<string, Map<number, Cycle>>();
@@ -169,9 +196,9 @@ export async function planOf(dir: string, officials: readonly Official[], opts: 
   }
   const since = totals.filter((t) => t.cycle >= 2012), agree = (ts: TotalsRow[]) => ts.filter((t) => t.itemized_agrees).length;
   return {
-    totals, donors, unmatched,
+    totals, donors, unmatched, reviewed_not_taken: notTaken,
     counts: {
-      file_date: opts.fileDate, day: opts.day, officials: officials.length, won, ballot, with_a_committee: officials.length - unmatched.length,
+      file_date: opts.fileDate, day: opts.day, officials: officials.length, won, ballot, with_a_committee: officials.length - unmatched.length, reviewed,
       ...n, newest_receipt: newest, pairs: totals.length, donor_rows: donors.length,
       agree: agree(totals), pairs_since_2012: since.length, agree_since_2012: agree(since),
     },
