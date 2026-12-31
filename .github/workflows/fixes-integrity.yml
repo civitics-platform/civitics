@@ -130,3 +130,16 @@ jobs:
       # and had never been wired into CI. Pure Node, no git calls, <1s.
       - name: session:worktree unit tests
         run: node scripts/test-session-worktree.mjs
+
+      # FIX-1593 (cc-527): the sweep of finished worktrees. Every kind of tree is
+      # made in a scratch repository in the test's own temp folder; the test
+      # fails if one that is ahead, live, dirty or just made is removed.
+      - name: session:worktree:sweep unit tests
+        run: node scripts/test-session-worktree-sweep.mjs
+
+      # cc-526, cc-527: the CC runner's boundary. The Stop hook's report picker,
+      # the unattended guard's cases (each deny case has to be denied and each
+      # pass case has to give no output), and the profile builder and launcher.
+      # No session is started. Pure Node, plus git in throwaway repos, ~10s.
+      - name: CC runner boundary — Stop hook, guard cases, profile + launcher
+        run: node scripts/test-cc-stop-hook.mjs && node .claude/hooks/tests/guard-runner.mjs && node scripts/test-cc-runner.mjs
