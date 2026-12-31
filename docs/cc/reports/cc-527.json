@@ -1,0 +1,51 @@
+{
+  "cc": "527",
+  "prompt": "cc-prompt-527-the-cc-runners-boundary-closed-every-tool-that-runs-a-command-no-mcp-tool-no-tool-that-starts-a-session-gh-by-allowlist-leftover-worktrees-swept-by-the-next-run-code-only.md",
+  "started_at": "2026-12-31T03:01:00Z",
+  "finished_at": "2026-12-31T03:20:33Z",
+  "head_before": "11ab5059",
+  "head_after": "915bd5f4",
+  "commits": [
+    {
+      "sha": "413d9c25",
+      "subject": "[skip vercel] feat(cc): pnpm session:worktree:sweep clears the worktrees finished runs left, and /cc runs it before it makes its own; closes FIX-1593 (cc-527 Item 1)"
+    },
+    {
+      "sha": "760ec610",
+      "subject": "[skip vercel] feat(cc): the unattended guard reads every tool that carries a command, and denies any MCP tool, any tool that starts a session or a schedule, and any gh verb but a read or tests.yml (cc-527 Item 2)"
+    },
+    {
+      "sha": "c0077108",
+      "subject": "[skip vercel] ci(cc): fixes-integrity runs the runner's suites: the Stop hook, the guard's cases, the profile and launcher, and the worktree sweep (cc-527 Item 3)"
+    },
+    {
+      "sha": "9f8a6aa9",
+      "subject": "[skip vercel] fix(cc): the unattended profile denies mcp__* by rule and turns the built-in MCP server off, and the guard closes the subagent tool: probe g's MCP call ran, and its subagent step never did (cc-527 Item 2, after the check)"
+    },
+    {
+      "sha": "71fde1d4",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-527 — FIX-1593 filed and closed local-only; 43 open"
+    },
+    {
+      "sha": "915bd5f4",
+      "subject": "[skip vercel] docs(cc): the record of cc-527's check: an MCP tool ran once and the profile now closes it two more ways, a subagent's command is still untested; plan step s2a stays open (cc-527 Items 4 and 5)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1593"
+  ],
+  "fixes_filed": [
+    "FIX-1593"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Item 4, prompt g step 2: the MCP call ran instead of being denied. The STOP row fired: the session was stopped, and plan step s2a is not marked done",
+    "Item 4, prompt g step 3: no subagent was started in either session, so whether its command goes through the guard is not known. The guard now denies the subagent tool, as decision C says"
+  ],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
