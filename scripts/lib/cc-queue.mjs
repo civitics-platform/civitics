@@ -1,0 +1,247 @@
+// scripts/lib/cc-queue.mjs — which work item the CC runner starts, and what each
+// one's state is (cc-528, plan step s2b). Pure: no file is read and no command is
+// run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
+// scripts/test-cc-queue.mjs pins every rule, state and timeout.
+
+import { parseWhen } from "./cc-front-matter.mjs";
+import { readSession } from "./cc-runner.mjs";
+
+/**
+ * cc-527's check left plan step s2a open: an MCP tool ran in the first session,
+ * and no session showed that a subagent's command passes the guard. While this is
+ * false nothing is started, whatever runner.live says. Set it to true in the
+ * change that marks s2a done in docs/cc/projects/cc-runner.md.
+ */
+export const BOUNDARY_CLOSED = false;
+
+export const DEFAULT_MAX_PARALLEL = 2;
+const MIN = 60_000;
+/** Decision D's timeouts. */
+export const LIMITS = { start: 10 * MIN, input: 30 * MIN, idle: 10 * MIN, long: 240 * MIN };
+
+/** Every state, in the order `status` prints them: what needs a look comes last. */
+export const STATES = [
+  "awaiting review",
+  "landed · verify FAILs",
+  "yours",
+  "waiting",
+  "held",
+  "stopped",
+  "ready",
+  "starting",
+  "running",
+  "stopped · not working",
+  "needs input",
+];
+export const LANDED = new Set(["awaiting review", "landed · verify FAILs"]);
+
+/** Why nothing may be started, or null when the runner is live (decision F). */
+export function liveProblem({ switchOn, config = {}, boundaryClosed = BOUNDARY_CLOSED }) {
+  const why = [];
+  if (!boundaryClosed) why.push("plan step s2a is still open (cc-527), and this version starts nothing until it is closed");
+  if (!switchOn) why.push("there is no runner.live file");
+  if (config.problem) why.push(config.problem);
+  else if (config.minCc === undefined) why.push("minCc is not set in config.json");
+  return why.length ? why.join("; ") : null;
+}
+
+/** runner/config.json's text → { maxParallel, minCc?, problem? }. No file is an empty config. */
+export function readConfig(text) {
+  const out = { maxParallel: DEFAULT_MAX_PARALLEL };
+  if (text === null || text === undefined) return out;
+  let raw;
+  try {
+    raw = JSON.parse(text.replace(/^\uFEFF/, "")); // PowerShell 5.1 writes a BOM
+  } catch {
+    raw = null;
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...out, problem: "config.json is not a JSON object" };
+  for (const key of ["maxParallel", "minCc"]) {
+    if (raw[key] === undefined) continue;
+    if (!Number.isInteger(raw[key]) || raw[key] < 1) return { ...out, problem: `${key} in config.json is not a whole number above 0` };
+    out[key] = raw[key];
+  }
+  return out;
+}
+
+/** The background session that runs an item: the one its .launch names, else the newest called cc-<n>. */
+export function sessionFor(item, sessions) {
+  const mine = (sessions ?? []).filter((s) => s && typeof s === "object" && s.kind !== "interactive");
+  const id = item.files.launch?.session;
+  const named = () => mine.filter((s) => s.name === `cc-${item.n}`).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0];
+  return (id && mine.find((s) => s.id === id || String(s.sessionId ?? "").startsWith(id))) || named() || null;
+}
+
+const list = (v) => (v === undefined || v === null || v === "" ? [] : Array.isArray(v) ? v : [v]);
+const names = (a, b) => list(a.fm?.concurrent_with).some((x) => Number(x) === b.n);
+const since = (iso, now) => now - Date.parse(String(iso ?? ""));
+
+/** `0:07`, `4:12`; `?` for a time that cannot be read. */
+export function elapsed(ms) {
+  if (!Number.isFinite(ms)) return "?";
+  const m = Math.max(0, Math.floor(ms / MIN));
+  return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/**
+ * One state for every item, and the actions to take.
+ *
+ *   items     [{ n, hasFrontMatter, fm, problems, when, report, files }], one a cc
+ *             number, lowest first. `when` is readPrompt's when_status. `files`
+ *             holds the parsed body of each marker that exists: running, launch,
+ *             stopped, hold, reviewed. An item with a marker and no prompt still
+ *             counts as in flight.
+ *   sessions  `claude agents --json --all`'s list, or null when it could not be read
+ *   verify    { <n>: { fail, first } } for the reports that are on main
+ *   held      session:held's exit code; undefined while it has not been read
+ *   seen      the `seen` the last call returned: how long a session has read the same
+ *
+ * Returns { states: [{ n, state, why }], actions, seen, needsHeld }. An action is
+ *   { do: "start", n }                   start it
+ *   { do: "stop", n, session, reason }   stop its session and write .stopped
+ *   { do: "mark", n, reason }            write .stopped
+ * `needsHeld` means a prod-reads item passes every other rule: read session:held
+ * and call again. It is the only way that read is asked for.
+ */
+export function decide({ items, sessions, verify = {}, config = {}, paused = false, held, now, seen = {} }) {
+  const readings = new Map(items.map((i) => [i.n, readSession(sessionFor(i, sessions))]));
+  const states = [];
+  const actions = [];
+  const nextSeen = {};
+  const ready = [];
+  let needsHeld = false;
+
+  // In flight, whoever started it. A stopped item is, while its session still works.
+  const flight = items.filter((i) => {
+    if (!i.files.running && (!i.files.launch || i.report)) return false;
+    return !i.files.stopped || ["working", "needs input"].includes(readings.get(i.n));
+  });
+
+  /** Rules 5 to 7 against a floor; [] when the item may start beside it. */
+  const floorProblems = (item, floor) => {
+    const why = [];
+    const alone = floor.filter((f) => f.n !== item.n && !names(item, f) && !names(f, item));
+    if (alone.length) why.push(`${alone.map((f) => `cc-${f.n}`).join(", ")} in flight, and neither names the other`);
+    const max = config.maxParallel ?? DEFAULT_MAX_PARALLEL;
+    const started = floor.filter((f) => f.files.launch || f.picked).length;
+    if (started >= max) why.push(`${started} started by the runner, and maxParallel is ${max}`);
+    if (item.fm.posture === "prod-reads") {
+      const reads = floor.find((f) => f.fm?.posture === "prod-reads");
+      if (reads) why.push(`cc-${reads.n} is a prod-reads item in flight`);
+      const writes = floor.find((f) => f.files.running && f.fm?.attended === "supervised" && f.fm?.posture === "prod-writes");
+      if (writes) why.push(`cc-${writes.n} is a supervised prod-writes run in flight`);
+      if (!why.length && held !== 0) {
+        if (held === undefined) needsHeld = true;
+        why.push(held === undefined ? "session:held has not been read" : held === 1 ? "session:held says prod is held" : "session:held could not be read");
+      }
+    }
+    return why;
+  };
+
+  /** Where an item that has not landed and is not in flight stands: rules 1 to 10. */
+  const queued = (item) => {
+    const { fm } = item;
+    const fixed = [...item.problems];
+    if (fm) {
+      if ((fm.kind || "prompt") !== "prompt") fixed.push("kind not built yet");
+      if (fm.attended !== "unattended-ok") fixed.push("not marked unattended-ok");
+      if (!["code-only", "prod-reads"].includes(fm.posture)) fixed.push(fm.posture ? `${fm.posture} is started by hand` : "no `posture:`");
+      if (!item.when) fixed.push("no `when:` that can be read");
+    }
+    if (item.files.hold) fixed.push(`cc-${item.n}.hold`);
+    if (fixed.length) return ["held", fixed.join(" · ")];
+    if (!item.when.ready) return ["waiting", item.when.reason];
+    const why = [];
+    for (const d of parseWhen(fm.when).deps ?? []) {
+      if (!verify[d]) why.push(`cc-${d}'s report has not been verified`);
+      else if (verify[d].fail) why.push(`cc-${d}'s report has ${verify[d].fail} FAIL`);
+    }
+    if (config.minCc !== undefined && item.n < config.minCc) why.push(`under minCc ${config.minCc}`);
+    if (paused) why.push("paused");
+    if (!sessions) why.push("the session list could not be read");
+    if (!why.length) why.push(...floorProblems(item, flight));
+    return why.length ? ["held", why.join(" · ")] : ["ready", item.when.reason];
+  };
+
+  for (const item of items) {
+    if (!item.hasFrontMatter || item.files.reviewed) continue;
+    const { n, files } = item;
+    const add = (state, why = "") => states.push({ n, state, why });
+    const reading = readings.get(n);
+    const ran = elapsed(since(files.running?.started_at, now));
+
+    if (item.report && !files.running) {
+      const v = verify[n];
+      if (v?.fail) add("landed · verify FAILs", `${v.fail} FAIL: ${v.first}`);
+      else add("awaiting review");
+      continue;
+    }
+    if (files.stopped) {
+      const alive = ["working", "needs input"].includes(reading) ? ` · its session still reads ${reading}` : "";
+      add("stopped", `${files.stopped.reason ?? "no reason given"}${alive}`);
+      continue;
+    }
+    if (item.fm?.attended === "supervised") {
+      add("yours", files.running ? `running ${ran}` : (item.when?.reason ?? item.problems[0] ?? ""));
+      continue;
+    }
+    if (!files.running && !files.launch) {
+      const [state, why] = queued(item);
+      add(state, why);
+      if (state === "ready") ready.push(item);
+      continue;
+    }
+
+    // In flight. Only a session the runner started (.launch) is ever timed out.
+    const waits = reading === "needs input" || reading === "stopped · not working";
+    if (waits) nextSeen[n] = seen[n]?.reading === reading ? seen[n] : { reading, at: now };
+    const waited = waits ? now - nextSeen[n].at : 0;
+    if (reading === "needs input") {
+      add("needs input", `for ${elapsed(waited)}`);
+      const s = sessionFor(item, sessions);
+      if (files.launch && waited >= LIMITS.input) actions.push({ do: "stop", n, session: s.id ?? s.sessionId, reason: "waited on a prompt" });
+    } else if (reading === "stopped · not working") {
+      add("stopped · not working", `for ${elapsed(waited)}`);
+      if (files.launch && !item.report && waited >= LIMITS.idle) actions.push({ do: "mark", n, reason: "ended without a report" });
+    } else if (files.running) {
+      const long = since(files.running.started_at, now) > LIMITS.long ? " · long" : "";
+      const over = reading === "done" && !item.report ? " · its session reads done, and there is no report" : "";
+      add("running", `${ran}${long}${over}`);
+    } else {
+      const waiting = since(files.launch.launched_at, now);
+      add("starting", elapsed(waiting));
+      if (waiting >= LIMITS.start) actions.push({ do: "mark", n, reason: "never started" });
+    }
+  }
+
+  // Lowest number first; each one picked is on the floor for the next.
+  const floor = [...flight];
+  for (const item of ready) {
+    if (floorProblems(item, floor).length) continue;
+    actions.push({ do: "start", n: item.n });
+    floor.push({ ...item, picked: true });
+  }
+  return { states, actions, seen: nextSeen, needsHeld };
+}
+
+// ── text ────────────────────────────────────────────────────────────────────
+
+/** `3 waiting · 1 ready`, in STATES order; states nobody is in are left out. */
+export function countsLine(states) {
+  const parts = STATES.map((s) => [s, states.filter((x) => x.state === s).length]).filter(([, k]) => k);
+  return `${states.length} items: ${parts.map(([s, k]) => `${k} ${s}`).join(", ") || "none"}`;
+}
+
+/** The status table: one line an item, grouped in STATES order, lowest number first. */
+export function tableLines(states) {
+  const wide = Math.max(0, ...states.map((s) => s.state.length));
+  return [...states]
+    .sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || a.n - b.n)
+    .map((s) => `cc-${String(s.n).padEnd(5)} ${s.state.padEnd(wide)}  ${s.why}`.trimEnd());
+}
+
+/** One action as watch prints it; `would` goes in front of it when dry. */
+export function actionText(a) {
+  if (a.do === "start") return `start cc-${a.n}`;
+  return `${a.do === "stop" ? "stop" : "mark as stopped"} cc-${a.n}: ${a.reason}`;
+}

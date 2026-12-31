@@ -44,7 +44,7 @@
     "cc:json": "node scripts/cc-report-json.mjs",
     "cc:prompt": "node scripts/cc-prompt.mjs",
     "cc:runner": "node scripts/cc-runner.mjs",
-    "cc:runner:test": "node scripts/test-cc-runner.mjs",
+    "cc:runner:test": "node scripts/test-cc-runner.mjs && node scripts/test-cc-queue.mjs",
     "board": "node scripts/board.mjs",
     "board:test": "node scripts/test-board.mjs && node scripts/test-phase-goals.mjs",
     "drain:test": "node scripts/test-drain-ec.mjs",
