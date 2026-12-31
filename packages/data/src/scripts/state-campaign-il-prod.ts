@@ -9,13 +9,14 @@
  *   pnpm run data:state-campaign:il:prod -- --dir <folder>
  *       → takes the claim itself, or is refused (exit 2) when another holds it.
  *
- * Fetch the files first, with a --dry-run, and pass their folder: the claim is
- * then held for the read and the write, not for a 25-minute download. Without
+ * Fetch the files first (data:state-campaign:il -- --fetch <minutes>, which opens
+ * no database) and pass their folder: the claim is then held for the read and the
+ * write, not for a 25-minute download. --fetch and --remove take no claim. Without
  * --dry-run the run still writes only while its switch is on
  * (pipeline_state state_campaign_il_apply; OPERATIONS §State campaign money, Illinois).
  */
 
-import { parseArgs, runStateCampaignIl } from "../pipelines/state-campaign";
+import { parseArgs, runStateCampaignIl, writesNothing } from "../pipelines/state-campaign";
 import { buildDbUrl } from "../lib/heavy-rebuild";
 import { readProdSessionState, runUnderProdSession, withClient } from "../lib/prod-session";
 import { underGatesClaim } from "./agency-leadership-prod";
@@ -27,7 +28,7 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   const run = (): Promise<void> => runStateCampaignIl(args, { yields: false });
-  if (args.dryRun) return run();
+  if (writesNothing(args)) return run();
 
   const claimant = process.env["CIVITICS_PROD_SESSION_CLAIMANT"];
   const state = claimant ? await withClient(buildDbUrl(), readProdSessionState) : null;

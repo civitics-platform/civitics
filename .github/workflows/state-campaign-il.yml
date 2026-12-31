@@ -16,10 +16,10 @@ name: state-campaign-il
 # (a `skipped` row).
 #
 # WHAT THE RUNNER NEEDS: 1.3 GB of disk, 560 MB of memory, and minutes that are
-# nearly all the state's server's: about 25 for the seven files at the 0.8 MB a
-# second it gives one client (2026-12-28), and under one for the read after them.
-# A dropped connection goes on from where it stopped. timeout-minutes: 90 leaves
-# room for a site at a third of that speed.
+# nearly all the state's server's: about 25 for the seven files at the 0.8 to 1 MB
+# a second it gave one client on 2026-12-28 and 12-30, and under one for the read
+# after them. A dropped piece is asked for again. timeout-minutes: 90 leaves room
+# for a site at a third of that speed.
 #
 # THE FILES HOLD DONORS' HOME ADDRESSES. They go to the runner's temp folder and
 # die with it: never add a step that uploads or caches it.

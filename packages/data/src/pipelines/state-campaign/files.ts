@@ -8,11 +8,10 @@
  * `parseReceipt`, which step over those cells.
  */
 
-import { createReadStream, createWriteStream, existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { cents, cycleOf, pick, type Candidate } from "./rules";
 
 export const FILES_URL = "https://elections.il.gov/campaigndisclosuredatafiles";
@@ -107,81 +106,210 @@ export function dayInIllinois(lastModified: string): string {
   return chicago.format(at);
 }
 
-/**
- * The files' day, from the `<name>.headers` kept beside each (this module writes
- * them, and so does `curl -D`). Seven files of two days are two mornings' work:
- * a report could be there without its receipts, so it throws.
- */
+/** What the state said of a file as it sent it, from the `<name>.headers` beside it: this module writes them, and so does `curl -D`. */
+function stated(dir: string, name: string): { modified: string | undefined; whole: number | null; etag: string } | null {
+  const path = join(dir, `${name}.headers`);
+  if (!existsSync(path)) return null;
+  const text = readFileSync(path, "utf8");
+  const last = (header: string) => [...text.matchAll(new RegExp(`^${header}:\\s*(.+?)\\s*$`, "gim"))].at(-1)?.[1];
+  return { modified: last("last-modified"), whole: Number(last("content-length")) || null, etag: last("etag") ?? "" };
+}
+
+const sizeOf = (dir: string, name: string): number => { const path = join(dir, `${name}.txt`); return existsSync(path) ? statSync(path).size : 0; };
+
+/** A file's bytes in a folder; `whole` is null while the state has not said. */
+export interface Held { name: FileName; have: number; whole: number | null }
+export const heldIn = (dir: string): Held[] => FILE_NAMES.map((name) => ({ name, have: sizeOf(dir, name), whole: stated(dir, name)?.whole ?? null }));
+
+const n = (x: number) => x.toLocaleString("en-US");
+
+/** A folder whose fetch has not finished throws: a file cut short is a shorter file, and nothing in it says so. */
+export function checkWhole(dir: string): void {
+  const short = heldIn(dir).filter((h) => h.whole !== null && h.have < h.whole);
+  if (short.length) throw new Error(`the files are not whole: ${short.map((h) => `${h.name}.txt has ${n(h.have)} bytes of ${n(h.whole!)}`).join(", ")}. Go on with --fetch <minutes> --dir "${dir}"`);
+}
+
+/** Files of two days are two mornings' work: a report could be there without its receipts, so it throws. */
+function checkOneDay(days: ReadonlyArray<readonly [FileName, string]>): void {
+  if (new Set(days.map((d) => d[1])).size > 1) throw new Error(`the files are not of one day: ${days.map((d) => d.join(" ")).join(", ")}. The state remade them during the fetch: take the folder away with --remove and fetch again`);
+}
+
+/** The seven files' one day, from their `.headers`. */
 export function fileDay(dir: string): string {
   const days = FILE_NAMES.map((name) => {
-    const path = join(dir, `${name}.headers`);
-    if (!existsSync(path)) throw new Error(`${name}.headers is not in the folder: give the files' day with --file-date`);
-    const last = [...readFileSync(path, "utf8").matchAll(/^last-modified:\s*(.+?)\s*$/gim)].at(-1);
-    if (!last) throw new Error(`${name}.headers has no Last-Modified: give the files' day with --file-date`);
-    return dayInIllinois(last[1]!);
+    const said = stated(dir, name);
+    if (!said) throw new Error(`${name}.headers is not in the folder: give the files' day with --file-date`);
+    if (!said.modified) throw new Error(`${name}.headers has no Last-Modified: give the files' day with --file-date`);
+    return [name, dayInIllinois(said.modified)] as const;
   });
-  if (new Set(days).size > 1) throw new Error(`the files are not of one day: ${FILE_NAMES.map((n, i) => `${n} ${days[i]}`).join(", ")}`);
-  return days[0]!;
+  checkOneDay(days);
+  return days[0]![1];
 }
 
 // ── Fetching ────────────────────────────────────────────────────────────────
 
+/** Tries in a row that bring no byte. */
 const TRIES = 6;
-/** A connection that sends nothing for this long is dropped and taken up again. */
+/**
+ * A file is asked for in pieces, this many at once, and written in order, so what
+ * the folder has is always the file's beginning. The site gave one client 0.8 MB a
+ * second on 2026-12-28, however many connections it opened; on 2026-12-30 it gave
+ * each connection 0.15, and six together 1. Six is what a browser opens to a site.
+ */
+const LINES = 6;
+const PIECE = 2_000_000;
+/** When no piece comes whole for this long, all are dropped and asked for again. */
 const SILENT_MS = 120_000;
 
+export interface FetchOptions {
+  ask?: typeof fetch;
+  /** The wait after a failed try, times the try's number. */
+  waitMs?: number;
+  /** The instant to stop at, as Date.now() counts; the bytes held by then stay. */
+  until?: number;
+  piece?: number;
+}
+
+class Remade extends Error {}
+
 /**
- * One file into `dir`, whole. It always asks by Range: the site answers that with
- * plain bytes and the file's full size, and any other request from node with a
- * compressed stream of no stated length. A dropped connection goes on from the
- * byte it reached; a file remade meanwhile (another ETag) starts again.
+ * The state's answer to a Range. The site answers that with plain bytes and the
+ * file's full size, and any other request from node with a compressed stream of no
+ * stated length. With `etag`, a file remade since throws Remade.
  */
-export async function fetchFile(dir: string, name: string, ask: typeof fetch = fetch, waitMs = 5_000): Promise<void> {
-  const path = join(dir, `${name}.txt`), url = `${FILES_URL}/${name}.txt`;
-  let etag = "", why = "";
-  for (let attempt = 1; attempt <= TRIES; attempt++) {
-    const have = etag ? statSync(path).size : 0;
-    const stop = new AbortController();
-    let timer = setTimeout(() => stop.abort(), SILENT_MS);
-    try {
-      const headers = { "User-Agent": USER_AGENT, "Accept-Encoding": "identity", Range: `bytes=${have}-`, ...(have ? { "If-Range": etag } : {}) };
-      const res = await ask(url, { headers, signal: stop.signal });
-      if (res.status !== 206 || !res.body) {
-        etag = "";
-        await res.body?.cancel();
-        throw new Error(have && res.status === 200 ? "the state has remade the file: starting again" : `HTTP ${res.status}`);
-      }
-      const whole = Number(/^bytes \d+-\d+\/(\d+)$/.exec(res.headers.get("content-range") ?? "")?.[1]);
-      const modified = res.headers.get("last-modified");
-      if (!whole || !modified) throw new Error("the answer has not the file's size, or not its date");
-      const body = Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]);
-      body.on("data", () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), SILENT_MS); });
-      const file = createWriteStream(path, { flags: have ? "a" : "w" });
-      etag = res.headers.get("etag") ?? "";
-      await pipeline(body, file);
-      const got = statSync(path).size;
-      if (got !== whole) throw new Error(`${got} bytes of ${whole}`);
-      writeFileSync(join(dir, `${name}.headers`), `Last-Modified: ${modified}\nContent-Length: ${whole}\n`);
-      return;
-    } catch (err) {
-      why = err instanceof Error ? err.message : String(err);
-      console.warn(`  ${name}.txt, try ${attempt} of ${TRIES}: ${why}`);
-      if (attempt < TRIES) await new Promise((r) => setTimeout(r, waitMs * attempt));
-    } finally {
-      clearTimeout(timer);
-    }
+async function askRange(name: string, from: number, to: number, etag: string, ask: typeof fetch, signal: AbortSignal) {
+  const headers = { "User-Agent": USER_AGENT, "Accept-Encoding": "identity", Range: `bytes=${from}-${to}`, ...(etag ? { "If-Range": etag } : {}) };
+  const res = await ask(`${FILES_URL}/${name}.txt`, { headers, signal });
+  if (res.status !== 206) {
+    await res.body?.cancel();
+    if (etag && (res.status === 200 || res.status === 416)) throw new Remade("the state has remade the file: starting again");
+    throw new Error(`HTTP ${res.status}`);
   }
-  throw new Error(`${url} was not read whole after ${TRIES} tries: ${why}`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const [, start, size] = /^bytes (\d+)-\d+\/(\d+)$/.exec(res.headers.get("content-range") ?? "") ?? [];
+  const said = { modified: res.headers.get("last-modified"), whole: Number(size), etag: res.headers.get("etag") };
+  if (!said.whole || !said.modified || !said.etag) throw new Error("the answer has not the file's size, its date or its ETag");
+  if (Number(start) !== from || bytes.length !== to - from + 1) throw new Error(`${bytes.length} bytes from ${start}, where ${to - from + 1} from ${from} were asked for`);
+  return { bytes, said };
+}
+
+/** A file's size, day and ETag, by its first byte: kept in `.headers`, beside a file that has no byte yet. */
+async function askSize(dir: string, name: string, ask: typeof fetch, signal: AbortSignal): Promise<void> {
+  const { said } = await askRange(name, 0, 0, "", ask, signal);
+  writeFileSync(join(dir, `${name}.txt`), ""); // first, so that .headers never stand beside another file's bytes
+  writeFileSync(join(dir, `${name}.headers`), `Last-Modified: ${said.modified}\nContent-Length: ${said.whole}\nETag: ${said.etag}\n`);
+}
+
+/** The rest of a file from the byte the folder has. Every piece is of the one ETag. */
+async function fill(dir: string, name: string, whole: number, etag: string, piece: number, ask: typeof fetch, signal: AbortSignal, heard: () => void): Promise<void> {
+  const file = await open(join(dir, `${name}.txt`), "r+");
+  try {
+    const lines: Array<Promise<Buffer>> = [];
+    let at = sizeOf(dir, name), next = at;
+    while (at < whole) {
+      for (; lines.length < LINES && next < whole; next += piece) {
+        const line = askRange(name, next, Math.min(next + piece, whole) - 1, etag, ask, signal).then((a) => { heard(); return a.bytes; });
+        line.catch(() => {}); // read when its turn comes
+        lines.push(line);
+      }
+      const bytes = await lines.shift()!, { bytesWritten } = await file.write(bytes, 0, bytes.length, at);
+      if (bytesWritten !== bytes.length) throw new Error(`${bytesWritten} of ${bytes.length} bytes were written to disk`);
+      at += bytes.length;
+    }
+  } finally {
+    await file.close();
+  }
 }
 
 /**
- * The seven files into a new temp folder: 1.3 GB, about 25 minutes. One after
- * another, because the site gives one client about 0.8 MB a second however many
- * connections it opens (four on 2026-12-28).
+ * One file into `dir`; true when it is whole, false when `until` came first. It
+ * goes on from the byte the folder has, in this process or a later one. A file the
+ * state has remade since (another ETag) starts again; a whole one is not asked for.
  */
-export async function fetchFiles(): Promise<string> {
-  const dir = mkdtempSync(join(tmpdir(), "state-campaign-il-"));
-  console.info(`  the state's files go to ${dir}. They hold donors' home addresses: delete the folder when you are done with it`);
-  for (const name of FILE_NAMES) await fetchFile(dir, name);
-  return dir;
+export async function fetchFile(dir: string, name: string, { ask = fetch, waitMs = 5_000, until = Infinity, piece = PIECE }: FetchOptions = {}): Promise<boolean> {
+  let why = "";
+  for (let attempt = 1; attempt <= TRIES; attempt++) {
+    const have = sizeOf(dir, name), before = stated(dir, name), left = until - Date.now();
+    if (before?.whole && have === before.whole) return true;
+    if (left <= 0) return false;
+    const stop = new AbortController();
+    let over = false;
+    const bound = left === Infinity ? undefined : setTimeout(() => { over = true; stop.abort(); }, left);
+    let silent = setTimeout(() => stop.abort(), SILENT_MS);
+    const heard = () => { if (stop.signal.aborted) return; clearTimeout(silent); silent = setTimeout(() => stop.abort(), SILENT_MS); };
+    try {
+      if (!before?.whole || !before.etag || have > before.whole) await askSize(dir, name, ask, stop.signal);
+      const said = stated(dir, name)!;
+      await fill(dir, name, said.whole!, said.etag, piece, ask, stop.signal, heard);
+      return true;
+    } catch (err) {
+      if (over) return false;
+      if (err instanceof Remade) { writeFileSync(join(dir, `${name}.txt`), ""); unlinkSync(join(dir, `${name}.headers`)); }
+      why = err instanceof Error ? err.message : String(err);
+      console.warn(`  ${name}.txt, try ${attempt} of ${TRIES}: ${why}`);
+      if (sizeOf(dir, name) > have) attempt = 0;
+      else if (attempt < TRIES) await new Promise((r) => setTimeout(r, Math.min(waitMs * attempt, Math.max(0, until - Date.now()))));
+    } finally {
+      clearTimeout(bound);
+      stop.abort();
+      clearTimeout(silent);
+    }
+  }
+  throw new Error(`${FILES_URL}/${name}.txt was not read whole: ${TRIES} tries brought no byte: ${why}`);
+}
+
+const OURS = new Set(FILE_NAMES.flatMap((name) => [`${name}.txt`, `${name}.headers`]));
+
+/** What a folder holds. Anything but the seven files and their `.headers` throws, a folder or a link of one of those names too. */
+function onlyOurs(dir: string): string[] {
+  const entries = readdirSync(dir, { withFileTypes: true }), others = entries.filter((e) => !e.isFile() || !OURS.has(e.name));
+  if (others.length) throw new Error(`${dir} holds more than the state's files, and nothing was done: ${others.slice(0, 5).map((e) => e.name).join(", ")}${others.length > 5 ? ` and ${others.length - 5} more` : ""}`);
+  return entries.map((e) => e.name);
+}
+
+/**
+ * One sitting of the fetch, and nothing else: into `dir`, or a new temp folder,
+ * until all seven are whole or `until` comes. The next sitting goes on from the
+ * bytes the folder has.
+ */
+export async function fetchSitting(into: string | undefined, opts: FetchOptions = {}): Promise<{ dir: string; whole: boolean }> {
+  const dir = into ?? mkdtempSync(join(tmpdir(), "state-campaign-il-")), began = Date.now();
+  onlyOurs(dir);
+  console.info(`  the state's files go to ${dir}. They hold donors' home addresses: take the folder away with --remove when you are done with it`);
+  const before = heldIn(dir).reduce((sum, h) => sum + h.have, 0);
+  const sameDay = () => checkOneDay(FILE_NAMES.flatMap((name) => { const m = stated(dir, name)?.modified; return m ? [[name, dayInIllinois(m)] as const] : []; }));
+  let whole = true;
+  try {
+    // Every file's size and day first, so that the count is of the whole and two days show before a gigabyte is fetched.
+    for (const name of FILE_NAMES) if (!stated(dir, name)) {
+      await askSize(dir, name, opts.ask ?? fetch, AbortSignal.timeout(20_000)).catch((err) => console.warn(`  ${name}.txt: its size is not known yet: ${err instanceof Error ? err.message : String(err)}`));
+    }
+    sameDay();
+    for (const name of FILE_NAMES) {
+      whole = await fetchFile(dir, name, opts);
+      if (!whole) break;
+      sameDay();
+    }
+  } finally {
+    const held = heldIn(dir), seconds = (Date.now() - began) / 1000, got = held.reduce((sum, h) => sum + h.have, 0) - before;
+    for (const h of held) console.info(`  ${`${h.name}.txt`.padEnd(23)} ${n(h.have)} of ${h.whole === null ? "a size the state has not said" : n(h.whole)}${h.have === h.whole ? "  whole" : ""}`);
+    const left = held.reduce((sum, h) => sum + Math.max(0, (h.whole ?? 0) - h.have), 0);
+    console.info(`  this sitting: ${n(got)} bytes in ${Math.round(seconds)} s (${(got / 1e6 / seconds).toFixed(2)} MB a second). Left: ${n(left)} bytes`);
+  }
+  return { dir, whole };
+}
+
+/** The seven files into a new temp folder, in one go: 1.3 GB, 25 minutes or more. */
+export const fetchFiles = async (): Promise<string> => (await fetchSitting(undefined)).dir;
+
+/**
+ * Deletes the seven files and their `.headers`, then the folder. A folder that
+ * holds anything else is refused, and so is one that holds none of them.
+ */
+export function removeFiles(dir: string): string[] {
+  const names = onlyOurs(dir);
+  if (!names.length) throw new Error(`${dir} holds none of the state's files, and nothing was done`);
+  for (const name of names) unlinkSync(join(dir, name));
+  rmdirSync(dir);
+  return names;
 }

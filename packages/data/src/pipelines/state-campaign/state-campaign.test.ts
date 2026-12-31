@@ -9,12 +9,12 @@
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { dayInIllinois, FILE_NAMES, fetchFile, fileDay, HEADERS, type FileName } from "./files";
-import { parseArgs, refusal } from "./index";
+import { checkWhole, dayInIllinois, FILE_NAMES, fetchFile, fetchSitting, fileDay, heldIn, HEADERS, removeFiles, type FileName } from "./files";
+import { parseArgs, refusal, runStateCampaignIl, writesNothing } from "./index";
 import { planOf, type Plan } from "./plan";
 import { REVIEWED, type Reviewed } from "./reviewed";
 import * as rules from "./rules";
@@ -125,26 +125,125 @@ test("the files' day is Illinois's, one for all seven, and is asked for when the
   assert.throws(() => fileDay(dir), /not of one day: .*D2Totals 2026-12-27/);
 });
 
-test("F: a dropped download goes on from its byte, and starts again when the state has remade the file", async () => {
-  const text = "0123456789", asked: Array<[string, string | undefined]> = [];
-  /** The site, as it answered on 2026-12-28: a Range gets 206 and the full size; an If-Range that no longer holds gets 200. Each answer sends `send` bytes. */
-  const server = (answers: Array<{ etag: string; send: number }>) => (async (_url: unknown, init?: RequestInit) => {
-    const h = init?.headers as Record<string, string>, from = Number(/^bytes=(\d+)-$/.exec(h["Range"]!)![1]), a = answers.shift()!;
-    asked.push([h["Range"]!, h["If-Range"]]);
-    assert.equal(h["Accept-Encoding"], "identity");
-    if (h["If-Range"] && h["If-Range"] !== a.etag) return new Response(text, { status: 200, headers: { "last-modified": "x" } });
-    return new Response(text.slice(from, from + a.send), { status: 206, headers: { "content-range": `bytes ${from}-9/10`, "last-modified": "Mon, 28 Dec 2026 14:15:07 GMT", etag: a.etag } });
-  }) as typeof fetch;
-  const dir = folder(), got = (n: string) => readFileSync(join(dir, `${n}.txt`), "utf8");
-  await fetchFile(dir, "A", server([{ etag: "1", send: 4 }, { etag: "1", send: 6 }]), 0);
-  assert.equal(got("A"), text);
-  assert.deepEqual(asked.splice(0), [["bytes=0-", undefined], ["bytes=4-", "1"]]);
-  await fetchFile(dir, "B", server([{ etag: "1", send: 4 }, { etag: "2", send: 6 }, { etag: "2", send: 10 }]), 0);
-  assert.equal(got("B"), text);
-  assert.deepEqual(asked.splice(0), [["bytes=0-", undefined], ["bytes=4-", "1"], ["bytes=0-", undefined]]);
-  assert.match(readFileSync(join(dir, "A.headers"), "utf8"), /^Last-Modified: Mon, 28 Dec 2026/);
-  const down = (async () => new Response("no", { status: 503 })) as typeof fetch;
-  await assert.rejects(fetchFile(dir, "C", down, 0), /not read whole after 6 tries: HTTP 503/);
+// ── cc-523 E, F: the fetch in sittings, and the removal ─────────────────────
+
+/**
+ * The state's folder as a stub, as it answered in December 2026: a Range gets 206
+ * and the full size; an If-Range that no longer holds gets 200. `text` is what each
+ * file holds now, `etag` and `day` what it says of it. A piece past `stall` is never
+ * answered; `down` pieces get 503, and `cut` ones come a byte short.
+ */
+function site() {
+  type Of<T> = Partial<Record<FileName, T>>;
+  const s = {
+    text: Object.fromEntries(FILE_NAMES.map((f) => [f, `${f}-0123456789`])) as Record<FileName, string>,
+    etag: {} as Of<string>, day: {} as Of<number>, stall: {} as Of<number>, down: {} as Of<number>, cut: {} as Of<number>,
+    asked: [] as string[], open: 0, most: 0,
+    ask: (async (url: string, init: RequestInit) => {
+      const name = /\/(\w+)\.txt$/.exec(url)![1] as FileName, h = init.headers as Record<string, string>, etag = s.etag[name] ?? "1", text = s.text[name];
+      const [, from, to] = /^bytes=(\d+)-(\d+)$/.exec(h["Range"]!)!, headers = { "last-modified": `Mon, ${s.day[name] ?? 28} Dec 2026 14:15:07 GMT`, etag };
+      assert.equal(h["Accept-Encoding"], "identity");
+      s.asked.push(`${name} ${from}-${to}`);
+      s.most = Math.max(s.most, ++s.open);
+      try {
+        await new Promise((answer, drop) => {
+          init.signal!.addEventListener("abort", () => drop(new Error("dropped")));
+          if (Number(to) < (s.stall[name] ?? Infinity)) setTimeout(answer, 1);
+        });
+      } finally { s.open--; }
+      if (s.down[name]) { s.down[name]!--; return new Response("no", { status: 503 }); }
+      if (h["If-Range"] && h["If-Range"] !== etag) return new Response(text, { status: 200, headers });
+      const short = s.cut[name] ? (s.cut[name]!--, 1) : 0;
+      return new Response(text.slice(Number(from), Number(to) + 1 - short), { status: 206, headers: { ...headers, "content-range": `bytes ${from}-${to}/${text.length}` } });
+    }) as unknown as typeof fetch,
+  };
+  return s;
+}
+const holds = (dir: string, name: FileName) => { const h = heldIn(dir).find((x) => x.name === name)!; return `${h.have}/${h.whole}`; };
+const text = (dir: string, name: FileName) => readFileSync(join(dir, `${name}.txt`), "utf8");
+/** Pieces of 4 bytes, and no wait between tries. "Receipts-0123456789" is 19 bytes: five pieces. */
+const fast = { piece: 4, waitMs: 0 };
+
+test("F: a dropped piece is asked for again from the byte held, six pieces at once at the most, and written in order", async () => {
+  const s = site(), dir = folder(), long = Array.from({ length: 50 }, (_, i) => String(i).padStart(4, "0")).join("");
+  s.text.Receipts = long; s.cut.Receipts = 1; s.down.D2Totals = 2;
+  assert.equal(await fetchFile(dir, "Receipts", { ...fast, ask: s.ask }), true);
+  assert.equal(text(dir, "Receipts"), long);
+  assert.equal(s.most, 6);
+  assert.match(readFileSync(join(dir, "Receipts.headers"), "utf8"), /^Last-Modified: Mon, 28 Dec 2026.*\nContent-Length: 200\nETag: 1\n$/);
+  assert.equal(await fetchFile(dir, "D2Totals", { ...fast, ask: s.ask }), true);
+  s.down.Committees = 99;
+  await assert.rejects(fetchFile(dir, "Committees", { ...fast, ask: s.ask }), /not read whole: 6 tries brought no byte: HTTP 503/);
+});
+
+test("cc-523 E: a sitting ends at its bound with what it has; the next goes on from there and asks for no whole file", async () => {
+  const s = site(), dir = folder();
+  s.stall.Receipts = 8;
+  const began = Date.now(), first = await fetchSitting(dir, { ...fast, ask: s.ask, until: began + 800 });
+  assert.deepEqual(first, { dir, whole: false });
+  assert.ok(Date.now() - began < 5_000, "it does not wait for the silent pieces");
+  assert.deepEqual(s.asked.slice(0, FILE_NAMES.length), FILE_NAMES.map((f) => `${f} 0-0`), "every size first");
+  assert.deepEqual(FILE_NAMES.map((f) => holds(dir, f)).at(-1), "8/19");
+  assert.throws(() => checkWhole(dir), /^Error: the files are not whole: Receipts\.txt has 8 bytes of 19\. Go on with --fetch/);
+
+  delete s.stall.Receipts; s.asked.length = 0;
+  assert.deepEqual(await fetchSitting(dir, { ...fast, ask: s.ask, until: Date.now() + 5_000 }), { dir, whole: true });
+  assert.deepEqual(s.asked, ["Receipts 8-11", "Receipts 12-15", "Receipts 16-18"]);
+  checkWhole(dir);
+  assert.equal(fileDay(dir), "2026-12-28");
+  for (const f of FILE_NAMES) assert.equal(text(dir, f), s.text[f]);
+  s.asked.length = 0;
+  assert.equal((await fetchSitting(dir, { ask: s.ask })).whole, true);
+  assert.deepEqual(s.asked, [], "all seven whole: nothing is asked");
+  assert.equal((await fetchSitting(folder(), { ask: s.ask, until: Date.now() - 1 })).whole, false, "a bound already past fetches no file");
+});
+
+test("cc-523 E: a file the state has remade between sittings starts again; one of another day is refused", async () => {
+  for (const day of [28, 29]) {
+    const s = site(), dir = folder();
+    s.stall.Receipts = 8;
+    await fetchSitting(dir, { ...fast, ask: s.ask, until: Date.now() + 800 });
+    assert.equal(holds(dir, "Receipts"), "8/19");
+    delete s.stall.Receipts; s.asked.length = 0;
+    s.text.Receipts = "Remade, shorter"; s.etag.Receipts = "2"; s.day.Receipts = day;
+    const next = fetchSitting(dir, { ...fast, ask: s.ask });
+    if (day === 28) assert.equal((await next).whole, true);
+    else await assert.rejects(next, /not of one day: .*Receipts 2026-12-29\. The state remade them.*--remove/);
+    assert.deepEqual(s.asked.slice(-5), ["Receipts 0-0", "Receipts 0-3", "Receipts 4-7", "Receipts 8-11", "Receipts 12-14"]);
+    assert.equal(text(dir, "Receipts"), "Remade, shorter");
+  }
+  const s = site(); s.day.D2Totals = 27;
+  await assert.rejects(fetchSitting(folder(), { ask: s.ask }), /not of one day/);
+  assert.deepEqual(s.asked, FILE_NAMES.map((f) => `${f} 0-0`), "two days show before a file is fetched");
+});
+
+test("cc-523 E: a site that fails for a moment costs no byte held; a folder with anything else in it is not fetched into", async () => {
+  const s = site(), dir = folder();
+  s.stall.Receipts = 8;
+  await fetchSitting(dir, { ...fast, ask: s.ask, until: Date.now() + 800 });
+  delete s.stall.Receipts; s.down.Receipts = 3; s.asked.length = 0;
+  assert.equal((await fetchSitting(dir, { ...fast, ask: s.ask })).whole, true);
+  assert.ok(s.asked.every((a) => Number(/ (\d+)-/.exec(a)![1]) >= 8), "nothing before the eighth byte is asked for again");
+  const other = folder(); writeFileSync(join(other, "package.json"), "{}"); s.asked.length = 0;
+  await assert.rejects(fetchSitting(other, { ask: s.ask }), /holds more than the state's files, and nothing was done: package\.json/);
+  assert.deepEqual(s.asked, []);
+});
+
+test("cc-523 F: the removal takes the fourteen files and the folder; a fifteenth, a folder or an empty one is refused", async () => {
+  const fourteen = () => { const dir = folder(); for (const f of FILE_NAMES) for (const end of ["txt", "headers"]) writeFileSync(join(dir, `${f}.${end}`), "x"); return dir; };
+  const dir = fourteen();
+  assert.equal(removeFiles(dir).length, 14);
+  assert.ok(!existsSync(dir));
+  const more = fourteen(); writeFileSync(join(more, "Expenditures.txt"), "x");
+  assert.throws(() => removeFiles(more), /nothing was done: Expenditures\.txt/);
+  assert.equal(readdirSync(more).length, 15);
+  const nested = folder(); mkdirSync(join(nested, "Receipts.txt"));
+  assert.throws(() => removeFiles(nested), /nothing was done: Receipts\.txt/);
+  assert.throws(() => removeFiles(folder()), /holds none of the state's files/);
+  const byFlag = fourteen(), args = parseArgs(["--remove", "--dir", byFlag]);
+  assert.ok(!("error" in args) && writesNothing(args));
+  await runStateCampaignIl(args, { yields: true });
+  assert.ok(!existsSync(byFlag));
 });
 
 // ── The plan, from a folder of made-up files ────────────────────────────────
@@ -322,8 +421,14 @@ test("F: files cut short, misread, or a match that has come apart are refused", 
 });
 
 test("F: an unknown flag is an error, and a day goes with a folder", () => {
-  assert.deepEqual(parseArgs(["--", "--allow-prod", "--dir", "d", "--file-date", "2026-12-28", "--dry-run"]), { dir: "d", fileDate: "2026-12-28", dryRun: true, planFile: undefined });
-  for (const bad of [["--dryrun"], ["--dir"], ["--dir", "--dry-run"], ["--file-date", "2026-12-28"], ["--dir", "d", "--file-date", "yesterday"]]) assert.ok("error" in parseArgs(bad), bad.join(" "));
+  assert.deepEqual(parseArgs(["--", "--allow-prod", "--dir", "d", "--file-date", "2026-12-28", "--dry-run"]), { dir: "d", fileDate: "2026-12-28", dryRun: true, planFile: undefined, fetchMinutes: undefined, remove: false });
+  for (const bad of [["--dryrun"], ["--dir"], ["--dir", "--dry-run"], ["--file-date", "2026-12-28"], ["--dir", "d", "--file-date", "yesterday"],
+    ["--fetch"], ["--fetch", "0"], ["--fetch", "soon"], ["--fetch", "9000"], ["--fetch", "9", "--dry-run"], ["--fetch", "9", "--plan", "p"], ["--remove"], ["--remove", "--dir", "d", "--fetch", "9"], ["--remove", "--dir", "d", "--dry-run"]]) assert.ok("error" in parseArgs(bad), bad.join(" "));
+});
+
+test("cc-523 E: --fetch and --remove write nothing, so they take no claim; a plain run does", () => {
+  const nothing = (argv: string[]) => { const a = parseArgs(argv); assert.ok(!("error" in a), argv.join(" ")); return writesNothing(a); };
+  assert.deepEqual([["--fetch", "9"], ["--fetch", "0.5", "--dir", "d"], ["--remove", "--dir", "d"], ["--dry-run"], ["--dir", "d"], []].map(nothing), [true, true, true, true, false, false]);
 });
 
 test("F: the same rows are no change; a changed, a new and a gone one are one each", async () => {

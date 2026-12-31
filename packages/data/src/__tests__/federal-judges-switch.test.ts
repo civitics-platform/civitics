@@ -103,11 +103,12 @@ test(`${pass}: clone: absent, on, another value, and the read-back, of each file
 
 const keyFile = (name: string) => read(path.join(__dirname, "..", "scripts", `${name}-prod.ts`)).replace(/^\s*\/\/.*$/gm, "");
 
-test("a run that may write goes through the gate's claim or takes its own; only --dry-run goes without", () => {
+test("a run that may write goes through the gate's claim or takes its own; only one that can write nothing goes without", () => {
   for (const [name, minutes] of Object.entries(PROD_KEYS)) {
     const key = keyFile(name), calls = [...key.matchAll(/^.*\brun(?:\(\)|\b\);).*$/gm)].map((m) => m[0].trim());
     assert.deepEqual(calls, [
-      ...(name === "courts-judges" ? [] : ["if (args.dryRun) return run();"]), "return run();", // the judges' names have no dry run
+      // the judges' names have no dry run; Illinois's --fetch and --remove open no database (state-campaign.test.ts holds writesNothing to that)
+      ...(name === "courts-judges" ? [] : [`if (${name === "state-campaign-il" ? "writesNothing(args)" : "args.dryRun"}) return run();`]), "return run();",
       `await runUnderProdSession({ script: "${name}-prod", expectedMinutes: ${minutes} }, run);`,
     ]);
     assert.match(key, /if \(underGatesClaim\(state, claimant\)\) \{\s*console\.info\(.*\);\s*return run\(\);\s*\}/);

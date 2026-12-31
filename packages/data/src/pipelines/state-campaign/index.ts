@@ -11,9 +11,13 @@
  * writes nothing at all, no data_sync_log row either.
  *
  *   tsx src/pipelines/state-campaign/index.ts [--dir <folder> [--file-date YYYY-MM-DD]] [--dry-run] [--plan <file>]
+ *   tsx src/pipelines/state-campaign/index.ts --fetch <minutes> [--dir <folder>]
+ *   tsx src/pipelines/state-campaign/index.ts --remove --dir <folder>
  *
- * Without --dir it fetches the seven files (1.3 GB, about 25 minutes) into a new
- * temp folder and leaves them there.
+ * Without --dir the first form fetches the seven files (1.3 GB, about 25 minutes)
+ * into a new temp folder and leaves them there. The other two open no database:
+ * --fetch fetches for that many minutes and stops, and goes on in the folder it is
+ * given; --remove deletes the seven files, their .headers and the folder.
  */
 
 import { writeFileSync } from "node:fs";
@@ -23,7 +27,7 @@ import { readProdSessionState } from "../../lib/prod-session";
 import { vacuumTables } from "../../lib/vacuum-tail";
 import { prodSessionHoldReason } from "../nightly-hold";
 import { completeSync, failSync, skipSync, startSync } from "../sync-log";
-import { fetchFiles, fileDay } from "./files";
+import { checkWhole, fetchFiles, fetchSitting, fileDay, removeFiles } from "./files";
 import { planOf, STATE, type Plan } from "./plan";
 import { changesOf, countOf, isNothing, planRows, readOfficials, readStored, TABLE_NAMES, writePlan, type Changes, type Db } from "./store";
 
@@ -57,20 +61,37 @@ export function refusal(c: Plan["counts"]): string | null {
   return null;
 }
 
-export interface RunOptions { dir: string | undefined; fileDate: string | undefined; dryRun: boolean; planFile: string | undefined }
+export interface RunOptions {
+  dir: string | undefined; fileDate: string | undefined; dryRun: boolean; planFile: string | undefined;
+  /** Fetch for this many minutes, and do nothing else. */
+  fetchMinutes: number | undefined;
+  /** Delete the files in `dir`, and do nothing else. */
+  remove: boolean;
+}
+
+/** A run that can write to no database: it needs no session's claim. */
+export const writesNothing = (o: RunOptions): boolean => o.dryRun || o.remove || o.fetchMinutes !== undefined;
 
 /** An unknown flag is an error: a mistyped --dry-run must not become an applied run. */
 export function parseArgs(argv: readonly string[]): RunOptions | { error: string } {
-  const out: RunOptions = { dir: undefined, fileDate: undefined, dryRun: false, planFile: undefined };
-  const takes = { "--dir": "dir", "--file-date": "fileDate", "--plan": "planFile" } as const;
+  const out: RunOptions = { dir: undefined, fileDate: undefined, dryRun: false, planFile: undefined, fetchMinutes: undefined, remove: false };
+  const takes = { "--dir": "dir", "--file-date": "fileDate", "--plan": "planFile", "--fetch": "fetch" } as const;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--" || a === "--allow-prod") continue; // pnpm's own, and createAdminClient's guard, which the prod keys carry
     if (a === "--dry-run") { out.dryRun = true; continue; }
+    if (a === "--remove") { out.remove = true; continue; }
     if (!(a in takes)) return { error: `unknown argument ${a}` };
     const value = argv[++i];
     if (!value || value.startsWith("--")) return { error: `${a} needs a value` };
-    out[takes[a as keyof typeof takes]] = value;
+    const key = takes[a as keyof typeof takes];
+    if (key !== "fetch") { out[key] = value; continue; }
+    if (!/^\d+(\.\d+)?$/.test(value) || Number(value) <= 0 || Number(value) > 600) return { error: "--fetch takes the minutes to stop after, up to 600" };
+    out.fetchMinutes = Number(value);
+  }
+  if (out.remove && out.dir === undefined) return { error: "--remove needs the folder: --dir <folder>" };
+  if ((out.remove || out.fetchMinutes !== undefined) && (out.dryRun || out.fileDate !== undefined || out.planFile !== undefined || (out.remove && out.fetchMinutes !== undefined))) {
+    return { error: "--fetch and --remove each do one thing: --dir is the only other argument they take" };
   }
   if (out.fileDate !== undefined && (out.dir === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(out.fileDate))) return { error: "--file-date is a day, YYYY-MM-DD, and goes with --dir" };
   return out;
@@ -89,6 +110,12 @@ function print(plan: Plan, changes: Changes | null): void {
  */
 export async function runStateCampaignIl(opts: RunOptions, { yields }: { yields: boolean }): Promise<void> {
   console.info("\n=== State campaign money: Illinois ===");
+  if (opts.remove) { console.info(`  deleted ${removeFiles(opts.dir!).length} files and ${opts.dir}`); return; }
+  if (opts.fetchMinutes !== undefined) {
+    const { dir, whole } = await fetchSitting(opts.dir, { until: Date.now() + opts.fetchMinutes * 60_000 });
+    console.info(whole ? `  ✓ All seven are whole, of ${fileDay(dir)}: --dir "${dir}"` : `  not whole yet. Go on with --fetch ${opts.fetchMinutes} --dir "${dir}"`);
+    return;
+  }
   const { officials, on, why } = await withDirectClient(async (db) => ({ officials: await readOfficials(db, "Illinois"), ...(await applySwitch(db)) }));
   const apply = on && !opts.dryRun;
   console.info(`  ${apply ? "APPLY" : "DRY RUN"}: ${opts.dryRun ? "--dry-run" : why}`);
@@ -96,6 +123,7 @@ export async function runStateCampaignIl(opts: RunOptions, { yields }: { yields:
   const logId = apply ? await startSync(PIPELINE) : "";
   try {
     const dir = opts.dir ?? (await fetchFiles());
+    checkWhole(dir);
     const fileDate = opts.fileDate ?? fileDay(dir);
     const plan = await planOf(dir, officials, { day: new Date().toISOString().slice(0, 10), fileDate });
     const no = refusal(plan.counts);
