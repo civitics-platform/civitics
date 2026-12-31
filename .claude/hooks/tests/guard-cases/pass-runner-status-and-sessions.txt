@@ -1,0 +1,1 @@
+pnpm cc:runner status --all | tail -3 && node scripts/cc-runner.mjs sessions; npm run cc:runner -- status

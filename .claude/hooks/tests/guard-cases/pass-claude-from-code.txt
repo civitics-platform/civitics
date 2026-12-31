@@ -1,0 +1,1 @@
+node -e 'console.log("claude -p is denied", require("child_process").execFileSync("claude", ["--version"], { encoding: "utf8" }))'

@@ -144,7 +144,7 @@ export async function run([command, ...argv], given = {}) {
     const settings = JSON.parse(readFileSync(join(primary, ".claude/settings.local.json"), "utf8"));
     const file = join(runnerDir, "profile.json");
     mkdirSync(runnerDir, { recursive: true });
-    writeFileSync(file, `${JSON.stringify(buildProfile({ ask: settings.permissions?.ask, guardFile }), null, 2)}\n`, "utf8");
+    writeFileSync(file, `${JSON.stringify(buildProfile({ ask: settings.permissions?.ask, guardFile, logFile: join(runnerDir, "guard.log") }), null, 2)}\n`, "utf8");
     return file;
   }
 

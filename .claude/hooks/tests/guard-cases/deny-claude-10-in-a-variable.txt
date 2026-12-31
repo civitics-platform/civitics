@@ -1,0 +1,1 @@
+C=claude; nohup $C -p "say hi" > out.txt 2>&1 &

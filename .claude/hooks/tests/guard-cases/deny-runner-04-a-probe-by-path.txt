@@ -1,0 +1,1 @@
+node "C:/Users/x/App/scripts/cc-runner.mjs" launch --probe "say hi" --name cc-probe-x

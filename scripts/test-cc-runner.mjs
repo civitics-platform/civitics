@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // scripts/test-cc-runner.mjs — the CC runner's profile builder, its session
-// reader and its launcher (cc-526, cc-527). No session is started: `claude` is a
+// reader and its launcher (cc-526, cc-527, cc-529). No session is started: `claude` is a
 // function handed in.
 //
 // Run:   pnpm cc:runner:test
@@ -34,27 +34,33 @@ function eq(label, actual, expected) {
 console.log("buildProfile");
 const settings = JSON.parse(readFileSync(join(HERE, "..", ".claude/settings.local.json"), "utf8"));
 const guardFile = "C:\\repo\\.claude\\hooks\\unattended-guard-hook.mjs";
-const profile = buildProfile({ ask: settings.permissions.ask, guardFile });
+const logFile = "C:\\prompts here\\runner\\guard.log";
+const profile = buildProfile({ ask: settings.permissions.ask, guardFile, logFile });
 eq("every ask rule of the tree's settings is a deny, and so is every MCP tool", profile.permissions.deny, [...settings.permissions.ask, "mcp__*"]);
 eq("and there are some", settings.permissions.ask.length > 0, true);
 eq("the built-in MCP server is off", profile.disableArtifact, true);
 eq("auto mode", profile.permissions.defaultMode, "auto");
 eq("no isolation: the session stays where it starts", profile.worktree, { bgIsolation: "none" });
-eq("the guard, for every tool, by an absolute path with forward slashes", profile.hooks.PreToolUse, [
-  { matcher: "*", hooks: [{ type: "command", command: 'node "C:/repo/.claude/hooks/unattended-guard-hook.mjs"' }] },
+eq("the guard, for every tool, by an absolute path with forward slashes, with its log, and a failure of it blocks", profile.hooks.PreToolUse, [
+  { matcher: "*", hooks: [{ type: "command", command: 'node "C:/repo/.claude/hooks/unattended-guard-hook.mjs" --log "C:/prompts here/runner/guard.log"', onFailure: "block" }] },
 ]);
 eq("nothing refers to a shell variable", /\$|%[A-Z_]+%/.test(JSON.stringify(profile)), false);
 eq("whatever would still ask is denied, with or without ask rules", [
   profile.permissions.denyInsteadOfPrompting,
-  buildProfile({ guardFile }).permissions,
+  buildProfile({ guardFile, logFile }).permissions,
 ], [true, { defaultMode: "auto", deny: ["mcp__*"], denyInsteadOfPrompting: true }]);
-eq("a repeated ask rule is one deny", buildProfile({ ask: ["Bash(rm *)", "Bash(rm *)"], guardFile }).permissions.deny, ["Bash(rm *)", "mcp__*"]);
+eq("a repeated ask rule is one deny", buildProfile({ ask: ["Bash(rm *)", "Bash(rm *)"], guardFile, logFile }).permissions.deny, ["Bash(rm *)", "mcp__*"]);
 eq("the guard file is in the tree", existsSync(join(HERE, "..", GUARD_PATH)), true);
 eq("a profile with the guard may be launched", profileProblem(profile, guardFile), null);
 const guardFor = (matcher) => ({ hooks: { PreToolUse: [{ matcher, hooks: profile.hooks.PreToolUse[0].hooks }] } });
 eq("so may one that leaves the matcher out", [undefined, ""].map((m) => profileProblem(guardFor(m), guardFile)), [null, null]);
 eq("one without it may not", [{}, null].map((p) => profileProblem(p, guardFile) !== null), [true, true]);
 eq("nor one that guards some tools only", ["Write", "Bash", "Bash|Monitor"].map((m) => profileProblem(guardFor(m), guardFile) !== null), [true, true, true]);
+
+const guardWith = (over) => ({ hooks: { PreToolUse: [{ matcher: "*", hooks: [{ ...profile.hooks.PreToolUse[0].hooks[0], ...over }] }] } });
+eq("nor one whose guard may fail and let the call through", [undefined, "continue", true].map((onFailure) => /onFailure/.test(profileProblem(guardWith({ onFailure }), guardFile))), [true, true, true]);
+eq("another hook that blocks does not stand in for it", /onFailure/.test(profileProblem({ hooks: { PreToolUse: [...guardWith({ onFailure: undefined }).hooks.PreToolUse, { hooks: [{ type: "command", command: "node x.mjs", onFailure: "block" }] }] } }, guardFile)), true);
+eq("a hook beside the guard is no problem", profileProblem({ hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "node x.mjs" }] }, ...profile.hooks.PreToolUse] } }, guardFile), null);
 
 console.log("readSession (cc-525's table)");
 for (const [label, s, want] of [

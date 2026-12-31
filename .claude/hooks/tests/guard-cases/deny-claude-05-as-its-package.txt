@@ -1,0 +1,1 @@
+npx -y @anthropic-ai/claude-code@latest -p "say hi"

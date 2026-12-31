@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // .claude/hooks/unattended-guard-hook.mjs — PreToolUse guard for unattended runs
-// (cc-526, cc-527).
+// (cc-526, cc-527, cc-529).
 //
 // It only DENIES. It never allows and never asks: a call it has no rule for
 // gets no output, and Claude Code's normal permission flow decides. It is
@@ -18,8 +18,8 @@
 //            profile denies `mcp__*` too: a built-in server's tool ran in cc-527's
 //            probe g, although this hook denies that same call when it is asked
 //   session  a tool that starts a session or a schedule, or hands work to a
-//            session this guard may not be in. The subagent tool is one until a
-//            check has shown a subagent's command being denied here
+//            session this guard may not be in. A subagent stays, because hooks run
+//            inside it too; one started in the cloud (isolation: remote) does not
 //
 // The rest read the `command` of whatever tool carries one (Bash, Monitor):
 //
@@ -32,8 +32,11 @@
 //   gh     runs any gh verb but the reads in GH_READS, `gh api` as a GET with no
 //          field or body, and `gh workflow run tests.yml`: that one runs CI on a
 //          branch, and holds no secret and no database
+//   claude runs claude for anything but its version or its help: from here it
+//          would start a session with no profile, or steer one
+//   runner runs cc:runner for anything but `status` and `sessions`
 //
-// push, query, psql and gh look at what a command RUNS: `grep db:push:prod`
+// push, query, psql, gh, claude and runner look at what a command RUNS: `grep db:push:prod`
 // passes. flag and env look at everything it NAMES: `grep -- --allow-prod` does
 // not pass. Neither reads the text of a commit message or of fix:add's --title
 // and --body, so a FIX about db:push:prod can be filed. A $(…) inside such a
@@ -46,10 +49,17 @@
 // It is a guard rail for a cooperating agent, not a sandbox. It does not see
 // what a script file does once it is run.
 //
-// Anything it cannot read, it denies. Cases: tests/guard-cases/, run by
-// `pnpm hook:guard:test`.
+// Anything it cannot read, it denies, and so it does when it fails itself. A
+// failure it cannot catch (it does not load, it hangs) is the profile's to block,
+// by `onFailure` on this hook's entry.
+//
+// With `--log <file>` each denial is one JSON line there: the time, the session,
+// the subagent if it was one's call, the tool, the rule, and the start of the
+// command. A log that cannot be written never changes the answer.
+//
+// Cases: tests/guard-cases/, run by `pnpm hook:guard:test`.
 
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,9 +74,14 @@ const TOOL_ADVICE =
   "Do not try another way to do the same thing. Carry on if the item can complete without it, and name the call in the " +
   "report's stopped_items.";
 
-class Denied extends Error {}
-const deny = (why) => {
-  throw new Denied(why);
+class Denied extends Error {
+  constructor(rule, why) {
+    super(why);
+    this.rule = rule;
+  }
+}
+const deny = (rule, why) => {
+  throw new Denied(rule, why);
 };
 
 // ── mcp, session: what a tool is ────────────────────────────────────────────
@@ -78,13 +93,14 @@ const STARTS_SESSIONS = new Map([
   ["SendMessage", "it hands work to other sessions, and they may have no guard"],
   ["SendToProject", "it starts work in a cloud project"],
   ["Workflow", "it starts agents from a script this guard does not read"],
-  ["Agent", "no check has shown yet that this guard sees a subagent's commands"],
-  ["Task", "no check has shown yet that this guard sees a subagent's commands"], // Agent's older name
 ]);
 
-function checkTool(name) {
-  if (/^mcp__|Mcp/.test(name)) deny(`${name} is an MCP tool, and an unattended run has none`);
-  if (STARTS_SESSIONS.has(name)) deny(`${name} is closed to an unattended run: ${STARTS_SESSIONS.get(name)}`);
+function checkTool(name, input) {
+  if (/^mcp__|Mcp/.test(name)) deny("mcp", `${name} is an MCP tool, and an unattended run has none`);
+  if (STARTS_SESSIONS.has(name)) deny("session", `${name} is closed to an unattended run: ${STARTS_SESSIONS.get(name)}`);
+  if (typeof input?.isolation === "string" && input.isolation !== "worktree") {
+    deny("session", `${name} with isolation "${input.isolation}" starts a session this guard is not in; start it without isolation`);
+  }
 }
 
 // ── a small bash reader ─────────────────────────────────────────────────────
@@ -303,7 +319,7 @@ const WRAPPERS = new Set(["exec", "nohup", "command", "builtin", "env", "sudo", 
 const TEXT_ONLY = new Set([
   "grep", "egrep", "fgrep", "rg", "echo", "printf", "cat", "head", "tail", "less", "more", "wc", "ls", "sed", "awk",
   "find", "diff", "sort", "uniq", "cut", "tr", "tee", "git", "jq", "cd", "which", "type", "stat", "test", "[", "[[",
-  "for", "case", "cp", "mv", "touch", "mkdir", "basename", "dirname", "true", "false", ":",
+  "for", "case", "cp", "mv", "touch", "mkdir", "basename", "dirname", "true", "false", ":", "where", "Get-Command",
 ]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 const WIN_SHELLS = new Set(["powershell", "pwsh", "cmd"]);
@@ -358,9 +374,9 @@ function proseWords(words, p) {
 const PROD_ENV = ".env.local.prod";
 
 function checkNames(text) {
-  if (/\.env\.local\.prod/i.test(text)) deny(`it names ${PROD_ENV}, the prod credentials file`);
+  if (/\.env\.local\.prod/i.test(text)) deny("env", `it names ${PROD_ENV}, the prod credentials file`);
   const flag = /(?:^|[^\w-])(--yes-i-mean-prod|--allow-prod)(?![\w-])/.exec(text);
-  if (flag) deny(`it carries ${flag[1]}, which opens a prod write path`);
+  if (flag) deny("flag", `it carries ${flag[1]}, which opens a prod write path`);
 }
 
 /** `.env.local.*`, `.env.local{.prod,}`: a pattern the shell would expand to the prod file. */
@@ -377,7 +393,7 @@ function checkPattern(word, t) {
     } catch {
       hit = true; // an unreadable pattern on a dotfile
     }
-    if (hit) deny(`${one} matches ${PROD_ENV}, the prod credentials file`);
+    if (hit) deny("env", `${one} matches ${PROD_ENV}, the prod credentials file`);
   }
 }
 
@@ -387,10 +403,10 @@ function expandBraces(t, depth = 0) {
   return m[2].split(",").flatMap((x) => expandBraces(m[1] + x + m[3], depth + 1));
 }
 
-// ── push, query, psql, gh: what a command runs ──────────────────────────────
+// ── push, query, psql, gh, claude, runner: what a command runs ──────────────
 
 const ZERO = /^0+\s*[a-z]*$/i;
-const pushDeny = (what) => deny(`it runs ${what}, which pushes migrations to prod`);
+const pushDeny = (what) => deny("push", `it runs ${what}, which pushes migrations to prod`);
 
 function checkRuns(words, vars) {
   for (const [k, w] of words.entries()) {
@@ -406,13 +422,48 @@ function checkRuns(words, vars) {
       const at = rest.indexOf("--timeout");
       const value = at === -1 ? undefined : rest[at + 1];
       if (value === undefined || value.startsWith("--") || ZERO.test(value)) {
-        deny("it runs db-query.mjs --prod with no --timeout, so nothing bounds the read");
+        deny("query", "it runs db-query.mjs --prod with no --timeout, so nothing bounds the read");
       }
     }
     // The program itself, or handed to another one: `xargs gh run cancel`.
     if (b === "gh" && (k === 0 || GH_NOUNS.test(ghVerbs(rest)[0]))) checkGh(rest);
     if (b === "psql") checkPsql(rest, vars);
+    if (isClaude(words, k)) checkClaude(rest);
+    if (w === "cc:runner" || (/^cc-runner(\.mjs)?$/.test(b) && isScript(words, k))) checkRunner(rest);
   }
+}
+
+/**
+ * The claude program at k: as the command, handed to another (`xargs claude`), or
+ * as its npm package. A path that only ends in `claude` is a folder unless it is
+ * the command itself: Claude Code's own temp folder is one.
+ */
+function isClaude(words, k) {
+  const w = words[k];
+  if (k === 0 && /^claude(\.ps1)?$/i.test(base(w))) return true;
+  if (/^claude(\.(exe|cmd|ps1))?$/.test(w) || /[\\/]claude\.(exe|cmd|ps1)$/i.test(w) || /[\\/]bin[\\/]claude$/.test(w)) return true;
+  if (/[\\/]claude-code[\\/]cli[^\\/]*\.[cm]?js$/.test(w)) return true;
+  return /^claude-code(@.*)?$/.test(base(w)) && words.slice(0, k).some((x) => ["npx", "bunx", "dlx", "exec", "x"].includes(base(x)));
+}
+
+function checkClaude(args) {
+  if (args.length === 1 && ["--version", "-v", "--help", "-h"].includes(args[0])) return;
+  if (args.length > 1 && args.at(-1) === "--help" && args.slice(0, -1).every((a) => /^[a-z][a-z-]*$/.test(a))) return;
+  deny("claude", "it runs claude, which would start a session with no profile or steer one; an unattended run may only ask for its version or its help");
+}
+
+/** Whether the file at k is the script being run: not one that is checked, or named to other code. */
+function isScript(words, k) {
+  if (k === 0) return true;
+  const rt = words.slice(0, k).findLastIndex((w) => RUNTIMES.has(base(w)));
+  return rt !== -1 && !words.slice(rt + 1, k).some((w) => /^(-e|-p|-pe|-c|--eval|--print|--check)$/.test(w) || /\.[cm]?[jt]s$/.test(w));
+}
+
+function checkRunner(args) {
+  const verb = args.find((a) => a !== "--");
+  if (["status", "sessions"].includes(verb)) return;
+  if (verb === undefined && inScripts.has("cc:runner")) return; // the package script's own text: its command stands outside it
+  deny("runner", `it runs cc:runner ${verb ?? "with no command"}; an unattended run may only run its \`status\` and \`sessions\``);
 }
 
 // Every verb past unattended runs used, and the reads beside them (cc-527's
@@ -446,17 +497,17 @@ function checkGh(args) {
     const rest = args.slice(args.indexOf("run") + 1);
     const left = rest.filter((a, j) => !/^(--ref|-r)(=|$)/.test(a) && !["--ref", "-r"].includes(rest[j - 1]));
     if (left.join(" ") !== "tests.yml" || args[0] !== "workflow") {
-      deny("it starts a workflow; the only one an unattended run may start is `gh workflow run tests.yml --ref <branch>`");
+      deny("gh", "it starts a workflow; the only one an unattended run may start is `gh workflow run tests.yml --ref <branch>`");
     }
   } else if (!GH_READS.has(two)) {
-    deny(`it runs gh ${two}, which is not one of the gh reads an unattended run may make`);
+    deny("gh", `it runs gh ${two}, which is not one of the gh reads an unattended run may make`);
   } else if (two === "auth status" && args.some((a) => /^(-[a-z]*t|--show-token)/.test(a))) {
-    deny("it prints the GitHub token");
+    deny("gh", "it prints the GitHub token");
   }
 }
 
 function checkGhApi(args) {
-  const write = (what) => deny(`it runs gh api with ${what}; an unattended run may only read with it`);
+  const write = (what) => deny("gh", `it runs gh api with ${what}; an unattended run may only read with it`);
   for (let j = 0; j < args.length; j++) {
     const a = args[j];
     const method = /^(?:--method(?:=|$)|-i*X=?)([\s\S]*)$/.exec(a);
@@ -477,8 +528,8 @@ const PSQL_LONG_VALUE = new Set([
 
 function checkPsql(args, vars) {
   const host = (h) => {
-    if (h.includes("$")) deny(`it runs psql against ${h}, a host this guard cannot read (a local one has to be written out)`);
-    if (!LOCAL_HOST.test(h) && !h.startsWith("/")) deny(`it runs psql against ${h}, which is not local`);
+    if (h.includes("$")) deny("psql", `it runs psql against ${h}, a host this guard cannot read (a local one has to be written out)`);
+    if (!LOCAL_HOST.test(h) && !h.startsWith("/")) deny("psql", `it runs psql against ${h}, which is not local`);
   };
   const target = (t) => {
     const url = /^postgres(?:ql)?:\/\/([\s\S]*)$/i.exec(t);
@@ -488,7 +539,7 @@ function checkPsql(args, vars) {
       for (const m of url[1].matchAll(/[?&]host(?:addr)?=([^&]*)/gi)) host(decodeURIComponent(m[1]));
     } else if (/(^|\s)(host|hostaddr|service)\s*=/i.test(t)) {
       for (const m of t.matchAll(/(?:^|\s)host(?:addr)?\s*=\s*'?([^\s']*)/gi)) host(m[1]);
-      if (/(^|\s)service\s*=/i.test(t)) deny("it runs psql against a named service, whose host this guard cannot read");
+      if (/(^|\s)service\s*=/i.test(t)) deny("psql", "it runs psql against a named service, whose host this guard cannot read");
     } else if (t.includes("$")) host(t);
   };
   if (args.some((a) => ["--version", "-V", "--help", "-?"].includes(a))) return;
@@ -513,17 +564,24 @@ function checkPsql(args, vars) {
   }
 }
 
+const RUNS_A_PROGRAM = "\\b(?:exec|spawn|fork|system|popen|run|call|check_)\\w*\\s*\\(\\s*\\[?\\s*[\"'`]";
+
 /** A program's source text (node -e, a heredoc to node): it is searched, not parsed. */
 function checkCode(code) {
   const sep = "[\\s\"'`,\\[\\]]+";
   if (/\bdb:push:prod\b/.test(code)) pushDeny("code naming db:push:prod");
   if (/\bdb-push-prod\b/.test(code)) pushDeny("code naming db-push-prod");
   if (new RegExp(`\\bsupabase${sep}db${sep}push\\b`).test(code)) pushDeny("supabase db push from code");
-  if (/\bdb-query\b/.test(code) && /--prod\b/.test(code) && !/--timeout\b/.test(code)) deny("it runs db-query.mjs --prod from code with no --timeout");
+  if (/\bdb-query\b/.test(code) && /--prod\b/.test(code) && !/--timeout\b/.test(code)) deny("query", "it runs db-query.mjs --prod from code with no --timeout");
   for (const m of code.matchAll(new RegExp(`(?<![\\w./-])gh${sep}([a-z][^;)\\n]*)`, "g"))) {
     const words = m[1].split(new RegExp(sep)).filter(Boolean);
     if (GH_NOUNS.test(words[0])) checkGh(words);
   }
+  // Only as the first thing handed to a call that runs a program: a script may well print the word.
+  for (const m of code.matchAll(new RegExp(`${RUNS_A_PROGRAM}(?:[^"'\`\\s]*[\\\\/])?claude(?:\\.exe|\\.cmd)?(?=["'\`\\s])([^){\\n]*)`, "gi"))) {
+    checkClaude(m[1].split(new RegExp(sep)).filter(Boolean));
+  }
+  for (const m of code.matchAll(new RegExp(`${RUNS_A_PROGRAM}[^)\\n]*?(?:cc:runner|scripts[\\\\/]cc-runner\\.mjs)${sep}([a-z]+)`, "gi"))) checkRunner([m[1]]);
   if (/\bpsql\b/.test(code)) for (const m of code.matchAll(/postgres(?:ql)?:\/\/[^\s"'`]*/gi)) checkPsql([m[0]], new Map());
 }
 
@@ -571,7 +629,7 @@ function checkPackageScripts(words, run) {
     try {
       for (const text of scripts.get(name)) run(text);
     } catch (e) {
-      if (e instanceof Denied) deny(`it runs the package script ${name}, and there ${e.message}`);
+      if (e instanceof Denied) deny(e.rule, `it runs the package script ${name}, and there ${e.message}`);
       throw e;
     } finally {
       inScripts.delete(name);
@@ -614,7 +672,8 @@ function visit(segs, vars, prose = false, depth = 0) {
     if (!commit && !printsProse) for (const h of seg.heredocs) checkNames(h.body);
 
     // What it runs.
-    const runs = !TEXT_ONLY.has(prog) || (prog === "find" && args.some((a) => /^-(exec|execdir|ok|okdir)$/.test(a)));
+    const looksUp = words.slice(0, p).some((w, k) => base(w) === "command" && /^-[a-z]*v$/i.test(words[k + 1])); // command -v x
+    const runs = (!looksUp && !TEXT_ONLY.has(prog)) || (prog === "find" && args.some((a) => /^-(exec|execdir|ok|okdir)$/.test(a)));
     if (runs) checkRuns(words.filter((_, k) => k >= p && !exempt.has(k)), vars);
 
     // A shell or a runtime given its script as text, also behind another
@@ -670,37 +729,56 @@ function visit(segs, vars, prose = false, depth = 0) {
 
 // ── main ────────────────────────────────────────────────────────────────────
 
-function verdict(raw) {
+/** null when nothing is wrong with the call, else { rule, why, input }. Never throws. */
+function verdict() {
+  let input = null;
   try {
-    const input = JSON.parse(raw);
-    try {
-      checkTool(String(input?.tool_name ?? ""));
-    } catch (e) {
-      return `${e.message}. ${TOOL_ADVICE}`;
-    }
-    const command = input?.tool_input?.command;
+    input = JSON.parse(readFileSync(0, "utf8"));
+    if (typeof input?.tool_name !== "string") throw new Error("it names no tool");
+    checkTool(input.tool_name, input.tool_input);
+    const command = input.tool_input?.command;
     if (typeof command !== "string") return null;
     sessionCwd = typeof input.cwd === "string" ? input.cwd : null;
     visit(parse(command).segs, new Map());
     return null;
   } catch (e) {
-    if (e instanceof Denied) return `${e.message}. ${ADVICE}`;
-    return (
-      `the guard could not read it (${e.message}). ${WROTE_A_FILE} Otherwise write the same command more simply; if that is ` +
-      "refused too, carry on without it and name it in the report's stopped_items."
-    );
+    if (e instanceof Denied) return { rule: e.rule, why: `${e.message}. ${["mcp", "session"].includes(e.rule) ? TOOL_ADVICE : ADVICE}`, input };
+    const why =
+      `the guard could not read it (${e?.message}). ${WROTE_A_FILE} Otherwise write the same command more simply; if that is ` +
+      "refused too, carry on without it and name it in the report's stopped_items.";
+    return { rule: "unreadable", why, input };
   }
 }
 
-const why = verdict(readFileSync(0, "utf8"));
-if (why) {
+function log({ rule, input }) {
+  const at = process.argv.indexOf("--log");
+  if (at === -1) return;
+  try {
+    const command = input?.tool_input?.command;
+    const line = {
+      at: new Date().toISOString(),
+      session: input?.session_id ?? null,
+      ...(input?.agent_id ? { agent: input.agent_id } : {}),
+      tool: input?.tool_name ?? null,
+      rule,
+      command: typeof command === "string" ? command.slice(0, 200) : null,
+    };
+    appendFileSync(process.argv[at + 1], `${JSON.stringify(line)}\n`, "utf8");
+  } catch {
+    // The answer has been given; a denial that is not logged is still a denial.
+  }
+}
+
+const denied = verdict();
+if (denied) {
   process.stdout.write(
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "deny",
-        permissionDecisionReason: `Denied in an unattended run: ${why}`,
+        permissionDecisionReason: `Denied in an unattended run: ${denied.why}`,
       },
     }),
   );
+  log(denied);
 }

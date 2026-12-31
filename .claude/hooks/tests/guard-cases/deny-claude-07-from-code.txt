@@ -1,0 +1,1 @@
+node -e 'require("child_process").spawnSync("claude", ["--bg", "say hi"])'

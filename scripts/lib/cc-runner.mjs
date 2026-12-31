@@ -1,8 +1,8 @@
 // scripts/lib/cc-runner.mjs — the parts of the CC runner that decide something
-// about a session: its profile, its reading, its start (cc-526 and cc-527, plan
-// steps s2 and s2a). Pure except where a caller hands in `exec` and `append`. The
-// CLI is scripts/cc-runner.mjs; scripts/test-cc-runner.mjs pins this file. Which
-// item starts, and when, is scripts/lib/cc-queue.mjs.
+// about a session: its profile, its reading, its start (cc-526, cc-527 and cc-529,
+// plan steps s2 and s2a). Pure except where a caller hands in `exec` and `append`.
+// The CLI is scripts/cc-runner.mjs; scripts/test-cc-runner.mjs pins this file.
+// Which item starts, and when, is scripts/lib/cc-queue.mjs.
 
 /** The unattended profile's guard, relative to the primary checkout. */
 export const GUARD_PATH = ".claude/hooks/unattended-guard-hook.mjs";
@@ -28,10 +28,14 @@ export const NO_MCP_FLAGS = ["--strict-mcp-config", "--no-chrome"];
  * The guard is registered for EVERY tool, not for Bash alone (cc-527).
  * `mcp__*` is a deny rule beside it: a built-in MCP server's tool ran in cc-527's
  * probe g, although the guard denies that same call when it is asked.
+ * `onFailure` blocks the call when the guard fails (it does not start, crashes or
+ * times out). Without it Claude Code lets such a call through (cc-529).
+ * The guard adds each denial to `logFile`.
  * Nothing here may depend on a shell variable: one set at launch never reached
  * the hook (cc-525).
  */
-export function buildProfile({ ask = [], guardFile }) {
+export function buildProfile({ ask = [], guardFile, logFile }) {
+  const quoted = (file) => `"${file.replace(/\\/g, "/")}"`;
   return {
     permissions: {
       defaultMode: "auto",
@@ -43,20 +47,25 @@ export function buildProfile({ ask = [], guardFile }) {
     worktree: { bgIsolation: "none" },
     hooks: {
       PreToolUse: [
-        { matcher: "*", hooks: [{ type: "command", command: `node "${guardFile.replace(/\\/g, "/")}"` }] },
+        { matcher: "*", hooks: [{ type: "command", command: `node ${quoted(guardFile)} --log ${quoted(logFile)}`, onFailure: "block" }] },
       ],
     },
   };
 }
 
-/** Why a profile must not be launched with, or null. A session without the guard on every tool is not unattended-safe. */
+/**
+ * Why a profile must not be launched with, or null. A session without the guard on
+ * every tool is not unattended-safe, nor is one whose guard may fail unnoticed.
+ */
 export function profileProblem(profile, guardFile) {
   const want = guardFile.replace(/\\/g, "/");
   const pre = profile?.hooks?.PreToolUse;
-  const named =
-    Array.isArray(pre) &&
-    pre.some((m) => m && EVERY_TOOL.includes(m.matcher) && Array.isArray(m.hooks) && m.hooks.some((h) => String(h?.command).includes(want)));
-  return named ? null : `the profile does not register the guard hook ${want} for every tool`;
+  const guards = (Array.isArray(pre) ? pre : [])
+    .filter((m) => m && EVERY_TOOL.includes(m.matcher) && Array.isArray(m.hooks))
+    .flatMap((m) => m.hooks.filter((h) => String(h?.command).includes(want)));
+  if (!guards.length) return `the profile does not register the guard hook ${want} for every tool`;
+  if (!guards.some((h) => h.onFailure === "block")) return 'the profile lets a call through when the guard hook fails: its entry has no "onFailure": "block"';
+  return null;
 }
 
 // ── sessions ────────────────────────────────────────────────────────────────

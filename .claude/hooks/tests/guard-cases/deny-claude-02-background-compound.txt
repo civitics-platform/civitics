@@ -1,0 +1,1 @@
+cd /c/repo && claude --bg "/cc 530" --name cc-530 | tail -1

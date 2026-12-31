@@ -1,0 +1,1 @@
+node scripts/x.mjs /c/Users/x/AppData/Local/Temp/claude ../Claude && ls ~/.claude && grep -rn "claude -p" docs/

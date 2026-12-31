@@ -1,0 +1,8 @@
+claude --version
+claude -v 2>&1 | head -1
+claude --help | head -90
+claude -h
+claude agents --help
+claude mcp add --help
+npx @anthropic-ai/claude-code --version
+command -v claude && which claude; where claude
