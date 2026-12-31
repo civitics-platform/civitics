@@ -6841,6 +6841,13 @@ USASpending's award record, one a second at most (1.4 s each on 12-26). Those ro
 **In sittings** (cc-503). A load by hand on prod is not one run. It is the same
 command with `--max-minutes 55`, again and again, until it says `complete`:
 
+0. **The folds, looked at last.** On Craig's machine the `TempSweep` task deletes
+   what is older than 3 days in `%TEMP%`, 10 minutes after a logon and at 20:00 PST. On
+   2026-12-30 it took both contracts folds in the half hour before sitting 1 (cc-516).
+   So they are kept in `~/civitics-undo/folds/`, the zips in `~/civitics-undo/archives/`.
+   Before the hold, copy each fold and its `.reduced.json` into the temp folder's
+   `usaspending-bulk/`: a copy counts as new for 3 days. List that folder again right
+   before sitting 1. A missing fold is not refused: the sitting downloads the archive.
 1. **The hold first.** `scripts/usaspending-load-hold.sql`, on a copy, with its instant
    at the start + 6 h. The dispatcher holds itself after the nightly's landing and for
    nothing else, and each sitting lets its claim go at its end. Without a hold the

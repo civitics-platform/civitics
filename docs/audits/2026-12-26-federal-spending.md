@@ -1004,7 +1004,8 @@ about 3 hours (2 to 4.5), so three or four sittings of 55 minutes (two to five).
 - **How it is stopped:** by not starting the next sitting. The rows that are in stay in,
   and the same command goes on another evening from its line. The old rows are deleted
   for what was reached; the check and the delete run again after the next one.
-- **The folds are made already** and lie in the temp folder's `usaspending-bulk/`, 151 MB.
+- **The folds are made already** and lie in `~/civitics-undo/folds/`, 151 MB; copy them to
+  the temp folder's `usaspending-bulk/` first (since cc-516: a sweep deleted the ones there).
   Without them sitting 1 downloads 2.4 GB and folds for 5 minutes. They count for as long
   as USASpending lists the same two files; when a new delta comes the run starts over.
 
@@ -1027,7 +1028,9 @@ its two holds.
   folder's `usaspending-bulk/` under its own name, and the run takes it.
 - **After an older year** the old rows' read and check run again: a keyed row it reached
   may have a twin that stayed.
-- **The archives of the December files are kept** in cc-493's scratch folder.
+- **The December archives:** the two contracts zips are in `~/civitics-undo/archives/`. The
+  two assistance zips are gone from cc-493's scratch folder (cc-516), so step 2 downloads
+  1.85 GB first.
 - **Order.** Newest year first: a newer year's file holds the later answer, and an older
   one never overwrites it.
 - **What can wait:** steps 5 and 6. Steps 1 to 4 reach all but 1.9 % of contracts and
@@ -1409,3 +1412,35 @@ longer than the rehearsal's.
 |---|---|---:|---|
 | `FY2026_All_Contracts_Full_20261219.zip` | 2026-12-19 | 1,361,897,476 | equal |
 | `FY(All)_All_Contracts_Delta_20261216.zip` | 2026-12-16 | 1,190,233,396 | equal |
+
+## The first evening (cc-516): nothing loaded
+
+Wednesday 12-30, started 17:01 PST, a minute after its window had closed, on Craig's word. **No row was
+written to `financial_relationships`.** Sitting 1 ended by itself after 10 seconds.
+
+| UTC, 12-31 | what |
+|---|---|
+| 01:02:40 to 01:03:00 | `TempSweep` runs on this machine, 10 minutes after the logon: 17,743 items older than 3 days deleted, both folds among them |
+| 01:02:50 | both folds read in the temp folder, equal to USASpending's list; the sweep had not reached them yet |
+| 01:12:21 | `prod_op_gate(3300)` open. At 01:03:00 it was shut on one watchdog run of 1.577 s |
+| 01:17:19 | the first hold, to 07:18Z; the tick of 01:19:00 `skipped` under it |
+| 01:19:24 | sitting 1. No fold, so it asked for the Full: HTTP 403. Exit 1 at 01:19:34 |
+| 01:24:35 | the same request answers 200. The refusal was USASpending's front server, and it passed |
+| 01:47:20 | the hold ended early on Craig's word; `fe-crawl` started at 01:49:02 |
+
+- **Why the loader did not refuse:** a missing fold is a normal case for it. It downloads.
+- **Left on prod:** `usaspending_bulk_state.contracts.runInProgress`, begun 01:19:31Z, with
+  the two December files and no line loaded; and one `failed` row, `a78450c8`. The baseline
+  is still `20260924`. While USASpending lists the same files, the next run goes on with it and
+  prints `Resuming a full run` where a first one prints `Forced full re-run`.
+- **Not run:** the old rows' read, check and delete. No row had been reached.
+- **The folds were made again** the same evening with the loader's own `reduceArchive`, from
+  new downloads, and lie in `~/civitics-undo/folds/`:
+
+  | fold | bytes | awards | transactions | against the lost one |
+  |---|---:|---:|---:|---|
+  | `FY2026_All_Contracts_Full_20261219.zip.reduced.gz` | 117,054,088 | 5,191,918 | 5,913,076 | the same bytes and counts |
+  | `FY(All)_All_Contracts_Delta_20261216.zip.reduced.gz` | 41,840,339 | 1,666,396 | 3,644,204 | the same bytes and counts |
+
+  The two zips are beside them in `~/civitics-undo/archives/`. They took 27 and 40 minutes to
+  download; USASpending dropped the second once, and its server does not go on from a part.
