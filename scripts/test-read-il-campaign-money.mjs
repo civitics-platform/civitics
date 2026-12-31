@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cents, cycleOf, dsnProblem, generationOf, isOwn, matchOfficial, nameCheck, norm, parseReceipt, peopleOf, topN } from "./read-il-campaign-money.mjs";
+import { cents, cycleOf, dsnProblem, generationOf, isOwn, matchOfficial, nameCheck, norm, officialGeneration, parseReceipt, peopleOf, topN } from "./read-il-campaign-money.mjs";
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`  ✓ ${name}`); };
@@ -60,15 +60,18 @@ test("names: accents, suffixes, nicknames, initials", () => {
   assert.equal(nameCheck("Ana Example", "Sample", "Ana"), "no");
 });
 
-test("a donor filed Sr. or Jr. is the official only when the official's name says the same", () => {
+test("a donor filed Sr. or Jr. is the official only when the official's name, ours or the state's, says the same", () => {
   assert.equal(generationOf("O'Example, Sr., José"), "sr");
   assert.equal(generationOf("Senior Example"), "");
-  assert.equal(isOwn("Ana Example", "Example, Sr.", "Ana"), false);
-  assert.equal(isOwn("Ana Example Jr.", "Example Sr.", "Ana"), false);
-  assert.equal(isOwn("Ana Example Jr.", "Example", "Ana Jr"), true);
-  assert.equal(isOwn("Ana Example", "Example", "Ana"), true);
-  assert.equal(isOwn("Ana Example Jr.", "Example", "Ana"), true);
-  assert.equal(isOwn("Ana Example", "Example", ""), false);
+  assert.equal(officialGeneration("Ana Example", []), "");
+  assert.equal(officialGeneration("Ana Example", [{ last: "Example, Jr", first: "Ana" }]), "jr");
+  assert.equal(officialGeneration("Ana Example III", [{ last: "Example", first: "Ana" }]), "iii");
+  assert.equal(isOwn("Ana Example", "Example, Sr.", "Ana", ""), false);
+  assert.equal(isOwn("Ana Example", "Example Sr.", "Ana", "jr"), false);
+  assert.equal(isOwn("Ana Example", "Example", "Ana Jr", "jr"), true);
+  assert.equal(isOwn("Ana Example", "Example", "Ana", ""), true);
+  assert.equal(isOwn("Ana Example", "Example", "Ana", "jr"), true);
+  assert.equal(isOwn("Ana Example", "Example", "", ""), false);
 });
 
 const cand = (id, last, first, party, ...elections) => ({ id, last, first, party, elections: elections.map(([type, year, result]) => ({ type, year, result })) });

@@ -6,7 +6,7 @@
 
 import { linesOf, own, readReports, readSmallFiles, type Committee, type Report } from "./files";
 import { REVIEWED, type Reviewed } from "./reviewed";
-import { cycleOf, donorName, isOwn, kindOf, matchOfficial, parseReceipt, peopleOf, seatHeld, topDonors, type Candidate, type Donor, type Kind, type Match, type Official } from "./rules";
+import { cycleOf, donorName, isOwn, kindOf, matchOfficial, officialGeneration, parseReceipt, peopleOf, seatHeld, topDonors, type Candidate, type Donor, type Kind, type Match, type Official } from "./rules";
 
 export const STATE = "IL";
 export const TOP_DONORS = 100;
@@ -45,7 +45,12 @@ export interface Plan {
 
 const person = (c: Pick<Candidate, "first" | "last">) => `${c.first} ${c.last}`.trim();
 
-interface Owned { owner: Map<number, Official>; unmatched: Unmatched[]; reviewed: number; notTaken: NotTaken[]; won: number; ballot: number }
+interface Owned {
+  owner: Map<number, Official>;
+  /** By official: officialGeneration. */
+  generation: Map<string, string>;
+  unmatched: Unmatched[]; reviewed: number; notTaken: NotTaken[]; won: number; ballot: number;
+}
 
 /**
  * Each official's own committees, by the state's candidate record for the seat.
@@ -70,21 +75,21 @@ export function committeesOf(officials: readonly Official[], files: { candidates
   const claims = new Map<number, Official[]>();
   const claim = (id: number, o: Official) => (claims.get(id) ?? claims.set(id, []).get(id)!).push(o);
 
-  const byHand = new Map<Official, { row: Reviewed; how: "won" | "ballot" }>(), notTaken: NotTaken[] = [];
+  const byHand = new Map<Official, { row: Reviewed; m: Match }>(), notTaken: NotTaken[] = [];
   for (const row of reviewed) {
     const no = (why: string) => notTaken.push({ official: row.official, openstates_id: row.openstates_id, committee: row.committee, why });
     const o = officials.find((x) => x.openstates_id === row.openstates_id);
     if (!o) { no("no serving official of ours has this id"); continue; }
     if (files.committees.get(row.committee)?.type !== "Candidate") { no("the state has no candidate committee of this number"); continue; }
     const tied = (byCommittee.get(row.committee) ?? []).flatMap((c) => files.candidates.get(c) ?? []);
-    const how = seatHeld(o, tied.filter((c) => seatKey(c.office, c.district) === seatKey(o.office, o.district)), day);
-    if (how) byHand.set(o, { row, how });
+    const m = seatHeld(o, tied.filter((c) => seatKey(c.office, c.district) === seatKey(o.office, o.district)), day);
+    if (m) byHand.set(o, { row, m });
     else no(`the state's records on the committee do not hold ${o.office}${o.district ? ` ${o.district}` : ""} under the official's party: ${tied.map((c) => `${person(c)}, ${c.office} ${c.district}, ${c.party}`.replace(/\s+,/g, ",")).join("; ") || "none"}`);
   }
 
   const looked = officials.map((o) => {
     const hand = byHand.get(o);
-    if (hand) { claim(hand.row.committee, o); return { o, m: { how: hand.how, candidates: [] } as Match, mine: [hand.row.committee], shared: [] as string[] }; }
+    if (hand) { claim(hand.row.committee, o); return { o, m: hand.m, mine: [hand.row.committee], shared: [] as string[] }; }
     const m: Match = matchOfficial(o, seat.get(seatKey(o.office, o.district)) ?? [], day);
     const mine: number[] = [], shared: string[] = [];
     for (const id of m.how ? new Set(m.candidates.flatMap((c) => byCandidate.get(c.id) ?? [])) : []) {
@@ -98,9 +103,9 @@ export function committeesOf(officials: readonly Official[], files: { candidates
     return { o, m, mine, shared };
   });
 
-  const out: Owned = { owner: new Map(), unmatched: [], reviewed: 0, notTaken, won: 0, ballot: 0 };
+  const out: Owned = { owner: new Map(), generation: new Map(), unmatched: [], reviewed: 0, notTaken, won: 0, ballot: 0 };
   for (const { o, m, mine, shared } of looked) {
-    if (m.how) out[m.how]++;
+    if (m.how) { out[m.how]++; out.generation.set(o.id, officialGeneration(o.name, m.candidates)); }
     const theirs = mine.filter((id) => claims.get(id)!.length === 1);
     for (const id of theirs) out.owner.set(id, o);
     const row = byHand.get(o)?.row;
@@ -127,7 +132,7 @@ const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 export async function planOf(dir: string, officials: readonly Official[], opts: { day: string; fileDate: string; reviewed?: readonly Reviewed[] }): Promise<Plan> {
   const files = await readSmallFiles(dir);
-  const { owner, unmatched, reviewed, notTaken, won, ballot } = committeesOf(officials, files, opts.day, opts.reviewed);
+  const { owner, generation, unmatched, reviewed, notTaken, won, ballot } = committeesOf(officials, files, opts.day, opts.reviewed);
   const reports = await readReports(dir, new Set(owner.keys()), files.docs);
 
   const byOfficial = new Map<string, Map<number, Cycle>>();
@@ -159,7 +164,7 @@ export async function planOf(dir: string, officials: readonly Official[], opts: 
       if (covered.get(r.committee)?.some((x) => r.day >= x.from && r.day <= x.to)) n.notices_inside_a_report++;
     }
     if (r.part > 3) continue;
-    const theirs = isOwn(official.name, r.last, r.first);
+    const theirs = isOwn(official.name, r.last, r.first, generation.get(official.id)!);
     if (theirs) { if (r.part === 3) c.ownLoans += amount; else c.ownGifts += amount; }
     if (r.part === 3) continue;
     const { name, key } = donorName(r.last, r.first);

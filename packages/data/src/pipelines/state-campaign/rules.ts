@@ -151,13 +151,16 @@ function seatTests(official: Pick<Official, "party" | "office">, day: string) {
 }
 
 /**
- * How the seat's records under the official's party hold it, whatever name they
+ * The seat's records that hold it under the official's party, whatever name they
  * give; null when none does. For a committee a person has reviewed (reviewed.ts).
  */
-export function seatHeld(official: Pick<Official, "party" | "office">, candidates: readonly Candidate[], day: string): "won" | "ballot" | null {
+export function seatHeld(official: Pick<Official, "party" | "office">, candidates: readonly Candidate[], day: string): Match | null {
   const { party, won, running } = seatTests(official, day);
-  const sameParty = candidates.filter((c) => norm(c.party) === party);
-  return sameParty.some(won) ? "won" : sameParty.some(running) ? "ballot" : null;
+  for (const [how, test] of [["won", won], ["ballot", running]] as const) {
+    const hits = candidates.filter((c) => norm(c.party) === party && test(c));
+    if (hits.length) return { how, candidates: hits };
+  }
+  return null;
 }
 
 /**
@@ -183,6 +186,14 @@ export function matchOfficial(official: Pick<Official, "name" | "party" | "offic
   const holders = sameParty.filter(won);
   return { how: null, why: holders.length ? "the seat's last winner has another name, and no record on its next ballot has this one" : "no winner on record for the seat and party", candidates: holders };
 }
+
+/**
+ * The "jr" or "iii" of an official: our name's, or else the state's on the records
+ * matched to them. Ours mostly leave it out, and the state's has it for a "Jr."
+ * whose own gifts and loans are filed "Jr.".
+ */
+export const officialGeneration = (name: string, matched: readonly Pick<Candidate, "last" | "first">[]): string =>
+  [name, ...matched.map((c) => `${c.last} ${c.first}`)].map(generationOf).find((g) => g !== "") ?? "";
 
 /** The people a committee is tied to: one per surname whose first names agree. */
 export function peopleOf(records: readonly Candidate[]): Candidate[] {
@@ -214,12 +225,13 @@ export function donorName(last: string, first: string): { name: string; key: str
 
 /**
  * A gift to the official's own committee from a person whose name reads as theirs.
- * A donor filed "Sr.", "Jr." or "III" where our name for the official does not say
- * the same is another person; a donor filed with none is the official.
+ * A donor filed "Sr.", "Jr." or "III" is another person unless `generation`, the
+ * official's own (officialGeneration), is the same; one filed with none is the
+ * official.
  */
-export function isOwn(official: string, last: string, first: string): boolean {
-  const generation = generationOf(`${last} ${first}`);
-  return first !== "" && nameCheck(official, last, first) === "same" && (generation === "" || generation === generationOf(official));
+export function isOwn(official: string, last: string, first: string, generation: string): boolean {
+  const theirs = generationOf(`${last} ${first}`);
+  return first !== "" && nameCheck(official, last, first) === "same" && (theirs === "" || theirs === generation);
 }
 
 export function kindOf(d: Pick<Donor, "own" | "person" | "cents" | "transferCents">): Kind {

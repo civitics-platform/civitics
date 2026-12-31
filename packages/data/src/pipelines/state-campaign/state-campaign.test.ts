@@ -43,13 +43,15 @@ const cand = (id: number, last: string, first: string, party: string, ...electio
 /** The ways the files write a suffix: after the surname, after a comma, after the first name. */
 const SUFFIXED = [["O'Example Sr.", "Jose"], ["O'Example, Sr.", "Jose"], ["O'Example", "Jose Sr"], ["O'EXAMPLE JR", "JOSE"], ["O'Example, III", "Jo"], ["O'Example II", "Jo"]] as const;
 
-test("cc-523 D: a donor filed Sr., Jr. or III is not an official whose name does not say the same", () => {
-  const own = (official: string) => SUFFIXED.map(([last, first]) => rules.isOwn(official, last, first));
+test("cc-523 D: a donor filed Sr., Jr. or III is not an official whose name, ours or the state's, does not say the same", () => {
+  const own = (official: string, ...state: Array<{ last: string; first: string }>) => SUFFIXED.map(([last, first]) => rules.isOwn(official, last, first, rules.officialGeneration(official, state)));
   assert.deepEqual(own("José O'Example"), Array(6).fill(false), "no suffix on the official");
   assert.deepEqual(own("José O'Example Jr."), [false, false, false, true, false, false], "a Jr. official: the Sr. donor is not him, the Jr. donor is");
   assert.deepEqual(own("Jo O'Example III"), [false, false, false, false, true, false]);
-  for (const official of ["José O'Example", "José O'Example Jr."]) assert.ok(rules.isOwn(official, "O'Example", "Jose M."), "a donor filed with no suffix is the official's own, as before");
-  assert.ok(!rules.isOwn("José O'Example", "O'Example", ""), "one name alone is an organisation");
+  assert.deepEqual(own("José O'Example", { last: "O'Example, Jr", first: "Jose" }), own("José O'Example Jr."), "the state's record says Jr. where our name leaves it out");
+  assert.deepEqual(own("José O'Example Sr.", { last: "O'Example, Jr", first: "Jose" }), own("José O'Example Sr."), "ours first, where it has one");
+  for (const official of ["José O'Example", "José O'Example Jr."]) assert.ok(rules.isOwn(official, "O'Example", "Jose M.", rules.generationOf(official)), "a donor filed with no suffix is the official's own, as before");
+  assert.ok(!rules.isOwn("José O'Example", "O'Example", "", ""), "one name alone is an organisation");
   assert.equal(rules.nameCheck("José O'Example", "O'Example Jr.", "Jose"), "same", "whose committee it is still reads no suffix");
 });
 
@@ -66,7 +68,8 @@ test("C: every rule gives what scripts/read-il-campaign-money.mjs gives", async 
   for (const f of full) for (const [last, first] of filed) assert.equal(rules.nameCheck(f, last, first), script.nameCheck(f, last, first), `${f} / ${last}, ${first}`);
   for (const f of [...full, "José O'Example", "Jo O'Example III"]) {
     assert.equal(rules.generationOf(f), script.generationOf(f), f);
-    for (const [last, first] of [...filed, ...SUFFIXED]) assert.equal(rules.isOwn(f, last, first), script.isOwn(f, last, first), `own: ${f} / ${last}, ${first}`);
+    for (const g of ["", "jr", "iii"]) for (const [last, first] of [...filed, ...SUFFIXED]) assert.equal(rules.isOwn(f, last, first, g), script.isOwn(f, last, first, g), `own: ${f} (${g}) / ${last}, ${first}`);
+    for (const [last, first] of SUFFIXED) assert.equal(rules.officialGeneration(f, [{ last, first }]), script.officialGeneration(f, [{ last, first }]), f);
   }
   const pool = [
     cand(1, "Example", "Ana", "Democratic", ["GE", 2024, "Won"]), cand(2, "Example", "Ana", "Republican", ["GE", 2024, "Won"]), cand(3, "Example", "Boris", "Democratic", ["GE", 2024, "Won"]),
@@ -324,6 +327,13 @@ test("cc-523 D: a Sr. donor of an official with no suffix is a person, and neith
   const [last, first] = ["Example, Sr.", "Ana"], plan = await planOf(files({ Receipts: [receipt({ LastOnlyName: last, FirstName: first }), receipt({ LastOnlyName: last, FirstName: first, D2Part: "3A", LoanAmount: "70", Amount: "70" }), receipt({ FirstName: "Ana", Amount: "9" })] }), [ANA], { day: DAY, fileDate: DAY });
   assert.deepEqual(plan.donors.map((d) => [d.donor, d.kind, d.amount_cents]), [["Example, Sr., Ana", "person", 25010], ["Example, Ana", "candidate", 900]]);
   assert.deepEqual(plan.totals.map((t) => [t.own_gifts_cents, t.own_loans_cents, t.loans_cents]), [[900, 0, 7000]]);
+
+  // The state's record of the seat has her as Jr.: her own loan filed Jr. is hers, by the rule and by a reviewed row, and the Sr.'s gift is not.
+  const Receipts = [receipt({ LastOnlyName: last, FirstName: first }), receipt({ LastOnlyName: "EXAMPLE JR", FirstName: "ANA", D2Part: "3A", LoanAmount: "70", Amount: "70" })];
+  for (const reviewed of [[], [row("ocd-person/a", 77)]]) {
+    const jr = await planOf(files({ ...zed({ LastName: "Example, Jr", FirstName: "Ana" }), Receipts }), [ANA], { day: DAY, fileDate: DAY, reviewed });
+    assert.deepEqual(jr.totals.map((t) => [t.own_gifts_cents, t.own_loans_cents, t.contributions_cents]), [[0, 7000, 25010]]);
+  }
 });
 
 // ── cc-523 A, B: a committee a person has reviewed ──────────────────────────

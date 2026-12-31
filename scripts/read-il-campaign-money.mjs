@@ -121,13 +121,17 @@ export function nameCheck(full, last, first) {
 
 /**
  * A gift to the official's own committee from a person whose name reads as theirs.
- * A donor filed "Sr.", "Jr." or "III" where our name for the official does not say
- * the same is another person; a donor filed with none is the official (cc-523).
+ * A donor filed "Sr.", "Jr." or "III" is another person unless `generation`, the
+ * official's own (officialGeneration), is the same; one filed with none is the
+ * official (cc-523).
  */
-export function isOwn(official, last, first) {
-  const generation = generationOf(`${last} ${first}`);
-  return first !== "" && nameCheck(official, last, first) === "same" && (generation === "" || generation === generationOf(official));
+export function isOwn(official, last, first, generation) {
+  const theirs = generationOf(`${last} ${first}`);
+  return first !== "" && nameCheck(official, last, first) === "same" && (theirs === "" || theirs === generation);
 }
+
+/** The "jr" or "iii" of an official: our name's, or else the state's on the records matched to them. */
+export const officialGeneration = (name, matched) => [name, ...matched.map((c) => `${c.last} ${c.first}`)].map(generationOf).find((g) => g !== "") ?? "";
 
 const PARTY = { democrat: "democratic", republican: "republican" };
 /** The general elections whose winner still holds the seat at the end of 2026. */
@@ -267,7 +271,7 @@ async function main(argv) {
   const people = officials.map((o) => {
     const pool = o.office === "Governor" ? governors : seat.get(`${o.office}|${o.district}`) ?? [];
     const m = matchOfficial(o, pool);
-    const row = { ...o, how: m.how, why: m.why, seen: (m.seen ?? []).map((c) => `${c.first} ${c.last}`), committees: [], shared: [], supporters: [] };
+    const row = { ...o, how: m.how, why: m.why, generation: officialGeneration(o.name, m.candidates ?? []), seen: (m.seen ?? []).map((c) => `${c.first} ${c.last}`), committees: [], shared: [], supporters: [] };
     for (const c of m.how ? m.candidates : []) for (const id of byCandidate.get(c.id) ?? []) {
       const cm = t.committees.get(id);
       if (!cm || row.committees.concat(row.shared, row.supporters).some((x) => x.id === id)) continue;
@@ -332,7 +336,7 @@ async function main(argv) {
     const mine = own.get(official.id) ?? own.set(official.id, new Map()).get(official.id);
     const cy = mine.get(cycle) ?? mine.set(cycle, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, own: { gifts: 0, loans: 0 }, a1: 0, donors: new Map(), gifts: 0 }).get(cycle);
     cy[r.part] += amount;
-    const theirs = isOwn(official.name, r.last, r.first);
+    const theirs = isOwn(official.name, r.last, r.first, official.generation);
     if (theirs && r.part <= 2) cy.own.gifts += amount;
     if (theirs && r.part === 3) cy.own.loans += amount;
     if (doc?.kind === "A-1") cy.a1 += r.part <= 4 ? amount : 0;
