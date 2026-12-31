@@ -23,9 +23,15 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | In-flight marker | `../Claude/civitics/cc-<n>.running` | `cc:prompt --start` / `--done` |
 | Worktrees finished runs left behind | `../civitics-worktrees/`; classed by `scripts/session-worktree-sweep.mjs` | `pnpm session:worktree:sweep [--apply]` (`/cc` runs it before it makes its own) |
 | The CC runner, so far a profile builder, a session reader and a probe launcher | `scripts/cc-runner.mjs`; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner profile \| sessions \| launch --probe` · `pnpm cc:runner:test` |
-| The unattended guard, a hook that only denies | `.claude/hooks/unattended-guard-hook.mjs`, named by the profile and by no settings file | `pnpm hook:guard:test` |
+| The unattended guard, a hook on every tool that only denies | `.claude/hooks/unattended-guard-hook.mjs`, named by the profile and by no settings file | `pnpm hook:guard:test` |
 | The unattended profile and the launch log (local, untracked) | `../Claude/civitics/runner/profile.json` + `runner.log` | `pnpm cc:runner profile` |
 | Doc links | every `.md` link and backtick `docs/…` path must resolve | `pnpm check:doc-links` |
+
+**What an unattended run cannot do** (one the runner starts with its profile):
+no prod write path, no untimed prod read, no `:prod` package script, no MCP tool,
+no workflow but `tests.yml`, no tool that starts a session or a schedule, and for
+now no subagent. The full list is in
+[PROMPT_TEMPLATE.md](PROMPT_TEMPLATE.md), section 10.
 
 The board reads only the tree:
 - reports and prompts;

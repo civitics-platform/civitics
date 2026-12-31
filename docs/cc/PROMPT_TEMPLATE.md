@@ -142,13 +142,23 @@ the checklist below.
     the item can complete without it, and flag the reading in
     `stopped_items`.** It replaces the older "any permission prompt (log the
     exact command, STOP)", which read as stopping the whole run.
-    **An unattended run** (started by the CC runner with its profile) meets a
-    guard that denies prod pushes, `--yes-i-mean-prod` and `--allow-prod`,
-    `.env.local.prod` in any form (inside a `:prod` or `:ci` package script
-    too), an untimed `db-query.mjs --prod`, a non-local `psql`, `gh workflow
-    run`, `gh run cancel` and `gh pr merge`; every `ask` rule is a deny too.
-    A denied command follows the same reading: stop THAT command, carry on,
-    name it in `stopped_items`, and do not reach the same end another way.
+    **An unattended run** (started by the CC runner with its profile) cannot
+    do these; a prompt marked `unattended-ok` asks for none of them:
+    - **No prod write path:** no migration push, `--yes-i-mean-prod`,
+      `--allow-prod`, `.env.local.prod` in any form, or non-local `psql`.
+    - **No untimed prod read:** `db-query.mjs --prod` carries `--timeout` on
+      the command itself.
+    - **No `:prod` package script,** nor a `:ci` one that names the prod file.
+    - **No MCP tool.**
+    - **No workflow but `gh workflow run tests.yml --ref <branch>`,** and no
+      other `gh` verb that writes; `gh api` only reads.
+    - **No tool that starts a session or a schedule,** and for now no subagent
+      (cc-527).
+
+    Every `ask` rule is a deny too. A denied command follows the same reading:
+    stop THAT command, carry on, name it in `stopped_items`, and do not reach
+    the same end another way. One that only wrote text into a file is not a
+    stop: write the file with the file tool and do not list it.
 11. **After-commit report** — the front matter (see `.claude/commands/cc.md`:
     the FIX-1175 fields plus `lane`, `project` and `owed` from §0 and §9) plus
     the prose sections this run should answer.
@@ -198,7 +208,10 @@ restating it. Each line is a rule that has cost a real session.
   from the primary checkout in a tool call that STARTS there (a `cd` in the
   same command still EPERMs). That is the sanctioned teardown of a merged tree
   and needs no approval. A failure is reported as `worktree LEFT: <slot> —
-  <reason>`, never retried with `rm` (cc-190).
+  <reason>`, never retried with `rm` (cc-190). A session told not to return to
+  the primary checkout leaves its tree the same way, in the prose and not in
+  `stopped_items`: the next run's `pnpm session:worktree:sweep --apply` takes
+  it (FIX-1593).
 - Never `--amend`, never `--no-verify`, never force-push.
 - **Every push to main goes through the pre-push hook's `session:held` gate**
   (FIX-1250). The hook reads `prod_session_state()` through the primary
@@ -473,7 +486,8 @@ passing, and both failures the clock rather than the data.
   also covers `cc:prompt`; `fixes:test` also runs `session:held:test`.
   `board:test` (which also runs the phase-goals pin) and `pnpm check:doc-links`
   run in `fixes-integrity.yml` on every push (FIX-1243), as do
-  `session:held:test` and `hook:test` (FIX-1250).
+  `session:held:test` and `hook:test` (FIX-1250), and `cc:stop-hook:test`,
+  `hook:guard:test`, `cc:runner:test` and `session:worktree:sweep:test` (cc-527).
 - **Moving a doc** goes through `pnpm check:doc-links --archive <name>.md
   --dry-run`. The dry run lists every `git mv` and every rewrite; without
   `--dry-run` it performs them. It refuses a doc that code or a migration

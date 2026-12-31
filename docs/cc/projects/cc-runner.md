@@ -8,7 +8,8 @@ goal: "P1 · Infrastructure"
 steps:
   - {id: s1, kind: cc, ref: "cc-525", title: "the probe — what a background session, agent view, a settings profile and a denied command do on this machine; this plan file lands; the prompt reader takes kind, fix, step and desk", done: 2026-12-30}
   - {id: s2, kind: cc, ref: "cc-526", title: "the boundary — the Stop hook, the guard hook, the profile, a launcher, the check", done: 2026-12-30}
-  - {id: s2b, kind: cc, ref: "", title: "the queue — decide, watch, status, pause, resume, hold, release, stop, launch <n>; prompts only"}
+  - {id: s2a, kind: cc, ref: "cc-527", title: "the boundary closed — every tool that runs a command, no MCP tool, no tool that starts a session, gh by allowlist; leftover worktrees swept"}
+  - {id: s2b, kind: cc, ref: "cc-528", title: "the queue — decide, watch, status, pause, resume, hold, release, stop, launch <n>; prompts only"}
   - {id: s3, kind: cc, ref: "", title: "direct FIX runs — cc:stub, the contract, /cc reads kind; the build files two small FIXes for it"}
   - {id: s4, kind: cc, ref: "", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed"}
   - {id: s5, kind: op, ref: "", title: "a day of watch --dry-run beside hand starts — every start it would have made is one Craig made, or is explained"}
@@ -38,9 +39,15 @@ step, written by `cc:stub`. The stub is the tag: agents never pick from the
 open list.
 
 **The unattended boundary is structural.** A settings profile used only for
-runner launches turns the `ask` rules into `deny`, and a PreToolUse hook denies
-prod pushes, the service-role path, an untimed prod read and workflow starts.
-Nothing answers a permission prompt.
+runner launches turns the `ask` rules into `deny`, starts no MCP server, and
+registers a PreToolUse hook on every tool. The hook denies prod pushes, the
+service-role path, an untimed prod read, workflow starts but `tests.yml`, and
+tools that start a session. Nothing answers a permission prompt.
+
+**s2a is built but not done.** An MCP tool ran on cc-527's first check. The second
+check had no MCP tool to call, and neither tried a subagent. Until Cowork
+marks it done, s2b must not enable a launch
+([the record](../../audits/2026-12-31-cc-runner-boundary-closed.md)).
 
 **Every run is visible.** Each is a named background session; the runner's
 status table and the board's strip are built from the same marker files.
