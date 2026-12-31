@@ -100,15 +100,15 @@ const landing = item(880, { files: RUNNING, fm: { attended: "supervised", postur
 eq("rule 7: a supervised prod-writes run in flight", state(run([landing, reads(900, { fm: { concurrent_with: [880] } })], { held: 0 }), 900), ["held", "cc-880 is a supervised prod-writes run in flight"]);
 eq("rule 7: code-only beside that one is fine when named", starts(run([landing, item(900, { fm: { concurrent_with: [880] } })])), [900]);
 for (const [label, held, want] of [
-  ["free", 0, [["ready", "any time"], [900], false]],
-  ["held", 1, [["held", "session:held says prod is held"], [], false]],
-  ["unreadable", 2, [["held", "session:held could not be read"], [], false]],
-  ["not read yet, so it is asked for", undefined, [["held", "session:held has not been read"], [], true]],
+  ["free", 0, [["ready", "any time"], [900], []]],
+  ["held", 1, [["held", "session:held says prod is held"], [], []]],
+  ["unreadable", 2, [["held", "session:held could not be read"], [], []]],
+  ["not read yet, so it is asked for", undefined, [["held", "session:held has not been read"], [], [900]]],
 ]) {
   r = run([reads(900)], { held });
   eq(`rule 7: session:held ${label}`, [state(r, 900), starts(r), r.needsHeld], want);
 }
-eq("rule 7: it is not asked for when another rule fails", [run([reads(900)], { paused: true }).needsHeld, run([other(), reads(900)]).needsHeld, run([item(900)]).needsHeld], [false, false, false]);
+eq("rule 7: it is not asked for when another rule fails", [run([reads(900)], { paused: true }).needsHeld, run([other(), reads(900)]).needsHeld, run([item(900)]).needsHeld], [[], [], []]);
 
 console.log("decide: the order of starts");
 eq("lowest first; the next one waits for the floor and stays ready", (() => {
@@ -175,6 +175,191 @@ eq("the table: landed first, running last", tableLines(r.states), ["cc-800   awa
 eq("the counts", [countsLine(r.states), countsLine([])], ["3 items: 1 awaiting review, 1 held, 1 running", "0 items: none"]);
 eq("an action in words", [{ do: "start", n: 9 }, { do: "stop", n: 9, reason: "r" }, { do: "mark", n: 9, reason: "r" }].map(actionText), ["start cc-9", "stop cc-9: r", "mark as stopped cc-9: r"]);
 
+// ── the commands ────────────────────────────────────────────────────────────
+const { run: cc } = await import("./cc-runner.mjs");
+const { parseBatch } = await import("./lib/cc-trunk-reports.mjs");
+const top = mkdtempSync(join(tmpdir(), "cc-queue-test-"));
+
+/** A prompts folder, a primary checkout and a claude of the test's own. */
+function world({ prompts = { 900: {} }, bg = () => ({ ok: true, out: "backgrounded · 92d4a35f · cc\n" }), live = true } = {}) {
+  const root = mkdtempSync(join(top, "w-"));
+  const dir = join(root, "prompts");
+  const primary = join(root, "repo");
+  mkdirSync(join(dir, "runner"), { recursive: true });
+  mkdirSync(join(primary, ".claude/hooks"), { recursive: true });
+  writeFileSync(join(primary, ".claude/hooks/unattended-guard-hook.mjs"), "");
+  writeFileSync(join(primary, ".claude/settings.local.json"), '{"permissions":{"ask":["Bash(rm *)"]}}');
+  for (const [n, fm] of Object.entries(prompts)) {
+    const all = { cc: n, lane: "hygiene", when: "any", attended: "unattended-ok", posture: "code-only", ...fm };
+    writeFileSync(join(dir, `cc-prompt-${n}-x.md`), `---\n${Object.entries(all).map(([k, v]) => `${k}: ${v}`).join("\n")}\n---\n# cc-${n} — x\n`);
+  }
+  if (live) {
+    writeFileSync(join(dir, "runner/runner.live"), "");
+    writeFileSync(join(dir, "runner/config.json"), '{"maxParallel":2,"minCc":900}');
+  }
+  const w = { dir, calls: [], lines: [], sessions: [], heldReads: 0, held: 0, clock: NOW, results: {}, slept: () => {} };
+  w.deps = {
+    cfg: { promptsDir: dir, mainCheckoutRoot: primary, lanes: ["hygiene"], desks: ["ops"] },
+    exec: (args) => {
+      w.calls.push(args.join(" "));
+      if (args[0] === "--version") return { ok: true, out: "2.1.358 (Claude Code)\n" };
+      if (args[0] === "agents") return { ok: true, out: JSON.stringify(w.sessions) };
+      if (args[0] === "stop") return w.stop ? w.stop(args[1]) : { ok: true, out: "stopped" };
+      return bg(w);
+    },
+    reports: () => ({ results: w.results, plans: new Set(), kept: w.results, ran: 0 }),
+    heldExit: () => (w.heldReads++, w.held),
+    now: () => w.clock,
+    sleep: async () => w.slept(),
+    out: (l) => w.lines.push(...String(l).split("\n")),
+    boundaryClosed: true,
+  };
+  /** Run one command; the refusal's message, or what it printed. */
+  w.cc = async (line, over = {}) => {
+    w.lines = [];
+    try {
+      await cc(line.split(" "), { ...w.deps, ...over });
+    } catch (e) {
+      return `REFUSED ${e.message}`;
+    }
+    return w.lines.join("\n");
+  };
+  w.has = (name) => existsSync(join(dir, name));
+  w.read = (name) => JSON.parse(readFileSync(join(dir, name), "utf8"));
+  w.log = () => (w.has("runner/runner.log") ? readFileSync(join(dir, "runner/runner.log"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+  w.started = () => w.calls.filter((c) => c.startsWith("--bg"));
+  return w;
+}
+
+console.log("launch <n>");
+let w = world({ live: false });
+eq("as shipped, it says each reason and starts nothing", [await w.cc("launch 900", { boundaryClosed: BOUNDARY_CLOSED }), w.calls, w.has("cc-900.launch")], [
+  "REFUSED cc-900 was not started: plan step s2a is still open (cc-527), and this version starts nothing until it is closed; there is no runner.live file; minCc is not set in config.json", [], false,
+]);
+eq("a closed boundary is not enough", [(await w.cc("launch 900")).includes("there is no runner.live file; minCc is not set"), w.started()], [true, []]);
+w = world();
+eq("the switch and minCc do not start it while the boundary is open", [(await w.cc("launch 900", { boundaryClosed: false })).startsWith("REFUSED"), w.started()], [true, []]);
+w = world({ bg: (x) => ((x.atLaunch = [x.read("cc-900.launch"), x.has("runner/profile.json")]), { ok: true, out: "backgrounded · 92d4a35f · cc-900\n" }) });
+eq("live: it starts", await w.cc("launch 900"), "cc-900 started: session 92d4a35f");
+eq("by claude --bg, with the profile and no MCP server", w.started(), [`--bg /cc 900 --name cc-900 --settings ${join(w.dir, "runner", "profile.json")} --strict-mcp-config --no-chrome`]);
+const launchFile = { cc: 900, kind: "prompt", session: null, launched_at: "2026-12-31T12:00:00.000Z", version: "2.1.358 (Claude Code)" };
+eq(".launch and the profile were there before claude ran", w.atLaunch, [launchFile, true]);
+eq("and .launch then names the session", w.read("cc-900.launch"), { ...launchFile, session: "92d4a35f" });
+eq("one line in the log", w.log(), [{ at: "2026-12-31T12:00:00.000Z", event: "start", cc: 900, session: "92d4a35f", claude_version: "2.1.358 (Claude Code)" }]);
+eq("a second launch of it refuses", [await w.cc("launch 900"), w.started().length], ["REFUSED cc-900 was not started: it is starting (0:00)", 1]);
+w = world({ bg: () => ({ ok: false, out: "no" }) });
+eq("a launch that fails leaves .stopped beside .launch", [(await w.cc("launch 900")).startsWith("REFUSED cc-900 did not start"), w.read("cc-900.stopped").reason, w.has("cc-900.launch")], [true, "launch failed: claude --bg did not report a session: no", true]);
+w = world({ prompts: { 900: { posture: "prod-reads" }, 901: {} } });
+eq("a code-only launch does not read session:held for another item", [await w.cc("launch 901"), w.heldReads], ["cc-901 started: session 92d4a35f", 0]);
+w = world({ prompts: { 900: { posture: "prod-reads" } } });
+w.held = 1;
+eq("a prod-reads one does, once", [await w.cc("launch 900"), w.heldReads, w.started()], ["REFUSED cc-900 was not started: it is held (session:held says prod is held)", 1, []]);
+eq("no such prompt", (await w.cc("launch 999")).startsWith("REFUSED no cc-prompt-999"), true);
+
+console.log("watch");
+w = world({ live: false, prompts: { 899: { attended: "supervised", posture: "prod-writes" }, 900: {}, 901: {} } });
+const dryOnce = await w.cc("watch --dry-run --once");
+eq("one dry tick, whole", dryOnce.split("\n"), [
+  "12-31 12:00Z  dry (--dry-run): nothing is started or stopped; no minCc is set, so every number counts",
+  "12-31 12:00Z  3 items: 1 yours, 2 ready",
+  "12-31 12:00Z  cc-899   yours  any time",
+  "12-31 12:00Z  cc-900   ready  any time",
+  "12-31 12:00Z  cc-901   ready  any time",
+  "12-31 12:00Z  would start cc-900",
+]);
+eq("it started nothing, wrote no marker and took no lock", [w.started(), ["cc-900.launch", "runner/watch.lock"].filter(w.has), w.log().map((l) => l.action)], [[], [], ["start cc-900"]]);
+eq("without --dry-run it is as dry, and says why", [(await w.cc("watch --once")).includes("dry (there is no runner.live file; minCc is not set in config.json)"), w.started()], [true, []]);
+
+/** Run watch for as many ticks as there are steps; each step changes the world between two ticks. */
+async function ticks(x, line, steps) {
+  const blocks = [];
+  x.slept = async () => {
+    blocks.push(x.lines.splice(0));
+    const step = steps.shift();
+    if (!step) throw new Error("end of test");
+    x.clock += 60_000;
+    await step();
+  };
+  const end = await x.cc(line);
+  if (end !== "REFUSED end of test") blocks.push(end);
+  return blocks;
+}
+let second;
+w = world({ live: false, prompts: { 900: {}, 901: { when: "after cc-900" } } });
+const day = await ticks(w, "watch --dry-run", [
+  async () => {
+    const mine = w.lines;
+    second = [await w.cc("watch --dry-run"), w.has("runner/watch.lock")];
+    w.lines = mine;
+  },
+  () => writeFileSync(join(w.dir, "cc-900.running"), JSON.stringify({ started_at: ago(0) })),
+  () => { rmSync(join(w.dir, "cc-900.running")); w.results = { 900: { fail: 0, first: "", finished_ms: NOW } }; },
+  () => writeFileSync(join(w.dir, "cc-900.reviewed"), "{}"),
+]);
+eq("a second watch refuses while the first holds the lock", [second[0].startsWith(`REFUSED a watch is already running: process ${process.pid}`), second[1]], [true, true]);
+eq("a tick where nothing changed prints nothing", day[1], []);
+eq("a hand start is one line", day[2], ["12-31 12:02Z  cc-900  ready → running  0:02"]);
+eq("its landing opens the next one", day[3], ["12-31 12:03Z  cc-900  running → awaiting review", "12-31 12:03Z  cc-901  waiting → ready  cc-900 reported · ready since 2026-12-31T12:00:00Z", "12-31 12:03Z  would start cc-901"]);
+eq("a reviewed item leaves the table", day[4], ["12-31 12:04Z  cc-900  awaiting review → gone from the table"]);
+eq("the lock is gone when watch ends", w.has("runner/watch.lock"), false);
+writeFileSync(join(w.dir, "runner/watch.lock"), '{"pid":999999999,"started_at":"x"}');
+eq("a lock whose process is gone is taken over", (await ticks(w, "watch --dry-run", [])).length, 1);
+eq("a watch that lost its lock ends, and leaves it to the other", [(await ticks(w, "watch --dry-run", [() => writeFileSync(join(w.dir, "runner/watch.lock"), '{"pid":1}')])).at(-1), w.read("runner/watch.lock")], ["REFUSED another watch has taken the lock; this one ends", { pid: 1 }]);
+
+w = world({ prompts: { 900: { concurrent_with: "[901]" }, 901: {}, 902: { posture: "prod-reads", concurrent_with: "[900, 901]" } } });
+const liveDay = await ticks(w, "watch", [
+  () => writeFileSync(join(w.dir, "runner/runner.paused"), "{}"),
+  () => { rmSync(join(w.dir, "runner/runner.live")); rmSync(join(w.dir, "runner/runner.paused")); },
+]);
+eq("live: it starts two that name each other, and never a third", [liveDay[0][0], w.started().map((c) => c.slice(5, 12))], ["12-31 12:00Z  live: at most 2 at once, from cc-900 up", ["/cc 900", "/cc 901"]]);
+eq("taking the switch away turns it dry at the next tick", liveDay[2][0], "12-31 12:02Z  dry (there is no runner.live file): nothing is started or stopped");
+eq("session:held is read once a tick at the most", w.heldReads <= 3, true);
+w = world();
+w.sessions = [{ id: "92d4a35f", name: "cc-900", status: "waiting", state: "blocked", waitingFor: "permission prompt" }];
+await ticks(w, "watch", [() => {}, () => { w.clock += 30 * 60_000; }]);
+eq("live: a session at a prompt for half an hour is stopped", [w.calls.filter((c) => c.startsWith("stop")), w.read("cc-900.stopped").reason], [["stop 92d4a35f"], "waited on a prompt"]);
+w = world();
+writeFileSync(join(w.dir, "cc-900.launch"), JSON.stringify({ session: "92d4a35f", launched_at: ago(10) }));
+await ticks(w, "watch", []);
+eq("live: a launch that never ran is marked, and nothing is started or stopped", [w.read("cc-900.stopped").reason, w.calls.filter((c) => !c.startsWith("agents"))], ["never started", []]);
+w = world();
+const failing = await ticks(w, "watch --dry-run", [() => { w.deps.cfg.promptsDir = w.dir; writeFileSync(join(w.dir, "runner/config.json"), "{"); }]);
+eq("a config that breaks while it runs turns it dry, not off", failing.length, 2);
+
+console.log("status, pause, hold, stop");
+w = world({ live: false });
+eq("status", (await w.cc("status")).split("\n"), ["cc-900   ready  any time", "1 items: 1 ready. Nothing is started: there is no runner.live file; minCc is not set in config.json"]);
+w = world({ prompts: { 900: { posture: "prod-reads" } } });
+eq("status never reads session:held", [(await w.cc("status")).split("\n")[0], w.heldReads], ["cc-900   held  session:held has not been read", 0]);
+w = world();
+eq("pause, twice", [await w.cc("pause"), await w.cc("pause"), w.has("runner/runner.paused")], ["paused: nothing new starts. Runs in flight go on.", "already paused", true]);
+eq("a paused runner does not launch", await w.cc("launch 900"), "REFUSED cc-900 was not started: it is held (paused)");
+eq("resume, twice", [await w.cc("resume"), await w.cc("resume"), w.has("runner/runner.paused")], ["resumed", "not paused", false]);
+eq("hold", [await w.cc("hold 900"), await w.cc("hold 900"), await w.cc("launch 900")], ["cc-900 is held", "cc-900 is already held", "REFUSED cc-900 was not started: it is held (cc-900.hold)"]);
+eq("release", [await w.cc("release 900"), await w.cc("release 900"), w.has("cc-900.hold")], ["cc-900 is released", "cc-900 is not held", false]);
+eq("stop with no session says what to do instead", [(await w.cc("stop 900")).includes("pnpm cc:runner hold 900"), w.has("cc-900.stopped")], [true, false]);
+await w.cc("launch 900");
+writeFileSync(join(w.dir, "cc-900.running"), "{}");
+eq("stop, with a reason", [(await w.cc("stop 900 wrong branch")).startsWith("cc-900 stopped: wrong branch."), w.calls.at(-1), w.read("cc-900.stopped"), w.has("cc-900.running")], [true, "stop 92d4a35f", { cc: 900, reason: "wrong branch", session: "92d4a35f", stopped_at: "2026-12-31T12:00:00.000Z" }, true]);
+eq("a stopped item is not launched again", await w.cc("launch 900"), "REFUSED cc-900 was not started: it is stopped (wrong branch)");
+w = world();
+await w.cc("launch 900");
+w.stop = () => ({ ok: false, out: "no such session" });
+w.sessions = [{ id: "92d4a35f", name: "cc-900", status: "busy", state: "working" }];
+eq("a session that would not stop is not called stopped", [await w.cc("stop 900"), w.has("cc-900.stopped")], ["REFUSED cc-900's session 92d4a35f did not stop: no such session", false]);
+w.sessions = [];
+eq("one that is already gone is", [(await w.cc("stop 900")).startsWith("cc-900 stopped: stopped by hand."), w.has("cc-900.stopped")], [true, true]);
+
+console.log("reports on main");
+eq("git's batch output, with a missing blob and text that is not ASCII", parseBatch(Buffer.from("aa blob 4\nä·\nbb missing\ncc blob 3\nx\ny\n"), ["aa", "bb", "cc"]), { aa: "ä·", cc: "x\ny" });
+const { trunkReports } = await import("./lib/cc-trunk-reports.mjs");
+const { loadCcConfig } = await import("./lib/cc-config.mjs");
+const first = trunkReports({ cfg: loadCcConfig() });
+const again = trunkReports({ cfg: loadCcConfig(), kept: first.kept });
+eq("this repo's reports: verified once, then kept", [first.ran > 390, again.ran, again.results[527]], [true, 0, first.results[527]]);
+eq("cc-527's reads as cc:verify had it", [first.results[527].fail, first.results[527].finished_ms, first.plans.has("cc-runner")], [0, Date.parse("2026-12-31T03:20:33Z"), true]);
+
+rmSync(top, { recursive: true, force: true }); // this test's own folder
 if (failed) {
   console.error(`\ntest-cc-queue: ${failed} failed`);
   process.exit(1);

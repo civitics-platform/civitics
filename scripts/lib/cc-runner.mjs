@@ -1,9 +1,8 @@
 // scripts/lib/cc-runner.mjs — the parts of the CC runner that decide something
-// (cc-526 and cc-527, plan steps s2 and s2a). Pure except where a caller hands in `exec`, `write`
-// and `append`. The CLI is scripts/cc-runner.mjs; scripts/test-cc-runner.mjs
-// pins this file.
-//
-// The queue (watch, status, pause, hold, stop, launch <n>) is step s2b.
+// about a session: its profile, its reading, its start (cc-526 and cc-527, plan
+// steps s2 and s2a). Pure except where a caller hands in `exec` and `append`. The
+// CLI is scripts/cc-runner.mjs; scripts/test-cc-runner.mjs pins this file. Which
+// item starts, and when, is scripts/lib/cc-queue.mjs.
 
 /** The unattended profile's guard, relative to the primary checkout. */
 export const GUARD_PATH = ".claude/hooks/unattended-guard-hook.mjs";
@@ -97,13 +96,13 @@ export function sessionLines(text) {
 
 // ── launch --probe ──────────────────────────────────────────────────────────
 
-/** Why this probe may not be launched, or null. There is no way to start a work item here. */
+/** Why this probe may not be launched, or null. A probe is never a work item. */
 export function probeProblem({ name, prompt }) {
   if (typeof prompt !== "string" || !prompt.trim()) return "--probe needs a prompt";
   if (typeof name !== "string" || !name.startsWith(PROBE_PREFIX) || !/^[a-z0-9-]+$/.test(name) || name === PROBE_PREFIX) {
     return `--name must be ${PROBE_PREFIX}<something>, lower case; got: ${name ?? "(none)"}`;
   }
-  if (/^\s*\//.test(prompt) || /(^|\s)\/cc\b/.test(prompt)) return "a probe may not run a slash command: starting a work item is step s2b";
+  if (/^\s*\//.test(prompt) || /(^|\s)\/cc\b/.test(prompt)) return "a probe may not run a slash command: a work item starts with `launch <n>`";
   return null;
 }
 
@@ -112,19 +111,31 @@ export function launchedId(out) {
   return /backgrounded\W+([0-9a-f]{6,})\b/i.exec(String(out ?? ""))?.[1] ?? null;
 }
 
+/** Claude Code's version, or null. It updates itself, so every launch notes it. */
+export function claudeVersion(exec, primary) {
+  const res = exec(["--version"], { cwd: primary });
+  return res.ok ? res.out.trim() : null;
+}
+
 /**
- * Start one probe. `exec(args, {cwd})` runs claude and returns {ok, out};
- * `append(line)` adds to runner.log. The line is written whatever happened: a
- * session may have started although its id could not be read.
+ * Start one background session in the primary checkout, with the profile and no
+ * MCP server. `exec(args, {cwd})` runs claude and returns {ok, out}. A session may
+ * have started although `ok` is false: its id could not be read.
  */
+export function startSession({ name, prompt, profileFile, primary, exec }) {
+  const res = exec(["--bg", prompt, "--name", name, "--settings", profileFile, ...NO_MCP_FLAGS], { cwd: primary });
+  const session = launchedId(res.out);
+  if (!res.ok || !session) return { ok: false, session, problem: `claude --bg did not report a session: ${String(res.out ?? "").trim().slice(0, 400)}` };
+  return { ok: true, session, out: res.out.trim() };
+}
+
+/** Start one probe. `append(line)` adds to runner.log, whatever happened. */
 export function launchProbe({ name, prompt, profileFile, primary, exec, append, now = () => new Date() }) {
   const problem = probeProblem({ name, prompt });
   if (problem) return { ok: false, problem };
-  const version = exec(["--version"], { cwd: primary });
+  const claude_version = claudeVersion(exec, primary);
   const at = now().toISOString();
-  const res = exec(["--bg", prompt, "--name", name, "--settings", profileFile, ...NO_MCP_FLAGS], { cwd: primary });
-  const session = launchedId(res.out);
-  append(`${JSON.stringify({ at, event: "launch", name, session, claude_version: version.ok ? version.out.trim() : null })}\n`);
-  if (!res.ok || !session) return { ok: false, session, problem: `claude --bg did not report a session: ${String(res.out ?? "").trim().slice(0, 400)}` };
-  return { ok: true, session, out: res.out.trim() };
+  const res = startSession({ name, prompt, profileFile, primary, exec });
+  append(`${JSON.stringify({ at, event: "launch", name, session: res.session, claude_version })}\n`);
+  return res;
 }

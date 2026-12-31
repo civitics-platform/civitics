@@ -124,7 +124,7 @@ eq("a refusal starts nothing and logs nothing", [refused.ok, started], [false, 0
 
 console.log("the command line");
 const cli = (...args) => spawnSync(process.execPath, [join(HERE, "cc-runner.mjs"), ...args], { encoding: "utf8", timeout: 30_000 });
-for (const args of [[], ["launch", "527"], ["launch", "--probe", "/cc 527", "--name", "cc-probe-a"], ["launch", "--probe", "x", "--name", "cc-527"], ["watch"]]) {
+for (const args of [[], ["launch", "527"], ["launch", "--probe", "/cc 527", "--name", "cc-probe-a"], ["launch", "--probe", "x", "--name", "cc-527"], ["hold"], ["stop", "x"], ["nonsense"]]) {
   eq(`exit 1: cc:runner ${args.join(" ")}`, cli(...args).status, 1);
 }
 

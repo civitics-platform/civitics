@@ -96,12 +96,12 @@ export function elapsed(ms) {
  *   held      session:held's exit code; undefined while it has not been read
  *   seen      the `seen` the last call returned: how long a session has read the same
  *
- * Returns { states: [{ n, state, why }], actions, seen, needsHeld }. An action is
+ * Returns { states: [{ n, state, why }], actions, seen, needsHeld: [n] }. An action is
  *   { do: "start", n }                   start it
  *   { do: "stop", n, session, reason }   stop its session and write .stopped
  *   { do: "mark", n, reason }            write .stopped
- * `needsHeld` means a prod-reads item passes every other rule: read session:held
- * and call again. It is the only way that read is asked for.
+ * `needsHeld` lists the prod-reads items that pass every other rule: read
+ * session:held and call again. It is the only way that read is asked for.
  */
 export function decide({ items, sessions, verify = {}, config = {}, paused = false, held, now, seen = {} }) {
   const readings = new Map(items.map((i) => [i.n, readSession(sessionFor(i, sessions))]));
@@ -109,7 +109,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
   const actions = [];
   const nextSeen = {};
   const ready = [];
-  let needsHeld = false;
+  const needsHeld = [];
 
   // In flight, whoever started it. A stopped item is, while its session still works.
   const flight = items.filter((i) => {
@@ -131,7 +131,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
       const writes = floor.find((f) => f.files.running && f.fm?.attended === "supervised" && f.fm?.posture === "prod-writes");
       if (writes) why.push(`cc-${writes.n} is a supervised prod-writes run in flight`);
       if (!why.length && held !== 0) {
-        if (held === undefined) needsHeld = true;
+        if (held === undefined) needsHeld.push(item.n);
         why.push(held === undefined ? "session:held has not been read" : held === 1 ? "session:held says prod is held" : "session:held could not be read");
       }
     }
