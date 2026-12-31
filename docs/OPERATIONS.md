@@ -325,6 +325,115 @@ used `Fixes:` for both kinds, plus a few one-off `superseded` / `redirected` val
 
 ---
 
+## The CC runner
+
+`pnpm cc:runner` starts the `/cc` runs that need nobody at the keyboard, one background
+session each, and shows where every prompt stands. Run it from the primary checkout.
+
+**Nothing starts yet.** `watch` only says what it would do, and `launch` refuses, until all
+three parts of "Going live" below are done.
+
+### Watching
+
+```powershell
+pnpm cc:runner watch --dry-run          # says what it would start; starts nothing
+pnpm cc:runner watch                    # the same, until it is live
+pnpm cc:runner watch --dry-run --once   # one look, then exits; fine beside a running watch
+pnpm cc:runner status                   # every prompt's state, then the counts
+```
+
+`watch` looks once a minute and prints a line only when something changes. Leave it open in
+its own terminal. **Ctrl+C stops it.** Nothing new starts then, and runs in flight go on.
+Only one `watch` runs at a time; a second one names the first one's process and exits.
+
+### Pausing, holding, stopping
+
+```powershell
+pnpm cc:runner pause                    # nothing new starts; runs in flight finish
+pnpm cc:runner resume
+pnpm cc:runner hold 523                 # skip this one prompt
+pnpm cc:runner release 523
+pnpm cc:runner stop 523 wrong branch    # stop its session; the words after the number are the reason
+pnpm cc:runner launch 523               # start this one now, if its state is ready
+```
+
+`stop` leaves the run's worktree and its `.running` file alone, so work that was not
+committed is still there. `claude attach <session>` reopens the conversation. The runner
+never starts a stopped prompt again: to let it, remove `cc-<n>.stopped`, and `cc-<n>.launch`
+and `cc-<n>.running` if they are there.
+
+### What each state means
+
+| State | Means |
+|---|---|
+| `waiting` | Its `when:` does not hold yet; the line says what it waits on |
+| `held` | A rule keeps it back; the line says which |
+| `ready` | It may start. The lowest number goes first |
+| `starting` | Launched, and the run has not marked itself yet. After 10 minutes it is marked `never started` |
+| `running` | In flight, with hours and minutes. `long` means over 4 hours; it is left alone |
+| `needs input` | Its session waits on a prompt. After 30 minutes the runner stops it |
+| `stopped · not working` | Its session is idle and nobody is working in it. After 10 minutes with no report it is marked `ended without a report` |
+| `stopped` | Stopped by you or by the runner; the line says why |
+| `landed · verify FAILs` | Its report is on `main`, and `cc:verify` finds a claim the tree contradicts |
+| `awaiting review` | Its report is on `main` and verifies, and no desk has read it |
+| `yours` | Supervised. The runner never starts it, stops it or times it out |
+
+The runner times out only sessions it started itself.
+
+### What holds a prompt back
+
+- It is not `unattended-ok`, or its posture is not `code-only` or `prod-reads`, or its front matter has a problem.
+- Something is in flight, whoever started it, and neither prompt names the other in `concurrent_with`.
+- `maxParallel` runs that the runner started are in flight.
+- A prompt it waits on landed with a verify FAIL.
+- Its number is under `minCc`.
+- For `prod-reads`: another `prod-reads` run or a supervised `prod-writes` run is in flight, or
+  `session:held` does not say prod is free. That is the runner's only read of prod.
+  `status` never makes it, so it shows such a prompt as `held`.
+
+### Going live
+
+1. Plan step s2a is closed, and `BOUNDARY_CLOSED` in `scripts/lib/cc-queue.mjs` is `true` on `main`.
+2. The config says which number to start from. Prompts below it never start:
+
+   ```powershell
+   Set-Content ..\Claude\civitics\runner\config.json '{ "maxParallel": 1, "minCc": 529 }'
+   ```
+
+3. The switch is on:
+
+   ```powershell
+   New-Item ..\Claude\civitics\runner\runner.live
+   ```
+
+A running `watch` picks up either change within a minute. **To go back to dry:**
+`Remove-Item ..\Claude\civitics\runner\runner.live`.
+
+### The files
+
+All are in `..\Claude\civitics`, outside the repo.
+
+| File | Written by | Is |
+|---|---|---|
+| `cc-<n>.launch` | the runner | It started this one: when, with which session and Claude Code version |
+| `cc-<n>.running` | `/cc` | The run is in flight |
+| `cc-<n>.hold` | `hold` | Skip this one |
+| `cc-<n>.stopped` | `stop`, or the runner | Stopped, and why |
+| `cc-<n>.reviewed` | the review | A desk has read the report; the prompt leaves the table |
+| `runner\runner.paused` | `pause` | Nothing new starts |
+| `runner\runner.live` | you | The switch |
+| `runner\config.json` | you | `maxParallel` (2 if not set) and `minCc` |
+| `runner\runner.log` | the runner | One JSON line for each start, stop, change of state and dry-run "would" |
+| `runner\watch.lock` | `watch` | Which process is watching. One left by a closed terminal is taken over |
+| `runner\verify.json` | the runner | Kept `cc:verify` results; safe to remove |
+| `runner\profile.json` | the runner | The unattended profile, rebuilt at every start |
+
+A run counts as landed when its report is on `origin/main` as this clone last had it. The
+runner never fetches. The rules are in `scripts/lib/cc-queue.mjs`, and `pnpm cc:runner:test`
+covers them. The plan is [cc-runner.md](cc/projects/cc-runner.md).
+
+---
+
 ## Database Operations
 
 ### Local Supabase

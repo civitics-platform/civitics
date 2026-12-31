@@ -9,7 +9,7 @@ steps:
   - {id: s1, kind: cc, ref: "cc-525", title: "the probe — what a background session, agent view, a settings profile and a denied command do on this machine; this plan file lands; the prompt reader takes kind, fix, step and desk", done: 2026-12-30}
   - {id: s2, kind: cc, ref: "cc-526", title: "the boundary — the Stop hook, the guard hook, the profile, a launcher, the check", done: 2026-12-30}
   - {id: s2a, kind: cc, ref: "cc-527", title: "the boundary closed — every tool that runs a command, no MCP tool, no tool that starts a session, gh by allowlist; leftover worktrees swept"}
-  - {id: s2b, kind: cc, ref: "cc-528", title: "the queue — decide, watch, status, pause, resume, hold, release, stop, launch <n>; prompts only"}
+  - {id: s2b, kind: cc, ref: "cc-528", title: "the queue — decide, watch, status, pause, resume, hold, release, stop, launch <n>; prompts only", done: 2026-12-31}
   - {id: s3, kind: cc, ref: "", title: "direct FIX runs — cc:stub, the contract, /cc reads kind; the build files two small FIXes for it"}
   - {id: s4, kind: cc, ref: "", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed"}
   - {id: s5, kind: op, ref: "", title: "a day of watch --dry-run beside hand starts — every start it would have made is one Craig made, or is explained"}
@@ -45,14 +45,15 @@ service-role path, an untimed prod read, workflow starts but `tests.yml`, and
 tools that start a session. Nothing answers a permission prompt.
 
 **s2a is built but not done.** An MCP tool ran on cc-527's first check. The second
-check had no MCP tool to call, and neither tried a subagent. Until Cowork
-marks it done, s2b must not enable a launch
-([the record](../../audits/2026-12-31-cc-runner-boundary-closed.md)).
+check had no MCP tool to call, and neither tried a subagent
+([the record](../../audits/2026-12-31-cc-runner-boundary-closed.md)). s2b is
+built and starts nothing: `BOUNDARY_CLOSED` in `scripts/lib/cc-queue.mjs` stays
+`false` until Cowork marks s2a done, whatever the switch file says.
 
 **Every run is visible.** Each is a named background session; the runner's
 status table and the board's strip are built from the same marker files.
 Pause stops new starts. Stop writes a `.stopped` file, and a stopped item is
-never restarted by the runner.
+never restarted by the runner. How to use it: `docs/OPERATIONS.md` §The CC runner.
 
 **A review fires in batches** (Craig, 2026-12-29): when a desk's queue drains,
 at once when the runner stops a run or a report fails verify, and when the

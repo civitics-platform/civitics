@@ -22,9 +22,10 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | Supervised windows (local, untracked) | `.claude/board.local.json`, in the shape of [board.local.example.json](board.local.example.json) | read by the board |
 | In-flight marker | `../Claude/civitics/cc-<n>.running` | `cc:prompt --start` / `--done` |
 | Worktrees finished runs left behind | `../civitics-worktrees/`; classed by `scripts/session-worktree-sweep.mjs` | `pnpm session:worktree:sweep [--apply]` (`/cc` runs it before it makes its own) |
-| The CC runner, so far a profile builder, a session reader and a probe launcher | `scripts/cc-runner.mjs`; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner profile \| sessions \| launch --probe` · `pnpm cc:runner:test` |
+| The CC runner: which prompt may start, every prompt's state, and the starts and stops (dry until it is switched on) | `scripts/cc-runner.mjs`, its rules in `scripts/lib/cc-queue.mjs`; manual in [OPERATIONS.md](../OPERATIONS.md) §The CC runner; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner watch [--dry-run] \| status \| pause \| resume \| hold <n> \| release <n> \| stop <n> \| launch <n>` · `pnpm cc:runner:test` |
+| The runner's marks on a prompt (local, untracked) | `../Claude/civitics/cc-<n>.launch`, `.hold`, `.stopped`; `.reviewed` is the review's | `pnpm cc:runner status` |
 | The unattended guard, a hook on every tool that only denies | `.claude/hooks/unattended-guard-hook.mjs`, named by the profile and by no settings file | `pnpm hook:guard:test` |
-| The unattended profile and the launch log (local, untracked) | `../Claude/civitics/runner/profile.json` + `runner.log` | `pnpm cc:runner profile` |
+| The runner's own files (local, untracked): the profile, the log, the pause and live switches, the config, the lock, kept verify results | `../Claude/civitics/runner/` | `pnpm cc:runner profile` · `sessions` |
 | Doc links | every `.md` link and backtick `docs/…` path must resolve | `pnpm check:doc-links` |
 
 **What an unattended run cannot do** (one the runner starts with its profile):
