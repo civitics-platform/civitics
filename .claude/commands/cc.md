@@ -88,6 +88,18 @@ never fetches.
 
 ### Step 2 — run it
 
+First, from the primary checkout and before you make a worktree, clear what
+earlier runs left (FIX-1593):
+
+```bash
+pnpm session:worktree:sweep --apply
+```
+
+Print its table in the chat. It tears down each linked worktree that is landed,
+clean and named by no `.running` marker, and keeps every other one. A tree it
+could not remove, or a refusal, does not stop the run: say so and carry on. A
+session that did not start in the primary checkout skips this step.
+
 Before the first read, mark the run as in flight:
 
 ```bash
@@ -282,6 +294,11 @@ with `rm`. If the run tore down a second worktree before the report commit, the
 report's front matter may say so in an optional
 `worktrees: [{slot, result}]` line. Otherwise the chat line is the record, and
 the next session's `session:check` is the audit.
+
+**A session told not to return to the primary checkout does not run it**
+(FIX-1593). Claude Code says so to a session that has moved into its worktree.
+Write `worktree LEFT: <slot>` in the chat and in the report's prose, not in
+`stopped_items`: nothing was stopped, and the next run's sweep takes the tree.
 
 ---
 

@@ -72,7 +72,7 @@ export function parseWorktreeList(porcelainText) {
       const key = sp === -1 ? line : line.slice(0, sp);
       const val = sp === -1 ? "" : line.slice(sp + 1);
       if (key === "worktree") {
-        entry = { path: val.trim(), detached: false, prunable: null };
+        entry = { path: val.trim(), detached: false, prunable: null, locked: null };
         entries.push(entry);
       } else if (!entry) {
         continue;
@@ -84,6 +84,8 @@ export function parseWorktreeList(porcelainText) {
         entry.detached = true;
       } else if (key === "prunable") {
         entry.prunable = val;
+      } else if (key === "locked") {
+        entry.locked = val;
       }
     }
   }
@@ -284,6 +286,17 @@ function landingRecipe(id, installed = false) {
 }
 
 // ── done ────────────────────────────────────────────────────────────────────
+/** Whether every commit on the local branch is on origin/main, by ancestry or by content. */
+function landed(branch) {
+  if (git("merge-base", "--is-ancestor", branch, "origin/main").ok) return true;
+  try {
+    const row = classifyBranches(process.cwd(), { scopes: ["local"], names: [branch] }).rows[0];
+    return DELETABLE.has(row?.base); // `base`: its own worktree makes the class `live`
+  } catch {
+    return false;
+  }
+}
+
 function done(rawId, argv) {
   const force = argv.includes("--force");
   const id = normalizeId(rawId);
@@ -299,18 +312,17 @@ function done(rawId, argv) {
   const branchExists = git("rev-parse", "--verify", "--quiet", branch).ok;
   const originMainExists = git("rev-parse", "--verify", "--quiet", "origin/main").ok;
 
-  // "merged" = branch is an ancestor of origin/main, i.e. every commit on it has
-  // landed, so deleting the branch pointer loses nothing. Drives both the
-  // unmerged-work gate and the branch deletion below — which must run even when
-  // the dir strands on a lock (the fix for the fix-447 leftover-branch case).
-  const merged =
-    branchExists && originMainExists
-      ? git("merge-base", "--is-ancestor", branch, "origin/main").ok
-      : false;
+  // "merged" = every commit on the branch has landed, so deleting the branch
+  // pointer loses nothing: it is an ancestor of origin/main, or every commit on
+  // it has a patch-equal twin there (cc-527: the same two classes that let the
+  // remote branch go since cc-398). Drives both the unmerged-work gate and the
+  // branch deletion below — which must run even when the dir strands on a lock
+  // (the fix for the fix-447 leftover-branch case).
+  const merged = branchExists && originMainExists ? landed(branch) : false;
 
   // Safety block: refuse to tear down unmerged work unless --force.
   if (branchExists && originMainExists && !merged) {
-    console.error(`[session:worktree] ✗ ${branch} is NOT an ancestor of origin/main — UNMERGED WORK.`);
+    console.error(`[session:worktree] ✗ ${branch} holds commits origin/main lacks — UNMERGED WORK.`);
     console.error(`[session:worktree]   Land it via the recipe (pnpm session:worktree printed it), or`);
     console.error(`[session:worktree]   pass --force to discard the worktree + local branch anyway.`);
     if (!force) process.exit(1);

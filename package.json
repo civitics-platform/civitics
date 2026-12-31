@@ -10,6 +10,8 @@
     "session:held:test": "node scripts/test-session-held.mjs",
     "session:worktree": "node scripts/session-worktree.mjs create",
     "session:worktree:done": "node scripts/session-worktree.mjs done",
+    "session:worktree:sweep": "node scripts/session-worktree-sweep.mjs",
+    "session:worktree:sweep:test": "node scripts/test-session-worktree-sweep.mjs",
     "session:branches:sweep": "node scripts/session-branches-sweep.mjs",
     "session:branches:sweep:test": "node scripts/test-session-branches-sweep.mjs",
     "session:worktree:test": "node scripts/test-session-worktree.mjs && node scripts/test-pgss-tick-sampler.mjs",
