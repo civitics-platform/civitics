@@ -35,8 +35,9 @@ console.log("buildProfile");
 const settings = JSON.parse(readFileSync(join(HERE, "..", ".claude/settings.local.json"), "utf8"));
 const guardFile = "C:\\repo\\.claude\\hooks\\unattended-guard-hook.mjs";
 const profile = buildProfile({ ask: settings.permissions.ask, guardFile });
-eq("every ask rule of the tree's settings is a deny", profile.permissions.deny, settings.permissions.ask);
-eq("and there are some", profile.permissions.deny.length > 0, true);
+eq("every ask rule of the tree's settings is a deny, and so is every MCP tool", profile.permissions.deny, [...settings.permissions.ask, "mcp__*"]);
+eq("and there are some", settings.permissions.ask.length > 0, true);
+eq("the built-in MCP server is off", profile.disableArtifact, true);
 eq("auto mode", profile.permissions.defaultMode, "auto");
 eq("no isolation: the session stays where it starts", profile.worktree, { bgIsolation: "none" });
 eq("the guard, for every tool, by an absolute path with forward slashes", profile.hooks.PreToolUse, [
@@ -46,8 +47,8 @@ eq("nothing refers to a shell variable", /\$|%[A-Z_]+%/.test(JSON.stringify(prof
 eq("whatever would still ask is denied, with or without ask rules", [
   profile.permissions.denyInsteadOfPrompting,
   buildProfile({ guardFile }).permissions,
-], [true, { defaultMode: "auto", deny: [], denyInsteadOfPrompting: true }]);
-eq("a repeated ask rule is one deny", buildProfile({ ask: ["Bash(rm *)", "Bash(rm *)"], guardFile }).permissions.deny, ["Bash(rm *)"]);
+], [true, { defaultMode: "auto", deny: ["mcp__*"], denyInsteadOfPrompting: true }]);
+eq("a repeated ask rule is one deny", buildProfile({ ask: ["Bash(rm *)", "Bash(rm *)"], guardFile }).permissions.deny, ["Bash(rm *)", "mcp__*"]);
 eq("the guard file is in the tree", existsSync(join(HERE, "..", GUARD_PATH)), true);
 eq("a profile with the guard may be launched", profileProblem(profile, guardFile), null);
 const guardFor = (matcher) => ({ hooks: { PreToolUse: [{ matcher, hooks: profile.hooks.PreToolUse[0].hooks }] } });

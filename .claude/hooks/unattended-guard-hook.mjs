@@ -14,10 +14,12 @@
 // registers this hook for every tool, not for Bash alone. Two rules read a
 // tool's name:
 //
-//   mcp      any MCP tool, by its name's shape and not by a list of servers
+//   mcp      any MCP tool, by its name's shape and not by a list of servers. The
+//            profile denies `mcp__*` too: a built-in server's tool ran in cc-527's
+//            probe g, although this hook denies that same call when it is asked
 //   session  a tool that starts a session or a schedule, or hands work to a
-//            session this guard is not in. A subagent stays, because hooks run
-//            inside it too; one started in the cloud (isolation: remote) does not.
+//            session this guard may not be in. The subagent tool is one until a
+//            check has shown a subagent's command being denied here
 //
 // The rest read the `command` of whatever tool carries one (Bash, Monitor):
 //
@@ -76,14 +78,13 @@ const STARTS_SESSIONS = new Map([
   ["SendMessage", "it hands work to other sessions, and they may have no guard"],
   ["SendToProject", "it starts work in a cloud project"],
   ["Workflow", "it starts agents from a script this guard does not read"],
+  ["Agent", "no check has shown yet that this guard sees a subagent's commands"],
+  ["Task", "no check has shown yet that this guard sees a subagent's commands"], // Agent's older name
 ]);
 
-function checkTool(name, input) {
+function checkTool(name) {
   if (/^mcp__|Mcp/.test(name)) deny(`${name} is an MCP tool, and an unattended run has none`);
   if (STARTS_SESSIONS.has(name)) deny(`${name} is closed to an unattended run: ${STARTS_SESSIONS.get(name)}`);
-  if (typeof input?.isolation === "string" && input.isolation !== "worktree") {
-    deny(`${name} with isolation "${input.isolation}" starts a session this guard is not in; start it without isolation`);
-  }
 }
 
 // ── a small bash reader ─────────────────────────────────────────────────────
@@ -673,7 +674,7 @@ function verdict(raw) {
   try {
     const input = JSON.parse(raw);
     try {
-      checkTool(String(input?.tool_name ?? ""), input?.tool_input);
+      checkTool(String(input?.tool_name ?? ""));
     } catch (e) {
       return `${e.message}. ${TOOL_ADVICE}`;
     }

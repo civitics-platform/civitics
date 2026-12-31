@@ -11,9 +11,9 @@ const PROBE_PREFIX = "cc-probe-";
 /** Hook matchers that mean every tool. */
 const EVERY_TOOL = [undefined, "", "*"];
 /**
- * An unattended session starts with no MCP server but the ones Claude Code
- * builds in, and without the browser one of those (cc-527). No flag drops the
- * last built-in, so the guard denies every MCP tool by its name as well.
+ * An unattended session starts with no MCP server (cc-527): these two flags drop
+ * the configured ones and the browser, and the profile's disableArtifact the one
+ * Claude Code builds in.
  */
 export const NO_MCP_FLAGS = ["--strict-mcp-config", "--no-chrome"];
 
@@ -26,8 +26,9 @@ export const NO_MCP_FLAGS = ["--strict-mcp-config", "--no-chrome"];
  * `denyInsteadOfPrompting` does the same for a prompt no ask rule foresaw: with
  * it, a session met an ask rule and carried on (cc-526's probe f). Both stay,
  * because the deny rules do not depend on one Claude Code setting.
- * The guard is registered for EVERY tool: Monitor runs a command too, and an MCP
- * tool can write prod with none (cc-527). It runs inside subagents as well.
+ * The guard is registered for EVERY tool, not for Bash alone (cc-527).
+ * `mcp__*` is a deny rule beside it: a built-in MCP server's tool ran in cc-527's
+ * probe g, although the guard denies that same call when it is asked.
  * Nothing here may depend on a shell variable: one set at launch never reached
  * the hook (cc-525).
  */
@@ -35,9 +36,10 @@ export function buildProfile({ ask = [], guardFile }) {
   return {
     permissions: {
       defaultMode: "auto",
-      deny: [...new Set(ask)],
+      deny: [...new Set([...ask, "mcp__*"])],
       denyInsteadOfPrompting: true,
     },
+    disableArtifact: true,
     // The run makes its own worktree (/cc Step 2), so the session stays put.
     worktree: { bgIsolation: "none" },
     hooks: {
