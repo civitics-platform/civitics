@@ -1,6 +1,16 @@
-# Illinois's campaign money: the seven officials not loaded
+# Illinois's campaign money: the seven officials the name rule stops at
 
-For Craig's verdicts. Read on 2026-12-28 for cc-517 (FIX-1563), from the state's files and the clone's
+**All seven are taken, each to the one committee in the table below. Craig decided it on 2026-12-28.** The
+run reads them from `packages/data/src/pipelines/state-campaign/reviewed.ts` (cc-523), and takes a row only
+while the state's record on that committee still names the official's office, district and party, with an
+election for the seat. On the files of 2026-12-30 all seven fit, and the clone holds their figures.
+
+**Hernandez was checked first,** because the state's files never say "Lisa". The General Assembly's list of
+House members gives District 2 as Elizabeth "Lisa" Hernandez
+([ilga.gov/House/Members](https://www.ilga.gov/House/Members), and
+[her own page](https://www.ilga.gov/House/Members/Details/3273)), read 2026-12-30.
+
+What follows is as it stood before the verdicts. Read on 2026-12-28 for cc-517 (FIX-1563), from the state's files and the clone's
 officials. Of our 178 Illinois officials, 171 have a committee the rule accepts. These seven do not, so
 no figure of theirs is stored. All seven hold the seat named; the question for each is only whether the
 committee is theirs.
@@ -33,8 +43,7 @@ What the files add to each:
   governor, the state links Plummer's committee to Brady's record, and Brady's own (7537) to Plummer's.
   Only 22279 would be Plummer's.
 
-A verdict has nowhere to go yet: the run reads no list of reviewed committees. Building one is a small
-piece of work, best done once the seven are decided.
+The ids are the clone's; `reviewed.ts` goes by the OpenStates id, which is the same on prod.
 
 | official | id |
 |---|---|

@@ -8384,15 +8384,15 @@ vote counts follow at the next 06:03Z daily.
 bills, meetings and votes a run brought in stay, and so does the cursor. The states a re-read wrote stay
 too; to change what a word says, change the table and run `--states` again.
 
-### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517)
+### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517, cc-523)
 
 What our Illinois legislators and the governor raised for state office, by two-year cycle, and who
 gave it. The code is `packages/data/src/pipelines/state-campaign/`: `rules.ts` says what a line means,
-`files.ts` fetches and reads, `plan.ts` adds up, `store.ts` compares and writes, `index.ts` runs. By
-hand: `pnpm --filter @civitics/data data:state-campaign:il`.
+`reviewed.ts` holds the committees a person has decided, `files.ts` fetches and reads, `plan.ts` adds
+up, `store.ts` compares and writes, `index.ts` runs. By hand: `pnpm --filter @civitics/data data:state-campaign:il`.
 
-**Where it is.** On the clone alone, loaded from the files of 2026-12-28: 1,052 rows of totals for 171
-officials, and 86,423 donor rows, 12.7 MB together. Its two tables are not a migration: the file is held at
+**Where it is.** On the clone alone, loaded from the files of 2026-12-30: 1,093 rows of totals for all 178
+officials, and 89,830 donor rows, 13.9 MB together. Its two tables are not a migration: the file is held at
 `supabase/held/fix1563_state_campaign_money.sql`. No page reads them.
 
 **The source** is seven of the files at
@@ -8400,7 +8400,7 @@ officials, and 86,423 donor rows, 12.7 MB together. Its two tables are not a mig
 1.3 GB, made new each morning at about 14:10Z. No key and no fee. **They hold donors' home addresses.**
 The code steps over address, occupation and employer cells by offset and never makes a string of one.
 The files stay in the temp folder they went to: never commit one, cut a fixture from one, or upload one.
-The run does not delete the folder; do that when you are done with it.
+When you are done with them, `--remove` takes them away (below).
 
 By statute ([10 ILCS 5/9-17](https://www.ilga.gov/documents/legislation/ilcs/documents/001000050K9-17.htm))
 nobody may sell or use what is copied from the reports to solicit contributions or for business
@@ -8430,18 +8430,26 @@ What each column holds is in its COMMENT. Three things to know before printing o
 - **Whose committee:** office, district and party must match the state's candidate record, with an
   election for that seat: its last winner, or someone on its next ballot. Then the name must agree.
   Never the name alone. A committee tied to two names, or matched to two of our officials, is nobody's.
+- **A reviewed committee** is one a person has said is an official's own where that rule stops at the name.
+  `reviewed.ts` has seven, all decided by Craig on 2026-12-28, keyed by the OpenStates id because
+  `officials.id` differs between the clone and prod. A row replaces the name check and nothing else: the
+  state's record on that committee must still name the office, district and party, with an election for the
+  seat, and the official has that committee alone. A row that no longer fits is not taken, and the run prints
+  `reviewed, not taken` with the state's record. To add one, add a row with who decided it and when.
 - **A donor is a name.** Two people of one name who gave to one official in one cycle are one row. The
   spelling shown is the newest gift's.
 - **Its kind:** `candidate`, a person whose name reads as the official's; `person`, filed with a first name;
   `committee`, when most of its dollars were filed as transfers in; `organization`, the rest.
 - **The candidate's own money** is what a person of the official's name gave or lent to the official's own
-  committee. Nicknames count, and "Jr." and "Sr." are ignored, so a parent of the same name counts too: on the
-  clone four donors filed as "Sr." do (Sims, Coffey, Harris, McClure), for $7,000 together.
+  committee. Nicknames count. A donor filed "Sr.", "Jr.", "II", "III" or "IV" is another person, unless the
+  official's own name has the same: our name for them, or else the state's candidate record, because ours
+  mostly leave it out (Elgie Sims is "Sims, Jr" there). A donor filed with none is the official. Four donors
+  filed "Sr." are people by this rule (for Sims, Coffey, Harris and McClure), $7,000 together.
 - **`itemized_agrees`** is false where our sum of the itemized rows is not the state's. The row is kept.
 
-**The seven not loaded** are in
-[`docs/audits/2026-12-28-il-campaign-money-not-loaded.md`](audits/2026-12-28-il-campaign-money-not-loaded.md),
-with why, for Craig's verdicts. Every run prints its own list.
+**What the seven were decided on** is in
+[`docs/audits/2026-12-28-il-campaign-money-not-loaded.md`](audits/2026-12-28-il-campaign-money-not-loaded.md).
+Every run prints the officials it has no committee for, with why.
 
 **The switch.** A run writes only while `pipeline_state` `state_campaign_il_apply` reads exactly
 `{"enabled": true}`. Otherwise it is dry: it prints the plan and writes nothing, no `data_sync_log` row
@@ -8454,14 +8462,16 @@ run over the same files writes nothing. It vacuums both tables after, and leaves
 
 **When a run refuses,** it writes nothing and exits 1:
 
-- a file whose columns have changed, or seven files of two days (fetched across a morning's remake);
+- a file whose columns have changed, a folder whose fetch has not finished, or seven files of two days
+  (fetched across a morning's remake);
 - under 6,000,000 receipts, or more than one in a thousand without the cells they should have;
 - under 160 officials with a committee, of Illinois's 178 seats, or under nine in ten of the totals since 2012
   equal to the state's.
 
 **January.** The rule reads from the day which elections seat an office. The legislature turns over on the
 second Wednesday of January (2027-01-13) and the governor on the second Monday. From that day the winners of
-2026 hold the seats, and only 145 of today's 178 rows match, so the run refuses and last month's rows stay
+2026 hold the seats, and only 145 of today's 178 rows match by the rule, with at most the seven reviewed
+beside them, so the run refuses and last month's rows stay
 until `data:states` has brought the new members, whom the state's list may name weeks late. A legislator who
 has left reads active until the pass in §Who serves in a state legislature is switched on. This run stores
 nothing for them, because they match no seat, and their earlier rows go.
@@ -8472,19 +8482,32 @@ whatever the switch says. `--plan <file>` writes the counts, the unmatched and e
 `data:state-campaign:il:prod` runs against prod under the supervised session's claim; with `--dry-run` it
 takes none. `:ci` is the workflow's: it gives way to a held session just before its write, with a `skipped` row.
 
+**The fetch, in sittings.** `--fetch <minutes>` fetches and does nothing else, and opens no database. At its
+bound it stops, prints the folder, each file's bytes of its whole and what is left, and exits 0. Give it that
+folder with `--dir` and it goes on from the bytes there; it asks for no whole file again. A file the state has
+remade since starts again, and if that makes two days it says so: remove the folder and start over. It will not
+fetch into a folder that holds anything else. The state remakes the files at about 14:10Z, so start after that.
+
+**The removal.** `--remove --dir <folder>` deletes the seven files and their `.headers`, then the folder. It
+refuses a folder that holds anything else, and does nothing there.
+
 **What a runner needs.** 1.3 GB of disk, about 560 MB of memory, and under a minute of work. The rest is the
-state's server: about 25 minutes, because it gives one client about 0.8 MB a second.
+state's server: about 25 minutes. The fetch asks for six pieces at once, because the site's speed is not one
+thing: on 2026-12-28 it gave a client 0.8 MB a second over one connection or four, and on 2026-12-30 it gave
+0.15 to each connection and 0.95 to six.
 
 **The order for prod.** Each step waits for the one before it.
 
 1. `git mv` the held file into `supabase/migrations/` under the next version, change its header's first
    paragraph and `fix1563-state-campaign-ddl.test.ts`'s first case to say so, and push it as class P
    (`pnpm db:push:prod`). Its revert goes to `scripts/`.
-2. From the primary's `packages/data`, `pnpm run data:state-campaign:il:prod -- --dry-run`. It fetches the files
-   and prints their folder. Read the counts, the unmatched, and the governor's five cycles against the audit.
+2. From the primary's `packages/data`, after 14:15Z, `pnpm run data:state-campaign:il -- --fetch 9`. It prints
+   the folder. Again with `--dir <that folder>` until it says all seven are whole: three or four sittings. Then
+   `pnpm run data:state-campaign:il:prod -- --dry-run --dir <that folder>`. Read the counts (`reviewed` is 7, and
+   no line says `reviewed, not taken`), the officials not loaded, and the governor's five cycles against the audit.
 3. `scripts/state-campaign-il-switch-on.sql`, by the gated line in its header.
 4. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "Illinois state campaign money" --then "pnpm run data:state-campaign:il:prod -- --dir <that folder>"`.
-   Then step 2 again with `--dir`: it plans nothing. Delete the folder.
+   Then step 2's dry run again: it plans nothing. Then `pnpm run data:state-campaign:il -- --remove --dir <that folder>`.
 5. The workflow, `.github/workflows/state-campaign-il.yml`. It starts by hand only. Run it once: whether the
    state's site answers a GitHub runner is not known. Then give it its monthly slot, a `job_registry` row
    and the canary's line, in one change.
