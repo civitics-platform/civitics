@@ -79,11 +79,13 @@ export function parseReceipt(line) {
 }
 
 const SUFFIX = /\b(jr|sr|ii|iii|iv|md|phd|esq)\b/g;
-/** Lower case, no accents, no punctuation, no generational suffix. */
-export function norm(s) {
-  return (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ").replace(SUFFIX, " ").replace(/\s+/g, " ").trim();
-}
+const GENERATION = /\b(jr|sr|ii|iii|iv)\b/;
+/** Lower case, no accents, no punctuation. */
+const plain = (s) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ");
+/** `plain`, with no suffix of a generation or a degree either. */
+export const norm = (s) => plain(s).replace(SUFFIX, " ").replace(/\s+/g, " ").trim();
+/** The "sr" of "Example, Sr., Pat"; "" when the name says none. */
+export const generationOf = (s) => GENERATION.exec(plain(s))?.[1] ?? "";
 
 const NICK = [["william", "bill", "will", "billy"], ["robert", "bob", "rob", "bobby"], ["michael", "mike"], ["james", "jim", "jimmy"],
   ["thomas", "tom"], ["daniel", "dan", "danny"], ["david", "dave"], ["joseph", "joe"], ["christopher", "chris"], ["matthew", "matt"],
@@ -115,6 +117,16 @@ export function nameCheck(full, last, first) {
     || (a.length === 1 && b[0] === a) || (b.length === 1 && a[0] === b)
     || NICK.some((g) => g.includes(a) && g.includes(b))));
   return ok ? "same" : "surname";
+}
+
+/**
+ * A gift to the official's own committee from a person whose name reads as theirs.
+ * A donor filed "Sr.", "Jr." or "III" where our name for the official does not say
+ * the same is another person; a donor filed with none is the official (cc-523).
+ */
+export function isOwn(official, last, first) {
+  const generation = generationOf(`${last} ${first}`);
+  return first !== "" && nameCheck(official, last, first) === "same" && (generation === "" || generation === generationOf(official));
 }
 
 const PARTY = { democrat: "democratic", republican: "republican" };
@@ -320,13 +332,13 @@ async function main(argv) {
     const mine = own.get(official.id) ?? own.set(official.id, new Map()).get(official.id);
     const cy = mine.get(cycle) ?? mine.set(cycle, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, own: { gifts: 0, loans: 0 }, a1: 0, donors: new Map(), gifts: 0 }).get(cycle);
     cy[r.part] += amount;
-    const isOwn = r.first && nameCheck(official.name, r.last, r.first) === "same";
-    if (isOwn && r.part <= 2) cy.own.gifts += amount;
-    if (isOwn && r.part === 3) cy.own.loans += amount;
+    const theirs = isOwn(official.name, r.last, r.first);
+    if (theirs && r.part <= 2) cy.own.gifts += amount;
+    if (theirs && r.part === 3) cy.own.loans += amount;
     if (doc?.kind === "A-1") cy.a1 += r.part <= 4 ? amount : 0;
     if (r.part <= 2) {
       cy.gifts++;
-      const d = cy.donors.get(name) ?? cy.donors.set(name, { name, org: !r.first, own: !!isOwn, cents: 0, gifts: 0, last: "" }).get(name);
+      const d = cy.donors.get(name) ?? cy.donors.set(name, { name, org: !r.first, own: theirs, cents: 0, gifts: 0, last: "" }).get(name);
       d.cents += amount; d.gifts++; if (r.date > d.last) d.last = r.date;
     }
   }

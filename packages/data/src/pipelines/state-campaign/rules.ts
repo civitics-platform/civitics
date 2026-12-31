@@ -60,11 +60,13 @@ export function parseReceipt(line: string): Receipt | null {
 // ── Names ───────────────────────────────────────────────────────────────────
 
 const SUFFIX = /\b(jr|sr|ii|iii|iv|md|phd|esq)\b/g;
-/** Lower case, no accents, no punctuation, no generational suffix. */
-export function norm(s: string | null | undefined): string {
-  return (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
-    .replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ").replace(SUFFIX, " ").replace(/\s+/g, " ").trim();
-}
+const GENERATION = /\b(jr|sr|ii|iii|iv)\b/;
+/** Lower case, no accents, no punctuation. */
+const plain = (s: string | null | undefined): string => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’.]/g, "").replace(/[^a-z0-9]+/g, " ");
+/** `plain`, with no suffix of a generation or a degree either. */
+export const norm = (s: string | null | undefined): string => plain(s).replace(SUFFIX, " ").replace(/\s+/g, " ").trim();
+/** The "sr" of "Example, Sr., Pat"; "" when the name says none. */
+export const generationOf = (s: string): string => GENERATION.exec(plain(s))?.[1] ?? "";
 
 const NICK = [["william", "bill", "will", "billy"], ["robert", "bob", "rob", "bobby"], ["michael", "mike"], ["james", "jim", "jimmy"],
   ["thomas", "tom"], ["daniel", "dan", "danny"], ["david", "dave"], ["joseph", "joe"], ["christopher", "chris"], ["matthew", "matt"],
@@ -210,8 +212,15 @@ export function donorName(last: string, first: string): { name: string; key: str
   return { name, key: name.toUpperCase() };
 }
 
-/** A gift to the official's own committee from a person whose name reads as theirs. */
-export const isOwn = (official: string, last: string, first: string): boolean => first !== "" && nameCheck(official, last, first) === "same";
+/**
+ * A gift to the official's own committee from a person whose name reads as theirs.
+ * A donor filed "Sr.", "Jr." or "III" where our name for the official does not say
+ * the same is another person; a donor filed with none is the official.
+ */
+export function isOwn(official: string, last: string, first: string): boolean {
+  const generation = generationOf(`${last} ${first}`);
+  return first !== "" && nameCheck(official, last, first) === "same" && (generation === "" || generation === generationOf(official));
+}
 
 export function kindOf(d: Pick<Donor, "own" | "person" | "cents" | "transferCents">): Kind {
   if (d.own) return "candidate";

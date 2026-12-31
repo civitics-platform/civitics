@@ -6,7 +6,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { cents, cycleOf, dsnProblem, matchOfficial, nameCheck, norm, parseReceipt, peopleOf, topN } from "./read-il-campaign-money.mjs";
+import { cents, cycleOf, dsnProblem, generationOf, isOwn, matchOfficial, nameCheck, norm, parseReceipt, peopleOf, topN } from "./read-il-campaign-money.mjs";
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log(`  ✓ ${name}`); };
@@ -58,6 +58,17 @@ test("names: accents, suffixes, nicknames, initials", () => {
   assert.equal(nameCheck("Ana Example", "Example Sample", "Ana"), "same");
   assert.equal(nameCheck("Ana Example", "Example", "Boris"), "surname");
   assert.equal(nameCheck("Ana Example", "Sample", "Ana"), "no");
+});
+
+test("a donor filed Sr. or Jr. is the official only when the official's name says the same", () => {
+  assert.equal(generationOf("O'Example, Sr., José"), "sr");
+  assert.equal(generationOf("Senior Example"), "");
+  assert.equal(isOwn("Ana Example", "Example, Sr.", "Ana"), false);
+  assert.equal(isOwn("Ana Example Jr.", "Example Sr.", "Ana"), false);
+  assert.equal(isOwn("Ana Example Jr.", "Example", "Ana Jr"), true);
+  assert.equal(isOwn("Ana Example", "Example", "Ana"), true);
+  assert.equal(isOwn("Ana Example Jr.", "Example", "Ana"), true);
+  assert.equal(isOwn("Ana Example", "Example", ""), false);
 });
 
 const cand = (id, last, first, party, ...elections) => ({ id, last, first, party, elections: elections.map(([type, year, result]) => ({ type, year, result })) });
