@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526, plan step s2)
+// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 and cc-527, plan
+// steps s2 and s2a)
 //
 //   pnpm cc:runner profile
 //       Build the unattended profile from tracked code, write it to
@@ -7,9 +8,10 @@
 //   pnpm cc:runner sessions
 //       One line a session from `claude agents --json --all`: name, id, reading.
 //   pnpm cc:runner launch --probe "<prompt>" --name cc-probe-<x> [--profile <file>]
-//       Start one background session in the primary checkout with the profile,
-//       and append a line to <promptsDir>/runner/runner.log. --profile names
-//       another file in the runner folder; it has to register the guard too.
+//       Start one background session in the primary checkout with the profile
+//       and no MCP server, and append a line to <promptsDir>/runner/runner.log.
+//       --profile names another file in the runner folder; it has to register
+//       the guard for every tool too.
 //
 // It cannot start a work item. The queue is step s2b of
 // docs/cc/projects/cc-runner.md.

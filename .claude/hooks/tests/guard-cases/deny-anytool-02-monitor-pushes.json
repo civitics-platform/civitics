@@ -1,0 +1,1 @@
+{"tool_name": "Monitor", "tool_input": {"command": "git status && pnpm db:push:prod", "description": "x", "timeout_ms": 300000}}

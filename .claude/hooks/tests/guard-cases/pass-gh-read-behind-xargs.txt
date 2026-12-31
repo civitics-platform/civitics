@@ -1,0 +1,1 @@
+gh run list --json databaseId -q '.[].databaseId' | xargs -n1 gh run view

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // scripts/test-cc-runner.mjs — the CC runner's profile builder, its session
-// reader and its launcher (cc-526). No session is started: `claude` is a
+// reader and its launcher (cc-526, cc-527). No session is started: `claude` is a
 // function handed in.
 //
 // Run:   pnpm cc:runner:test
@@ -39,8 +39,8 @@ eq("every ask rule of the tree's settings is a deny", profile.permissions.deny, 
 eq("and there are some", profile.permissions.deny.length > 0, true);
 eq("auto mode", profile.permissions.defaultMode, "auto");
 eq("no isolation: the session stays where it starts", profile.worktree, { bgIsolation: "none" });
-eq("the guard, for Bash, by an absolute path with forward slashes", profile.hooks.PreToolUse, [
-  { matcher: "Bash", hooks: [{ type: "command", command: 'node "C:/repo/.claude/hooks/unattended-guard-hook.mjs"' }] },
+eq("the guard, for every tool, by an absolute path with forward slashes", profile.hooks.PreToolUse, [
+  { matcher: "*", hooks: [{ type: "command", command: 'node "C:/repo/.claude/hooks/unattended-guard-hook.mjs"' }] },
 ]);
 eq("nothing refers to a shell variable", /\$|%[A-Z_]+%/.test(JSON.stringify(profile)), false);
 eq("whatever would still ask is denied, with or without ask rules", [
@@ -50,7 +50,10 @@ eq("whatever would still ask is denied, with or without ask rules", [
 eq("a repeated ask rule is one deny", buildProfile({ ask: ["Bash(rm *)", "Bash(rm *)"], guardFile }).permissions.deny, ["Bash(rm *)"]);
 eq("the guard file is in the tree", existsSync(join(HERE, "..", GUARD_PATH)), true);
 eq("a profile with the guard may be launched", profileProblem(profile, guardFile), null);
-eq("one without it may not", [{}, null, { hooks: { PreToolUse: [{ matcher: "Write", hooks: profile.hooks.PreToolUse[0].hooks }] } }].map((p) => profileProblem(p, guardFile) !== null), [true, true, true]);
+const guardFor = (matcher) => ({ hooks: { PreToolUse: [{ matcher, hooks: profile.hooks.PreToolUse[0].hooks }] } });
+eq("so may one that leaves the matcher out", [undefined, ""].map((m) => profileProblem(guardFor(m), guardFile)), [null, null]);
+eq("one without it may not", [{}, null].map((p) => profileProblem(p, guardFile) !== null), [true, true]);
+eq("nor one that guards some tools only", ["Write", "Bash", "Bash|Monitor"].map((m) => profileProblem(guardFor(m), guardFile) !== null), [true, true, true]);
 
 console.log("readSession (cc-525's table)");
 for (const [label, s, want] of [
@@ -105,8 +108,8 @@ function fake({ bg = { ok: true, out: "backgrounded · 92d4a35f · cc-probe-a\n"
   return { res, calls, log };
 }
 let f = fake();
-eq("started in the primary, with the name and the profile", f.calls.at(-1), {
-  args: ["--bg", 'Run: node -p "process.cwd()"', "--name", "cc-probe-a", "--settings", "P.json"], cwd: "C:/repo",
+eq("started in the primary, with the name, the profile and no MCP server", f.calls.at(-1), {
+  args: ["--bg", 'Run: node -p "process.cwd()"', "--name", "cc-probe-a", "--settings", "P.json", "--strict-mcp-config", "--no-chrome"], cwd: "C:/repo",
 });
 eq("one JSON line in the log", f.log, [
   '{"at":"2026-12-30T07:00:00.000Z","event":"launch","name":"cc-probe-a","session":"92d4a35f","claude_version":"2.1.358 (Claude Code)"}\n',

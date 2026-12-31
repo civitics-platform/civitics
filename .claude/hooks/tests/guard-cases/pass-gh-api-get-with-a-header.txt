@@ -1,0 +1,1 @@
+gh api -X GET -H "Accept: application/vnd.github.raw" --paginate repos/o/r/contents/README.md

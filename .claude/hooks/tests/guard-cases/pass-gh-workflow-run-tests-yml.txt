@@ -1,0 +1,1 @@
+git push -q origin feature/fix-cc-395 2>&1 | tail -3; gh workflow run tests.yml --ref feature/fix-cc-395 2>&1 | tail -2

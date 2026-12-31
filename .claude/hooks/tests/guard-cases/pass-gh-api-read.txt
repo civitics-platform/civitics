@@ -1,0 +1,1 @@
+gh api "repos/{owner}/{repo}/deployments?per_page=3" --jq '.[] | "\(.id) \(.sha[0:8])"'

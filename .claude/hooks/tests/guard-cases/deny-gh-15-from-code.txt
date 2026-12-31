@@ -1,0 +1,1 @@
+node -e 'require("child_process").execFileSync("gh", ["api", "-X", "POST", "repos/o/r/dispatches"])'

@@ -1,5 +1,5 @@
 // scripts/lib/cc-runner.mjs — the parts of the CC runner that decide something
-// (cc-526, plan step s2). Pure except where a caller hands in `exec`, `write`
+// (cc-526 and cc-527, plan steps s2 and s2a). Pure except where a caller hands in `exec`, `write`
 // and `append`. The CLI is scripts/cc-runner.mjs; scripts/test-cc-runner.mjs
 // pins this file.
 //
@@ -8,6 +8,14 @@
 /** The unattended profile's guard, relative to the primary checkout. */
 export const GUARD_PATH = ".claude/hooks/unattended-guard-hook.mjs";
 const PROBE_PREFIX = "cc-probe-";
+/** Hook matchers that mean every tool. */
+const EVERY_TOOL = [undefined, "", "*"];
+/**
+ * An unattended session starts with no MCP server but the ones Claude Code
+ * builds in, and without the browser one of those (cc-527). No flag drops the
+ * last built-in, so the guard denies every MCP tool by its name as well.
+ */
+export const NO_MCP_FLAGS = ["--strict-mcp-config", "--no-chrome"];
 
 // ── the profile ─────────────────────────────────────────────────────────────
 
@@ -18,6 +26,8 @@ const PROBE_PREFIX = "cc-probe-";
  * `denyInsteadOfPrompting` does the same for a prompt no ask rule foresaw: with
  * it, a session met an ask rule and carried on (cc-526's probe f). Both stay,
  * because the deny rules do not depend on one Claude Code setting.
+ * The guard is registered for EVERY tool: Monitor runs a command too, and an MCP
+ * tool can write prod with none (cc-527). It runs inside subagents as well.
  * Nothing here may depend on a shell variable: one set at launch never reached
  * the hook (cc-525).
  */
@@ -32,20 +42,20 @@ export function buildProfile({ ask = [], guardFile }) {
     worktree: { bgIsolation: "none" },
     hooks: {
       PreToolUse: [
-        { matcher: "Bash", hooks: [{ type: "command", command: `node "${guardFile.replace(/\\/g, "/")}"` }] },
+        { matcher: "*", hooks: [{ type: "command", command: `node "${guardFile.replace(/\\/g, "/")}"` }] },
       ],
     },
   };
 }
 
-/** Why a profile must not be launched with, or null. A session without the guard is not unattended-safe. */
+/** Why a profile must not be launched with, or null. A session without the guard on every tool is not unattended-safe. */
 export function profileProblem(profile, guardFile) {
   const want = guardFile.replace(/\\/g, "/");
   const pre = profile?.hooks?.PreToolUse;
   const named =
     Array.isArray(pre) &&
-    pre.some((m) => m?.matcher === "Bash" && Array.isArray(m.hooks) && m.hooks.some((h) => String(h?.command).includes(want)));
-  return named ? null : `the profile does not register the guard hook ${want}`;
+    pre.some((m) => m && EVERY_TOOL.includes(m.matcher) && Array.isArray(m.hooks) && m.hooks.some((h) => String(h?.command).includes(want)));
+  return named ? null : `the profile does not register the guard hook ${want} for every tool`;
 }
 
 // ── sessions ────────────────────────────────────────────────────────────────
@@ -110,7 +120,7 @@ export function launchProbe({ name, prompt, profileFile, primary, exec, append, 
   if (problem) return { ok: false, problem };
   const version = exec(["--version"], { cwd: primary });
   const at = now().toISOString();
-  const res = exec(["--bg", prompt, "--name", name, "--settings", profileFile], { cwd: primary });
+  const res = exec(["--bg", prompt, "--name", name, "--settings", profileFile, ...NO_MCP_FLAGS], { cwd: primary });
   const session = launchedId(res.out);
   append(`${JSON.stringify({ at, event: "launch", name, session, claude_version: version.ok ? version.out.trim() : null })}\n`);
   if (!res.ok || !session) return { ok: false, session, problem: `claude --bg did not report a session: ${String(res.out ?? "").trim().slice(0, 400)}` };

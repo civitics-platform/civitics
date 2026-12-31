@@ -1,0 +1,1 @@
+gh api --method "$M" repos/{owner}/{repo}/pulls/4/merge

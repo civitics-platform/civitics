@@ -1,0 +1,1 @@
+gh api -XDELETE repos/{owner}/{repo}/git/refs/heads/x

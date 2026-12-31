@@ -1,0 +1,1 @@
+gh run list -L 1 && gh api --method=PUT repos/{owner}/{repo}/pulls/4/merge --input body.json

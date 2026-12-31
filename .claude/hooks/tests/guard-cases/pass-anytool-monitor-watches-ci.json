@@ -1,0 +1,1 @@
+{"tool_name": "Monitor", "tool_input": {"command": "until gh run view 1 --json status -q .status | grep -q completed; do sleep 30; done", "description": "x", "timeout_ms": 300000}}

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// .claude/hooks/unattended-guard-hook.mjs — PreToolUse guard for unattended runs (cc-526).
+// .claude/hooks/unattended-guard-hook.mjs — PreToolUse guard for unattended runs
+// (cc-526, cc-527).
 //
-// It only DENIES. It never allows and never asks: a command it has no rule for
+// It only DENIES. It never allows and never asks: a call it has no rule for
 // gets no output, and Claude Code's normal permission flow decides. It is
 // registered in no settings file of this tree; only the profile that
 // `pnpm cc:runner profile` builds names it, so a hand-started session never
@@ -9,7 +10,16 @@
 // compound-allow-hook.mjs cannot undo one.
 //
 // An unattended run may write the repo and read prod. It may not write prod,
-// start a workflow or merge a PR, and nobody is there to ask. Denied:
+// start a workflow or merge a PR, and nobody is there to ask. The profile
+// registers this hook for every tool, not for Bash alone. Two rules read a
+// tool's name:
+//
+//   mcp      any MCP tool, by its name's shape and not by a list of servers
+//   session  a tool that starts a session or a schedule, or hands work to a
+//            session this guard is not in. A subagent stays, because hooks run
+//            inside it too; one started in the cloud (isolation: remote) does not.
+//
+// The rest read the `command` of whatever tool carries one (Bash, Monitor):
 //
 //   push   runs db:push:prod, db-push-prod or `supabase db push`
 //   flag   carries --yes-i-mean-prod or --allow-prod
@@ -17,7 +27,9 @@
 //   query  runs db-query.mjs --prod with no --timeout, or with a zero one
 //          (a read without it sets no statement timeout, FIX-1438)
 //   psql   aims psql at a host that is not local, or at one it cannot read
-//   gh     runs gh workflow run, gh run cancel or gh pr merge
+//   gh     runs any gh verb but the reads in GH_READS, `gh api` as a GET with no
+//          field or body, and `gh workflow run tests.yml`: that one runs CI on a
+//          branch, and holds no secret and no database
 //
 // push, query, psql and gh look at what a command RUNS: `grep db:push:prod`
 // passes. flag and env look at everything it NAMES: `grep -- --allow-prod` does
@@ -30,8 +42,7 @@
 // a command handed over as text: bash -c, eval, node -e, `--then "…"`.
 //
 // It is a guard rail for a cooperating agent, not a sandbox. It does not see
-// what a script file does once it is run, and it is registered for Bash alone:
-// an MCP tool or another tool that runs commands is not its business.
+// what a script file does once it is run.
 //
 // Anything it cannot read, it denies. Cases: tests/guard-cases/, run by
 // `pnpm hook:guard:test`.
@@ -40,15 +51,40 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// What the agent is told to do: /cc's standing reading of a refused command.
+// What the agent is told to do. Most of what past runs would have been denied
+// only wrote a file whose text names a denied thing (68 of 127, cc-526), so that
+// comes first; then /cc's standing reading of a refused command.
+const WROTE_A_FILE = "If the command only wrote text into a file, write that file with the file tool and do not list it.";
 const ADVICE =
-  "Stop this command and do not try another way to do the same thing. Carry on if the item can complete without it, " +
-  "and name the command in the report's stopped_items.";
+  `${WROTE_A_FILE} Otherwise stop this command and do not try another way to do the same thing: carry on if the item can ` +
+  "complete without it, and name the command in the report's stopped_items.";
+const TOOL_ADVICE =
+  "Do not try another way to do the same thing. Carry on if the item can complete without it, and name the call in the " +
+  "report's stopped_items.";
 
 class Denied extends Error {}
 const deny = (why) => {
   throw new Denied(why);
 };
+
+// ── mcp, session: what a tool is ────────────────────────────────────────────
+
+const STARTS_SESSIONS = new Map([
+  ["RemoteTrigger", "it starts sessions in the cloud"],
+  ["CronCreate", "it starts a schedule"],
+  ["ScheduleWakeup", "it starts a schedule"],
+  ["SendMessage", "it hands work to other sessions, and they may have no guard"],
+  ["SendToProject", "it starts work in a cloud project"],
+  ["Workflow", "it starts agents from a script this guard does not read"],
+]);
+
+function checkTool(name, input) {
+  if (/^mcp__|Mcp/.test(name)) deny(`${name} is an MCP tool, and an unattended run has none`);
+  if (STARTS_SESSIONS.has(name)) deny(`${name} is closed to an unattended run: ${STARTS_SESSIONS.get(name)}`);
+  if (typeof input?.isolation === "string" && input.isolation !== "worktree") {
+    deny(`${name} with isolation "${input.isolation}" starts a session this guard is not in; start it without isolation`);
+  }
+}
 
 // ── a small bash reader ─────────────────────────────────────────────────────
 // Script → segments, one per simple command. A segment has:
@@ -67,6 +103,7 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
   let pending = [];
   let redirect = false;
   let parens = 0;
+  let [wordStart, wordEnd, redirected] = [-1, -1, false]; // the last word read
   let i = start;
   const end = (piped = false) => {
     if (seg.words.length || seg.redirs.length || seg.heredocs.length || seg.subs.length) segs.push(seg);
@@ -124,6 +161,8 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
       parens = Math.max(0, parens - 1);
       end();
     } else if (c === "<" || c === ">") {
+      // `2>&1`: digits that touch the redirect are a file descriptor, not a word.
+      if (wordEnd === i && /^\d+$/.test(src.slice(wordStart, i)) && !redirected) seg.words.pop();
       if (src[i + 1] === "(") {
         const sub = parse(src, i + 2, true, depth + 1);
         seg.subs.push(sub.segs);
@@ -148,6 +187,7 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
     } else {
       const w = readWord(src, i, depth);
       if (w.i === i) throw new Error(`stuck at character ${i}`);
+      [wordStart, wordEnd, redirected] = [i, w.i, redirect];
       i = w.i;
       (redirect ? seg.redirs : seg.words).push(w.word);
       seg.subs.push(...w.word.subs);
@@ -368,16 +408,62 @@ function checkRuns(words, vars) {
         deny("it runs db-query.mjs --prod with no --timeout, so nothing bounds the read");
       }
     }
-    if (b === "gh") {
-      const verbs = [];
-      for (let j = 0; j < rest.length; j++) {
-        if (["-R", "--repo", "--hostname"].includes(rest[j])) j++;
-        else if (!rest[j].startsWith("-")) verbs.push(rest[j]);
-      }
-      const two = verbs.slice(0, 2).join(" ");
-      if (["workflow run", "run cancel", "pr merge"].includes(two)) deny(`it runs gh ${two}`);
-    }
+    // The program itself, or handed to another one: `xargs gh run cancel`.
+    if (b === "gh" && (k === 0 || GH_NOUNS.test(ghVerbs(rest)[0]))) checkGh(rest);
     if (b === "psql") checkPsql(rest, vars);
+  }
+}
+
+// Every verb past unattended runs used, and the reads beside them (cc-527's
+// census). A verb that is not here is denied, so a new one is a decision.
+const GH_READS = new Set([
+  "run list", "run view", "run watch", "workflow list", "workflow view", "pr list", "pr view", "pr checks", "pr diff",
+  "auth status", "repo view", "secret list", // secret list prints names, never a value
+]);
+const GH_NOUNS = new RegExp(
+  "^(?:agent-task|alias|api|attestation|auth|browse|cache|codespace|config|copilot|extension|gist|gpg-key|issue|label|org|pr|" +
+    "project|release|repo|ruleset|run|search|secret|ssh-key|status|variable|workflow)$",
+);
+const GH_API_VALUE = new Set(["-H", "--header", "-q", "--jq", "-t", "--template", "-p", "--preview", "--cache", "--hostname"]);
+
+/** The words of a gh command that are no flag, nor the value of one that may come before the verb. */
+function ghVerbs(args) {
+  const out = [];
+  for (let j = 0; j < args.length; j++) {
+    if (["-R", "--repo", "--hostname"].includes(args[j])) j++;
+    else if (!args[j].startsWith("-")) out.push(args[j]);
+  }
+  return out;
+}
+
+function checkGh(args) {
+  const verbs = ghVerbs(args);
+  if (!verbs.length) return; // gh --version, command -v gh
+  if (verbs[0] === "api") return checkGhApi(args.slice(args.indexOf("api") + 1));
+  const two = verbs.slice(0, 2).join(" ");
+  if (two === "workflow run") {
+    const rest = args.slice(args.indexOf("run") + 1);
+    const left = rest.filter((a, j) => !/^(--ref|-r)(=|$)/.test(a) && !["--ref", "-r"].includes(rest[j - 1]));
+    if (left.join(" ") !== "tests.yml" || args[0] !== "workflow") {
+      deny("it starts a workflow; the only one an unattended run may start is `gh workflow run tests.yml --ref <branch>`");
+    }
+  } else if (!GH_READS.has(two)) {
+    deny(`it runs gh ${two}, which is not one of the gh reads an unattended run may make`);
+  } else if (two === "auth status" && args.some((a) => /^(-[a-z]*t|--show-token)/.test(a))) {
+    deny("it prints the GitHub token");
+  }
+}
+
+function checkGhApi(args) {
+  const write = (what) => deny(`it runs gh api with ${what}; an unattended run may only read with it`);
+  for (let j = 0; j < args.length; j++) {
+    const a = args[j];
+    const method = /^(?:--method(?:=|$)|-i*X=?)([\s\S]*)$/.exec(a);
+    if (method) {
+      const verb = method[1] || (args[++j] ?? "");
+      if (verb.toUpperCase() !== "GET") write(`the method ${verb || "(none)"}`);
+    } else if (/^(-i*[fF]|--(field|raw-field|input)(=|$))/.test(a)) write(a.split("=")[0]);
+    else if (GH_API_VALUE.has(a)) j++;
   }
 }
 
@@ -433,8 +519,10 @@ function checkCode(code) {
   if (/\bdb-push-prod\b/.test(code)) pushDeny("code naming db-push-prod");
   if (new RegExp(`\\bsupabase${sep}db${sep}push\\b`).test(code)) pushDeny("supabase db push from code");
   if (/\bdb-query\b/.test(code) && /--prod\b/.test(code) && !/--timeout\b/.test(code)) deny("it runs db-query.mjs --prod from code with no --timeout");
-  const gh = new RegExp(`\\bgh${sep}(?:workflow${sep}run|run${sep}cancel|pr${sep}merge)\\b`).exec(code);
-  if (gh) deny(`it runs ${gh[0]} from code`);
+  for (const m of code.matchAll(new RegExp(`(?<![\\w./-])gh${sep}([a-z][^;)\\n]*)`, "g"))) {
+    const words = m[1].split(new RegExp(sep)).filter(Boolean);
+    if (GH_NOUNS.test(words[0])) checkGh(words);
+  }
   if (/\bpsql\b/.test(code)) for (const m of code.matchAll(/postgres(?:ql)?:\/\/[^\s"'`]*/gi)) checkPsql([m[0]], new Map());
 }
 
@@ -584,6 +672,11 @@ function visit(segs, vars, prose = false, depth = 0) {
 function verdict(raw) {
   try {
     const input = JSON.parse(raw);
+    try {
+      checkTool(String(input?.tool_name ?? ""), input?.tool_input);
+    } catch (e) {
+      return `${e.message}. ${TOOL_ADVICE}`;
+    }
     const command = input?.tool_input?.command;
     if (typeof command !== "string") return null;
     sessionCwd = typeof input.cwd === "string" ? input.cwd : null;
@@ -592,8 +685,8 @@ function verdict(raw) {
   } catch (e) {
     if (e instanceof Denied) return `${e.message}. ${ADVICE}`;
     return (
-      `the guard could not read it (${e.message}). Write the same command more simply; if that is refused too, ` +
-      "carry on without it and name it in the report's stopped_items."
+      `the guard could not read it (${e.message}). ${WROTE_A_FILE} Otherwise write the same command more simply; if that is ` +
+      "refused too, carry on without it and name it in the report's stopped_items."
     );
   }
 }

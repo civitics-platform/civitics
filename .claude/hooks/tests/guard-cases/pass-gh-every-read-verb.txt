@@ -1,0 +1,13 @@
+gh run list -L 1
+gh run view 1 --log-failed
+gh run watch 1 --exit-status
+gh workflow list
+gh workflow view tests.yml
+gh pr list
+gh pr view 4
+gh pr checks 4
+gh pr diff 4
+gh auth status
+gh repo view --json name
+gh secret list
+command -v gh && gh --version

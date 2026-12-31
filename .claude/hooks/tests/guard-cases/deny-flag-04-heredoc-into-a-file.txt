@@ -1,0 +1,3 @@
+cat > docs/audits/x.md <<'EOF'
+The landing ran with --allow-prod.
+EOF
