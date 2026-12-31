@@ -1,5 +1,5 @@
 // scripts/lib/cc-queue.mjs — which work item the CC runner starts, and what each
-// one's state is (cc-528, plan step s2b). Pure: no file is read and no command is
+// one's state is (cc-528 and cc-529, plan step s2b). Pure: no file is read and no command is
 // run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
 // scripts/test-cc-queue.mjs pins every rule, state and timeout.
 
@@ -16,11 +16,12 @@ export const BOUNDARY_CLOSED = false;
 
 export const DEFAULT_MAX_PARALLEL = 2;
 const MIN = 60_000;
-/** Decision D's timeouts. */
-export const LIMITS = { start: 10 * MIN, input: 30 * MIN, idle: 10 * MIN, long: 240 * MIN };
+/** How long each may last: decision D of cc-528; `done` with no report, G of cc-529. */
+export const LIMITS = { start: 10 * MIN, input: 30 * MIN, idle: 10 * MIN, done: 30 * MIN, long: 240 * MIN };
 
 /** Every state, in the order `status` prints them: what needs a look comes last. */
 export const STATES = [
+  "landed",
   "awaiting review",
   "landed · verify FAILs",
   "yours",
@@ -33,7 +34,7 @@ export const STATES = [
   "stopped · not working",
   "needs input",
 ];
-export const LANDED = new Set(["awaiting review", "landed · verify FAILs"]);
+export const LANDED = new Set(["landed", "awaiting review", "landed · verify FAILs"]);
 
 /** Why nothing may be started, or null when the runner is live (decision F). */
 export function liveProblem({ switchOn, config = {}, boundaryClosed = BOUNDARY_CLOSED }) {
@@ -172,7 +173,9 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
 
     if (item.report && !files.running) {
       const v = verify[n];
-      if (v?.fail) add("landed · verify FAILs", `${v.fail} FAIL: ${v.first}`);
+      // A review is owed from minCc up. With no minCc, or under it, nobody owes one.
+      if (config.minCc === undefined || n < config.minCc) add("landed");
+      else if (v?.fail) add("landed · verify FAILs", `${v.fail} FAIL: ${v.first}`);
       else add("awaiting review");
       continue;
     }
@@ -193,7 +196,8 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
     }
 
     // In flight. Only a session the runner started (.launch) is ever timed out.
-    const waits = reading === "needs input" || reading === "stopped · not working";
+    const over = reading === "done" && !item.report;
+    const waits = over || reading === "needs input" || reading === "stopped · not working";
     if (waits) nextSeen[n] = seen[n]?.reading === reading ? seen[n] : { reading, at: now };
     const waited = waits ? now - nextSeen[n].at : 0;
     if (reading === "needs input") {
@@ -205,8 +209,8 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
       if (files.launch && !item.report && waited >= LIMITS.idle) actions.push({ do: "mark", n, reason: "ended without a report" });
     } else if (files.running) {
       const long = since(files.running.started_at, now) > LIMITS.long ? " · long" : "";
-      const over = reading === "done" && !item.report ? " · its session reads done, and there is no report" : "";
-      add("running", `${ran}${long}${over}`);
+      add("running", `${ran}${long}${over ? " · its session reads done, and there is no report" : ""}`);
+      if (files.launch && over && waited >= LIMITS.done) actions.push({ do: "mark", n, reason: "ended without a report" });
     } else {
       const waiting = since(files.launch.launched_at, now);
       add("starting", elapsed(waiting));

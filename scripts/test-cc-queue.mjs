@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/test-cc-queue.mjs — the CC runner's queue (cc-528): every rule of
+// scripts/test-cc-queue.mjs — the CC runner's queue (cc-528, cc-529): every rule of
 // decide() failing alone, every state, every timeout; then the commands, in a
 // folder of this test's own with a stand-in for claude. No session is started or
 // stopped, and prod's session:held is never read.
@@ -39,6 +39,7 @@ const RUNNING = { running: { started_at: ago(12) } };
 const LAUNCHED = { launch: { session: "aaaaaaa1", launched_at: ago(20) } };
 const WAITING = { id: "aaaaaaa1", name: "cc-900", status: "waiting", state: "blocked", waitingFor: "permission prompt" };
 const IDLE = { id: "aaaaaaa1", name: "cc-900", status: "idle", state: "working" };
+const DONE = { id: "aaaaaaa1", name: "cc-900", status: "idle", state: "done" };
 const BUSY = { id: "aaaaaaa1", name: "cc-900", status: "busy", state: "working" };
 
 console.log("decide: the rules, each failing alone");
@@ -59,7 +60,7 @@ for (const [label, it, over, want, why] of [
   ["4 a .stopped", item(900, { files: { stopped: { reason: "never started" } } }), {}, "stopped", "never started"],
   ["4 a .running", item(900, { files: RUNNING }), {}, "running", "0:12"],
   ["4 a .launch", item(900, { files: { launch: { launched_at: ago(2) } } }), {}, "starting", "0:02"],
-  ["4 a report", item(900, { report: true }), {}, "awaiting review", ""],
+  ["4 a report", item(900, { report: true }), {}, "landed", ""],
   ["8 a dependency whose report has a FAIL", item(900, { fm: { when: "after cc-801" } }), {}, "held", "cc-801's report has 2 FAIL"],
   ["8 a dependency not verified", item(900, { fm: { when: "after cc-800" } }), { verify: {} }, "held", "cc-800's report has not been verified"],
   ["9 under minCc", item(900), { config: { minCc: 901 } }, "held", "under minCc 901"],
@@ -122,18 +123,21 @@ console.log("decide: the states not met above");
 eq("yours: supervised, whatever else holds", state(run([item(900, { fm: { attended: "supervised", posture: "prod-writes" } })]), 900), ["yours", "any time"]);
 r = run([landing], { sessions: [{ ...WAITING, name: "cc-880", id: "bbbbbbb1" }] });
 eq("yours while it runs, and never timed out", [state(r, 880), r.actions], [["yours", "running 0:12"], []]);
-eq("landed · verify FAILs", state(run([item(801, { report: true })]), 801), ["landed · verify FAILs", "2 FAIL: commit abc is on origin/main"]);
-eq("a supervised run that landed awaits review too", state(run([item(800, { report: true, fm: { attended: "supervised" } })]), 800)[0], "awaiting review");
+const reported = (n, minCc, over = {}) => state(run([item(n, { report: true, ...over })], { config: { minCc } }), n);
+eq("landed · verify FAILs, at minCc", reported(801, 801), ["landed · verify FAILs", "2 FAIL: commit abc is on origin/main"]);
+eq("awaiting review, at minCc and above it", [reported(800, 800), reported(800, 799)], [["awaiting review", ""], ["awaiting review", ""]]);
+eq("a supervised run that landed awaits review too", reported(800, 800, { fm: { attended: "supervised" } })[0], "awaiting review");
+eq("under minCc, or with none, a report is landed, whatever it verifies as", [reported(800, 801), reported(801, 802), reported(800), reported(801)], Array(4).fill(["landed", ""]));
 eq(".reviewed: no state", run([item(900, { report: true, files: { reviewed: {} } })]).states, []);
 eq("no front matter: no state", run([{ n: 100, hasFrontMatter: false, fm: null, problems: [], report: true, files: {} }]).states, []);
 eq("running past four hours is long, and is left alone", (() => {
   const x = run([item(900, { files: { ...LAUNCHED, running: { started_at: ago(241) } } })], { sessions: [BUSY] });
   return [state(x, 900), x.actions];
 })(), [["running", "4:01 · long"], []]);
-eq("a session that reads done with no report is shown, and is left alone", (() => {
-  const x = run([item(900, { files: { ...LAUNCHED, ...RUNNING } })], { sessions: [{ ...BUSY, status: "idle", state: "done" }] });
-  return [state(x, 900), x.actions];
-})(), [["running", "0:12 · its session reads done, and there is no report"], []]);
+eq("a session that reads done with no report is shown", (() => {
+  const x = run([item(900, { files: { ...LAUNCHED, ...RUNNING } })], { sessions: [DONE] });
+  return [state(x, 900), x.actions, x.seen];
+})(), [["running", "0:12 · its session reads done, and there is no report"], [], { 900: { reading: "done", at: NOW } }]);
 eq("every state has a fixture", STATES.filter((s) => !readFileSync(new URL(import.meta.url), "utf8").includes(`"${s}"`)), []);
 
 console.log("decide: the timeouts");
@@ -141,7 +145,7 @@ const launched = (min) => run([item(900, { files: { launch: { session: "aaaaaaa1
 eq("a .launch with no .running: 9 minutes, then 10", [launched(9), launched(10)], [[], [{ do: "mark", n: 900, reason: "never started" }]]);
 const both = { ...LAUNCHED, ...RUNNING };
 const timed = (session, min, over = {}) => {
-  const reading = session === WAITING ? "needs input" : "stopped · not working";
+  const reading = { [WAITING.state]: "needs input", [IDLE.state]: "stopped · not working", [DONE.state]: "done" }[session.state];
   const x = run([item(900, { files: both, ...over })], { sessions: [session], seen: { 900: { reading, at: NOW - min * 60_000 } } });
   return [state(x, 900), x.actions];
 };
@@ -150,7 +154,12 @@ eq("needs input for 30: its session is stopped", timed(WAITING, 30), [["needs in
 eq("not working for 9 minutes", timed(IDLE, 9), [["stopped · not working", "for 0:09"], []]);
 eq("not working for 10, no report", timed(IDLE, 10), [["stopped · not working", "for 0:10"], [{ do: "mark", n: 900, reason: "ended without a report" }]]);
 eq("not working for 10, with its report on main", timed(IDLE, 10, { report: true })[1], []);
-eq("a run nobody launched here is never timed out", [timed(WAITING, 99, { files: RUNNING })[1], timed(IDLE, 99, { files: RUNNING })[1]], [[], []]);
+const doneFor = "0:12 · its session reads done, and there is no report";
+eq("done for 29 minutes, no report", timed(DONE, 29), [["running", doneFor], []]);
+eq("done for 30, no report", timed(DONE, 30), [["running", doneFor], [{ do: "mark", n: 900, reason: "ended without a report" }]]);
+eq("done for 30, with its report on main", timed(DONE, 30, { report: true }), [["running", "0:12"], []]);
+eq("and once marked it holds the floor no longer", starts(run([item(900, { files: { ...both, stopped: { reason: "ended without a report" } } }), item(901)], { sessions: [DONE] })), [901]);
+eq("a run nobody launched here is never timed out", [WAITING, IDLE, DONE].map((s) => timed(s, 99, { files: RUNNING })[1]), [[], [], []]);
 r = run([item(900, { files: both })], { sessions: [WAITING], seen: { 900: { reading: "stopped · not working", at: NOW - 3_600_000 } } });
 eq("another reading starts the clock again", [r.actions, r.seen], [[], { 900: { reading: "needs input", at: NOW } }]);
 eq("a session back at work forgets it", run([item(900, { files: both })], { sessions: [BUSY], seen: r.seen }).seen, {});
@@ -170,9 +179,9 @@ eq("no config", readConfig(null), { maxParallel: 2 });
 eq("a config with PowerShell's BOM", readConfig('\uFEFF{"maxParallel":1,"minCc":529}'), { maxParallel: 1, minCc: 529 });
 eq("a config that is not one", ["{", "[]", '{"minCc":"529"}', '{"maxParallel":0}'].map((t) => typeof readConfig(t).problem), ["string", "string", "string", "string"]);
 eq("elapsed", [elapsed(0), elapsed(59 * 60_000), elapsed(223 * 60_000), elapsed(Number.NaN)], ["0:00", "0:59", "3:43", "?"]);
-r = run([item(800, { report: true }), other(), item(900)]);
-eq("the table: landed first, running last", tableLines(r.states), ["cc-800   awaiting review", "cc-900   held             cc-880 in flight, and neither names the other", "cc-880   running          0:12"]);
-eq("the counts", [countsLine(r.states), countsLine([])], ["3 items: 1 awaiting review, 1 held, 1 running", "0 items: none"]);
+r = run([item(799, { report: true }), item(800, { report: true }), other(), item(900)], { config: { minCc: 800 } });
+eq("the table: landed first, running last", tableLines(r.states), ["cc-799   landed", "cc-800   awaiting review", "cc-900   held             cc-880 in flight, and neither names the other", "cc-880   running          0:12"]);
+eq("the counts", [countsLine(r.states), countsLine([])], ["4 items: 1 landed, 1 awaiting review, 1 held, 1 running", "0 items: none"]);
 eq("an action in words", [{ do: "start", n: 9 }, { do: "stop", n: 9, reason: "r" }, { do: "mark", n: 9, reason: "r" }].map(actionText), ["start cc-9", "stop cc-9: r", "mark as stopped cc-9: r"]);
 
 // ── the commands ────────────────────────────────────────────────────────────
@@ -299,8 +308,8 @@ const day = await ticks(w, "watch --dry-run", [
 eq("a second watch refuses while the first holds the lock", [second[0].startsWith(`REFUSED a watch is already running: process ${process.pid}`), second[1]], [true, true]);
 eq("a tick where nothing changed prints nothing", day[1], []);
 eq("a hand start is one line", day[2], ["12-31 12:02Z  cc-900  ready → running  0:02"]);
-eq("its landing opens the next one", day[3], ["12-31 12:03Z  cc-900  running → awaiting review", "12-31 12:03Z  cc-901  waiting → ready  cc-900 reported · ready since 2026-12-31T12:00:00Z", "12-31 12:03Z  would start cc-901"]);
-eq("a reviewed item leaves the table", day[4], ["12-31 12:04Z  cc-900  awaiting review → gone from the table"]);
+eq("its landing opens the next one", day[3], ["12-31 12:03Z  cc-900  running → landed", "12-31 12:03Z  cc-901  waiting → ready  cc-900 reported · ready since 2026-12-31T12:00:00Z", "12-31 12:03Z  would start cc-901"]);
+eq("a reviewed item leaves the table", day[4], ["12-31 12:04Z  cc-900  landed → gone from the table"]);
 eq("the lock is gone when watch ends", w.has("runner/watch.lock"), false);
 writeFileSync(join(w.dir, "runner/watch.lock"), '{"pid":999999999,"started_at":"x"}');
 eq("a lock whose process is gone is taken over", (await ticks(w, "watch --dry-run", [])).length, 1);
@@ -322,6 +331,14 @@ w = world();
 writeFileSync(join(w.dir, "cc-900.launch"), JSON.stringify({ session: "92d4a35f", launched_at: ago(10) }));
 await ticks(w, "watch", []);
 eq("live: a launch that never ran is marked, and nothing is started or stopped", [w.read("cc-900.stopped").reason, w.calls.filter((c) => !c.startsWith("agents"))], ["never started", []]);
+w = world({ prompts: { 900: {}, 901: {} } });
+writeFileSync(join(w.dir, "cc-900.launch"), JSON.stringify({ session: "92d4a35f", launched_at: ago(60) }));
+writeFileSync(join(w.dir, "cc-900.running"), JSON.stringify({ started_at: ago(59) }));
+w.sessions = [{ id: "92d4a35f", name: "cc-900", status: "idle", state: "done" }];
+const over = await ticks(w, "watch", [() => { w.clock += 28 * 60_000; }, () => {}, () => {}]);
+eq("live: a session that ended without a report is marked at 30 minutes, not 29, and the next one starts a tick later", [over[1], over[2], w.read("cc-900.stopped").reason, w.started().map((c) => c.slice(5, 12))], [
+  [], ["12-31 12:30Z  cc-900 marked as stopped: ended without a report"], "ended without a report", ["/cc 901"],
+]);
 w = world();
 const failing = await ticks(w, "watch --dry-run", [() => { w.deps.cfg.promptsDir = w.dir; writeFileSync(join(w.dir, "runner/config.json"), "{"); }]);
 eq("a config that breaks while it runs turns it dry, not off", failing.length, 2);
@@ -329,6 +346,11 @@ eq("a config that breaks while it runs turns it dry, not off", failing.length, 2
 console.log("status, pause, hold, stop");
 w = world({ live: false });
 eq("status", (await w.cc("status")).split("\n"), ["cc-900   ready  any time", "1 items: 1 ready. Nothing is started: there is no runner.live file; minCc is not set in config.json"]);
+w = world({ prompts: { 898: {}, 899: {}, 900: {}, 901: {} } });
+w.results = { 898: { fail: 0 }, 899: { fail: 1, first: "x" }, 900: { fail: 0 } };
+const counted = "4 items: 2 landed, 1 awaiting review, 1 ready";
+eq("status counts the landed ones under minCc and does not list them", (await w.cc("status")).split("\n"), ["cc-900   awaiting review", "cc-901   ready            any time", counted]);
+eq("status --all lists them", (await w.cc("status --all")).split("\n"), ["cc-898   landed", "cc-899   landed", "cc-900   awaiting review", "cc-901   ready            any time", counted]);
 w = world({ prompts: { 900: { posture: "prod-reads" } } });
 eq("status never reads session:held", [(await w.cc("status")).split("\n")[0], w.heldReads], ["cc-900   held  session:held has not been read", 0]);
 w = world();

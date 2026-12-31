@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-528, plan
+// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-529, plan
 // steps s2, s2a and s2b). For Craig: docs/OPERATIONS.md §The CC runner.
 //
 //   watch [--dry-run] [--once]   one tick a minute in the foreground: a line for
 //                                each change of state and each action. --once is
 //                                one tick, then exit
-//   status                       every item's state, then the counts
+//   status [--all]               every item's state, then the counts. The `landed`
+//                                ones are only counted, unless --all
 //   pause · resume               writes or removes runner/runner.paused
 //   hold <n> · release <n>       writes or removes cc-<n>.hold
 //   stop <n> [reason]            stops the item's session, writes cc-<n>.stopped
@@ -38,7 +39,7 @@ import { trunkReports } from "./lib/cc-trunk-reports.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLAUDE_TIMEOUT_MS = 60_000;
 const TICK_MS = 60_000;
-const USAGE = "usage: pnpm cc:runner watch [--dry-run] [--once] | status | pause | resume | hold <n> | release <n> | stop <n> [reason] | launch <n> | profile | sessions";
+const USAGE = "usage: pnpm cc:runner watch [--dry-run] [--once] | status [--all] | pause | resume | hold <n> | release <n> | stop <n> [reason] | launch <n> | profile | sessions";
 
 /** A command that will not do what was asked. The CLI prints the message and exits 1. */
 class Refusal extends Error {}
@@ -385,7 +386,7 @@ export async function run([command, ...argv], given = {}) {
   if (command === "watch") return watch({ dryRun: argv.includes("--dry-run"), once: argv.includes("--once") });
   if (command === "status") {
     const e = evaluate();
-    for (const line of tableLines(e.states)) out(line);
+    for (const line of tableLines(e.states.filter((s) => argv.includes("--all") || s.state !== "landed"))) out(line);
     out(`${countsLine(e.states)}${e.problem ? `. Nothing is started: ${e.problem}` : ""}`);
     return undefined;
   }
