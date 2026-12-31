@@ -1,0 +1,27 @@
+{
+  "cc": "516",
+  "prompt": "cc-prompt-516-fix1298-the-contracts-load-on-prod-supervised-a-hold-sittings-of-55-minutes-the-front-door-read-between-them-the-old-rows-by-rule-on-craigs-yes-a-second-hold-after.md",
+  "started_at": "2026-12-31T01:01:15Z",
+  "finished_at": "2026-12-31T02:08:18Z",
+  "head_before": "46fcfc34",
+  "head_after": "823071e5",
+  "commits": [
+    {
+      "sha": "823071e5",
+      "subject": "[skip vercel] docs(ops): the first contracts load on prod loaded nothing: the temp sweep took the folds before sitting 1; they are made again and kept outside %TEMP% (cc-516 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "Two one-row writes of pipeline_state.dispatcher_hold, and one sitting that loaded nothing; all from the primary's packages/data at 46fcfc34. No row of financial_relationships was written or deleted. (A) The first hold, on Craig's go, through session:wait-for-gate:prod --expected-minutes 1 --census stop: (1) gate ok=true on poll 1 at 01:17:08Z, census pass, 1 render / 1 event in 60 min, edge 1 of 408; (2) blocked_tokens []; (3) claim 01:17:12.983Z to 01:17:19.042Z = 6.1 s, 17 guarded pipelines held and 17 cleared; (4) 0 data_sync_log rows started inside it; (5) 0 dispatcher ticks inside it. manual_until = 2026-12-31T07:18Z. (B) Sitting 1, data:usaspending-bulk:prod --category contracts --force --max-minutes 55 --breather-s 20, under its own claim between 01:19:24Z and 01:19:34Z, 17 held and 17 cleared, exit 1: it wrote its data_sync_log row a78450c8 (failed, 0 rows) and usaspending_bulk_state.contracts.runInProgress (no line loaded); 1 data_sync_log row, its own, and 0 ticks inside it. (C) The hold ended early, on Craig's word, a copy of scripts/fix1444-manual-hold-six-minutes.sql at 0 minutes through the same gate: (1) ok=true on poll 1 at 01:47:09Z, census pass, 1 render / 1 event, edge 0 of 418; (2) blocked_tokens []; (3) claim 01:47:15.196Z to 01:47:21.981Z = 6.8 s, 17 held and 17 cleared; (4) 0 data_sync_log rows; (5) 0 ticks. manual_until = 2026-12-31T01:47:20Z.",
+  "ci": "green",
+  "stopped_items": [
+    "Item 3, the sittings: sitting 1 exited 1 after 10 seconds with nothing loaded. The STOP row ended the load for the evening, and Craig chose not to overrule it",
+    "Item 4, the second hold: not written. No minute was loaded, so there was nothing to protect. Craig had the first hold ended early instead, which the prompt lists as out of scope without his word",
+    "Item 5, the old rows and the read-back: not run. No row had been reached. Question 2 was not asked"
+  ],
+  "lane": "fec",
+  "owed": []
+}
