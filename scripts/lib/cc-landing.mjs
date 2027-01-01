@@ -7,22 +7,34 @@
 export const CI_WAIT_MS = 30 * 60_000;
 const RED = new Set(["failure", "timed_out", "startup_failure", "action_required"]);
 
-/**
- * How CI stands for one commit, from `gh run list --json headSha,status,conclusion,databaseId`
- * (newest first): `green`, `red <run id>`, `running` or `no run for this sha`. The
- * last is what a docs-only commit gives: tests.yml ignores those. A run that ended
- * any other way is named as gh names it (`cancelled <run id>`), being neither.
- */
-export function ciFor(sha, runs) {
-  const want = String(sha ?? "").toLowerCase();
-  if (!/^[0-9a-f]{7,40}$/.test(want)) throw new Error("the report names no head_after");
-  if (!Array.isArray(runs) || runs.some((r) => typeof r?.headSha !== "string")) throw new Error("gh's answer has no headSha");
-  const run = runs.find((r) => r.headSha.startsWith(want));
-  if (!run) return "no run for this sha";
-  if (run.status !== "completed") return "running";
-  if (run.conclusion === "success") return "green";
-  return `${RED.has(run.conclusion) ? "red" : run.conclusion} ${run.databaseId}`;
+/** A run's commits, newest first: its head_after, then its `commits` from the last to the first. */
+export function runShas({ head_after, commits = [] }) {
+  const all = [head_after, ...[...commits].reverse()].map((sha) => String(sha ?? "").toLowerCase());
+  return [...new Set(all.filter((sha) => /^[0-9a-f]{7,40}$/.test(sha)))];
 }
+
+/**
+ * How CI stands for the first of `shas` that tests.yml ran: { ci, ci_sha }. tests.yml
+ * skips a docs-only commit, and a FIX run ends with one (cc-534). `runs` is
+ * `gh run list --json headSha,status,conclusion,databaseId`, newest first. `ci` is
+ * `green`, `red <run id>` or `running`; a run that ended any other way is named as gh
+ * names it (`cancelled <run id>`), being neither.
+ */
+export function ciFor(shas, runs) {
+  if (!shas.length) throw new Error("the report names no commit");
+  if (!Array.isArray(runs) || runs.some((r) => typeof r?.headSha !== "string")) throw new Error("gh's answer has no headSha");
+  for (const ci_sha of shas) {
+    const run = runs.find((r) => r.headSha.startsWith(ci_sha));
+    if (!run) continue;
+    if (run.status !== "completed") return { ci: "running", ci_sha };
+    if (run.conclusion === "success") return { ci: "green", ci_sha };
+    return { ci: `${RED.has(run.conclusion) ? "red" : run.conclusion} ${run.databaseId}`, ci_sha };
+  }
+  return { ci: "no run for any commit of this run", ci_sha: null };
+}
+
+/** The CI step's result, in words: `green (64f04076)`, or why there is none. */
+export const ciText = (v) => (typeof v === "string" ? v : `${v.ci}${v.ci_sha ? ` (${v.ci_sha})` : ""}`);
 
 /** What `session:worktree:sweep --apply` did: its own count line, and each tree it had to leave. */
 export function sweepText({ out = "", err = "" }) {
@@ -36,11 +48,11 @@ export function sweepText({ out = "", err = "" }) {
 export const verifyText = (v) => (v && typeof v === "object" ? `${v.pass} pass · ${v.fail} fail · ${v.unchecked} unchecked` : String(v ?? "not read"));
 
 /** The steps in words, for a dry run: each goes behind `would land cc-<n>: `. */
-export const landingPlan = ({ n, openBefore, headAfter }) => [
+export const landingPlan = ({ n, openBefore, report }) => [
   "git pull --ff-only in the primary checkout",
   `cc:verify ${n}`,
   `count the open FIXes (${openBefore ?? "not counted"} when it started)`,
-  `read CI for ${headAfter ?? "its head_after"}`,
+  `read CI for ${runShas(report).join(", else ") || "no commit: the report names none"}`,
   "session:worktree:sweep --apply",
   `write cc-${n}.landed`,
   "pnpm board",
@@ -50,23 +62,25 @@ export const landingPlan = ({ n, openBefore, headAfter }) => [
  * The steps, in order, each once. One that throws gives `failed — <why>` (CI:
  * `unreadable — <why>`) in its place, and the next one still runs.
  *
- *   report    { head_after, stopped_items }, from the report on main
+ *   report    { head_after, commits, stopped_items }, from the report on main
  *   commands  { pull, verify, openCount, ciRuns, sweep, write, board }; each returns
  *             what it found, or throws
- *   note      called with (step, result) after each
+ *   note      called with (step, result, ms) after each
+ *   now       the clock, for the milliseconds
  *
  * Returns what was written to cc-<n>.landed. That file is written before the board
  * is rendered, because the board reads it.
  */
-export function land({ n, openBefore, report, commands, at, note }) {
+export function land({ n, openBefore, report, commands, at, note, now }) {
   const step = (name, run, word = "failed") => {
+    const from = now();
     let result;
     try {
       result = run();
     } catch (e) {
       result = `${word} — ${String(e.message).split("\n")[0]}`;
     }
-    note(name, result);
+    note(name, result, now() - from);
     return result;
   };
   const pulled = step("pull", commands.pull);
@@ -76,9 +90,10 @@ export function land({ n, openBefore, report, commands, at, note }) {
     return { pass, fail, unchecked };
   });
   const open_after = step("open count", commands.openCount);
-  const ci = step("ci", () => ciFor(report.head_after, commands.ciRuns()), "unreadable");
+  const read = step("ci", () => ciFor(runShas(report), commands.ciRuns()), "unreadable");
+  const { ci, ci_sha } = typeof read === "string" ? { ci: read, ci_sha: null } : read;
   const swept = step("sweep", commands.sweep);
-  const body = { cc: n, landed_at: at, verify, open_before: openBefore ?? null, open_after, ci, stopped_items: report.stopped_items, pulled, swept };
+  const body = { cc: n, landed_at: at, verify, open_before: openBefore ?? null, open_after, ci, ci_sha, stopped_items: report.stopped_items, pulled, swept };
   step("record", () => commands.write(body));
   step("board", commands.board);
   return body;

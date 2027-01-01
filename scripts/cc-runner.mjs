@@ -36,7 +36,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { readPrompt } from "./cc-prompt.mjs";
 import { findPromptFiles, listPromptFiles, loadCcConfig } from "./lib/cc-config.mjs";
 import { splitFrontMatter } from "./lib/cc-front-matter.mjs";
-import { CI_WAIT_MS, ciFor, land, landingPlan, sweepText, verifyText } from "./lib/cc-landing.mjs";
+import { CI_WAIT_MS, ciFor, ciText, land, landingPlan, runShas, sweepText, verifyText } from "./lib/cc-landing.mjs";
 import { BOUNDARY_CLOSED, LANDED, actionText, countsLine, decide, inFlight, liveProblem, readConfig, sessionFor, tableLines } from "./lib/cc-queue.mjs";
 import { GUARD_PATH, buildProfile, claudeVersion, launchProbe, probeProblem, profileProblem, readSession, sessionLines, startSession } from "./lib/cc-runner.mjs";
 import { trunkOpenCount, trunkReports } from "./lib/cc-trunk-reports.mjs";
@@ -275,7 +275,7 @@ export async function run([command, ...argv], given = {}) {
     const first = decide(inputs);
     const read = first.needsHeld.length > 0 && wantHeld(first.needsHeld);
     const kindOf = (n) => items.find((i) => i.n === n)?.fm?.kind || "prompt";
-    return { ...(read ? decide({ ...inputs, held: heldExit() }) : first), config, problem, paused, kindOf, files, reports: rep.results };
+    return { ...(read ? decide({ ...inputs, held: heldExit() }) : first), listed: Boolean(list), config, problem, paused, kindOf, files, reports: rep.results };
   }
 
   /** runner/status.json, for the board's strip: what was just seen. `watched_at` is the last tick's, and `status` keeps it. */
@@ -386,6 +386,7 @@ export async function run([command, ...argv], given = {}) {
     const landed = new Set(); // one landing each, even if its .landed could not be written
     let fetchedAt = -Infinity;
     let fetchProblem = null;
+    let listed = true; // whether the last tick could read claude's session list
     const say = (line) => out(`${iso().slice(5, 16).replace("T", " ")}Z  ${line}`);
 
     /** A run that pushed from another clone, or a push this clone has not heard of, is seen by this. */
@@ -422,7 +423,7 @@ export async function run([command, ...argv], given = {}) {
     /** The landing steps for one run, each printed and logged as it ends. */
     function landItem(n, e) {
       const openBefore = e.files[n].launch.open_before;
-      const words = { verify: verifyText, "open count": (v) => `${Number.isInteger(v) ? `${v} open now` : v}, ${openBefore ?? "not counted"} when it started` };
+      const words = { verify: verifyText, ci: ciText, "open count": (v) => `${Number.isInteger(v) ? `${v} open now` : v}, ${openBefore ?? "not counted"} when it started` };
       land({
         n,
         openBefore,
@@ -437,34 +438,41 @@ export async function run([command, ...argv], given = {}) {
             return `cc-${n}.landed`;
           },
         },
-        note: (step, result) => {
+        now,
+        note: (step, result, ms) => {
           say(`cc-${n} landing · ${step}: ${(words[step] ?? String)(result)}`);
-          log({ event: "landing", cc: n, step, result });
+          log({ event: "landing", cc: n, step, result, ms });
         },
       });
     }
 
-    /** CI that was still running at the landing: read again each tick, for half an hour. */
+    /** CI that was still running at the landing: read again each tick for the same commit, for half an hour. */
     function settleCi(n, e) {
+      const from = now();
       const was = e.files[n].landed;
-      let ci = "unknown";
-      if (now() - Date.parse(was.landed_at) < CI_WAIT_MS) {
+      let result = { ci: "unknown", ci_sha: was.ci_sha ?? null };
+      if (from - Date.parse(was.landed_at) < CI_WAIT_MS) {
         try {
-          ci = ciFor(e.reports[n]?.head_after, commands.ciRuns());
+          result = ciFor(was.ci_sha ? [was.ci_sha] : runShas(e.reports[n]), commands.ciRuns());
         } catch {
           return; // the next tick reads it
         }
-        if (ci === "running") return;
+        if (result.ci === "running") return;
       }
-      writeJson(marker(n, "landed"), { ...was, ci });
-      say(`cc-${n} landing · ci: ${ci}`);
-      log({ event: "landing", cc: n, step: "ci", result: ci });
+      writeJson(marker(n, "landed"), { ...was, ...result });
+      say(`cc-${n} landing · ci: ${ciText(result)}`);
+      log({ event: "landing", cc: n, step: "ci", result, ms: now() - from });
     }
 
     const tick = () => {
       seen ??= readSeen();
       const e = evaluate({ seen, wantHeld: () => true, beforeReports });
       seen = e.seen;
+      if (e.listed !== listed) {
+        say(e.listed ? "the session list can be read again" : "the session list could not be read: nothing starts or times out until it can, and every wait goes on");
+        log({ event: "sessions", ok: e.listed });
+      }
+      listed = e.listed;
       const dry = dryRun ? "--dry-run" : e.problem;
       const line = dry
         ? `dry (${dry}): nothing is started or stopped${e.config.minCc === undefined ? "; no minCc is set, so every number counts" : ""}`
@@ -487,11 +495,11 @@ export async function run([command, ...argv], given = {}) {
       before = after;
       writeStatus(e, { dry, watching: true });
       // On disk, so that a watch started later goes on from the same times.
-      if (locks && JSON.stringify(readJson(seenFile)) !== JSON.stringify(seen)) writeJson(seenFile, seen);
+      if (locks && listed && JSON.stringify(readJson(seenFile)) !== JSON.stringify(seen)) writeJson(seenFile, seen);
 
       const settling = Object.keys(e.files).map(Number).filter((n) => e.files[n].landed?.ci === "running");
       if (dry) {
-        const plan = (n) => landingPlan({ n, openBefore: e.files[n].launch.open_before, headAfter: e.reports[n].head_after });
+        const plan = (n) => landingPlan({ n, openBefore: e.files[n].launch.open_before, report: e.reports[n] });
         const wanted = new Set([
           ...e.actions.flatMap((a) => (a.do === "land" ? plan(a.n).map((step) => `${actionText(a)}: ${step}`) : [actionText(a)])),
           ...settling.map((n) => `read CI again for cc-${n}`),
@@ -564,7 +572,7 @@ export async function run([command, ...argv], given = {}) {
 
   if (command === "watch") return watch({ dryRun: argv.includes("--dry-run"), once: argv.includes("--once") });
   if (command === "status") {
-    const e = evaluate();
+    const e = evaluate({ seen: readSeen() });
     writeStatus(e, { dry: e.problem, watching: false });
     for (const line of tableLines(e.states.filter((s) => argv.includes("--all") || s.state !== "landed"))) out(line);
     out(`${countsLine(e.states)}${e.problem ? `. Nothing is started: ${e.problem}` : ""}`);

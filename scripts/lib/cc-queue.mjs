@@ -19,8 +19,8 @@ const BUILT_KINDS = new Set(["prompt", "fix"]);
 
 export const DEFAULT_MAX_PARALLEL = 2;
 const MIN = 60_000;
-/** How long each may last: decision D of cc-528; `done` with no report, G of cc-529; `landing`, A of cc-533. */
-export const LIMITS = { start: 10 * MIN, input: 30 * MIN, idle: 10 * MIN, done: 30 * MIN, landing: 15 * MIN, long: 240 * MIN };
+/** How long each may last: decision D of cc-528; `done` with no report, G of cc-529; `landing`, A of cc-533; `unmarked`, E of cc-534. */
+export const LIMITS = { start: 10 * MIN, unmarked: 30 * MIN, input: 30 * MIN, idle: 10 * MIN, done: 30 * MIN, landing: 15 * MIN, long: 240 * MIN };
 
 /** Every state, in the order `status` prints them: what needs a look comes last. */
 export const STATES = [
@@ -103,7 +103,9 @@ export function elapsed(ms) {
  *             stopped, hold, landed, reviewed. An item with a marker and no prompt
  *             still counts as in flight. `launch.running_seen_at` is the runner's note
  *             that it has seen the item's .running file.
- *   sessions  `claude agents --json --all`'s list, or null when it could not be read
+ *   sessions  `claude agents --json --all`'s list, or null when it could not be read. Then no
+ *             clock changes: an item keeps the reading `seen` has for it, `seen` comes back
+ *             as it was, and nothing is timed out
  *   verify    { <n>: { fail, first } } for the reports that are on main
  *   held      session:held's exit code; undefined while it has not been read
  *   seen      the `seen` the last call returned: how long a session has read the same
@@ -118,7 +120,7 @@ export function elapsed(ms) {
  * session:held and call again. It is the only way that read is asked for.
  */
 export function decide({ items, sessions, verify = {}, config = {}, paused = false, held, now, seen = {} }) {
-  const readings = new Map(items.map((i) => [i.n, readSession(sessionFor(i, sessions))]));
+  const readings = new Map(items.map((i) => [i.n, sessions ? readSession(sessionFor(i, sessions)) : (seen[i.n]?.reading ?? "unknown")]));
   const states = [];
   const actions = [];
   const nextSeen = {};
@@ -213,24 +215,27 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
     const timed = landing ? "landing" : reading;
     if (waits) nextSeen[n] = seen[n]?.reading === timed ? seen[n] : { reading: timed, at: now };
     const waited = waits ? now - nextSeen[n].at : 0;
+    /** Time this one out. Not while the sessions cannot be read: it may be back at work. */
+    const mark = (reason) => sessions && actions.push({ do: "mark", n, reason });
     if (landing) {
       add("landing", `its marker is gone, no report on main yet · ${elapsed(waited)}`);
-      if (waited >= LIMITS.landing) actions.push({ do: "mark", n, reason: "its marker went and no report came" });
+      if (waited >= LIMITS.landing) mark("its marker went and no report came");
     } else if (reading === "needs input") {
       add("needs input", `for ${elapsed(waited)}`);
       const s = sessionFor(item, sessions);
-      if (files.launch && waited >= LIMITS.input) actions.push({ do: "stop", n, session: s.id ?? s.sessionId, reason: "waited on a prompt" });
+      if (s && files.launch && waited >= LIMITS.input) actions.push({ do: "stop", n, session: s.id ?? s.sessionId, reason: "waited on a prompt" });
     } else if (reading === "stopped · not working") {
       add("stopped · not working", `for ${elapsed(waited)}`);
-      if (files.launch && !item.report && waited >= LIMITS.idle) actions.push({ do: "mark", n, reason: "ended without a report" });
+      if (files.launch && !item.report && waited >= LIMITS.idle) mark("ended without a report");
     } else if (files.running) {
       const long = since(files.running.started_at, now) > LIMITS.long ? " · long" : "";
       add("running", `${ran}${long}${over ? " · its session reads done, and there is no report" : ""}`);
-      if (files.launch && over && waited >= LIMITS.done) actions.push({ do: "mark", n, reason: "ended without a report" });
+      if (files.launch && over && waited >= LIMITS.done) mark("ended without a report");
     } else {
       const waiting = since(files.launch.launched_at, now);
-      add("starting", elapsed(waiting));
-      if (waiting >= LIMITS.start) actions.push({ do: "mark", n, reason: "never started" });
+      const working = reading === "working";
+      add("starting", `${elapsed(waiting)}${working && waiting >= LIMITS.start ? " · its session is working" : ""}`);
+      if (waiting >= (working ? LIMITS.unmarked : LIMITS.start)) mark(working ? "never marked itself" : "never started");
     }
   }
 
@@ -241,7 +246,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
     actions.push({ do: "start", n: item.n });
     floor.push({ ...item, picked: true });
   }
-  return { states, actions, seen: nextSeen, needsHeld };
+  return { states, actions, seen: sessions ? nextSeen : seen, needsHeld };
 }
 
 // ── text ────────────────────────────────────────────────────────────────────

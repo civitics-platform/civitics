@@ -50,8 +50,9 @@ export function trunkOpenCount({ cfg }) {
 
 /**
  * `kept` is what the last call returned as `kept`. Returns
- *   results  { <n>: { key, pass, fail, unchecked, first, finished_ms, head_after, stopped_items } }
- *            for every report on main; stopped_items is their count
+ *   results  { <n>: { key, pass, fail, unchecked, first, finished_ms, head_after, commits, stopped_items } }
+ *            for every report on main; `commits` is their shas, in the report's order,
+ *            and stopped_items their count
  *   plans    the slugs of the plan files on main
  *   ran      how many reports were verified this time
  */
@@ -69,7 +70,7 @@ export function trunkReports({ kept = {}, cfg }) {
     const n = /^docs\/cc\/reports\/cc-(\d+)\.md$/.exec(path)?.[1];
     if (!n) continue;
     const key = `${id} ${blobs.get(path.replace(/md$/, "json")) ?? "-"}`;
-    if (kept[n]?.key === key && kept[n].pass !== undefined) results[n] = kept[n]; // before cc-533 a row had no `pass`
+    if (kept[n]?.key === key && kept[n].commits !== undefined) results[n] = kept[n]; // before cc-534 a row had no `commits`
     else todo.push({ n, path, key });
   }
   if (todo.length) {
@@ -102,7 +103,8 @@ export function trunkReports({ kept = {}, cfg }) {
       const at = Date.parse(String(fm?.finished_at ?? ""));
       results[n] = {
         key, pass, fail: fails.length, unchecked, first: fails[0] ?? "", finished_ms: Number.isNaN(at) ? null : at,
-        head_after: String(fm?.head_after ?? ""), stopped_items: Array.isArray(fm?.stopped_items) ? fm.stopped_items.length : 0,
+        head_after: String(fm?.head_after ?? ""), commits: Array.isArray(fm?.commits) ? fm.commits.map((c) => String(c?.sha ?? "")) : [],
+        stopped_items: Array.isArray(fm?.stopped_items) ? fm.stopped_items.length : 0,
       };
     }
   }
