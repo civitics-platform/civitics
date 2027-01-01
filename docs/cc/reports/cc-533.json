@@ -1,0 +1,44 @@
+{
+  "cc": "533",
+  "prompt": "cc-prompt-533-the-cc-runner-at-landing-it-sees-the-report-pulls-the-primary-verifies-reads-ci-sweeps-the-worktree-writes-a-landing-record-the-boards-runner-strip-code-only-hand-started.md",
+  "started_at": "2027-01-01T06:09:46Z",
+  "finished_at": "2027-01-01T07:01:14Z",
+  "head_before": "0e1387b6",
+  "head_after": "58ac5673",
+  "commits": [
+    {
+      "sha": "077fb163",
+      "subject": "[skip vercel] feat(cc): the runner sees a landing itself, pulls the primary, verifies, reads CI, sweeps the worktrees and writes a landing record, and each tick writes what it saw to status.json (cc-533 Item 1)"
+    },
+    {
+      "sha": "095511fc",
+      "subject": "[skip vercel] feat(cc): the board has a strip for the CC runner, built from status.json and the marker files, and checks a prompt's desk against the configured list (cc-533 Item 2)"
+    },
+    {
+      "sha": "d855c968",
+      "subject": "[skip vercel] feat(cc): an unattended run can no longer call cc:stub, so only Craig or a Cowork review tags a FIX for the runner (cc-533 Item 3)"
+    },
+    {
+      "sha": "0250faa8",
+      "subject": "[skip vercel] chore(cc): the Supabase MCP server's 15 other write tools are denied for every session (Craig's ruling C2 (a), cc-533 Item 4)"
+    },
+    {
+      "sha": "df55d502",
+      "subject": "[skip vercel] docs(cc): what the runner does at a landing, step by step; a prompt that builds or probes the runner is started by hand; CI runs the landing suite; plan steps s4 and s5 are done (cc-533 Item 6)"
+    },
+    {
+      "sha": "58ac5673",
+      "subject": "[skip vercel] test(cc): CI that was running at a landing and then passes is a case of its own (cc-533 Item 1)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
