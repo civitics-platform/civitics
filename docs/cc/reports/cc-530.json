@@ -1,0 +1,39 @@
+{
+  "cc": "530",
+  "prompt": "cc-prompt-530-direct-fix-runs-cc-stub-the-contract-cc-reads-kind-the-queue-takes-a-fix-stub-two-small-fixes-filed-and-stubbed-not-fixed-code-only.md",
+  "started_at": "2027-01-01T03:16:10Z",
+  "finished_at": "2027-01-01T03:32:08Z",
+  "head_before": "bea5a38e",
+  "head_after": "7da1ac04",
+  "commits": [
+    {
+      "sha": "d4f492b9",
+      "subject": "[skip vercel] feat(cc): a small open FIX can run from its own bullet: cc:stub writes the stub, DIRECT_FIX.md is the contract, /cc reads kind, and the queue starts a fix stub (cc-530 Item 1)"
+    },
+    {
+      "sha": "5dc084ef",
+      "subject": "[skip vercel] chore(fixes): file FIX-1595 and FIX-1596, two small leftovers of the CC runner's build, for the runner to fix from their bullets (cc-530 Item 2)"
+    },
+    {
+      "sha": "9795e476",
+      "subject": "[skip vercel] chore(cc): the Supabase MCP server is no longer allowed by rule, and its execute_sql and apply_migration are denied for every session (Craig's ruling C1 (a), cc-530 Item 3)"
+    },
+    {
+      "sha": "7da1ac04",
+      "subject": "[skip vercel] docs(cc): how to tag and untag a FIX for a direct run, kind: fix in the template and the loop's README, and plan step s3 is done (cc-530 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1595",
+    "FIX-1596"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
