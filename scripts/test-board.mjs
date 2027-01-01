@@ -22,13 +22,16 @@
 //   lanes-backfill.json · done.log · FIXES.md (a fec-marked bullet under
 //   BUGS) · board.local.json · PHASE_GOALS.md
 //
+// The CC runner's strip (cc-533) is tested on copies of prompts/ with a
+// runner/status.json and marker files added; the fixture itself has none.
+//
 // Run:   pnpm board:test
 // Exit:  0 on pass, 1 on fail.
 //
 // The verifier is cc-verify's real verifyReport(), over an injected git
 // context (the fixture shas), so the unknown-lane FAIL is the real check.
 
-import { readFileSync, existsSync, mkdtempSync, rmSync, readdirSync } from "node:fs";
+import { cpSync, readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, readdirSync, writeFileSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -53,6 +56,7 @@ import {
 } from "./board.mjs";
 import { verifyReport } from "./cc-verify.mjs";
 import { parseDoneLog, deriveStatus } from "./lib/fix-status.mjs";
+import { loadRunner } from "./lib/runner-strip.mjs";
 import { DEFAULT_LANES, parseWhen, whenStatus, checkPromptFrontMatter } from "./lib/cc-front-matter.mjs";
 
 const failures = [];
@@ -691,6 +695,88 @@ const sb = buildBoard(inputs, { ...opts, strays });
 assertTrue("the badge line counts them", / \| stray worktrees: 1$/.test(sb.badge_line), sb.badge_line);
 assertEq("board.json carries the count and the list", [sb.badges.stray_worktrees, sb.stray_worktrees?.length], [1, 1]);
 assertTrue("no git read (null) → no stray badge", !/stray worktrees/.test(board.badge_line) && !("stray_worktrees" in board.badges));
+
+// -- 10. the CC runner's strip, and the configured desks (cc-533) -------------
+console.log("\nthe CC runner's strip:");
+const at = (min) => new Date(NOW_MS - min * 60_000).toISOString();
+let copies = 0;
+/** The fixture's prompts folder, with a status.json and markers of its own. */
+function runnerWorld(status, files = {}) {
+  const dir = resolve(tmpRoot, `runner-${++copies}`);
+  cpSync(paths.promptsDir, dir, { recursive: true });
+  mkdirSync(resolve(dir, "runner"));
+  writeFileSync(resolve(dir, "runner/status.json"), typeof status === "string" ? status : JSON.stringify(status));
+  for (const [name, body] of Object.entries(files)) writeFileSync(resolve(dir, name), JSON.stringify(body));
+  const inputsNow = loadBoardInputs({ ...paths, promptsDir: dir });
+  const b = buildBoard(inputsNow, opts);
+  return { dir, strip: b.runner, html: renderHtml(b), json: renderBoardJson(b) };
+}
+const rows = (list) => list.map((x) => [x.cc, x.state, x.elapsed, x.text].filter((v) => v !== undefined));
+const base = { at: at(1), watched_at: at(1), mode: "live", paused: false, maxParallel: 1, minCc: 900 };
+const live = runnerWorld(
+  {
+    ...base,
+    items: [
+      { n: 900, state: "awaiting review", why: "" },
+      { n: 901, state: "landed · verify FAILs", why: "1 FAIL: x" },
+      { n: 903, state: "waiting", why: "waits on cc-905" },
+      { n: 904, state: "yours", why: "any time", ready: true },
+      { n: 906, state: "yours", why: "waits on cc-905", ready: false },
+      { n: 908, state: "yours", why: "running 0:40", ready: false },
+      { n: 907, state: "held", why: "cc-905 in flight, and neither names the other" },
+      { n: 950, state: "stopped", why: "never started" },
+      { n: 951, state: "ready", why: "any time" },
+      { n: 952, state: "landing", why: "its marker is gone, no report on main yet · 0:03" },
+      { n: 905, state: "running", why: "1:59 · long" },
+    ],
+  },
+  {
+    "cc-900.launch": {}, "cc-900.landed": { cc: 900, landed_at: at(9), verify: { pass: 13, fail: 0, unchecked: 1 }, open_before: 46, open_after: 46, ci: "green", stopped_items: 1 },
+    "cc-901.landed": { verify: "failed — there is no report on main", ci: "red 42", stopped_items: 0 },
+    "cc-905.launch": { launched_at: at(125) }, "cc-908.running": { started_at: at(41) }, "cc-952.launch": { launched_at: at(75) },
+  },
+);
+assertEq("live: one line for the runner", [live.strip.watching, live.strip.line], [true, "live · not paused · at most 1 at once · from cc-900 up · looked 0:01 ago"]);
+assertEq("in flight, whoever started it, timed from its own file to --now", rows(live.strip.in_flight), [
+  [908, "running", "0:41", "supervised"], [952, "landing", "1:15", "its marker is gone, no report on main yet · 0:03"], [905, "running", "2:00", "long"],
+]);
+assertEq("landed, with the counts of its .landed file", rows(live.strip.landed), [
+  [900, "awaiting review", "cc:verify 13 pass · 0 fail · 1 unchecked · CI green · 1 stopped item"],
+  [901, "landed · verify FAILs", "1 FAIL: x · cc:verify failed — there is no report on main · CI red 42 · 0 stopped items"],
+]);
+assertEq("ready, held and stopped, with why; yours, only what is ready", [live.strip.ready, live.strip.held, live.strip.stopped, live.strip.yours].map((l) => rows(l)), [
+  [[951, "ready", "any time"]], [[907, "held", "cc-905 in flight, and neither names the other"]], [[950, "stopped", "never started"]], [[904, "yours", "any time"]],
+]);
+assertEq("a row carries its prompt's title, or nothing", [live.strip.landed[0].title, live.strip.ready[0].title], ["the landed fixture, with a title", ""]);
+assertTrue("the page draws it", live.html.includes('<div class="runner">') && live.html.includes("running 2:00 · long") && live.html.includes("in flight 3"));
+for (const [what, text] of [["page", live.html], ["board.json", live.json]]) assertTrue(`the ${what} with a strip has no undefined / null / NaN`, !FORBIDDEN.test(text), (text.match(FORBIDDEN) ?? [""])[0]);
+assertEq("balanced <div>s with a strip", count(live.html, /<div\b/g), count(live.html, /<\/div>/g));
+const again = buildBoard(loadBoardInputs({ ...paths, promptsDir: live.dir }), opts);
+assertTrue("the same files and the same now: the same bytes", renderHtml(again) === live.html && renderBoardJson(again) === live.json);
+
+const dry = runnerWorld({ ...base, mode: "dry", why: "there is no runner.live file", paused: true, maxParallel: 2, minCc: undefined, items: [] });
+assertEq("dry, paused, no minCc", dry.strip.line, "dry (there is no runner.live file) · paused · at most 2 at once · no minCc is set · looked 0:01 ago");
+assertTrue("and nothing to list says so", dry.html.includes("nothing in flight, ready, held, landed or stopped"));
+const line = (over) => runnerWorld({ ...base, items: [], ...over }).strip;
+assertEq("five minutes old is still watching", line({ at: at(5), watched_at: at(5) }).line.split(" · ").at(-1), "looked 0:05 ago");
+const stale = line({ at: at(6), watched_at: at(6) });
+assertEq("past five minutes it is not", [stale.watching, stale.line.split(" · ").at(-1)], [false, "not watching since 2026-09-28 03:54Z"]);
+assertEq("a `status` run since does not make it look watched", line({ at: at(0), watched_at: at(90) }).line.split(" · ").slice(-2), ["not watching since 2026-09-28 02:30Z", "`status` looked 0:00 ago"]);
+assertEq("only `status` has ever run", line({ watched_at: undefined }).line.split(" · ").slice(-2), ["no watch has run", "`status` looked 0:01 ago"]);
+assertEq("a status.json that cannot be read says so", runnerWorld("{").strip.line, "runner/status.json could not be read");
+assertEq("no record for a run that landed without the runner", rows(runnerWorld({ ...base, items: [{ n: 900, state: "awaiting review", why: "" }] }).strip.landed)[0][2], "no landing record");
+assertEq("no status.json: no strip, and nothing said", [loadRunner(paths.promptsDir), "runner" in board, html.includes("CC runner")], [null, false, false]);
+
+const deskPrompt = { n: 960, name: "cc-prompt-960-x.md", path: "cc-prompt-960-x.md", text: "---\ncc: 960\nlane: ops\ndesk: night\n---\n# cc-960 — x\n" };
+const deskProblems = (over) => buildBoard({ ...inputs, prompts: [...inputs.prompts, deskPrompt] }, { ...opts, ...over }).lanes.flatMap((l) => l.cards).find((c) => c.cc === 960).problems;
+assertEq("a prompt's desk is checked against the configured desks", [deskProblems({ desks: ["night"] }), deskProblems({}).length], [[], 1]);
+writeFileSync(resolve(live.dir, deskPrompt.name), deskPrompt.text);
+const viaRun = (desks) => {
+  const out = sink();
+  run(["--dry-run", "--now", NOW], { paths: { ...paths, promptsDir: live.dir }, lanes: DEFAULT_LANES, desks, sectionLanes: SECTION_LANES, head: "fixture0", verify, stdout: out, stderr: sink() });
+  return JSON.parse(out.text).lanes.flatMap((l) => l.cards).find((c) => c.cc === 960).problems;
+};
+assertEq("and the command hands them on", [viaRun(["night"]), viaRun(["ops"]).length], [[], 1]);
 
 rmSync(tmpRoot, { recursive: true, force: true });
 

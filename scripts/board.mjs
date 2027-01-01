@@ -7,11 +7,13 @@
 // index.html (one self-contained page, inline CSS, no external fonts/scripts).
 //
 // It reads, in this order and nothing else:
-//   loadCcConfig()                     lanes, promptsDir, reportsDir, boardDir
+//   loadCcConfig()                     lanes, desks, promptsDir, reportsDir, boardDir
 //   docs/done.log + FIXES.md + archive open count, owed/step receipts (fix-status.mjs)
 //   docs/cc/reports/cc-*.json|.md      the sidecar, else the .md (flagged)
 //   every cc-prompt-<n>-*.md           front matter via THE reader (parseFrontMatter)
 //   <promptsDir>/cc-<n>.running        in-flight markers
+//   <promptsDir>/runner/status.json    what the CC runner last saw, with its .launch
+//                                      and .landed files (cc-533); none, no strip
 //   docs/cc/projects/*.md              plan files
 //   docs/cc/lanes-backfill.json        lanes for cc-162…170, which predate `lane:`
 //   docs/receipts/<latest day>.json    prod state AS OF its generated_at
@@ -51,7 +53,9 @@ import { parseDoneLog, deriveStatus, buildUniverse, REOPEN_SHA } from "./lib/fix
 import { loadCcConfig, listPromptFiles } from "./lib/cc-config.mjs";
 import { indexBulletFacts, walkFixBullets, titleOf, PRIORITY_NAMES } from "./lib/fixes-md.mjs";
 import { parsePhaseHeaders, parseGoal } from "./lib/phase-goals.mjs";
+import { loadRunner, renderRunnerStrip, runnerStrip } from "./lib/runner-strip.mjs";
 import {
+  DEFAULT_DESKS,
   DEFAULT_LANES,
   PLAN_ONLY_LANES,
   STEP_KINDS,
@@ -662,6 +666,7 @@ export function loadBoardInputs(paths) {
     reports,
     prompts,
     markers,
+    runner: existsSync(paths.promptsDir) ? loadRunner(paths.promptsDir) : null,
     plans,
     backfill: backfill.value && typeof backfill.value === "object" ? backfill.value : {},
     receipt,
@@ -853,6 +858,7 @@ export function buildBoard(
     nowMs,
     verify,
     lanes = DEFAULT_LANES,
+    desks = DEFAULT_DESKS,
     head = "",
     paths = {},
     sectionLanes = {},
@@ -906,6 +912,7 @@ export function buildBoard(
       const chk = checkPromptFrontMatter(fm, {
         n,
         lanes,
+        desks,
         projectExists: (slug) => inputs.plans.some((pl) => pl.name === `${slug}.md`),
       });
       const problems = [...extra, ...chk.problems.filter((x) => !/^no front matter/.test(x))];
@@ -1519,6 +1526,7 @@ export function buildBoard(
     badges,
     badge_line: badgeLine,
     ...(strays ? { stray_worktrees: strays } : {}),
+    ...(inputs.runner ? { runner: runnerStrip(inputs.runner, { nowMs, titleOf: (n) => headingTitle(promptsByN.get(n)?.[0]?.text ?? "") }) } : {}),
     phases: phases.map((p) => ({ n: p.n, name: p.name, label: p.label, token: p.token })),
     projects_view: projectsView,
     projects,
@@ -1617,6 +1625,10 @@ details.card[open]>summary{padding-bottom:4px}
 .diag code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px}
 .stale{padding:9px 14px;border-radius:8px;background:#fdf0e6;border:1px solid #c2410c;color:#7c2d12;font-size:13px;font-weight:600}
 .phase{font-size:11.5px;font-weight:600;color:#45443f;padding:2px 0 0;letter-spacing:.02em}
+.runner{display:flex;flex-direction:column;gap:8px;padding:10px 14px;border-radius:10px;background:#fff;border:1px solid #1d4ed8}
+.runner.idle{border-color:#dad8ce;border-style:dashed}
+.rgroups{display:flex;flex-wrap:wrap;gap:10px 24px}
+.rgroup{display:flex;flex-direction:column;gap:3px;align-items:flex-start;flex:1 1 300px;min-width:0}
 .donerow{font-size:12px;color:#14532d;background:#e2f1e6;border:1px solid #b6d9c0;border-radius:8px;padding:6px 10px}
 .pill.win{background:#eef2ff;color:#1e3a8a;border:1px solid #c0cff4;text-transform:none;letter-spacing:0}
 .chip.warn{background:#fff7ed;border-color:#c2410c;color:#7c2d12}
@@ -1912,7 +1924,7 @@ ${cronRows}
 <body>
 <div style="max-width:1520px;min-height:100vh;margin:0 auto;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:18px">
 ${staleBanner}
-${header}
+${header}${b.runner ? renderRunnerStrip(b.runner, { esc, trim }) : ""}
 <div style="display:flex;flex-direction:column;gap:8px">
   <div class="sub">Projects — one plan file each at docs/cc/projects/&lt;slug&gt;.md; step status derived from the tree; grouped by goal: under the PHASE_GOALS.md phase headers</div>
   ${projects}
@@ -1970,7 +1982,7 @@ function usage(stream = process.stderr) {
  */
 export function run(
   argv,
-  { paths, lanes, head, verify, sectionLanes = {}, worktrees = null, stdout = process.stdout, stderr = process.stderr },
+  { paths, lanes, desks, head, verify, sectionLanes = {}, worktrees = null, stdout = process.stdout, stderr = process.stderr },
 ) {
   const dry = argv.includes("--dry-run");
   const jsonOnly = argv.includes("--json");
@@ -2005,7 +2017,7 @@ export function run(
         isMerged: worktrees.isMerged,
       })
     : null;
-  const board = buildBoard(inputs, { nowMs, verify, lanes, head, paths, sectionLanes, projectsView, strays });
+  const board = buildBoard(inputs, { nowMs, verify, lanes, desks, head, paths, sectionLanes, projectsView, strays });
   const json = renderBoardJson(board);
   if (dry) {
     stdout.write(json);
@@ -2067,7 +2079,7 @@ function main() {
   } catch {
     worktrees = null;
   }
-  return run(argv, { paths: resolvePaths(cfg), lanes: cfg.lanes, sectionLanes: cfg.sectionLanes, head, verify, worktrees });
+  return run(argv, { paths: resolvePaths(cfg), lanes: cfg.lanes, desks: cfg.desks, sectionLanes: cfg.sectionLanes, head, verify, worktrees });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exit(main());
