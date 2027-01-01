@@ -19,7 +19,7 @@ import { pathToFileURL } from "node:url";
 import { readPrompt } from "./cc-prompt.mjs";
 import { listPromptFiles, loadCcConfig } from "./lib/cc-config.mjs";
 import { laneProblem } from "./lib/cc-front-matter.mjs";
-import { claimNumber, dropClaim } from "./lib/cc-number.mjs";
+import { claimNumber, dropClaim, trunkReportNumbers } from "./lib/cc-number.mjs";
 import { deriveStatus, parseDoneLog } from "./lib/fix-status.mjs";
 import { indexBulletFacts, titleOf, walkFixBullets } from "./lib/fixes-md.mjs";
 
@@ -58,8 +58,8 @@ function stubProblem({ id, desk, cfg, fact, status }) {
 }
 
 /** Write a stub under the next free cc number (lib/cc-number.mjs); returns its path. The claim goes when the stub is there. */
-export function writeStub({ promptsDir, from, name, text }) {
-  const { n, claim } = claimNumber({ promptsDir, from });
+export function writeStub({ promptsDir, reports, from, name, text }) {
+  const { n, claim } = claimNumber({ promptsDir, reports, from });
   try {
     const file = join(promptsDir, name(n));
     writeFileSync(file, text(n), { encoding: "utf8", flag: "wx" });
@@ -70,13 +70,14 @@ export function writeStub({ promptsDir, from, name, text }) {
 }
 
 /** { path } of the stub written, or { problem }. */
-export function stubFix({ id, desk, cfg, fixesText, doneText }) {
+export function stubFix({ id, desk, cfg, reports, fixesText, doneText }) {
   const fact = indexBulletFacts({ fixesText, sectionLanes: cfg.sectionLanes }).get(id);
   const problem = stubProblem({ id, desk, cfg, fact, status: deriveStatus(parseDoneLog(doneText)).get(id) });
   if (problem) return { problem };
   const title = titleOf(walkFixBullets(fixesText).find((b) => b.id === id).rest);
   const path = writeStub({
     promptsDir: cfg.promptsDir,
+    reports,
     name: (n) => `cc-prompt-${n}-fix${id.slice(4)}-direct.md`,
     text: (n) => stubText({ n, id, title, lane: fact.lane, desk }),
   });
@@ -93,7 +94,7 @@ function main([what, ref, ...rest]) {
     const file = resolve(cfg.repoRoot, rel);
     return existsSync(file) ? readFileSync(file, "utf8") : "";
   };
-  return stubFix({ id: `FIX-${number.padStart(3, "0")}`, desk: rest[1], cfg, fixesText: read("docs/FIXES.md"), doneText: read("docs/done.log") });
+  return stubFix({ id: `FIX-${number.padStart(3, "0")}`, desk: rest[1], cfg, reports: trunkReportNumbers(cfg), fixesText: read("docs/FIXES.md"), doneText: read("docs/done.log") });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

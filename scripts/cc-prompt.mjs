@@ -34,7 +34,9 @@
 //
 //   pnpm cc:prompt --claim      For whoever writes a prompt (cc-535): take the next
 //                               free cc number, leave cc-<n>.claim in the prompts
-//                               folder and print the number, and nothing else. Two
+//                               folder and print the number, and nothing else. It is
+//                               above every prompt and every cc-<n>.* file there and
+//                               every report on origin/main as last fetched. Two
 //                               writers never get the same one. The claim stays: it
 //                               keeps the number until the prompt is there.
 //
@@ -47,7 +49,7 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseFrontMatter } from "./cc-verify.mjs";
 import { loadCcConfig, findPromptFiles, runningMarkerPath, projectPath, reportPath } from "./lib/cc-config.mjs";
-import { claimNumber } from "./lib/cc-number.mjs";
+import { claimNumber, trunkReportNumbers } from "./lib/cc-number.mjs";
 import { splitFrontMatter, headingTitle, checkPromptFrontMatter, parseWhen, whenStatus } from "./lib/cc-front-matter.mjs";
 
 /**
@@ -171,7 +173,7 @@ function main() {
   const cfg = loadCcConfig();
   if (claim) {
     const at = new Date().toISOString();
-    console.log(claimNumber({ promptsDir: cfg.promptsDir, body: (k) => `${JSON.stringify({ cc: k, claimed_at: at })}\n` }).n);
+    console.log(claimNumber({ promptsDir: cfg.promptsDir, reports: trunkReportNumbers(cfg), body: (k) => `${JSON.stringify({ cc: k, claimed_at: at })}\n` }).n);
     return 0;
   }
   const marker = runningMarkerPath(n, cfg);

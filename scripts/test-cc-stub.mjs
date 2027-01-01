@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stubFix, writeStub } from "./cc-stub.mjs";
-import { claimNumber } from "./lib/cc-number.mjs";
+import { claimNumber, trunkReportNumbers } from "./lib/cc-number.mjs";
 import { readPrompt } from "./cc-prompt.mjs";
 
 let failed = 0;
@@ -142,9 +142,9 @@ mkdirSync(join(repo, "docs"), { recursive: true });
 writeFileSync(join(repo, "docs/FIXES.md"), FIXES);
 writeFileSync(join(repo, "docs/done.log"), DONE);
 spawnSync("git", ["init", "-q"], { cwd: repo });
-const command = (args, promptsDir, script = CLI) =>
+const command = (args, promptsDir, script = CLI, cwd = repo) =>
   new Promise((done) => {
-    const p = spawn(process.execPath, [script, ...args], { cwd: repo, env: { ...process.env, CIVITICS_CC_PROMPTS_DIR: promptsDir } });
+    const p = spawn(process.execPath, [script, ...args], { cwd, env: { ...process.env, CIVITICS_CC_PROMPTS_DIR: promptsDir } });
     const r = { out: "", err: "" };
     p.stdout.on("data", (d) => (r.out += d));
     p.stderr.on("data", (d) => (r.err += d));
@@ -195,6 +195,26 @@ const between = claimNumber({ promptsDir: f.promptsDir, from: 531 });
 eq("the number filled in after the folder was read: the next one, and no claim on the first", [between.n, f.made()], [532, ["cc-532.claim"]]);
 f = folder();
 eq("beside another flag, or a number, it is the usage line", [(await claim(f.promptsDir, "530"))[0], (await claim(f.promptsDir, "--start"))[0], f.made()], [1, 1, []]);
+
+console.log("a number above everything that carries one (cc-536)");
+const files = { "cc-540.landed": "{}", "cc-0539.hold": "{}", "cc-notes.txt": "", "cc-prompt-claim-flow.md": "" };
+f = folder(files);
+eq("a marker file above every prompt: the next after it", [(await claim(f.promptsDir))[1], f.made()], ["541\n", ["cc-541.claim"]]);
+f = folder(files);
+eq("a stub clears it too", f.stub("FIX-101").path, join(f.promptsDir, "cc-prompt-541-fix101-direct.md"));
+// A repo of this test's own whose origin/main holds cc-550's report, with cc-560's only on disk.
+const withMain = join(top, "repo-with-main");
+mkdirSync(join(withMain, "docs/cc/reports"), { recursive: true });
+writeFileSync(join(withMain, "docs/FIXES.md"), FIXES);
+writeFileSync(join(withMain, "docs/done.log"), DONE);
+for (const name of ["cc-12.md", "cc-550.md", "cc-550.json"]) writeFileSync(join(withMain, "docs/cc/reports", name), "x");
+for (const args of [["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x"], ["update-ref", "refs/remotes/origin/main", "HEAD"]]) spawnSync("git", args, { cwd: withMain });
+writeFileSync(join(withMain, "docs/cc/reports/cc-560.md"), "x");
+f = folder(files);
+eq("a report on main above both: the next after it, and a stub the one after", [(await command(["--claim"], f.promptsDir, PROMPT_CLI, withMain))[1], (await command(["fix", "FIX-101"], f.promptsDir, CLI, withMain))[1]], ["551\n", `${join(f.promptsDir, "cc-prompt-552-fix101-direct.md")}\n`]);
+eq("the reports it read: main's, not the disk's; none where there is no origin/main", [trunkReportNumbers({ repoRoot: withMain }), trunkReportNumbers({ repoRoot: repo })], [[12, 550], []]);
+f = folder({ ...files, "cc-prompt-570-z.md": "x" });
+eq("a prompt above all three: the next after it", (await command(["--claim"], f.promptsDir, PROMPT_CLI, withMain))[1], "571\n");
 
 rmSync(top, { recursive: true, force: true });
 if (failed) {

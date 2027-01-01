@@ -35,7 +35,8 @@ the checklist below.
    under the contract in [DIRECT_FIX.md](DIRECT_FIX.md). `pnpm cc:stub fix <FIX-id>
    [--desk <desk>]` writes it; nobody writes one by hand. `kind: step` is not
    built yet, and `/cc` stops at one. A stub takes the next free cc number, so
-   read the prompts folder when you number a prompt, not a handoff.
+   number a prompt with `pnpm cc:prompt --claim`, never from a handoff: it clears
+   every prompt, every `cc-<n>.*` file and every report on `origin/main` (cc-536).
 
    **`desk:`** names the Cowork desk that reviews the report. The CC runner says
    when a desk has a review due, and groups what has no `desk:` as `none`
