@@ -1,0 +1,29 @@
+{
+  "cc": "531",
+  "prompt": "cc-prompt-531-fix1595-direct.md",
+  "started_at": "2027-01-01T07:21:43Z",
+  "finished_at": "2027-01-01T07:29:02Z",
+  "head_before": "14b16ca9",
+  "head_after": "13e6f775",
+  "commits": [
+    {
+      "sha": "64f04076",
+      "subject": "[skip vercel] fix(cc): FIX-1595 — cc:verify passes a reopen claim when done.log has a reopen row dated inside the run, whatever closed the FIX later (cc-531)"
+    },
+    {
+      "sha": "13e6f775",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1595 (cc-531)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1595"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": []
+}
