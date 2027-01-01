@@ -164,6 +164,42 @@ assertEq(
   verdictFor(verifyReport(mk([["fixes_reopened: [FIX-300]", "fixes_reopened: [FIX-301]"]]), ctx), "FIX-301 reopened"),
   FAIL,
 );
+// FIX-1595: the claim is about the run. The span is the UTC days of started_at
+// → finished_at, both ends included; here 2026-09-12 23:30Z → 2026-09-13.
+{
+  const log = [
+    "2026-09-12 | FIX-310 | reopen | reopen | reopened on the run's first day",
+    "2026-09-20 | FIX-310 | 99999999 | local-only | closed by a later run",
+    "2026-09-13 | FIX-311 | reopen | reopen | reopened on the run's last day",
+    "2026-09-13 | FIX-311 | 99999999 | local-only | closed the same day",
+    "2026-09-11 | FIX-312 | reopen | reopen | the day before the run",
+    "2026-09-20 | FIX-312 | 99999999 | local-only | closed",
+    "2026-09-14 | FIX-313 | reopen | reopen | the day after the run",
+    "2026-09-20 | FIX-313 | 99999999 | local-only | closed",
+    "2026-09-12 | FIX-301 | aaaaaaa1 | local-only | closed in the run, never reopened",
+  ].join("\n");
+  const c = { ...ctx, statusMap: deriveStatus(parseDoneLog(log)) };
+  const START = "started_at: 2026-09-12T04:00:00Z";
+  // 17:30-07:00 on the 12th is 00:30Z on the 13th: the days are UTC, like the rows.
+  const SPAN = "started_at: 2026-09-12T16:30:00-07:00\nfinished_at: 2026-09-12T17:30:00-07:00";
+  const run = (id, times) =>
+    verifyReport(mk([["fixes_reopened: [FIX-300]", `fixes_reopened: [${id}]`], [START, times]]), c);
+  const row = (id, times = SPAN) => run(id, times).find((r) => r.claim === `${id} reopened`);
+
+  assertEq("reopened inside the run, closed after it: passes", row("FIX-310").verdict, PASS);
+  assertTrue("...and the line says it is closed since", /closed since \(last row 99999999\)/.test(row("FIX-310").detail));
+  assertEq("reopened on the run's last UTC day: passes", row("FIX-311").verdict, PASS);
+  assertEq("its only reopen row is the day before the run: FAILs", row("FIX-312").verdict, FAIL);
+  assertEq("its only reopen row is the day after the run: FAILs", row("FIX-313").verdict, FAIL);
+  assertTrue("...and the line names the days it looked in", /2026-09-12\.\.2026-09-13/.test(row("FIX-313").detail));
+  assertEq("closed inside the run and never reopened: FAILs", row("FIX-301").verdict, FAIL);
+  assertEq("no finished_at: a closed id FAILs as before", row("FIX-310", START), {
+    verdict: FAIL,
+    claim: "FIX-310 reopened",
+    detail: "derives CLOSED (last row 99999999)",
+  });
+  assertEq("a finished_at with no zone reads as none", row("FIX-310", `${START}\nfinished_at: 2026-09-12T05:00`).verdict, FAIL);
+}
 assertEq(
   "a migration file not on trunk FAILs",
   verdictFor(verifyReport(mk([["migrations_pushed: []", "migrations_pushed: [20260101000000_ghost.sql]"]]), ctx),

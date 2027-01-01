@@ -209,7 +209,8 @@ true:
   so an id closed by earlier work does not belong here even if it is closed.
 - `fixes_filed` — ids allocated by `pnpm fix:add` in this run. Each needs a
   live `<!--id:FIX-NNN-->` marker.
-- `fixes_reopened` — ids you reopened. Each must derive OPEN on a `reopen` row.
+- `fixes_reopened` — ids you reopened. Each must derive OPEN on a `reopen` row,
+  or have one dated within the run's UTC days (`started_at` to `finished_at`).
 - `migrations_pushed` — migration FILES. The verifier confirms the file is on
   trunk and reports the Pro side as UNCHECKED, because that is not knowable from
   here. Empty when there is no schema change.

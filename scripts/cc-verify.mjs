@@ -35,6 +35,7 @@ import {
   SLUG_RE,
   laneProblem,
   owedProblem,
+  dateishMs,
 } from "./lib/cc-front-matter.mjs";
 
 const PASS = "PASS";
@@ -237,6 +238,18 @@ const asIds = (v) =>
     .map((x) => (typeof x === "string" ? x.trim() : ""))
     .filter((x) => /^FIX-\d+$/.test(x));
 
+/**
+ * The UTC days a run spans, `{from, to}` as YYYY-MM-DD — the unit done.log's
+ * date column is in. Null when either end is absent or unreadable.
+ */
+function runDays(fm) {
+  const a = dateishMs(fm.started_at);
+  const b = dateishMs(fm.finished_at);
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+  return { from: day(a), to: day(b) };
+}
+
 // ── the checks ──────────────────────────────────────────────────────────────
 
 export function verifyReport(fm, ctx) {
@@ -325,11 +338,23 @@ export function verifyReport(fm, ctx) {
     else add(FAIL, `${id} filed (marker present)`, "no <!--id:FIX-NNN--> marker in FIXES.md or the archive");
   }
 
-  // 6. fixes_reopened: derives OPEN on a reopen row.
+  // 6. fixes_reopened: derives OPEN on a reopen row, or has a reopen row dated
+  //    inside the run. The claim is about the run, not about today: a later run
+  //    closing the FIX must not turn a true claim into a FAIL (FIX-1595).
+  const days = runDays(fm);
   for (const id of asIds(fm.fixes_reopened)) {
     const entry = statusMap.get(id);
+    const inRun = days && entry?.rows.find((r) => r.sha === "reopen" && r.date >= days.from && r.date <= days.to);
     if (!entry) add(FAIL, `${id} reopened`, "no row in docs/done.log");
-    else if (entry.status !== "open") add(FAIL, `${id} reopened`, `derives CLOSED (last row ${entry.lastRow.sha})`);
+    else if (entry.status !== "open" && inRun)
+      add(PASS, `${id} reopened`, `${inRun.date}, during the run; closed since (last row ${entry.lastRow.sha})`);
+    else if (entry.status !== "open")
+      add(
+        FAIL,
+        `${id} reopened`,
+        `derives CLOSED (last row ${entry.lastRow.sha})` +
+          (days ? `, and no reopen row is dated ${days.from}..${days.to}` : ""),
+      );
     else if (entry.lastRow.sha !== "reopen") add(FAIL, `${id} reopened`, "open, but its last row is not a reopen row");
     else add(PASS, `${id} reopened`, `${entry.lastRow.date} — ${entry.lastRow.note.slice(0, 60)}`);
   }
