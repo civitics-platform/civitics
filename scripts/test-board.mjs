@@ -769,6 +769,29 @@ for (const w of [oneDue, begun]) {
   assertTrue("and no undefined / null / NaN on the page", !FORBIDDEN.test(w.html), (w.html.match(FORBIDDEN) ?? [""])[0]);
 }
 
+console.log("\nthe strip's reviews (cc-535):");
+const TODAY = { runs: 3, max_runs: 12, reviews: 1, max_reviews: 6, ends: at(-600) };
+const reviewing = (reviews, over = {}) => runnerWorld({ ...base, items: [], review: { due: [], awaiting: [] }, reviews: { now: null, last: {}, today: TODAY, ...reviews }, ...over });
+const over2 = { at: at(30), cc: [900, 901], result: "reviewed", handoff: "desk/handoffs/ops/handoff-2026-09-28-x.md", for_craig: 2 };
+const flying = reviewing({ now: { desk: "ops", cc: [900, 901], since: at(21), reading: "working" } });
+assertEq("one in flight, timed to --now", flying.strip.reviews, { in_flight: ["review of ops in flight · cc-900, cc-901 · 0:21 · working"], last: [], limits: [] });
+assertEq("one at a prompt, and one whose session has stopped", ["needs input", "done"].map((reading) => reviewing({ now: { desk: "ops", cc: [900], since: at(1), reading } }).strip.reviews.in_flight[0].split(" · ").at(-1)), ["needs input", "its session has stopped"]);
+const finished = reviewing({ last: { ops: over2, app: { at: at(500), cc: [905], result: "reviewed", handoff: null, for_craig: null } } });
+assertEq("each desk's last one: two for Craig; one that never said how many", finished.strip.reviews.last, ["last review · app: cc-905 · 09-27 19:40Z", "last review · ops: cc-900, cc-901 · 09-28 03:30Z · 2 for Craig · desk/handoffs/ops/handoff-2026-09-28-x.md"]);
+const unmarked = reviewing({ last: { ops: { at: at(30), cc: [900, 901], result: "ended", unmarked: [901] } } }, { review: { due: [{ ...DUE, cc: [901], unmarked: [901] }], awaiting: [] } });
+assertEq("one that ended without marking, there and on its due line", [unmarked.strip.reviews.last, unmarked.strip.review], [["last review · ops: cc-900, cc-901 · 09-28 03:30Z · ended without marking cc-901"], ["review due · ops: cc-901 — cc-901 has a verify FAIL · the last review ended without marking cc-901"]]);
+const spent = reviewing({ today: { ...TODAY, runs: 12, reviews: 7 } });
+assertEq("both limits reached, until the day ends", spent.strip.reviews.limits, ["12 of 12 runs started today: none until 09-28 14:00Z", "7 of 6 reviews started today: none until 09-28 14:00Z"]);
+assertEq("one under is not; nor is a day that is over", [reviewing({ today: { ...TODAY, runs: 11, reviews: 5 } }), reviewing({ today: { ...TODAY, runs: 12, ends: at(0) } })].map((x) => x.strip.reviews.limits), [[], []]);
+assertEq("none, and a status.json from before there were any", [reviewing({}), live].map((x) => [x.strip.reviews, /last review|in flight ·|started today/.test(x.html)]), Array(2).fill([{ in_flight: [], last: [], limits: [] }, false]));
+const order = ["12 of 12 runs", "review of ops in flight", "review due · app", "last review · ops"];
+const everything = reviewing({ now: { desk: "ops", cc: [900], since: at(5), reading: "working" }, last: { ops: over2 }, today: { ...TODAY, runs: 12 } }, { review: { due: [{ ...DUE, desk: "app" }], awaiting: [] } });
+assertTrue("the page draws them in that order, each once", order.every((t, i) => everything.html.split(t).length === 2 && (i === 0 || everything.html.indexOf(t) > everything.html.indexOf(order[i - 1]))));
+for (const [what, w] of [["in flight", flying], ["over", finished], ["ended", unmarked], ["a limit", spent], ["all", everything]]) {
+  const twice = buildBoard(loadBoardInputs({ ...paths, promptsDir: w.dir }), opts);
+  assertTrue(`${what}: the same files and the same now, the same bytes; no undefined / null / NaN on the page`, renderHtml(twice) === w.html && renderBoardJson(twice) === w.json && !FORBIDDEN.test(w.html), (w.html.match(FORBIDDEN) ?? [""])[0]);
+}
+
 const dry = runnerWorld({ ...base, mode: "dry", why: "there is no runner.live file", paused: true, maxParallel: 2, minCc: undefined, items: [] });
 assertEq("dry, paused, no minCc", dry.strip.line, "dry (there is no runner.live file) · paused · at most 2 at once · no minCc is set · looked 0:01 ago");
 assertTrue("and nothing to list says so", dry.html.includes("nothing in flight, ready, held, landed or stopped"));

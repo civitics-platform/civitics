@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { verifyText } from "./cc-landing.mjs";
-import { elapsed, reviewText } from "./cc-queue.mjs";
+import { elapsed, reviewText, shortUtc } from "./cc-queue.mjs";
 
 /** A watch looks once a minute. One that has not for this long is not running. */
 const WATCHING_MS = 5 * 60_000;
@@ -52,10 +52,35 @@ function landedText(rec) {
   return `cc:verify ${verifyText(rec.verify)} · CI ${rec.ci ?? "not read"} · ${Number.isInteger(stops) ? `${stops} stopped item${stops === 1 ? "" : "s"}` : "stopped items not read"}`;
 }
 
+const numbers = (cc) => cc.map((n) => `cc-${n}`).join(", ");
+
+/**
+ * The reviews the runner starts (cc-535), from status.json's `reviews`: the one in
+ * flight, each desk's last one with how many items wait on Craig, and a day's limit
+ * that has been reached, until that day is over. Empty for a file from before cc-535.
+ */
+function reviewsModel(reviews, nowMs) {
+  const { now, last = {}, today } = reviews ?? {};
+  const reads = (r) => (r === "working" || r === "needs input" ? r : "its session has stopped");
+  const lastText = ([desk, r]) =>
+    [
+      `last review · ${desk}: ${numbers(r.cc)}`,
+      shortUtc(new Date(r.at).toISOString()),
+      r.result === "reviewed" ? (Number.isInteger(r.for_craig) ? `${r.for_craig} for Craig` : "") : `ended without marking ${numbers(r.unmarked ?? r.cc)}`,
+      r.handoff ?? "",
+    ].filter(Boolean).join(" · ");
+  const spent = (kind) => today && Date.parse(today.ends) > nowMs && today[kind] >= today[`max_${kind}`];
+  return {
+    in_flight: now ? [`review of ${now.desk} in flight · ${numbers(now.cc)} · ${elapsed(nowMs - Date.parse(now.since))} · ${reads(now.reading)}`] : [],
+    last: Object.entries(last).sort(([a], [b]) => (a < b ? -1 : 1)).map(lastText),
+    limits: ["runs", "reviews"].filter(spent).map((kind) => `${today[kind]} of ${today[`max_${kind}`]} ${kind} started today: none until ${shortUtc(today.ends)}`),
+  };
+}
+
 /** The strip's model. `titleOf(n)` is the prompt's title, or "". Pure. */
 export function runnerStrip({ status, files }, { nowMs, titleOf }) {
   const empty = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
-  if (!status) return { watching: false, line: "runner/status.json could not be read", review: [], ...empty };
+  if (!status) return { watching: false, line: "runner/status.json could not be read", review: [], reviews: reviewsModel(null, nowMs), ...empty };
 
   const since = (iso) => nowMs - Date.parse(String(iso ?? ""));
   const watched = since(status.watched_at);
@@ -90,7 +115,7 @@ export function runnerStrip({ status, files }, { nowMs, titleOf }) {
     }
   }
   const due = Array.isArray(status.review?.due) ? status.review.due : []; // a status.json from before cc-534 has none
-  return { watching, line, review: due.map(reviewText), ...groups };
+  return { watching, line, review: due.map(reviewText), reviews: reviewsModel(status.reviews, nowMs), ...groups };
 }
 
 /** The strip as HTML. `esc` escapes text, `trim(s, n)` cuts it. */
@@ -103,9 +128,10 @@ export function renderRunnerStrip(r, { esc, trim }) {
   const groups = GROUPS.filter(([key]) => r[key].length).map(
     ([key, label, pill]) => `<div class="rgroup"><span class="pill ${pill}">${esc(label)} ${r[key].length}</span>\n${r[key].map(row).join("\n")}\n</div>`,
   );
+  const { in_flight: flight, last, limits } = r.reviews;
   return `
 <div class="runner${r.watching ? "" : " idle"}">
 <div class="top"><span class="id">CC runner</span><span class="meta">${esc(r.line)}</span></div>
-${r.review.map((text) => `<div class="vfy">${esc(text)}</div>\n`).join("")}${groups.length ? `<div class="rgroups">\n${groups.join("\n")}\n</div>` : `<div class="blmore">nothing in flight, ready, held, landed or stopped</div>`}
+${[...limits, ...flight, ...r.review].map((text) => `<div class="vfy">${esc(text)}</div>\n`).join("")}${last.map((text) => `<div class="blmore">${esc(trim(text, 160))}</div>\n`).join("")}${groups.length ? `<div class="rgroups">\n${groups.join("\n")}\n</div>` : `<div class="blmore">nothing in flight, ready, held, landed or stopped</div>`}
 </div>`;
 }
