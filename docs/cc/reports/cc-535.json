@@ -1,0 +1,48 @@
+{
+  "cc": "535",
+  "prompt": "cc-prompt-535-the-local-reviewer-a-claude-code-session-the-runner-starts-when-a-desk-is-due-its-contract-its-guard-a-probe-and-one-review-in-a-scratch-folder-daily-limits-hand-started.md",
+  "started_at": "2027-01-01T19:08:11Z",
+  "finished_at": "2027-01-01T19:47:11Z",
+  "head_before": "b9e2d723",
+  "head_after": "249aa141",
+  "commits": [
+    {
+      "sha": "c1887704",
+      "subject": "[skip vercel] feat(cc): the contract and the command for a review by a local session, and a prompt's number taken by `cc:prompt --claim` (cc-535 Items 1)"
+    },
+    {
+      "sha": "6863a07c",
+      "subject": "[skip vercel] feat(cc): the guard's review mode, and a profile that turns it on (cc-535 Item 2)"
+    },
+    {
+      "sha": "d313a161",
+      "subject": "[skip vercel] feat(cc): the runner starts a review when a desk's reports are due one, and a day has limits (cc-535 Item 3)"
+    },
+    {
+      "sha": "c708bae5",
+      "subject": "[skip vercel] feat(cc): the board's strip shows the review in flight, each desk's last one with what waits on Craig, and a day's limit that is reached (cc-535 Item 4)"
+    },
+    {
+      "sha": "31d5ed49",
+      "subject": "[skip vercel] feat(cc): the runner may start a review: REVIEW_BOUNDARY_CLOSED is true (cc-535 Item 5)"
+    },
+    {
+      "sha": "811a0a95",
+      "subject": "[skip vercel] test(cc): the queue's test folder sets the review boundary itself, whatever the constant says (cc-535 Item 5)"
+    },
+    {
+      "sha": "249aa141",
+      "subject": "[skip vercel] docs(cc): the manual says how the runner reviews, how to rule on one, and a day's limits; plan steps s8a and s8b (cc-535 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
