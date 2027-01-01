@@ -412,7 +412,7 @@ export async function run([command, ...argv], given = {}) {
     /** The landing steps for one run, each printed and logged as it ends. */
     function landItem(n, e) {
       const openBefore = e.files[n].launch.open_before;
-      const words = { verify: verifyText, "open count": (v) => `${v} open now, ${openBefore ?? "not counted"} when it started` };
+      const words = { verify: verifyText, "open count": (v) => `${Number.isInteger(v) ? `${v} open now` : v}, ${openBefore ?? "not counted"} when it started` };
       land({
         n,
         openBefore,

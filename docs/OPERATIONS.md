@@ -363,6 +363,13 @@ committed is still there. `claude attach <session>` reopens the conversation. Th
 never starts a stopped prompt again: to let it, remove `cc-<n>.stopped`, and `cc-<n>.launch`
 and `cc-<n>.running` if they are there.
 
+### Starting one by hand
+
+`/cc <n>` still runs any prompt by hand, at any time. **A prompt that builds or probes the
+runner is always started by hand:** the guard denies its commands in a run the runner starts.
+Put a `cc-<n>.hold` file beside such a prompt (`pnpm cc:runner hold <n>`), so that the runner
+leaves it alone. `/cc` does not read that file.
+
 ### Tagging a FIX
 
 A small open FIX can run from its own bullet, with no prompt written for it. Tag it from the
@@ -401,6 +408,7 @@ If the run's report says `needs a prompt`, the FIX stays open and wants a writte
 | `ready` | It may start. The lowest number goes first |
 | `starting` | Launched, and the run has not marked itself yet. After 10 minutes it is marked `never started` |
 | `running` | In flight, with hours and minutes. `long` means over 4 hours; it is left alone. If its session has ended with no report, the line says so, and after 30 minutes it is marked `ended without a report` |
+| `landing` | The runner started it, its `.running` file was there and is gone, and no report is on `main` yet. Nothing else starts. After 15 minutes it is marked `its marker went and no report came` |
 | `needs input` | Its session waits on a prompt. After 30 minutes the runner stops it |
 | `stopped · not working` | Its session is idle and nobody is working in it. After 10 minutes with no report it is marked `ended without a report` |
 | `stopped` | Stopped by you or by the runner; the line says why |
@@ -410,6 +418,44 @@ If the run's report says `needs a prompt`, the FIX stays open and wants a writte
 | `yours` | Supervised. The runner never starts it, stops it or times it out |
 
 The runner times out only sessions it started itself.
+
+### At a landing
+
+A run the runner started is over when its report is on `origin/main` and its `.running` file is
+gone. To see that, `watch` runs `git fetch origin main` in the primary checkout while such a run
+is in flight, at most once a minute. Then it does these seven steps, in this order. Each has a
+time limit, is done once, and is a line in the terminal and in `runner.log`. One that fails says
+so, and the next one still runs. What is ready starts at the next tick.
+
+| Step | Does | When it fails, its line reads |
+|---|---|---|
+| `pull` | `git pull --ff-only` in the primary checkout, by `session:check`'s rule: on `main`, clean, nothing local ahead | `primary NOT pulled: 1 uncommitted path(s)`, or the other reason. Pull it yourself: the next run starts from there |
+| `verify` | `cc:verify`'s counts for the report, as it is on `main` | `failed — …`. CI counts as `unchecked` here; the `ci` step reads it |
+| `open count` | How many FIXes are open, beside the count when the run started. It does not judge the difference | `failed — …`, or `not counted when it started` |
+| `ci` | CI for the report's `head_after`: `green`, `red <run id>`, `running` or `no run for this sha` | `unreadable — …`: `gh` is signed out, or gave no answer |
+| `sweep` | `pnpm session:worktree:sweep --apply`, which takes the run's worktree | `… LEFT: 1595`: that tree could not be removed, and the next sweep tries it. `failed — …`: the sweep refused or did not finish |
+| `record` | Writes `cc-<n>.landed` | `failed — …`. It is not tried again until `watch` is restarted |
+| `board` | `pnpm board` | `failed — …`. Run it yourself |
+
+- `no run for this sha` is normal when the last commit touched only docs: `tests.yml` skips those.
+- `cancelled <run id>` means a newer push replaced that CI run, so this commit was never tested alone.
+- CI that is still `running` is read again at each tick for half an hour, then left as `unknown`.
+  The board shows what it was at the last `pnpm board`.
+
+`cc-<n>.landed` is what the review and the board read:
+
+```json
+{ "cc": 531, "landed_at": "…", "verify": { "pass": 13, "fail": 0, "unchecked": 1 }, "open_before": 46,
+  "open_after": 45, "ci": "green", "stopped_items": 0, "pulled": "primary: pulled 3 commit(s) → 1a2b3c4d",
+  "swept": "removing: 1 · kept: 1 · orphan dirs: 7" }
+```
+
+A dry run prints each step as `would land cc-<n>: …` and does none of them, but it does fetch. A
+run started by hand gets no landing: its own `/cc` does that work.
+
+**On the board,** the strip "CC runner" shows what the last tick saw: what is in flight, ready,
+held, landed and stopped, and the supervised prompts that wait for you. It is drawn when
+`pnpm board` runs. `not watching since <time>` means no `watch` had looked for five minutes.
 
 ### What holds a prompt back
 
@@ -429,7 +475,7 @@ The runner times out only sessions it started itself.
    owed for them:
 
    ```powershell
-   Set-Content ..\Claude\civitics\runner\config.json '{ "maxParallel": 1, "minCc": 529 }'
+   Set-Content ..\Claude\civitics\runner\config.json '{ "maxParallel": 1, "minCc": 531 }'
    ```
 
 2. The switch is on:
@@ -448,7 +494,8 @@ starts then, whatever these two files say.
 A guard reads every command first, a subagent's too, and a guard that fails blocks the
 command. The list is in [PROMPT_TEMPLATE.md](cc/PROMPT_TEMPLATE.md), section 10. A run cannot
 start or steer another session: of `claude` it may run only the version and the help, and of
-`cc:runner` only `status` and `sessions`. Each denial is a line in `guard.log`:
+`cc:runner` only `status` and `sessions`. Nor can it tag a FIX with `cc:stub`. Each denial is a
+line in `guard.log`:
 
 ```powershell
 Get-Content ..\Claude\civitics\runner\guard.log -Tail 20
@@ -460,24 +507,27 @@ All are in `..\Claude\civitics`, outside the repo.
 
 | File | Written by | Is |
 |---|---|---|
-| `cc-<n>.launch` | the runner | It started this one: when, with which session and Claude Code version |
+| `cc-<n>.launch` | the runner | It started this one: when, with which session and Claude Code version, how many FIXes were open, and when it first saw the `.running` file |
 | `cc-<n>.running` | `/cc` | The run is in flight |
 | `cc-<n>.hold` | `hold` | Skip this one |
 | `cc-<n>.stopped` | `stop`, or the runner | Stopped, and why |
+| `cc-<n>.landed` | the runner | What the seven steps of a landing gave |
 | `cc-<n>.claim` | `cc:stub` | It is taking this number, for a moment. One left by a crash only costs the number |
 | `cc-<n>.reviewed` | the review | A desk has read the report; the prompt leaves the table |
 | `runner\runner.paused` | `pause` | Nothing new starts |
 | `runner\runner.live` | you | The switch |
 | `runner\config.json` | you | `maxParallel` (2 if not set) and `minCc` |
-| `runner\runner.log` | the runner | One JSON line for each start, stop, change of state and dry-run "would" |
+| `runner\runner.log` | the runner | One JSON line for each start, stop, change of state, landing step and dry-run "would" |
+| `runner\status.json` | `watch`, every tick, and `status` | What was seen: dry or live, paused, the limits, and each listed prompt's state. The board's strip reads it |
 | `runner\guard.log` | the guard | One JSON line for each denial in an unattended run: when, which session (and subagent), the tool, the rule, the start of the command |
 | `runner\watch.lock` | `watch` | Which process is watching. One left by a closed terminal is taken over |
 | `runner\verify.json` | the runner | Kept `cc:verify` results; safe to remove |
 | `runner\profile.json` | the runner | The unattended profile, rebuilt at every start |
 
 A run counts as landed when its report is on `origin/main` as this clone last had it. The
-runner never fetches. The rules are in `scripts/lib/cc-queue.mjs`, and `pnpm cc:runner:test`
-covers them. The plan is [cc-runner.md](cc/projects/cc-runner.md).
+runner's only git writes are in the primary checkout: that fetch, the pull and the sweep. The
+rules are in `scripts/lib/cc-queue.mjs` and `scripts/lib/cc-landing.mjs`, and
+`pnpm cc:runner:test` covers them. The plan is [cc-runner.md](cc/projects/cc-runner.md).
 
 ---
 

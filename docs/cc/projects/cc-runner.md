@@ -11,9 +11,9 @@ steps:
   - {id: s2a, kind: cc, ref: "cc-529", title: "the boundary closed — every tool that runs a command, no MCP tool, no tool that starts a session, gh by allowlist; leftover worktrees swept (cc-527); a subagent's command, claude and cc:runner from inside a run, a guard that fails (cc-529)", done: 2026-12-31}
   - {id: s2b, kind: cc, ref: "cc-528", title: "the queue — decide, watch, status, pause, resume, hold, release, stop, launch <n>; prompts only", done: 2026-12-31}
   - {id: s3, kind: cc, ref: "cc-530", title: "direct FIX runs — cc:stub, the contract, /cc reads kind; the build files two small FIXes for it", done: 2027-01-01}
-  - {id: s4, kind: cc, ref: "", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed"}
-  - {id: s5, kind: op, ref: "", title: "a day of watch --dry-run beside hand starts — every start it would have made is one Craig made, or is explained"}
-  - {id: s6, kind: op, ref: "", title: "live at one in flight, the two direct FIXes first; then two in flight"}
+  - {id: s4, kind: cc, ref: "cc-533", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed", done: 2027-01-01}
+  - {id: s5, kind: op, ref: "", title: "the dry ticks in the real folder agree with Cowork's count (cc-528, cc-530); Craig is holding the lanes, so there are no hand starts to set a dry day beside", done: 2027-01-01}
+  - {id: s6, kind: op, ref: "", title: "live at one in flight on the two stubs, cc-531 then cc-532; then the held lanes' prompts"}
   - {id: s7, kind: op, ref: "", title: "the review task exists; Craig adds its fire URL and keeps the token in an untracked file; one fire by hand reviews one report"}
   - {id: s8, kind: cc, ref: "", title: "the runner fires the review when a desk drains, at a runner stop or a verify FAIL, or at four hours; one at a time"}
   - {id: s9, kind: receipt, ref: "FIX-1591", title: "a week of runner starts — no command past the guard, no session left in needs-input, every report verified"}
@@ -30,8 +30,10 @@ runner takes the first two jobs off him for those 44 and leaves the 11 alone.
 
 **The runner is a script, not an agent.** Readiness is `cc:prompt`'s
 `when_status`; everything else it reads is front matter and files in the
-prompts folder. It writes nothing in the repo, runs no git command that
-writes, and opens no database connection of its own.
+prompts folder. It writes nothing in the repo and opens no database connection
+of its own. Its only git writes are in the primary checkout: a fetch while a run
+it started is in flight, and at a landing the `pull --ff-only` and the worktree
+sweep (cc-533).
 
 **One work-item shape.** A work item is a prompt file with a cc number. A
 `kind: fix` or `kind: step` item is a stub whose spec is a FIX bullet or a plan
@@ -55,6 +57,10 @@ in `scripts/lib/cc-queue.mjs` turns every start off again from the code.
 status table and the board's strip are built from the same marker files.
 Pause stops new starts. Stop writes a `.stopped` file, and a stopped item is
 never restarted by the runner. How to use it: `docs/OPERATIONS.md` §The CC runner.
+
+**A landing is the runner's own work** (cc-533). It pulls the primary, reads
+`cc:verify`, the open count and CI, sweeps the worktree, writes `cc-<n>.landed`
+and renders the board. That file is what a review starts from.
 
 **A review fires in batches** (Craig, 2026-12-29): when a desk's queue drains,
 at once when the runner stops a run or a report fails verify, and when the

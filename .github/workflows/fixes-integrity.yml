@@ -147,9 +147,10 @@ jobs:
       # cc-528: the CC runner's queue. Every start rule failing alone, every state,
       # every timeout, then the commands with a stand-in for claude. It verifies the
       # reports on origin/main once, so it needs the full history. No session is
-      # started and prod is not read. Pure Node + git, ~3s.
-      - name: CC runner queue — decide(), watch, launch, stop
-        run: node scripts/test-cc-queue.mjs
+      # started and prod is not read. cc-533: and what it does at a landing, where no
+      # fetch, pull, sweep or gh call is a real one. Pure Node + git, ~3s.
+      - name: CC runner queue — decide(), watch, launch, stop, a landing
+        run: node scripts/test-cc-queue.mjs && node scripts/test-cc-landing.mjs
 
       # cc-530: cc:stub, which tags a FIX for a direct run. Each refusal, the file it
       # writes, and stubbers racing for one number, in throwaway repos. ~3s.

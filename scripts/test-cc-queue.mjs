@@ -452,6 +452,8 @@ w = await landWith({}, { steps: (x) => {
   return [() => {}, () => {}];
 } });
 eq("a record that cannot be written: said, and the landing is not done again", [w.log().filter((l) => l.step === "record").map((l) => l.result.slice(0, 8)), w.did.filter((d) => d === "pull").length, w.has("cc-900.landed")], [["failed —"], 1, false]);
+w = await landWith({ openCount: boom });
+eq("a count that failed reads as one", w.blocks[0].find((l) => l.includes("open count")).slice(14), "cc-900 landing · open count: failed — planted, 48 when it started");
 w = await landWith({ pull: () => "primary NOT pulled: 1 uncommitted path(s)" });
 eq("a dirty primary: not pulled, recorded, and the rest runs", [w.read("cc-900.landed").pulled, w.read("cc-900.landed").ci, w.did.includes("sweep")], ["primary NOT pulled: 1 uncommitted path(s)", "green", true]);
 w = inFlightWorld();
