@@ -2173,3 +2173,4 @@
 2026-12-30 | FIX-1542 | 89e141da | prod-only | [skip vercel] chore(ops): FIX-1542 on prod: the FEC emit keys cut to the newest complete run a slice, 29.3 million keys to 2.9 million, 8.36 GB dropped (FIX-1542, cc-489 Item 6)
 2026-12-30 | FIX-1592 | 2dfc98dc | local-only | [skip vercel] fix(cc): the Stop hook verifies the reports this checkout changed, not every report with a new file time; closes FIX-1592 (cc-526 Item 1)
 2026-12-31 | FIX-1593 | 413d9c25 | local-only | [skip vercel] feat(cc): pnpm session:worktree:sweep clears the worktrees finished runs left, and /cc runs it before it makes its own; closes FIX-1593 (cc-527 Item 1)
+2027-01-01 | FIX-1595 | 64f04076 | local-only | [skip vercel] fix(cc): FIX-1595 — cc:verify passes a reopen claim when done.log has a reopen row dated inside the run, whatever closed the FIX later (cc-531)
