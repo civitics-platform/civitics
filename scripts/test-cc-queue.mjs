@@ -8,10 +8,11 @@
 // Run:   pnpm cc:runner:test
 // Exit:  0 on pass, 1 on fail.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BOUNDARY_CLOSED, STATES, actionText, countsLine, decide, elapsed, liveProblem, readConfig, reviewDue, reviewText, sessionFor, tableLines } from "./lib/cc-queue.mjs";
+import { localDay } from "./lib/cc-reviews.mjs";
 import { parseWhen, whenStatus } from "./lib/cc-front-matter.mjs";
 
 let failed = 0;
@@ -310,8 +311,9 @@ eq("live: closed boundary, switch and minCc", liveProblem(on), null);
 eq("each one missing is a reason", [{ boundaryClosed: false }, { switchOn: false }, { config: {} }, { config: { problem: "p" } }].map((o) => liveProblem({ ...on, ...o })?.slice(0, 12)), ["the unattend", "there is no ", "minCc is not", "p"]);
 eq("as shipped the boundary is closed, and the switch and minCc are still needed", [BOUNDARY_CLOSED, liveProblem({ switchOn: false })], [true, "there is no runner.live file; minCc is not set in config.json"]);
 eq("marked open, it starts nothing, whatever the switch says", liveProblem({ ...on, boundaryClosed: false }), "the unattended boundary is marked open in the code (BOUNDARY_CLOSED), and this version starts nothing");
-eq("no config", readConfig(null), { maxParallel: 2 });
-eq("a config with PowerShell's BOM", readConfig('\uFEFF{"maxParallel":1,"minCc":529}'), { maxParallel: 1, minCc: 529 });
+const DEFAULTS = { maxParallel: 2, reviewDesks: ["ops", "app"], maxStartsPerDay: 12, maxReviewsPerDay: 6 };
+eq("no config", readConfig(null), DEFAULTS);
+eq("a config with PowerShell's BOM", readConfig('\uFEFF{"maxParallel":1,"minCc":529}'), { ...DEFAULTS, maxParallel: 1, minCc: 529 });
 eq("a config that is not one", ["{", "[]", '{"minCc":"529"}', '{"maxParallel":0}'].map((t) => typeof readConfig(t).problem), ["string", "string", "string", "string"]);
 eq("elapsed", [elapsed(0), elapsed(59 * 60_000), elapsed(223 * 60_000), elapsed(Number.NaN)], ["0:00", "0:59", "3:43", "?"]);
 r = run([item(799, { report: true }), item(800, { report: true }), other(), item(900)], { config: { minCc: 800 } });
@@ -754,6 +756,154 @@ await w.cc("status");
 eq("status writes it into status.json, and a claim that does not parse is none", w.read("runner/status.json").review, { due: [{ desk: "ops", cc: [900], why: "the desk has drained", oldest: "2026-12-31T12:00:00.000Z" }], awaiting: [{ desk: "ops", cc: [900] }] });
 eq("a dry tick says it too", reviewsIn((await w.cc("watch --dry-run --once")).split("\n")), [`12-31 12:00Z  ${dueLine}`]);
 
+console.log("watch: the runner starts the review (cc-535)");
+/** A world where cc-900 of ops has landed and its review is due; `more` are other prompts. */
+function dueWorld({ prompts = {}, config = {}, ...over } = {}) {
+  const x = world({ prompts: { 900: { desk: "ops" }, ...prompts }, ...over });
+  for (const n of Object.keys({ 900: 1, ...prompts })) writtenAt(x, n, -60);
+  x.deps.reviewBoundaryClosed = true;
+  x.results = { 900: REPORT };
+  put(x, "runner/config.json", { maxParallel: 2, minCc: 900, ...config });
+  return x;
+}
+/** When a prompt's file was written, in minutes from NOW. */
+const writtenAt = (x, n, min) => utimesSync(join(x.dir, `cc-prompt-${n}-x.md`), at(min) / 1000, at(min) / 1000);
+const REVIEWER = { id: "92d4a35f", name: "review-ops", kind: "background", startedAt: NOW };
+const reviewsStarted = (x) => x.started().filter((c) => c.includes("/cc-review")).length;
+const tail = (block) => block.map((l) => l.slice(14)).filter((l) => l.startsWith("review"));
+w = dueWorld({ prompts: { 901: { desk: "ops", when: "after cc-900" } } });
+put(w, "cc-901.hold");
+blocks = await ticks(w, "watch", [
+  () => { w.sessions = [{ ...REVIEWER, status: "busy", state: "working" }]; },
+  () => {
+    w.statusDuring = w.read("runner/status.json").reviews.now;
+    // The review writes cc-902, and takes cc-901's hold away: that one is older than it.
+    writeFileSync(join(w.dir, "cc-prompt-902-x.md"), "---\ncc: 902\nlane: hygiene\ndesk: ops\nwhen: any\nattended: unattended-ok\nposture: code-only\nconcurrent_with: [901]\n---\n# cc-902 — x\n");
+    writtenAt(w, 902, 1);
+    rmSync(join(w.dir, "cc-901.hold"));
+  },
+  () => { w.during = w.started().slice(); put(w, "cc-900.reviewed", { cc: 900, reviewed_at: new Date(at(3)).toISOString(), desk: "ops", handoff: "desk/handoffs/ops/h.md", by: "cc-review ops", for_craig: 2 }); },
+  () => {},
+]);
+eq("due, then started, in the same tick", tail(blocks[0]), ["review due · ops: cc-900 — the desk has drained", "review of ops started: session 92d4a35f · cc-900"]);
+eq("by claude --bg, with the review profile and no MCP server", w.started()[0], `--bg /cc-review ops --name review-ops --settings ${join(w.dir, "runner", "profile-review.json")} --strict-mcp-config --no-chrome`);
+eq("the profile's guard is told this folder", w.read("runner/profile-review.json").hooks.PreToolUse[0].hooks[0].command.includes(`--review "${w.dir.replace(/\\/g, "/")}"`), true);
+eq("review.launch says what it reviews", w.read("runner/review.launch"), { desk: "ops", cc: [900], session: "92d4a35f", launched_at: "2026-12-31T12:00:00.000Z", version: "2.1.358 (Claude Code)" });
+eq("while it works: nothing said, and status.json has it", [tail(blocks[1]), w.statusDuring], [[], { desk: "ops", cc: [900], since: "2026-12-31T12:00:00.000Z", reading: "working" }]);
+eq("an older prompt starts beside it; one written since waits", [w.during.map((c) => c.split(" ").slice(1, 3).join(" ")), blocks[2].some((l) => l.includes("cc-902  new → held  written during the review of ops, which is not over"))], [["/cc-review ops", "/cc 901"], true]);
+eq("over: one line, with the handoff and what waits for Craig", blocks[3].map((l) => l.slice(14)).filter((l) => l.startsWith("review of")), ["review of ops is over: cc-900 · 2 for Craig · desk/handoffs/ops/h.md"]);
+eq("and the newer prompt is free of it", blocks[3].some((l) => l.includes("cc-902  held → ready")), true);
+eq("nothing more is said of it, and no second one starts", [blocks[4].some((l) => l.includes("review of")), reviewsStarted(w)], [false, 1]);
+eq("its lines in the log", w.log().filter((l) => /^review (start|over|ended)$/.test(l.event)).map(({ at: _, ...l }) => l), [
+  { event: "review start", desk: "ops", cc: [900], session: "92d4a35f", launched_at: "2026-12-31T12:00:00.000Z", claude_version: "2.1.358 (Claude Code)" },
+  { event: "review over", desk: "ops", cc: [900], launched_at: "2026-12-31T12:00:00.000Z", handoff: "desk/handoffs/ops/h.md", for_craig: 2 },
+]);
+await w.cc("status");
+eq("status.json keeps that desk's last review, and the day's counts", (({ now: n, last, today }) => [n, last.ops, today.runs, today.reviews])(w.read("runner/status.json").reviews), [null, { at: new Date(at(3)).toISOString(), cc: [900], result: "reviewed", handoff: "desk/handoffs/ops/h.md", for_craig: 2 }, 2, 1]);
+
+w = inFlightWorld({ prompts: { 900: { desk: "ops" } } });
+w.deps.reviewBoundaryClosed = true;
+w.results = { 900: REPORT };
+markerGoes(w)();
+blocks = await ticks(w, "watch", [() => {}]);
+eq("after a landing it starts a tick later, when the landing is done", [tail(blocks[0]), tail(blocks[1])], [["review due · ops: cc-900 — the desk has drained"], ["review of ops started: session 92d4a35f · cc-900"]]);
+
+w = dueWorld();
+await ticks(w, "watch", []);
+w.sessions = [{ ...REVIEWER, status: "busy", state: "working" }];
+w.clock = at(2);
+blocks = await ticks(w, "watch", [() => { w.sessions = [{ ...REVIEWER, state: "done" }]; }, () => { w.clock = at(12); }, () => {}, () => {}]);
+eq("a watch started in the middle of it says it is in flight, and starts no other", [tail(blocks[0]), reviewsStarted(w)], [["review due · ops: cc-900 — the desk has drained", "review of ops in flight · cc-900 · 0:02 · working"], 1]);
+eq("its session ends with nothing marked: said", tail(blocks[1]), ["review of ops in flight · cc-900 · 0:03 · its session has stopped, and cc-900 is not marked · 0:00"]);
+eq("nothing at 9 minutes, ended at 10, once", [tail(blocks[2]), tail(blocks[3]), tail(blocks[4])], [[], ["review of ops ended without marking cc-900: its session stopped working. The runner does not start it again; you can: pnpm cc:runner review ops"], []]);
+const leftLine = "review due · ops: cc-900 — the desk has drained · the last review ended without marking cc-900";
+eq("it is not started again, by this watch or the next, and its due line says so", [(await ticks(w, "watch", []))[0].at(-1).slice(14), reviewsStarted(w), (await w.cc("status")).split("\n").at(-1)], [leftLine, 1, leftLine]);
+put(w, "cc-900.launch", {});
+writeFileSync(join(w.dir, "cc-prompt-901-x.md"), "---\ncc: 901\nlane: hygiene\ndesk: ops\nwhen: any\nattended: unattended-ok\nposture: code-only\n---\n# cc-901 — x\n");
+w.results = { 900: REPORT, 901: REPORT };
+put(w, "cc-900.landed", { landed_at: ago(0) });
+await ticks(w, "watch", []);
+eq("a batch that gains a report is", [reviewsStarted(w), w.read("runner/review.launch").cc], [2, [900, 901]]);
+
+w = dueWorld();
+await ticks(w, "watch", [() => { w.sessions = [{ ...REVIEWER, status: "waiting", state: "blocked", waitingFor: "permission prompt" }]; }, () => { w.clock = at(30); }, () => { w.at29 = w.calls.filter((c) => c.startsWith("stop")); }]);
+eq("at a prompt: not stopped at 29 minutes, stopped at 30", [w.at29, w.calls.filter((c) => c.startsWith("stop")), w.log().at(-1).why], [[], ["stop 92d4a35f"], "it waited on a prompt"]);
+
+w = dueWorld({ bg: () => ({ ok: false, out: "no" }) });
+blocks = await ticks(w, "watch", [() => {}]);
+eq("one that does not start is said, is not tried again, and is left to end by itself", [blocks[0].at(-1).slice(14), reviewsStarted(w), w.read("runner/review.launch").session], ["the review of ops did not start: claude --bg did not report a session: no", 1, null]);
+w = dueWorld();
+w.deps.cfg.promptsDirFromEnv = true;
+await ticks(w, "watch", []);
+eq("a folder that is not the configured one is named to the session", w.started()[0].startsWith(`--bg /cc-review ops --folder ${w.dir.replace(/\\/g, "/")} --name review-ops`), true);
+
+console.log("watch: no review starts (cc-535)");
+/** One tick of `line`, and what it said of reviews; no session may have started for one. */
+async function noReview(x, line = "watch") {
+  const block = line.includes("--once") ? (await x.cc(line)).split("\n") : (await ticks(x, line, []))[0];
+  return [block.map((l) => l.slice(14)).filter((l) => /review/.test(l) && !/^\d+ items: /.test(l)), reviewsStarted(x), x.has("runner/review.launch")];
+}
+const DUE = "review due · ops: cc-900 — the desk has drained";
+eq("dry: it says which it would", await noReview(dueWorld(), "watch --dry-run --once"), [["would start a review of ops: cc-900", DUE], 0, false]);
+w = dueWorld();
+rmSync(join(w.dir, "runner/runner.live"));
+eq("with no switch, the same", await noReview(w), [["would start a review of ops: cc-900", DUE], 0, false]);
+w = dueWorld();
+w.deps.reviewBoundaryClosed = false;
+eq("the review boundary is open: due is said, and nothing else", await noReview(w), [[DUE], 0, false]);
+w = dueWorld({ prompts: { 901: { desk: "runner" } }, config: { reviewDesks: ["app"] } });
+eq("a desk that reviewDesks does not name", await noReview(w), [[DUE], 0, false]);
+w = dueWorld();
+put(w, "runner/runner.paused");
+eq("paused", await noReview(w), [[DUE], 0, false]);
+w = dueWorld();
+put(w, "runner/review.claim", { at: ago(5), cc: [900], by: "Cowork" });
+eq("another review has claimed it", await noReview(w), [[`${DUE} · a review began at 12-31 11:55Z`], 0, false]);
+
+console.log("watch: a day's limits (cc-535)");
+const dayEnds = `${new Date(localDay(NOW).to).toISOString().slice(5, 16).replace("T", " ")}Z`;
+w = dueWorld({ prompts: { 901: {}, 902: {} }, config: { maxStartsPerDay: 1, maxReviewsPerDay: 1 } });
+put(w, "cc-900.reviewed", {});
+const limited = await ticks(w, "watch", [() => { w.sessions = [{ id: "92d4a35f", name: "cc-901", status: "busy", state: "working" }]; }, () => {}]);
+const runsOut = `1 run started today, and maxStartsPerDay is 1: none until ${dayEnds}`;
+eq("one run starts, and then the limit is said, once", [w.started().length, limited.map((b) => b.filter((l) => l.slice(14) === runsOut).length)], [1, [0, 1, 0]]);
+eq("a watch started later counts the same starts, and does not say it again", [(await ticks(w, "watch", []))[0].some((l) => l.slice(14) === runsOut), w.started().length, (await w.cc("status")).split("\n").includes(runsOut)], [false, 1, true]);
+eq("what would start is held, and says until when", w.read("runner/status.json").items.find((i) => i.n === 902), { n: 902, state: "held", why: runsOut });
+rmSync(join(w.dir, "cc-901.launch"));
+eq("by hand it still starts, and is counted", [await w.cc("launch 902"), w.log().filter((l) => l.event === "start").length], ["cc-902 started: session 92d4a35f", 2]);
+w.clock = localDay(NOW).to + 60_000;
+rmSync(join(w.dir, "cc-902.launch"));
+await ticks(w, "watch", []);
+eq("the next local day one may start again", w.log().filter((l) => l.event === "start").length, 3);
+w = dueWorld({ config: { maxReviewsPerDay: 1 } });
+writeFileSync(join(w.dir, "runner/runner.log"), `${JSON.stringify({ at: ago(5), event: "review start", desk: "app", cc: [1], launched_at: ago(5) })}\n`);
+const reviewsOut = `1 review started today, and maxReviewsPerDay is 1: none until ${dayEnds}`;
+eq("reviews: at the limit it says so and starts none", await noReview(w), [[DUE, reviewsOut], 0, false]);
+eq("by hand one still starts", [await w.cc("review ops"), w.log().at(-1).by], ["review of ops started: session 92d4a35f · cc-900", "hand"]);
+
+console.log("review <desk>");
+/** The refusal of `review <desk>` in a world that `change` has changed. */
+async function refused(change, desk = "ops") {
+  const x = dueWorld({ prompts: { 901: { desk: "ops" } } });
+  change(x);
+  return [(await x.cc(`review ${desk}`)).replace("REFUSED no review of ops was started: ", ""), reviewsStarted(x)];
+}
+eq("no such desk", [(await refused(() => {}, "fec"))[0].slice(0, 41), (await refused(() => {}, ""))[1]], ["REFUSED review needs a desk: ops, none. u", 0]);
+eq("nothing awaits one", await refused((x) => put(x, "cc-900.reviewed")), ["nothing awaits one", 0]);
+eq("the boundary is open", await refused((x) => { x.deps.reviewBoundaryClosed = false; }), ["the review boundary is marked open in the code (REVIEW_BOUNDARY_CLOSED), and this version starts none", 0]);
+eq("no switch", await refused((x) => rmSync(join(x.dir, "runner/runner.live"))), ["there is no runner.live file", 0]);
+eq("paused", await refused((x) => put(x, "runner/runner.paused")), ["paused", 0]);
+eq("the session list cannot be read", await refused((x) => { x.sessions = "no list"; }), ["the session list could not be read", 0]);
+eq("another is in flight", await refused((x) => { put(x, "runner/review.launch", { desk: "app", cc: [901], session: "92d4a35f", launched_at: ago(3) }); x.sessions = [{ ...REVIEWER, name: "review-app", status: "busy", state: "working" }]; }), ["review of app in flight · cc-901 · 0:03 · working", 0]);
+eq("another has claimed one of them, and which file says so", await refused((x) => put(x, "runner/review.claim", { at: ago(5), cc: [900] })).then(([t, k]) => [t.startsWith("one of cc-900 began at 12-31 11:55Z. If it is no longer at work, remove "), k]), [true, 0]);
+w = dueWorld({ prompts: { 901: { desk: "ops" } } });
+put(w, "cc-901.running", { started_at: ago(5) });
+eq("not due, because the desk has not drained: it starts all the same, with a fresh status.json to read", [await w.cc("review ops"), w.read("runner/status.json").review], ["review of ops started: session 92d4a35f · cc-900", { due: [], awaiting: [{ desk: "ops", cc: [900] }] }]);
+eq("and a second refuses", (await w.cc("review ops")).startsWith("REFUSED no review of ops was started: review of ops in flight"), true);
+w = dueWorld({ prompts: { 901: {} } });
+w.results = { 900: REPORT, 901: REPORT };
+eq("reports with no desk: are a desk here too", [await w.cc("review none"), w.started()[0].startsWith("--bg /cc-review none ")], ["review of none started: session 92d4a35f · cc-901", true]);
+
 console.log("status.json");
 w = waits(WAITING);
 put(w, SEEN_FILE, { 900: { reading: "needs input", at: at(-20) } });
@@ -764,7 +914,7 @@ w = inFlightWorld({ prompts: { 890: {}, 900: {}, 901: {} } });
 w.results = { 890: REPORT };
 await w.cc("watch --once");
 const items = [{ n: 900, state: "running", why: "0:29" }, { n: 901, state: "held", why: "cc-900 in flight, and neither names the other" }];
-eq("a live tick writes what it saw, and leaves out what only counts as landed", w.read("runner/status.json"), { at: "2026-12-31T12:00:00.000Z", watched_at: "2026-12-31T12:00:00.000Z", mode: "live", paused: false, maxParallel: 2, minCc: 900, items, review: { due: [], awaiting: [] } });
+eq("a live tick writes what it saw, and leaves out what only counts as landed", w.read("runner/status.json"), { at: "2026-12-31T12:00:00.000Z", watched_at: "2026-12-31T12:00:00.000Z", mode: "live", paused: false, maxParallel: 2, minCc: 900, items, review: { due: [], awaiting: [] }, reviews: { now: null, last: {}, today: { runs: 0, max_runs: 12, reviews: 0, max_reviews: 6, ends: new Date(localDay(NOW).to).toISOString() } } });
 w.clock += 120_000;
 await w.cc("pause");
 await w.cc("status");

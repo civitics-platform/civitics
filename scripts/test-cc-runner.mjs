@@ -78,6 +78,7 @@ for (const [label, s, want] of [
   ["at work", { status: "busy", state: "working" }, "working"],
   ["at a permission prompt", { status: "waiting", state: "blocked", waitingFor: "permission prompt" }, "needs input"],
   ["finished", { status: "idle", state: "done" }, "done"],
+  ["finished, and its process is gone: the list then gives no status (cc-535)", { state: "done" }, "done"],
   ["prompt answered No, or stopped and respawned", { status: "idle", state: "working" }, "stopped · not working"],
   ["waitingFor wins over a state that says working", { status: "idle", state: "working", waitingFor: "permission prompt" }, "needs input"],
   ["blocked with no waitingFor: not seen yet", { status: "waiting", state: "blocked" }, "unknown"],

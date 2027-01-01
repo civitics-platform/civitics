@@ -87,6 +87,7 @@ const reviewTop = mkdtempSync(join(tmpdir(), "guard-review-"));
 const places = { F: slashed(join(reviewTop, "prompts")), T: slashed(tmpdir()), R: slashed(join(here, "..", "..", "..")) };
 mkdirSync(join(places.F, "desk/memory"), { recursive: true });
 mkdirSync(join(places.F, "runner"));
+mkdirSync(join(places.F, "desk/handoffs/ops"), { recursive: true });
 const inReview = (folder = places.F, env = { CIVITICS_CC_PROMPTS_DIR: folder }) => ({ args: ["--review", folder], env });
 const reviewCall = (call) => JSON.stringify({ hook_event_name: "PreToolUse", cwd: places.R, ...(typeof call === "string" ? { tool_name: "Bash", tool_input: { command: call } } : call) });
 const writeTo = (file_path) => reviewCall({ tool_name: "Write", tool_input: { file_path, content: "x" } });

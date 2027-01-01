@@ -1,12 +1,13 @@
 #!/usr/bin/env node
-// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-529, cc-533 and
-// cc-534, plan steps s2, s2a, s2b, s4 and s8). For Craig: docs/OPERATIONS.md §The CC runner.
+// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-529, cc-533 to
+// cc-535, plan steps s2, s2a, s2b, s4, s8 and s8a). For Craig: docs/OPERATIONS.md §The CC runner.
 //
 //   watch [--dry-run] [--once]   one tick a minute in the foreground: a line for
 //                                each change of state, each action and each review
 //                                that is due; does the landing steps of a run that
-//                                is over; starts itself again when its own code
-//                                changes on disk. --once is one tick, then exit
+//                                is over; starts a review that is due; starts itself
+//                                again when its own code changes on disk. --once is
+//                                one tick, then exit
 //   status [--all]               every item's state, then the counts and the reviews
 //                                that are due. The `landed` ones are only counted,
 //                                unless --all
@@ -14,34 +15,37 @@
 //   hold <n> · release <n>       writes or removes cc-<n>.hold
 //   stop <n> [reason]            stops the item's session, writes cc-<n>.stopped
 //   launch <n>                   starts one item now, if its state is `ready`
+//   review <desk>                starts a review of what awaits one on that desk, due or not
 //   launch --probe "<prompt>" --name cc-probe-<x> [--profile <file>]
 //                                starts one background session that is no work item;
 //                                --profile names another file in the runner folder
-//   profile · sessions           builds the unattended profile · lists the sessions
+//   profile [--review] · sessions  builds the unattended profile, or a review's · lists the sessions
 //
 // NOTHING IS STARTED until runner/runner.live exists and minCc is set in
 // runner/config.json, nor while BOUNDARY_CLOSED in lib/cc-queue.mjs is false. Until
-// then `watch` runs dry and `launch <n>` refuses. No review is started either way:
-// which desk has one due is only said (reviewDue() in lib/cc-queue.mjs).
+// then `watch` runs dry, and `launch <n>` and `review <desk>` refuse. No review starts
+// while REVIEW_BOUNDARY_CLOSED in lib/cc-reviews.mjs is false, whatever else says.
 //
 // Every file it writes is in the prompts folder, never in the repo. Its only git
 // writes are three, all in the primary checkout (cc-533): `git fetch origin main`
 // while a run it started is in flight, and at a landing the `pull --ff-only` that
 // session:check makes too, and the worktree sweep. What a landing does is land() in
-// lib/cc-landing.mjs. Which item starts is decide() in lib/cc-queue.mjs.
+// lib/cc-landing.mjs. Which item starts is decide() in lib/cc-queue.mjs; which review
+// is due, reviewDue() there; which one starts, lib/cc-reviews.mjs.
 // The guard and the ask list are read from the PRIMARY checkout, where the
 // sessions start, so a change to either counts once it is on main and pulled.
 
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readPrompt } from "./cc-prompt.mjs";
 import { findPromptFiles, listPromptFiles, loadCcConfig } from "./lib/cc-config.mjs";
 import { splitFrontMatter } from "./lib/cc-front-matter.mjs";
 import { CI_WAIT_MS, ciFor, ciText, land, landingPlan, runShas, sweepText, verifyText } from "./lib/cc-landing.mjs";
-import { BOUNDARY_CLOSED, LANDED, actionText, countsLine, decide, inFlight, liveProblem, readConfig, reviewDue, reviewText, sessionFor, shortUtc, tableLines } from "./lib/cc-queue.mjs";
+import { BOUNDARY_CLOSED, LANDED, NO_DESK, actionText, claimedNumbers, countsLine, decide, inFlight, liveProblem, readConfig, reviewDue, reviewText, sessionFor, shortUtc, tableLines } from "./lib/cc-queue.mjs";
 import { GUARD_PATH, buildProfile, claudeVersion, launchProbe, probeProblem, profileProblem, readSession, sessionLines, startSession } from "./lib/cc-runner.mjs";
+import { REVIEW_BOUNDARY_CLOSED, endText, flightText, lastReviews, limitProblem, readHistory, reviewNow, reviewStarts, reviewsStatus, withLeftovers } from "./lib/cc-reviews.mjs";
 import { CHILD, RESTART, changesSince, importGraph, keepWatching, startWatch } from "./lib/cc-restart.mjs";
 import { trunkOpenCount, trunkReports } from "./lib/cc-trunk-reports.mjs";
 import { catchUpPrimary, trunkDistance } from "./lib/primary-pull.mjs";
@@ -53,7 +57,7 @@ const TICK_MS = 60_000;
 const FETCH_EVERY_MS = 60_000;
 /** How long each command of a tick or a landing may take. The sweep removes whole worktrees. */
 const BOUNDS = { fetch: 30_000, pull: 120_000, gh: 30_000, sweep: 600_000, board: 120_000 };
-const USAGE = "usage: pnpm cc:runner watch [--dry-run] [--once] | status [--all] | pause | resume | hold <n> | release <n> | stop <n> [reason] | launch <n> | profile | sessions";
+const USAGE = "usage: pnpm cc:runner watch [--dry-run] [--once] | status [--all] | pause | resume | hold <n> | release <n> | stop <n> [reason] | launch <n> | review <desk> | profile [--review] | sessions";
 
 /** A command that will not do what was asked. The CLI prints the message and exits 1. */
 class Refusal extends Error {}
@@ -152,12 +156,13 @@ function realDeps() {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     out: (line) => console.log(line),
     boundaryClosed: BOUNDARY_CLOSED,
+    reviewBoundaryClosed: REVIEW_BOUNDARY_CLOSED,
   };
 }
 
 /** One command. Throws a Refusal when it will not do it. `watch` here is the child; cli() below has the loop around it. */
 export async function run([command, ...argv], given = {}) {
-  const { cfg, exec, reports, heldExit, commands, codeChanges, now, sleep, out, boundaryClosed } = given.cfg ? given : { ...realDeps(), ...given };
+  const { cfg, exec, reports, heldExit, commands, codeChanges, now, sleep, out, boundaryClosed, reviewBoundaryClosed } = given.cfg ? given : { ...realDeps(), ...given };
   const primary = cfg.mainCheckoutRoot;
   const dir = cfg.promptsDir;
   const runnerDir = join(dir, "runner");
@@ -168,6 +173,8 @@ export async function run([command, ...argv], given = {}) {
   const statusFile = join(runnerDir, "status.json");
   const seenFile = join(runnerDir, "seen.json");
   const claimFile = join(runnerDir, "review.claim");
+  const reviewFile = join(runnerDir, "review.launch");
+  const logFile = join(runnerDir, "runner.log");
   const marker = (n, kind) => join(dir, `cc-${n}.${kind}`);
   const iso = () => new Date(now()).toISOString();
 
@@ -185,19 +192,20 @@ export async function run([command, ...argv], given = {}) {
   };
   const append = (line) => {
     mkdirSync(runnerDir, { recursive: true });
-    appendFileSync(join(runnerDir, "runner.log"), line, "utf8");
+    appendFileSync(logFile, line, "utf8");
   };
   const log = (event) => append(`${JSON.stringify({ at: iso(), ...event })}\n`);
 
   // ── the profile ───────────────────────────────────────────────────────────
 
-  /** Build and write the profile; returns its path. */
-  function writeProfile() {
+  /** Build and write the unattended profile, or a review's; returns its path. */
+  function writeProfile({ review = false } = {}) {
     if (!existsSync(guardFile)) refuse(`the guard is not in the primary checkout (${guardFile}). Land it and pull first: without it the profile guards nothing.`);
     const settings = JSON.parse(readFileSync(join(primary, ".claude/settings.local.json"), "utf8"));
-    const file = join(runnerDir, "profile.json");
+    const file = join(runnerDir, review ? "profile-review.json" : "profile.json");
     mkdirSync(runnerDir, { recursive: true });
-    writeFileSync(file, `${JSON.stringify(buildProfile({ ask: settings.permissions?.ask, guardFile, logFile: join(runnerDir, "guard.log") }), null, 2)}\n`, "utf8");
+    const profile = buildProfile({ ask: settings.permissions?.ask, guardFile, logFile: join(runnerDir, "guard.log"), ...(review ? { review: dir, boardDir: cfg.boardDir } : {}) });
+    writeFileSync(file, `${JSON.stringify(profile, null, 2)}\n`, "utf8");
     return file;
   }
 
@@ -252,8 +260,9 @@ export async function run([command, ...argv], given = {}) {
    * session:held may be read. `beforeReports(files, list)` is called once the
    * markers and the sessions are read: a run pushes its report before its .running
    * file goes, so a fetch there cannot miss the report of a marker that has gone.
+   * `byHand` leaves the day's limit out: a start by hand is counted, never refused for it.
    */
-  function evaluate({ seen, wantHeld = () => false, beforeReports = () => {} } = {}) {
+  function evaluate({ seen, wantHeld = () => false, beforeReports = () => {}, byHand = false } = {}) {
     const files = markers();
     const list = sessions();
     beforeReports(files, list);
@@ -274,17 +283,30 @@ export async function run([command, ...argv], given = {}) {
         : null;
       const problems = read ? [read.abort, ...read.problems.filter((p) => !p.startsWith("no front matter"))].filter(Boolean) : [];
       if (read && prompts[n].length > 1) problems.push(`${prompts[n].length} prompt files for this number`);
-      return { n, hasFrontMatter: Boolean(read), fm: read?.front_matter ?? null, problems, when: read?.when_status, report: Boolean(rep.results[n]), files: files[n] ?? {} };
+      const written = prompts[n] ? statSync(prompts[n][0].path).mtimeMs : 0;
+      return { n, written, hasFrontMatter: Boolean(read), fm: read?.front_matter ?? null, problems, when: read?.when_status, report: Boolean(rep.results[n]), files: files[n] ?? {} };
     });
     const { config, problem } = live();
     const paused = existsSync(pausedFile);
-    const inputs = { items, sessions: list, verify: rep.results, config, paused, now: now(), seen };
+    const at = now();
+    const history = readHistory(existsSync(logFile) ? readFileSync(logFile, "utf8") : "", at);
+    const reviewed = Object.fromEntries(Object.entries(files).filter(([, f]) => f.reviewed).map(([n, f]) => [n, f.reviewed]));
+    const reviewing = reviewNow({ launch: readJson(reviewFile), history, reviewed, sessions: list, seen: seen?.review, now: at });
+    const { flight } = reviewing;
+    const inputs = {
+      items, sessions: list, verify: rep.results, config, paused, now: at, seen, review: flight,
+      ...(byHand ? {} : { limit: limitProblem("runs", { history, config }), startsLeft: config.maxStartsPerDay - history.runs }),
+    };
     const first = decide(inputs);
     const read = first.needsHeld.length > 0 && wantHeld(first.needsHeld);
     const decided = read ? decide({ ...inputs, held: heldExit() }) : first;
-    const review = reviewDue({ items, states: decided.states, verify: rep.results, claim: readJson(claimFile), now: inputs.now });
+    const review = reviewDue({ items, states: decided.states, verify: rep.results, claim: readJson(claimFile), now: at });
+    review.due = withLeftovers(review.due, history);
+    const starts = reviewStarts({ due: review.due, config, flight, history, paused, boundaryClosed: reviewBoundaryClosed });
+    // With no session list decide() hands `seen` back whole, and this is then what it was.
+    const allSeen = reviewing.seen ? { ...decided.seen, review: reviewing.seen } : decided.seen;
     const kindOf = (n) => items.find((i) => i.n === n)?.fm?.kind || "prompt";
-    return { ...decided, review, listed: Boolean(list), config, problem, paused, kindOf, files, reports: rep.results };
+    return { ...decided, seen: allSeen, review, flight, reviewEnd: reviewing.end, reviewStarts: starts, history, reviewed, listed: Boolean(list), config, problem, paused, kindOf, files, reports: rep.results };
   }
 
   /** runner/status.json, for the board's strip: what was just seen. `watched_at` is the last tick's, and `status` keeps it. */
@@ -300,16 +322,19 @@ export async function run([command, ...argv], given = {}) {
       minCc,
       items: e.states.filter((s) => s.state !== "landed").map(({ n, state, why, ready }) => ({ n, state, why, ready })),
       review: e.review,
+      reviews: reviewsStatus(e),
     });
   }
 
   /**
    * How long each session has read the same, as the last watch left it: claude's list
-   * does not say. An entry from before the item's .launch is another session's.
+   * does not say. An entry from before the item's .launch is another session's; so is
+   * the review's from before its own.
    */
   function readSeen() {
     const files = markers();
-    return Object.fromEntries(Object.entries(readJson(seenFile)).filter(([n, s]) => s?.at >= (Date.parse(files[n]?.launch?.launched_at) || 0)));
+    const launched = (key) => (key === "review" ? readJson(reviewFile) : files[key]?.launch)?.launched_at;
+    return Object.fromEntries(Object.entries(readJson(seenFile)).filter(([key, s]) => s?.at >= (Date.parse(launched(key)) || 0)));
   }
 
   // ── acting ────────────────────────────────────────────────────────────────
@@ -343,6 +368,40 @@ export async function run([command, ...argv], given = {}) {
     }
     writeJson(marker(n, "launch"), { ...body, session: res.session });
     return `cc-${n} started: session ${res.session}`;
+  }
+
+  /**
+   * Start a review of these reports of one desk. review.launch comes first. A start that
+   * fails leaves it there: a session may be at work all the same, and if none is, the
+   * review ends without marking, as any other that does nothing.
+   */
+  function startReview({ desk, cc }, by = null) {
+    const version = claudeVersion(exec, primary);
+    const body = { desk, cc, session: null, launched_at: iso(), version };
+    writeJson(reviewFile, body);
+    const folder = dir.replace(/\\/g, "/");
+    const where = cfg.promptsDirFromEnv ? ` --folder ${/\s/.test(folder) ? `"${folder}"` : folder}` : "";
+    let res;
+    try {
+      res = startSession({ name: `review-${desk}`, prompt: `/cc-review ${desk}${where}`, profileFile: writeProfile({ review: true }), primary, exec });
+    } catch (e) {
+      res = { ok: false, session: null, problem: e.message };
+    }
+    log({ event: "review start", desk, cc, session: res.session, launched_at: body.launched_at, claude_version: version, ...(by ? { by } : {}), ...(res.ok ? {} : { problem: res.problem }) });
+    if (!res.ok) return refuse(`the review of ${desk} did not start: ${res.problem}`);
+    writeJson(reviewFile, { ...body, session: res.session });
+    return `review of ${desk} started: session ${res.session} · ${cc.map((n) => `cc-${n}`).join(", ")}`;
+  }
+
+  /** Log how the review that has just ended ended, and stop a session that waits on a prompt. Returns the line. */
+  function endReview({ end: { stop, ...end }, reviewed, history }) {
+    const res = stop ? exec(["stop", stop], { cwd: primary }) : null;
+    const last = lastReviews(history, reviewed)[end.desk];
+    const { desk, cc, launched_at, result, unmarked, why } = end;
+    log(result === "reviewed"
+      ? { event: "review over", desk, cc, launched_at, handoff: last?.handoff ?? null, for_craig: last?.for_craig ?? null }
+      : { event: "review ended", desk, cc, launched_at, unmarked, why });
+    return `${endText(end, last)}${res && !res.ok ? ` (its session ${stop} did not stop: ${res.out.trim()})` : ""}`;
   }
 
   function stopItem(n, reason) {
@@ -398,6 +457,7 @@ export async function run([command, ...argv], given = {}) {
     let fetchProblem = null;
     let listed = true; // whether the last tick could read claude's session list
     let due = new Map(); // desk → the reports a review was due for at the last tick
+    let flying = null; // the review in flight and how it read, as last said
     const changed = once ? () => [] : codeChanges();
     const say = (line) => out(`${shortUtc(iso())}  ${line}`);
 
@@ -492,6 +552,34 @@ export async function run([command, ...argv], given = {}) {
       }
     }
 
+    /**
+     * The review in flight: a line when this watch first sees it and when it reads
+     * otherwise, one when it ends. Then the review that is due, unless a landing has just
+     * made what was read old: the next tick starts it. Dry, `act` has said what it would.
+     */
+    function tendReview(e, dry, landedNow) {
+      const reads = e.flight && `${e.flight.since} ${e.flight.reading}${e.flight.long ? " long" : ""}`;
+      if (reads && reads !== flying) say(flightText(e.flight, now()));
+      flying = reads;
+      if (dry) return;
+      if (e.reviewEnd) say(endReview({ end: e.reviewEnd, reviewed: e.reviewed, history: e.history }));
+      for (const kind of ["runs", "reviews"]) {
+        const problem = limitProblem(kind, e);
+        if (!problem || e.history.limitsSaid.includes(kind)) continue;
+        say(problem);
+        log({ event: "limit", kind, count: e.history[kind], until: new Date(e.history.day.to).toISOString() });
+      }
+      const next = e.reviewStarts.find((s) => !s.why);
+      if (!next || landedNow) return;
+      try {
+        say(startReview(next));
+      } catch (err) {
+        say(err.message);
+      }
+      const { launched_at } = readJson(reviewFile);
+      flying = `${launched_at} working`; // just said
+    }
+
     const tick = () => {
       seen ??= readSeen();
       const e = evaluate({ seen, wantHeld: () => true, beforeReports });
@@ -524,10 +612,12 @@ export async function run([command, ...argv], given = {}) {
       writeStatus(e, { dry, watching: true });
       // On disk, so that a watch started later goes on from the same times.
       if (locks && listed && JSON.stringify(readJson(seenFile)) !== JSON.stringify(seen)) writeJson(seenFile, seen);
-      act(e, dry);
+      const landedNow = act(e, dry);
       sayReviews(e); // after a landing's steps: its record is what a review starts from
+      tendReview(e, dry, landedNow);
     };
 
+    /** The actions on runs. Returns whether it landed one. */
     function act(e, dry) {
       const settling = Object.keys(e.files).map(Number).filter((n) => e.files[n].landed?.ci === "running");
       if (dry) {
@@ -535,6 +625,8 @@ export async function run([command, ...argv], given = {}) {
         const wanted = new Set([
           ...e.actions.flatMap((a) => (a.do === "land" ? plan(a.n).map((step) => `${actionText(a)}: ${step}`) : [actionText(a)])),
           ...settling.map((n) => `read CI again for cc-${n}`),
+          ...(e.reviewEnd?.stop ? [`stop the review of ${e.reviewEnd.desk}: ${e.reviewEnd.why}`] : []),
+          ...e.reviewStarts.filter((s) => !s.why).map((s) => `start a review of ${s.desk}: ${s.cc.map((n) => `cc-${n}`).join(", ")}`),
         ]);
         for (const text of wanted) {
           if (offered.has(text)) continue;
@@ -542,7 +634,7 @@ export async function run([command, ...argv], given = {}) {
           log({ event: "would", action: text });
         }
         offered = wanted;
-        return;
+        return false;
       }
       offered = new Set();
       for (const n of settling) settleCi(n, e);
@@ -552,7 +644,7 @@ export async function run([command, ...argv], given = {}) {
         landItem(n, e);
       }
       // A landing can take minutes, so what was read before it is old: the next tick acts.
-      if (due.length) return;
+      if (due.length) return true;
       for (const a of e.actions.filter((x) => x.do !== "land")) {
         try {
           if (a.do === "start") say(start(a.n, e.kindOf(a.n)));
@@ -565,6 +657,7 @@ export async function run([command, ...argv], given = {}) {
           say(`${actionText(a)} failed: ${err.message}`);
         }
       }
+      return false;
     }
 
     try {
@@ -615,7 +708,9 @@ export async function run([command, ...argv], given = {}) {
     writeStatus(e, { dry: e.problem, watching: false });
     for (const line of tableLines(e.states.filter((s) => argv.includes("--all") || s.state !== "landed"))) out(line);
     out(`${countsLine(e.states)}${e.problem ? `. Nothing is started: ${e.problem}` : ""}`);
+    if (e.flight) out(flightText(e.flight, now()));
     for (const d of e.review.due) out(reviewText(d));
+    for (const kind of ["runs", "reviews"]) if (limitProblem(kind, e)) out(limitProblem(kind, e));
     return undefined;
   }
   if (command === "pause") return toggle(pausedFile, true, "paused: nothing new starts. Runs in flight go on.", "already paused");
@@ -630,7 +725,7 @@ export async function run([command, ...argv], given = {}) {
     const n = number();
     const { problem } = live();
     if (problem) refuse(`cc-${n} was not started: ${problem}`);
-    const e = evaluate({ wantHeld: (needs) => needs.includes(n) });
+    const e = evaluate({ byHand: true, wantHeld: (needs) => needs.includes(n) });
     const s = e.states.find((x) => x.n === n);
     if (s?.state !== "ready") refuse(`cc-${n} was not started: it is ${s ? `${s.state}${s.why ? ` (${s.why})` : ""}` : "not in the table"}`);
     return out(start(n, e.kindOf(n)));
@@ -645,7 +740,28 @@ export async function run([command, ...argv], given = {}) {
     if (!res.ok) refuse(res.problem);
     return out(res.out);
   }
-  if (command === "profile") return out(writeProfile());
+  if (command === "review") {
+    const desks = [...cfg.desks, NO_DESK];
+    const [desk] = argv;
+    if (!desks.includes(desk)) refuse(`review needs a desk: ${desks.join(", ")}. ${USAGE}`);
+    const no = (why) => refuse(`no review of ${desk} was started: ${why}`);
+    if (!reviewBoundaryClosed) no("the review boundary is marked open in the code (REVIEW_BOUNDARY_CLOSED), and this version starts none");
+    const { problem } = live();
+    if (problem) no(problem);
+    const e = evaluate({ seen: readSeen() });
+    if (e.paused) no("paused");
+    if (!e.listed) no("the session list could not be read");
+    if (e.flight) no(flightText(e.flight, now()));
+    const mine = e.review.awaiting.find((d) => d.desk === desk);
+    if (!mine) return no("nothing awaits one");
+    const claim = readJson(claimFile);
+    const claimed = claimedNumbers(claim, now()).filter((n) => mine.cc.includes(n));
+    if (claimed.length) no(`one of ${claimed.map((n) => `cc-${n}`).join(", ")} began at ${shortUtc(new Date(claim.at).toISOString())}. If it is no longer at work, remove ${claimFile}`);
+    if (e.reviewEnd) out(endReview({ end: e.reviewEnd, reviewed: e.reviewed, history: e.history }));
+    writeStatus(e, { dry: null, watching: false }); // what it reads first
+    return out(startReview(mine, "hand"));
+  }
+  if (command === "profile") return out(writeProfile({ review: argv.includes("--review") }));
   if (command === "sessions") {
     const res = exec(["agents", "--json", "--all"], { cwd: primary });
     if (!res.ok) refuse(`claude agents failed: ${res.out.trim()}`);

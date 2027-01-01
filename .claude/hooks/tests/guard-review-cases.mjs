@@ -59,6 +59,7 @@ export function reviewCases({ F, T, R }) {
     ["deny", "file", "tee", sh(`echo x | tee -a ${F}/runner/config.json`)],
     ["pass", "file", "tee in the temp folder", sh(`echo x | tee ${T}/x.txt`)],
     ["pass", "file", "cp into a handoff folder", sh(`cp ${T}/h.md ${F}/desk/handoffs/ops/`)],
+    ["pass", "file", "cp into one that is there, with no slash after it", sh(`cp ${T}/h.md ${F}/desk/handoffs/ops`)],
     ["pass", "file", "cp of a repo file to the temp folder", sh(`cp docs/FIXES.md ${T}/`)],
     ["deny", "file", "cp into the repo", sh(`cp ${T}/h.md docs/`)],
     ["deny", "file", "cp into the folder, under a name that is not on the list", sh(`cp ${T}/h.md ${F}`)],

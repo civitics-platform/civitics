@@ -138,7 +138,7 @@ jobs:
         run: node scripts/test-session-worktree-sweep.mjs
 
       # cc-526, cc-527: the CC runner's boundary. The Stop hook's report picker,
-      # the unattended guard's cases (each deny case has to be denied and each
+      # the guard's cases in both its modes (each deny case has to be denied and each
       # pass case has to give no output), and the profile builder and launcher.
       # No session is started. Pure Node, plus git in throwaway repos, ~10s.
       - name: CC runner boundary — Stop hook, guard cases, profile + launcher
@@ -148,9 +148,10 @@ jobs:
       # every timeout, then the commands with a stand-in for claude. It verifies the
       # reports on origin/main once, so it needs the full history. No session is
       # started and prod is not read. cc-533: and what it does at a landing, where no
-      # fetch, pull, sweep or gh call is a real one. Pure Node + git, ~3s.
-      - name: CC runner queue — decide(), watch, launch, stop, a landing
-        run: node scripts/test-cc-queue.mjs && node scripts/test-cc-landing.mjs
+      # fetch, pull, sweep or gh call is a real one. cc-535: and the reviews it starts,
+      # the day's limits, and how a review ends. Pure Node + git, ~5s.
+      - name: CC runner queue — decide(), watch, launch, stop, a landing, a review
+        run: node scripts/test-cc-queue.mjs && node scripts/test-cc-reviews.mjs && node scripts/test-cc-landing.mjs
 
       # cc-530: cc:stub, which tags a FIX for a direct run. Each refusal, the file it
       # writes, and stubbers racing for one number, in throwaway repos. ~3s.

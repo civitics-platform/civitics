@@ -1,6 +1,7 @@
 // scripts/lib/cc-queue.mjs — which work item the CC runner starts, and what each
 // one's state is (cc-528 and cc-529, plan step s2b; `kind: fix`, cc-530, s3; `landing` and
-// the landings that are due, cc-533, s4; the reviews that are due, cc-534, s8). Pure: no file is read and no command is run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
+// the landings that are due, cc-533, s4; the reviews that are due, cc-534, s8; a day's limit,
+// and what waits for a review to be over, cc-535, s8a). Pure: no file is read and no command is run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
 // scripts/test-cc-queue.mjs pins every rule, state and timeout.
 
 import { parseWhen } from "./cc-front-matter.mjs";
@@ -18,6 +19,9 @@ export const BOUNDARY_CLOSED = true;
 const BUILT_KINDS = new Set(["prompt", "fix"]);
 
 export const DEFAULT_MAX_PARALLEL = 2;
+/** The desks whose due reviews the runner starts, and how many runs and reviews a day may hold (cc-535). */
+export const DEFAULT_REVIEW_DESKS = ["ops", "app"];
+const DEFAULT_PER_DAY = { maxStartsPerDay: 12, maxReviewsPerDay: 6 };
 const MIN = 60_000;
 /** How long each may last: decision D of cc-528; `done` with no report, G of cc-529; `landing`, A of cc-533; `unmarked`, E of cc-534;
  *  `review`, a report's wait for one, and `claim`, how long a review.claim counts, A of cc-534. */
@@ -54,9 +58,9 @@ export function liveProblem({ switchOn, config = {}, boundaryClosed = BOUNDARY_C
   return why.length ? why.join("; ") : null;
 }
 
-/** runner/config.json's text → { maxParallel, minCc?, problem? }. No file is an empty config. */
+/** runner/config.json's text → { maxParallel, minCc?, reviewDesks, maxStartsPerDay, maxReviewsPerDay, problem? }. No file is an empty config. */
 export function readConfig(text) {
-  const out = { maxParallel: DEFAULT_MAX_PARALLEL };
+  const out = { maxParallel: DEFAULT_MAX_PARALLEL, reviewDesks: DEFAULT_REVIEW_DESKS, ...DEFAULT_PER_DAY };
   if (text === null || text === undefined) return out;
   let raw;
   try {
@@ -65,10 +69,14 @@ export function readConfig(text) {
     raw = null;
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...out, problem: "config.json is not a JSON object" };
-  for (const key of ["maxParallel", "minCc"]) {
+  for (const key of ["maxParallel", "minCc", ...Object.keys(DEFAULT_PER_DAY)]) {
     if (raw[key] === undefined) continue;
     if (!Number.isInteger(raw[key]) || raw[key] < 1) return { ...out, problem: `${key} in config.json is not a whole number above 0` };
     out[key] = raw[key];
+  }
+  if (raw.reviewDesks !== undefined) {
+    if (!Array.isArray(raw.reviewDesks) || raw.reviewDesks.some((d) => typeof d !== "string" || !d)) return { ...out, problem: "reviewDesks in config.json is not a list of desks" };
+    out.reviewDesks = raw.reviewDesks;
   }
   return out;
 }
@@ -113,6 +121,10 @@ export function elapsed(ms) {
  *   verify    { <n>: { fail, first } } for the reports that are on main
  *   held      session:held's exit code; undefined while it has not been read
  *   seen      the `seen` the last call returned: how long a session has read the same
+ *   limit     why no more runs start today (limitProblem() in cc-reviews.mjs), or null,
+ *             and startsLeft how many still may
+ *   review    { desk, since } while a review is in flight: an item whose prompt file is
+ *             newer than that (`written`, in ms) waits for it to be over
  *
  * Returns { states: [{ n, state, why }], actions, seen, needsHeld: [n] }. A `yours`
  * state also says whether it is `ready`, and a `held` one whether it ends `byItself`:
@@ -124,7 +136,7 @@ export function elapsed(ms) {
  * `needsHeld` lists the prod-reads items that pass every other rule: read
  * session:held and call again. It is the only way that read is asked for.
  */
-export function decide({ items, sessions, verify = {}, config = {}, paused = false, held, now, seen = {} }) {
+export function decide({ items, sessions, verify = {}, config = {}, paused = false, held, now, seen = {}, limit = null, startsLeft = Number.POSITIVE_INFINITY, review = null }) {
   const readings = new Map(items.map((i) => [i.n, sessions ? readSession(sessionFor(i, sessions)) : (seen[i.n]?.reading ?? "unknown")]));
   const states = [];
   const actions = [];
@@ -176,6 +188,8 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
     }
     if (config.minCc !== undefined && item.n < config.minCc) why.push(`under minCc ${config.minCc}`);
     if (paused) why.push("paused");
+    if (limit) why.push(limit); // it ends with the day, and a desk that waits for a date has drained
+    if (review && item.written > Date.parse(review.since)) soon.push(`written during the review of ${review.desk}, which is not over`);
     if (!sessions) soon.push("the session list could not be read");
     if (!why.length && !soon.length) soon.push(...floorProblems(item, flight));
     const all = [...why, ...soon];
@@ -249,12 +263,16 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
   // Lowest number first; each one picked is on the floor for the next.
   const floor = [...flight];
   for (const item of ready) {
+    if (floor.length - flight.length >= startsLeft) break;
     if (floorProblems(item, floor).length) continue;
     actions.push({ do: "start", n: item.n });
     floor.push({ ...item, picked: true });
   }
   return { states, actions, seen: sessions ? nextSeen : seen, needsHeld };
 }
+
+/** The reports a review that began under two hours ago has claimed (runner/review.claim). */
+export const claimedNumbers = (claim, now) => (now - Date.parse(claim.at) < LIMITS.claim ? list(claim.cc).map(Number) : []);
 
 /** The group of an item that names no `desk:`. */
 export const NO_DESK = "none";
@@ -305,7 +323,7 @@ export function reviewDue({ items, states, verify = {}, claim = {}, now }) {
     if (!batches.has(desk)) batches.set(desk, []);
     batches.get(desk).push(n);
   }
-  const claimed = now - Date.parse(claim.at) < LIMITS.claim ? list(claim.cc).map(Number) : [];
+  const claimed = claimedNumbers(claim, now);
   const awaiting = [...batches].map(([desk, cc]) => ({ desk, cc }));
   const due = [];
   for (const { desk, cc } of awaiting) {
@@ -332,9 +350,9 @@ export function reviewDue({ items, states, verify = {}, claim = {}, now }) {
 /** `01-01 09:26Z`, for an instant in ISO form. */
 export const shortUtc = (iso) => `${iso.slice(5, 16).replace("T", " ")}Z`;
 
-/** One of reviewDue's `due`, as watch, status and the board say it. */
-export const reviewText = ({ desk, cc, why, began }) =>
-  `review due · ${desk}: ${cc.map((n) => `cc-${n}`).join(", ")} — ${why}${began ? ` · a review began at ${shortUtc(began)}` : ""}`;
+/** One of reviewDue's `due`, as watch, status and the board say it. `unmarked` is what the last review there left (cc-535). */
+export const reviewText = ({ desk, cc, why, began, unmarked }) =>
+  `review due · ${desk}: ${cc.map((n) => `cc-${n}`).join(", ")} — ${why}${began ? ` · a review began at ${shortUtc(began)}` : ""}${unmarked ? ` · the last review ended without marking ${unmarked.map((n) => `cc-${n}`).join(", ")}` : ""}`;
 
 /** `3 waiting · 1 ready`, in STATES order; states nobody is in are left out. */
 export function countsLine(states) {

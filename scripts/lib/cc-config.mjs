@@ -118,6 +118,8 @@ export function loadCcConfig() {
     configPath: path,
     // Prompts live outside the repo → anchor on the primary checkout.
     promptsDir: isAbsolute(promptsRaw) ? promptsRaw : resolve(main, promptsRaw),
+    // Set when the folder is not the configured one: a session is then told it by name (cc-535).
+    promptsDirFromEnv: Boolean(process.env.CIVITICS_CC_PROMPTS_DIR),
     // Reports are committed → anchor on this worktree.
     reportsDir: isAbsolute(reportsRaw) ? reportsRaw : resolve(root, reportsRaw),
     // The board is written outside the repo too → the same anchor as prompts.

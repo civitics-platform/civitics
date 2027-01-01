@@ -88,8 +88,8 @@ export function profileProblem(profile, guardFile) {
 export function readSession(s) {
   if (!s || typeof s !== "object" || Array.isArray(s)) return "unknown";
   if (s.waitingFor !== undefined && s.waitingFor !== null && s.waitingFor !== "") return "needs input";
+  if (s.state === "done") return "done"; // with no `status` once its process is gone (cc-535)
   if (typeof s.status !== "string" || typeof s.state !== "string") return "unknown";
-  if (s.state === "done") return "done";
   if (s.state !== "working") return "unknown";
   if (s.status === "idle") return "stopped · not working";
   return ["busy", "waiting"].includes(s.status) ? "working" : "unknown";
