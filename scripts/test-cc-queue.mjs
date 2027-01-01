@@ -465,8 +465,10 @@ w.deps.reports = (kept) => (kept[900] || !verifies++ ? realReports(kept) : { res
 await ticks(w, "watch", []);
 eq("verify failing alone: no report when it is read again", [w.read("cc-900.landed").verify, w.read("cc-900.landed").ci], ["failed — there is no report on main", "green"]);
 
-w = await landWith({}, { steps: (x) => { x.ci = [{ headSha: "abcdef1234", status: "in_progress", conclusion: "", databaseId: 7 }]; return [() => {}, () => { x.atTwo = x.read("cc-900.landed").ci; x.ci = [{ headSha: "abcdef1234", status: "completed", conclusion: "failure", databaseId: 7 }]; }, () => {}]; } });
-eq("CI running at the landing, then red: the record follows", [w.atTwo, w.blocks[2].filter((l) => l.includes("landing")), w.read("cc-900.landed").ci, w.did.filter((d) => d === "ciRuns").length], ["running", ["12-31 12:02Z  cc-900 landing · ci: red 7"], "red 7", 3]);
+for (const [conclusion, want] of [["success", "green"], ["failure", "red 7"]]) {
+  w = await landWith({}, { steps: (x) => { x.ci = [{ headSha: "abcdef1234", status: "in_progress", conclusion: "", databaseId: 7 }]; return [() => {}, () => { x.atTwo = x.read("cc-900.landed").ci; x.ci = [{ headSha: "abcdef1234", status: "completed", conclusion, databaseId: 7 }]; }, () => {}]; } });
+  eq(`CI running at the landing, then ${want}: the record follows`, [w.atTwo, w.blocks[2].filter((l) => l.includes("landing")), w.read("cc-900.landed").ci, w.did.filter((d) => d === "ciRuns").length], ["running", [`12-31 12:02Z  cc-900 landing · ci: ${want}`], want, 3]);
+}
 w = await landWith({}, { steps: (x) => { x.ci = [{ headSha: "abcdef1234", status: "queued", conclusion: "", databaseId: 7 }]; return [() => { x.clock += 28 * 60_000; }, () => { x.at29 = x.read("cc-900.landed").ci; }, () => {}]; } });
 eq("still running at 29 minutes, and nothing said; unknown at 30, and then left", [w.blocks[1].filter((l) => l.includes("landing")), w.at29, w.read("cc-900.landed").ci, w.did.filter((d) => d === "ciRuns").length], [[], "running", "unknown", 2]);
 w = await landWith({}, { steps: (x) => { x.ci = []; return []; } });
