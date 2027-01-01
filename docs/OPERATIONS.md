@@ -8431,16 +8431,27 @@ vote counts follow at the next 06:03Z daily.
 bills, meetings and votes a run brought in stay, and so does the cursor. The states a re-read wrote stay
 too; to change what a word says, change the table and run `--states` again.
 
-### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517, cc-523)
+### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517, cc-523, cc-524)
 
 What our Illinois legislators and the governor raised for state office, by two-year cycle, and who
 gave it. The code is `packages/data/src/pipelines/state-campaign/`: `rules.ts` says what a line means,
 `reviewed.ts` holds the committees a person has decided, `files.ts` fetches and reads, `plan.ts` adds
 up, `store.ts` compares and writes, `index.ts` runs. By hand: `pnpm --filter @civitics/data data:state-campaign:il`.
 
-**Where it is.** On the clone alone, loaded from the files of 2026-12-30: 1,093 rows of totals for all 178
-officials, and 89,830 donor rows, 13.9 MB together. Its two tables are not a migration: the file is held at
-`supabase/held/fix1563_state_campaign_money.sql`. No page reads them.
+**Where it is.** On prod since 2027-01-01 04:44Z, from the files of 2026-12-31: 1,103 rows of totals for 180
+officials, and 90,682 donor rows, 14.0 MB together. The two tables are
+`supabase/migrations/20270101001000_fix1563_state_campaign_money.sql`, and the switch is on. No page reads
+them. Two of the 180 have left, Harry Benton (House 97) and Dale Fowler (Senate 59): prod lists them as
+serving until the pass in §Who serves in a state legislature is switched on, and the first run after that
+takes their rows away. The clone holds the files of 2026-12-30 for the 178 who serve.
+
+**32 donor rows on prod have a name with a control character in it, since 2027-01-01 05:09Z.** They are the
+names with a curly quote or a dash ("Casey’s General Store"). Node 20.20.2, the workflow's, reads
+`windows-1252` bytes 0x80 to 0x9F as control characters, where Node 24 reads the marks; `files.ts` leans on
+Node's `TextDecoder`. The load by hand on Node 24 had them right, and the workflow's run over the same files
+wrote those 32 names again. No amount, rank, count or total differs. **Put the decoding right before the
+workflow runs again:** a table of those 32 bytes in `files.ts`, and a test with one, which CI runs on Node 20.
+The next run after that writes the names back.
 
 **The source** is seven of the files at
 [elections.il.gov/campaigndisclosuredatafiles](https://elections.il.gov/campaigndisclosuredatafiles/),
@@ -8538,29 +8549,32 @@ fetch into a folder that holds anything else. The state remakes the files at abo
 **The removal.** `--remove --dir <folder>` deletes the seven files and their `.headers`, then the folder. It
 refuses a folder that holds anything else, and does nothing there.
 
-**What a runner needs.** 1.3 GB of disk, about 560 MB of memory, and under a minute of work. The rest is the
+**What a runner needs.** 1.3 GB of disk, about 800 MB of memory (560 here), and under a minute of work. The rest is the
 state's server: about 25 minutes. The fetch asks for six pieces at once, because the site's speed is not one
-thing: on 2026-12-28 it gave a client 0.8 MB a second over one connection or four, and on 2026-12-30 it gave
-0.15 to each connection and 0.95 to six.
+thing: on 2026-12-28 it gave a client 0.8 MB a second over one connection or four, on 2026-12-30 it gave
+0.15 to each connection and 0.95 to six, and on 2026-12-31 it gave six 0.91.
 
-**The order for prod.** Each step waits for the one before it.
+**The order for prod.** Steps 1 to 4 are done (cc-524, 2027-01-01). Steps 2 and 4 are also how to load a newer
+day's files by hand.
 
-1. `git mv` the held file into `supabase/migrations/` under the next version, change its header's first
-   paragraph and `fix1563-state-campaign-ddl.test.ts`'s first case to say so, and push it as class P
-   (`pnpm db:push:prod`). Its revert goes to `scripts/`.
-2. From the primary's `packages/data`, after 14:15Z, `pnpm run data:state-campaign:il -- --fetch 9`. It prints
-   the folder. Again with `--dir <that folder>` until it says all seven are whole: three or four sittings. Then
+1. Done, pushed 04:19:41Z: the held file became a migration, and its revert went to
+   `scripts/fix1563-revert-state-campaign-money.sql`.
+2. Done, 04:06Z to 04:35Z, in three sittings. From the primary's `packages/data`, after 14:15Z,
+   `pnpm run data:state-campaign:il -- --fetch 9`. It prints the folder. Again with `--dir <that folder>` until
+   it says all seven are whole: three or four sittings. Then
    `pnpm run data:state-campaign:il:prod -- --dry-run --dir <that folder>`. Read the counts (`reviewed` is 7, and
    no line says `reviewed, not taken`), the officials not loaded, and the governor's five cycles against the audit.
-3. `scripts/state-campaign-il-switch-on.sql`, by the gated line in its header.
-4. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "Illinois state campaign money" --then "pnpm run data:state-campaign:il:prod -- --dir <that folder>"`.
+3. Done, 04:43:50Z: `scripts/state-campaign-il-switch-on.sql`, by the gated line in its header.
+4. Done, 04:44:05Z to 04:44:38Z: `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "Illinois state campaign money" --then "pnpm run data:state-campaign:il:prod -- --dir <that folder>"`.
    Then step 2's dry run again: it plans nothing. Then `pnpm run data:state-campaign:il -- --remove --dir <that folder>`.
 5. The workflow, `.github/workflows/state-campaign-il.yml`. It starts by hand only. Run it once: whether the
-   state's site answers a GitHub runner is not known. Then give it its monthly slot, a `job_registry` row
-   and the canary's line, in one change.
+   state's site answers a GitHub runner is not known. Done, 2027-01-01 (run 53090254453): **the site answers a
+   GitHub runner**, all seven files in 1,355 s at 0.95 MB a second, the whole job 23.5 minutes. It also wrote
+   the 32 names above. Left: the decoding, then its monthly slot, a `job_registry` row and the canary's line,
+   in one change.
 6. The page.
 
-**The way back.** `scripts/state-campaign-il-switch-off.sql` stops the writes. The revert beside the held file
+**The way back.** `scripts/state-campaign-il-switch-off.sql` stops the writes. `scripts/fix1563-revert-state-campaign-money.sql`
 drops both tables, which nothing else reads; on prod that is destructive SQL and waits for Craig's word.
 
 ### Windows-Specific: Exit Code Fix

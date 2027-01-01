@@ -82,6 +82,7 @@ steps:
   - {id: s5zzo, kind: cc, ref: "cc-520", title: "a state legislator no longer on their state's list has left, built dry; the 51 lists read (FIX-1550)", done: 2026-12-29}
   - {id: s5zzp, kind: cc, ref: "cc-521", title: "a city bill says what its clerk says; the clerk's word kept; the re-read timed", done: 2026-12-29}
   - {id: s5zzr, kind: cc, ref: "cc-523", title: "Illinois's seven by a reviewed file; Sr. is another person; the run fetches and removes its own files (FIX-1563)", done: 2026-12-31}
+  - {id: s5zzs, kind: cc, ref: "cc-524", title: "Illinois's state campaign money on prod, loaded once by hand (FIX-1563)", done: 2027-01-01}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -665,6 +666,11 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   "III" is only where the state's own record has the official so. The run fetches the state's files itself in
   sittings under ten minutes and removes them by a flag. Left to do: the order for prod (OPERATIONS §State
   campaign money, Illinois), then the page. A council committee's votes are filed on their own (FIX-1594).
+- **cc-524** (s5zzs) put it on prod, on Craig's go: two tables, 1,103 rows of totals for 180 officials and
+  90,682 donor rows, from the state's files of 31 December 2026. The state's site answers a GitHub runner, but the
+  runner's Node 20 misreads curly quotes and dashes, and its run left 32 donor names on prod with a control
+  character. Left to do: the decoding in `files.ts`, then the monthly slot with its registry row and the
+  canary's line, then the page, which needs the two tables in `packages/db/src/types/database.ts` first.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

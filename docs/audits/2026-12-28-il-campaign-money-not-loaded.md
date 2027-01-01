@@ -5,6 +5,12 @@ run reads them from `packages/data/src/pipelines/state-campaign/reviewed.ts` (cc
 while the state's record on that committee still names the official's office, district and party, with an
 election for the seat. On the files of 2026-12-30 all seven fit, and the clone holds their figures.
 
+**Prod, loaded 2027-01-01 from the files of 2026-12-31 (cc-524): nobody is left out.** All 180 officials prod
+lists for Illinois have a committee, and all seven below are taken. Two of the 180 have left, and are loaded
+because prod still lists them as serving: Harry Benton (House 97, committee 35468, 4 cycles) and Dale Fowler
+(Senate 59, committee 31821, 6 cycles). Jessica Dixon Heitman and Paul Jacobs hold those seats now. The ten
+rows go at the first run after `state_legislators_apply` is switched on.
+
 **Hernandez was checked first,** because the state's files never say "Lisa". The General Assembly's list of
 House members gives District 2 as Elizabeth "Lisa" Hernandez
 ([ilga.gov/House/Members](https://www.ilga.gov/House/Members), and
