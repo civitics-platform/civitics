@@ -28,6 +28,7 @@ import { pathToFileURL } from "node:url";
 import { parseDoneLog, deriveStatus } from "./lib/fix-status.mjs";
 import { ID_MARKER_RE } from "./lib/fixes-md.mjs";
 import { loadCcConfig, reportPath, reportJsonPath, findPromptFiles, projectPath } from "./lib/cc-config.mjs";
+import { ciFor, ciText, runShas } from "./lib/cc-landing.mjs";
 import {
   DEFAULT_LANES,
   LANE_REQUIRED_FROM,
@@ -250,10 +251,32 @@ function runDays(fm) {
   return { from: day(a), to: day(b) };
 }
 
+/** How many of the newest tests.yml runs on main a report's commits are looked for in. */
+const CI_RUNS = 100;
+
+/**
+ * Check 9 on a `ci: green` claim, [verdict, detail]: CI for the report's own commits,
+ * by the rule the CC runner's landing reads it (FIX-1597). `runs` is gh's newest
+ * CI_RUNS, or null when gh gave none.
+ */
+function greenCi(fm, runs) {
+  if (!runs) return [UNCHECKED, "gh unavailable — not cross-checked"];
+  let read;
+  try {
+    read = ciFor(runShas({ head_after: fm.head_after, commits: asList(fm.commits).map((c) => c?.sha) }), runs);
+  } catch (e) {
+    return [UNCHECKED, e.message];
+  }
+  if (!read.ci_sha) return [UNCHECKED, `no tests.yml run for any commit of this run among the newest ${CI_RUNS}`];
+  if (read.ci === "green") return [PASS, read.ci_sha];
+  if (read.ci === "running") return [UNCHECKED, "its run is still going"];
+  return [read.ci.startsWith("red ") ? FAIL : UNCHECKED, ciText(read)];
+}
+
 // ── the checks ──────────────────────────────────────────────────────────────
 
 export function verifyReport(fm, ctx) {
-  const { statusMap, fixesText, archiveText, trunkRef, resolveSha, isAncestor, fileOnTrunk, ghCi } = ctx;
+  const { statusMap, fixesText, archiveText, trunkRef, resolveSha, isAncestor, fileOnTrunk, ciRuns } = ctx;
   const results = [];
   const add = (verdict, claim, detail = "") => results.push({ verdict, claim, detail });
 
@@ -380,10 +403,8 @@ export function verifyReport(fm, ctx) {
   const ci = missing(fm.ci) ? "" : String(fm.ci).trim();
   if (!ci) add(FAIL, "ci stated", "missing — say `green` or `red <run-id>`");
   else if (/^green$/i.test(ci)) {
-    if (!ghCi) add(UNCHECKED, "ci: green", "gh unavailable — not cross-checked");
-    else if (ghCi.conclusion === "success") add(PASS, "ci: green", `${ghCi.headSha?.slice(0, 8) ?? ""} ${ghCi.displayTitle ?? ""}`.trim());
-    else if (ghCi.status && ghCi.status !== "completed") add(UNCHECKED, "ci: green", `latest run is ${ghCi.status}`);
-    else add(FAIL, "ci: green", `latest tests.yml run on main is ${ghCi.conclusion}`);
+    const [verdict, detail] = greenCi(fm, ciRuns);
+    add(verdict, "ci: green", detail);
   } else add(UNCHECKED, `ci: ${ci}`, "not a green claim — read it");
 
   // 10. lane / project / owed (FIX-1242). `lane` is required from cc-172 on;
@@ -446,8 +467,8 @@ export function verifyReport(fm, ctx) {
  *   fetch  — `git fetch origin` first so trunk is current. Offline degrades to
  *            the cached ref rather than failing, and every ancestry answer then
  *            carries that caveat implicitly.
- *   gh     — cross-check `ci: green` against the latest tests.yml run. Off →
- *            UNCHECKED, never FAIL.
+ *   gh     — cross-check `ci: green` against tests.yml's newest runs on main,
+ *            read once. Off → UNCHECKED, never FAIL.
  *   batch  — answer ancestry and file-on-trunk from ONE `git rev-list` and ONE
  *            `git ls-tree` instead of a git spawn per claim. Same answers (a
  *            commit is an ancestor of trunk iff rev-list trunk lists it); it is
@@ -464,16 +485,16 @@ export function buildVerifyContext(cfg = loadCcConfig(), { fetch = true, gh = tr
   const readIf = (p) => (existsSync(resolve(root, p)) ? readFileSync(resolve(root, p), "utf8") : "");
   const statusMap = deriveStatus(parseDoneLog(readIf("docs/done.log")));
 
-  let ghCi = null;
+  let ciRuns = null;
   if (gh) {
     try {
       const out = execSync(
-        `gh run list --workflow tests.yml --branch main --limit 1 --json status,conclusion,displayTitle,headSha`,
+        `gh run list --workflow tests.yml --branch main -L ${CI_RUNS} --json headSha,status,conclusion,databaseId`,
         { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 20000 },
       );
-      ghCi = JSON.parse(out)[0] ?? null;
+      ciRuns = JSON.parse(out);
     } catch {
-      ghCi = null; // gh absent / unauthenticated / offline → UNCHECKED, never FAIL
+      ciRuns = null; // gh absent / unauthenticated / offline → UNCHECKED, never FAIL
     }
   }
 
@@ -528,7 +549,7 @@ export function buildVerifyContext(cfg = loadCcConfig(), { fetch = true, gh = tr
     resolveSha,
     isAncestor,
     fileOnTrunk,
-    ghCi,
+    ciRuns,
     lanes: cfg.lanes,
     projectExists: (slug) => existsSync(projectPath(slug, cfg)),
   };

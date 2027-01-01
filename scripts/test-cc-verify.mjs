@@ -106,7 +106,7 @@ const ctx = {
   resolveSha: (sha) => (EXISTS.has(sha) ? sha : null),
   isAncestor: (sha) => ON_TRUNK.has(sha),
   fileOnTrunk: (rel) => rel === "supabase/migrations/20260912000000_real.sql",
-  ghCi: { status: "completed", conclusion: "success", headSha: "dddddddd", displayTitle: "t" },
+  ciRuns: [{ headSha: "dddddddd00", status: "completed", conclusion: "success", databaseId: 42 }],
 };
 
 const verdictFor = (results, needle) =>
@@ -239,16 +239,34 @@ assertEq(
   verdictFor(verifyReport(mk([["ci: green", "ci:"]]), ctx), "ci stated"),
   FAIL,
 );
-assertEq(
-  "ci: green while gh says failure FAILs",
-  verdictFor(verifyReport(fm, { ...ctx, ghCi: { status: "completed", conclusion: "failure" } }), "ci: green"),
-  FAIL,
-);
-assertEq(
-  "ci: green with gh unavailable is UNCHECKED, not PASS",
-  verdictFor(verifyReport(fm, { ...ctx, ghCi: null }), "ci: green"),
-  UNCHECKED,
-);
+// FIX-1597: `ci: green` is about the report's own commits, never about the newest run
+// on main. The report's are aaaaaaa1 and bbbbbbb2, then head_after dddddddd. ciFor()
+// has its own tests, in test-cc-landing.mjs.
+{
+  const ciRun = (headSha, conclusion, databaseId = 42) => ({ headSha: `${headSha}00`, status: "completed", conclusion, databaseId });
+  const going = (headSha) => ({ headSha: `${headSha}00`, status: "in_progress", conclusion: "", databaseId: 42 });
+  const ciLine = (ciRuns, report = fm) => {
+    const { verdict, detail } = verifyReport(report, { ...ctx, ciRuns }).find((r) => r.claim === "ci: green");
+    return [verdict, detail];
+  };
+  const NO_RUN = [UNCHECKED, "no tests.yml run for any commit of this run among the newest 100"];
+  for (const [label, runs, want] of [
+    ["the last commit has no run and the code commit is green: passes, naming it", [ciRun("bbbbbbb2", "success")], [PASS, "bbbbbbb2"]],
+    ["red: FAILs, naming the run", [ciRun("dddddddd", "failure")], [FAIL, "red 42 (dddddddd)"]],
+    ["the code commit is red and an older one green: FAILs", [ciRun("bbbbbbb2", "failure"), ciRun("aaaaaaa1", "success", 41)], [FAIL, "red 42 (bbbbbbb2)"]],
+    ["running", [going("dddddddd")], [UNCHECKED, "its run is still going"]],
+    ["cancelled: neither", [ciRun("dddddddd", "cancelled")], [UNCHECKED, "cancelled 42 (dddddddd)"]],
+    ["no commit has a run, whatever the newest one is", [ciRun("99999999", "success")], NO_RUN],
+    ["no runs at all", [], NO_RUN],
+    ["the newest run is red and another report's, this one's own is green: passes", [ciRun("99999999", "failure", 43), ciRun("dddddddd", "success")], [PASS, "dddddddd"]],
+    ["the reverse: FAILs", [ciRun("99999999", "success", 43), ciRun("dddddddd", "failure")], [FAIL, "red 42 (dddddddd)"]],
+    ["the newest run is going and another report's, this one's own is green: passes", [going("99999999"), ciRun("dddddddd", "success")], [PASS, "dddddddd"]],
+    ["gh unavailable: not passed quietly", null, [UNCHECKED, "gh unavailable — not cross-checked"]],
+    ["an answer that is no list of runs", { message: "Not Found" }, [UNCHECKED, "gh's answer has no headSha"]],
+  ]) assertEq(`ci: green — ${label}`, ciLine(runs), want);
+  const bare = parseFrontMatter("---\ncc: 122\nci: green\n---\n");
+  assertEq("ci: green — a report that names no commit", ciLine([ciRun("dddddddd", "success")], bare), [UNCHECKED, "the report names no commit"]);
+}
 assertEq(
   "a missing head_after FAILs",
   verdictFor(verifyReport(mk([["head_after: dddddddd", "head_after:"]]), ctx), "front matter has `head_after`"),

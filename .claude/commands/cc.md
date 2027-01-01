@@ -215,8 +215,11 @@ true:
   trunk and reports the Pro side as UNCHECKED, because that is not knowable from
   here. Empty when there is no schema change.
 - `prod_writes` — `none`, or a description. Never omit it; a missing value FAILs.
-- `ci` — `green` or `red <run-id>`. Cross-checked against
-  `gh run list --workflow tests.yml --branch main -L 1` when `gh` is available.
+- `ci` — `green` or `red <run-id>`, for this run's own commits. A `green` is
+  checked, when `gh` is available, against the newest of them that has a
+  `tests.yml` run, among the newest 100 on `main` (FIX-1597): `head_after` first,
+  then `commits` from the last back. A red run FAILs. A run still going, one that
+  was cancelled, or no run for any of them (docs only) is UNCHECKED.
 - `stopped_items` — one line per item you refused, stopped, or could not finish,
   and why. An empty list is a claim that nothing was stopped.
 

@@ -52,7 +52,8 @@ Times come from `date -u +%Y-%m-%dT%H:%M:%SZ`, never from memory.
 **A report is evidence, not ground truth.** For each one:
 
 - Read `docs/cc/reports/cc-<n>.md` and its `.json`, and the prompt it answers.
-- Run `pnpm cc:verify <n>`.
+- Run `pnpm cc:verify <n>`. Its `ci: green` line is about the report's own commits,
+  among the newest 100 runs on `main`. `UNCHECKED` there is not a pass: it says why.
 - Read `cc-<n>.landed` if there is one. Read CI yourself:
   `gh run list --workflow tests.yml --branch main -L 20 --json headSha,status,conclusion,databaseId`.
 - Do again every sum and count that the tree or the local clone can give:

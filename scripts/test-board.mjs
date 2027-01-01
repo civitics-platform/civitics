@@ -104,7 +104,7 @@ const verifierFor = (doneLogText) => {
     resolveSha: (s) => (TRUNK.has(s) ? s : null),
     isAncestor: (s) => TRUNK.has(s),
     fileOnTrunk: () => false,
-    ghCi: null,
+    ciRuns: null,
     lanes: DEFAULT_LANES,
     projectExists: (slug) => existsSync(resolve(F, "projects", `${slug}.md`)),
   };
