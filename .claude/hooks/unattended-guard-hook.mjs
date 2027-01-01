@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // .claude/hooks/unattended-guard-hook.mjs — PreToolUse guard for unattended runs
-// (cc-526, cc-527, cc-529).
+// (cc-526, cc-527, cc-529, cc-533).
 //
 // It only DENIES. It never allows and never asks: a call it has no rule for
 // gets no output, and Claude Code's normal permission flow decides. It is
@@ -36,8 +36,10 @@
 //   claude runs claude for anything but its version or its help: from here it
 //          would start a session with no profile, or steer one
 //   runner runs cc:runner for anything but `status` and `sessions`
+//   stub   runs cc:stub, which tags a FIX for the runner: that is Craig's or a
+//          Cowork review's to do, never a run's
 //
-// push, query, psql, gh, claude and runner look at what a command RUNS: `grep db:push:prod`
+// push, query, psql, gh, claude, runner and stub look at what a command RUNS: `grep db:push:prod`
 // passes. flag and env look at everything it NAMES: `grep -- --allow-prod` does
 // not pass. Neither reads the text of a commit message or of fix:add's --title
 // and --body, so a FIX about db:push:prod can be filed. A $(…) inside such a
@@ -404,7 +406,7 @@ function expandBraces(t, depth = 0) {
   return m[2].split(",").flatMap((x) => expandBraces(m[1] + x + m[3], depth + 1));
 }
 
-// ── push, query, psql, gh, claude, runner: what a command runs ──────────────
+// ── push, query, psql, gh, claude, runner, stub: what a command runs ────────
 
 const ZERO = /^0+\s*[a-z]*$/i;
 const pushDeny = (what) => deny("push", `it runs ${what}, which pushes migrations to prod`);
@@ -431,6 +433,7 @@ function checkRuns(words, vars) {
     if (b === "psql") checkPsql(rest, vars);
     if (isClaude(words, k)) checkClaude(rest);
     if (w === "cc:runner" || (/^cc-runner(\.mjs)?$/.test(b) && isScript(words, k))) checkRunner(rest);
+    if (w === "cc:stub" || (/^cc-stub(\.mjs)?$/.test(b) && isScript(words, k))) stubDeny();
   }
 }
 
@@ -466,6 +469,8 @@ function checkRunner(args) {
   if (verb === undefined && inScripts.has("cc:runner")) return; // the package script's own text: its command stands outside it
   deny("runner", `it runs cc:runner ${verb ?? "with no command"}; an unattended run may only run its \`status\` and \`sessions\``);
 }
+
+const stubDeny = () => deny("stub", "it runs cc:stub, which tags a FIX for the runner to start; Craig or a Cowork review does that, not a run");
 
 // Every verb past unattended runs used, and the reads beside them (cc-527's
 // census). A verb that is not here is denied, so a new one is a decision.
@@ -583,6 +588,7 @@ function checkCode(code) {
     checkClaude(m[1].split(new RegExp(sep)).filter(Boolean));
   }
   for (const m of code.matchAll(new RegExp(`${RUNS_A_PROGRAM}[^)\\n]*?(?:cc:runner|scripts[\\\\/]cc-runner\\.mjs)${sep}([a-z]+)`, "gi"))) checkRunner([m[1]]);
+  if (new RegExp(`${RUNS_A_PROGRAM}[^)\\n]*?(?:cc:stub(?![:\\w-])|scripts[\\\\/]cc-stub\\.mjs)`, "i").test(code)) stubDeny();
   if (/\bpsql\b/.test(code)) for (const m of code.matchAll(/postgres(?:ql)?:\/\/[^\s"'`]*/gi)) checkPsql([m[0]], new Map());
 }
 

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const HOOK = join(here, "..", "unattended-guard-hook.mjs");
 const casesDir = join(here, "guard-cases");
-const RULES = ["push", "flag", "env", "query", "psql", "gh", "claude", "runner"];
+const RULES = ["push", "flag", "env", "query", "psql", "gh", "claude", "runner", "stub"];
 const TOOL_RULES = ["anytool", "mcp", "session"]; // their cases are .json: whole tool calls
 const BY_NAME = ["mcp", "session"]; // denied for the tool, not for a command it carries
 
