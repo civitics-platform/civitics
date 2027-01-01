@@ -160,6 +160,7 @@ export async function run([command, ...argv], given = {}) {
   const lockFile = join(runnerDir, "watch.lock");
   const keptFile = join(runnerDir, "verify.json");
   const statusFile = join(runnerDir, "status.json");
+  const seenFile = join(runnerDir, "seen.json");
   const marker = (n, kind) => join(dir, `cc-${n}.${kind}`);
   const iso = () => new Date(now()).toISOString();
 
@@ -292,6 +293,15 @@ export async function run([command, ...argv], given = {}) {
     });
   }
 
+  /**
+   * How long each session has read the same, as the last watch left it: claude's list
+   * does not say. An entry from before the item's .launch is another session's.
+   */
+  function readSeen() {
+    const files = markers();
+    return Object.fromEntries(Object.entries(readJson(seenFile)).filter(([n, s]) => s?.at >= (Date.parse(files[n]?.launch?.launched_at) || 0)));
+  }
+
   // ── acting ────────────────────────────────────────────────────────────────
 
   function markStopped(n, reason, session = null) {
@@ -369,7 +379,7 @@ export async function run([command, ...argv], given = {}) {
     };
     if (locks) takeLock();
     for (const sig of signals) process.on(sig, onSignal);
-    let seen = {};
+    let seen = null;
     let before = null; // n → state at the last tick
     let mode = null;
     let offered = new Set(); // what a dry tick has already said it would do
@@ -452,6 +462,7 @@ export async function run([command, ...argv], given = {}) {
     }
 
     const tick = () => {
+      seen ??= readSeen();
       const e = evaluate({ seen, wantHeld: () => true, beforeReports });
       seen = e.seen;
       const dry = dryRun ? "--dry-run" : e.problem;
@@ -475,6 +486,8 @@ export async function run([command, ...argv], given = {}) {
       }
       before = after;
       writeStatus(e, { dry, watching: true });
+      // On disk, so that a watch started later goes on from the same times.
+      if (locks && JSON.stringify(readJson(seenFile)) !== JSON.stringify(seen)) writeJson(seenFile, seen);
 
       const settling = Object.keys(e.files).map(Number).filter((n) => e.files[n].landed?.ci === "running");
       if (dry) {

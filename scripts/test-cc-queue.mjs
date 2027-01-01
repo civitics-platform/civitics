@@ -491,6 +491,56 @@ w.on = { fetch: boom };
 blocks = await ticks(w, "watch", [() => {}, () => { w.on = {}; }]);
 eq("a fetch that fails is said once, and when it works again", [blocks[0][0], blocks[1], blocks[2]], ["12-31 12:00Z  git fetch origin main failed, and the next tick tries again: planted\nsecond line".split("\n")[0], [], ["12-31 12:02Z  git fetch origin main works again"]]);
 
+console.log("watch: a second one goes on from the first one's times (FIX-1596)");
+/** cc-900's session, as the runner started it, reading `session`. */
+function waits(session) {
+  const x = inFlightWorld();
+  x.sessions = [{ ...session, id: "92d4a35f", name: "cc-900" }];
+  return x;
+}
+const at = (min) => NOW + min * 60_000;
+const SEEN_FILE = "runner/seen.json";
+const stoppedAs = (x) => (x.has("cc-900.stopped") ? x.read("cc-900.stopped").reason : null);
+const lineOf = (block) => block.find((l) => l.includes("Z  cc-900 "))?.slice(14).replace(/ {2,}/g, "  ");
+for (const [session, reading, min, reason] of [[WAITING, "needs input", 30, "waited on a prompt"], [IDLE, "stopped · not working", 10, "ended without a report"], [DONE, "done", 30, "ended without a report"]]) {
+  w = waits(session);
+  await ticks(w, "watch", []);
+  const left = w.read(SEEN_FILE);
+  w.clock = at(min - 1);
+  let early;
+  await ticks(w, "watch", [() => { early = stoppedAs(w); }]);
+  eq(`${reading}: stopped ${min} minutes after the first watch saw it, not ${min - 1}`, [left, early, stoppedAs(w)], [{ 900: { reading, at: NOW } }, null, reason]);
+}
+w = inFlightWorld();
+markerGoes(w)();
+put(w, "cc-900.launch", { ...w.read("cc-900.launch"), running_seen_at: ago(1) });
+await ticks(w, "watch", []);
+w.clock = at(15);
+await ticks(w, "watch", []);
+eq("landing: its 15 minutes go on too", stoppedAs(w), "its marker went and no report came");
+w = waits(WAITING);
+await ticks(w, "watch", []);
+w.clock = at(31);
+const asked = w.sessions;
+w.sessions = [{ ...asked[0], waitingFor: undefined, status: "busy", state: "working" }];
+let dropped;
+blocks = await ticks(w, "watch", [() => { dropped = w.read(SEEN_FILE); w.sessions = asked; }]);
+eq("back at work in between: its next prompt starts from 0:00", [dropped, lineOf(blocks[1]), w.read(SEEN_FILE), stoppedAs(w)], [{}, "cc-900  running → needs input  for 0:00", { 900: { reading: "needs input", at: at(32) } }, null]);
+w = waits(WAITING);
+await w.cc("watch --dry-run --once");
+eq("the single dry tick leaves no file", w.has(SEEN_FILE), false);
+put(w, SEEN_FILE, { 900: { reading: "needs input", at: at(-30) } });
+blocks = (await w.cc("watch --dry-run --once")).split("\n");
+eq("and reads the one there is, as it was", [lineOf(blocks), blocks.at(-1).slice(14), w.read(SEEN_FILE)], ["cc-900  needs input  for 0:30", "would stop cc-900: waited on a prompt", { 900: { reading: "needs input", at: at(-30) } }]);
+w = waits(WAITING);
+put(w, SEEN_FILE, { 900: { reading: "needs input", at: at(-31) } });
+await ticks(w, "watch", []);
+eq("a time from before its .launch is another session's", [stoppedAs(w), w.read(SEEN_FILE)], [null, { 900: { reading: "needs input", at: NOW } }]);
+w = waits(WAITING);
+writeFileSync(join(w.dir, SEEN_FILE), '{"900":{"reading":"needs in');
+blocks = await ticks(w, "watch", []);
+eq("a file that does not parse is an empty one, and is written again", [lineOf(blocks[0]), w.read(SEEN_FILE)], ["cc-900  needs input  for 0:00", { 900: { reading: "needs input", at: NOW } }]);
+
 console.log("status.json");
 w = inFlightWorld({ prompts: { 890: {}, 900: {}, 901: {} } });
 w.results = { 890: REPORT };

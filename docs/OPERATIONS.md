@@ -522,6 +522,7 @@ All are in `..\Claude\civitics`, outside the repo.
 | `runner\guard.log` | the guard | One JSON line for each denial in an unattended run: when, which session (and subagent), the tool, the rule, the start of the command |
 | `runner\watch.lock` | `watch` | Which process is watching. One left by a closed terminal is taken over |
 | `runner\verify.json` | the runner | Kept `cc:verify` results; safe to remove |
+| `runner\seen.json` | `watch`, when it changes | Since when each session has waited on a prompt, sat idle, been done with no report, or been landing. A `watch` started later goes on from these times, so time while none ran counts. Without the file they start from 0:00 |
 | `runner\profile.json` | the runner | The unattended profile, rebuilt at every start |
 
 A run counts as landed when its report is on `origin/main` as this clone last had it. The
