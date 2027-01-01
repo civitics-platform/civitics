@@ -5,7 +5,8 @@
 //   watch [--dry-run] [--once]   one tick a minute in the foreground: a line for
 //                                each change of state, each action and each review
 //                                that is due; does the landing steps of a run that
-//                                is over. --once is one tick, then exit
+//                                is over; starts itself again when its own code
+//                                changes on disk. --once is one tick, then exit
 //   status [--all]               every item's state, then the counts and the reviews
 //                                that are due. The `landed` ones are only counted,
 //                                unless --all
@@ -41,10 +42,12 @@ import { splitFrontMatter } from "./lib/cc-front-matter.mjs";
 import { CI_WAIT_MS, ciFor, ciText, land, landingPlan, runShas, sweepText, verifyText } from "./lib/cc-landing.mjs";
 import { BOUNDARY_CLOSED, LANDED, actionText, countsLine, decide, inFlight, liveProblem, readConfig, reviewDue, reviewText, sessionFor, shortUtc, tableLines } from "./lib/cc-queue.mjs";
 import { GUARD_PATH, buildProfile, claudeVersion, launchProbe, probeProblem, profileProblem, readSession, sessionLines, startSession } from "./lib/cc-runner.mjs";
+import { CHILD, RESTART, changesSince, importGraph, keepWatching, startWatch } from "./lib/cc-restart.mjs";
 import { trunkOpenCount, trunkReports } from "./lib/cc-trunk-reports.mjs";
 import { catchUpPrimary, trunkDistance } from "./lib/primary-pull.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
+const SELF = fileURLToPath(import.meta.url);
+const HERE = dirname(SELF);
 const CLAUDE_TIMEOUT_MS = 60_000;
 const TICK_MS = 60_000;
 const FETCH_EVERY_MS = 60_000;
@@ -144,6 +147,7 @@ function realDeps() {
     reports: (kept) => trunkReports({ kept, cfg }),
     heldExit: () => readHeld(cfg.mainCheckoutRoot),
     commands: realCommands(cfg),
+    codeChanges: () => changesSince(importGraph(SELF), dirname(HERE)),
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     out: (line) => console.log(line),
@@ -151,9 +155,9 @@ function realDeps() {
   };
 }
 
-/** One command. Throws a Refusal when it will not do it. */
+/** One command. Throws a Refusal when it will not do it. `watch` here is the child; cli() below has the loop around it. */
 export async function run([command, ...argv], given = {}) {
-  const { cfg, exec, reports, heldExit, commands, now, sleep, out, boundaryClosed } = given.cfg ? given : { ...realDeps(), ...given };
+  const { cfg, exec, reports, heldExit, commands, codeChanges, now, sleep, out, boundaryClosed } = given.cfg ? given : { ...realDeps(), ...given };
   const primary = cfg.mainCheckoutRoot;
   const dir = cfg.promptsDir;
   const runnerDir = join(dir, "runner");
@@ -394,6 +398,7 @@ export async function run([command, ...argv], given = {}) {
     let fetchProblem = null;
     let listed = true; // whether the last tick could read claude's session list
     let due = new Map(); // desk → the reports a review was due for at the last tick
+    const changed = once ? () => [] : codeChanges();
     const say = (line) => out(`${shortUtc(iso())}  ${line}`);
 
     /** A run that pushed from another clone, or a push this clone has not heard of, is seen by this. */
@@ -564,13 +569,20 @@ export async function run([command, ...argv], given = {}) {
 
     try {
       for (;;) {
+        // Between two ticks, so no landing is half done.
+        const files = changed();
+        if (files.length) {
+          say(`the runner's code changed on disk (${files.join(", ")}): restarting`);
+          log({ event: "restart", files });
+          return RESTART;
+        }
         try {
           tick();
         } catch (err) {
           if (once) throw err;
           say(`this tick failed, and the next one tries again: ${err.message}`);
         }
-        if (once) return;
+        if (once) return undefined;
         await sleep(TICK_MS);
         if (!lockIsMine()) refuse("another watch has taken the lock; this one ends");
       }
@@ -642,9 +654,20 @@ export async function run([command, ...argv], given = {}) {
   return refuse(USAGE);
 }
 
+/** The command line: `watch` goes on through new code, everything else runs once. Returns the exit code. */
+export async function cli([command, ...flags], { inner = run, startChild = (given) => startWatch(SELF, given) } = {}) {
+  if (command === "watch" && !flags.includes("--once") && !flags.includes(CHILD)) return keepWatching(() => startChild(flags));
+  return (await inner([command, ...flags])) === RESTART ? RESTART : 0;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  run(process.argv.slice(2)).catch((e) => {
-    process.stderr.write(`cc:runner — ${e instanceof Refusal ? e.message : e.stack}\n`);
-    process.exit(1);
-  });
+  cli(process.argv.slice(2)).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (e) => {
+      process.stderr.write(`cc:runner — ${e instanceof Refusal ? e.message : e.stack}\n`);
+      process.exit(1);
+    },
+  );
 }

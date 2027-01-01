@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 // scripts/test-cc-runner.mjs — the CC runner's profile builder, its session
-// reader and its launcher (cc-526, cc-527, cc-529). No session is started: `claude` is a
-// function handed in.
+// reader and its launcher (cc-526, cc-527, cc-529); and how `watch` comes to run new
+// code (cc-534). No session is started: `claude` is a function handed in. No watch is
+// either: its child is a function, or a script this test writes in a folder of its own.
 //
 // Run:   pnpm cc:runner:test
 // Exit:  0 on pass, 1 on fail.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CHILD, RESTART, changesSince, importGraph, keepWatching, startWatch } from "./lib/cc-restart.mjs";
 import {
   GUARD_PATH,
   buildProfile,
@@ -133,6 +136,62 @@ const cli = (...args) => spawnSync(process.execPath, [join(HERE, "cc-runner.mjs"
 for (const args of [[], ["launch", "527"], ["launch", "--probe", "/cc 527", "--name", "cc-probe-a"], ["launch", "--probe", "x", "--name", "cc-527"], ["hold"], ["stop", "x"], ["nonsense"]]) {
   eq(`exit 1: cc:runner ${args.join(" ")}`, cli(...args).status, 1);
 }
+
+console.log("watch: its own code (cc-534)");
+const scratch = mkdtempSync(join(tmpdir(), "cc-restart-test-"));
+const put = (name, text) => {
+  mkdirSync(dirname(join(scratch, name)), { recursive: true });
+  writeFileSync(join(scratch, name), text);
+  return join(scratch, name);
+};
+const entry = put("s/a.mjs", 'import fs from "node:fs";\nimport { x } from "./lib/b.mjs";\nimport {\n  y,\n} from "./lib/c.mjs";\nimport "./d.mjs";\nawait import("./e.mjs");\n');
+put("s/lib/b.mjs", 'export { z } from "../f.mjs";\nexport const x = 1;\n');
+put("s/lib/c.mjs", 'import "../a.mjs";\nimport "../../outside.mjs";\nexport const y = 1;\n'); // a circle, and a file outside the folder
+for (const f of ["s/d.mjs", "s/e.mjs", "s/f.mjs", "s/unused.mjs", "outside.mjs"]) put(f, "export const z = 1;\n");
+const names = (files) => files.map((f) => f.slice(scratch.length + 1).replace(/\\/g, "/"));
+const files = importGraph(entry);
+eq("every form of import, through other files, a circle too; not what is outside, nor what nobody imports", names(files), ["s/a.mjs", "s/d.mjs", "s/e.mjs", "s/f.mjs", "s/lib/b.mjs", "s/lib/c.mjs"]);
+const changes = changesSince(files, scratch);
+const stages = [changes()];
+put("s/unused.mjs", "changed");
+put("s/d.mjs", "export const z = 1;\n"); // written again, the same
+stages.push(changes());
+put("s/lib/b.mjs", "changed");
+rmSync(join(scratch, "s/f.mjs"));
+stages.push(changes(), changesSince(files, scratch)());
+eq("nothing; nothing for a file that is not its own or reads the same; then the changed and the missing one, until the next start", stages, [[], [], ["s/f.mjs", "s/lib/b.mjs"], []]);
+const hook = 'import { writeSync } from "node:fs"; export async function load(url, context, next) { if (url.startsWith("file:")) writeSync(1, "LOADED " + url + "\\n"); return next(url, context); }';
+const register = `import { register } from "node:module"; register(${JSON.stringify(`data:text/javascript,${encodeURIComponent(hook)}`)});`;
+const nodeLoads = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(register)}`, join(HERE, "cc-runner.mjs")], { encoding: "utf8", timeout: 30_000 }).stdout;
+eq("for the runner it is exactly what Node loads", importGraph(join(HERE, "cc-runner.mjs")), [...new Set([...nodeLoads.matchAll(/^LOADED (.+)$/gm)].map((m) => fileURLToPath(m[1].trim())))].sort());
+
+console.log("watch: the loop around it");
+/** keepWatching over children that end with these codes; the code it gives back, and how many it started. */
+const loop = async (codes) => {
+  let n = 0;
+  return [await keepWatching(async () => codes[n++]), n];
+};
+eq("a restart code starts another child; any other ends the loop with it", [await loop([RESTART, RESTART, 0]), await loop([1, 0]), await loop([0])], [[0, 3], [1, 1], [0, 1]]);
+const { cli: commandLine } = await import("./cc-runner.mjs");
+/** What the command line does with these words: [exit code, what it ran itself, what it gave each child]. */
+const words = async (line, { ends = [0], returns } = {}) => {
+  const ran = [];
+  const children = [];
+  const code = await commandLine(line.split(" "), { inner: async (argv) => (ran.push(argv.join(" ")), returns), startChild: async (flags) => (children.push(flags.join(" ")), ends[children.length - 1]) });
+  return [code, ran, children];
+};
+eq("watch is a loop of children, each with its flags", [await words("watch", { ends: [RESTART, 0] }), await words("watch --dry-run", { ends: [1] })], [[0, [], ["", ""]], [1, [], ["--dry-run"]]]);
+eq("--once has no loop around it, nor has any other command", [await words("watch --once"), await words("watch --dry-run --once"), await words("status")], [[0, ["watch --once"], []], [0, ["watch --dry-run --once"], []], [0, ["status"], []]]);
+eq("the child runs the watch itself, and its restart is its exit code", await words(`watch ${CHILD} --dry-run`, { returns: RESTART }), [RESTART, [`watch ${CHILD} --dry-run`], []]);
+
+const standIn = put("child.mjs", `import { appendFileSync, readFileSync } from "node:fs";
+const log = ${JSON.stringify(join(scratch, "children.log"))};
+appendFileSync(log, process.argv.slice(2).join(" ") + "\\n");
+process.exitCode = readFileSync(log, "utf8").split("\\n").length > 2 ? 3 : ${RESTART};`);
+eq("real processes: the second child starts when the first one asks, and the loop ends with its code", [await keepWatching(() => startWatch(standIn, ["--dry-run"])), readFileSync(join(scratch, "children.log"), "utf8")], [3, `watch ${CHILD} --dry-run\n`.repeat(2)]);
+const before = process.listenerCount("SIGINT");
+eq("a child that cannot even start is an exit code, and no signal is left handled", [await startWatch(join(scratch, "no-such.mjs"), []), process.listenerCount("SIGINT")], [1, before]);
+rmSync(scratch, { recursive: true, force: true }); // this test's own folder
 
 if (failed) {
   console.error(`\ntest-cc-runner: ${failed} failed`);

@@ -243,6 +243,7 @@ const KEEPS = [
   ["held", "by a run in flight", [ops(900), app(880, { files: RUNNING })], {}, true],
   ["held", "by maxParallel", [ops(900, { fm: { concurrent_with: [880] } }), app(880, { files: { ...RUNNING, launch: {} } })], { config: { minCc: 800, maxParallel: 1 } }, true],
   ["held", "by session:held", [ops(900, { fm: { posture: "prod-reads" } })], { held: 1 }, true],
+  ["held", "by a report that has not been verified", [ops(900, { fm: { when: "after cc-801" } })], { verify: { 800: VERIFIED[800] } }, true],
   ["held", "by a session list that cannot be read", [ops(900)], { sessions: null }, true],
   ["held", "by a .hold", [ops(900, { files: { hold: {} } })], {}, false],
   ["held", "by its front matter", [ops(900, { problems: ["x"] })], {}, false],
@@ -365,6 +366,7 @@ function world({ prompts = { 900: {} }, bg = () => ({ ok: true, out: "background
       sweep: stand("sweep", "removing: 1 · kept: 1 · orphan dirs: 7"),
       board: stand("board", "board — interlock free"),
     },
+    codeChanges: () => (w.snapshots = (w.snapshots ?? 0) + 1, () => w.changed ?? []),
     now: () => w.clock,
     sleep: async () => w.slept(),
     out: (l) => w.lines.push(...String(l).split("\n")),
@@ -685,6 +687,46 @@ for (const [session, reading, min, reason] of [[WAITING, "needs input", 30, "wai
 }
 eq("one line in the log when it stops being readable, and one when it reads again", w.log().filter((l) => l.event === "sessions").map((l) => l.ok), [false, true]);
 
+console.log("watch: its own code changes on disk (cc-534)");
+const { RESTART, keepWatching } = await import("./lib/cc-restart.mjs");
+w = inFlightWorld();
+w.sessions = [{ ...WAITING, id: "92d4a35f", name: "cc-900" }];
+let child = 0;
+const between = [];
+w.lines = [];
+const ended = await keepWatching(async () => {
+  between.push(w.has("runner/watch.lock"));
+  child++;
+  let tickOf = 0;
+  w.slept = async () => {
+    w.clock += 60_000;
+    if (child === 2) throw new Error("end of test");
+    if (++tickOf === 2) w.changed = ["scripts/lib/cc-queue.mjs", "scripts/cc-runner.mjs"];
+  };
+  try {
+    return await cc(["watch", "--child"], w.deps);
+  } catch (e) {
+    return e.message;
+  } finally {
+    w.changed = [];
+  }
+});
+eq("a second child starts and goes on; the lock is free before each, and after the last", [ended, child, between, w.has("runner/watch.lock"), w.snapshots], ["end of test", 2, [false, false], false, 2]);
+eq("it says which files, before that tick looks at anything", w.lines.slice(-5).map((l) => l.replace(/ {2,}/g, "  ")), [
+  "12-31 12:02Z  the runner's code changed on disk (scripts/lib/cc-queue.mjs, scripts/cc-runner.mjs): restarting",
+  "12-31 12:02Z  live: at most 2 at once, from cc-900 up",
+  "12-31 12:02Z  2 items: 1 held, 1 needs input",
+  "12-31 12:02Z  cc-901  held  cc-900 in flight, and neither names the other",
+  "12-31 12:02Z  cc-900  needs input  for 0:02",
+]);
+eq("and logs them", w.log().filter((l) => l.event === "restart").map((l) => l.files), [["scripts/lib/cc-queue.mjs", "scripts/cc-runner.mjs"]]);
+w = world();
+w.changed = ["scripts/cc-runner.mjs"];
+eq("--once never restarts, and does not look", [(await w.cc("watch --once")).includes("restarting"), w.snapshots, w.started().length], [false, undefined, 1]);
+w = world();
+w.changed = ["scripts/cc-runner.mjs"];
+eq("a watch that ends this way returns the restart code, having started nothing", [await cc(["watch"], w.deps), w.started()], [RESTART, []]);
+
 console.log("watch and status: a review is due (cc-534)");
 w = inFlightWorld({ prompts: { 900: { desk: "ops" }, 901: { desk: "ops" } } });
 put(w, "cc-901.hold");
@@ -763,6 +805,8 @@ const { loadCcConfig } = await import("./lib/cc-config.mjs");
 const first = trunkReports({ cfg: loadCcConfig() });
 const again = trunkReports({ cfg: loadCcConfig(), kept: first.kept });
 eq("this repo's reports: verified once, then kept", [first.ran > 390, again.ran, again.results[527]], [true, 0, first.results[527]]);
+const { commits: _, ...old } = first.results[527];
+eq("its commits are there, and a row kept from before they were is verified again", [first.results[527].commits.length > 0, ((r) => [r.ran, r.results[527]])(trunkReports({ cfg: loadCcConfig(), kept: { ...first.kept, 527: old } }))], [true, [1, first.results[527]]]);
 eq("cc-527's reads as cc:verify had it", [first.results[527].pass > 5, first.results[527].head_after.length, first.results[527].stopped_items, first.results[527].fail, first.results[527].finished_ms, first.plans.has("cc-runner")], [true, 8, 2, 0, Date.parse("2026-12-31T03:20:33Z"), true]);
 eq("the open count is a number of FIXes", trunkOpenCount({ cfg: loadCcConfig() }) > 0, true);
 
