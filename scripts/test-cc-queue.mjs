@@ -373,6 +373,7 @@ function world({ prompts = { 900: {} }, bg = () => ({ ok: true, out: "background
     sleep: async () => w.slept(),
     out: (l) => w.lines.push(...String(l).split("\n")),
     boundaryClosed: true,
+    reviewBoundaryClosed: false, // whatever the constant says: a test that wants a review sets it
   };
   /** Run one command; the refusal's message, or what it printed. */
   w.cc = async (line, over = {}) => {
