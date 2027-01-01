@@ -86,6 +86,16 @@ never fetches.
   `problems` lists any field that does not fit the shape, which the report
   should mention.
 
+**Then read the front matter's `kind`** (cc-530):
+
+- **Absent, or `prompt`** → the file is the instruction set. Nothing below changes.
+- **`fix`** → the file is a stub. The instruction set is the contract,
+  `docs/cc/DIRECT_FIX.md`, and the bullet of the FIX its `fix:` names. Where a
+  step below says "the prompt", it means those two. The worktree is
+  `pnpm session:worktree <that FIX's number>`.
+- **`step`** → stop here, before the worktree and the marker: `kind: step is not
+  built (plan step s10)`.
+
 ### Step 2 — run it
 
 First, from the primary checkout and before you make a worktree, clear what

@@ -216,7 +216,8 @@ export async function run([command, ...argv], given = {}) {
     const inputs = { items, sessions: sessions(), verify: rep.results, config, paused: existsSync(pausedFile), now: now(), seen };
     const first = decide(inputs);
     const read = first.needsHeld.length > 0 && wantHeld(first.needsHeld);
-    return { ...(read ? decide({ ...inputs, held: heldExit() }) : first), config, problem };
+    const kindOf = (n) => items.find((i) => i.n === n)?.fm?.kind || "prompt";
+    return { ...(read ? decide({ ...inputs, held: heldExit() }) : first), config, problem, kindOf };
   }
 
   // ── acting ────────────────────────────────────────────────────────────────
@@ -227,9 +228,9 @@ export async function run([command, ...argv], given = {}) {
   }
 
   /** Decision G. The .launch comes first, and a launch that fails leaves a .stopped beside it. */
-  function start(n) {
+  function start(n, kind) {
     const version = claudeVersion(exec, primary);
-    const body = { cc: n, kind: "prompt", session: null, launched_at: iso(), version };
+    const body = { cc: n, kind, session: null, launched_at: iso(), version };
     writeJson(marker(n, "launch"), body, "wx"); // throws if another start got here first
     let res;
     try {
@@ -337,7 +338,7 @@ export async function run([command, ...argv], given = {}) {
       offered = new Set();
       for (const a of e.actions) {
         try {
-          if (a.do === "start") say(start(a.n));
+          if (a.do === "start") say(start(a.n, e.kindOf(a.n)));
           else if (a.do === "stop") say(stopItem(a.n, a.reason));
           else {
             markStopped(a.n, a.reason);
@@ -402,9 +403,10 @@ export async function run([command, ...argv], given = {}) {
     const n = number();
     const { problem } = live();
     if (problem) refuse(`cc-${n} was not started: ${problem}`);
-    const s = evaluate({ wantHeld: (needs) => needs.includes(n) }).states.find((x) => x.n === n);
+    const e = evaluate({ wantHeld: (needs) => needs.includes(n) });
+    const s = e.states.find((x) => x.n === n);
     if (s?.state !== "ready") refuse(`cc-${n} was not started: it is ${s ? `${s.state}${s.why ? ` (${s.why})` : ""}` : "not in the table"}`);
-    return out(start(n));
+    return out(start(n, e.kindOf(n)));
   }
   if (command === "launch") {
     const name = flag(argv, "--name");

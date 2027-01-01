@@ -43,6 +43,8 @@
     "cc:stop-hook:test": "node scripts/test-cc-stop-hook.mjs",
     "cc:json": "node scripts/cc-report-json.mjs",
     "cc:prompt": "node scripts/cc-prompt.mjs",
+    "cc:stub": "node scripts/cc-stub.mjs",
+    "cc:stub:test": "node scripts/test-cc-stub.mjs",
     "cc:runner": "node scripts/cc-runner.mjs",
     "cc:runner:test": "node scripts/test-cc-runner.mjs && node scripts/test-cc-queue.mjs",
     "board": "node scripts/board.mjs",

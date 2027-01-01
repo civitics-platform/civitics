@@ -1,6 +1,6 @@
 // scripts/lib/cc-queue.mjs — which work item the CC runner starts, and what each
-// one's state is (cc-528 and cc-529, plan step s2b). Pure: no file is read and no command is
-// run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
+// one's state is (cc-528 and cc-529, plan step s2b; `kind: fix`, cc-530, s3). Pure: no file
+// is read and no command is run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
 // scripts/test-cc-queue.mjs pins every rule, state and timeout.
 
 import { parseWhen } from "./cc-front-matter.mjs";
@@ -13,6 +13,9 @@ import { readSession } from "./cc-runner.mjs";
  * set it to false on main, and the runner is dry again.
  */
 export const BOUNDARY_CLOSED = true;
+
+/** The kinds `/cc` can run. `step` is the plan's step s10. */
+const BUILT_KINDS = new Set(["prompt", "fix"]);
 
 export const DEFAULT_MAX_PARALLEL = 2;
 const MIN = 60_000;
@@ -144,7 +147,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
     const { fm } = item;
     const fixed = [...item.problems];
     if (fm) {
-      if ((fm.kind || "prompt") !== "prompt") fixed.push("kind not built yet");
+      if (!BUILT_KINDS.has(fm.kind || "prompt")) fixed.push("kind not built yet");
       if (fm.attended !== "unattended-ok") fixed.push("not marked unattended-ok");
       if (!["code-only", "prod-reads"].includes(fm.posture)) fixed.push(fm.posture ? `${fm.posture} is started by hand` : "no `posture:`");
       if (!item.when) fixed.push("no `when:` that can be read");

@@ -52,7 +52,6 @@ for (const [label, it, over, want, why] of [
   ["2 not marked unattended-ok", item(900, { fm: { attended: undefined } }), {}, "held", "not marked unattended-ok"],
   ["2 prod-writes", item(900, { fm: { posture: "prod-writes" } }), {}, "held", "prod-writes is started by hand"],
   ["2 no posture", item(900, { fm: { posture: undefined } }), {}, "held", "no `posture:`"],
-  ["2 kind: fix", item(900, { fm: { kind: "fix", fix: "FIX-1" } }), {}, "held", "kind not built yet"],
   ["2 kind: step", item(900, { fm: { kind: "step", step: "s1" } }), {}, "held", "kind not built yet"],
   ["3 a dependency with no report", item(900, { fm: { when: "after cc-850" } }), {}, "waiting", "waits on cc-850"],
   ["3 no when:", item(900, { when: undefined }), {}, "held", "no `when:`"],
@@ -71,6 +70,7 @@ for (const [label, it, over, want, why] of [
   const [s, w] = state(r, 900);
   eq(`rule ${label}`, [s, w.includes(why), starts(r)], [want, true, []]);
 }
+eq("rule 2: a kind: fix stub starts", starts(run([item(900, { fm: { kind: "fix", fix: "FIX-1" } })])), [900]);
 eq("rule 8: a dependency that verified does not hold it", starts(run([item(900, { fm: { when: "after cc-800" } })])), [900]);
 eq("rule 9: its own number is enough", starts(run([item(900)], { config: { minCc: 900 } })), [900]);
 
@@ -256,6 +256,11 @@ eq(".launch and the profile were there before claude ran", w.atLaunch, [launchFi
 eq("and .launch then names the session", w.read("cc-900.launch"), { ...launchFile, session: "92d4a35f" });
 eq("one line in the log", w.log(), [{ at: "2026-12-31T12:00:00.000Z", event: "start", cc: 900, session: "92d4a35f", claude_version: "2.1.358 (Claude Code)" }]);
 eq("a second launch of it refuses", [await w.cc("launch 900"), w.started().length], ["REFUSED cc-900 was not started: it is starting (0:00)", 1]);
+w = world({ prompts: { 900: { kind: "fix", fix: "FIX-1" } } });
+eq("a FIX stub starts by its number, and .launch says what it is", [await w.cc("launch 900"), w.started()[0]?.slice(0, 12), w.read("cc-900.launch").kind], ["cc-900 started: session 92d4a35f", "--bg /cc 900", "fix"]);
+w = world({ prompts: { 900: { kind: "fix", fix: "FIX-1" } } });
+await ticks(w, "watch", []);
+eq("and watch starts it the same way", [w.started().length, w.read("cc-900.launch").kind], [1, "fix"]);
 w = world({ bg: () => ({ ok: false, out: "no" }) });
 eq("a launch that fails leaves .stopped beside .launch", [(await w.cc("launch 900")).startsWith("REFUSED cc-900 did not start"), w.read("cc-900.stopped").reason, w.has("cc-900.launch")], [true, "launch failed: claude --bg did not report a session: no", true]);
 w = world({ prompts: { 900: { posture: "prod-reads" }, 901: {} } });
