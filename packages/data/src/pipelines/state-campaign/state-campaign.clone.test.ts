@@ -1,6 +1,6 @@
 /**
  * cc-517 F (FIX-1563) — the write of a plan, on the clone (CIVITICS_CLONE_TESTS=1),
- * in one transaction that is rolled back. It applies the held file first, so it
+ * in one transaction that is rolled back. It applies the migration first, so it
  * runs whether or not the clone holds the tables. Its rows are state ZZ's.
  */
 
@@ -13,7 +13,7 @@ import { applySwitch, APPLY_SWITCH_KEY } from "./index";
 import type { DonorRow, TotalsRow } from "./plan";
 import { countOf, readOfficials, readStored, writePlan } from "./store";
 
-const HELD = read(join(__dirname, "..", "..", "..", "..", "..", "supabase", "held", "fix1563_state_campaign_money.sql"));
+const FILE = read(join(__dirname, "..", "..", "..", "..", "..", "supabase", "migrations", "20270101001000_fix1563_state_campaign_money.sql"));
 
 test("clone: a plan is written, a second time nothing is, a new one replaces it, another state's rows stay", async (t) => {
   const c = await openClone(t);
@@ -21,7 +21,7 @@ test("clone: a plan is written, a second time nothing is, a new one replaces it,
   try {
     await c.query("BEGIN");
     await c.query("SET LOCAL lock_timeout = '10s'");
-    await c.query(HELD);
+    await c.query(FILE);
     const [a, b] = (await c.query("SELECT id::text FROM public.officials ORDER BY id LIMIT 2")).rows.map((r) => r.id as string) as [string, string];
     const total = (official_id: string, state: string, over: Partial<TotalsRow> = {}): TotalsRow => ({
       official_id, state, cycle: 2026, committees: [{ id: 1, name: "Friends of \"Example\"\\", status: "A" }], state_total_cents: 17_477_329_800, contributions_cents: 1, transfers_in_cents: 2, loans_cents: 3,

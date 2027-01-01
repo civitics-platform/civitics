@@ -1,9 +1,9 @@
 /**
- * FIX-1563 (cc-517 A, B) — supabase/held/fix1563_state_campaign_money.sql, the
- * two tables of state campaign money, and its revert beside it. Both are held:
- * a file under supabase/migrations/ would ride the next push.
+ * FIX-1563 (cc-517 A, B) — 20270101001000_fix1563_state_campaign_money.sql, the
+ * two tables of state campaign money, a migration since cc-524 (written in
+ * supabase/held/), and scripts/fix1563-revert-state-campaign-money.sql, its revert.
  *
- * Text (no DB, run in CI): neither is a migration and no migration names either
+ * Text (no DB, run in CI): one migration is FIX-1563's and no other names either
  * table; nothing but the two tables is created, and nothing is written.
  * Clone (CIVITICS_CLONE_TESTS=1), all in one transaction that is rolled back:
  * the revert, the file, the file again, the checks and grants by trying them, a
@@ -17,18 +17,23 @@ import path from "node:path";
 import { read, stripComments } from "./lib/migration-text";
 import { openClone } from "./lib/clone-db";
 
-const SUPABASE = path.join(__dirname, "..", "..", "..", "..", "supabase");
-const NAME = "fix1563_state_campaign_money";
-const FILE = read(path.join(SUPABASE, "held", `${NAME}.sql`));
-const REVERT = read(path.join(SUPABASE, "held", `${NAME}_revert.sql`));
+const ROOT = path.join(__dirname, "..", "..", "..", "..");
+const MIGRATIONS = path.join(ROOT, "supabase", "migrations");
+const NAME = "20270101001000_fix1563_state_campaign_money.sql";
+const REVERT_PATH = "scripts/fix1563-revert-state-campaign-money.sql";
+const FILE = read(path.join(MIGRATIONS, NAME));
+const REVERT = read(path.join(ROOT, REVERT_PATH));
 /** Comments off, string literals blanked, the read-back's DO block out: what the file does. */
 const code = (sql: string) => stripComments(sql).replace(/DO \$\$[\s\S]*?END \$\$;/g, "").replace(/'(?:[^']|'')*'/g, "''");
 
-test("B: held, not a migration: no migration is this file's or names either table", () => {
-  const dir = path.join(SUPABASE, "migrations");
-  const named = fs.readdirSync(dir).filter((f) => /fix1563/i.test(f) || /state_campaign_(totals|donors)/.test(fs.readFileSync(path.join(dir, f), "utf8")));
-  assert.deepEqual(named, []);
-  assert.match(FILE, /^-- HELD, NOT A MIGRATION/m);
+test("B: one migration is FIX-1563's and the only one that names either table; its header says so; supabase/held/ holds no copy (cc-524)", () => {
+  const named = fs.readdirSync(MIGRATIONS).filter((f) => /fix1563/i.test(f) || /state_campaign_(totals|donors)/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
+  assert.deepEqual(named, [NAME]);
+  assert.match(FILE, /^-- A MIGRATION SINCE cc-524\./m);
+  assert.doesNotMatch(FILE, /HELD, NOT A MIGRATION/);
+  assert.ok(FILE.includes(REVERT_PATH) && REVERT.includes(NAME), "each names the other");
+  const held = path.join(ROOT, "supabase", "held");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1563/i.test(f)) : [], [], "supabase/held/ holds no FIX-1563 file");
 });
 
 test("A: two tables and no other; nothing is written, and no table but officials is named", () => {

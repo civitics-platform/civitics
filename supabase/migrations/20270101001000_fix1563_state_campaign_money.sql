@@ -1,10 +1,10 @@
--- supabase/held/fix1563_state_campaign_money.sql
+-- supabase/migrations/20270101001000_fix1563_state_campaign_money.sql
 --
--- HELD, NOT A MIGRATION (cc-517). It is outside supabase/migrations/ so that no
--- push carries it before its own prompt, which moves it there with one `git mv`.
--- On the clone it is applied by hand:
---   node scripts/db-query.mjs --local --file supabase/held/fix1563_state_campaign_money.sql
--- Its revert is beside it: fix1563_state_campaign_money_revert.sql.
+-- A MIGRATION SINCE cc-524. Built and held by cc-517 as
+-- supabase/held/fix1563_state_campaign_money.sql; cc-524 moved it here with one
+-- `git mv`, the SQL below this header unchanged.
+-- Its revert is scripts/fix1563-revert-state-campaign-money.sql: it drops both tables,
+-- which on prod is destructive SQL and waits for Craig's word.
 --
 -- FIX-1563: money raised for state office, from each state's own files, in two
 -- tables of its own. Nothing of it goes into financial_relationships,
