@@ -271,11 +271,22 @@ REFUSES the push, and so does an unreadable state (exit 2); wait and retry.
 Never `--no-verify`, never the `CIVITICS_SKIP_HELD_GUARD` escape. `pnpm
 session:held` prints the same one line by hand.
 
-Once the report commit is pushed, clear the in-flight marker and re-render the
-board:
+Once the report commit is pushed, clear the in-flight marker:
 
 ```bash
 pnpm cc:prompt <n> --done       # removes <promptsDir>/cc-<n>.running
+```
+
+**A run the CC runner started ends there** (cc-534). It is one when
+`<promptsDir>/cc-<n>.launch` exists, and `--done` then prints `started by the
+runner: end here — the runner renders the board and sweeps this worktree`. Run
+no `pnpm board`, try no teardown, and write no `worktree LEFT` line, in the
+report or in the chat: give your last message and stop. Everything below is for
+a run started by hand.
+
+Re-render the board:
+
+```bash
 pnpm board                      # writes <boardDir>/board.json + index.html
 ```
 

@@ -11,8 +11,14 @@
 // check below is exercised twice — once with a report that should PASS and once
 // with the same report holding a claim the injected tree contradicts. The
 // context is injected (no git, no fs), so the checks are exercised directly
-// rather than through a scratch repo.
+// rather than through a scratch repo. `cc:prompt --done` is the one command run
+// whole, in a folder of this test's own.
 
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseFrontMatter, verifyReport, loadReportFrontMatter, PASS, FAIL, UNCHECKED } from "./cc-verify.mjs";
 import { renderSidecar } from "./cc-report-json.mjs";
 import { readPrompt, markerBody, teardownLine, startDecision } from "./cc-prompt.mjs";
@@ -550,6 +556,32 @@ assertTrue(
   "a path that is not a slot is left to a human, never torn down",
   /not a session:worktree slot/.test(teardownLine("D:/elsewhere/tree", MAIN)),
 );
+
+console.log("\ncc:prompt --done, with and without a .launch (cc-534):");
+{
+  const dir = mkdtempSync(join(tmpdir(), "cc-done-test-"));
+  const script = fileURLToPath(new URL("./cc-prompt.mjs", import.meta.url));
+  /** `--done` for cc-900 in a prompts folder holding `files`; its lines, and what is left there. */
+  const finish = (files) => {
+    for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
+    const res = spawnSync(process.execPath, [script, "900", "--done"], { encoding: "utf8", env: { ...process.env, CIVITICS_CC_PROMPTS_DIR: dir } });
+    const left = readdirSync(dir);
+    for (const name of left) rmSync(join(dir, name));
+    return [res.status, res.stdout.trim().split("\n").map((l) => l.split(dir).join("DIR").replace(/\\/g, "/")), left];
+  };
+  const marker = { "cc-900.running": JSON.stringify({ cc: 900, worktree: "C:/x/civitics-worktrees/fix-900" }) };
+  const ends = "started by the runner: end here — the runner renders the board and sweeps this worktree";
+  const removed = "cc:prompt — removed DIR/cc-900.running.";
+  const byHand = finish(marker);
+  assertTrue("started by hand: the teardown line, as before", byHand[0] === 0 && /^teardown next .*session:worktree:done 900$/.test(byHand[1][0]) && byHand[1][1] === removed && byHand[2].length === 0, JSON.stringify(byHand));
+  assertEq("started by the runner: it ends here, and the .launch stays", finish({ ...marker, "cc-900.launch": "{}" }), [0, [ends, removed], ["cc-900.launch"]]);
+  assertEq("another run's .launch is not this one's", finish({ ...marker, "cc-901.launch": "{}" })[1][0], byHand[1][0]);
+  assertEq("started by the runner, and the marker is already gone", finish({ "cc-900.launch": "{}" }), [0, ["cc:prompt — no marker at DIR/cc-900.running (nothing to remove).", ends], ["cc-900.launch"]]);
+  assertTrue("by hand, and the marker is already gone: tear down by name", /tear down by name/.test(finish({})[1][1]));
+  const step4 = readFileSync(new URL("../.claude/commands/cc.md", import.meta.url), "utf8").replace(/\s+/g, " ");
+  assertTrue("/cc Step 4 quotes the line that --done prints", step4.includes(ends));
+  rmSync(dir, { recursive: true, force: true }); // this test's own folder
+}
 
 if (failures.length) {
   console.error(`\n${failures.length} failure(s):\n${failures.join("\n")}`);

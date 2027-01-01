@@ -28,6 +28,9 @@
 //                               error (a re-run, or it was never written).
 //                               First prints the teardown line for the slot
 //                               the marker names (cc-190) — it deletes nothing.
+//                               For a run the CC runner started (cc-172.launch
+//                               is there) it prints that the run ends here
+//                               instead (cc-534): the runner does the rest.
 //
 // A prompt with no front matter (everything before cc-171) is legal: it prints
 // `front_matter: null` and a problem line saying so, and exits 0.
@@ -144,6 +147,9 @@ export function teardownLine(markerWorktree, mainRoot) {
   return `teardown next (two calls; the second must START outside the tree): cd "${main}"   then   pnpm session:worktree:done ${m[1]}`;
 }
 
+/** What `--done` prints in place of the teardown line when the CC runner started the run (cc-534). */
+export const RUNNER_ENDS_IT = "started by the runner: end here — the runner renders the board and sweeps this worktree";
+
 function main() {
   const argv = process.argv.slice(2);
   const n = argv.find((a) => /^\d+$/.test(a));
@@ -158,9 +164,11 @@ function main() {
   const marker = runningMarkerPath(n, cfg);
 
   if (done) {
+    const launched = existsSync(marker.replace(/running$/, "launch"));
+    const next = (worktree) => (launched ? RUNNER_ENDS_IT : teardownLine(worktree, cfg.mainCheckoutRoot));
     if (!existsSync(marker)) {
       console.log(`cc:prompt — no marker at ${marker} (nothing to remove).`);
-      console.log(teardownLine(null, cfg.mainCheckoutRoot));
+      console.log(next(null));
       return 0;
     }
     // Print the slot BEFORE the marker goes — once it is gone, so is the record
@@ -171,7 +179,7 @@ function main() {
     } catch {
       recorded = null;
     }
-    console.log(teardownLine(recorded, cfg.mainCheckoutRoot));
+    console.log(next(recorded));
     unlinkSync(marker);
     console.log(`cc:prompt — removed ${marker}.`);
     return 0;
