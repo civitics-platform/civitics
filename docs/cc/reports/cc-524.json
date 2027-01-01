@@ -1,0 +1,32 @@
+{
+  "cc": "524",
+  "prompt": "cc-prompt-524-fix1563-illinois-on-prod-supervised-the-held-file-pushed-the-states-files-fetched-in-sittings-prods-dry-run-one-question-the-switch-the-first-load-the-workflow-once-by-hand.md",
+  "started_at": "2027-01-01T04:04:48Z",
+  "finished_at": "2027-01-01T05:11:51Z",
+  "head_before": "209d3e70",
+  "head_after": "a20d7c8e",
+  "commits": [
+    {
+      "sha": "d6f304a5",
+      "subject": "[skip vercel] feat(db): state campaign money's two tables become a migration, their revert goes to scripts/ (FIX-1563, cc-524 Item 1)"
+    },
+    {
+      "sha": "a20d7c8e",
+      "subject": "[skip vercel] docs(ops): Illinois's state campaign money is on prod since 2027-01-01; the state's site answers a GitHub runner, whose Node 20 left 32 donor names with a control character; plan step s5zzs (FIX-1563, cc-524 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [
+    "supabase/migrations/20270101001000_fix1563_state_campaign_money.sql"
+  ],
+  "prod_writes": "Four, each of the first three behind session:wait-for-gate:prod, each open on its first poll. (1) The push, db-push-prod.mjs, one file: claim 04:19:41.388Z to 04:19:42.548Z 2027-01-01, head 20270101001000 / 617. (2) scripts/state-campaign-il-switch-on.sql: claim 04:43:49.312Z to 04:43:55.246Z, one pipeline_state row inserted. (3) data:state-campaign:il:prod -- --dir (the folder): claim 04:44:05.172Z to 04:44:38.549Z, 1,103 rows into state_campaign_totals and 90,682 into state_campaign_donors, both vacuumed, one data_sync_log row. Each claim also held and cleared 17 guarded pipelines in rollup_watch_overrides. (4) The workflow state-campaign-il, run 53090254453, started by hand 04:45:43Z and ended 05:09:14Z: 32 donor rows updated, both tables vacuumed, one data_sync_log row.",
+  "ci": "green",
+  "stopped_items": [
+    "Item 4, the workflow: it left 32 donor names on prod with a control character, because its Node 20 misreads curly quotes and dashes. Not put right, because the prompt allows no change to the pipeline"
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
