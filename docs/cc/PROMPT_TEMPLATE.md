@@ -31,6 +31,12 @@ the checklist below.
    desk: ops                  # optional; from cc-525, for the CC runner; one of cc.config.json's desks (ops | app)
    ---
    ```
+   **`kind: fix`** is a stub (cc-530): one open FIX, run from its own bullet
+   under the contract in [DIRECT_FIX.md](DIRECT_FIX.md). `pnpm cc:stub fix <FIX-id>
+   [--desk <desk>]` writes it; nobody writes one by hand. `kind: step` is not
+   built yet, and `/cc` stops at one. A stub takes the next free cc number, so
+   read the prompts folder when you number a prompt, not a handoff.
+
    **`when:`** has six forms. Every instant must carry a zone (`Z` or
    `±HH:MM`); a zoneless one is refused, because it would shift by the
    writer's offset.
@@ -489,7 +495,8 @@ passing, and both failures the clock rather than the data.
   `board:test` (which also runs the phase-goals pin) and `pnpm check:doc-links`
   run in `fixes-integrity.yml` on every push (FIX-1243), as do
   `session:held:test` and `hook:test` (FIX-1250), and `cc:stop-hook:test`,
-  `hook:guard:test`, `cc:runner:test` and `session:worktree:sweep:test` (cc-527).
+  `hook:guard:test`, `cc:runner:test` and `session:worktree:sweep:test` (cc-527),
+  and `cc:stub:test` (cc-530).
 - **Moving a doc** goes through `pnpm check:doc-links --archive <name>.md
   --dry-run`. The dry run lists every `git mv` and every rewrite; without
   `--dry-run` it performs them. It refuses a doc that code or a migration

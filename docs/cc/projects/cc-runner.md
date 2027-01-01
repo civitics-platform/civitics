@@ -10,7 +10,7 @@ steps:
   - {id: s2, kind: cc, ref: "cc-526", title: "the boundary — the Stop hook, the guard hook, the profile, a launcher, the check", done: 2026-12-30}
   - {id: s2a, kind: cc, ref: "cc-529", title: "the boundary closed — every tool that runs a command, no MCP tool, no tool that starts a session, gh by allowlist; leftover worktrees swept (cc-527); a subagent's command, claude and cc:runner from inside a run, a guard that fails (cc-529)", done: 2026-12-31}
   - {id: s2b, kind: cc, ref: "cc-528", title: "the queue — decide, watch, status, pause, resume, hold, release, stop, launch <n>; prompts only", done: 2026-12-31}
-  - {id: s3, kind: cc, ref: "", title: "direct FIX runs — cc:stub, the contract, /cc reads kind; the build files two small FIXes for it"}
+  - {id: s3, kind: cc, ref: "cc-530", title: "direct FIX runs — cc:stub, the contract, /cc reads kind; the build files two small FIXes for it", done: 2027-01-01}
   - {id: s4, kind: cc, ref: "", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed"}
   - {id: s5, kind: op, ref: "", title: "a day of watch --dry-run beside hand starts — every start it would have made is one Craig made, or is explained"}
   - {id: s6, kind: op, ref: "", title: "live at one in flight, the two direct FIXes first; then two in flight"}

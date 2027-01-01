@@ -11,6 +11,7 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | Prompt template and standing rules | [PROMPT_TEMPLATE.md](PROMPT_TEMPLATE.md) | read by every run |
 | The run command | `.claude/commands/cc.md` | `/cc <n>` in Claude Code |
 | Prompts, written by Cowork | `../Claude/civitics/cc-prompt-<n>-*.md`, outside the repo | `pnpm cc:prompt <n> [--start\|--done]` |
+| A direct FIX run: a stub (`kind: fix`) whose spec is the FIX's own bullet | the stub is `../Claude/civitics/cc-prompt-<n>-fix<id>-direct.md`; its contract is [DIRECT_FIX.md](DIRECT_FIX.md); how to tag and untag one is in [OPERATIONS.md](../OPERATIONS.md) §The CC runner | `pnpm cc:stub fix <FIX-id> [--desk <desk>]` · `pnpm cc:stub:test` |
 | Reports, written by `/cc` | `docs/cc/reports/cc-<n>.md` + `.json` | `pnpm cc:verify <n>` · `pnpm cc:json <n>` |
 | Where prompts and reports resolve | [cc.config.json](cc.config.json) (`.claude/cc.config.json` overrides) | — |
 | Lanes: ops · fec · app · hygiene · design | `cc.config.json` `lanes` | a prompt's `lane:` |

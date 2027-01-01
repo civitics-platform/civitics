@@ -363,6 +363,35 @@ committed is still there. `claude attach <session>` reopens the conversation. Th
 never starts a stopped prompt again: to let it, remove `cc-<n>.stopped`, and `cc-<n>.launch`
 and `cc-<n>.running` if they are there.
 
+### Tagging a FIX
+
+A small open FIX can run from its own bullet, with no prompt written for it. Tag it from the
+primary checkout, pulled:
+
+```powershell
+pnpm cc:stub fix FIX-1559 --desk ops    # --desk is optional: ops or app
+```
+
+It writes `cc-prompt-<n>-fix1559-direct.md`, a stub, in the prompts folder and prints its path.
+The stub is the tag: the runner starts it when its turn comes, and `/cc <n>` runs it by hand.
+The run follows [DIRECT_FIX.md](cc/DIRECT_FIX.md).
+
+**You judge whether the FIX is fit; nothing after you asks again.** Fit means code only, no
+decision left in the bullet, nothing a visitor reads, and a result that tests can check. You
+tag it, or a Cowork review does and tells you.
+
+It refuses a FIX that:
+
+- is closed, or has no bullet in `docs/FIXES.md`;
+- has no lane;
+- is not size S;
+- is already named by a prompt's `fix:`, whether that one has run or not.
+
+**To untag one,** hold it: `pnpm cc:runner hold <n>`, which writes `cc-<n>.hold`. No script
+deletes a stub. `/cc <n>` does not read a hold, so do not start a held one by hand.
+
+If the run's report says `needs a prompt`, the FIX stays open and wants a written one.
+
 ### What each state means
 
 | State | Means |
@@ -385,6 +414,7 @@ The runner times out only sessions it started itself.
 ### What holds a prompt back
 
 - It is not `unattended-ok`, or its posture is not `code-only` or `prod-reads`, or its front matter has a problem.
+- It is a plan-step stub (`kind: step`), which is not built yet.
 - Something is in flight, whoever started it, and neither prompt names the other in `concurrent_with`.
 - `maxParallel` runs that the runner started are in flight.
 - A prompt it waits on landed with a verify FAIL.
@@ -434,6 +464,7 @@ All are in `..\Claude\civitics`, outside the repo.
 | `cc-<n>.running` | `/cc` | The run is in flight |
 | `cc-<n>.hold` | `hold` | Skip this one |
 | `cc-<n>.stopped` | `stop`, or the runner | Stopped, and why |
+| `cc-<n>.claim` | `cc:stub` | It is taking this number, for a moment. One left by a crash only costs the number |
 | `cc-<n>.reviewed` | the review | A desk has read the report; the prompt leaves the table |
 | `runner\runner.paused` | `pause` | Nothing new starts |
 | `runner\runner.live` | you | The switch |
