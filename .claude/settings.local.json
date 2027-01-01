@@ -9,7 +9,6 @@
       "Read(c:/Users/Craig/Documents/Civitics/Claude/**)",
       "WebSearch",
       "WebFetch(*)",
-      "mcp__supabase__*",
       "Read(//tmp/**)",
       "Bash(grep -E --line-buffered \"HALT|WRAPPER EXIT|\\\\\\\\[nightly\\\\\\\\]|threw:|Pipeline failed|FATAL|OOM|Killed|FAILED|FAIL —|Pipeline report|TOTAL|edges|All pipelines completed|Pipeline orchestrator|COMPLETED in|rebuild_entity_connections —|refresh_|^=== |status=failed|fec_bulk|usaspending|courtlistener|openstates|irs990|littlesis|edgar |agency|opm-fte|plum-book|elections|committees|tag-rules|tag-ai|ai-summaries|tag-industry|Got [0-9]+ items|inserted:|updated:|estimatedMb|peak\")",
       "Edit(c:/Users/Craig/Documents/Civitics/civitics-worktrees/**)",
@@ -35,7 +34,9 @@
       "Bash(pnpm add*)",
       "Bash(npm install*)",
       "Bash(npm i *)",
-      "Bash(yarn add*)"
+      "Bash(yarn add*)",
+      "mcp__supabase__execute_sql",
+      "mcp__supabase__apply_migration"
     ],
     "ask": [
       "Bash(pnpm install*)",
