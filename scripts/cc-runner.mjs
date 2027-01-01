@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-529 and
-// cc-533, plan steps s2, s2a, s2b and s4). For Craig: docs/OPERATIONS.md §The CC runner.
+// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-529, cc-533 and
+// cc-534, plan steps s2, s2a, s2b, s4 and s8). For Craig: docs/OPERATIONS.md §The CC runner.
 //
 //   watch [--dry-run] [--once]   one tick a minute in the foreground: a line for
-//                                each change of state and each action; does the
-//                                landing steps of a run that is over. --once is
-//                                one tick, then exit
-//   status [--all]               every item's state, then the counts. The `landed`
-//                                ones are only counted, unless --all
+//                                each change of state, each action and each review
+//                                that is due; does the landing steps of a run that
+//                                is over. --once is one tick, then exit
+//   status [--all]               every item's state, then the counts and the reviews
+//                                that are due. The `landed` ones are only counted,
+//                                unless --all
 //   pause · resume               writes or removes runner/runner.paused
 //   hold <n> · release <n>       writes or removes cc-<n>.hold
 //   stop <n> [reason]            stops the item's session, writes cc-<n>.stopped
@@ -19,7 +20,8 @@
 //
 // NOTHING IS STARTED until runner/runner.live exists and minCc is set in
 // runner/config.json, nor while BOUNDARY_CLOSED in lib/cc-queue.mjs is false. Until
-// then `watch` runs dry and `launch <n>` refuses.
+// then `watch` runs dry and `launch <n>` refuses. No review is started either way:
+// which desk has one due is only said (reviewDue() in lib/cc-queue.mjs).
 //
 // Every file it writes is in the prompts folder, never in the repo. Its only git
 // writes are three, all in the primary checkout (cc-533): `git fetch origin main`
@@ -37,7 +39,7 @@ import { readPrompt } from "./cc-prompt.mjs";
 import { findPromptFiles, listPromptFiles, loadCcConfig } from "./lib/cc-config.mjs";
 import { splitFrontMatter } from "./lib/cc-front-matter.mjs";
 import { CI_WAIT_MS, ciFor, ciText, land, landingPlan, runShas, sweepText, verifyText } from "./lib/cc-landing.mjs";
-import { BOUNDARY_CLOSED, LANDED, actionText, countsLine, decide, inFlight, liveProblem, readConfig, sessionFor, tableLines } from "./lib/cc-queue.mjs";
+import { BOUNDARY_CLOSED, LANDED, actionText, countsLine, decide, inFlight, liveProblem, readConfig, reviewDue, reviewText, sessionFor, shortUtc, tableLines } from "./lib/cc-queue.mjs";
 import { GUARD_PATH, buildProfile, claudeVersion, launchProbe, probeProblem, profileProblem, readSession, sessionLines, startSession } from "./lib/cc-runner.mjs";
 import { trunkOpenCount, trunkReports } from "./lib/cc-trunk-reports.mjs";
 import { catchUpPrimary, trunkDistance } from "./lib/primary-pull.mjs";
@@ -161,6 +163,7 @@ export async function run([command, ...argv], given = {}) {
   const keptFile = join(runnerDir, "verify.json");
   const statusFile = join(runnerDir, "status.json");
   const seenFile = join(runnerDir, "seen.json");
+  const claimFile = join(runnerDir, "review.claim");
   const marker = (n, kind) => join(dir, `cc-${n}.${kind}`);
   const iso = () => new Date(now()).toISOString();
 
@@ -274,8 +277,10 @@ export async function run([command, ...argv], given = {}) {
     const inputs = { items, sessions: list, verify: rep.results, config, paused, now: now(), seen };
     const first = decide(inputs);
     const read = first.needsHeld.length > 0 && wantHeld(first.needsHeld);
+    const decided = read ? decide({ ...inputs, held: heldExit() }) : first;
+    const review = reviewDue({ items, states: decided.states, verify: rep.results, claim: readJson(claimFile), now: inputs.now });
     const kindOf = (n) => items.find((i) => i.n === n)?.fm?.kind || "prompt";
-    return { ...(read ? decide({ ...inputs, held: heldExit() }) : first), listed: Boolean(list), config, problem, paused, kindOf, files, reports: rep.results };
+    return { ...decided, review, listed: Boolean(list), config, problem, paused, kindOf, files, reports: rep.results };
   }
 
   /** runner/status.json, for the board's strip: what was just seen. `watched_at` is the last tick's, and `status` keeps it. */
@@ -289,7 +294,8 @@ export async function run([command, ...argv], given = {}) {
       paused: e.paused,
       maxParallel,
       minCc,
-      items: e.states.filter((s) => s.state !== "landed"),
+      items: e.states.filter((s) => s.state !== "landed").map(({ n, state, why, ready }) => ({ n, state, why, ready })),
+      review: e.review,
     });
   }
 
@@ -387,7 +393,8 @@ export async function run([command, ...argv], given = {}) {
     let fetchedAt = -Infinity;
     let fetchProblem = null;
     let listed = true; // whether the last tick could read claude's session list
-    const say = (line) => out(`${iso().slice(5, 16).replace("T", " ")}Z  ${line}`);
+    let due = new Map(); // desk → the reports a review was due for at the last tick
+    const say = (line) => out(`${shortUtc(iso())}  ${line}`);
 
     /** A run that pushed from another clone, or a push this clone has not heard of, is seen by this. */
     function fetchMain() {
@@ -464,6 +471,22 @@ export async function run([command, ...argv], given = {}) {
       log({ event: "landing", cc: n, step: "ci", result, ms: now() - from });
     }
 
+    /** One line for each desk whose due reports are not the ones of the last tick. It starts no review. */
+    function sayReviews(e) {
+      const was = due;
+      due = new Map(e.review.due.map((d) => [d.desk, d.cc.join()]));
+      for (const d of e.review.due) {
+        if (was.get(d.desk) === due.get(d.desk)) continue;
+        say(reviewText(d));
+        log({ event: "review", desk: d.desk, cc: d.cc, why: d.why });
+      }
+      for (const desk of was.keys()) {
+        if (due.has(desk)) continue;
+        say(`review no longer due · ${desk}`);
+        log({ event: "review", desk, cc: [] });
+      }
+    }
+
     const tick = () => {
       seen ??= readSeen();
       const e = evaluate({ seen, wantHeld: () => true, beforeReports });
@@ -496,7 +519,11 @@ export async function run([command, ...argv], given = {}) {
       writeStatus(e, { dry, watching: true });
       // On disk, so that a watch started later goes on from the same times.
       if (locks && listed && JSON.stringify(readJson(seenFile)) !== JSON.stringify(seen)) writeJson(seenFile, seen);
+      act(e, dry);
+      sayReviews(e); // after a landing's steps: its record is what a review starts from
+    };
 
+    function act(e, dry) {
       const settling = Object.keys(e.files).map(Number).filter((n) => e.files[n].landed?.ci === "running");
       if (dry) {
         const plan = (n) => landingPlan({ n, openBefore: e.files[n].launch.open_before, report: e.reports[n] });
@@ -533,7 +560,7 @@ export async function run([command, ...argv], given = {}) {
           say(`${actionText(a)} failed: ${err.message}`);
         }
       }
-    };
+    }
 
     try {
       for (;;) {
@@ -576,6 +603,7 @@ export async function run([command, ...argv], given = {}) {
     writeStatus(e, { dry: e.problem, watching: false });
     for (const line of tableLines(e.states.filter((s) => argv.includes("--all") || s.state !== "landed"))) out(line);
     out(`${countsLine(e.states)}${e.problem ? `. Nothing is started: ${e.problem}` : ""}`);
+    for (const d of e.review.due) out(reviewText(d));
     return undefined;
   }
   if (command === "pause") return toggle(pausedFile, true, "paused: nothing new starts. Runs in flight go on.", "already paused");

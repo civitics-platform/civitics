@@ -11,7 +11,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BOUNDARY_CLOSED, STATES, actionText, countsLine, decide, elapsed, liveProblem, readConfig, sessionFor, tableLines } from "./lib/cc-queue.mjs";
+import { BOUNDARY_CLOSED, STATES, actionText, countsLine, decide, elapsed, liveProblem, readConfig, reviewDue, reviewText, sessionFor, tableLines } from "./lib/cc-queue.mjs";
 import { parseWhen, whenStatus } from "./lib/cc-front-matter.mjs";
 
 let failed = 0;
@@ -210,6 +210,93 @@ eq("its report on main and its marker gone: it lands", lands({}), [{ do: "land",
 eq("also one that was marked stopped before its report came", lands({ files: { ...SEEN, stopped: { reason: "x" } } }), [{ do: "land", n: 900 }]);
 eq("not while its marker is there, nor twice, nor a run started by hand, nor one already reviewed", [{ ...SEEN, ...RUNNING }, { ...SEEN, landed: {} }, {}, { ...SEEN, reviewed: {} }].map((files) => lands({ files })), [[], [], [], []]);
 eq("a yours item says whether it is ready", run([item(900, { fm: { attended: "supervised" } }), item(901, { fm: { attended: "supervised", when: "after cc-850" } }), item(902, { fm: { attended: "supervised" }, files: RUNNING })]).states.map((s) => s.ready), [true, false, false]);
+
+console.log("reviewDue: what keeps a desk from draining (cc-534)");
+const VERIFIED = { 800: { fail: 0, finished_ms: NOW - 60_000 }, 801: { fail: 2, first: "x", finished_ms: NOW - 60_000 }, 802: { fail: 0, finished_ms: NOW - 60_000 } };
+/** The review half of a tick over `items`, from cc-800 up. */
+function review(items, { claim, ...over } = {}) {
+  const inputs = { ...base, verify: VERIFIED, config: { minCc: 800 }, items, ...over };
+  return reviewDue({ ...inputs, claim, states: decide(inputs).states });
+}
+const ops = (n, over = {}) => item(n, { ...over, fm: { desk: "ops", ...over.fm } });
+const app = (n, over = {}) => item(n, { ...over, fm: { desk: "app", ...over.fm } });
+const reportOf = (n, over = {}) => ops(n, { report: true, ...over });
+const supervised = { attended: "supervised", posture: "prod-writes" };
+const DRAINED = "the desk has drained";
+/** [the state cc-900 reads, when, cc-900 and what it needs beside it on another desk, what else, whether it keeps ops from draining] */
+const KEEPS = [
+  ["landed", "", [reportOf(799)], {}, false],
+  ["awaiting review", "", [reportOf(802)], {}, false],
+  ["landed · verify FAILs", "", [reportOf(801)], {}, false],
+  ["yours", "not running", [ops(900, { fm: supervised })], {}, false],
+  ["yours", "running", [ops(900, { fm: supervised, files: RUNNING })], {}, true],
+  ["waiting", "on a date", [ops(900, { fm: { when: "after 2027-02-01T00:00Z" } })], {}, false],
+  ["waiting", "on a window that is not open", [ops(900, { fm: { when: "2027-02-01T00:00Z..2027-02-02T00:00Z" } })], {}, false],
+  ["waiting", "on a window that closed", [ops(900, { fm: { when: "2026-12-01T00:00Z..2026-12-02T00:00Z" } })], {}, false],
+  ["waiting", "on a prompt that is running", [ops(900, { fm: { when: "after cc-880" } }), app(880, { files: RUNNING })], {}, true],
+  ["waiting", "on a prompt that is running, and on a date", [ops(900, { fm: { when: "after cc-880, 2027-02-01T00:00Z" } }), app(880, { files: RUNNING })], {}, false],
+  ["waiting", "on a prompt that waits on a running one", [ops(900, { fm: { when: "after cc-881" } }), app(881, { fm: { when: "after cc-880" } }), app(880, { files: RUNNING })], {}, true],
+  ["waiting", "on a supervised prompt nobody has started", [ops(900, { fm: { when: "after cc-880" } }), app(880, { fm: supervised })], {}, false],
+  ["waiting", "on a running prompt and on one that was stopped", [ops(900, { fm: { when: "after cc-880, cc-881" } }), app(880, { files: RUNNING }), app(881, { files: { stopped: {} } })], {}, false],
+  ["waiting", "on a prompt that is not written", [ops(900, { fm: { when: "after cc-999" } })], {}, false],
+  ["waiting", "on each other", [ops(900, { fm: { when: "after cc-901" } }), app(901, { fm: { when: "after cc-900" } })], {}, false],
+  ["held", "by a run in flight", [ops(900), app(880, { files: RUNNING })], {}, true],
+  ["held", "by maxParallel", [ops(900, { fm: { concurrent_with: [880] } }), app(880, { files: { ...RUNNING, launch: {} } })], { config: { minCc: 800, maxParallel: 1 } }, true],
+  ["held", "by session:held", [ops(900, { fm: { posture: "prod-reads" } })], { held: 1 }, true],
+  ["held", "by a session list that cannot be read", [ops(900)], { sessions: null }, true],
+  ["held", "by a .hold", [ops(900, { files: { hold: {} } })], {}, false],
+  ["held", "by its front matter", [ops(900, { problems: ["x"] })], {}, false],
+  ["held", "because the runner is paused", [ops(900)], { paused: true }, false],
+  ["held", "under minCc", [ops(790)], {}, false],
+  ["held", "by a report with a FAIL", [ops(900, { fm: { when: "after cc-801" } })], {}, false],
+  ["held", "by a report with a FAIL, and the session list cannot be read", [ops(900, { fm: { when: "after cc-801" } })], { sessions: null }, false],
+  ["stopped", "", [ops(900, { files: { stopped: { reason: "x" } } })], {}, false],
+  ["ready", "", [ops(900)], {}, true],
+  ["starting", "", [ops(900, { files: { launch: { launched_at: ago(2) } } })], {}, true],
+  ["running", "", [ops(900, { files: RUNNING })], {}, true],
+  ["landing", "", [ops(900, { files: { launch: { session: "aaaaaaa1", launched_at: ago(20), running_seen_at: ago(18) } } })], {}, true],
+  ["stopped · not working", "", [ops(900, { files: both })], { sessions: [IDLE] }, true],
+  ["needs input", "", [ops(900, { files: both })], { sessions: [WAITING] }, true],
+];
+for (const [want, label, items, over, keeps] of KEEPS) {
+  const all = [reportOf(800), ...items];
+  const reads = decide({ ...base, verify: VERIFIED, config: { minCc: 800 }, ...over, items: all }).states.find((s) => s.n === items[0].n).state;
+  const why = review(all, over).due.find((d) => d.desk === "ops")?.why ?? "";
+  eq(`${want}${label && `, ${label}`}: ${keeps ? "keeps it from draining" : "does not"}`, [reads, why.includes(DRAINED)], [want, !keeps]);
+}
+eq("every state is in that table", STATES.filter((s) => !KEEPS.some(([state]) => state === s)), []);
+
+console.log("reviewDue: when a review is due");
+const oldest = new Date(NOW - 60_000).toISOString();
+const reading = ops(900, { files: RUNNING }); // keeps ops from draining
+eq("nothing to review: nothing due, drained or stopped or not", [review([]), review([ops(900, { files: { stopped: {} } })])], [{ due: [], awaiting: [] }, { due: [], awaiting: [] }]);
+eq("a report, and a run of the desk in flight: it waits", review([reportOf(800), reading]), { due: [], awaiting: [{ desk: "ops", cc: [800] }] });
+eq("two desks: one has drained and one has not", review([reportOf(800), app(802, { report: true }), reading]), {
+  due: [{ desk: "app", cc: [802], why: DRAINED, oldest }], awaiting: [{ desk: "ops", cc: [800] }, { desk: "app", cc: [802] }],
+});
+eq("a run that was stopped with no report: at once", review([reportOf(800), reading, ops(901, { files: { stopped: { reason: "x" } } })]).due, [{ desk: "ops", cc: [800], why: "cc-901 was stopped with no report", oldest }]);
+eq("one that was stopped and has a report: not for that", review([reportOf(800), reading, reportOf(802, { files: { stopped: { reason: "x" } } })]).due, []);
+eq("nor one whose report is there and its .running still is", review([reportOf(800), reading, reportOf(802, { files: { ...RUNNING, stopped: { reason: "x" } } })]).due, []);
+eq("another desk's stop is not this one's", review([reportOf(800), reading, app(901, { files: { stopped: {} } })]).due, []);
+eq("a report with a verify FAIL: at once", review([reportOf(800), reportOf(801), reading]).due, [{ desk: "ops", cc: [800, 801], why: "cc-801 has a verify FAIL", oldest }]);
+const landedFor = (min) => ({ files: { landed: { landed_at: ago(min) } } });
+eq("the oldest landed 3:59 ago, then four hours ago; a newer one beside it changes nothing", [239, 240].map((min) => review([reportOf(800), reportOf(802, landedFor(min)), reading]).due), [[], [{ desk: "ops", cc: [800, 802], why: "cc-802 has waited four hours", oldest: ago(240) }]]);
+eq("with no .landed it is the report's own finished_at", [239, 240].map((min) => review([reportOf(802), reading], { verify: { 802: { fail: 0, finished_ms: NOW - min * 60_000 } } }).due.map((d) => d.why)), [[], ["cc-802 has waited four hours"]]);
+eq("with no time at all it still drains, and has no oldest", review([reportOf(802)], { verify: { 802: { fail: 0, finished_ms: null } } }).due, [{ desk: "ops", cc: [802], why: DRAINED, oldest: null }]);
+eq("every reason there is, in one line", review([reportOf(801, landedFor(300)), ops(901, { files: { stopped: {} } })]).due[0].why, `cc-801 has a verify FAIL; cc-901 was stopped with no report; ${DRAINED}; cc-801 has waited four hours`);
+eq("no desk: is a group of its own", review([item(800, { report: true }), item(802, { report: true, fm: { desk: "" } }), reading]).due, [{ desk: "none", cc: [800, 802], why: DRAINED, oldest }]);
+eq("a report someone has read is not counted", review([reportOf(800, { files: { reviewed: {} } }), reportOf(802)]).due[0].cc, [802]);
+
+console.log("reviewDue: a review that began");
+const began = (claim, items = [reportOf(800), reportOf(802)]) => review(items, { claim }).due[0].began;
+eq("fresh, and it names one of them", began({ at: ago(119), cc: [800, 700], by: "x" }), ago(119));
+eq("two hours old is stale", began({ at: ago(120), cc: [800] }), undefined);
+eq("it names only what someone has read", began({ at: ago(5), cc: [801] }, [reportOf(800), reportOf(801, { files: { reviewed: {} } })]), undefined);
+eq("one that is not a claim", [{}, { at: "soon", cc: [800] }, { at: ago(5) }, { at: ago(5), cc: "x" }, []].map((c) => began(c)), Array(5).fill(undefined));
+eq("only its own desk's line says so", review([reportOf(800), app(802, { report: true })], { claim: { at: ago(5), cc: [802] } }).due.map((d) => [d.desk, d.began]), [["ops", undefined], ["app", ago(5)]]);
+eq("in words", [reviewText({ desk: "ops", cc: [540, 541], why: DRAINED }), reviewText({ desk: "ops", cc: [540], why: DRAINED, began: "2027-01-01T09:26:39.113Z" })], [
+  "review due · ops: cc-540, cc-541 — the desk has drained", "review due · ops: cc-540 — the desk has drained · a review began at 01-01 09:26Z",
+]);
 
 console.log("sessionFor");
 eq("the id in .launch wins over a newer session of the same name", sessionFor(item(900, { files: LAUNCHED }), [{ ...BUSY, id: "ccccccc3", startedAt: 9 }, BUSY])?.id, "aaaaaaa1");
@@ -598,6 +685,29 @@ for (const [session, reading, min, reason] of [[WAITING, "needs input", 30, "wai
 }
 eq("one line in the log when it stops being readable, and one when it reads again", w.log().filter((l) => l.event === "sessions").map((l) => l.ok), [false, true]);
 
+console.log("watch and status: a review is due (cc-534)");
+w = inFlightWorld({ prompts: { 900: { desk: "ops" }, 901: { desk: "ops" } } });
+put(w, "cc-901.hold");
+blocks = await ticks(w, "watch", [
+  markerGoes(w), reportIsFetched(w), () => {}, () => put(w, "runner/review.claim", { at: "2026-12-31T04:04:00-08:00", cc: [900], by: "x" }),
+  async () => { const mine = w.lines; w.said = await w.cc("status"); w.lines = mine; put(w, "cc-900.reviewed"); }, () => {},
+]);
+const dueLine = "review due · ops: cc-900 — the desk has drained";
+const reviewsIn = (b) => b.filter((l) => l.includes("review ") && l.includes("due"));
+eq("said once, when the report has landed and its steps are done", [blocks[1], blocks[2], blocks[3]].map(reviewsIn), [[], [`12-31 12:02Z  ${dueLine}`], []]);
+eq("it is the last line of that tick, after the board's", [blocks[2].at(-1).slice(14), blocks[2].at(-2).includes("landing · board")], [dueLine, true]);
+eq("a review that begins is not a new line; `status` says it, under its table", [blocks[4], w.said.split("\n").slice(-2)], [[], ["2 items: 1 awaiting review, 1 held", `${dueLine} · a review began at 12-31 12:04Z`]]);
+eq("once it has been read: one line, and then none", [blocks[5], blocks[6]], [["12-31 12:05Z  cc-900  awaiting review → gone from the table", "12-31 12:05Z  review no longer due · ops"], []]);
+eq("each is a line in the log", w.log().filter((l) => l.event === "review").map(({ at: _, ...l }) => l), [{ event: "review", desk: "ops", cc: [900], why: "the desk has drained" }, { event: "review", desk: "ops", cc: [] }]);
+eq("nothing was started for it, and the claim is as it was", [w.started(), w.read("runner/review.claim").at], [[], "2026-12-31T04:04:00-08:00"]);
+w = world({ prompts: { 900: { desk: "ops" }, 901: { desk: "ops" } } });
+put(w, "cc-901.hold");
+w.results = { 900: REPORT };
+writeFileSync(join(w.dir, "runner/review.claim"), '{"at":"2026-');
+await w.cc("status");
+eq("status writes it into status.json, and a claim that does not parse is none", w.read("runner/status.json").review, { due: [{ desk: "ops", cc: [900], why: "the desk has drained", oldest: "2026-12-31T12:00:00.000Z" }], awaiting: [{ desk: "ops", cc: [900] }] });
+eq("a dry tick says it too", reviewsIn((await w.cc("watch --dry-run --once")).split("\n")), [`12-31 12:00Z  ${dueLine}`]);
+
 console.log("status.json");
 w = waits(WAITING);
 put(w, SEEN_FILE, { 900: { reading: "needs input", at: at(-20) } });
@@ -608,7 +718,7 @@ w = inFlightWorld({ prompts: { 890: {}, 900: {}, 901: {} } });
 w.results = { 890: REPORT };
 await w.cc("watch --once");
 const items = [{ n: 900, state: "running", why: "0:29" }, { n: 901, state: "held", why: "cc-900 in flight, and neither names the other" }];
-eq("a live tick writes what it saw, and leaves out what only counts as landed", w.read("runner/status.json"), { at: "2026-12-31T12:00:00.000Z", watched_at: "2026-12-31T12:00:00.000Z", mode: "live", paused: false, maxParallel: 2, minCc: 900, items });
+eq("a live tick writes what it saw, and leaves out what only counts as landed", w.read("runner/status.json"), { at: "2026-12-31T12:00:00.000Z", watched_at: "2026-12-31T12:00:00.000Z", mode: "live", paused: false, maxParallel: 2, minCc: 900, items, review: { due: [], awaiting: [] } });
 w.clock += 120_000;
 await w.cc("pause");
 await w.cc("status");

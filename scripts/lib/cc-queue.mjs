@@ -1,6 +1,6 @@
 // scripts/lib/cc-queue.mjs — which work item the CC runner starts, and what each
 // one's state is (cc-528 and cc-529, plan step s2b; `kind: fix`, cc-530, s3; `landing` and
-// the landings that are due, cc-533, s4). Pure: no file is read and no command is run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
+// the landings that are due, cc-533, s4; the reviews that are due, cc-534, s8). Pure: no file is read and no command is run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
 // scripts/test-cc-queue.mjs pins every rule, state and timeout.
 
 import { parseWhen } from "./cc-front-matter.mjs";
@@ -19,8 +19,9 @@ const BUILT_KINDS = new Set(["prompt", "fix"]);
 
 export const DEFAULT_MAX_PARALLEL = 2;
 const MIN = 60_000;
-/** How long each may last: decision D of cc-528; `done` with no report, G of cc-529; `landing`, A of cc-533; `unmarked`, E of cc-534. */
-export const LIMITS = { start: 10 * MIN, unmarked: 30 * MIN, input: 30 * MIN, idle: 10 * MIN, done: 30 * MIN, landing: 15 * MIN, long: 240 * MIN };
+/** How long each may last: decision D of cc-528; `done` with no report, G of cc-529; `landing`, A of cc-533; `unmarked`, E of cc-534;
+ *  `review`, a report's wait for one, and `claim`, how long a review.claim counts, A of cc-534. */
+export const LIMITS = { start: 10 * MIN, unmarked: 30 * MIN, input: 30 * MIN, idle: 10 * MIN, done: 30 * MIN, landing: 15 * MIN, long: 240 * MIN, review: 240 * MIN, claim: 120 * MIN };
 
 /** Every state, in the order `status` prints them: what needs a look comes last. */
 export const STATES = [
@@ -39,6 +40,9 @@ export const STATES = [
   "needs input",
 ];
 export const LANDED = new Set(["landed", "awaiting review", "landed · verify FAILs"]);
+const AWAITS_REVIEW = new Set(["awaiting review", "landed · verify FAILs"]);
+/** The states the runner takes further with no person and no date. `yours`, `waiting` and `held` depend: reviewDue has them. */
+const GOES_ON = new Set(["ready", "starting", "running", "landing", "stopped · not working", "needs input"]);
 
 /** Why nothing may be started, or null when the runner is live (decision F). */
 export function liveProblem({ switchOn, config = {}, boundaryClosed = BOUNDARY_CLOSED }) {
@@ -111,7 +115,8 @@ export function elapsed(ms) {
  *   seen      the `seen` the last call returned: how long a session has read the same
  *
  * Returns { states: [{ n, state, why }], actions, seen, needsHeld: [n] }. A `yours`
- * state also says whether it is `ready`. An action is
+ * state also says whether it is `ready`, and a `held` one whether it ends `byItself`:
+ * with what is in flight, and not with something a person changes. An action is
  *   { do: "land", n }                    its run is over: do the steps of lib/cc-landing.mjs
  *   { do: "start", n }                   start it
  *   { do: "stop", n, session, reason }   stop its session and write .stopped
@@ -161,18 +166,20 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
       if (!item.when) fixed.push("no `when:` that can be read");
     }
     if (item.files.hold) fixed.push(`cc-${item.n}.hold`);
-    if (fixed.length) return ["held", fixed.join(" · ")];
+    if (fixed.length) return ["held", fixed.join(" · "), { byItself: false }];
     if (!item.when.ready) return ["waiting", item.when.reason];
-    const why = [];
+    const why = []; // what a person has to change
+    const soon = []; // what ends by itself
     for (const d of parseWhen(fm.when).deps ?? []) {
-      if (!verify[d]) why.push(`cc-${d}'s report has not been verified`);
+      if (!verify[d]) soon.push(`cc-${d}'s report has not been verified`);
       else if (verify[d].fail) why.push(`cc-${d}'s report has ${verify[d].fail} FAIL`);
     }
     if (config.minCc !== undefined && item.n < config.minCc) why.push(`under minCc ${config.minCc}`);
     if (paused) why.push("paused");
-    if (!sessions) why.push("the session list could not be read");
-    if (!why.length) why.push(...floorProblems(item, flight));
-    return why.length ? ["held", why.join(" · ")] : ["ready", item.when.reason];
+    if (!sessions) soon.push("the session list could not be read");
+    if (!why.length && !soon.length) soon.push(...floorProblems(item, flight));
+    const all = [...why, ...soon];
+    return all.length ? ["held", all.join(" · "), { byItself: !why.length }] : ["ready", item.when.reason];
   };
 
   for (const item of items) {
@@ -201,8 +208,8 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
       continue;
     }
     if (!files.running && !files.launch) {
-      const [state, why] = queued(item);
-      add(state, why);
+      const [state, why, more] = queued(item);
+      add(state, why, more);
       if (state === "ready") ready.push(item);
       continue;
     }
@@ -249,7 +256,85 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
   return { states, actions, seen: sessions ? nextSeen : seen, needsHeld };
 }
 
+/** The group of an item that names no `desk:`. */
+export const NO_DESK = "none";
+
+/**
+ * Which desks have reports to review, and whether a review is due there now (cc-534).
+ * It starts nothing: `due` is for whoever does.
+ *
+ *   items, states   as decide() takes and returns them
+ *   verify          as decide() takes it, with each report's `finished_ms`
+ *   claim           runner/review.claim's body, { at, cc: [n], by }; {} when there is none
+ *
+ * Returns { due: [{ desk, cc: [n], why, oldest, began? }], awaiting: [{ desk, cc: [n] }] }.
+ * `awaiting` has every desk with a report nobody has read, `due` those of them where
+ * a run was stopped with no report, a report has a verify FAIL, the desk has drained, or
+ * the oldest report has waited LIMITS.review. `oldest` is when that one landed.
+ * `began` is when a review of some of them began, while its claim counts.
+ *
+ * A desk has DRAINED when nothing of it is in flight, and the runner would start
+ * nothing more of it without a person or a date.
+ */
+export function reviewDue({ items, states, verify = {}, claim = {}, now }) {
+  const itemOf = new Map(items.map((i) => [i.n, i]));
+  const stateOf = new Map(states.map((s) => [s.n, s]));
+  const deskOf = (n) => String(itemOf.get(n).fm?.desk || NO_DESK);
+
+  /** Whether cc-n is taken further with no person and no date. `behind`: what was asked about on the way here. */
+  const goesOn = (n, behind = []) => {
+    const s = stateOf.get(n);
+    if (!s || behind.includes(n)) return false;
+    const { files, fm, when } = itemOf.get(n);
+    if (s.state === "yours") return Boolean(files.running);
+    if (s.state === "held") return s.byItself;
+    if (s.state !== "waiting") return GOES_ON.has(s.state);
+    // On a date, or on other prompts: then each of those has to go on.
+    if (!when.waiting_on.length || parseWhen(fm.when).startMs > now) return false;
+    return when.waiting_on.every((d) => goesOn(Number(d.replace("cc-", "")), [...behind, n]));
+  };
+  const landedAt = (n) => {
+    const at = Date.parse(itemOf.get(n).files.landed?.landed_at);
+    return Number.isNaN(at) ? (verify[n]?.finished_ms ?? Number.NaN) : at;
+  };
+
+  const batches = new Map();
+  for (const { n, state } of states) {
+    if (!AWAITS_REVIEW.has(state)) continue;
+    const desk = deskOf(n);
+    if (!batches.has(desk)) batches.set(desk, []);
+    batches.get(desk).push(n);
+  }
+  const claimed = now - Date.parse(claim.at) < LIMITS.claim ? list(claim.cc).map(Number) : [];
+  const awaiting = [...batches].map(([desk, cc]) => ({ desk, cc }));
+  const due = [];
+  for (const { desk, cc } of awaiting) {
+    const mine = states.filter((s) => deskOf(s.n) === desk);
+    const why = [];
+    for (const { n, state } of mine) {
+      if (state === "stopped" && !itemOf.get(n).report) why.push(`cc-${n} was stopped with no report`);
+      if (state === "landed · verify FAILs") why.push(`cc-${n} has a verify FAIL`);
+    }
+    if (!mine.some(({ n }) => goesOn(n))) why.push("the desk has drained");
+    const [first] = cc.filter((n) => !Number.isNaN(landedAt(n))).sort((a, b) => landedAt(a) - landedAt(b));
+    if (first && now - landedAt(first) >= LIMITS.review) why.push(`cc-${first} has waited four hours`);
+    if (!why.length) continue;
+    due.push({
+      desk, cc, why: why.join("; "), oldest: first ? new Date(landedAt(first)).toISOString() : null,
+      ...(cc.some((n) => claimed.includes(n)) ? { began: new Date(claim.at).toISOString() } : {}),
+    });
+  }
+  return { due, awaiting };
+}
+
 // ── text ────────────────────────────────────────────────────────────────────
+
+/** `01-01 09:26Z`, for an instant in ISO form. */
+export const shortUtc = (iso) => `${iso.slice(5, 16).replace("T", " ")}Z`;
+
+/** One of reviewDue's `due`, as watch, status and the board say it. */
+export const reviewText = ({ desk, cc, why, began }) =>
+  `review due · ${desk}: ${cc.map((n) => `cc-${n}`).join(", ")} — ${why}${began ? ` · a review began at ${shortUtc(began)}` : ""}`;
 
 /** `3 waiting · 1 ready`, in STATES order; states nobody is in are left out. */
 export function countsLine(states) {

@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { verifyText } from "./cc-landing.mjs";
-import { elapsed } from "./cc-queue.mjs";
+import { elapsed, reviewText } from "./cc-queue.mjs";
 
 /** A watch looks once a minute. One that has not for this long is not running. */
 const WATCHING_MS = 5 * 60_000;
@@ -55,7 +55,7 @@ function landedText(rec) {
 /** The strip's model. `titleOf(n)` is the prompt's title, or "". Pure. */
 export function runnerStrip({ status, files }, { nowMs, titleOf }) {
   const empty = Object.fromEntries(GROUPS.map(([key]) => [key, []]));
-  if (!status) return { watching: false, line: "runner/status.json could not be read", ...empty };
+  if (!status) return { watching: false, line: "runner/status.json could not be read", review: [], ...empty };
 
   const since = (iso) => nowMs - Date.parse(String(iso ?? ""));
   const watched = since(status.watched_at);
@@ -89,7 +89,8 @@ export function runnerStrip({ status, files }, { nowMs, titleOf }) {
       groups[state].push(row());
     }
   }
-  return { watching, line, ...groups };
+  const due = Array.isArray(status.review?.due) ? status.review.due : []; // a status.json from before cc-534 has none
+  return { watching, line, review: due.map(reviewText), ...groups };
 }
 
 /** The strip as HTML. `esc` escapes text, `trim(s, n)` cuts it. */
@@ -105,6 +106,6 @@ export function renderRunnerStrip(r, { esc, trim }) {
   return `
 <div class="runner${r.watching ? "" : " idle"}">
 <div class="top"><span class="id">CC runner</span><span class="meta">${esc(r.line)}</span></div>
-${groups.length ? `<div class="rgroups">\n${groups.join("\n")}\n</div>` : `<div class="blmore">nothing in flight, ready, held, landed or stopped</div>`}
+${r.review.map((text) => `<div class="vfy">${esc(text)}</div>\n`).join("")}${groups.length ? `<div class="rgroups">\n${groups.join("\n")}\n</div>` : `<div class="blmore">nothing in flight, ready, held, landed or stopped</div>`}
 </div>`;
 }

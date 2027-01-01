@@ -754,6 +754,21 @@ assertEq("balanced <div>s with a strip", count(live.html, /<div\b/g), count(live
 const again = buildBoard(loadBoardInputs({ ...paths, promptsDir: live.dir }), opts);
 assertTrue("the same files and the same now: the same bytes", renderHtml(again) === live.html && renderBoardJson(again) === live.json);
 
+const DUE = { desk: "ops", cc: [900, 901], why: "cc-901 has a verify FAIL", oldest: at(9) };
+const withReview = (due) => runnerWorld({ ...base, items: [{ n: 900, state: "awaiting review", why: "" }, { n: 905, state: "running", why: "1:59" }], review: { due, awaiting: [{ desk: "ops", cc: [900, 901] }] } });
+const oneDue = withReview([DUE]);
+assertEq("one desk has a review due", oneDue.strip.review, ["review due · ops: cc-900, cc-901 — cc-901 has a verify FAIL"]);
+const [dueAt, flightAt] = ["review due · ops", "in flight 1"].map((s) => oneDue.html.indexOf(s));
+assertTrue("it is drawn once, above what is in flight", dueAt > 0 && flightAt > dueAt && oneDue.html.split("review due").length === 2, `${dueAt} ${flightAt}`);
+assertEq("none is due, or the runner has never said", [withReview([]), live].map((w) => [w.strip.review, w.html.includes("review due")]), [[[], false], [[], false]]);
+const begun = withReview([{ ...DUE, began: at(20) }, { desk: "none", cc: [905], why: "the desk has drained", oldest: null }]);
+assertEq("a line a desk, and a review that began says when", begun.strip.review, ["review due · ops: cc-900, cc-901 — cc-901 has a verify FAIL · a review began at 09-28 03:40Z", "review due · none: cc-905 — the desk has drained"]);
+for (const w of [oneDue, begun]) {
+  const twice = buildBoard(loadBoardInputs({ ...paths, promptsDir: w.dir }), opts);
+  assertTrue("with a review due: the same files and the same now, the same bytes", renderHtml(twice) === w.html && renderBoardJson(twice) === w.json);
+  assertTrue("and no undefined / null / NaN on the page", !FORBIDDEN.test(w.html), (w.html.match(FORBIDDEN) ?? [""])[0]);
+}
+
 const dry = runnerWorld({ ...base, mode: "dry", why: "there is no runner.live file", paused: true, maxParallel: 2, minCc: undefined, items: [] });
 assertEq("dry, paused, no minCc", dry.strip.line, "dry (there is no runner.live file) · paused · at most 2 at once · no minCc is set · looked 0:01 ago");
 assertTrue("and nothing to list says so", dry.html.includes("nothing in flight, ready, held, landed or stopped"));
