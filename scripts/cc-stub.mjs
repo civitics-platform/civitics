@@ -13,18 +13,18 @@
 //
 // The FIX is read from this checkout, and the stub goes to the one prompts folder.
 
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readPrompt } from "./cc-prompt.mjs";
 import { listPromptFiles, loadCcConfig } from "./lib/cc-config.mjs";
 import { laneProblem } from "./lib/cc-front-matter.mjs";
+import { claimNumber, dropClaim } from "./lib/cc-number.mjs";
 import { deriveStatus, parseDoneLog } from "./lib/fix-status.mjs";
 import { indexBulletFacts, titleOf, walkFixBullets } from "./lib/fixes-md.mjs";
 
 const USAGE = "usage: pnpm cc:stub fix <FIX-id> [--desk <desk>]";
 const STEP_NOT_BUILT = "cc:stub step is not built: it is step s10 of docs/cc/projects/cc-runner.md";
-const MAX_TRIES = 100;
 
 export function stubText({ n, id, title, lane, desk }) {
   return `---
@@ -57,40 +57,15 @@ function stubProblem({ id, desk, cfg, fact, status }) {
   return named ? `cc-${named.n} already names ${id}: ${named.name}` : null;
 }
 
-/**
- * Write a stub under the next free cc number; returns its path.
- *
- * The file's own name cannot reserve the number, because it carries the FIX id too:
- * two stubs for two FIXes would each create theirs. So cc-<n>.claim is created
- * exclusively first, and the folder is read again under it, since a stubber that had
- * the number may have finished in between. The claim goes when the stub is there. One
- * that a crash leaves behind costs a number and nothing else.
- */
+/** Write a stub under the next free cc number (lib/cc-number.mjs); returns its path. The claim goes when the stub is there. */
 export function writeStub({ promptsDir, from, name, text }) {
-  const numbers = () => listPromptFiles({ promptsDir }).map((p) => p.n);
-  const first = from ?? Math.max(0, ...numbers()) + 1;
-  for (let n = first; ; n++) {
-    const claim = join(promptsDir, `cc-${n}.claim`);
-    try {
-      writeFileSync(claim, "", { flag: "wx" });
-    } catch (e) {
-      // Taken. (Windows says EPERM, not EEXIST, while a deleted claim goes away.) An
-      // error that is not about the number comes back on every try, and is thrown.
-      if (n - first >= MAX_TRIES) throw e;
-      continue;
-    }
-    try {
-      if (numbers().includes(n)) continue;
-      const file = join(promptsDir, name(n));
-      writeFileSync(file, text(n), { encoding: "utf8", flag: "wx" });
-      return file;
-    } finally {
-      try {
-        unlinkSync(claim);
-      } catch {
-        // held open by something else: it stays, and the number is skipped
-      }
-    }
+  const { n, claim } = claimNumber({ promptsDir, from });
+  try {
+    const file = join(promptsDir, name(n));
+    writeFileSync(file, text(n), { encoding: "utf8", flag: "wx" });
+    return file;
+  } finally {
+    dropClaim(claim);
   }
 }
 

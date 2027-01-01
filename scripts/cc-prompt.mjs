@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// scripts/cc-prompt.mjs — `pnpm cc:prompt <n> [--start | --done]`
+// scripts/cc-prompt.mjs — `pnpm cc:prompt <n> [--start | --done]`, `pnpm cc:prompt --claim`
 //
-// `/cc` Steps 1, 2 and 4 as one command (FIX-1242).
+// `/cc` Steps 1, 2 and 4 as one command (FIX-1242); and how a new prompt gets its number.
 //
 //   pnpm cc:prompt 172          Step 1: find cc-prompt-172-*.md, parse its front
 //                               matter with THE reader (cc-verify's
@@ -32,6 +32,12 @@
 //                               is there) it prints that the run ends here
 //                               instead (cc-534): the runner does the rest.
 //
+//   pnpm cc:prompt --claim      For whoever writes a prompt (cc-535): take the next
+//                               free cc number, leave cc-<n>.claim in the prompts
+//                               folder and print the number, and nothing else. Two
+//                               writers never get the same one. The claim stays: it
+//                               keeps the number until the prompt is there.
+//
 // A prompt with no front matter (everything before cc-171) is legal: it prints
 // `front_matter: null` and a problem line saying so, and exits 0.
 
@@ -41,6 +47,7 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseFrontMatter } from "./cc-verify.mjs";
 import { loadCcConfig, findPromptFiles, runningMarkerPath, projectPath, reportPath } from "./lib/cc-config.mjs";
+import { claimNumber } from "./lib/cc-number.mjs";
 import { splitFrontMatter, headingTitle, checkPromptFrontMatter, parseWhen, whenStatus } from "./lib/cc-front-matter.mjs";
 
 /**
@@ -156,11 +163,17 @@ function main() {
   const start = argv.includes("--start");
   const done = argv.includes("--done");
   const anyway = argv.includes("--anyway");
-  if (!n || (start && done)) {
-    process.stderr.write("Usage: pnpm cc:prompt <n> [--start [--anyway] | --done]\n");
+  const claim = argv.includes("--claim");
+  if (claim ? argv.length !== 1 : !n || (start && done)) {
+    process.stderr.write("Usage: pnpm cc:prompt <n> [--start [--anyway] | --done]  ·  pnpm cc:prompt --claim\n");
     return 1;
   }
   const cfg = loadCcConfig();
+  if (claim) {
+    const at = new Date().toISOString();
+    console.log(claimNumber({ promptsDir: cfg.promptsDir, body: (k) => `${JSON.stringify({ cc: k, claimed_at: at })}\n` }).n);
+    return 0;
+  }
   const marker = runningMarkerPath(n, cfg);
 
   if (done) {

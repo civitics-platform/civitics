@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // scripts/test-cc-stub.mjs — cc:stub (cc-530): what it refuses, the file it writes,
-// and two stubbers never taking one number. Everything happens in folders of this
+// and two stubbers never taking one number; and `cc:prompt --claim` (cc-535), which
+// takes a number the same way and keeps it. Everything happens in folders of this
 // test's own; the real prompts folder is never touched.
 //
 // Run:   pnpm cc:stub:test
@@ -12,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stubFix, writeStub } from "./cc-stub.mjs";
+import { claimNumber } from "./lib/cc-number.mjs";
 import { readPrompt } from "./cc-prompt.mjs";
 
 let failed = 0;
@@ -140,9 +142,9 @@ mkdirSync(join(repo, "docs"), { recursive: true });
 writeFileSync(join(repo, "docs/FIXES.md"), FIXES);
 writeFileSync(join(repo, "docs/done.log"), DONE);
 spawnSync("git", ["init", "-q"], { cwd: repo });
-const command = (args, promptsDir) =>
+const command = (args, promptsDir, script = CLI) =>
   new Promise((done) => {
-    const p = spawn(process.execPath, [CLI, ...args], { cwd: repo, env: { ...process.env, CIVITICS_CC_PROMPTS_DIR: promptsDir } });
+    const p = spawn(process.execPath, [script, ...args], { cwd: repo, env: { ...process.env, CIVITICS_CC_PROMPTS_DIR: promptsDir } });
     const r = { out: "", err: "" };
     p.stdout.on("data", (d) => (r.out += d));
     p.stderr.on("data", (d) => (r.err += d));
@@ -171,6 +173,28 @@ eq("a refusal goes to stderr, exit 1", closed, [1, "", "cc:stub — FIX-102 is c
 eq("step is not built", step, [1, "", "cc:stub — cc:stub step is not built: it is step s10 of docs/cc/projects/cc-runner.md\n"]);
 eq("anything else is the usage line", wrong, wrong.map(() => usage));
 eq("and only the one stub was written", f.made(), ["cc-prompt-531-fix101-direct.md"]);
+
+console.log("cc:prompt --claim: a number for a prompt that is not written yet");
+const PROMPT_CLI = join(dirname(CLI), "cc-prompt.mjs");
+const claim = (promptsDir, ...more) => command(["--claim", ...more], promptsDir, PROMPT_CLI);
+f = folder();
+eq("it prints the number and nothing else, and leaves the claim", [await claim(f.promptsDir), f.made()], [[0, "531\n", ""], ["cc-531.claim"]]);
+const body = JSON.parse(readFileSync(join(f.promptsDir, "cc-531.claim"), "utf8"));
+eq("the claim says which number, and when", [body.cc, Number.isNaN(Date.parse(body.claimed_at))], [531, false]);
+eq("the next one takes the next number", (await claim(f.promptsDir))[1], "532\n");
+eq("a stub goes past both, and leaves them", [f.stub("FIX-101").path.endsWith("cc-prompt-533-fix101-direct.md"), f.made()], [true, ["cc-531.claim", "cc-532.claim", "cc-prompt-533-fix101-direct.md"]]);
+f = folder();
+const both = await Promise.all([claim(f.promptsDir), claim(f.promptsDir)]);
+eq("two at once: two numbers", [both.map((r) => r[0]), both.map((r) => r[1]).sort(), f.made()], [[0, 0], ["531\n", "532\n"], ["cc-531.claim", "cc-532.claim"]]);
+f = folder();
+const mixed = await Promise.all([claim(f.promptsDir), command(["fix", "FIX-101"], f.promptsDir), claim(f.promptsDir), command(["fix", "FIX-105"], f.promptsDir)]);
+const taken = [...new Set(f.made().map((name) => /^cc-(?:prompt-)?(\d+)/.exec(name)[1]))];
+eq("two beside two stubs: four numbers", [mixed.map((r) => r[0]), taken.length], [[0, 0, 0, 0], 4]);
+f = folder({ "cc-prompt-531-y.md": "x" });
+const between = claimNumber({ promptsDir: f.promptsDir, from: 531 });
+eq("the number filled in after the folder was read: the next one, and no claim on the first", [between.n, f.made()], [532, ["cc-532.claim"]]);
+f = folder();
+eq("beside another flag, or a number, it is the usage line", [(await claim(f.promptsDir, "530"))[0], (await claim(f.promptsDir, "--start"))[0], f.made()], [1, 1, []]);
 
 rmSync(top, { recursive: true, force: true });
 if (failed) {

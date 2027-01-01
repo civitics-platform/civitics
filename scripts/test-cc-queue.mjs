@@ -417,6 +417,10 @@ w = world({ prompts: { 900: { posture: "prod-reads" } } });
 w.held = 1;
 eq("a prod-reads one does, once", [await w.cc("launch 900"), w.heldReads, w.started()], ["REFUSED cc-900 was not started: it is held (session:held says prod is held)", 1, []]);
 eq("no such prompt", (await w.cc("launch 999")).startsWith("REFUSED no cc-prompt-999"), true);
+w = world();
+writeFileSync(join(w.dir, "cc-901.claim"), "{}");
+writeFileSync(join(w.dir, "cc-900.claim"), "{}");
+eq("a number that is claimed and has no prompt is not an item; a claim beside a prompt changes nothing", [await w.cc("launch 901"), (await w.cc("status")).split("\n").length, await w.cc("launch 900")], [`REFUSED no cc-prompt-901-*.md in ${w.dir}`, 2, "cc-900 started: session 92d4a35f"]);
 
 console.log("watch");
 w = world({ live: false, prompts: { 899: { attended: "supervised", posture: "prod-writes" }, 900: {}, 901: {} } });
