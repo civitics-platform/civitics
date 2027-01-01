@@ -9,11 +9,12 @@ import { elapsed, shortUtc } from "./cc-queue.mjs";
 import { readSession } from "./cc-runner.mjs";
 
 /**
- * Whether the review session's boundary holds (cc-535 Item 5's probe). While this is
- * false the runner says a review is due and starts none, and `review <desk>` refuses.
- * A hole found later: set it to false on main.
+ * Whether the review session's boundary holds. While this is false the runner says a
+ * review is due and starts none, and `review <desk>` refuses. True since cc-535's probe
+ * (seven denials of seven) and one whole review in a scratch folder, which wrote nothing
+ * outside it (docs/cc/reports/cc-535.md). A hole found later: set it to false on main.
  */
-export const REVIEW_BOUNDARY_CLOSED = false;
+export const REVIEW_BOUNDARY_CLOSED = true;
 
 const MIN = 60_000;
 /** `ended`: how long a session may have stopped working before its review counts as ended; `input`: how long it may wait on a prompt. */
