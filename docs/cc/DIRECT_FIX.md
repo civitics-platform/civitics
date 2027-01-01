@@ -1,7 +1,9 @@
 # Direct FIX runs: the contract
 
 You are running a stub: a prompt file with `kind: fix`. It names one FIX and this
-file. **The FIX's bullet is the spec.** There is no other prompt.
+file. **The FIX's bullet is the spec.** There is no other prompt. Its `desk:` is the
+desk that reviews your report; a FIX in the CC runner's own code carries
+`desk: runner`.
 
 1. **Read first, in the live tree, before any edit.** `pnpm fixes:status FIX-N`,
    then the bullet's own line (`grep -n "id:FIX-N-->" docs/FIXES.md`; never that

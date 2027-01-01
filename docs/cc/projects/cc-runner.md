@@ -14,8 +14,8 @@ steps:
   - {id: s4, kind: cc, ref: "cc-533", title: "at landing — verify, the open-count delta, CI by gh; the board's runner strip; awaiting review and reviewed", done: 2027-01-01}
   - {id: s5, kind: op, ref: "", title: "the dry ticks in the real folder agree with Cowork's count (cc-528, cc-530); Craig is holding the lanes, so there are no hand starts to set a dry day beside", done: 2027-01-01}
   - {id: s6, kind: op, ref: "", title: "live at one in flight on the two stubs, cc-531 then cc-532; then the held lanes' prompts"}
-  - {id: s7, kind: op, ref: "", title: "the review task exists; Craig adds its fire URL and keeps the token in an untracked file; one fire by hand reviews one report"}
-  - {id: s8, kind: cc, ref: "", title: "the runner fires the review when a desk drains, at a runner stop or a verify FAIL, or at four hours; one at a time"}
+  - {id: s7, kind: op, ref: "", title: "the review task exists (Civitics review desk); a Cowork task takes no API trigger, so Craig starts it with Run now or by telling a desk; its first run reviewed cc-532", done: 2027-01-01}
+  - {id: s8, kind: cc, ref: "cc-534", title: "the runner says when a review is due, per desk: drained, a runner stop or a verify FAIL, or four hours; it fires nothing (Craig, 01-01); an hourly schedule only if that proves a bottleneck", done: 2027-01-01}
   - {id: s9, kind: receipt, ref: "FIX-1591", title: "a week of runner starts — no command past the guard, no session left in needs-input, every report verified"}
   - {id: s10, kind: cc, ref: "", title: "plan-step runs — kind step, the step's fields in a plan file, at most three unreviewed"}
   - {id: s11, kind: op, ref: "", title: "the first design built by plan steps"}
@@ -62,10 +62,11 @@ never restarted by the runner. How to use it: `docs/OPERATIONS.md` §The CC runn
 `cc:verify`, the open count and CI, sweeps the worktree, writes `cc-<n>.landed`
 and renders the board. That file is what a review starts from.
 
-**A review fires in batches** (Craig, 2026-12-29): when a desk's queue drains,
+**A review is due in batches** (Craig, 2026-12-29): when a desk's queue drains,
 at once when the runner stops a run or a report fails verify, and when the
-oldest unreviewed report passes four hours. One review runs at a time. The
-script's own checks still run at every landing. No scheduler is built.
+oldest unreviewed report passes four hours. The runner says so, per desk, and
+starts none (Craig, 2027-01-01; cc-534). The script's own checks still run at
+every landing. No scheduler is built.
 
 This is not the paced-ops runner, which paces one prod operation.
 

@@ -28,7 +28,7 @@ the checklist below.
    kind: prompt               # optional; from cc-525, for the CC runner; prompt | fix | step, absent means prompt
    fix: FIX-1591              # optional; from cc-525, for the CC runner; required with kind: fix, only there
    step: s3                   # optional; from cc-525, for the CC runner; required (with project:) with kind: step, only there
-   desk: ops                  # optional; from cc-525, for the CC runner; one of cc.config.json's desks (ops | app)
+   desk: ops                  # optional; from cc-525, for the CC runner; one of cc.config.json's desks (ops | app | runner)
    ---
    ```
    **`kind: fix`** is a stub (cc-530): one open FIX, run from its own bullet
@@ -36,6 +36,11 @@ the checklist below.
    [--desk <desk>]` writes it; nobody writes one by hand. `kind: step` is not
    built yet, and `/cc` stops at one. A stub takes the next free cc number, so
    read the prompts folder when you number a prompt, not a handoff.
+
+   **`desk:`** names the Cowork desk that reviews the report. The CC runner says
+   when a desk has a review due, and groups what has no `desk:` as `none`
+   (cc-534). Work on the runner itself, its guard and its hooks carries
+   `desk: runner`.
 
    **`when:`** has six forms. Every instant must carry a zone (`Z` or
    `±HH:MM`); a zoneless one is refused, because it would shift by the
@@ -220,7 +225,8 @@ restating it. Each line is a rule that has cost a real session.
   <reason>`, never retried with `rm` (cc-190). A session told not to return to
   the primary checkout leaves its tree the same way, in the prose and not in
   `stopped_items`: the next run's `pnpm session:worktree:sweep --apply` takes
-  it (FIX-1593).
+  it (FIX-1593). A run the CC runner started ends at `cc:prompt <n> --done`, with
+  no board and no teardown of its own: the runner does both (cc-534).
 - Never `--amend`, never `--no-verify`, never force-push.
 - **Every push to main goes through the pre-push hook's `session:held` gate**
   (FIX-1250). The hook reads `prod_session_state()` through the primary

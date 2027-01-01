@@ -330,8 +330,8 @@ used `Fixes:` for both kinds, plus a few one-off `superseded` / `redirected` val
 `pnpm cc:runner` starts the `/cc` runs that need nobody at the keyboard, one background
 session each, and shows where every prompt stands. Run it from the primary checkout.
 
-**Nothing starts yet.** `watch` only says what it would do, and `launch` refuses, until both
-parts of "Going live" below are done.
+**Nothing starts until both parts of "Going live" below are done.** Without them `watch` only
+says what it would do, and `launch` refuses.
 
 ### Watching
 
@@ -339,13 +339,31 @@ parts of "Going live" below are done.
 pnpm cc:runner watch --dry-run          # says what it would start; starts nothing
 pnpm cc:runner watch                    # the same, until it is live
 pnpm cc:runner watch --dry-run --once   # one look, then exits; fine beside a running watch
-pnpm cc:runner status                   # every prompt's state, then the counts
+pnpm cc:runner status                   # every prompt's state, the counts, and the reviews that are due
 pnpm cc:runner status --all             # the landed ones too; without --all they are only counted
 ```
 
 `watch` looks once a minute and prints a line only when something changes. Leave it open in
-its own terminal. **Ctrl+C stops it.** Nothing new starts then, and runs in flight go on.
+its own terminal. **Ctrl+C stops it.** Nothing new starts then, and runs in flight go on. In the
+middle of a landing it stops when the landing is done.
 Only one `watch` runs at a time; a second one names the first one's process and exits.
+
+### When `watch` restarts itself
+
+`watch` is two processes in one window: the real one, and a small loop around it. Once a minute
+the real one compares its own files with what they were when it started. When one differs, mostly
+because a landing has just pulled the primary checkout, it says so and the loop starts it again
+on the new code:
+
+```
+01-01 18:24Z  the runner's code changed on disk (scripts/lib/cc-queue.mjs): restarting
+```
+
+Sessions that wait go on waiting from the same time. `--once` never restarts.
+
+- **Restart it by hand when the line names `scripts/lib/cc-restart.mjs`:** the loop is in that
+  file, and it keeps the code it was started with. Press Ctrl+C, then start `watch` again.
+- New code that fails to start ends `watch`, with the error in the window.
 
 ### Pausing, holding, stopping
 
@@ -376,7 +394,7 @@ A small open FIX can run from its own bullet, with no prompt written for it. Tag
 primary checkout, pulled:
 
 ```powershell
-pnpm cc:stub fix FIX-1559 --desk ops    # --desk is optional: ops or app
+pnpm cc:stub fix FIX-1559 --desk ops    # --desk is optional: ops, app, or runner for the runner's own code
 ```
 
 It writes `cc-prompt-<n>-fix1559-direct.md`, a stub, in the prompts folder and prints its path.
@@ -406,7 +424,7 @@ If the run's report says `needs a prompt`, the FIX stays open and wants a writte
 | `waiting` | Its `when:` does not hold yet; the line says what it waits on |
 | `held` | A rule keeps it back; the line says which |
 | `ready` | It may start. The lowest number goes first |
-| `starting` | Launched, and the run has not marked itself yet. After 10 minutes it is marked `never started` |
+| `starting` | Launched, and the run has not marked itself yet. After 10 minutes it is marked `never started`, unless its session is working: then the line says so, and after 30 minutes it is marked `never marked itself` |
 | `running` | In flight, with hours and minutes. `long` means over 4 hours; it is left alone. If its session has ended with no report, the line says so, and after 30 minutes it is marked `ended without a report` |
 | `landing` | The runner started it, its `.running` file was there and is gone, and no report is on `main` yet. Nothing else starts. After 15 minutes it is marked `its marker went and no report came` |
 | `needs input` | Its session waits on a prompt. After 30 minutes the runner stops it |
@@ -417,41 +435,83 @@ If the run's report says `needs a prompt`, the FIX stays open and wants a writte
 | `awaiting review` | From `minCc` up: its report is on `main` and verifies, and no desk has read it |
 | `yours` | Supervised. The runner never starts it, stops it or times it out |
 
-The runner times out only sessions it started itself.
+The runner times out only sessions it started itself. While Claude Code's session list cannot be
+read, it times nothing out and starts nothing. The waits go on, and `watch` says when it reads again.
 
 ### At a landing
 
 A run the runner started is over when its report is on `origin/main` and its `.running` file is
 gone. To see that, `watch` runs `git fetch origin main` in the primary checkout while such a run
 is in flight, at most once a minute. Then it does these seven steps, in this order. Each has a
-time limit, is done once, and is a line in the terminal and in `runner.log`. One that fails says
-so, and the next one still runs. What is ready starts at the next tick.
+time limit, is done once, and is a line in the terminal and in `runner.log`, where `ms` is how
+long it took. One that fails says so, and the next one still runs. What is ready starts at the
+next tick.
 
 | Step | Does | When it fails, its line reads |
 |---|---|---|
 | `pull` | `git pull --ff-only` in the primary checkout, by `session:check`'s rule: on `main`, clean, nothing local ahead | `primary NOT pulled: 1 uncommitted path(s)`, or the other reason. Pull it yourself: the next run starts from there |
 | `verify` | `cc:verify`'s counts for the report, as it is on `main` | `failed — …`. CI counts as `unchecked` here; the `ci` step reads it |
 | `open count` | How many FIXes are open, beside the count when the run started. It does not judge the difference | `failed — …`, or `not counted when it started` |
-| `ci` | CI for the report's `head_after`: `green`, `red <run id>`, `running` or `no run for this sha` | `unreadable — …`: `gh` is signed out, or gave no answer |
+| `ci` | CI for the newest commit of the run that has a CI run, and which commit that is: `green`, `red <run id>` or `running` | `unreadable — …`: `gh` is signed out, or gave no answer |
 | `sweep` | `pnpm session:worktree:sweep --apply`, which takes the run's worktree | `… LEFT: 1595`: that tree could not be removed, and the next sweep tries it. `failed — …`: the sweep refused or did not finish |
 | `record` | Writes `cc-<n>.landed` | `failed — …`. It is not tried again until `watch` is restarted |
 | `board` | `pnpm board` | `failed — …`. Run it yourself |
 
-- `no run for this sha` is normal when the last commit touched only docs: `tests.yml` skips those.
+- `no run for any commit of this run` is normal when every commit touched only docs: `tests.yml` skips those.
 - `cancelled <run id>` means a newer push replaced that CI run, so this commit was never tested alone.
-- CI that is still `running` is read again at each tick for half an hour, then left as `unknown`.
+- CI that is still `running` is read again at each tick, for the same commit, for half an hour. Then it is left as `unknown`.
   The board shows what it was at the last `pnpm board`.
 
 `cc-<n>.landed` is what the review and the board read:
 
 ```json
 { "cc": 531, "landed_at": "…", "verify": { "pass": 13, "fail": 0, "unchecked": 1 }, "open_before": 46,
-  "open_after": 45, "ci": "green", "stopped_items": 0, "pulled": "primary: pulled 3 commit(s) → 1a2b3c4d",
+  "open_after": 45, "ci": "green", "ci_sha": "64f04076", "stopped_items": 0, "pulled": "primary: pulled 3 commit(s) → 1a2b3c4d",
   "swept": "removing: 1 · kept: 1 · orphan dirs: 7" }
 ```
 
 A dry run prints each step as `would land cc-<n>: …` and does none of them, but it does fetch. A
 run started by hand gets no landing: its own `/cc` does that work.
+
+### A run the runner started ends at its marker
+
+Such a run stops once it has removed its `.running` file. `pnpm cc:prompt <n> --done` tells it to:
+`started by the runner: end here`. It renders no board and removes no worktree, because the landing
+does both. A run started by hand still does both itself.
+
+### When a review is due
+
+The runner says which desk has reports to review. **It starts no review: you do,** with Run now on
+the task "Civitics review desk", or by telling a desk.
+
+```
+review due · ops: cc-540, cc-541 — the desk has drained
+```
+
+`watch` prints that line when a desk's list changes, `status` prints it under its table, and the
+board's strip has it on top. A list is every report of that desk nobody has read. It is due when:
+
+- the desk has **drained**: nothing of it is in flight, and the runner would start nothing more of
+  it without you or a date;
+- or one of its runs was stopped and left no report, or one of its reports has a verify FAIL;
+- or its oldest report landed four hours ago or more.
+
+| A prompt of that desk | Keeps it from draining |
+|---|---|
+| `ready`, `starting`, `running`, `landing`, `needs input`, `stopped · not working` | yes |
+| `held` by what is in flight, by `maxParallel`, or by `session:held` | yes |
+| `held` by a `.hold`, its own front matter, `minCc`, a pause, or a report with a FAIL | no: that waits for you |
+| `waiting` on a prompt that is itself running or about to | yes |
+| `waiting` on a date, on a prompt you have to start, or on one that was stopped | no |
+| `yours` | only while it runs |
+| `stopped`, and every state of a prompt that has landed | no |
+
+Prompts with no `desk:` are a group of their own, `none`. A stop on a desk with no report waiting
+makes no line: there is nothing to review yet.
+
+A review writes `runner\review.claim` before it reads anything. For two hours the line then ends
+`· a review began at 01-01 09:26Z`. The claim holds nothing back. A report leaves the list when its
+`cc-<n>.reviewed` is there.
 
 **On the board,** the strip "CC runner" shows what the last tick saw: what is in flight, ready,
 held, landed and stopped, and the supervised prompts that wait for you. It is drawn when
@@ -517,8 +577,9 @@ All are in `..\Claude\civitics`, outside the repo.
 | `runner\runner.paused` | `pause` | Nothing new starts |
 | `runner\runner.live` | you | The switch |
 | `runner\config.json` | you | `maxParallel` (2 if not set) and `minCc` |
-| `runner\runner.log` | the runner | One JSON line for each start, stop, change of state, landing step and dry-run "would" |
-| `runner\status.json` | `watch`, every tick, and `status` | What was seen: dry or live, paused, the limits, and each listed prompt's state. The board's strip reads it |
+| `runner\review.claim` | the review | It has begun: when, and which reports it reads. The runner only reads it |
+| `runner\runner.log` | the runner | One JSON line for each start, stop, change of state, landing step, review that comes due, restart and dry-run "would" |
+| `runner\status.json` | `watch`, every tick, and `status` | What was seen: dry or live, paused, the limits, each listed prompt's state, and in `review` which desks have reports to review and which of those are due. The board's strip reads it |
 | `runner\guard.log` | the guard | One JSON line for each denial in an unattended run: when, which session (and subagent), the tool, the rule, the start of the command |
 | `runner\watch.lock` | `watch` | Which process is watching. One left by a closed terminal is taken over |
 | `runner\verify.json` | the runner | Kept `cc:verify` results; safe to remove |

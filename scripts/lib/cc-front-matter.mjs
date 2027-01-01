@@ -15,7 +15,7 @@
 export const DEFAULT_LANES = ["ops", "fec", "app", "hygiene", "design"];
 
 /** The Cowork desks a prompt's `desk:` may name (cc-525) — same source of record, same fallback. */
-export const DEFAULT_DESKS = ["ops", "app"];
+export const DEFAULT_DESKS = ["ops", "app", "runner"];
 
 /**
  * `design` is a plan-step lane only: Cowork's design notes live outside the

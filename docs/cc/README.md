@@ -15,7 +15,7 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | Reports, written by `/cc` | `docs/cc/reports/cc-<n>.md` + `.json` | `pnpm cc:verify <n>` · `pnpm cc:json <n>` |
 | Where prompts and reports resolve | [cc.config.json](cc.config.json) (`.claude/cc.config.json` overrides) | — |
 | Lanes: ops · fec · app · hygiene · design | `cc.config.json` `lanes` | a prompt's `lane:` |
-| Desks: ops · app (the Cowork desk that reviews a report) | `cc.config.json` `desks` | a prompt's optional `desk:` |
+| Desks: ops · app · runner (the Cowork desk that reviews a report; `runner` is for work on the CC runner) | `cc.config.json` `desks` | a prompt's optional `desk:` |
 | FIX lanes | a `<!--lane:X-->` marker on the bullet, else `cc.config.json` `sectionLanes` | `pnpm fix:add --lane <lane>` |
 | Projects (multi-prompt plans) | [projects/](projects/) — one plan file each, with an optional `goal: "P<N> · <group>"` | a prompt's `project:` |
 | Lanes for cc-162…170, which predate `lane:` | [lanes-backfill.json](lanes-backfill.json) | read by the board |
@@ -26,7 +26,7 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | The CC runner: which prompt may start, every prompt's state, and the starts and stops (dry until it is switched on) | `scripts/cc-runner.mjs`, its rules in `scripts/lib/cc-queue.mjs`; manual in [OPERATIONS.md](../OPERATIONS.md) §The CC runner; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner watch [--dry-run] \| status \| pause \| resume \| hold <n> \| release <n> \| stop <n> \| launch <n>` · `status --all` · `pnpm cc:runner:test` |
 | The runner's marks on a prompt (local, untracked) | `../Claude/civitics/cc-<n>.launch`, `.hold`, `.stopped`, and `.landed`, what a landing found; `.reviewed` is the review's | `pnpm cc:runner status` |
 | The unattended guard, a hook on every tool that only denies | `.claude/hooks/unattended-guard-hook.mjs`, named by the profile and by no settings file | `pnpm hook:guard:test` |
-| The runner's own files (local, untracked): the profile, the log, the pause and live switches, the config, the lock, kept verify results; `status.json`, what the last tick saw; `seen.json`, since when each session has waited; `guard.log`, one JSON line for each command or tool the guard denied | `../Claude/civitics/runner/` | `pnpm cc:runner profile` · `sessions` |
+| The runner's own files (local, untracked): the profile, the log, the pause and live switches, the config, the lock, kept verify results; `status.json`, what the last tick saw; `seen.json`, since when each session has waited; `review.claim`, which a review writes when it begins and the runner only reads; `guard.log`, one JSON line for each command or tool the guard denied | `../Claude/civitics/runner/` | `pnpm cc:runner profile` · `sessions` |
 | Doc links | every `.md` link and backtick `docs/…` path must resolve | `pnpm check:doc-links` |
 
 **What an unattended run cannot do** (one the runner starts with its profile):
@@ -40,11 +40,12 @@ and no `cc:stub`. A subagent is allowed. The full list is in
 guard denies its commands in a run the runner starts. A `cc-<n>.hold` file beside
 the prompt keeps the runner off it; `/cc` by hand does not read that file.
 
-**Two rules of the runner's queue** (cc-529):
+**Three rules of the runner's queue** (cc-529, cc-534):
 - A session the runner started that has ended with no report on `main` is marked
   `stopped` after 30 minutes, and the next prompt may start.
 - A review is owed from `minCc` up. Under it, or with none set, a run with a
   report reads `landed`, and `status` only counts it.
+- The runner says which desk has a review due, and why. It starts none.
 
 The board reads only the tree:
 - reports and prompts;

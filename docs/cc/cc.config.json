@@ -30,13 +30,14 @@
     "a report or `fix:add --lane`. A section missing from the map is `unmapped`.",
     "",
     "cc-525: `desks` is the closed list a prompt's optional `desk:` may name —",
-    "the Cowork desk that reviews its report, for the CC runner (FIX-1591)."
+    "the Cowork desk that reviews its report, for the CC runner (FIX-1591).",
+    "`runner` is the desk for work on the runner itself (cc-534)."
   ],
   "promptsDir": "../Claude/civitics",
   "reportsDir": "docs/cc/reports",
   "boardDir": "../Claude/civitics/board",
   "lanes": ["ops", "fec", "app", "hygiene", "design"],
-  "desks": ["ops", "app"],
+  "desks": ["ops", "app", "runner"],
   "sectionLanes": {
     "BUGS — Fix These First": "bugs",
     "DB PERFORMANCE / COMPUTE": "ops",

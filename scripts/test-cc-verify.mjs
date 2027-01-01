@@ -487,9 +487,9 @@ console.log("\nkind / fix / step / desk (cc:prompt, cc-525):");
   assertEq("step: with no kind is a problem", probs(["step: s3"]), ["step: only with `kind: step`, not `prompt`"]);
   assertEq("desk: a configured desk is clean", probs(["desk: night"]), []);
   assertEq("desk: any other is a problem", probs(["desk: fec"]), ["desk: `fec` is not one of cc.config.json's desks (ops, app, night)"]);
-  assertEq("desk: with no list passed, the default list", probs(["desk: night"], { desks: undefined }), ["desk: `night` is not one of cc.config.json's desks (ops, app)"]);
+  assertEq("desk: with no list passed, the default list", probs(["desk: night"], { desks: undefined }), ["desk: `night` is not one of cc.config.json's desks (ops, app, runner)"]);
   assertEq("none of the four aborts", readPrompt(PROMPT_FM.replace("when: any", "when: any\nkind: chore\ndesk: fec"), pOpts).abort, null);
-  assertEq("cc.config.json's desks load", loadCcConfig().desks, ["ops", "app"]);
+  assertEq("cc.config.json's desks load", loadCcConfig().desks, ["ops", "app", "runner"]);
 }
 
 assertTrue(
