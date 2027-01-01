@@ -167,7 +167,7 @@ the checklist below.
       commands meet the same guard (cc-529).
     - **No `claude` but `--version` and `--help`,** and no `cc:runner` but
       `status` and `sessions`.
-    - **No `cc:stub`:** Craig or a Cowork review tags a FIX, never a run (cc-533).
+    - **No `cc:stub`:** Craig or a review tags a FIX, never a run (cc-533).
 
     Every `ask` rule is a deny too. A denied command follows the same reading:
     stop THAT command, carry on, name it in `stopped_items`, and do not reach

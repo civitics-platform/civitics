@@ -16,6 +16,8 @@ steps:
   - {id: s6, kind: op, ref: "", title: "live at one in flight on the two stubs, cc-531 then cc-532; then the held lanes' prompts"}
   - {id: s7, kind: op, ref: "", title: "the review task exists (Civitics review desk); a Cowork task takes no API trigger, so Craig starts it with Run now or by telling a desk; its first run reviewed cc-532", done: 2027-01-01}
   - {id: s8, kind: cc, ref: "cc-534", title: "the runner says when a review is due, per desk: drained, a runner stop or a verify FAIL, or four hours; it fires nothing (Craig, 01-01); an hourly schedule only if that proves a bottleneck", done: 2027-01-01}
+  - {id: s8a, kind: cc, ref: "cc-535", title: "the local reviewer — the contract, the command, the review guard, the runner's start, the limits, the strip", done: 2027-01-01}
+  - {id: s8b, kind: op, ref: "", title: "the first review the runner starts, on a lane's batch"}
   - {id: s9, kind: receipt, ref: "FIX-1591", title: "a week of runner starts — no command past the guard, no session left in needs-input, every report verified"}
   - {id: s10, kind: cc, ref: "", title: "plan-step runs — kind step, the step's fields in a plan file, at most three unreviewed"}
   - {id: s11, kind: op, ref: "", title: "the first design built by plan steps"}
@@ -64,9 +66,16 @@ and renders the board. That file is what a review starts from.
 
 **A review is due in batches** (Craig, 2026-12-29): when a desk's queue drains,
 at once when the runner stops a run or a report fails verify, and when the
-oldest unreviewed report passes four hours. The runner says so, per desk, and
-starts none (Craig, 2027-01-01; cc-534). The script's own checks still run at
-every landing. No scheduler is built.
+oldest unreviewed report passes four hours. The runner says so, per desk (cc-534).
+The script's own checks still run at every landing. No scheduler is built.
+
+**A review is a local Claude Code session the runner starts** (Craig, 2027-01-01;
+cc-535), for the desks in `reviewDesks`. Its contract is
+[REVIEW.md](../REVIEW.md). It reads the repo and the prompts folder, writes only in
+the prompts folder, and reads no prod. The guard has a mode for it.
+`REVIEW_BOUNDARY_CLOSED` in `scripts/lib/cc-reviews.mjs` turns every review start off
+again from the code. A day holds at most 12 runs and 6 reviews, unless the config
+says otherwise.
 
 This is not the paced-ops runner, which paces one prod operation.
 

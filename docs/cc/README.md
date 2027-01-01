@@ -10,12 +10,14 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 |---|---|---|
 | Prompt template and standing rules | [PROMPT_TEMPLATE.md](PROMPT_TEMPLATE.md) | read by every run |
 | The run command | `.claude/commands/cc.md` | `/cc <n>` in Claude Code |
-| Prompts, written by Cowork | `../Claude/civitics/cc-prompt-<n>-*.md`, outside the repo | `pnpm cc:prompt <n> [--start\|--done]` |
+| Prompts, written by Cowork | `../Claude/civitics/cc-prompt-<n>-*.md`, outside the repo | `pnpm cc:prompt <n> [--start\|--done]` · `--claim` takes the next free number |
 | A direct FIX run: a stub (`kind: fix`) whose spec is the FIX's own bullet | the stub is `../Claude/civitics/cc-prompt-<n>-fix<id>-direct.md`; its contract is [DIRECT_FIX.md](DIRECT_FIX.md); how to tag and untag one is in [OPERATIONS.md](../OPERATIONS.md) §The CC runner | `pnpm cc:stub fix <FIX-id> [--desk <desk>]` · `pnpm cc:stub:test` |
+| A review of a desk's reports: the contract a review session follows | [REVIEW.md](REVIEW.md); the command is `.claude/commands/cc-review.md`; how the runner starts one is in [OPERATIONS.md](../OPERATIONS.md) §The CC runner | `/cc-review <desk>` in Claude Code · `pnpm cc:runner review <desk>` |
+| The desks' record: handoffs, a copy of Cowork's memory, lessons | `../Claude/civitics/desk/`; its `README.md` says who writes what | read and written by a review |
 | Reports, written by `/cc` | `docs/cc/reports/cc-<n>.md` + `.json` | `pnpm cc:verify <n>` · `pnpm cc:json <n>` |
 | Where prompts and reports resolve | [cc.config.json](cc.config.json) (`.claude/cc.config.json` overrides) | — |
 | Lanes: ops · fec · app · hygiene · design | `cc.config.json` `lanes` | a prompt's `lane:` |
-| Desks: ops · app · runner (the Cowork desk that reviews a report; `runner` is for work on the CC runner) | `cc.config.json` `desks` | a prompt's optional `desk:` |
+| Desks: ops · app · runner (the desk that reviews a report; `runner` is for work on the CC runner) | `cc.config.json` `desks` | a prompt's optional `desk:` |
 | FIX lanes | a `<!--lane:X-->` marker on the bullet, else `cc.config.json` `sectionLanes` | `pnpm fix:add --lane <lane>` |
 | Projects (multi-prompt plans) | [projects/](projects/) — one plan file each, with an optional `goal: "P<N> · <group>"` | a prompt's `project:` |
 | Lanes for cc-162…170, which predate `lane:` | [lanes-backfill.json](lanes-backfill.json) | read by the board |
@@ -23,10 +25,10 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 | Supervised windows (local, untracked) | `.claude/board.local.json`, in the shape of [board.local.example.json](board.local.example.json) | read by the board |
 | In-flight marker | `../Claude/civitics/cc-<n>.running` | `cc:prompt --start` / `--done` |
 | Worktrees finished runs left behind | `../civitics-worktrees/`; classed by `scripts/session-worktree-sweep.mjs` | `pnpm session:worktree:sweep [--apply]` (`/cc` runs it before it makes its own) |
-| The CC runner: which prompt may start, every prompt's state, and the starts and stops (dry until it is switched on) | `scripts/cc-runner.mjs`, its rules in `scripts/lib/cc-queue.mjs`; manual in [OPERATIONS.md](../OPERATIONS.md) §The CC runner; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner watch [--dry-run] \| status \| pause \| resume \| hold <n> \| release <n> \| stop <n> \| launch <n>` · `status --all` · `pnpm cc:runner:test` |
+| The CC runner: which prompt may start, every prompt's state, the starts and stops, and the reviews (dry until it is switched on) | `scripts/cc-runner.mjs`, its rules in `scripts/lib/cc-queue.mjs` and, for reviews and a day's limits, `scripts/lib/cc-reviews.mjs`; manual in [OPERATIONS.md](../OPERATIONS.md) §The CC runner; plan in [projects/cc-runner.md](projects/cc-runner.md) | `pnpm cc:runner watch [--dry-run] \| status \| pause \| resume \| hold <n> \| release <n> \| stop <n> \| launch <n> \| review <desk>` · `status --all` · `pnpm cc:runner:test` |
 | The runner's marks on a prompt (local, untracked) | `../Claude/civitics/cc-<n>.launch`, `.hold`, `.stopped`, and `.landed`, what a landing found; `.reviewed` is the review's | `pnpm cc:runner status` |
-| The unattended guard, a hook on every tool that only denies | `.claude/hooks/unattended-guard-hook.mjs`, named by the profile and by no settings file | `pnpm hook:guard:test` |
-| The runner's own files (local, untracked): the profile, the log, the pause and live switches, the config, the lock, kept verify results; `status.json`, what the last tick saw; `seen.json`, since when each session has waited; `review.claim`, which a review writes when it begins and the runner only reads; `guard.log`, one JSON line for each command or tool the guard denied | `../Claude/civitics/runner/` | `pnpm cc:runner profile` · `sessions` |
+| The guard, a hook on every tool that only denies; it has a mode for runs and one for reviews | `.claude/hooks/unattended-guard-hook.mjs`, with `lib/guard-review.mjs` for reviews; named by the profiles and by no settings file | `pnpm hook:guard:test` |
+| The runner's own files (local, untracked): the profile, the log, the pause and live switches, the config, the lock, kept verify results; `status.json`, what the last tick saw; `seen.json`, since when each session has waited; `review.claim`, which a review writes when it begins and the runner only reads; `review.launch`, the last review it started; `guard.log`, one JSON line for each command or tool the guard denied | `../Claude/civitics/runner/` | `pnpm cc:runner profile` · `sessions` |
 | Doc links | every `.md` link and backtick `docs/…` path must resolve | `pnpm check:doc-links` |
 
 **What an unattended run cannot do** (one the runner starts with its profile):
@@ -40,12 +42,14 @@ and no `cc:stub`. A subagent is allowed. The full list is in
 guard denies its commands in a run the runner starts. A `cc-<n>.hold` file beside
 the prompt keeps the runner off it; `/cc` by hand does not read that file.
 
-**Three rules of the runner's queue** (cc-529, cc-534):
+**Rules of the runner's queue** (cc-529, cc-534, cc-535):
 - A session the runner started that has ended with no report on `main` is marked
   `stopped` after 30 minutes, and the next prompt may start.
 - A review is owed from `minCc` up. Under it, or with none set, a run with a
   report reads `landed`, and `status` only counts it.
-- The runner says which desk has a review due, and why. It starts none.
+- The runner says which desk has a review due, and why. It starts that review for the
+  desks in `reviewDesks`, one at a time, and never the same batch twice.
+- It starts at most `maxStartsPerDay` runs and `maxReviewsPerDay` reviews a day.
 
 The board reads only the tree:
 - reports and prompts;
@@ -70,5 +74,6 @@ always give the same bytes.
    writes the report and runs `pnpm cc:verify <n>`. Only then does it commit
    the report. Its teardown deletes the remote branch too when every commit on
    it is on `main`.
-3. `pnpm board` re-renders the page. Cowork reads each report's `.json` claims
-   and `.md` prose, and writes the next prompt against what the tree now says.
+3. `pnpm board` re-renders the page. A review reads each report's `.json` claims
+   and `.md` prose, and writes the next prompt against what the tree now says. It is
+   a local session ([REVIEW.md](REVIEW.md)) or a Cowork desk.

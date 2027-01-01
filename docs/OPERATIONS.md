@@ -328,7 +328,8 @@ used `Fixes:` for both kinds, plus a few one-off `superseded` / `redirected` val
 ## The CC runner
 
 `pnpm cc:runner` starts the `/cc` runs that need nobody at the keyboard, one background
-session each, and shows where every prompt stands. Run it from the primary checkout.
+session each, and the review of what they landed. It shows where every prompt stands. Run it
+from the primary checkout.
 
 **Nothing starts until both parts of "Going live" below are done.** Without them `watch` only
 says what it would do, and `launch` refuses.
@@ -374,7 +375,10 @@ pnpm cc:runner hold 523                 # skip this one prompt
 pnpm cc:runner release 523
 pnpm cc:runner stop 523 wrong branch    # stop its session; the words after the number are the reason
 pnpm cc:runner launch 523               # start this one now, if its state is ready
+pnpm cc:runner review ops               # start a review of what awaits one on that desk, due or not
 ```
+
+`pause` holds reviews too. A review that is in flight goes on.
 
 `stop` leaves the run's worktree and its `.running` file alone, so work that was not
 committed is still there. `claude attach <session>` reopens the conversation. The runner
@@ -403,7 +407,7 @@ The run follows [DIRECT_FIX.md](cc/DIRECT_FIX.md).
 
 **You judge whether the FIX is fit; nothing after you asks again.** Fit means code only, no
 decision left in the bullet, nothing a visitor reads, and a result that tests can check. You
-tag it, or a Cowork review does and tells you.
+tag it, or a review does and tells you.
 
 It refuses a FIX that:
 
@@ -481,8 +485,8 @@ does both. A run started by hand still does both itself.
 
 ### When a review is due
 
-The runner says which desk has reports to review. **It starts no review: you do,** with Run now on
-the task "Civitics review desk", or by telling a desk.
+The runner says which desk has reports to review, and starts the review itself for the desks in
+`reviewDesks` (the next part).
 
 ```
 review due · ops: cc-540, cc-541 — the desk has drained
@@ -510,11 +514,86 @@ Prompts with no `desk:` are a group of their own, `none`. A stop on a desk with 
 makes no line: there is nothing to review yet.
 
 A review writes `runner\review.claim` before it reads anything. For two hours the line then ends
-`· a review began at 01-01 09:26Z`. The claim holds nothing back. A report leaves the list when its
-`cc-<n>.reviewed` is there.
+`· a review began at 01-01 09:26Z`, and the runner starts no other review of those reports. A report
+leaves the list when its `cc-<n>.reviewed` is there.
+
+### Reviews the runner starts
+
+A review is a background Claude Code session called `review-<desk>`. It checks the desk's reports,
+writes the desk's handoff and its next prompts, and marks the reports. It reads the repo and writes
+only in the prompts folder. What it reads and writes is [REVIEW.md](cc/REVIEW.md).
+
+`watch` starts one when a desk has a review due and all of this holds. It starts none while dry.
+
+- The desk is in `reviewDesks`: `ops` and `app`, if `config.json` does not say. Another desk's
+  review is only said to be due: you start that one.
+- No review is in flight, on any desk.
+- The runner is not paused, and the day's limit is not reached.
+- The runner has not started a review of these same reports before.
+
+A review takes no run's place and holds no run back, with one exception: a prompt written while it
+is in flight waits until it is over.
+
+**What you see,** in `watch`:
+
+```
+01-02 04:10Z  review due · ops: cc-540, cc-541 — the desk has drained
+01-02 04:10Z  review of ops started: session 1a2b3c4d · cc-540, cc-541
+01-02 04:31Z  review of ops is over: cc-540, cc-541 · 2 for Craig · desk/handoffs/ops/handoff-2027-01-02-….md
+```
+
+`2 for Craig` counts what waits for you: the items you have to rule on, and the prompts only you can
+start. `status` shows the review in flight. The board's strip shows it too, with each desk's last one.
+
+**How you rule.** The session stays open with that list as its last message. Open it and answer:
+
+```powershell
+claude attach 1a2b3c4d
+```
+
+It writes your words into the handoff and changes the prompts of its own that have not started. Or
+tell a Cowork desk.
+
+**When one goes wrong:**
+
+| What happened | What the runner does |
+|---|---|
+| Its session stopped working and a report is not marked | After 10 minutes it says `ended without marking cc-541`, once. It does not start that review again. The due line then ends `· the last review ended without marking cc-541` |
+| Its session waits on a prompt | After 30 minutes it stops the session, and says the same |
+| It has worked for over two hours | The line says `long`. Nothing is stopped |
+| It did not start | It says why. After 10 minutes it counts as ended, as in the first row |
+
+A new report on that desk makes a new batch, and the runner reviews that one. To have the old one
+reviewed now: `pnpm cc:runner review ops`. It works for any desk, and for `none`, the prompts with no
+`desk:`. It refuses while the runner is dry or paused, or while another review is in flight. If it
+says a review began and you know that one is dead, remove the file it names.
+
+**You can also start one without the runner:** `/cc-review ops` in Claude Code, or Run now on the
+Cowork task "Civitics review desk". The guard is not there for either.
+
+If the review's guard turns out to have a hole, set `REVIEW_BOUNDARY_CLOSED` in
+`scripts/lib/cc-reviews.mjs` to `false` on `main`. Reviews are then only said to be due.
+
+### The limits of a day
+
+The runner starts at most 12 runs and 6 reviews a day, by this computer's clock. At a limit it says
+so once, and starts no more of that kind until midnight:
+
+```
+01-02 23:40Z  12 runs started today, and maxStartsPerDay is 12: none until 01-03 08:00Z
+```
+
+What would have started reads `held` with that line. `launch <n>` and `review <desk>` still work, and
+are counted. Starts are counted from `runner.log`, so restarting `watch` changes nothing. To change
+the limits or the desks, add them to `config.json`; a running `watch` takes them within a minute:
+
+```powershell
+Set-Content ..\Claude\civitics\runner\config.json '{ "maxParallel": 1, "minCc": 531, "reviewDesks": ["ops", "app"], "maxStartsPerDay": 12, "maxReviewsPerDay": 6 }'
+```
 
 **On the board,** the strip "CC runner" shows what the last tick saw: what is in flight, ready,
-held, landed and stopped, and the supervised prompts that wait for you. It is drawn when
+held, landed and stopped, the supervised prompts that wait for you, the reviews, and a day's limit
+that is reached. It is drawn when
 `pnpm board` runs. `not watching since <time>` means no `watch` had looked for five minutes.
 
 ### What holds a prompt back
@@ -525,6 +604,8 @@ held, landed and stopped, and the supervised prompts that wait for you. It is dr
 - `maxParallel` runs that the runner started are in flight.
 - A prompt it waits on landed with a verify FAIL.
 - Its number is under `minCc`.
+- The day's limit of runs is reached.
+- It was written while a review is in flight, and that one is not over.
 - For `prod-reads`: another `prod-reads` run or a supervised `prod-writes` run is in flight, or
   `session:held` does not say prod is free. That is the runner's only read of prod.
   `status` never makes it, so it shows such a prompt as `held`.
@@ -555,7 +636,11 @@ A guard reads every command first, a subagent's too, and a guard that fails bloc
 command. The list is in [PROMPT_TEMPLATE.md](cc/PROMPT_TEMPLATE.md), section 10. A run cannot
 start or steer another session: of `claude` it may run only the version and the help, and of
 `cc:runner` only `status` and `sessions`. Nor can it tag a FIX with `cc:stub`. Each denial is a
-line in `guard.log`:
+line in `guard.log`.
+
+A review has the same guard in a mode of its own. It may use `cc:stub`. It may not read prod at all,
+start any workflow, run a git command that is not on a list of reads, or write a file outside its
+places in the prompts folder and the temp folder:
 
 ```powershell
 Get-Content ..\Claude\civitics\runner\guard.log -Tail 20
@@ -572,19 +657,21 @@ All are in `..\Claude\civitics`, outside the repo.
 | `cc-<n>.hold` | `hold` | Skip this one |
 | `cc-<n>.stopped` | `stop`, or the runner | Stopped, and why |
 | `cc-<n>.landed` | the runner | What the seven steps of a landing gave |
-| `cc-<n>.claim` | `cc:stub` | It is taking this number, for a moment. One left by a crash only costs the number |
+| `cc-<n>.claim` | `cc:prompt --claim`, `cc:stub` | This number is taken for a prompt that is being written. `cc:stub` removes its own; the other kind stays. One left by a crash only costs the number |
 | `cc-<n>.reviewed` | the review | A desk has read the report; the prompt leaves the table |
 | `runner\runner.paused` | `pause` | Nothing new starts |
 | `runner\runner.live` | you | The switch |
-| `runner\config.json` | you | `maxParallel` (2 if not set) and `minCc` |
+| `runner\config.json` | you | `maxParallel` (2 if not set), `minCc`, and for reviews and limits `reviewDesks`, `maxStartsPerDay`, `maxReviewsPerDay` |
 | `runner\review.claim` | the review | It has begun: when, and which reports it reads. The runner only reads it |
-| `runner\runner.log` | the runner | One JSON line for each start, stop, change of state, landing step, review that comes due, restart and dry-run "would" |
-| `runner\status.json` | `watch`, every tick, and `status` | What was seen: dry or live, paused, the limits, each listed prompt's state, and in `review` which desks have reports to review and which of those are due. The board's strip reads it |
-| `runner\guard.log` | the guard | One JSON line for each denial in an unattended run: when, which session (and subagent), the tool, the rule, the start of the command |
+| `runner\review.launch` | the runner | The last review it started: the desk, the reports, the session, when |
+| `desk\handoffs\<desk>\`, `desk\lessons.md` | the review | The desk's handoffs, and lessons for whoever writes prompts |
+| `runner\runner.log` | the runner | One JSON line for each start, stop, change of state, landing step, review that comes due, starts or ends, limit, restart and dry-run "would". The day's limits are counted from it |
+| `runner\status.json` | `watch`, every tick, and `status` | What was seen: dry or live, paused, the limits, each listed prompt's state, in `review` which desks have reports to review and which of those are due, and in `reviews` the one in flight, each desk's last one and the day's counts. The board's strip and a review read it |
+| `runner\guard.log` | the guard | One JSON line for each denial in an unattended run or a review: when, which session (and subagent), the tool, the rule, the start of the command or the file |
 | `runner\watch.lock` | `watch` | Which process is watching. One left by a closed terminal is taken over |
 | `runner\verify.json` | the runner | Kept `cc:verify` results; safe to remove |
 | `runner\seen.json` | `watch`, when it changes | Since when each session has waited on a prompt, sat idle, been done with no report, or been landing. A `watch` started later goes on from these times, so time while none ran counts. Without the file they start from 0:00 |
-| `runner\profile.json` | the runner | The unattended profile, rebuilt at every start |
+| `runner\profile.json`, `profile-review.json` | the runner | The unattended profile and the review's, rebuilt at every start |
 
 A run counts as landed when its report is on `origin/main` as this clone last had it. The
 runner's only git writes are in the primary checkout: that fetch, the pull and the sweep. The
