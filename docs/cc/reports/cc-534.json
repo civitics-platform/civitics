@@ -1,0 +1,42 @@
+{
+  "cc": "534",
+  "prompt": "cc-prompt-534-the-cc-runner-after-its-first-live-runs-says-when-a-review-is-due-reads-ci-for-the-commit-that-ran-a-started-run-ends-at-its-marker-watch-restarts-on-new-code-hand-started.md",
+  "started_at": "2027-01-01T18:09:33Z",
+  "finished_at": "2027-01-01T18:39:07Z",
+  "head_before": "f06765d1",
+  "head_after": "501c9391",
+  "commits": [
+    {
+      "sha": "f6f3f88d",
+      "subject": "[skip vercel] feat(cc): the runner reads CI for the newest commit of a run that has one, times each landing step, leaves a starting run alone while its session works, and changes no clock on a tick that cannot read the session list (cc-534 Item 1)"
+    },
+    {
+      "sha": "5e1322e8",
+      "subject": "[skip vercel] feat(cc): the runner says when a review is due, per desk, and starts none (cc-534 Item 2)"
+    },
+    {
+      "sha": "50e07a3e",
+      "subject": "[skip vercel] feat(cc): a run the CC runner started ends when its marker is gone: no board and no teardown of its own (cc-534 Item 3)"
+    },
+    {
+      "sha": "7b1b084d",
+      "subject": "[skip vercel] feat(cc): `watch` starts itself again when its own code changes on disk (cc-534 Item 4)"
+    },
+    {
+      "sha": "501c9391",
+      "subject": "[skip vercel] docs(cc): `runner` is a desk; the manual says when a review is due, when `watch` restarts itself and where a run the runner started ends; plan steps s7 and s8 are done (cc-534 Item 6)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "One command was denied by a settings rule because it held a needless rmdir, and was dropped: mkdir -p .tmp-none; rmdir .tmp-none; then five test suites at once. The suites ran without that part. No item was stopped."
+  ],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
