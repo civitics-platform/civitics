@@ -1,0 +1,29 @@
+{
+  "cc": "532",
+  "prompt": "cc-prompt-532-fix1596-direct.md",
+  "started_at": "2027-01-01T07:34:22Z",
+  "finished_at": "2027-01-01T07:39:57Z",
+  "head_before": "9bc26f2b",
+  "head_after": "81c1d6bb",
+  "commits": [
+    {
+      "sha": "0d488115",
+      "subject": "[skip vercel] fix(cc): FIX-1596 — the CC runner's timeout clocks go on when watch restarts, from runner/seen.json (cc-532)"
+    },
+    {
+      "sha": "81c1d6bb",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1596 (cc-532)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1596"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": []
+}
