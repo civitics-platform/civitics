@@ -1,6 +1,6 @@
 // scripts/lib/cc-queue.mjs — which work item the CC runner starts, and what each
-// one's state is (cc-528 and cc-529, plan step s2b; `kind: fix`, cc-530, s3). Pure: no file
-// is read and no command is run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
+// one's state is (cc-528 and cc-529, plan step s2b; `kind: fix`, cc-530, s3; `landing` and
+// the landings that are due, cc-533, s4). Pure: no file is read and no command is run here. scripts/cc-runner.mjs gathers the inputs and carries out the actions;
 // scripts/test-cc-queue.mjs pins every rule, state and timeout.
 
 import { parseWhen } from "./cc-front-matter.mjs";
@@ -19,8 +19,8 @@ const BUILT_KINDS = new Set(["prompt", "fix"]);
 
 export const DEFAULT_MAX_PARALLEL = 2;
 const MIN = 60_000;
-/** How long each may last: decision D of cc-528; `done` with no report, G of cc-529. */
-export const LIMITS = { start: 10 * MIN, input: 30 * MIN, idle: 10 * MIN, done: 30 * MIN, long: 240 * MIN };
+/** How long each may last: decision D of cc-528; `done` with no report, G of cc-529; `landing`, A of cc-533. */
+export const LIMITS = { start: 10 * MIN, input: 30 * MIN, idle: 10 * MIN, done: 30 * MIN, landing: 15 * MIN, long: 240 * MIN };
 
 /** Every state, in the order `status` prints them: what needs a look comes last. */
 export const STATES = [
@@ -34,6 +34,7 @@ export const STATES = [
   "ready",
   "starting",
   "running",
+  "landing",
   "stopped · not working",
   "needs input",
 ];
@@ -78,6 +79,12 @@ export function sessionFor(item, sessions) {
 
 const list = (v) => (v === undefined || v === null || v === "" ? [] : Array.isArray(v) ? v : [v]);
 const names = (a, b) => list(a.fm?.concurrent_with).some((x) => Number(x) === b.n);
+/** Whether an item is in flight, whoever started it. A stopped one is, while its session still works. */
+export function inFlight(item, sessions) {
+  if (!item.files.running && (!item.files.launch || item.report)) return false;
+  return !item.files.stopped || ["working", "needs input"].includes(readSession(sessionFor(item, sessions)));
+}
+
 const since = (iso, now) => now - Date.parse(String(iso ?? ""));
 
 /** `0:07`, `4:12`; `?` for a time that cannot be read. */
@@ -93,14 +100,17 @@ export function elapsed(ms) {
  *   items     [{ n, hasFrontMatter, fm, problems, when, report, files }], one a cc
  *             number, lowest first. `when` is readPrompt's when_status. `files`
  *             holds the parsed body of each marker that exists: running, launch,
- *             stopped, hold, reviewed. An item with a marker and no prompt still
- *             counts as in flight.
+ *             stopped, hold, landed, reviewed. An item with a marker and no prompt
+ *             still counts as in flight. `launch.running_seen_at` is the runner's note
+ *             that it has seen the item's .running file.
  *   sessions  `claude agents --json --all`'s list, or null when it could not be read
  *   verify    { <n>: { fail, first } } for the reports that are on main
  *   held      session:held's exit code; undefined while it has not been read
  *   seen      the `seen` the last call returned: how long a session has read the same
  *
- * Returns { states: [{ n, state, why }], actions, seen, needsHeld: [n] }. An action is
+ * Returns { states: [{ n, state, why }], actions, seen, needsHeld: [n] }. A `yours`
+ * state also says whether it is `ready`. An action is
+ *   { do: "land", n }                    its run is over: do the steps of lib/cc-landing.mjs
  *   { do: "start", n }                   start it
  *   { do: "stop", n, session, reason }   stop its session and write .stopped
  *   { do: "mark", n, reason }            write .stopped
@@ -115,11 +125,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
   const ready = [];
   const needsHeld = [];
 
-  // In flight, whoever started it. A stopped item is, while its session still works.
-  const flight = items.filter((i) => {
-    if (!i.files.running && (!i.files.launch || i.report)) return false;
-    return !i.files.stopped || ["working", "needs input"].includes(readings.get(i.n));
-  });
+  const flight = items.filter((i) => inFlight(i, sessions));
 
   /** Rules 5 to 7 against a floor; [] when the item may start beside it. */
   const floorProblems = (item, floor) => {
@@ -170,7 +176,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
   for (const item of items) {
     if (!item.hasFrontMatter || item.files.reviewed) continue;
     const { n, files } = item;
-    const add = (state, why = "") => states.push({ n, state, why });
+    const add = (state, why = "", more = {}) => states.push({ n, state, why, ...more });
     const reading = readings.get(n);
     const ran = elapsed(since(files.running?.started_at, now));
 
@@ -180,6 +186,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
       if (config.minCc === undefined || n < config.minCc) add("landed");
       else if (v?.fail) add("landed · verify FAILs", `${v.fail} FAIL: ${v.first}`);
       else add("awaiting review");
+      if (files.launch && !files.landed) actions.push({ do: "land", n });
       continue;
     }
     if (files.stopped) {
@@ -188,7 +195,7 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
       continue;
     }
     if (item.fm?.attended === "supervised") {
-      add("yours", files.running ? `running ${ran}` : (item.when?.reason ?? item.problems[0] ?? ""));
+      add("yours", files.running ? `running ${ran}` : (item.when?.reason ?? item.problems[0] ?? ""), { ready: !files.running && Boolean(item.when?.ready) });
       continue;
     }
     if (!files.running && !files.launch) {
@@ -200,10 +207,16 @@ export function decide({ items, sessions, verify = {}, config = {}, paused = fal
 
     // In flight. Only a session the runner started (.launch) is ever timed out.
     const over = reading === "done" && !item.report;
-    const waits = over || reading === "needs input" || reading === "stopped · not working";
-    if (waits) nextSeen[n] = seen[n]?.reading === reading ? seen[n] : { reading, at: now };
+    // Its .running file was there and is gone: read from files, whatever its session says.
+    const landing = !files.running && Boolean(files.launch.running_seen_at);
+    const waits = landing || over || reading === "needs input" || reading === "stopped · not working";
+    const timed = landing ? "landing" : reading;
+    if (waits) nextSeen[n] = seen[n]?.reading === timed ? seen[n] : { reading: timed, at: now };
     const waited = waits ? now - nextSeen[n].at : 0;
-    if (reading === "needs input") {
+    if (landing) {
+      add("landing", `its marker is gone, no report on main yet · ${elapsed(waited)}`);
+      if (waited >= LIMITS.landing) actions.push({ do: "mark", n, reason: "its marker went and no report came" });
+    } else if (reading === "needs input") {
       add("needs input", `for ${elapsed(waited)}`);
       const s = sessionFor(item, sessions);
       if (files.launch && waited >= LIMITS.input) actions.push({ do: "stop", n, session: s.id ?? s.sessionId, reason: "waited on a prompt" });
@@ -249,6 +262,6 @@ export function tableLines(states) {
 
 /** One action as watch prints it; `would` goes in front of it when dry. */
 export function actionText(a) {
-  if (a.do === "start") return `start cc-${a.n}`;
+  if (a.do === "start" || a.do === "land") return `${a.do} cc-${a.n}`;
   return `${a.do === "stop" ? "stop" : "mark as stopped"} cc-${a.n}: ${a.reason}`;
 }

@@ -46,7 +46,7 @@
     "cc:stub": "node scripts/cc-stub.mjs",
     "cc:stub:test": "node scripts/test-cc-stub.mjs",
     "cc:runner": "node scripts/cc-runner.mjs",
-    "cc:runner:test": "node scripts/test-cc-runner.mjs && node scripts/test-cc-queue.mjs",
+    "cc:runner:test": "node scripts/test-cc-runner.mjs && node scripts/test-cc-queue.mjs && node scripts/test-cc-landing.mjs",
     "board": "node scripts/board.mjs",
     "board:test": "node scripts/test-board.mjs && node scripts/test-phase-goals.mjs",
     "drain:test": "node scripts/test-drain-ec.mjs",

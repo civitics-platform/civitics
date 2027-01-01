@@ -3,17 +3,18 @@
 //
 // A run is over when its report is on main, so this reads origin/main as this
 // clone last had it, and never a working tree: the primary checkout can lag
-// behind, and its done.log with it. No fetch: a run that lands from this machine
-// moves origin/main itself, and the runner runs no git command that writes.
+// behind, and its done.log with it. It does not fetch: `watch` does, while a run
+// the runner started is in flight (cc-533).
 //
 // A result is kept by the report's git blob id, not by its file time. A pull or a
 // fresh worktree gives an unchanged report a new time (FIX-1592).
 
 import { spawnSync } from "node:child_process";
-import { FAIL, buildVerifyContext, loadReportFrontMatter, verifyReport } from "../cc-verify.mjs";
-import { deriveStatus, parseDoneLog } from "./fix-status.mjs";
+import { FAIL, PASS, UNCHECKED, buildVerifyContext, loadReportFrontMatter, verifyReport } from "../cc-verify.mjs";
+import { buildUniverse, deriveStatus, parseDoneLog, statusOf } from "./fix-status.mjs";
 
 const TRUNK = "origin/main";
+const FIX_DOCS = ["docs/done.log", "docs/FIXES.md", "docs/archive/fixes-archive.md"].map((p) => `${TRUNK}:${p}`);
 
 function git(args, cwd, input) {
   const res = spawnSync("git", args, { cwd, input, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
@@ -36,9 +37,21 @@ export function parseBatch(buf, ids) {
   return out;
 }
 
+const readBlobs = (ids, cwd) => parseBatch(git(["cat-file", "--batch"], cwd, `${ids.join("\n")}\n`), ids);
+
+/** How many FIXes are open on main: the count `pnpm fixes:status` ends with. */
+export function trunkOpenCount({ cfg }) {
+  const text = readBlobs(FIX_DOCS, cfg.mainCheckoutRoot);
+  if (text[FIX_DOCS[0]] === undefined) throw new Error(`${FIX_DOCS[0]} could not be read`);
+  const statusMap = deriveStatus(parseDoneLog(text[FIX_DOCS[0]]));
+  const ids = buildUniverse({ statusMap, fixesText: text[FIX_DOCS[1]], archiveText: text[FIX_DOCS[2]] });
+  return ids.filter((id) => statusOf(statusMap, id) === "open").length;
+}
+
 /**
  * `kept` is what the last call returned as `kept`. Returns
- *   results  { <n>: { key, fail, first, finished_ms } } for every report on main
+ *   results  { <n>: { key, pass, fail, unchecked, first, finished_ms, head_after, stopped_items } }
+ *            for every report on main; stopped_items is their count
  *   plans    the slugs of the plan files on main
  *   ran      how many reports were verified this time
  */
@@ -56,13 +69,13 @@ export function trunkReports({ kept = {}, cfg }) {
     const n = /^docs\/cc\/reports\/cc-(\d+)\.md$/.exec(path)?.[1];
     if (!n) continue;
     const key = `${id} ${blobs.get(path.replace(/md$/, "json")) ?? "-"}`;
-    if (kept[n]?.key === key) results[n] = kept[n];
+    if (kept[n]?.key === key && kept[n].pass !== undefined) results[n] = kept[n]; // before cc-533 a row had no `pass`
     else todo.push({ n, path, key });
   }
   if (todo.length) {
-    const docs = ["docs/done.log", "docs/FIXES.md", "docs/archive/fixes-archive.md"].map((p) => `${TRUNK}:${p}`);
+    const docs = FIX_DOCS;
     const ids = [...docs, ...todo.flatMap((t) => t.key.split(" ")).filter((id) => id !== "-")];
-    const text = parseBatch(git(["cat-file", "--batch"], cwd, `${ids.join("\n")}\n`), ids);
+    const text = readBlobs(ids, cwd);
     const ctx = {
       ...buildVerifyContext(cfg, { fetch: false, gh: false, batch: true }),
       statusMap: deriveStatus(parseDoneLog(text[docs[0]] ?? "")),
@@ -74,17 +87,23 @@ export function trunkReports({ kept = {}, cfg }) {
     for (const { n, path, key } of todo) {
       let fm = null;
       let fails;
+      let pass = 0;
+      let unchecked = 0;
       try {
         const loaded = loadReportFrontMatter(path, io);
         fm = loaded.fm;
-        fails = verifyReport(fm, { ...ctx, frontMatterSource: loaded.source, frontMatterDrift: loaded.drift })
-          .filter((r) => r.verdict === FAIL)
-          .map((r) => [r.claim, r.detail].filter(Boolean).join(", "));
+        const checks = verifyReport(fm, { ...ctx, frontMatterSource: loaded.source, frontMatterDrift: loaded.drift });
+        fails = checks.filter((r) => r.verdict === FAIL).map((r) => [r.claim, r.detail].filter(Boolean).join(", "));
+        pass = checks.filter((r) => r.verdict === PASS).length;
+        unchecked = checks.filter((r) => r.verdict === UNCHECKED).length;
       } catch (e) {
         fails = [e.message];
       }
       const at = Date.parse(String(fm?.finished_at ?? ""));
-      results[n] = { key, fail: fails.length, first: fails[0] ?? "", finished_ms: Number.isNaN(at) ? null : at };
+      results[n] = {
+        key, pass, fail: fails.length, unchecked, first: fails[0] ?? "", finished_ms: Number.isNaN(at) ? null : at,
+        head_after: String(fm?.head_after ?? ""), stopped_items: Array.isArray(fm?.stopped_items) ? fm.stopped_items.length : 0,
+      };
     }
   }
   return { results, plans, kept: results, ran: todo.length };

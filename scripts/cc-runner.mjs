@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-529, plan
-// steps s2, s2a and s2b). For Craig: docs/OPERATIONS.md §The CC runner.
+// scripts/cc-runner.mjs — `pnpm cc:runner <command>` (cc-526 to cc-529 and
+// cc-533, plan steps s2, s2a, s2b and s4). For Craig: docs/OPERATIONS.md §The CC runner.
 //
 //   watch [--dry-run] [--once]   one tick a minute in the foreground: a line for
-//                                each change of state and each action. --once is
+//                                each change of state and each action; does the
+//                                landing steps of a run that is over. --once is
 //                                one tick, then exit
 //   status [--all]               every item's state, then the counts. The `landed`
 //                                ones are only counted, unless --all
@@ -20,8 +21,11 @@
 // runner/config.json, nor while BOUNDARY_CLOSED in lib/cc-queue.mjs is false. Until
 // then `watch` runs dry and `launch <n>` refuses.
 //
-// Every file it writes is in the prompts folder, never in the repo, and it runs
-// no git command that writes. Which item starts is decide() in lib/cc-queue.mjs.
+// Every file it writes is in the prompts folder, never in the repo. Its only git
+// writes are three, all in the primary checkout (cc-533): `git fetch origin main`
+// while a run it started is in flight, and at a landing the `pull --ff-only` that
+// session:check makes too, and the worktree sweep. What a landing does is land() in
+// lib/cc-landing.mjs. Which item starts is decide() in lib/cc-queue.mjs.
 // The guard and the ask list are read from the PRIMARY checkout, where the
 // sessions start, so a change to either counts once it is on main and pulled.
 
@@ -32,13 +36,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { readPrompt } from "./cc-prompt.mjs";
 import { findPromptFiles, listPromptFiles, loadCcConfig } from "./lib/cc-config.mjs";
 import { splitFrontMatter } from "./lib/cc-front-matter.mjs";
-import { BOUNDARY_CLOSED, LANDED, actionText, countsLine, decide, liveProblem, readConfig, sessionFor, tableLines } from "./lib/cc-queue.mjs";
+import { CI_WAIT_MS, ciFor, land, landingPlan, sweepText, verifyText } from "./lib/cc-landing.mjs";
+import { BOUNDARY_CLOSED, LANDED, actionText, countsLine, decide, inFlight, liveProblem, readConfig, sessionFor, tableLines } from "./lib/cc-queue.mjs";
 import { GUARD_PATH, buildProfile, claudeVersion, launchProbe, probeProblem, profileProblem, readSession, sessionLines, startSession } from "./lib/cc-runner.mjs";
-import { trunkReports } from "./lib/cc-trunk-reports.mjs";
+import { trunkOpenCount, trunkReports } from "./lib/cc-trunk-reports.mjs";
+import { catchUpPrimary, trunkDistance } from "./lib/primary-pull.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLAUDE_TIMEOUT_MS = 60_000;
 const TICK_MS = 60_000;
+const FETCH_EVERY_MS = 60_000;
+/** How long each command of a tick or a landing may take. The sweep removes whole worktrees. */
+const BOUNDS = { fetch: 30_000, pull: 120_000, gh: 30_000, sweep: 600_000, board: 120_000 };
 const USAGE = "usage: pnpm cc:runner watch [--dry-run] [--once] | status [--all] | pause | resume | hold <n> | release <n> | stop <n> [reason] | launch <n> | profile | sessions";
 
 /** A command that will not do what was asked. The CLI prints the message and exits 1. */
@@ -71,6 +80,38 @@ function claude(args, { cwd }) {
   return { ok: res.status === 0, out: res.error ? String(res.error.message) : out };
 }
 
+/** One bounded command, its output trimmed; it throws when the time is up. git may not stop to ask for a password. */
+function command(file, args, { cwd, timeout }) {
+  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" };
+  const res = spawnSync(file, args, { cwd, timeout, env, encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  if (res.error?.code === "ETIMEDOUT") throw new Error(`no answer in ${timeout / 1000} s; stopped`);
+  return { ok: !res.error && res.status === 0, out: (res.stdout ?? "").trim(), err: (res.error?.message ?? res.stderr ?? "").trim() };
+}
+
+/** The outside half of a tick and of a landing. Each throws, or returns what it found. */
+export function realCommands(cfg) {
+  const primary = cfg.mainCheckoutRoot;
+  const must = (r) => {
+    if (!r.ok) throw new Error(r.err.split("\n")[0] || "it failed and said nothing");
+    return r.out;
+  };
+  const git = (timeout) => (...args) => command("git", args, { cwd: primary, timeout });
+  const script = (name, args, timeout) => command(process.execPath, [join(primary, "scripts", name), ...args], { cwd: primary, timeout });
+  return {
+    fetch: () => must(git(BOUNDS.fetch)("fetch", "--quiet", "origin", "main")),
+    openCount: () => trunkOpenCount({ cfg }),
+    pull: () => {
+      const bounded = git(BOUNDS.pull);
+      const distance = trunkDistance(bounded);
+      if (!distance) throw new Error("git could not compare the primary with origin/main");
+      return catchUpPrimary({ git: bounded, cwd: primary, ...distance }).line ?? "primary NOT pulled: it is a linked worktree";
+    },
+    ciRuns: () => JSON.parse(must(command("gh", ["run", "list", "--workflow", "tests.yml", "--branch", "main", "-L", "100", "--json", "headSha,status,conclusion,databaseId"], { cwd: primary, timeout: BOUNDS.gh }))),
+    sweep: () => sweepText(script("session-worktree-sweep.mjs", ["--apply"], BOUNDS.sweep)),
+    board: () => must(script("board.mjs", [], BOUNDS.board)).split("\n")[0],
+  };
+}
+
 /** session:held's exit code: 0 free, 1 held, 2 unreadable. A read of prod. */
 function readHeld(cwd) {
   const { status } = spawnSync(process.execPath, [join(HERE, "session-held.mjs")], { cwd, stdio: "ignore", timeout: 60_000, windowsHide: true });
@@ -100,6 +141,7 @@ function realDeps() {
     exec: claude,
     reports: (kept) => trunkReports({ kept, cfg }),
     heldExit: () => readHeld(cfg.mainCheckoutRoot),
+    commands: realCommands(cfg),
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     out: (line) => console.log(line),
@@ -109,13 +151,15 @@ function realDeps() {
 
 /** One command. Throws a Refusal when it will not do it. */
 export async function run([command, ...argv], given = {}) {
-  const { cfg, exec, reports, heldExit, now, sleep, out, boundaryClosed } = given.cfg ? given : { ...realDeps(), ...given };
+  const { cfg, exec, reports, heldExit, commands, now, sleep, out, boundaryClosed } = given.cfg ? given : { ...realDeps(), ...given };
   const primary = cfg.mainCheckoutRoot;
   const dir = cfg.promptsDir;
   const runnerDir = join(dir, "runner");
   const guardFile = join(primary, GUARD_PATH);
   const pausedFile = join(runnerDir, "runner.paused");
   const lockFile = join(runnerDir, "watch.lock");
+  const keptFile = join(runnerDir, "verify.json");
+  const statusFile = join(runnerDir, "status.json");
   const marker = (n, kind) => join(dir, `cc-${n}.${kind}`);
   const iso = () => new Date(now()).toISOString();
 
@@ -161,11 +205,11 @@ export async function run([command, ...argv], given = {}) {
 
   // ── reading ───────────────────────────────────────────────────────────────
 
-  /** { <n>: { running, launch, stopped, hold, reviewed } }: the parsed body of each marker there is. */
+  /** { <n>: { running, launch, stopped, hold, landed, reviewed } }: the parsed body of each marker there is. */
   function markers() {
     const all = {};
     for (const name of readdirSync(dir)) {
-      const m = /^cc-(\d+)\.(running|launch|stopped|hold|reviewed)$/.exec(name);
+      const m = /^cc-(\d+)\.(running|launch|stopped|hold|landed|reviewed)$/.exec(name);
       if (m) (all[Number(m[1])] ??= {})[m[2]] = readJson(join(dir, name));
     }
     return all;
@@ -188,12 +232,24 @@ export async function run([command, ...argv], given = {}) {
     return { config, problem: liveProblem({ switchOn: existsSync(join(runnerDir, "runner.live")), config, boundaryClosed }) };
   }
 
-  /** decide() over the folder as it is. `wantHeld(needs)` says whether prod's session:held may be read. */
-  function evaluate({ seen, wantHeld = () => false } = {}) {
-    const keptFile = join(runnerDir, "verify.json");
-    const rep = reports(readJson(keptFile));
+  /** The reports on main with their cc:verify results; only those `kept` does not have are verified. */
+  function readReports(kept) {
+    const rep = reports(kept);
     if (rep.ran) writeJson(keptFile, rep.kept);
+    return rep;
+  }
+
+  /**
+   * decide() over the folder as it is. `wantHeld(needs)` says whether prod's
+   * session:held may be read. `beforeReports(files, list)` is called once the
+   * markers and the sessions are read: a run pushes its report before its .running
+   * file goes, so a fetch there cannot miss the report of a marker that has gone.
+   */
+  function evaluate({ seen, wantHeld = () => false, beforeReports = () => {} } = {}) {
     const files = markers();
+    const list = sessions();
+    beforeReports(files, list);
+    const rep = readReports(readJson(keptFile));
     const prompts = {};
     for (const p of listPromptFiles(cfg)) (prompts[p.n] ??= []).push(p);
     const items = [...new Set([...Object.keys(prompts), ...Object.keys(files)])].map(Number).sort((a, b) => a - b).map((n) => {
@@ -213,11 +269,27 @@ export async function run([command, ...argv], given = {}) {
       return { n, hasFrontMatter: Boolean(read), fm: read?.front_matter ?? null, problems, when: read?.when_status, report: Boolean(rep.results[n]), files: files[n] ?? {} };
     });
     const { config, problem } = live();
-    const inputs = { items, sessions: sessions(), verify: rep.results, config, paused: existsSync(pausedFile), now: now(), seen };
+    const paused = existsSync(pausedFile);
+    const inputs = { items, sessions: list, verify: rep.results, config, paused, now: now(), seen };
     const first = decide(inputs);
     const read = first.needsHeld.length > 0 && wantHeld(first.needsHeld);
     const kindOf = (n) => items.find((i) => i.n === n)?.fm?.kind || "prompt";
-    return { ...(read ? decide({ ...inputs, held: heldExit() }) : first), config, problem, kindOf };
+    return { ...(read ? decide({ ...inputs, held: heldExit() }) : first), config, problem, paused, kindOf, files, reports: rep.results };
+  }
+
+  /** runner/status.json, for the board's strip: what was just seen. `watched_at` is the last tick's, and `status` keeps it. */
+  function writeStatus(e, { dry, watching }) {
+    const { maxParallel, minCc } = e.config;
+    writeJson(statusFile, {
+      at: iso(),
+      watched_at: watching ? iso() : readJson(statusFile).watched_at,
+      mode: dry ? "dry" : "live",
+      ...(dry ? { why: dry } : {}),
+      paused: e.paused,
+      maxParallel,
+      minCc,
+      items: e.states.filter((s) => s.state !== "landed"),
+    });
   }
 
   // ── acting ────────────────────────────────────────────────────────────────
@@ -230,7 +302,13 @@ export async function run([command, ...argv], given = {}) {
   /** Decision G. The .launch comes first, and a launch that fails leaves a .stopped beside it. */
   function start(n, kind) {
     const version = claudeVersion(exec, primary);
-    const body = { cc: n, kind, session: null, launched_at: iso(), version };
+    let open_before = null;
+    try {
+      open_before = commands.openCount();
+    } catch {
+      // the landing says it was not counted
+    }
+    const body = { cc: n, kind, session: null, launched_at: iso(), version, open_before };
     writeJson(marker(n, "launch"), body, "wx"); // throws if another start got here first
     let res;
     try {
@@ -284,25 +362,97 @@ export async function run([command, ...argv], given = {}) {
   async function watch({ dryRun, once }) {
     // One dry tick starts nothing, so it can be run beside a watch.
     const locks = !(dryRun && once);
-    if (locks) {
-      takeLock();
-      if (!once) {
-        for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) {
-          process.on(sig, () => {
-            dropLock();
-            process.exit(0);
-          });
-        }
-      }
-    }
+    const signals = locks && !once ? ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] : [];
+    const onSignal = () => {
+      dropLock();
+      process.exit(0);
+    };
+    if (locks) takeLock();
+    for (const sig of signals) process.on(sig, onSignal);
     let seen = {};
     let before = null; // n → state at the last tick
     let mode = null;
     let offered = new Set(); // what a dry tick has already said it would do
+    const landed = new Set(); // one landing each, even if its .landed could not be written
+    let fetchedAt = -Infinity;
+    let fetchProblem = null;
     const say = (line) => out(`${iso().slice(5, 16).replace("T", " ")}Z  ${line}`);
 
+    /** A run that pushed from another clone, or a push this clone has not heard of, is seen by this. */
+    function fetchMain() {
+      if (now() - fetchedAt < FETCH_EVERY_MS) return;
+      fetchedAt = now();
+      let problem = null;
+      try {
+        commands.fetch();
+      } catch (err) {
+        problem = err.message;
+      }
+      if (problem !== fetchProblem) {
+        say(problem ? `git fetch origin main failed, and the next tick tries again: ${problem}` : "git fetch origin main works again");
+        log({ event: "fetch", ok: !problem, ...(problem ? { problem } : {}) });
+      }
+      fetchProblem = problem;
+    }
+
+    function beforeReports(files, list) {
+      const kept = readJson(keptFile);
+      let flying = false;
+      for (const [n, f] of Object.entries(files)) {
+        if (!f.launch) continue;
+        flying ||= inFlight({ n: Number(n), files: f, report: Boolean(kept[n]) }, list);
+        if (!f.running || f.launch.running_seen_at) continue;
+        f.launch = { ...f.launch, running_seen_at: iso() };
+        // On disk, so that a watch started later still tells `landing` from `starting`.
+        if (locks) writeJson(marker(n, "launch"), { ...readJson(marker(n, "launch")), running_seen_at: iso() });
+      }
+      if (flying) fetchMain();
+    }
+
+    /** The landing steps for one run, each printed and logged as it ends. */
+    function landItem(n, e) {
+      const openBefore = e.files[n].launch.open_before;
+      const words = { verify: verifyText, "open count": (v) => `${v} open now, ${openBefore ?? "not counted"} when it started` };
+      land({
+        n,
+        openBefore,
+        report: e.reports[n],
+        at: iso(),
+        commands: {
+          ...commands,
+          // Verified again, now that the primary has pulled.
+          verify: () => readReports(Object.fromEntries(Object.entries(readJson(keptFile)).filter(([k]) => Number(k) !== n))).results[n],
+          write: (body) => {
+            writeJson(marker(n, "landed"), body);
+            return `cc-${n}.landed`;
+          },
+        },
+        note: (step, result) => {
+          say(`cc-${n} landing · ${step}: ${(words[step] ?? String)(result)}`);
+          log({ event: "landing", cc: n, step, result });
+        },
+      });
+    }
+
+    /** CI that was still running at the landing: read again each tick, for half an hour. */
+    function settleCi(n, e) {
+      const was = e.files[n].landed;
+      let ci = "unknown";
+      if (now() - Date.parse(was.landed_at) < CI_WAIT_MS) {
+        try {
+          ci = ciFor(e.reports[n]?.head_after, commands.ciRuns());
+        } catch {
+          return; // the next tick reads it
+        }
+        if (ci === "running") return;
+      }
+      writeJson(marker(n, "landed"), { ...was, ci });
+      say(`cc-${n} landing · ci: ${ci}`);
+      log({ event: "landing", cc: n, step: "ci", result: ci });
+    }
+
     const tick = () => {
-      const e = evaluate({ seen, wantHeld: () => true });
+      const e = evaluate({ seen, wantHeld: () => true, beforeReports });
       seen = e.seen;
       const dry = dryRun ? "--dry-run" : e.problem;
       const line = dry
@@ -324,9 +474,15 @@ export async function run([command, ...argv], given = {}) {
         for (const [n, state] of before) if (!after.has(n)) say(`cc-${n}  ${state} → gone from the table`);
       }
       before = after;
+      writeStatus(e, { dry, watching: true });
 
+      const settling = Object.keys(e.files).map(Number).filter((n) => e.files[n].landed?.ci === "running");
       if (dry) {
-        const wanted = new Set(e.actions.map(actionText));
+        const plan = (n) => landingPlan({ n, openBefore: e.files[n].launch.open_before, headAfter: e.reports[n].head_after });
+        const wanted = new Set([
+          ...e.actions.flatMap((a) => (a.do === "land" ? plan(a.n).map((step) => `${actionText(a)}: ${step}`) : [actionText(a)])),
+          ...settling.map((n) => `read CI again for cc-${n}`),
+        ]);
         for (const text of wanted) {
           if (offered.has(text)) continue;
           say(`would ${text}`);
@@ -336,7 +492,15 @@ export async function run([command, ...argv], given = {}) {
         return;
       }
       offered = new Set();
-      for (const a of e.actions) {
+      for (const n of settling) settleCi(n, e);
+      const due = e.actions.filter((a) => a.do === "land" && !landed.has(a.n));
+      for (const { n } of due) {
+        landed.add(n);
+        landItem(n, e);
+      }
+      // A landing can take minutes, so what was read before it is old: the next tick acts.
+      if (due.length) return;
+      for (const a of e.actions.filter((x) => x.do !== "land")) {
         try {
           if (a.do === "start") say(start(a.n, e.kindOf(a.n)));
           else if (a.do === "stop") say(stopItem(a.n, a.reason));
@@ -363,6 +527,7 @@ export async function run([command, ...argv], given = {}) {
         if (!lockIsMine()) refuse("another watch has taken the lock; this one ends");
       }
     } finally {
+      for (const sig of signals) process.off(sig, onSignal);
       if (locks) dropLock();
     }
   }
@@ -387,6 +552,7 @@ export async function run([command, ...argv], given = {}) {
   if (command === "watch") return watch({ dryRun: argv.includes("--dry-run"), once: argv.includes("--once") });
   if (command === "status") {
     const e = evaluate();
+    writeStatus(e, { dry: e.problem, watching: false });
     for (const line of tableLines(e.states.filter((s) => argv.includes("--all") || s.state !== "landed"))) out(line);
     out(`${countsLine(e.states)}${e.problem ? `. Nothing is started: ${e.problem}` : ""}`);
     return undefined;

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-// scripts/test-cc-queue.mjs — the CC runner's queue (cc-528, cc-529): every rule of
+// scripts/test-cc-queue.mjs — the CC runner's queue (cc-528, cc-529, cc-533): every rule of
 // decide() failing alone, every state, every timeout; then the commands, in a
-// folder of this test's own with a stand-in for claude. No session is started or
-// stopped, and prod's session:held is never read.
+// folder of this test's own with a stand-in for claude, and for every command of a
+// tick or a landing. No session is started or stopped, prod's session:held is never
+// read, and no fetch, pull, sweep, board or gh runs.
 //
 // Run:   pnpm cc:runner:test
 // Exit:  0 on pass, 1 on fail.
@@ -165,6 +166,28 @@ eq("another reading starts the clock again", [r.actions, r.seen], [[], { 900: { 
 eq("a session back at work forgets it", run([item(900, { files: both })], { sessions: [BUSY], seen: r.seen }).seen, {});
 eq("a stopped item is never started again", starts(run([item(900, { files: { stopped: {} } })])), []);
 
+console.log("decide: a run that is over (cc-533)");
+const SEEN = { launch: { session: "aaaaaaa1", launched_at: ago(90), running_seen_at: ago(88) } };
+const gone = (min, session = DONE) => {
+  const x = run([item(900, { files: SEEN }), item(901)], { sessions: [session], seen: { 900: { reading: "landing", at: NOW - min * 60_000 } } });
+  return [state(x, 900), x.actions];
+};
+const goneFor = (t) => ["landing", `its marker is gone, no report on main yet · ${t}`];
+eq("its marker was there and is gone, with no report: landing, and it holds the floor", gone(0), [goneFor("0:00"), []]);
+eq("for 14 minutes", gone(14), [goneFor("0:14"), []]);
+eq("for 15: it is marked, and the next tick's floor is free", gone(15), [goneFor("0:15"), [{ do: "mark", n: 900, reason: "its marker went and no report came" }]]);
+eq("whatever its session reads", [BUSY, WAITING, IDLE].map((s) => gone(15, s)[0][0]), ["landing", "landing", "landing"]);
+eq("the clock starts when the marker is first missed, not at the launch", run([item(900, { files: SEEN })], { sessions: [DONE], seen: { 900: { reading: "done", at: NOW - 3_600_000 } } }).seen, { 900: { reading: "landing", at: NOW } });
+eq("a marker that was never seen still reads starting, and then never started", [1, 10].map((min) => {
+  const x = run([item(900, { files: { launch: { launched_at: ago(min) } } })]);
+  return [state(x, 900)[0], x.actions.map((a) => a.reason)];
+}), [["starting", []], ["starting", ["never started"]]]);
+const lands = (over) => run([item(900, { report: true, files: SEEN, ...over })]).actions;
+eq("its report on main and its marker gone: it lands", lands({}), [{ do: "land", n: 900 }]);
+eq("also one that was marked stopped before its report came", lands({ files: { ...SEEN, stopped: { reason: "x" } } }), [{ do: "land", n: 900 }]);
+eq("not while its marker is there, nor twice, nor a run started by hand, nor one already reviewed", [{ ...SEEN, ...RUNNING }, { ...SEEN, landed: {} }, {}, { ...SEEN, reviewed: {} }].map((files) => lands({ files })), [[], [], [], []]);
+eq("a yours item says whether it is ready", run([item(900, { fm: { attended: "supervised" } }), item(901, { fm: { attended: "supervised", when: "after cc-850" } }), item(902, { fm: { attended: "supervised" }, files: RUNNING })]).states.map((s) => s.ready), [true, false, false]);
+
 console.log("sessionFor");
 eq("the id in .launch wins over a newer session of the same name", sessionFor(item(900, { files: LAUNCHED }), [{ ...BUSY, id: "ccccccc3", startedAt: 9 }, BUSY])?.id, "aaaaaaa1");
 eq("by name, the newest", sessionFor(item(900), [{ ...BUSY, startedAt: 1 }, { ...BUSY, id: "ccccccc3", startedAt: 9 }])?.id, "ccccccc3");
@@ -183,7 +206,7 @@ eq("elapsed", [elapsed(0), elapsed(59 * 60_000), elapsed(223 * 60_000), elapsed(
 r = run([item(799, { report: true }), item(800, { report: true }), other(), item(900)], { config: { minCc: 800 } });
 eq("the table: landed first, running last", tableLines(r.states), ["cc-799   landed", "cc-800   awaiting review", "cc-900   held             cc-880 in flight, and neither names the other", "cc-880   running          0:12"]);
 eq("the counts", [countsLine(r.states), countsLine([])], ["4 items: 1 landed, 1 awaiting review, 1 held, 1 running", "0 items: none"]);
-eq("an action in words", [{ do: "start", n: 9 }, { do: "stop", n: 9, reason: "r" }, { do: "mark", n: 9, reason: "r" }].map(actionText), ["start cc-9", "stop cc-9: r", "mark as stopped cc-9: r"]);
+eq("an action in words", [{ do: "land", n: 9 }, { do: "start", n: 9 }, { do: "stop", n: 9, reason: "r" }, { do: "mark", n: 9, reason: "r" }].map(actionText), ["land cc-9", "start cc-9", "stop cc-9: r", "mark as stopped cc-9: r"]);
 
 // ── the commands ────────────────────────────────────────────────────────────
 const { run: cc } = await import("./cc-runner.mjs");
@@ -207,7 +230,12 @@ function world({ prompts = { 900: {} }, bg = () => ({ ok: true, out: "background
     writeFileSync(join(dir, "runner/runner.live"), "");
     writeFileSync(join(dir, "runner/config.json"), '{"maxParallel":2,"minCc":900}');
   }
-  const w = { dir, calls: [], lines: [], sessions: [], heldReads: 0, held: 0, clock: NOW, results: {}, slept: () => {} };
+  const w = { dir, calls: [], lines: [], sessions: [], heldReads: 0, held: 0, clock: NOW, results: {}, slept: () => {}, did: [], ci: [{ headSha: "abcdef1234", status: "completed", conclusion: "success", databaseId: 7 }] };
+  /** A stand-in for one command: it notes the call, and does what the test put in w.on. */
+  const stand = (name, value) => () => {
+    w.did.push(name);
+    return w.on?.[name] ? w.on[name]() : typeof value === "function" ? value() : value;
+  };
   w.deps = {
     cfg: { promptsDir: dir, mainCheckoutRoot: primary, lanes: ["hygiene"], desks: ["ops"] },
     exec: (args) => {
@@ -217,8 +245,16 @@ function world({ prompts = { 900: {} }, bg = () => ({ ok: true, out: "background
       if (args[0] === "stop") return w.stop ? w.stop(args[1]) : { ok: true, out: "stopped" };
       return bg(w);
     },
-    reports: () => ({ results: w.results, plans: new Set(), kept: w.results, ran: 0 }),
+    reports: (kept) => ({ results: w.results, plans: new Set(), kept: w.results, ran: Object.keys(w.results).filter((n) => !kept[n]).length }),
     heldExit: () => (w.heldReads++, w.held),
+    commands: {
+      fetch: stand("fetch"),
+      openCount: stand("openCount", 46),
+      pull: stand("pull", "primary: pulled 3 commit(s) → abcdef12"),
+      ciRuns: stand("ciRuns", () => w.ci),
+      sweep: stand("sweep", "removing: 1 · kept: 1 · orphan dirs: 7"),
+      board: stand("board", "board — interlock free"),
+    },
     now: () => w.clock,
     sleep: async () => w.slept(),
     out: (l) => w.lines.push(...String(l).split("\n")),
@@ -251,7 +287,7 @@ eq("the switch and minCc do not start it while the boundary is open", [(await w.
 w = world({ bg: (x) => ((x.atLaunch = [x.read("cc-900.launch"), x.has("runner/profile.json")]), { ok: true, out: "backgrounded · 92d4a35f · cc-900\n" }) });
 eq("live: it starts", await w.cc("launch 900"), "cc-900 started: session 92d4a35f");
 eq("by claude --bg, with the profile and no MCP server", w.started(), [`--bg /cc 900 --name cc-900 --settings ${join(w.dir, "runner", "profile.json")} --strict-mcp-config --no-chrome`]);
-const launchFile = { cc: 900, kind: "prompt", session: null, launched_at: "2026-12-31T12:00:00.000Z", version: "2.1.358 (Claude Code)" };
+const launchFile = { cc: 900, kind: "prompt", session: null, launched_at: "2026-12-31T12:00:00.000Z", version: "2.1.358 (Claude Code)", open_before: 46 };
 eq(".launch and the profile were there before claude ran", w.atLaunch, [launchFile, true]);
 eq("and .launch then names the session", w.read("cc-900.launch"), { ...launchFile, session: "92d4a35f" });
 eq("one line in the log", w.log(), [{ at: "2026-12-31T12:00:00.000Z", event: "start", cc: 900, session: "92d4a35f", claude_version: "2.1.358 (Claude Code)" }]);
@@ -348,6 +384,123 @@ w = world();
 const failing = await ticks(w, "watch --dry-run", [() => { w.deps.cfg.promptsDir = w.dir; writeFileSync(join(w.dir, "runner/config.json"), "{"); }]);
 eq("a config that breaks while it runs turns it dry, not off", failing.length, 2);
 
+console.log("watch: a landing (cc-533)");
+const REPORT = { pass: 13, fail: 0, unchecked: 1, finished_ms: NOW, head_after: "abcdef12", stopped_items: 2 };
+const put = (x, name, body = {}) => writeFileSync(join(x.dir, name), JSON.stringify(body));
+/** A world with cc-900 launched by the runner and running, and cc-901 behind it. */
+function inFlightWorld(over = {}) {
+  const x = world({ prompts: { 900: {}, 901: {} }, ...over });
+  put(x, "cc-900.launch", { cc: 900, session: "92d4a35f", launched_at: ago(30), open_before: 48 });
+  put(x, "cc-900.running", { started_at: ago(29) });
+  x.sessions = [{ id: "92d4a35f", name: "cc-900", status: "busy", state: "working" }];
+  return x;
+}
+const markerGoes = (x) => () => {
+  rmSync(join(x.dir, "cc-900.running"));
+  x.sessions = [{ ...x.sessions[0], status: "idle", state: "done" }];
+};
+const reportIsFetched = (x) => () => { x.on = { ...x.on, fetch: () => { x.results = { 900: REPORT }; } }; };
+w = inFlightWorld();
+let blocks = await ticks(w, "watch", [markerGoes(w), reportIsFetched(w), () => {}]);
+eq("its marker goes, no report yet: landing", blocks[1], ["12-31 12:01Z  cc-900  running → landing  its marker is gone, no report on main yet · 0:00"]);
+eq("the next fetch brings the report: seven steps, in order, each printed", blocks[2], [
+  "12-31 12:02Z  cc-900  landing → awaiting review",
+  "12-31 12:02Z  cc-901  held → ready  any time",
+  "12-31 12:02Z  cc-900 landing · pull: primary: pulled 3 commit(s) → abcdef12",
+  "12-31 12:02Z  cc-900 landing · verify: 13 pass · 0 fail · 1 unchecked",
+  "12-31 12:02Z  cc-900 landing · open count: 46 open now, 48 when it started",
+  "12-31 12:02Z  cc-900 landing · ci: green",
+  "12-31 12:02Z  cc-900 landing · sweep: removing: 1 · kept: 1 · orphan dirs: 7",
+  "12-31 12:02Z  cc-900 landing · record: cc-900.landed",
+  "12-31 12:02Z  cc-900 landing · board: board — interlock free",
+]);
+eq("the record", w.read("cc-900.landed"), { cc: 900, landed_at: "2026-12-31T12:02:00.000Z", verify: { pass: 13, fail: 0, unchecked: 1 }, open_before: 48, open_after: 46, ci: "green", stopped_items: 2, pulled: "primary: pulled 3 commit(s) → abcdef12", swept: "removing: 1 · kept: 1 · orphan dirs: 7" });
+eq("each step is a line in the log", w.log().filter((l) => l.event === "landing").map((l) => l.step), ["pull", "verify", "open count", "ci", "sweep", "record", "board"]);
+eq("the next prompt starts a tick later, and nothing lands twice", [blocks[3], w.did.filter((d) => d === "pull").length], [["12-31 12:03Z  cc-901 started: session 92d4a35f"], 1]);
+eq("one fetch a tick while something the runner started is in flight, and none after", [w.did.filter((d) => d === "fetch").length, (await ticks(w, "watch", [() => {}]), w.did.filter((d) => d === "fetch").length)], [3, 5]);
+w = world({ prompts: { 900: {} } });
+put(w, "cc-900.running", { started_at: ago(5) });
+await ticks(w, "watch", [() => {}, () => { rmSync(join(w.dir, "cc-900.running")); w.results = { 900: REPORT }; }]);
+eq("a run started by hand: no fetch, and no landing", [w.did, w.has("cc-900.landed")], [[], false]);
+
+w = inFlightWorld();
+await ticks(w, "watch", []);
+markerGoes(w)();
+blocks = await ticks(w, "watch", []);
+eq("a watch started later still knows the marker was there", [w.read("cc-900.launch").running_seen_at, blocks[0].at(-1).includes("cc-900   landing"), w.has("cc-900.stopped")], ["2026-12-31T12:00:00.000Z", true, false]);
+w = inFlightWorld();
+blocks = await ticks(w, "watch", [markerGoes(w), () => { w.clock += 13 * 60_000; }, () => {}, () => {}]);
+eq("no report for 15 minutes: marked, and the next one starts a tick later", [blocks[2], blocks[3], w.read("cc-900.stopped").reason, w.started().length, w.has("cc-900.landed")], [[], ["12-31 12:16Z  cc-900 marked as stopped: its marker went and no report came"], "its marker went and no report came", 1, false]);
+
+/** Land cc-900 at once, with some commands replaced. */
+async function landWith(on, over = {}) {
+  const x = inFlightWorld(over);
+  x.on = on;
+  x.results = { 900: REPORT };
+  markerGoes(x)();
+  x.blocks = await ticks(x, over.line ?? "watch", over.steps?.(x) ?? []);
+  return x;
+}
+const boom = () => { throw new Error("planted\nsecond line"); };
+const whole = { pull: "primary: pulled 3 commit(s) → abcdef12", verify: { pass: 13, fail: 0, unchecked: 1 }, "open count": 46, ci: "green", sweep: "removing: 1 · kept: 1 · orphan dirs: 7", record: "cc-900.landed", board: "board — interlock free" };
+for (const [command, step, want] of [["pull", "pull", "failed — planted"], ["openCount", "open count", "failed — planted"], ["ciRuns", "ci", "unreadable — planted"], ["sweep", "sweep", "failed — planted"], ["board", "board", "failed — planted"]]) {
+  w = await landWith({ [command]: boom });
+  eq(`${step} failing alone: it says so, and every other step runs`, [Object.fromEntries(w.log().filter((l) => l.event === "landing").map((l) => [l.step, l.result])), w.did.filter((d) => d === command).length], [{ ...whole, [step]: want }, 1]);
+}
+w = await landWith({}, { steps: (x) => {
+  x.on = { sweep: () => (mkdirSync(join(x.dir, "cc-900.landed")), "swept"), board: () => (rmSync(join(x.dir, "cc-900.landed"), { recursive: true }), "rendered") };
+  return [() => {}, () => {}];
+} });
+eq("a record that cannot be written: said, and the landing is not done again", [w.log().filter((l) => l.step === "record").map((l) => l.result.slice(0, 8)), w.did.filter((d) => d === "pull").length, w.has("cc-900.landed")], [["failed —"], 1, false]);
+w = await landWith({ pull: () => "primary NOT pulled: 1 uncommitted path(s)" });
+eq("a dirty primary: not pulled, recorded, and the rest runs", [w.read("cc-900.landed").pulled, w.read("cc-900.landed").ci, w.did.includes("sweep")], ["primary NOT pulled: 1 uncommitted path(s)", "green", true]);
+w = inFlightWorld();
+w.results = { 900: REPORT };
+markerGoes(w)();
+const realReports = w.deps.reports;
+let verifies = 0;
+w.deps.reports = (kept) => (kept[900] || !verifies++ ? realReports(kept) : { results: {}, plans: new Set(), kept: {}, ran: 0 });
+await ticks(w, "watch", []);
+eq("verify failing alone: no report when it is read again", [w.read("cc-900.landed").verify, w.read("cc-900.landed").ci], ["failed — there is no report on main", "green"]);
+
+w = await landWith({}, { steps: (x) => { x.ci = [{ headSha: "abcdef1234", status: "in_progress", conclusion: "", databaseId: 7 }]; return [() => {}, () => { x.atTwo = x.read("cc-900.landed").ci; x.ci = [{ headSha: "abcdef1234", status: "completed", conclusion: "failure", databaseId: 7 }]; }, () => {}]; } });
+eq("CI running at the landing, then red: the record follows", [w.atTwo, w.blocks[2].filter((l) => l.includes("landing")), w.read("cc-900.landed").ci, w.did.filter((d) => d === "ciRuns").length], ["running", ["12-31 12:02Z  cc-900 landing · ci: red 7"], "red 7", 3]);
+w = await landWith({}, { steps: (x) => { x.ci = [{ headSha: "abcdef1234", status: "queued", conclusion: "", databaseId: 7 }]; return [() => { x.clock += 28 * 60_000; }, () => { x.at29 = x.read("cc-900.landed").ci; }, () => {}]; } });
+eq("still running at 29 minutes, and nothing said; unknown at 30, and then left", [w.blocks[1].filter((l) => l.includes("landing")), w.at29, w.read("cc-900.landed").ci, w.did.filter((d) => d === "ciRuns").length], [[], "running", "unknown", 2]);
+w = await landWith({}, { steps: (x) => { x.ci = []; return []; } });
+eq("no run for the sha", w.read("cc-900.landed").ci, "no run for this sha");
+
+w = await landWith({}, { line: "watch --dry-run", steps: () => [() => {}] });
+const would = [
+  "would land cc-900: git pull --ff-only in the primary checkout", "would land cc-900: cc:verify 900", "would land cc-900: count the open FIXes (48 when it started)",
+  "would land cc-900: read CI for abcdef12", "would land cc-900: session:worktree:sweep --apply", "would land cc-900: write cc-900.landed", "would land cc-900: pnpm board",
+];
+eq("a dry run: every step is a would, said once", [w.blocks[0].filter((l) => l.includes("would land")).map((l) => l.slice(14)), w.blocks[1]], [would, []]);
+eq("and nothing ran but the fetch", [w.did, w.has("cc-900.landed"), w.started()], [["fetch"], false, []]);
+w = await landWith({}, { live: false });
+eq("with no switch it is as dry", [w.blocks[0].filter((l) => l.includes("would land")).length, w.did], [7, ["fetch"]]);
+w = inFlightWorld();
+await w.cc("watch --dry-run --once");
+eq("a dry tick fetches while a run is in flight, and writes nothing into its marker", [w.did, w.read("cc-900.launch").running_seen_at], [["fetch"], undefined]);
+w = inFlightWorld();
+w.on = { fetch: boom };
+blocks = await ticks(w, "watch", [() => {}, () => { w.on = {}; }]);
+eq("a fetch that fails is said once, and when it works again", [blocks[0][0], blocks[1], blocks[2]], ["12-31 12:00Z  git fetch origin main failed, and the next tick tries again: planted\nsecond line".split("\n")[0], [], ["12-31 12:02Z  git fetch origin main works again"]]);
+
+console.log("status.json");
+w = inFlightWorld({ prompts: { 890: {}, 900: {}, 901: {} } });
+w.results = { 890: REPORT };
+await w.cc("watch --once");
+const items = [{ n: 900, state: "running", why: "0:29" }, { n: 901, state: "held", why: "cc-900 in flight, and neither names the other" }];
+eq("a live tick writes what it saw, and leaves out what only counts as landed", w.read("runner/status.json"), { at: "2026-12-31T12:00:00.000Z", watched_at: "2026-12-31T12:00:00.000Z", mode: "live", paused: false, maxParallel: 2, minCc: 900, items });
+w.clock += 120_000;
+await w.cc("pause");
+await w.cc("status");
+eq("status writes the same file, and keeps the time of the last tick", (({ at, watched_at, mode, paused }) => [at, watched_at, mode, paused])(w.read("runner/status.json")), ["2026-12-31T12:02:00.000Z", "2026-12-31T12:00:00.000Z", "live", true]);
+w = world({ live: false });
+await w.cc("status");
+eq("with no switch it is dry and says why; no tick has run", (({ mode, why, watched_at, minCc }) => [mode, why, watched_at, minCc])(w.read("runner/status.json")), ["dry", "there is no runner.live file; minCc is not set in config.json", undefined, undefined]);
+
 console.log("status, pause, hold, stop");
 w = world({ live: false });
 eq("status", (await w.cc("status")).split("\n"), ["cc-900   ready  any time", "1 items: 1 ready. Nothing is started: there is no runner.live file; minCc is not set in config.json"]);
@@ -379,12 +532,13 @@ eq("one that is already gone is", [(await w.cc("stop 900")).startsWith("cc-900 s
 
 console.log("reports on main");
 eq("git's batch output, with a missing blob and text that is not ASCII", parseBatch(Buffer.from("aa blob 4\nä·\nbb missing\ncc blob 3\nx\ny\n"), ["aa", "bb", "cc"]), { aa: "ä·", cc: "x\ny" });
-const { trunkReports } = await import("./lib/cc-trunk-reports.mjs");
+const { trunkOpenCount, trunkReports } = await import("./lib/cc-trunk-reports.mjs");
 const { loadCcConfig } = await import("./lib/cc-config.mjs");
 const first = trunkReports({ cfg: loadCcConfig() });
 const again = trunkReports({ cfg: loadCcConfig(), kept: first.kept });
 eq("this repo's reports: verified once, then kept", [first.ran > 390, again.ran, again.results[527]], [true, 0, first.results[527]]);
-eq("cc-527's reads as cc:verify had it", [first.results[527].fail, first.results[527].finished_ms, first.plans.has("cc-runner")], [0, Date.parse("2026-12-31T03:20:33Z"), true]);
+eq("cc-527's reads as cc:verify had it", [first.results[527].pass > 5, first.results[527].head_after.length, first.results[527].stopped_items, first.results[527].fail, first.results[527].finished_ms, first.plans.has("cc-runner")], [true, 8, 2, 0, Date.parse("2026-12-31T03:20:33Z"), true]);
+eq("the open count is a number of FIXes", trunkOpenCount({ cfg: loadCcConfig() }) > 0, true);
 
 rmSync(top, { recursive: true, force: true }); // this test's own folder
 if (failed) {
