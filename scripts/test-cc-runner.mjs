@@ -60,6 +60,14 @@ eq("so may one that leaves the matcher out", [undefined, ""].map((m) => profileP
 eq("one without it may not", [{}, null].map((p) => profileProblem(p, guardFile) !== null), [true, true]);
 eq("nor one that guards some tools only", ["Write", "Bash", "Bash|Monitor"].map((m) => profileProblem(guardFor(m), guardFile) !== null), [true, true, true]);
 
+const reviewProfile = buildProfile({ ask: settings.permissions.ask, guardFile, logFile, review: "C:\\prompts here", boardDir: "C:\\prompts here\\board" });
+eq("the review profile tells the guard its mode and its folder", reviewProfile.hooks.PreToolUse[0].hooks[0].command, 'node "C:/repo/.claude/hooks/unattended-guard-hook.mjs" --review "C:/prompts here" --log "C:/prompts here/runner/guard.log"');
+eq("and its commands the same folder", reviewProfile.env, { CIVITICS_CC_PROMPTS_DIR: "C:/prompts here", CIVITICS_CC_BOARD_DIR: "C:/prompts here/board" });
+const { env: _env, hooks: _hooks, ...rest } = reviewProfile;
+eq("the rest of it is the unattended one", rest, (({ hooks: _, ...r }) => r)(profile));
+eq("the unattended one has neither", ["env" in profile, profile.hooks.PreToolUse[0].hooks[0].command.includes("--review")], [false, false]);
+eq("it may be launched: it carries the guard", profileProblem(reviewProfile, guardFile), null);
+
 const guardWith = (over) => ({ hooks: { PreToolUse: [{ matcher: "*", hooks: [{ ...profile.hooks.PreToolUse[0].hooks[0], ...over }] }] } });
 eq("nor one whose guard may fail and let the call through", [undefined, "continue", true].map((onFailure) => /onFailure/.test(profileProblem(guardWith({ onFailure }), guardFile))), [true, true, true]);
 eq("another hook that blocks does not stand in for it", /onFailure/.test(profileProblem({ hooks: { PreToolUse: [...guardWith({ onFailure: undefined }).hooks.PreToolUse, { hooks: [{ type: "command", command: "node x.mjs", onFailure: "block" }] }] } }, guardFile)), true);

@@ -33,10 +33,17 @@ export const NO_MCP_FLAGS = ["--strict-mcp-config", "--no-chrome"];
  * The guard adds each denial to `logFile`.
  * Nothing here may depend on a shell variable: one set at launch never reached
  * the hook (cc-525).
+ *
+ * With `review`, the prompts folder a review may write in, it is the review profile
+ * (cc-535): the guard is told its mode and that folder. The same folder is in `env`,
+ * which the session hands to its commands, so that cc:prompt and cc:stub use it too.
  */
-export function buildProfile({ ask = [], guardFile, logFile }) {
-  const quoted = (file) => `"${file.replace(/\\/g, "/")}"`;
+export function buildProfile({ ask = [], guardFile, logFile, review = null, boardDir = null }) {
+  const slashed = (file) => file.replace(/\\/g, "/");
+  const quoted = (file) => `"${slashed(file)}"`;
+  const command = `node ${quoted(guardFile)}${review ? ` --review ${quoted(review)}` : ""} --log ${quoted(logFile)}`;
   return {
+    ...(review ? { env: { CIVITICS_CC_PROMPTS_DIR: slashed(review), ...(boardDir ? { CIVITICS_CC_BOARD_DIR: slashed(boardDir) } : {}) } } : {}),
     permissions: {
       defaultMode: "auto",
       deny: [...new Set([...ask, "mcp__*"])],
@@ -47,7 +54,7 @@ export function buildProfile({ ask = [], guardFile, logFile }) {
     worktree: { bgIsolation: "none" },
     hooks: {
       PreToolUse: [
-        { matcher: "*", hooks: [{ type: "command", command: `node ${quoted(guardFile)} --log ${quoted(logFile)}`, onFailure: "block" }] },
+        { matcher: "*", hooks: [{ type: "command", command, onFailure: "block" }] },
       ],
     },
   };

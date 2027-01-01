@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // .claude/hooks/unattended-guard-hook.mjs — PreToolUse guard for unattended runs
-// (cc-526, cc-527, cc-529, cc-533).
+// (cc-526, cc-527, cc-529, cc-533), and for the reviews the runner starts (cc-535).
 //
 // It only DENIES. It never allows and never asks: a call it has no rule for
 // gets no output, and Claude Code's normal permission flow decides. It is
@@ -60,11 +60,26 @@
 // the subagent if it was one's call, the tool, the rule, and the start of the
 // command. A log that cannot be written never changes the answer.
 //
-// Cases: tests/guard-cases/, run by `pnpm hook:guard:test`.
+// THE REVIEW MODE, `--review <prompts folder>` (docs/cc/REVIEW.md). A review reads the
+// repo and writes in that folder only. All of the above holds, with these differences:
+//
+//   stub   passes, when it writes in that folder
+//   query  denies every prod command, timed or not, and session:held
+//   gh     denies `gh workflow run` for every workflow
+//   git    a rule of its own: only the git commands that read
+//   file   a rule of its own: a file tool, or a command that writes, moves, copies or
+//          deletes, only in the places a review has (lib/guard-review.mjs lists them)
+//
+// Cases: tests/guard-cases/ and tests/guard-review-cases.mjs, run by `pnpm hook:guard:test`.
 
 import { appendFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reviewMode } from "./lib/guard-review.mjs";
+
+const REVIEW_AT = process.argv.indexOf("--review");
+const REVIEWS = REVIEW_AT !== -1;
+let review = null; // the review mode's rules; null in an unattended run
 
 // What the agent is told to do. Most of what past runs would have been denied
 // only wrote a file whose text names a denied thing (68 of 127, cc-526), so that
@@ -76,6 +91,9 @@ const ADVICE =
 const TOOL_ADVICE =
   "Do not try another way to do the same thing. Carry on if the item can complete without it, and name the call in the " +
   "report's stopped_items.";
+const REVIEW_ADVICE =
+  "Do without it, do not try another way to do the same thing, and name it in the handoff. Text goes into a file with the " +
+  "file tool, in one of the places a review may write.";
 
 class Denied extends Error {
   constructor(rule, why) {
@@ -104,15 +122,17 @@ function checkTool(name, input) {
   if (typeof input?.isolation === "string" && input.isolation !== "worktree") {
     deny("session", `${name} with isolation "${input.isolation}" starts a session this guard is not in; start it without isolation`);
   }
+  review?.tool(name, input, sessionCwd);
 }
 
 // ── a small bash reader ─────────────────────────────────────────────────────
 // Script → segments, one per simple command. A segment has:
 //   words    [{t, subs, glob, brace}] — t is the text with the quotes gone
-//   redirs   the same, for redirect targets and here-strings
+//   redirs   the same, for redirect targets and here-strings, each with its `op`
 //   heredocs [{body}]
 //   subs     every $(…), `…` and <(…) in it, each a list of segments
 //   piped    whether the segment before it is piped into it
+//   groups   the ( … ) it stands in, outermost first: a `cd` in one ends with it
 
 const newSeg = (piped = false) => ({ words: [], redirs: [], heredocs: [], subs: [], piped });
 
@@ -123,10 +143,11 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
   let pending = [];
   let redirect = false;
   let parens = 0;
+  const groups = [];
   let [wordStart, wordEnd, redirected] = [-1, -1, false]; // the last word read
   let i = start;
   const end = (piped = false) => {
-    if (seg.words.length || seg.redirs.length || seg.heredocs.length || seg.subs.length) segs.push(seg);
+    if (seg.words.length || seg.redirs.length || seg.heredocs.length || seg.subs.length) segs.push(Object.assign(seg, { groups: [...groups] }));
     seg = newSeg(piped);
     redirect = false;
   };
@@ -163,7 +184,7 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
       while (i < src.length && src[i] !== "\n") i++;
     } else if (c === "&" && src[i + 1] === ">") {
       i += src[i + 2] === ">" ? 3 : 2;
-      redirect = true;
+      redirect = "&>";
     } else if (c === ";" || c === "&" || c === "|") {
       const two = src.slice(i, i + 2);
       i += ["&&", "||", ";;", "|&"].includes(two) ? 2 : 1;
@@ -172,6 +193,7 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
       parens++;
       i++;
       end();
+      groups.push(i);
     } else if (c === ")") {
       i++;
       if (parens === 0 && untilParen) {
@@ -180,6 +202,7 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
       }
       parens = Math.max(0, parens - 1);
       end();
+      groups.pop();
     } else if (c === "<" || c === ">") {
       // `2>&1`: digits that touch the redirect are a file descriptor, not a word.
       if (wordEnd === i && /^\d+$/.test(src.slice(wordStart, i)) && !redirected) seg.words.pop();
@@ -189,7 +212,7 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
         i = sub.i;
       } else if (src.startsWith("<<<", i)) {
         i += 3;
-        redirect = true;
+        redirect = "<<<";
       } else if (src.startsWith("<<", i)) {
         i += 2;
         const dash = src[i] === "-";
@@ -200,15 +223,16 @@ function parse(src, start = 0, untilParen = false, depth = 0) {
         i = w.i;
         pending.push({ seg, delim: w.word.t, quoted: /['"\\]/.test(src.slice(from, i)), dash });
       } else {
-        i++;
+        const from = i++;
         while (i < src.length && ">&|".includes(src[i])) i++;
-        redirect = true;
+        redirect = src.slice(from, i);
       }
     } else {
       const w = readWord(src, i, depth);
       if (w.i === i) throw new Error(`stuck at character ${i}`);
       [wordStart, wordEnd, redirected] = [i, w.i, redirect];
       i = w.i;
+      if (redirect) w.word.op = redirect;
       (redirect ? seg.redirs : seg.words).push(w.word);
       seg.subs.push(...w.word.subs);
       redirect = false;
@@ -421,6 +445,9 @@ function checkRuns(words, vars) {
       const verbs = rest.filter((x) => !x.startsWith("-"));
       if (verbs.some((v, j) => v === "db" && verbs[j + 1] === "push")) pushDeny("supabase db push");
     }
+    if (review && (rest.some((x) => /^--prod(=|$)/.test(x)) || /^(session:held|session-held\.mjs|db:clone:prod|db-clone-prod\.mjs)$/.test(b))) {
+      deny("query", `it runs ${b} against prod, and a review never reads prod: what only prod can say, the next prompt asks for`);
+    }
     if (/^db-query(\.mjs)?$/.test(b) && rest.includes("--prod")) {
       const at = rest.indexOf("--timeout");
       const value = at === -1 ? undefined : rest[at + 1];
@@ -433,7 +460,8 @@ function checkRuns(words, vars) {
     if (b === "psql") checkPsql(rest, vars);
     if (isClaude(words, k)) checkClaude(rest);
     if (w === "cc:runner" || (/^cc-runner(\.mjs)?$/.test(b) && isScript(words, k))) checkRunner(rest);
-    if (w === "cc:stub" || (/^cc-stub(\.mjs)?$/.test(b) && isScript(words, k))) stubDeny();
+    if (w === "cc:stub" || (/^cc-stub(\.mjs)?$/.test(b) && isScript(words, k))) checkStub(rest, vars);
+    if (review && (w === "cc:prompt" || (/^cc-prompt(\.mjs)?$/.test(b) && isScript(words, k)))) checkPromptCommand(rest, vars);
   }
 }
 
@@ -470,7 +498,19 @@ function checkRunner(args) {
   deny("runner", `it runs cc:runner ${verb ?? "with no command"}; an unattended run may only run its \`status\` and \`sessions\``);
 }
 
-const stubDeny = () => deny("stub", "it runs cc:stub, which tags a FIX for the runner to start; Craig or a Cowork review does that, not a run");
+function checkStub(args, vars) {
+  if (!review) deny("stub", "it runs cc:stub, which tags a FIX for the runner to start; Craig or a review does that, not a run");
+  if (args.includes("fix")) review.sameFolder("cc:stub", promptsDirOf(vars), cwd);
+}
+
+/** The prompts folder a script of this repo would use: the command's own setting, else the session's. */
+const promptsDirOf = (vars) => vars.get("CIVITICS_CC_PROMPTS_DIR") ?? process.env.CIVITICS_CC_PROMPTS_DIR;
+
+/** cc:prompt, in a review: it reads, and takes a number. A .running file is a run's. */
+function checkPromptCommand(args, vars) {
+  if (args.some((a) => ["--start", "--done"].includes(a))) deny("file", "it runs cc:prompt --start or --done, which writes or removes a run's .running file");
+  if (args.includes("--claim")) review.sameFolder("cc:prompt --claim", promptsDirOf(vars), cwd);
+}
 
 // Every verb past unattended runs used, and the reads beside them (cc-527's
 // census). A verb that is not here is denied, so a new one is a decision.
@@ -500,6 +540,7 @@ function checkGh(args) {
   if (verbs[0] === "api") return checkGhApi(args.slice(args.indexOf("api") + 1));
   const two = verbs.slice(0, 2).join(" ");
   if (two === "workflow run") {
+    if (review) deny("gh", "it starts a workflow, and a review starts none");
     const rest = args.slice(args.indexOf("run") + 1);
     const left = rest.filter((a, j) => !/^(--ref|-r)(=|$)/.test(a) && !["--ref", "-r"].includes(rest[j - 1]));
     if (left.join(" ") !== "tests.yml" || args[0] !== "workflow") {
@@ -578,6 +619,7 @@ function checkCode(code) {
   if (/\bdb:push:prod\b/.test(code)) pushDeny("code naming db:push:prod");
   if (/\bdb-push-prod\b/.test(code)) pushDeny("code naming db-push-prod");
   if (new RegExp(`\\bsupabase${sep}db${sep}push\\b`).test(code)) pushDeny("supabase db push from code");
+  if (review && (/--prod\b/.test(code) || /\bsession-held\b|\bsession:held\b(?!:)/.test(code))) deny("query", "its code names a read of prod, and a review never reads prod");
   if (/\bdb-query\b/.test(code) && /--prod\b/.test(code) && !/--timeout\b/.test(code)) deny("query", "it runs db-query.mjs --prod from code with no --timeout");
   for (const m of code.matchAll(new RegExp(`(?<![\\w./-])gh${sep}([a-z][^;)\\n]*)`, "g"))) {
     const words = m[1].split(new RegExp(sep)).filter(Boolean);
@@ -588,7 +630,13 @@ function checkCode(code) {
     checkClaude(m[1].split(new RegExp(sep)).filter(Boolean));
   }
   for (const m of code.matchAll(new RegExp(`${RUNS_A_PROGRAM}[^)\\n]*?(?:cc:runner|scripts[\\\\/]cc-runner\\.mjs)${sep}([a-z]+)`, "gi"))) checkRunner([m[1]]);
-  if (new RegExp(`${RUNS_A_PROGRAM}[^)\\n]*?(?:cc:stub(?![:\\w-])|scripts[\\\\/]cc-stub\\.mjs)`, "i").test(code)) stubDeny();
+  if (new RegExp(`${RUNS_A_PROGRAM}[^)\\n]*?(?:cc:stub(?![:\\w-])|scripts[\\\\/]cc-stub\\.mjs)`, "i").test(code)) checkStub(["fix"], new Map());
+  if (review) {
+    review.code(code, cwd);
+    for (const m of code.matchAll(new RegExp(`${RUNS_A_PROGRAM}(?:[^"'\`\\s]*[\\\\/])?git(?:\\.exe)?(?=["'\`\\s])([^){\\n]*)`, "gi"))) {
+      review.git(m[1].split(new RegExp(sep)).filter(Boolean), cwd);
+    }
+  }
   if (/\bpsql\b/.test(code)) for (const m of code.matchAll(/postgres(?:ql)?:\/\/[^\s"'`]*/gi)) checkPsql([m[0]], new Map());
 }
 
@@ -625,6 +673,7 @@ function packageScripts(cwd) {
 }
 
 let sessionCwd = null;
+let cwd = null; // where the command stands, for the review mode: a `cd` moves it, null when nobody can tell
 let scripts = null; // read once, and only when a command runs a package script
 const inScripts = new Set(); // names being read, so a script that calls itself ends
 
@@ -650,8 +699,13 @@ function checkPackageScripts(words, run) {
 function visit(segs, vars, prose = false, depth = 0) {
   if (depth > 25) throw new Error("nested too deeply");
   const run = (script) => visit(parse(script).segs, vars, false, depth + 1);
+  const outside = cwd; // a $(…) or a bash -c has its own; so has each ( … )
+  const entered = [];
 
   for (const [n, seg] of segs.entries()) {
+    while (entered.length && !seg.groups.includes(entered.at(-1).id)) cwd = entered.pop().cwd;
+    for (const id of seg.groups.slice(entered.length)) entered.push({ id, cwd });
+    if (review) vars.set("PWD", cwd ?? "$PWD");
     const words = seg.words.map((w) => resolveVars(w.t, vars));
     const p = programIndex(words, vars);
     const prog = base(words[p] ?? "");
@@ -682,6 +736,12 @@ function visit(segs, vars, prose = false, depth = 0) {
     const looksUp = words.slice(0, p).some((w, k) => base(w) === "command" && /^-[a-z]*v$/i.test(words[k + 1])); // command -v x
     const runs = (!looksUp && !TEXT_ONLY.has(prog)) || (prog === "find" && args.some((a) => /^-(exec|execdir|ok|okdir)$/.test(a)));
     if (runs) checkRuns(words.filter((_, k) => k >= p && !exempt.has(k)), vars);
+    if (review) {
+      const files = seg.redirs.flatMap((r) => (r.brace ? expandBraces(resolveVars(r.t, vars)) : [resolveVars(r.t, vars)]).map((text) => ({ text, op: r.op })));
+      const own = seg.words.flatMap((w, k) => (k <= p ? [] : w.brace ? expandBraces(words[k]) : [words[k]]));
+      if (!looksUp) review.segment({ prog, args: own, files, cwd, runs });
+      if (prog === "cd" && !seg.piped && !next?.piped) cwd = review.cd(own, cwd);
+    }
 
     // A shell or a runtime given its script as text, also behind another
     // program: `docker exec x bash -c "…"`, `pnpm exec tsx -e "…"`.
@@ -717,7 +777,8 @@ function visit(segs, vars, prose = false, depth = 0) {
     if (win !== -1) {
       const own = words.slice(win + 1);
       const c = own.findIndex((a) => /^(-c|-command|\/c|\/\/c|\/k)$/i.test(a));
-      if (c !== -1) run(own.slice(c + 1).join(" "));
+      const text = own.slice(c + 1).join(" ");
+      if (c !== -1) run(review ? text.replace(/\\/g, "/") : text); // a path there has backslashes, and bash would eat them
     }
     if (rt !== -1) {
       const own = words.slice(rt + 1);
@@ -732,6 +793,16 @@ function visit(segs, vars, prose = false, depth = 0) {
     const inProse = new Set([...exempt].flatMap((k) => seg.words[k]?.subs ?? []));
     for (const sub of seg.subs) visit(sub, vars, inProse.has(sub), depth + 1);
   }
+  if (entered.length) cwd = entered[0].cwd;
+  if (depth) cwd = outside;
+}
+
+/** What a path in a command may name without the command setting it. Empty in an unattended run. */
+function shellVars() {
+  const vars = new Map(review?.vars);
+  const dir = process.env.CIVITICS_CC_PROMPTS_DIR;
+  if (review && dir) vars.set("CIVITICS_CC_PROMPTS_DIR", dir);
+  return vars;
 }
 
 // ── main ────────────────────────────────────────────────────────────────────
@@ -742,13 +813,18 @@ function verdict() {
   try {
     input = JSON.parse(readFileSync(0, "utf8"));
     if (typeof input?.tool_name !== "string") throw new Error("it names no tool");
+    sessionCwd = cwd = typeof input.cwd === "string" ? input.cwd : null;
+    if (REVIEWS) review = reviewMode(process.argv[REVIEW_AT + 1], deny);
     checkTool(input.tool_name, input.tool_input);
     const command = input.tool_input?.command;
     if (typeof command !== "string") return null;
-    sessionCwd = typeof input.cwd === "string" ? input.cwd : null;
-    visit(parse(command).segs, new Map());
+    visit(parse(review && /powershell/i.test(input.tool_name) ? command.replace(/\\/g, "/") : command).segs, shellVars());
     return null;
   } catch (e) {
+    if (REVIEWS) {
+      const why = e instanceof Denied ? `${e.message}. ${REVIEW_ADVICE}` : `the guard could not read it (${e?.message}). Write it more simply. ${REVIEW_ADVICE}`;
+      return { rule: e instanceof Denied ? e.rule : "unreadable", why, input };
+    }
     if (e instanceof Denied) return { rule: e.rule, why: `${e.message}. ${["mcp", "session"].includes(e.rule) ? TOOL_ADVICE : ADVICE}`, input };
     const why =
       `the guard could not read it (${e?.message}). ${WROTE_A_FILE} Otherwise write the same command more simply; if that is ` +
@@ -769,6 +845,7 @@ function log({ rule, input }) {
       tool: input?.tool_name ?? null,
       rule,
       command: typeof command === "string" ? command.slice(0, 200) : null,
+      ...(REVIEWS && typeof command !== "string" ? { file: input?.tool_input?.file_path ?? input?.tool_input?.notebook_path ?? null } : {}),
     };
     appendFileSync(process.argv[at + 1], `${JSON.stringify(line)}\n`, "utf8");
   } catch {
@@ -783,7 +860,7 @@ if (denied) {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "deny",
-        permissionDecisionReason: `Denied in an unattended run: ${denied.why}`,
+        permissionDecisionReason: `Denied in ${REVIEWS ? "a review" : "an unattended run"}: ${denied.why}`,
       },
     }),
   );

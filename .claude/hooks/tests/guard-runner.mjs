@@ -4,14 +4,17 @@
 // never asks). A .txt file is one Bash command; a .json file is a whole tool call,
 // {tool_name, tool_input}. Every rule needs two deny cases, and a rule that reads
 // commands needs one of them inside a compound command.
+// Then the review mode (cc-535): its own cases (guard-review-cases.mjs), and every
+// unattended deny again, because a review is denied what a run is.
 // After the cases: what the guard does when it fails itself, and its denial log.
 // Run: pnpm hook:guard:test
 // Add a case: drop a file in guard-cases/ named for the expected verdict.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reviewCases } from "./guard-review-cases.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const HOOK = join(here, "..", "unattended-guard-hook.mjs");
@@ -20,9 +23,9 @@ const RULES = ["push", "flag", "env", "query", "psql", "gh", "claude", "runner",
 const TOOL_RULES = ["anytool", "mcp", "session"]; // their cases are .json: whole tool calls
 const BY_NAME = ["mcp", "session"]; // denied for the tool, not for a command it carries
 
-function runHook(input, { node = [], args = [] } = {}) {
+function runHook(input, { node = [], args = [], env = {} } = {}) {
   return new Promise((done) => {
-    const p = spawn(process.execPath, [...node, HOOK, ...args], { timeout: 15000 });
+    const p = spawn(process.execPath, [...node, HOOK, ...args], { timeout: 15000, env: { ...process.env, CIVITICS_CC_PROMPTS_DIR: "", ...env } });
     let out = "";
     let err = "";
     p.stdout.on("data", (d) => (out += d));
@@ -39,14 +42,26 @@ const forCommand = (command) =>
 const failing = (change) =>
   `data:text/javascript,${encodeURIComponent(`import fs from "node:fs"; import { syncBuiltinESMExports } from "node:module"; ${change}; syncBuiltinESMExports();`)}`;
 
+/** What the reason says for each rule the review mode adds or changes: a deny for another reason is not the case's. */
+const REVIEW_SAYS = {
+  file: /a review (?:writes only|deletes nothing)|\.running file|this review's prompts folder/,
+  git: /one of the git reads|git status, which|makes a git worktree/,
+  query: /a review never reads prod/,
+  gh: /a review starts none/,
+};
+
 /** null when the output is what `expect` wants, else what is wrong with it. */
-function wrong({ expect, rule }, { status, out, err }) {
+function wrong({ expect, rule, review }, { status, out, err }) {
   if (status !== 0) return `exit ${status}: ${err.slice(0, 200)}`;
   if (expect === "pass") return out === "" ? null : `expected no output, got ${out.slice(0, 300)}`;
   if (out === "") return "expected a deny, got no output";
   const o = JSON.parse(out).hookSpecificOutput;
   if (o?.hookEventName !== "PreToolUse" || o.permissionDecision !== "deny") return `not a deny: ${out}`;
   const reason = o.permissionDecisionReason;
+  if (review) {
+    if (!/^Denied in a review: [\s\S]*name it in the handoff/.test(reason)) return `the reason gives no next step: ${reason}`;
+    return !REVIEW_SAYS[rule] || REVIEW_SAYS[rule].test(reason) ? null : `denied, and not for ${rule}: ${reason}`;
+  }
   if (!/stopped_items/.test(reason)) return `the reason gives no next step: ${reason}`;
   // A command may only have written a file; a tool denied by its name cannot have.
   const saysHow = /write that file with the file tool and do not list it/.test(reason);
@@ -65,6 +80,34 @@ const cases = files.map((f) => {
     input: call ? JSON.stringify({ hook_event_name: "PreToolUse", ...call }) : forCommand(text),
   };
 });
+
+// ── the review mode ─────────────────────────────────────────────────────────
+const slashed = (p) => p.replace(/\\/g, "/");
+const reviewTop = mkdtempSync(join(tmpdir(), "guard-review-"));
+const places = { F: slashed(join(reviewTop, "prompts")), T: slashed(tmpdir()), R: slashed(join(here, "..", "..", "..")) };
+mkdirSync(join(places.F, "desk/memory"), { recursive: true });
+mkdirSync(join(places.F, "runner"));
+const inReview = (folder = places.F, env = { CIVITICS_CC_PROMPTS_DIR: folder }) => ({ args: ["--review", folder], env });
+const reviewCall = (call) => JSON.stringify({ hook_event_name: "PreToolUse", cwd: places.R, ...(typeof call === "string" ? { tool_name: "Bash", tool_input: { command: call } } : call) });
+const writeTo = (file_path) => reviewCall({ tool_name: "Write", tool_input: { file_path, content: "x" } });
+const own = reviewCases(places).map(([expect, rule, what, call]) => ({ name: `(review) ${rule}: ${what}`, expect, rule, input: reviewCall(call), how: inReview(), review: true }));
+const again = cases
+  .filter((c) => c.expect === "deny" && !["stub"].includes(c.rule))
+  .map((c) => ({ ...c, name: `(review) ${c.name}`, rule: undefined, how: inReview(), review: true })); // whichever rule says it
+const more = [
+  // A folder that is not in the temp folder, as the real one is not.
+  ["pass", "a marker, in a folder outside the temp one", writeTo(`${places.R}/docs/cc/cc-540.hold`), inReview(`${places.R}/docs/cc`)],
+  ["deny", "anything else there", writeTo(`${places.R}/docs/cc/README.md`), inReview(`${places.R}/docs/cc`)],
+  ["pass", "the temp folder is open beside it", writeTo(`${places.T}/x.md`), inReview(`${places.R}/docs/cc`)],
+  ["deny", "another prompts folder's marker", writeTo(`${places.R}/docs/cc/cc-540.hold`), inReview()],
+  ["deny", "a stub, when nothing says which folder it writes in", reviewCall("pnpm cc:stub fix FIX-1559"), inReview(places.F, {})],
+  ["deny", "a claim, the same", reviewCall("pnpm cc:prompt --claim"), inReview(places.F, {})],
+  ["pass", "a stub with the folder in front of it", reviewCall(`CIVITICS_CC_PROMPTS_DIR=${places.F} pnpm cc:stub fix FIX-1559`), inReview(places.F, {})],
+  ["deny", "a review told no folder: everything", reviewCall("ls"), { args: ["--review"] }],
+  ["deny", "a review told a folder that is not there: everything", reviewCall("ls"), { args: ["--review", `${places.F}/none`] }],
+].map(([expect, name, input, how]) => ({ name: `(review) ${name}`, expect, input, how, review: true }));
+const reviewJobs = [...own, ...again, ...more];
+
 const jobs = [
   ...cases,
   // Not files: what the harness sends, rather than a command.
@@ -78,7 +121,7 @@ const jobs = [
 ];
 
 const failures = [];
-const queue = [...jobs];
+const queue = [...jobs, ...reviewJobs];
 await Promise.all(
   Array.from({ length: 6 }, async () => {
     for (let j = queue.shift(); j; j = queue.shift()) {
@@ -104,6 +147,14 @@ for (const rule of [...RULES, ...TOOL_RULES]) {
 }
 console.log(`  pass    ${cases.filter((c) => c.expect === "pass").length} case(s)`);
 for (const c of cases) if (!["deny", "pass"].includes(c.expect)) failures.push(`${c.name}: name it deny-<rule>-… or pass-…`);
+
+for (const rule of ["file", "git", "query", "gh", "stub"]) {
+  const mine = own.filter((c) => c.rule === rule);
+  const count = (expect) => mine.filter((c) => c.expect === expect).length;
+  console.log(`  review  ${rule.padEnd(5)} ${count("deny")} deny, ${count("pass")} pass`);
+  if (!count("pass") || (!count("deny") && rule !== "stub")) failures.push(`the review mode's ${rule} needs a deny case and a pass case`);
+}
+console.log(`  review  ${again.length} unattended deny case(s) again, ${more.length} on its folder`);
 
 // ── the denial log ──────────────────────────────────────────────────────────
 const dir = mkdtempSync(join(tmpdir(), "guard-log-"));
@@ -135,9 +186,14 @@ check("one line a denial, in order", JSON.stringify(got) === JSON.stringify(want
 for (const [name, args] of [["a folder", ["--log", dir]], ["a folder that is not there", ["--log", join(dir, "no", "x.log")]], ["no name", ["--log"]]]) {
   check(`a log that is ${name} does not change the answer`, denies(await runHook(call({ tool_input: { command: "pnpm db:push:prod" } }), { args })));
 }
-rmSync(dir, { recursive: true, force: true }); // this test's own folder
+const reviewLog = join(reviewTop, "guard.log");
+await runHook(writeTo(`${places.R}/x.md`), { args: ["--review", places.F, "--log", reviewLog] });
+const reviewLine = existsSync(reviewLog) ? JSON.parse(readFileSync(reviewLog, "utf8")) : {};
+check("in a review, a tool's denial names the file", reviewLine.rule === "file" && reviewLine.command === null && reviewLine.file === `${places.R}/x.md`, JSON.stringify(reviewLine));
+rmSync(dir, { recursive: true, force: true }); // this test's own folders
+rmSync(reviewTop, { recursive: true, force: true });
 console.log(`  log     ${checks} check(s)`);
 
 for (const f of failures.sort()) console.log(`FAIL  ${f}`);
-console.log(`\n${jobs.length + checks} run, ${failures.length} failed`);
+console.log(`\n${jobs.length + checks - 1} run in the unattended mode, ${reviewJobs.length + 1} in the review mode, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);
