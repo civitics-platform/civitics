@@ -1,6 +1,6 @@
 // scripts/lib/cc-reviews.mjs — the reviews the CC runner starts (cc-535, plan step
-// s8a): whether one may start, where the one in flight stands, what a day may hold,
-// and what each desk's last one gave. Pure: no file is read and no command is run
+// s8a; the gap between two of a desk, cc-551, s8c): whether one may start, where the one
+// in flight stands, what a day may hold, and what each desk's last one gave. Pure: no file is read and no command is run
 // here. Which desk has reports due is reviewDue() in cc-queue.mjs; scripts/cc-runner.mjs
 // gathers the inputs and carries out what this says; scripts/test-cc-reviews.mjs pins it.
 // What a review itself does is docs/cc/REVIEW.md.
@@ -121,16 +121,32 @@ export function limitProblem(kind, { history, config }) {
 }
 
 /**
- * Each desk with a review due, and why the runner starts none there: [{ desk, cc, why }].
- * At most one has `why: null`. That one starts.
+ * Why a desk's review waits for the gap after its last one, or null (cc-551). Only a due
+ * whose one reason is a drain waits: a stopped run, a verify FAIL or a report four hours
+ * old does not. The last one is the newest the log has for that desk, whoever started it.
+ */
+export function gapProblem({ desk, reasons }, { history, config, now }) {
+  if (reasons.some((r) => r !== "drained")) return null;
+  const last = Date.parse(history.started.findLast((r) => r.desk === desk)?.launched_at);
+  const until = last + config.minReviewGapMinutes * MIN;
+  if (!(now < until)) return null; // no review before this one is NaN, and no wait
+  const [began, next] = [last, until].map((ms) => shortUtc(new Date(ms).toISOString()));
+  const [day, time] = next.split(" ");
+  return `the last review of ${desk} began at ${began}: the next is not before ${began.startsWith(day) ? time : next}, unless a run stops or fails verify`;
+}
+
+/**
+ * Each desk with a review due, and why the runner starts none there: [{ desk, cc, why, gap? }].
+ * At most one has `why: null`. That one starts. `gap` is true where `why` is gapProblem()'s.
  *
  * A batch is the desk and its numbers. One is not started again, and neither is what is
  * left of one: if the runner has started a review of every number in it before, nothing
  * in it is new.
  */
-export function reviewStarts({ due, config, flight = null, history, paused = false, boundaryClosed = REVIEW_BOUNDARY_CLOSED }) {
+export function reviewStarts({ due, config, flight = null, history, now, paused = false, boundaryClosed = REVIEW_BOUNDARY_CLOSED }) {
   let taken = flight?.desk;
-  return due.map(({ desk, cc, began }) => {
+  return due.map(({ desk, cc, began, reasons }) => {
+    const gap = gapProblem({ desk, reasons }, { history, config, now });
     const before = new Set(history.started.filter((r) => r.desk === desk).flatMap((r) => r.cc));
     const why = !boundaryClosed
       ? "the review boundary is marked open in the code (REVIEW_BOUNDARY_CLOSED)"
@@ -142,13 +158,22 @@ export function reviewStarts({ due, config, flight = null, history, paused = fal
             ? "a review of these was started before"
             : began
               ? `a review of some of them began at ${shortUtc(began)}`
-              : taken
-                ? `the review of ${taken} is not over`
-                : limitProblem("reviews", { history, config });
+              : gap
+                ? gap
+                : taken
+                  ? `the review of ${taken} is not over`
+                  : limitProblem("reviews", { history, config });
     if (!why) taken = desk;
-    return { desk, cc, why };
+    return { desk, cc, why, ...(gap && why === gap ? { gap: true } : {}) };
   });
 }
+
+/** `due` with the gap that keeps a desk's review from starting, where `starts` (reviewStarts()'s answer) says it is that. */
+export const withGaps = (due, starts) =>
+  due.map((d) => {
+    const s = starts.find((x) => x.desk === d.desk && x.gap);
+    return s ? { ...d, held: s.why } : d;
+  });
 
 /** `due` with the numbers that the runner's last review of that desk left unmarked. */
 export function withLeftovers(due, history) {

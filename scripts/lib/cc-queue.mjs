@@ -22,6 +22,8 @@ export const DEFAULT_MAX_PARALLEL = 2;
 /** The desks whose due reviews the runner starts, and how many runs and reviews a day may hold (cc-535). */
 export const DEFAULT_REVIEW_DESKS = ["ops", "app"];
 const DEFAULT_PER_DAY = { maxStartsPerDay: 12, maxReviewsPerDay: 6 };
+/** How many minutes from the start of a desk's last review to the next one that only a drain asks for (cc-551). 0 is off. */
+export const DEFAULT_REVIEW_GAP = 120;
 const MIN = 60_000;
 /** How long each may last: decision D of cc-528; `done` with no report, G of cc-529; `landing`, A of cc-533; `unmarked`, E of cc-534;
  *  `review`, a report's wait for one, and `claim`, how long a review.claim counts, A of cc-534. */
@@ -58,9 +60,9 @@ export function liveProblem({ switchOn, config = {}, boundaryClosed = BOUNDARY_C
   return why.length ? why.join("; ") : null;
 }
 
-/** runner/config.json's text → { maxParallel, minCc?, reviewDesks, maxStartsPerDay, maxReviewsPerDay, problem? }. No file is an empty config. */
+/** runner/config.json's text → { maxParallel, minCc?, reviewDesks, maxStartsPerDay, maxReviewsPerDay, minReviewGapMinutes, problem? }. No file is an empty config. */
 export function readConfig(text) {
-  const out = { maxParallel: DEFAULT_MAX_PARALLEL, reviewDesks: DEFAULT_REVIEW_DESKS, ...DEFAULT_PER_DAY };
+  const out = { maxParallel: DEFAULT_MAX_PARALLEL, reviewDesks: DEFAULT_REVIEW_DESKS, ...DEFAULT_PER_DAY, minReviewGapMinutes: DEFAULT_REVIEW_GAP };
   if (text === null || text === undefined) return out;
   let raw;
   try {
@@ -69,9 +71,10 @@ export function readConfig(text) {
     raw = null;
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...out, problem: "config.json is not a JSON object" };
-  for (const key of ["maxParallel", "minCc", ...Object.keys(DEFAULT_PER_DAY)]) {
+  for (const key of ["maxParallel", "minCc", ...Object.keys(DEFAULT_PER_DAY), "minReviewGapMinutes"]) {
     if (raw[key] === undefined) continue;
-    if (!Number.isInteger(raw[key]) || raw[key] < 1) return { ...out, problem: `${key} in config.json is not a whole number above 0` };
+    const least = key === "minReviewGapMinutes" ? 0 : 1;
+    if (!Number.isInteger(raw[key]) || raw[key] < least) return { ...out, problem: `${key} in config.json is not a whole number${least ? " above 0" : ", 0 or more"}` };
     out[key] = raw[key];
   }
   if (raw.reviewDesks !== undefined) {
@@ -285,10 +288,12 @@ export const NO_DESK = "none";
  *   verify          as decide() takes it, with each report's `finished_ms`
  *   claim           runner/review.claim's body, { at, cc: [n], by }; {} when there is none
  *
- * Returns { due: [{ desk, cc: [n], why, oldest, began? }], awaiting: [{ desk, cc: [n] }] }.
+ * Returns { due: [{ desk, cc: [n], why, reasons, oldest, began? }], awaiting: [{ desk, cc: [n] }] }.
  * `awaiting` has every desk with a report nobody has read, `due` those of them where
  * a run was stopped with no report, a report has a verify FAIL, the desk has drained, or
- * the oldest report has waited LIMITS.review. `oldest` is when that one landed.
+ * the oldest report has waited LIMITS.review. `why` says which in words, for a person;
+ * `reasons` has the kinds, for code: `stopped`, `verify`, `drained`, `waited`, each once.
+ * `oldest` is when that report landed.
  * `began` is when a review of some of them began, while its claim counts.
  *
  * A desk has DRAINED when nothing of it is in flight, and the runner would start
@@ -329,16 +334,21 @@ export function reviewDue({ items, states, verify = {}, claim = {}, now }) {
   for (const { desk, cc } of awaiting) {
     const mine = states.filter((s) => deskOf(s.n) === desk);
     const why = [];
+    const reasons = new Set();
+    const because = (reason, text) => {
+      reasons.add(reason);
+      why.push(text);
+    };
     for (const { n, state } of mine) {
-      if (state === "stopped" && !itemOf.get(n).report) why.push(`cc-${n} was stopped with no report`);
-      if (state === "landed · verify FAILs") why.push(`cc-${n} has a verify FAIL`);
+      if (state === "stopped" && !itemOf.get(n).report) because("stopped", `cc-${n} was stopped with no report`);
+      if (state === "landed · verify FAILs") because("verify", `cc-${n} has a verify FAIL`);
     }
-    if (!mine.some(({ n }) => goesOn(n))) why.push("the desk has drained");
+    if (!mine.some(({ n }) => goesOn(n))) because("drained", "the desk has drained");
     const [first] = cc.filter((n) => !Number.isNaN(landedAt(n))).sort((a, b) => landedAt(a) - landedAt(b));
-    if (first && now - landedAt(first) >= LIMITS.review) why.push(`cc-${first} has waited four hours`);
+    if (first && now - landedAt(first) >= LIMITS.review) because("waited", `cc-${first} has waited four hours`);
     if (!why.length) continue;
     due.push({
-      desk, cc, why: why.join("; "), oldest: first ? new Date(landedAt(first)).toISOString() : null,
+      desk, cc, why: why.join("; "), reasons: [...reasons], oldest: first ? new Date(landedAt(first)).toISOString() : null,
       ...(cc.some((n) => claimed.includes(n)) ? { began: new Date(claim.at).toISOString() } : {}),
     });
   }
@@ -350,9 +360,9 @@ export function reviewDue({ items, states, verify = {}, claim = {}, now }) {
 /** `01-01 09:26Z`, for an instant in ISO form. */
 export const shortUtc = (iso) => `${iso.slice(5, 16).replace("T", " ")}Z`;
 
-/** One of reviewDue's `due`, as watch, status and the board say it. `unmarked` is what the last review there left (cc-535). */
-export const reviewText = ({ desk, cc, why, began, unmarked }) =>
-  `review due · ${desk}: ${cc.map((n) => `cc-${n}`).join(", ")} — ${why}${began ? ` · a review began at ${shortUtc(began)}` : ""}${unmarked ? ` · the last review ended without marking ${unmarked.map((n) => `cc-${n}`).join(", ")}` : ""}`;
+/** One of reviewDue's `due`, as watch, status and the board say it. `unmarked` is what the last review there left (cc-535), `held` why the gap between two reviews keeps it from starting (cc-551). */
+export const reviewText = ({ desk, cc, why, began, unmarked, held }) =>
+  `review due · ${desk}: ${cc.map((n) => `cc-${n}`).join(", ")} — ${why}${began ? ` · a review began at ${shortUtc(began)}` : ""}${unmarked ? ` · the last review ended without marking ${unmarked.map((n) => `cc-${n}`).join(", ")}` : ""}${held ? ` · ${held}` : ""}`;
 
 /** `3 waiting · 1 ready`, in STATES order; states nobody is in are left out. */
 export function countsLine(states) {

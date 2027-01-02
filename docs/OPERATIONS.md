@@ -486,7 +486,8 @@ does both. A run started by hand still does both itself.
 ### When a review is due
 
 The runner says which desk has reports to review, and starts the review itself for the desks in
-`reviewDesks` (the next part).
+`reviewDesks` (the next part). A desk that has only drained waits until two hours after its last
+review began; the line then says so.
 
 ```
 review due · ops: cc-540, cc-541 — the desk has drained
@@ -530,6 +531,23 @@ only in the prompts folder. What it reads and writes is [REVIEW.md](cc/REVIEW.md
 - No review is in flight, on any desk.
 - The runner is not paused, and the day's limit is not reached.
 - The runner has not started a review of these same reports before.
+- If the desk has only drained: two hours have passed since its last review began, whoever started
+  that one.
+
+**The two hours** are there so that one review covers several runs (cc-551). The due line says when
+the next one may start:
+
+```
+review due · app: cc-549 — the desk has drained · the last review of app began at 01-02 09:19Z: the next is not before 11:19Z, unless a run stops or fails verify
+```
+
+A run that was stopped with no report, a verify FAIL, and a report that has waited four hours do not
+wait for it. Nor does another desk.
+
+- **To have one sooner:** `pnpm cc:runner review app`. That start is never held, and counts as the
+  desk's last.
+- **To change it:** `minReviewGapMinutes` in `config.json`, a whole number of minutes. It is 120 when
+  the key is not there, and `0` turns it off.
 
 A review takes no run's place and holds no run back, with one exception: a prompt written while it
 is in flight waits until it is over.
@@ -585,10 +603,11 @@ so once, and starts no more of that kind until midnight:
 
 What would have started reads `held` with that line. `launch <n>` and `review <desk>` still work, and
 are counted. Starts are counted from `runner.log`, so restarting `watch` changes nothing. To change
-the limits or the desks, add them to `config.json`; a running `watch` takes them within a minute:
+the limits, the desks or the gap between two reviews, add them to `config.json`; a running `watch`
+takes them within a minute:
 
 ```powershell
-Set-Content ..\Claude\civitics\runner\config.json '{ "maxParallel": 1, "minCc": 531, "reviewDesks": ["ops", "app"], "maxStartsPerDay": 12, "maxReviewsPerDay": 6 }'
+Set-Content ..\Claude\civitics\runner\config.json '{ "maxParallel": 1, "minCc": 531, "reviewDesks": ["ops", "app"], "maxStartsPerDay": 12, "maxReviewsPerDay": 6, "minReviewGapMinutes": 120 }'
 ```
 
 **On the board,** the strip "CC runner" shows what the last tick saw: what is in flight, ready,
@@ -661,7 +680,7 @@ All are in `..\Claude\civitics`, outside the repo.
 | `cc-<n>.reviewed` | the review | A desk has read the report; the prompt leaves the table |
 | `runner\runner.paused` | `pause` | Nothing new starts |
 | `runner\runner.live` | you | The switch |
-| `runner\config.json` | you | `maxParallel` (2 if not set), `minCc`, and for reviews and limits `reviewDesks`, `maxStartsPerDay`, `maxReviewsPerDay` |
+| `runner\config.json` | you | `maxParallel` (2 if not set), `minCc`, and for reviews and limits `reviewDesks`, `maxStartsPerDay`, `maxReviewsPerDay`, `minReviewGapMinutes` (120 if not set; 0 is off) |
 | `runner\review.claim` | the review | It has begun: when, and which reports it reads. The runner only reads it |
 | `runner\review.launch` | the runner | The last review it started: the desk, the reports, the session, when |
 | `desk\handoffs\<desk>\`, `desk\lessons.md` | the review | The desk's handoffs, and lessons for whoever writes prompts |

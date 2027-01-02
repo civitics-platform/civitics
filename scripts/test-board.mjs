@@ -763,7 +763,9 @@ assertTrue("it is drawn once, above what is in flight", dueAt > 0 && flightAt > 
 assertEq("none is due, or the runner has never said", [withReview([]), live].map((w) => [w.strip.review, w.html.includes("review due")]), [[[], false], [[], false]]);
 const begun = withReview([{ ...DUE, began: at(20) }, { desk: "none", cc: [905], why: "the desk has drained", oldest: null }]);
 assertEq("a line a desk, and a review that began says when", begun.strip.review, ["review due · ops: cc-900, cc-901 — cc-901 has a verify FAIL · a review began at 09-28 03:40Z", "review due · none: cc-905 — the desk has drained"]);
-for (const w of [oneDue, begun]) {
+const gapHeld = withReview([{ ...DUE, held: "the last review of ops began at 09-28 02:10Z: the next is not before 04:10Z, unless a run stops or fails verify" }]);
+assertEq("and one that waits for the gap after the last says until when (cc-551)", gapHeld.strip.review, ["review due · ops: cc-900, cc-901 — cc-901 has a verify FAIL · the last review of ops began at 09-28 02:10Z: the next is not before 04:10Z, unless a run stops or fails verify"]);
+for (const w of [oneDue, begun, gapHeld]) {
   const twice = buildBoard(loadBoardInputs({ ...paths, promptsDir: w.dir }), opts);
   assertTrue("with a review due: the same files and the same now, the same bytes", renderHtml(twice) === w.html && renderBoardJson(twice) === w.json);
   assertTrue("and no undefined / null / NaN on the page", !FORBIDDEN.test(w.html), (w.html.match(FORBIDDEN) ?? [""])[0]);

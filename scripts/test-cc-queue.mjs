@@ -274,19 +274,22 @@ const reading = ops(900, { files: RUNNING }); // keeps ops from draining
 eq("nothing to review: nothing due, drained or stopped or not", [review([]), review([ops(900, { files: { stopped: {} } })])], [{ due: [], awaiting: [] }, { due: [], awaiting: [] }]);
 eq("a report, and a run of the desk in flight: it waits", review([reportOf(800), reading]), { due: [], awaiting: [{ desk: "ops", cc: [800] }] });
 eq("two desks: one has drained and one has not", review([reportOf(800), app(802, { report: true }), reading]), {
-  due: [{ desk: "app", cc: [802], why: DRAINED, oldest }], awaiting: [{ desk: "ops", cc: [800] }, { desk: "app", cc: [802] }],
+  due: [{ desk: "app", cc: [802], why: DRAINED, reasons: ["drained"], oldest }], awaiting: [{ desk: "ops", cc: [800] }, { desk: "app", cc: [802] }],
 });
-eq("a run that was stopped with no report: at once", review([reportOf(800), reading, ops(901, { files: { stopped: { reason: "x" } } })]).due, [{ desk: "ops", cc: [800], why: "cc-901 was stopped with no report", oldest }]);
+eq("a run that was stopped with no report: at once", review([reportOf(800), reading, ops(901, { files: { stopped: { reason: "x" } } })]).due, [{ desk: "ops", cc: [800], why: "cc-901 was stopped with no report", reasons: ["stopped"], oldest }]);
 eq("one that was stopped and has a report: not for that", review([reportOf(800), reading, reportOf(802, { files: { stopped: { reason: "x" } } })]).due, []);
 eq("nor one whose report is there and its .running still is", review([reportOf(800), reading, reportOf(802, { files: { ...RUNNING, stopped: { reason: "x" } } })]).due, []);
 eq("another desk's stop is not this one's", review([reportOf(800), reading, app(901, { files: { stopped: {} } })]).due, []);
-eq("a report with a verify FAIL: at once", review([reportOf(800), reportOf(801), reading]).due, [{ desk: "ops", cc: [800, 801], why: "cc-801 has a verify FAIL", oldest }]);
+eq("a report with a verify FAIL: at once", review([reportOf(800), reportOf(801), reading]).due, [{ desk: "ops", cc: [800, 801], why: "cc-801 has a verify FAIL", reasons: ["verify"], oldest }]);
 const landedFor = (min) => ({ files: { landed: { landed_at: ago(min) } } });
-eq("the oldest landed 3:59 ago, then four hours ago; a newer one beside it changes nothing", [239, 240].map((min) => review([reportOf(800), reportOf(802, landedFor(min)), reading]).due), [[], [{ desk: "ops", cc: [800, 802], why: "cc-802 has waited four hours", oldest: ago(240) }]]);
+eq("the oldest landed 3:59 ago, then four hours ago; a newer one beside it changes nothing", [239, 240].map((min) => review([reportOf(800), reportOf(802, landedFor(min)), reading]).due), [[], [{ desk: "ops", cc: [800, 802], why: "cc-802 has waited four hours", reasons: ["waited"], oldest: ago(240) }]]);
 eq("with no .landed it is the report's own finished_at", [239, 240].map((min) => review([reportOf(802), reading], { verify: { 802: { fail: 0, finished_ms: NOW - min * 60_000 } } }).due.map((d) => d.why)), [[], ["cc-802 has waited four hours"]]);
-eq("with no time at all it still drains, and has no oldest", review([reportOf(802)], { verify: { 802: { fail: 0, finished_ms: null } } }).due, [{ desk: "ops", cc: [802], why: DRAINED, oldest: null }]);
-eq("every reason there is, in one line", review([reportOf(801, landedFor(300)), ops(901, { files: { stopped: {} } })]).due[0].why, `cc-801 has a verify FAIL; cc-901 was stopped with no report; ${DRAINED}; cc-801 has waited four hours`);
-eq("no desk: is a group of its own", review([item(800, { report: true }), item(802, { report: true, fm: { desk: "" } }), reading]).due, [{ desk: "none", cc: [800, 802], why: DRAINED, oldest }]);
+eq("with no time at all it still drains, and has no oldest", review([reportOf(802)], { verify: { 802: { fail: 0, finished_ms: null } } }).due, [{ desk: "ops", cc: [802], why: DRAINED, reasons: ["drained"], oldest: null }]);
+const everyReason = review([reportOf(801, landedFor(300)), ops(901, { files: { stopped: {} } })]).due[0];
+eq("every reason there is, in one line", everyReason.why, `cc-801 has a verify FAIL; cc-901 was stopped with no report; ${DRAINED}; cc-801 has waited four hours`);
+eq("and as a list of kinds beside it", everyReason.reasons, ["verify", "stopped", "drained", "waited"]);
+eq("two reports with a FAIL are one kind", review([reportOf(801), reportOf(802), reading], { verify: { 801: VERIFIED[801], 802: VERIFIED[801] } }).due.map((d) => [d.why, d.reasons]), [["cc-801 has a verify FAIL; cc-802 has a verify FAIL", ["verify"]]]);
+eq("no desk: is a group of its own", review([item(800, { report: true }), item(802, { report: true, fm: { desk: "" } }), reading]).due, [{ desk: "none", cc: [800, 802], why: DRAINED, reasons: ["drained"], oldest }]);
 eq("a report someone has read is not counted", review([reportOf(800, { files: { reviewed: {} } }), reportOf(802)]).due[0].cc, [802]);
 
 console.log("reviewDue: a review that began");
@@ -311,7 +314,7 @@ eq("live: closed boundary, switch and minCc", liveProblem(on), null);
 eq("each one missing is a reason", [{ boundaryClosed: false }, { switchOn: false }, { config: {} }, { config: { problem: "p" } }].map((o) => liveProblem({ ...on, ...o })?.slice(0, 12)), ["the unattend", "there is no ", "minCc is not", "p"]);
 eq("as shipped the boundary is closed, and the switch and minCc are still needed", [BOUNDARY_CLOSED, liveProblem({ switchOn: false })], [true, "there is no runner.live file; minCc is not set in config.json"]);
 eq("marked open, it starts nothing, whatever the switch says", liveProblem({ ...on, boundaryClosed: false }), "the unattended boundary is marked open in the code (BOUNDARY_CLOSED), and this version starts nothing");
-const DEFAULTS = { maxParallel: 2, reviewDesks: ["ops", "app"], maxStartsPerDay: 12, maxReviewsPerDay: 6 };
+const DEFAULTS = { maxParallel: 2, reviewDesks: ["ops", "app"], maxStartsPerDay: 12, maxReviewsPerDay: 6, minReviewGapMinutes: 120 };
 eq("no config", readConfig(null), DEFAULTS);
 eq("a config with PowerShell's BOM", readConfig('\uFEFF{"maxParallel":1,"minCc":529}'), { ...DEFAULTS, maxParallel: 1, minCc: 529 });
 eq("a config that is not one", ["{", "[]", '{"minCc":"529"}', '{"maxParallel":0}'].map((t) => typeof readConfig(t).problem), ["string", "string", "string", "string"]);
@@ -754,7 +757,7 @@ put(w, "cc-901.hold");
 w.results = { 900: REPORT };
 writeFileSync(join(w.dir, "runner/review.claim"), '{"at":"2026-');
 await w.cc("status");
-eq("status writes it into status.json, and a claim that does not parse is none", w.read("runner/status.json").review, { due: [{ desk: "ops", cc: [900], why: "the desk has drained", oldest: "2026-12-31T12:00:00.000Z" }], awaiting: [{ desk: "ops", cc: [900] }] });
+eq("status writes it into status.json, and a claim that does not parse is none", w.read("runner/status.json").review, { due: [{ desk: "ops", cc: [900], why: "the desk has drained", reasons: ["drained"], oldest: "2026-12-31T12:00:00.000Z" }], awaiting: [{ desk: "ops", cc: [900] }] });
 eq("a dry tick says it too", reviewsIn((await w.cc("watch --dry-run --once")).split("\n")), [`12-31 12:00Z  ${dueLine}`]);
 
 console.log("watch: the runner starts the review (cc-535)");
@@ -823,8 +826,47 @@ put(w, "cc-900.launch", {});
 writeFileSync(join(w.dir, "cc-prompt-901-x.md"), "---\ncc: 901\nlane: hygiene\ndesk: ops\nwhen: any\nattended: unattended-ok\nposture: code-only\n---\n# cc-901 — x\n");
 w.results = { 900: REPORT, 901: REPORT };
 put(w, "cc-900.landed", { landed_at: ago(0) });
-await ticks(w, "watch", []);
-eq("a batch that gains a report is", [reviewsStarted(w), w.read("runner/review.launch").cc], [2, [900, 901]]);
+// The last review began at 12:00Z. The batch is a new one, and it waits for the gap.
+const gapText = "the last review of ops began at 12-31 12:00Z: the next is not before 14:00Z, unless a run stops or fails verify";
+const gained = `review due · ops: cc-900, cc-901 — the desk has drained · the last review ended without marking cc-900 · ${gapText}`;
+blocks = await ticks(w, "watch", [() => {}, () => { w.clock = at(119); }, () => { w.clock = at(120); }]);
+eq("a batch that gains a report is a new one, and waits two hours from the last start: said once, with the time", [tail(blocks[0]), tail(blocks[1]), tail(blocks[2])], [[gained], [], []]);
+eq("then it starts", [tail(blocks[3]), reviewsStarted(w), w.read("runner/review.launch").cc], [["review of ops started: session 92d4a35f · cc-900, cc-901"], 2, [900, 901]]);
+eq("the log has the hold beside the reason", w.log().filter((l) => l.event === "review").at(-1).held, gapText);
+
+console.log("watch: a desk's reviews are two hours apart (cc-551)");
+/** A world where cc-900 is due and a review of cc-899 of that desk began `min` minutes ago. */
+function gapWorld(min, { over = {}, desk = "ops", by, ...world } = {}) {
+  const x = dueWorld(world);
+  writeFileSync(join(x.dir, "runner/runner.log"), `${JSON.stringify({ at: ago(min), event: "review start", desk, cc: [899], launched_at: ago(min), ...(by ? { by } : {}) })}\n`);
+  Object.assign(x, over);
+  return x;
+}
+const startedNow = async (x) => [tail((await ticks(x, "watch", []))[0]), reviewsStarted(x)];
+const OPS = "review due · ops: cc-900 — ";
+const STARTED = "review of ops started: session 92d4a35f · cc-900";
+const heldFor = (began, next) => `the last review of ops began at ${began}: the next is not before ${next}, unless a run stops or fails verify`;
+const HELD = [[`${OPS}the desk has drained · ${heldFor("12-31 11:30Z", "13:30Z")}`], 0];
+w = gapWorld(30);
+eq("drained, 30 minutes after the last one: held, with the time", await startedNow(w), HELD);
+eq("`status` says it on the same line", (await w.cc("status")).split("\n").at(-1), HELD[0][0]);
+eq("and status.json has it, which is what the board's strip reads", w.read("runner/status.json").review.due[0].held, heldFor("12-31 11:30Z", "13:30Z"));
+eq("one that was started by hand counts as the last", await startedNow(gapWorld(30, { by: "hand" })), HELD);
+eq("121 minutes after: it starts", await startedNow(gapWorld(121)), [[`${OPS}the desk has drained`, STARTED], 1]);
+eq("a verify FAIL five minutes after: it starts", await startedNow(gapWorld(5, { over: { results: { 900: { ...REPORT, fail: 1, first: "x" } } } })), [[`${OPS}cc-900 has a verify FAIL; the desk has drained`, STARTED], 1]);
+w = gapWorld(5, { prompts: { 901: { desk: "ops" } } });
+put(w, "cc-901.stopped", { reason: "x" });
+eq("a run stopped with no report: it starts", await startedNow(w), [[`${OPS}cc-901 was stopped with no report; the desk has drained`, STARTED], 1]);
+w = gapWorld(5);
+put(w, "cc-900.landed", { landed_at: ago(240) });
+eq("a report that has waited four hours: it starts", await startedNow(w), [[`${OPS}the desk has drained; cc-900 has waited four hours`, STARTED], 1]);
+eq("the key at 0: never held", await startedNow(gapWorld(1, { config: { minReviewGapMinutes: 0 } })), [[`${OPS}the desk has drained`, STARTED], 1]);
+eq("another desk's review ten minutes ago holds nobody", await startedNow(gapWorld(10, { desk: "app" })), [[`${OPS}the desk has drained`, STARTED], 1]);
+eq("a dry tick does not say it would start one that is held", (await gapWorld(30).cc("watch --dry-run --once")).includes("would start a review"), false);
+w = gapWorld(30);
+eq("`review ops` by hand is not held", [await w.cc("review ops"), reviewsStarted(w)], [STARTED, 1]);
+w = gapWorld(30, { config: { minReviewGapMinutes: "120" } });
+eq("the key as text turns the runner dry, and says which key", [(await w.cc("watch --once")).includes("dry (minReviewGapMinutes in config.json is not a whole number, 0 or more)"), reviewsStarted(w)], [true, 0]);
 
 w = dueWorld();
 await ticks(w, "watch", [() => { w.sessions = [{ ...REVIEWER, status: "waiting", state: "blocked", waitingFor: "permission prompt" }]; }, () => { w.clock = at(30); }, () => { w.at29 = w.calls.filter((c) => c.startsWith("stop")); }]);

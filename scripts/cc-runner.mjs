@@ -45,7 +45,7 @@ import { splitFrontMatter } from "./lib/cc-front-matter.mjs";
 import { CI_WAIT_MS, ciFor, ciText, land, landingPlan, runShas, sweepText, verifyText } from "./lib/cc-landing.mjs";
 import { BOUNDARY_CLOSED, LANDED, NO_DESK, actionText, claimedNumbers, countsLine, decide, inFlight, liveProblem, readConfig, reviewDue, reviewText, sessionFor, shortUtc, tableLines } from "./lib/cc-queue.mjs";
 import { GUARD_PATH, buildProfile, claudeVersion, launchProbe, probeProblem, profileProblem, readSession, sessionLines, startSession } from "./lib/cc-runner.mjs";
-import { REVIEW_BOUNDARY_CLOSED, endText, flightText, lastReviews, limitProblem, readHistory, reviewNow, reviewStarts, reviewsStatus, withLeftovers } from "./lib/cc-reviews.mjs";
+import { REVIEW_BOUNDARY_CLOSED, endText, flightText, lastReviews, limitProblem, readHistory, reviewNow, reviewStarts, reviewsStatus, withGaps, withLeftovers } from "./lib/cc-reviews.mjs";
 import { CHILD, RESTART, changesSince, importGraph, keepWatching, startWatch } from "./lib/cc-restart.mjs";
 import { trunkOpenCount, trunkReports } from "./lib/cc-trunk-reports.mjs";
 import { catchUpPrimary, trunkDistance } from "./lib/primary-pull.mjs";
@@ -302,7 +302,8 @@ export async function run([command, ...argv], given = {}) {
     const decided = read ? decide({ ...inputs, held: heldExit() }) : first;
     const review = reviewDue({ items, states: decided.states, verify: rep.results, claim: readJson(claimFile), now: at });
     review.due = withLeftovers(review.due, history);
-    const starts = reviewStarts({ due: review.due, config, flight, history, paused, boundaryClosed: reviewBoundaryClosed });
+    const starts = reviewStarts({ due: review.due, config, flight, history, now: at, paused, boundaryClosed: reviewBoundaryClosed });
+    review.due = withGaps(review.due, starts);
     // With no session list decide() hands `seen` back whole, and this is then what it was.
     const allSeen = reviewing.seen ? { ...decided.seen, review: reviewing.seen } : decided.seen;
     const kindOf = (n) => items.find((i) => i.n === n)?.fm?.kind || "prompt";
@@ -543,7 +544,7 @@ export async function run([command, ...argv], given = {}) {
       for (const d of e.review.due) {
         if (was.get(d.desk) === due.get(d.desk)) continue;
         say(reviewText(d));
-        log({ event: "review", desk: d.desk, cc: d.cc, why: d.why });
+        log({ event: "review", desk: d.desk, cc: d.cc, why: d.why, ...(d.held ? { held: d.held } : {}) });
       }
       for (const desk of was.keys()) {
         if (due.has(desk)) continue;

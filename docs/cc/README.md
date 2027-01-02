@@ -42,13 +42,16 @@ and no `cc:stub`. A subagent is allowed. The full list is in
 guard denies its commands in a run the runner starts. A `cc-<n>.hold` file beside
 the prompt keeps the runner off it; `/cc` by hand does not read that file.
 
-**Rules of the runner's queue** (cc-529, cc-534, cc-535):
+**Rules of the runner's queue** (cc-529, cc-534, cc-535, cc-551):
 - A session the runner started that has ended with no report on `main` is marked
   `stopped` after 30 minutes, and the next prompt may start.
 - A review is owed from `minCc` up. Under it, or with none set, a run with a
   report reads `landed`, and `status` only counts it.
 - The runner says which desk has a review due, and why. It starts that review for the
   desks in `reviewDesks`, one at a time, and never the same batch twice.
+- A desk that has only drained is reviewed no sooner than `minReviewGapMinutes` after its
+  last review began: 120 if not set, 0 for off. A stopped run, a verify FAIL, a report four
+  hours old and `review <desk>` by hand do not wait (cc-551).
 - It starts at most `maxStartsPerDay` runs and `maxReviewsPerDay` reviews a day.
 
 The board reads only the tree:

@@ -8,7 +8,7 @@
 // Exit:  0 on pass, 1 on fail.
 
 import { DEFAULT_REVIEW_DESKS, decide, readConfig, reviewText, shortUtc } from "./lib/cc-queue.mjs";
-import { REVIEW_BOUNDARY_CLOSED, endText, flightText, lastReviews, limitProblem, localDay, readHistory, reviewNow, reviewSession, reviewStarts, reviewsStatus, withLeftovers } from "./lib/cc-reviews.mjs";
+import { REVIEW_BOUNDARY_CLOSED, endText, flightText, gapProblem, lastReviews, limitProblem, localDay, readHistory, reviewNow, reviewSession, reviewStarts, reviewsStatus, withGaps, withLeftovers } from "./lib/cc-reviews.mjs";
 
 let failed = 0;
 function eq(label, actual, expected) {
@@ -29,19 +29,19 @@ const empty = readHistory("", NOW);
 const startOf = (desk, cc, min, more = {}) => ({ at: ago(min), event: "review start", desk, cc, launched_at: ago(min), ...more });
 
 console.log("reviewStarts: each condition failing alone");
-const due = [{ desk: "ops", cc: [540, 541], why: "the desk has drained" }];
-const starts = (over = {}) => reviewStarts({ due, config: CONFIG, history: empty, boundaryClosed: true, ...over }).map((s) => s.why);
+const due = [{ desk: "ops", cc: [540, 541], why: "the desk has drained", reasons: ["drained"] }];
+const starts = (over = {}) => reviewStarts({ due, config: CONFIG, history: empty, now: NOW, boundaryClosed: true, ...over }).map((s) => s.why);
 const FLIGHT = { desk: "app", cc: [530], since: ago(5) };
 eq("nothing in the way: it starts", starts(), [null]);
 eq("the boundary is open", starts({ boundaryClosed: false }), ["the review boundary is marked open in the code (REVIEW_BOUNDARY_CLOSED)"]);
-eq("as shipped it is what the constant says", reviewStarts({ due, config: CONFIG, history: empty })[0].why === null, REVIEW_BOUNDARY_CLOSED);
+eq("as shipped it is what the constant says", reviewStarts({ due, config: CONFIG, history: empty, now: NOW })[0].why === null, REVIEW_BOUNDARY_CLOSED);
 eq("nothing is due", starts({ due: [] }), []);
 eq("the desk is not in reviewDesks: the runner's own, by default", [starts({ due: [{ ...due[0], desk: "runner" }] }), starts({ due: [{ ...due[0], desk: "none" }] })], [["reviewDesks in config.json does not name runner"], ["reviewDesks in config.json does not name none"]]);
 eq("nor ops, once the config leaves it out", starts({ config: { ...CONFIG, reviewDesks: [] } }), ["reviewDesks in config.json does not name ops"]);
 eq("a review is in flight on another desk", starts({ flight: FLIGHT }), ["the review of app is not over"]);
 eq("paused", starts({ paused: true }), ["paused"]);
 eq("somebody else's review of one of them began", starts({ due: [{ ...due[0], began: ago(5) }] }), [`a review of some of them began at ${shortUtc(ago(5))}`]);
-eq("two desks are due: the first starts, the second waits for it", starts({ due: [...due, { desk: "app", cc: [530] }] }), [null, "the review of ops is not over"]);
+eq("two desks are due: the first starts, the second waits for it", starts({ due: [...due, { desk: "app", cc: [530], reasons: ["drained"] }] }), [null, "the review of ops is not over"]);
 
 console.log("reviewStarts: a batch is started once");
 const after = (...events) => ({ history: readHistory(log(...events), NOW) });
@@ -49,9 +49,34 @@ const BEFORE = ["a review of these was started before"];
 eq("this desk and these numbers", starts(after(startOf("ops", [540, 541], 600))), BEFORE);
 eq("whatever the order, and days later", starts(after(startOf("ops", [541, 540], 5 * 24 * 60))), BEFORE);
 eq("also by hand, and also one that failed to start", [starts(after(startOf("ops", [540, 541], 9, { by: "hand" }))), starts(after(startOf("ops", [540, 541], 9, { problem: "x", session: null })))], [BEFORE, BEFORE]);
-eq("what is left of one, when it marked some", starts({ due: [{ desk: "ops", cc: [541] }], ...after(startOf("ops", [540, 541], 9)) }), BEFORE);
-eq("a batch that gains a report is a new one", starts({ due: [{ desk: "ops", cc: [540, 541, 542] }], ...after(startOf("ops", [540, 541], 9)) }), [null]);
+eq("what is left of one, when it marked some", starts({ due: [{ ...due[0], cc: [541] }], ...after(startOf("ops", [540, 541], 9)) }), BEFORE);
+eq("a batch that gains a report is a new one", starts({ due: [{ ...due[0], cc: [540, 541, 542] }], ...after(startOf("ops", [540, 541], 120)) }), [null]);
 eq("another desk's batch is not this one's", starts(after(startOf("app", [540, 541], 9))), [null]);
+
+console.log("gapProblem: a desk's reviews are two hours apart (cc-551)");
+/** Why a review of ops waits: `min` is how long ago its last one began, `reasons` what makes this one due. */
+const gap = (min, reasons = ["drained"], { config = CONFIG, events = [startOf("ops", [530], min)] } = {}) => gapProblem({ desk: "ops", reasons }, { history: readHistory(log(...events), NOW), config, now: NOW });
+/** What it says: the day is left out of the second time when it is the day of the first. */
+const waitsFor = (from, until) => {
+  const [a, b] = [from, until].map((ms) => shortUtc(iso(ms)));
+  return `the last review of ops began at ${a}: the next is not before ${a.slice(0, 5) === b.slice(0, 5) ? b.slice(6) : b}, unless a run stops or fails verify`;
+};
+const min30 = waitsFor(NOW - 30 * MIN, NOW + 90 * MIN);
+eq("drained, 30 and 119 minutes after: held, with the time", [gap(30), gap(119)], [min30, waitsFor(NOW - 119 * MIN, NOW + MIN)]);
+eq("at 120, and after: free", [gap(120), gap(121)], [null, null]);
+eq("no review before it", gap(0, ["drained"], { events: [] }), null);
+eq("with a verify FAIL, a stop or the four-hour wait beside the drain, or alone: free", [["verify", "drained"], ["stopped", "drained"], ["drained", "waited"], ["verify"], ["stopped"], ["waited"]].map((reasons) => gap(5, reasons)), Array(6).fill(null));
+eq("one started by hand counts, and so does one that failed to start", [gap(0, ["drained"], { events: [startOf("ops", [530], 30, { by: "hand" })] }), gap(0, ["drained"], { events: [startOf("ops", [530], 30, { problem: "x" })] })], [min30, min30]);
+eq("another desk's does not", gap(0, ["drained"], { events: [startOf("app", [530], 10)] }), null);
+eq("the newest of the desk's is the one", gap(0, ["drained"], { events: [startOf("ops", [529], 300), startOf("ops", [530], 30), startOf("app", [531], 1)] }), min30);
+const ofGap = (minReviewGapMinutes) => ({ config: { ...CONFIG, minReviewGapMinutes } });
+eq("0 turns it off; another number is that many minutes", [gap(0, ["drained"], ofGap(0)), gap(44, ["drained"], ofGap(45)), gap(45, ["drained"], ofGap(45))], [null, waitsFor(NOW - 44 * MIN, NOW + MIN), null]);
+const midnight = Date.parse("2027-01-02T00:30:00Z");
+eq("the day is there when the next one is another day's", gapProblem({ desk: "app", reasons: ["drained"] }, { history: { started: [{ desk: "app", launched_at: "2027-01-01T23:10:05.075Z" }] }, config: CONFIG, now: midnight }), "the last review of app began at 01-01 23:10Z: the next is not before 01-02 01:10Z, unless a run stops or fails verify");
+const gapStarts = reviewStarts({ due: [{ ...due[0], cc: [542] }, { desk: "app", cc: [543], reasons: ["drained"] }], config: CONFIG, now: NOW, boundaryClosed: true, ...after(startOf("ops", [541], 30)) });
+eq("a desk that is held leaves the next one free", gapStarts, [{ desk: "ops", cc: [542], why: min30, gap: true }, { desk: "app", cc: [543], why: null }]);
+eq("the due line says it, for that desk alone", withGaps([{ desk: "ops", cc: [542], why: "w" }, { desk: "app", cc: [543], why: "w" }], gapStarts).map(reviewText), [`review due · ops: cc-542 — w · ${min30}`, "review due · app: cc-543 — w"]);
+eq("nothing is said of the gap where something else keeps the review from starting", [{ paused: true }, { config: { ...CONFIG, reviewDesks: ["app"] } }].map((over) => reviewStarts({ due: [{ ...due[0], cc: [542] }], config: CONFIG, now: NOW, boundaryClosed: true, ...after(startOf("ops", [541], 30)), ...over })[0]), [{ desk: "ops", cc: [542], why: "paused" }, { desk: "ops", cc: [542], why: "reviewDesks in config.json does not name ops" }]);
 
 console.log("limits: counted from the log, by the machine's day");
 const day = localDay(NOW);
@@ -67,8 +92,9 @@ eq("the day before is not today, nor is the next midnight; its own is", [runsAt(
 eq("what else is in the log does not count", readHistory(`not json\n{"event":"start"\n${log({ at: ago(1), event: "launch", name: "cc-probe-x" }, { at: ago(1), event: "state", to: "starting" }, { at: ago(1), event: "review", desk: "ops", cc: [1] })}\n`, NOW), { ...empty });
 eq("no log", [readHistory(null, NOW), limitProblem("runs", { history: empty, config: CONFIG })], [empty, null]);
 eq("a limit that was said today, and one of yesterday's", readHistory(log({ at: iso(day.from - MIN), event: "limit", kind: "runs" }, { at: ago(1), event: "limit", kind: "reviews" }), NOW).limitsSaid, ["reviews"]);
-eq("the config: the defaults, and its own", [[CONFIG.reviewDesks, CONFIG.maxStartsPerDay, CONFIG.maxReviewsPerDay], (({ reviewDesks: d, maxStartsPerDay: s, maxReviewsPerDay: r }) => [d, s, r])(readConfig('{"reviewDesks":["ops"],"maxStartsPerDay":3,"maxReviewsPerDay":1}'))], [[DEFAULT_REVIEW_DESKS, 12, 6], [["ops"], 3, 1]]);
+eq("the config: the defaults, and its own", [[CONFIG.reviewDesks, CONFIG.maxStartsPerDay, CONFIG.maxReviewsPerDay, CONFIG.minReviewGapMinutes], (({ reviewDesks: d, maxStartsPerDay: s, maxReviewsPerDay: r, minReviewGapMinutes: g }) => [d, s, r, g])(readConfig('{"reviewDesks":["ops"],"maxStartsPerDay":3,"maxReviewsPerDay":1,"minReviewGapMinutes":0}'))], [[DEFAULT_REVIEW_DESKS, 12, 6, 120], [["ops"], 3, 1, 0]]);
 eq("one that is not right turns the runner dry", ['{"reviewDesks":"ops"}', '{"reviewDesks":[1]}', '{"maxStartsPerDay":0}', '{"maxReviewsPerDay":"6"}'].map((t) => typeof readConfig(t).problem), Array(4).fill("string"));
+eq("nor is a gap that is text, below 0, or no whole number", ['"120"', "-1", "1.5", "null"].map((v) => readConfig(`{"minReviewGapMinutes":${v}}`).problem), Array(4).fill("minReviewGapMinutes in config.json is not a whole number, 0 or more"));
 
 console.log("decide: runs under a limit, and while a review is in flight");
 const item = (n, over = {}) => ({ n, written: NOW - 60 * MIN, hasFrontMatter: true, fm: { when: "any", attended: "unattended-ok", posture: "code-only", concurrent_with: [900, 901, 902].filter((x) => x !== n) }, problems: [], when: { ready: true, waiting_on: [], reason: "any time" }, report: false, files: {}, ...over });
