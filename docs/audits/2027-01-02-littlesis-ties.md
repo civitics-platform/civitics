@@ -192,3 +192,40 @@ person's own row.
 
 - **Some rows hold another person's FEC id in `fec_id`.** In 4 of the 6 two-row cases a city council member of the same surname holds the politician's id, and in one of them a candidate does too. The surname check cannot catch that, because the surname is how the id got there. No tie rests on one today: all 486 FEC ties are by `fec_candidate_id`.
 - **A governor who ran for the Senate can have two rows,** a candidacy and the governor's, with no bioguide id on either. The rule then ties nobody. One person today.
+
+## 6. What cc-549 built, and what it changed in the design (2027-01-02)
+
+The repair is built behind a switch, and the clone has had it: the release, its way back, the release again, and two
+imports. The steps for prod are in [OPERATIONS §LittleSis's repair](../OPERATIONS.md), which is the one to follow.
+Nothing ran on prod.
+
+**What the clone holds after it.** 1,220 ties to an official on 1,186 rows, each by an id. 12,302 edges on 1,085
+officials, 703 with a bioguide id and 523 of them sitting: §1's table to the edge. Of the 41,007 people who were on an
+official, 602 are on the same one, 57 on another, 29,183 have a new row, 36 took a row an earlier run had made of them,
+and 11,129 have no tie (10,226 after the second import).
+
+**What changed in the design.**
+
+- **R2 also puts the officials' stored source right.** `officials.primary_source` reads LittleSis on 7,016 of the clone's
+  officials and 7,226 of prod's, and the page prints it. Deleting the ties alone would have left it there for good. Of the
+  7,016, 5,590 went to the FEC and 1,426 to no source. After the import 483 read LittleSis again, each tied by an id; 478 are
+  federal candidates (FIX-1607).
+- **R3 needs no flag.** The release takes the two files' fingerprint out, so the import cannot skip.
+- **R1 lets no name tie a person in any of three places,** where the design named one: the donor branch,
+  `resolve_entity_by_canonical`, and the grouping of new people by name.
+- **The "two people of one name share one" of §1 is gone,** so 29,183 people got 29,183 rows, not 23,247.
+- **R8's queue takes less.** Only `id_two_rows` and `id_surname_disagrees` are stored now: 4 people on the clone.
+- **The walls.** The release 1 to 3 s, the way back 13 s. The import took 2.5 minutes on the clone.
+
+**What R2b would leave behind (question 1).** Were the ties nothing bears out deleted (26,307 after the release), the next
+import would write 49,825 of their relationships again on the person's own row. **191 would stay on the donor:** 182 because
+nothing else we hold is near the person, and 9 because LittleSis no longer lists them. 403 more on those rows are another
+person's. So R2b has to delete the relationships with the ties, as R2 does. 20,615 of the people would get a row, and 5,692
+would have no tie.
+
+**53 people got a second row.** Each has an older one that LittleSis made in May and that now carries a donor's
+fingerprint. The rule takes no such row. None of the 53 has money, and nobody else is tied to one. They are among the
+3,875 that R7 says need a look first.
+
+**A correction to "Also seen".** The council members' FEC ids listed there are not on prod. FIX-1153 and FIX-1164 took all
+119 off on 2026-09-08 (the evening of the 7th, Pacific), and the clone is of 08-10. So nothing is filed for them.

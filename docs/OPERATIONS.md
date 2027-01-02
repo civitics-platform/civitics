@@ -830,10 +830,18 @@ pass had to mark every number it produced "prod-verify before authoring". Check
 `local_clone_restore` before trusting local numbers; recency in `data_sync_log`
 proves nothing about the sources.
 
+#### Where the clone is ahead of prod
+
+- **LittleSis's ties (cc-549).** The clone restored on 2026-08-10 has had the release and two imports of
+  2027-01-02 on top, and its ids switch is on. So its LittleSis ties to officials are 1,220 and all by id,
+  where prod's are about 41,500, and it holds some 32,600 `individual` rows of LittleSis's that prod has not.
+  Its `entity_connections` are of before until its own external arm runs. The way back is
+  `data:restore:littlesis-ties` over `127.0.0.1.20270102T104455Z.undo.gz`; a fresh clone also ends it.
+
 ### Data facts worth not rediscovering
 
 - **Showing LittleSis edges on officials again (FIX-1471) is two steps, not
-  one:** `WITHHOLD_OFFICIAL_EXTERNAL_EDGES = false` in
+  one,** and they come after the repair's reads hold (§LittleSis's repair): `WITHHOLD_OFFICIAL_EXTERNAL_EDGES = false` in
   `packages/db/src/withheld-edges.ts` AND a gated push of
   `scripts/fix1477-revert-withheld-edges-sql.sql` and
   `scripts/fix1577-revert-content-bearing.sql`, because `find_entity_path` and
@@ -8358,7 +8366,7 @@ take it. Each of these leaves it out of what it reads, by `isGovernorsSource`
 | the PLUM Book import (`plum-book/index.ts`) | name | give the Governor of Tennessee the post of a federal employee named Bill Lee |
 | agency-leadership, a nominee (`resolveNominee`) | nomination id, then name | list the governor beside a nominee of the name, and take the row once it held a post there |
 | agency-leadership, the heads (`officialsByQid`) | Q id | give Deb Haaland's governor's row a second Interior appointment, when it is read last |
-| LittleSis (`indexOfficialsByLastName`) | surname and first name, for the review queue only: a tie needs an id (FIX-1469), and a governor's row can be tied by its Q id | name the governor as what a queued person might be |
+| LittleSis (`indexOfficialsByLastName`) | surname and first name, only to count who shares one with an official: a tie needs an id (FIX-1469), and a governor's row can be tied by its Q id | count a person as sharing the governor's name; since cc-549 nothing of that is stored |
 | the former members' script (`buildNameIndex`) | name | print a name collision that no pass above can have |
 
 agency-leadership's recovery lookup, after an insert that failed, asks for the head's Q id
@@ -8829,6 +8837,84 @@ vote counts follow at the next 06:03Z daily.
 **The way back.** `scripts/legistar-bills-switch-off.sql` stops the weekly run. There is no undo: the
 bills, meetings and votes a run brought in stay, and so does the cursor. The states a re-read wrote stay
 too; to change what a word says, change the table and run `--states` again.
+
+### LittleSis's repair (littlesis-ties) (FIX-1469, cc-549)
+
+LittleSis's import tied a person to an official by the surname and three letters of the first name.
+Prod held 41,475 such ties on 2027-01-02, and an id bears out about 600 of them. New ties are by id since
+cc-548. The repair lets the stored ones go, and the import makes again those an id bears out.
+
+**Where it is on.** The clone, since 2027-01-02. On prod the release has not run and the switch is absent.
+
+**The switch.** `pipeline_state.littlesis_ids_apply`, exactly `{"enabled": true}`. With it on, the import moves
+a person off a `financial_entities` row when an id names an official, and ties no person to any row by the
+name: a person gets the row an earlier run made of them, else a new one
+(`packages/data/src/pipelines/littlesis/README.md` §The ids switch). The release turns it on.
+`scripts/littlesis-ids-switch-on.sql` and `-off.sql` are for afterwards.
+
+**What the release does** (`pipelines/littlesis/release.ts`), in one REPEATABLE READ transaction:
+
+1. Writes every row it will delete or change to `~/civitics-undo/littlesis/<host>.<instant>.undo.gz`, on the
+   disk before the first write. The file is the way back: keep it.
+2. Deletes the LittleSis ties to an official without `metadata.by`, and every LittleSis relationship on an official.
+3. Empties `officials.primary_source` and its two fellows where LittleSis was the source and no tie is left, then
+   lets `refresh_primary_source_for_entities` name what is there. No refresh clears the column by itself.
+4. Takes `littlesis_state` out, so the next import cannot skip, and turns the switch on.
+
+It refuses, and writes nothing, outside 35,000 to 45,000 ties, and when it finds the switch there with any value.
+It reads itself back before the commit, and vacuums the four tables after it.
+
+**On prod, in this order,** from the primary's `packages/data`. Class B.
+
+1. `pnpm run data:remediate:littlesis-ties:prod`: dry. About 41,500 ties, 76,000 relationships and 7,200 officials.
+   It takes the session's claim for the few seconds it reads.
+2. Craig's go, on those counts.
+3. `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "LittleSis ties release" --then "pnpm run data:remediate:littlesis-ties:prod -- --apply"`.
+   On the clone: 2 s to read, 1 s for the file, 1 to 3 s for the release, 4 s for the vacuums. Note the file's name.
+4. Wait for the import: the nightly's weekly block, dispatched Saturdays at 21:00Z. Nothing has to be run.
+5. The reads below. Until they hold, FIX-1471 waits.
+
+**When to run it.** On a Saturday before 21:00Z, after the crawl's last pass before that hour (they come
+about every six hours: on 2027-01-01 at 12:43Z and 18:47Z). Then `rebuild_entity_connections_external` rewrites LittleSis's edges once, after the import.
+On any other day it does so twice, once for the release and once for the import. It took 1,224 s on 12-13 and
+1,282 s on 12-20, and two walls at 1,350 s running are FIX-1412's line.
+
+**What follows by itself.** An official's page names its new source within five minutes. The search index carries the
+source from the next 06:00Z daily. LittleSis's edges on officials stay withheld throughout, and the old ones go
+when the external arm next runs.
+
+**What to read after the import.**
+
+- The run's `data_sync_log` row, `pipeline = 'littlesis'`: `complete`, `rows_failed` 0, and in `metadata` `ids_apply` true,
+  `ids_moved`, `new_rows` and `own_rows`: 528, 32,384 and 36 on the clone.
+- `SELECT (SELECT count(*) FROM public.external_source_refs WHERE source = 'littlesis' AND entity_type = 'official') AS ties, (SELECT count(*) FROM public.external_source_refs WHERE source = 'littlesis' AND entity_type = 'official' AND NOT (metadata ? 'by')) AS without_by, (SELECT count(*) FROM public.officials WHERE primary_source = 'littlesis') AS source_littlesis`.
+  The clone reads 1,220, 0 and 483. The 483 are officials an id ties and no other source row names (FIX-1607).
+- `WITH e AS (SELECT DISTINCT from_type, from_id, to_type, to_id, connection_type FROM public.external_relationships WHERE source = 'littlesis' AND (from_type = 'official' OR to_type = 'official')) SELECT count(*) AS edges, (SELECT count(*) FROM (SELECT from_id FROM e WHERE from_type = 'official' UNION SELECT to_id FROM e WHERE to_type = 'official') o) AS officials FROM e`.
+  The clone reads 12,302 on 1,085. Under 950 or over 1,250 officials, find out why before FIX-1471.
+- The external arm's wall, from `data_sync_log`'s `entity_connections_rebuild` rows. A unit of 3 s is a pass that found
+  nothing to do: read the ones with `rows` over 0.
+
+**The next imports make rows too, and that is not a fault.** Each import ties what is one relationship away from
+something already tied. On the clone the first made 32,384 rows, the second 2,030, and the ones after would make
+169, 36, 38, 10, 4 and none. No person gets two rows from that, and no tie moves. It was so before the repair.
+
+**The way back.** `pnpm run data:restore:littlesis-ties:prod -- <file.undo.gz>` is dry and says how the kept rows stand.
+The same with `--apply`, behind step 3's gate, puts them back and turns the switch off.
+
+- **Before the next import it is exact,** `officials.updated_at` aside. Compared on the clone by a hash of every column.
+- **After one, every kept row still ends as it was:** the 41,007 ties, the 75,226 relationships, the officials' source and the
+  fingerprint. What the import wrote under other keys stays. On the clone, after two imports: 528 people an id
+  moved off a `financial_entities` row and 33 it newly tied stay on their official, with 6,000 relationships; 4,739
+  more people and organizations that had no tie keep the one they got; and some 30,000 individuals' rows are left
+  with no tie.
+
+**The order with FIX-1471.** The release, the import, the external arm, the reads, and only then the two steps that
+show the edges again (§Data facts worth not rediscovering). Deleting the rows nothing points at comes after the
+external arm, if Craig wants it: an old row goes free only when its person has moved.
+
+**What it leaves.** The ties of donors, which are Craig's question, and `financial_entities.primary_source`: a row
+whose person moved to an official still reads `littlesis`. And a relationship LittleSis no longer lists stays on the
+row it was stored on.
 
 ### State campaign money, Illinois (state-campaign) (FIX-1563, cc-517, cc-523, cc-524)
 

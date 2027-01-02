@@ -10,6 +10,8 @@
  *
  * The folder holds LittleSis's two public files (util.ts has the URLs). What the
  * tables mean, and what they cannot tell: docs/audits/2027-01-02-littlesis-ties.md.
+ * That audit's first tables are of the clone before cc-549 released the officials'
+ * ties on it: run again after that, the ones on officials say what stands now.
  */
 
 import { join } from "node:path";
@@ -211,6 +213,7 @@ async function main(dir: string): Promise<void> {
   const touching = new Set<number>(), given = new Map<number, Given[]>(), jobs = new Map<number, number[]>();
   const shown: LittleSisRelationship[] = [], bothEnds = new Map<string, [number, number]>();
   const inFile = new Set<string>();
+  const listed = new Map<string, [number, number]>();
   const donorPeople = new Set(ties.filter((t) => t.type === "financial_entity").map((t) => Number(t.ls)));
   for await (const r of streamGzipJson<LittleSisRelationship>(join(dir, "relationships.json.gz"))) {
     if (r.category_id === 5) {
@@ -223,6 +226,7 @@ async function main(dir: string): Promise<void> {
     if (shouldSkipCategory(r.category_id) || !entities.has(r.entity1_id) || !entities.has(r.entity2_id)) continue;
     if (r.category_id === 1 && donorPeople.has(r.entity1_id)) jobs.set(r.entity1_id, [...(jobs.get(r.entity1_id) ?? []), r.entity2_id]);
     const a = r.entity1_id, b = r.entity2_id;
+    listed.set(String(r.id), [a, b]);
     if (byId.has(a) || byId.has(b)) shown.push(r);
     if (lostIds.has(a) && anchor(b)) touching.add(a);
     if (lostIds.has(b) && anchor(a)) touching.add(b);
@@ -334,6 +338,24 @@ async function main(dir: string): Promise<void> {
     ["ties the gifts or the employer bear out", withMoney.filter(borne).length], ["donor rows whose every tie is borne out", [...split.values()].filter(Boolean).length], ["edges on them", edgesOf(true)],
     ["donor rows with a tie that is not", [...split.values()].filter((v) => !v).length], ["edges on them", edgesOf(false)],
     ["ties where both sides have a state", withMoney.filter((t) => row.get(t.id)!.state && parseStateHint(entities.get(Number(t.ls)) ?? { id: 0, name: "", primary_ext: "Person" })).length],
+  ]);
+  // Were the unproven ties deleted, an import writes a relationship again only when both its ends
+  // are tied, or one relationship from something that is. The others stay on the donor as stored.
+  const unproven = withMoney.filter((t) => !borne(t)), released = new Set(unproven.map((t) => Number(t.ls)));
+  const stands = (p: number): boolean => !released.has(p) && (byId.has(p) || tieOf.has(p));
+  const near = new Set<number>();
+  for (const [a, b] of listed.values()) { if (stands(a)) near.add(b); if (stands(b)) near.add(a); }
+  const onDonors = await read<{ source_id: string }>(
+    "SELECT source_id FROM external_relationships WHERE source = 'littlesis' AND ((from_type = 'financial_entity' AND from_id = ANY($1::uuid[])) OR (to_type = 'financial_entity' AND to_id = ANY($1::uuid[])))",
+    [[...new Set(unproven.map((t) => t.id))]]);
+  table(`Were the ${unproven.length.toLocaleString("en-US")} ties nothing bears out deleted: the relationships on their ${new Set(unproven.map((t) => t.id)).size.toLocaleString("en-US")} donors`, [
+    ...tally(onDonors, (r) => {
+      const ends = listed.get(r.source_id);
+      if (!ends) return "stay on the donor: LittleSis no longer lists them";
+      if (!ends.some((p) => released.has(p))) return "another person's on the same row, whose tie stays";
+      return ends.every((p) => stands(p) || near.has(p)) ? "written again, on the person's own row" : "stay on the donor: nothing else we hold is near the person";
+    }),
+    ["people the next import gives a row", unproven.filter((t) => near.has(Number(t.ls))).length], ["people left with no tie", unproven.filter((t) => !near.has(Number(t.ls))).length],
   ]);
   table("LittleSis people on one donor's row", tally(tally(withMoney, (t) => t.id), ([, n]) => (n > 1 ? "rows two or more people share" : "rows one person holds")));
 

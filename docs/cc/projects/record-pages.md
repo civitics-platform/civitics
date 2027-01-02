@@ -90,6 +90,7 @@ steps:
   - {id: s5zzx, kind: cc, ref: "cc-544", title: "a body's closed bills by their last action; Illinois's monthly run built and held (FIX-1563)", done: 2027-01-02}
   - {id: s5zzz1, kind: cc, ref: "cc-546", title: "a nonprofit's officer is tied to no official by name; the stored ties' file held (FIX-1469)", done: 2027-01-02}
   - {id: s5zzz2, kind: cc, ref: "cc-548", title: "a LittleSis person is tied to an official by an id, never by the name; the repair designed on measured numbers (FIX-1469)", done: 2027-01-02}
+  - {id: s5zzz3, kind: cc, ref: "cc-549", title: "LittleSis's repair built behind a switch and rehearsed on the clone (FIX-1469)", done: 2027-01-02}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
