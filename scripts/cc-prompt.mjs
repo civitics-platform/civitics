@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// scripts/cc-prompt.mjs — `pnpm cc:prompt <n> [--start | --done]`, `pnpm cc:prompt --claim`
+// scripts/cc-prompt.mjs — `pnpm cc:prompt <n> [--start | --done]`, `--claim`, `--stamp`
 //
 // `/cc` Steps 1, 2 and 4 as one command (FIX-1242); and how a new prompt gets its number.
 //
@@ -39,17 +39,26 @@
 //                               every report on origin/main as last fetched. Two
 //                               writers never get the same one. The claim stays: it
 //                               keeps the number until the prompt is there.
+//   pnpm cc:prompt --stamp <n>  For the same writer, last (cc-551): put the clock's time
+//                               for every {{now}} in that prompt, and print it. While one
+//                               is left, `cc:prompt <n>` gives a problem, and the runner
+//                               starts no prompt with a problem. One in backticks or in a
+//                               code block is text, and stays.
+//   pnpm cc:prompt --stamp --file <path>
+//                               The same for another file in the prompts folder. The path
+//                               is read from that folder; one outside it is refused.
 //
 // A prompt with no front matter (everything before cc-171) is legal: it prints
 // `front_matter: null` and a problem line saying so, and exits 0.
 
-import { readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { basename } from "node:path";
+import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseFrontMatter } from "./cc-verify.mjs";
 import { loadCcConfig, findPromptFiles, runningMarkerPath, projectPath, reportPath } from "./lib/cc-config.mjs";
 import { claimNumber, trunkReportNumbers } from "./lib/cc-number.mjs";
+import { TOKEN, holdsToken, stampOf, stampText } from "./lib/cc-stamp.mjs";
 import { splitFrontMatter, headingTitle, checkPromptFrontMatter, parseWhen, whenStatus } from "./lib/cc-front-matter.mjs";
 
 /**
@@ -71,6 +80,7 @@ export function readPrompt(text, { n, lanes, desks, projectExists, nowMs = Date.
     }
   }
   const { abort, problems } = checkPromptFrontMatter(fm, { n, lanes, desks, projectExists });
+  if (holdsToken(text)) problems.push(`the text holds ${TOKEN}: pnpm cc:prompt --stamp ${n ?? "<n>"} after the last edit`);
   const out = { front_matter: fm, title: headingTitle(text), abort, problems: [...extra, ...problems] };
   const w = parseWhen(fm?.when);
   const status = w.kind === "none" ? null : whenStatus(w, { nowMs, reportFinishedMs });
@@ -159,15 +169,60 @@ export function teardownLine(markerWorktree, mainRoot) {
 /** What `--done` prints in place of the teardown line when the CC runner started the run (cc-534). */
 export const RUNNER_ENDS_IT = "started by the runner: end here — the runner renders the board and sweeps this worktree";
 
+/** The one prompt file of a number: { file }, or { problem } for none and for more than one. */
+function onePrompt(n, cfg) {
+  const files = findPromptFiles(n, cfg);
+  if (files.length === 0) return { problem: `No cc-prompt-${n}-*.md in ${cfg.promptsDir}. Check the number, or pass the path directly.` };
+  if (files.length > 1) return { problem: `cc:prompt — ${files.length} prompt files for cc-${n}; which one?\n${files.map((f) => `  ${f.path}`).join("\n")}` };
+  return { file: files[0] };
+}
+
+/** `name` as a file in the prompts folder, by where the two really are: { path }, or { problem }. */
+function inFolder(name, { promptsDir }) {
+  const path = resolve(promptsDir, name);
+  let inside;
+  try {
+    inside = relative(realpathSync.native(promptsDir), realpathSync.native(path));
+  } catch {
+    return { problem: `cc:prompt — there is no ${path}` };
+  }
+  if (!inside || isAbsolute(inside) || inside === ".." || inside.startsWith(`..${sep}`)) {
+    return { problem: `cc:prompt — ${path} is not in the prompts folder (${promptsDir}), and --stamp writes nowhere else` };
+  }
+  return { path };
+}
+
+/** `--stamp <n>` and `--stamp --file <path>`. Returns the exit code. */
+function stamp(args, cfg) {
+  const named = args[0] === "--file" ? inFolder(args[1], cfg) : onePrompt(args[0], cfg);
+  if (named.problem) {
+    process.stderr.write(`${named.problem}\n`);
+    return 1;
+  }
+  const path = named.path ?? named.file.path;
+  const now = stampOf(Date.now());
+  const { text, count } = stampText(readFileSync(path, "utf8"), now);
+  if (count) writeFileSync(path, text, "utf8");
+  console.log(count ? `cc:prompt — ${now}: ${count} replaced in ${basename(path)}` : `cc:prompt — no ${TOKEN} to replace in ${basename(path)}`);
+  return 0;
+}
+
 function main() {
   const argv = process.argv.slice(2);
+  if (argv.includes("--stamp")) {
+    const args = argv.filter((a) => a !== "--stamp");
+    const fits = args[0] === "--file" ? args.length === 2 && args[1] : args.length === 1 && /^\d+$/.test(args[0]);
+    if (fits) return stamp(args, loadCcConfig());
+    process.stderr.write("Usage: pnpm cc:prompt --stamp <n>  ·  pnpm cc:prompt --stamp --file <path in the prompts folder>\n");
+    return 1;
+  }
   const n = argv.find((a) => /^\d+$/.test(a));
   const start = argv.includes("--start");
   const done = argv.includes("--done");
   const anyway = argv.includes("--anyway");
   const claim = argv.includes("--claim");
   if (claim ? argv.length !== 1 : !n || (start && done)) {
-    process.stderr.write("Usage: pnpm cc:prompt <n> [--start [--anyway] | --done]  ·  pnpm cc:prompt --claim\n");
+    process.stderr.write("Usage: pnpm cc:prompt <n> [--start [--anyway] | --done]  ·  pnpm cc:prompt --claim  ·  pnpm cc:prompt --stamp <n> | --file <path>\n");
     return 1;
   }
   const cfg = loadCcConfig();
@@ -200,18 +255,11 @@ function main() {
     return 0;
   }
 
-  const files = findPromptFiles(n, cfg);
-  if (files.length === 0) {
-    process.stderr.write(`No cc-prompt-${n}-*.md in ${cfg.promptsDir}. Check the number, or pass the path directly.\n`);
+  const { file, problem } = onePrompt(n, cfg);
+  if (problem) {
+    process.stderr.write(`${problem}\n`);
     return 1;
   }
-  if (files.length > 1) {
-    process.stderr.write(
-      `cc:prompt — ${files.length} prompt files for cc-${n}; which one?\n${files.map((f) => `  ${f.path}`).join("\n")}\n`,
-    );
-    return 1;
-  }
-  const file = files[0];
   const read = readPrompt(readFileSync(file.path, "utf8"), {
     n: Number(n),
     lanes: cfg.lanes,

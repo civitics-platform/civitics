@@ -57,6 +57,11 @@
 // as the first statement inside the --single-transaction wrapper, on --local
 // and --prod alike. Not passed: no timeout line, the read is as it was.
 //
+// cc-551 — --columns <table>, with --local alone: the name, type and nullability
+// of each column of that public table, in order; exit 1 when there is no such
+// table. So a query on the clone names a column that is there. Refused with
+// --prod. Its query and its answer are scripts/lib/db-query-columns.mjs.
+//
 // The prelude lives in scripts/lib/db-query-prelude.mjs (tested by
 // scripts/test-db-query.mjs).
 
@@ -65,6 +70,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildPrelude, claimantProblem, headerLine, targetLabel, timeoutProblem } from "./lib/db-query-prelude.mjs";
+import { columnsAnswer, columnsProblem, columnsSql } from "./lib/db-query-columns.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ENV_FILE = join(ROOT, ".env.local.prod");
@@ -81,6 +87,7 @@ function usage(msg) {
     "  node scripts/db-query.mjs --prod   \"SELECT ...\"      (read-only, enforced)\n" +
     "  node scripts/db-query.mjs --prod   --file path/to/q.sql\n" +
     "  node scripts/db-query.mjs --local  --call \"CALL public.some_proc();\"\n" +
+    "  node scripts/db-query.mjs --local  --columns <table>   (each column: name, type, null or not)\n" +
     "Options: --raw (unaligned, tuples-only: psql -At), --csv, --file <path>.\n" +
     "  --call            autocommit (no --single-transaction) so a COMMITting\n" +
     "                    PROCEDURE can run. Local by default; --prod --call also\n" +
@@ -117,6 +124,7 @@ let timeout = "60min";      // statement_timeout used by --call
 let timeoutGiven = false;   // FIX-1438: a read applies --timeout only when it was passed
 let yesIMeanProd = false;   // the --prod --call gate
 let claimant = null;        // FIX-1213: the supervised session's reason, for the guard
+let columns = null;         // cc-551: the table whose columns are asked for
 const sqlParts = [];
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -129,11 +137,17 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--timeout") { timeout = argv[++i]; timeoutGiven = true; }
   else if (a === "--yes-i-mean-prod") yesIMeanProd = true;
   else if (a === "--claimant") claimant = argv[++i] ?? "";
+  else if (a === "--columns") columns = argv[++i] ?? "";
   else if (a === "--help" || a === "-h") usage();
   else sqlParts.push(a);
 }
 if (!target) usage("must pass --local or --prod");
-if (!file && sqlParts.length === 0) usage("no SQL given (positional string or --file)");
+if (columns !== null) {
+  const others = [[file, "--file"], [call, "--call"], [timeoutGiven, "--timeout"], [raw, "--raw"], [csv, "--csv"], [claimant !== null, "--claimant"], [sqlParts.length, "a query"]];
+  const problem = columnsProblem({ table: columns, target, others: others.filter(([given]) => given).map(([, name]) => name) });
+  if (problem) usage(problem);
+}
+if (columns === null && !file && sqlParts.length === 0) usage("no SQL given (positional string or --file)");
 if (file && sqlParts.length > 0) usage("pass EITHER a SQL string OR --file, not both");
 
 // FIX-791: --call always sets a statement_timeout (60min unless given).
@@ -194,11 +208,13 @@ if (target === "local") {
 // stops the batch rather than plodding on.
 const psqlArgs = ["-v", "ON_ERROR_STOP=1"];
 if (!call) psqlArgs.push("--single-transaction");
-if (raw) psqlArgs.push("-At");
+if (raw || columns !== null) psqlArgs.push("-At");
 if (csv) psqlArgs.push("--csv");
 
 let sqlText;
-if (file) {
+if (columns !== null) {
+  sqlText = columnsSql(columns);
+} else if (file) {
   const fpath = isAbsolute(file) ? file : join(process.cwd(), file);
   if (!existsSync(fpath)) usage(`--file not found: ${fpath}`);
   sqlText = readFileSync(fpath, "utf8");
@@ -234,7 +250,8 @@ if (call && target === "prod") {
   console.error("[db-query] proceeding.");
 }
 const res = spawnSync("psql", [url, ...psqlArgs], {
-  stdio: ["pipe", "inherit", "inherit"],
+  stdio: ["pipe", columns === null ? "inherit" : "pipe", "inherit"],
+  encoding: "utf8",
   input: stdin,
   shell: process.platform === "win32",
 });
@@ -242,5 +259,10 @@ if (res.error) {
   console.error(`[db-query] failed to launch psql: ${res.error.message}`);
   console.error("[db-query] is psql on PATH? (it ships with the Supabase CLI / postgres client)");
   process.exit(1);
+}
+if (columns !== null && res.status === 0) {
+  const { ok, lines } = columnsAnswer(res.stdout, columns);
+  (ok ? console.log : console.error)(lines.join("\n"));
+  process.exit(ok ? 0 : 1);
 }
 process.exit(res.status ?? 1);

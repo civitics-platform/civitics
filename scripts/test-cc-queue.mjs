@@ -442,6 +442,16 @@ eq("one dry tick, whole", dryOnce.split("\n"), [
 eq("it started nothing, wrote no marker and took no lock", [w.started(), ["cc-900.launch", "runner/watch.lock"].filter(w.has), w.log().map((l) => l.action)], [[], [], ["start cc-900"]]);
 eq("without --dry-run it is as dry, and says why", [(await w.cc("watch --once")).includes("dry (there is no runner.live file; minCc is not set in config.json)"), w.started()], [true, []]);
 
+w = world();
+const unstampedFile = join(w.dir, "cc-prompt-900-x.md");
+const unstamped = readFileSync(unstampedFile, "utf8");
+writeFileSync(unstampedFile, `${unstamped}\nRevised in place at {{now}}.\n`);
+const stampHold = "the text holds {{now}}: pnpm cc:prompt --stamp 900 after the last edit";
+eq("a prompt whose writer has not stamped it is held (cc-551)", [(await w.cc("watch --once")).split("\n").at(-1).slice(14), await w.cc("launch 900"), w.started()], [`cc-900   held  ${stampHold}`, `REFUSED cc-900 was not started: it is held (${stampHold})`, []]);
+writeFileSync(unstampedFile, `${unstamped}\nRevised in place at Thu 12-31 04:00 PST (12:00Z). The token is \`{{now}}\`.\n`);
+await w.cc("watch --once");
+eq("and once it has, it starts", w.started().length, 1);
+
 /** Run watch for as many ticks as there are steps; each step changes the world between two ticks. */
 async function ticks(x, line, steps) {
   const blocks = [];

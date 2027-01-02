@@ -10,7 +10,7 @@ two. (FIX-1175, FIX-1242, FIX-1243.)
 |---|---|---|
 | Prompt template and standing rules | [PROMPT_TEMPLATE.md](PROMPT_TEMPLATE.md) | read by every run |
 | The run command | `.claude/commands/cc.md` | `/cc <n>` in Claude Code |
-| Prompts, written by Cowork | `../Claude/civitics/cc-prompt-<n>-*.md`, outside the repo | `pnpm cc:prompt <n> [--start\|--done]` · `--claim` takes the next number above every prompt, every `cc-<n>.*` file and every report on `origin/main` |
+| Prompts, written by Cowork | `../Claude/civitics/cc-prompt-<n>-*.md`, outside the repo | `pnpm cc:prompt <n> [--start\|--done]` · `--claim` takes the next number above every prompt, every `cc-<n>.*` file and every report on `origin/main` · `--stamp <n>` and `--stamp --file <path>` put the clock's time for each `{{now}}`; a prompt that holds one does not start |
 | A direct FIX run: a stub (`kind: fix`) whose spec is the FIX's own bullet | the stub is `../Claude/civitics/cc-prompt-<n>-fix<id>-direct.md`; its contract is [DIRECT_FIX.md](DIRECT_FIX.md); how to tag and untag one is in [OPERATIONS.md](../OPERATIONS.md) §The CC runner | `pnpm cc:stub fix <FIX-id> [--desk <desk>]` · `pnpm cc:stub:test` |
 | A review of a desk's reports: the contract a review session follows | [REVIEW.md](REVIEW.md); the command is `.claude/commands/cc-review.md`; how the runner starts one is in [OPERATIONS.md](../OPERATIONS.md) §The CC runner | `/cc-review <desk>` in Claude Code · `pnpm cc:runner review <desk>` |
 | The desks' record: handoffs, a copy of Cowork's memory, lessons | `../Claude/civitics/desk/`; its `README.md` says who writes what | read and written by a review |

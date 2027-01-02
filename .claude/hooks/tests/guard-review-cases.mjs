@@ -104,6 +104,7 @@ export function reviewCases({ F, T, R }) {
     ["deny", "file", "cc:prompt --start", sh(`pnpm cc:prompt 540 --start`)],
     ["deny", "file", "cc:prompt --done, by path", sh(`node scripts/cc-prompt.mjs 540 --done`)],
     ["pass", "file", "cc:prompt, and --claim", sh(`pnpm cc:prompt 540; pnpm cc:prompt --claim`)],
+    ["pass", "file", "cc:prompt --stamp, of a prompt and of a file", sh(`pnpm cc:prompt --stamp 540; pnpm cc:prompt --stamp --file desk/handoffs/ops/h.md`)],
 
     // ── git ──
     ["pass", "git", "the reads on the list", sh(

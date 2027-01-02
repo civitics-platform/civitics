@@ -15,13 +15,14 @@
 // whole, in a folder of this test's own.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseFrontMatter, verifyReport, loadReportFrontMatter, PASS, FAIL, UNCHECKED } from "./cc-verify.mjs";
 import { renderSidecar } from "./cc-report-json.mjs";
 import { readPrompt, markerBody, teardownLine, startDecision } from "./cc-prompt.mjs";
+import { holdsToken, stampOf, stampText } from "./lib/cc-stamp.mjs";
 import { parseDoneLog, deriveStatus } from "./lib/fix-status.mjs";
 import { loadCcConfig } from "./lib/cc-config.mjs";
 
@@ -551,6 +552,68 @@ console.log("\nwhen_status and startDecision (cc:prompt --start, FIX-1451):");
   const dAnyway = startDecision({ status: onDep.when_status, anyway: true, ...mk });
   assertEq("--anyway → the marker, and says why it was early", [dAnyway.ok, dAnyway.line, JSON.parse(dAnyway.marker ?? "null")?.cc], [true, "cc:prompt — started early (--anyway): waits on cc-303", 171]);
   assertEq("`any` and an `at` never refuse", [startDecision({ status: withWhen("any").when_status, ...mk }).ok, startDecision({ status: withWhen("2026-12-01").when_status, ...mk }).ok], [true, true]);
+}
+
+console.log("\ncc:prompt --stamp: a time is stamped, never typed (cc-551):");
+{
+  const PST = "America/Los_Angeles";
+  const stamped = (iso, zone = PST) => stampOf(Date.parse(iso), zone);
+  assertEq("the form the headers have", stamped("2027-01-02T21:05:59Z"), "Sat 01-02 13:05 PST (21:05Z)");
+  assertEq("with UTC's day where that is another one", stamped("2027-01-02T01:37:00Z"), "Fri 01-01 17:37 PST (01:37Z 01-02)");
+  assertEq("on either side of UTC's midnight", ["2027-01-01T23:59:59Z", "2027-01-02T00:00:00Z"].map((t) => stamped(t)), ["Fri 01-01 15:59 PST (23:59Z)", "Fri 01-01 16:00 PST (00:00Z 01-02)"]);
+  assertEq("its own midnight is 00:00; in summer the zone has its summer name; in UTC one day", [stamped("2027-01-02T08:00:00Z"), stamped("2027-07-01T19:00:00Z"), stamped("2027-01-02T01:37:00Z", "UTC")], ["Sat 01-02 00:00 PST (08:00Z)", "Thu 07-01 12:00 PDT (19:00Z)", "Sat 01-02 01:37 UTC (01:37Z)"]);
+
+  const put = (text) => stampText(text, "NOW");
+  assertEq("every one is replaced, and the line ends stay", put("a {{now}}\r\nb {{now}}\r\n"), { text: "a NOW\r\nb NOW\r\n", count: 2 });
+  /** Text about the token: it is neither stamped nor a problem. */
+  const code = ["a `{{now}}` b", "``x ` {{now}}``", "two lines of `a span\nwith {{now}}` in it", "```\n{{now}}\n```\n", "~~~yaml\n{{now}}\n```\n{{now}}\n~~~\n", "- item\n  ```bash\n  echo {{now}}\n  ```\n", "- ```\n  {{now}}\n  ```\n", "an open fence\n```\n{{now}}\n"];
+  for (const text of code) assertEq(`left as it is: ${JSON.stringify(text)}`, [put(text), holdsToken(text)], [{ text, count: 0 }, false]);
+  /** A backtick that closes nothing hides nothing. */
+  const prose = ["a ` b {{now}}", "one ` here\n\n{{now}} and ` there", "- one ` here\n- {{now}} and ` there", "```\nx\n```\n{{now}}", "```inline``` {{now}}", "**Written {{now}} by x**", "`a` {{now}} `b`"];
+  for (const text of prose) assertEq(`stamped: ${JSON.stringify(text)}`, put(text), { text: text.replace("{{now}}", "NOW"), count: 1 });
+  assertEq("beside one in backticks, only the other", put("`{{now}}` is {{now}}, as `{{now}}` says"), { text: "`{{now}}` is NOW, as `{{now}}` says", count: 1 });
+
+  const unstamped = `${PROMPT_FM}\n**Written {{now}}.**\n`;
+  const PROBLEM = (n) => `the text holds {{now}}: pnpm cc:prompt --stamp ${n} after the last edit`;
+  assertEq("a prompt that holds one has a problem, and no abort", [readPrompt(unstamped, pOpts).problems, readPrompt(unstamped, pOpts).abort], [[PROBLEM(171)], null]);
+  assertEq("one that only writes about it has none", readPrompt(`${PROMPT_FM}\nWrite `+"`{{now}}`.\n", pOpts).problems, []);
+
+  const top = mkdtempSync(join(tmpdir(), "cc-stamp-test-"));
+  const dir = join(top, "prompts");
+  mkdirSync(join(dir, "desk"), { recursive: true });
+  const script = fileURLToPath(new URL("./cc-prompt.mjs", import.meta.url));
+  const call = (...args) => {
+    const r = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, CIVITICS_CC_PROMPTS_DIR: dir } });
+    return [r.status, r.stdout.trim(), r.stderr.trim()];
+  };
+  const name = "cc-prompt-900-x.md";
+  const body = `---\ncc: 900\nlane: hygiene\nwhen: any\n---\n# cc-900 — x\n\n**Written {{now}}.** Revised in place at {{now}}.\n\nThe token is \`{{now}}\`.\n`;
+  writeFileSync(join(dir, name), body);
+  assertEq("cc:prompt <n> names the problem, exit 0", (([status, out]) => [status, JSON.parse(out).problems])(call("900")), [0, [PROBLEM(900)]]);
+  const [status, out] = call("--stamp", "900");
+  const STAMP = /(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d\d-\d\d \d\d:\d\d \S+ \(\d\d:\d\dZ(?: \d\d-\d\d)?\)/;
+  const time = STAMP.exec(out)?.[0];
+  assertEq("--stamp prints the time and how many", [status, out], [0, `cc:prompt — ${time}: 2 replaced in ${name}`]);
+  const after = readFileSync(join(dir, name), "utf8");
+  assertEq("both got that one time, and the one in backticks is as it was", after, body.replace("Written {{now}}", `Written ${time}`).replace("at {{now}}", `at ${time}`));
+  assertEq("the problem is gone", JSON.parse(call("900")[1]).problems, []);
+  assertEq("stamped again it changes nothing, and says so, exit 0", [call("--stamp", "900"), readFileSync(join(dir, name), "utf8") === after], [[0, `cc:prompt — no {{now}} to replace in ${name}`, ""], true]);
+
+  writeFileSync(join(dir, "desk/for-craig.md"), "## ops — {{now}}\n");
+  writeFileSync(join(top, "outside.md"), "{{now}}\n");
+  mkdirSync(join(top, "prompts-2"));
+  writeFileSync(join(top, "prompts-2/beside.md"), "{{now}}\n");
+  assertTrue("--file: a path in the folder, read from it", call("--stamp", "--file", "desk/for-craig.md")[0] === 0 && STAMP.test(readFileSync(join(dir, "desk/for-craig.md"), "utf8")));
+  writeFileSync(join(dir, "desk/h.md"), "{{now}}\n");
+  assertTrue("or a whole path", call("--stamp", "--file", join(dir, "desk/h.md"))[1].endsWith(": 1 replaced in h.md"));
+  for (const path of ["../outside.md", join(top, "outside.md"), "desk/../../outside.md", "../prompts-2/beside.md", "."]) {
+    const r = call("--stamp", "--file", path);
+    assertTrue(`refused, outside the folder: ${path.replace(top, "TOP")}`, r[0] === 1 && r[1] === "" && /is not in the prompts folder/.test(r[2]), JSON.stringify(r));
+  }
+  assertEq("and nothing was written there", ["outside.md", "prompts-2/beside.md"].map((f) => readFileSync(join(top, f), "utf8")), ["{{now}}\n", "{{now}}\n"]);
+  assertEq("no such file, no such prompt", [call("--stamp", "--file", "desk/none.md"), call("--stamp", "901")].map(([s, o, e]) => [s, o, /there is no |No cc-prompt-901/.test(e)]), [[1, "", true], [1, "", true]]);
+  assertEq("anything else is the usage line", [["--stamp"], ["--stamp", "900", "--start"], ["--stamp", "--file"], ["--stamp", "--file", "desk/h.md", "900"], ["--stamp", "--claim"]].map((a) => call(...a)).map(([s, , e]) => [s, e.startsWith("Usage: pnpm cc:prompt --stamp")]), Array(5).fill([1, true]));
+  rmSync(top, { recursive: true, force: true });
 }
 
 console.log("\nteardownLine (cc:prompt --done, cc-190):");

@@ -618,6 +618,7 @@ that is reached. It is drawn when
 ### What holds a prompt back
 
 - It is not `unattended-ok`, or its posture is not `code-only` or `prod-reads`, or its front matter has a problem.
+- Its text still holds `{{now}}`: whoever writes it has not finished. `pnpm cc:prompt --stamp <n>` puts the time there.
 - It is a plan-step stub (`kind: step`), which is not built yet.
 - Something is in flight, whoever started it, and neither prompt names the other in `concurrent_with`.
 - `maxParallel` runs that the runner started are in flight.

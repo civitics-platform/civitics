@@ -5,6 +5,9 @@
 // front of the caller's SQL). Dependency-free, no database, same shape as the
 // other scripts/test-*.mjs suites.
 
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { columnsAnswer, columnsProblem, columnsSql } from "./lib/db-query-columns.mjs";
 import { buildPrelude, claimantProblem, sqlLiteral, targetLabel, headerLine, timeoutProblem } from "./lib/db-query-prelude.mjs";
 
 let pass = 0;
@@ -120,6 +123,26 @@ console.log("db-query — the first line (FIX-1301)");
   const localCall = headerLine({ label: targetLabel({ target: "local", readOnly: false }), call: true, timeout: "60min" });
   check("--local --call is LOCAL + CALL MODE",
     localCall === "[db-query] LOCAL (127.0.0.1:54322) — CALL MODE (autocommit, statement_timeout=60min)", JSON.stringify(localCall));
+}
+
+console.log("db-query — --columns (cc-551)");
+{
+  const votes = JSON.stringify([{ name: "id", type: "uuid", not_null: true }, { name: "vote_question", type: "text", not_null: false }]);
+  const known = columnsAnswer(`${votes}\r\n`, "votes");
+  check("a known table: name, type and nullability, in the order they came", known.ok && known.lines.join("\n") === "id             uuid  not null\nvote_question  text  null", JSON.stringify(known));
+  const unknown = columnsAnswer("[]\n", "public.vote");
+  check("an unknown one says so, and is not ok", !unknown.ok && unknown.lines.join() === "no table or view public.vote on the local clone", JSON.stringify(unknown));
+  const sql = columnsSql("votes");
+  check("the query asks for that table of public alone, in the table's order", /relnamespace = 'public'::regnamespace AND c\.relname = 'votes'/.test(sql) && /ORDER BY a\.attnum/.test(sql), sql);
+  check("public. in front is the same table", columnsSql("public.votes") === sql);
+  check("a quote in the name stays in the literal", columnsSql("x'; DROP TABLE votes; --").includes("c.relname = 'x''; DROP TABLE votes; --'"));
+  check("--local alone is fine", columnsProblem({ table: "votes", target: "local" }) === null);
+  check("--prod is refused", /local clone only/.test(columnsProblem({ table: "votes", target: "prod" })));
+  check("so are a query, --file and --call beside it, and no name", [{ others: ["a query"] }, { others: ["--call"] }, { table: "" }, { table: "--raw" }].every((o) => columnsProblem({ table: "votes", target: "local", ...o }) !== null));
+  // The command itself, as far as its refusals: each comes before it looks for a database.
+  const cli = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("./db-query.mjs", import.meta.url)), ...args], { encoding: "utf8", env: { ...process.env, PATH: "" } });
+  const refusals = [cli("--prod", "--columns", "votes"), cli("--local", "--columns", "votes", "SELECT 1"), cli("--local", "--columns")];
+  check("the command refuses all three, exit 2, and connects to nothing", refusals.every((r) => r.status === 2 && r.stdout === "" && /^\[db-query\] --columns/.test(r.stderr) && !/\[db-query\] (LOCAL|PROD)/.test(r.stderr)), JSON.stringify(refusals.map((r) => [r.status, r.stderr.split("\n")[0]])));
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
