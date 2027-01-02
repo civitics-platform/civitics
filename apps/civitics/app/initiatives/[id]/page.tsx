@@ -14,6 +14,7 @@ import { CommentHighlightsStrip } from "../../components/CommentHighlightsStrip"
 import { getSlowMode } from "@/lib/slow-mode";
 import { withDbTimeout } from "@/lib/supabase-check";
 import { canonicalForEntity } from "@/lib/canonical";
+import { clerksWord } from "@/lib/proposal-detail/status";
 import { INITIATIVE_STAGE_KINDS, type InitiativeStage } from "@civitics/db";
 import { QualityGate } from "./components/QualityGate";
 import { SignaturePanel } from "./components/SignaturePanel";
@@ -274,6 +275,8 @@ export default async function InitiativeDetailPage({
         title:              p.title,
         short_title:        p.short_title,
         status:             p.status,
+        // cc-542: a city's bill prints its clerk's own word.
+        clerks_word:        clerksWord(meta),
         bill_number:        bd?.bill_number ?? null,
         regulations_gov_id: meta.regulations_gov_id ?? null,
         congress_gov_url:   meta.congress_gov_url ?? null,
@@ -541,7 +544,9 @@ export default async function InitiativeDetailPage({
                       <span className="font-medium text-ink-soft line-clamp-2">
                         {p.bill_number ? `${p.bill_number} · ` : ""}{p.short_title ?? p.title}
                       </span>
-                      <span className="mt-0.5 block capitalize text-ink-soft/70">{p.status?.replace(/_/g, " ")}</span>
+                      <span className={`mt-0.5 block text-ink-soft/70 ${p.clerks_word ? "" : "capitalize"}`}>
+                        {p.clerks_word ?? p.status?.replace(/_/g, " ")}
+                      </span>
                     </a>
                   ))}
                 </div>

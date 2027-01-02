@@ -7,6 +7,7 @@ import { EntityTags, type EntityTag } from "../../components/tags/EntityTags";
 import { ProposalShareButton } from "./ProposalShareButton";
 import { SyntheticMark } from "../../components/integrity/Synthetic";
 import { proposalTypeLabel } from "@/lib/proposal-detail/labels";
+import { proposalStatusBadge } from "@/lib/proposal-detail/status";
 
 export type ProposalCardData = {
   id: string;
@@ -25,24 +26,6 @@ export type ProposalCardData = {
   agency_name?: string | null;
   ai_summary?: string | null;
   tags?: EntityTag[];
-};
-
-// Status gradient on the token palette: amber (open) → civic-blue (in
-// progress) → green-ink (enacted) → accent (failed) → neutral (closed).
-// passed-both-chambers uses ink outline — no purple/violet token by design.
-const STATUS_BADGE: Record<string, { label: string; color: string }> = {
-  open_comment:         { label: "Open for Comment", color: "bg-amber/25 text-ink border-amber/60" },
-  introduced:           { label: "Introduced",       color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  in_committee:         { label: "In Committee",     color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  passed_committee:     { label: "Passed Committee", color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  floor_vote:           { label: "Floor Vote",       color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  passed_chamber:       { label: "Passed Chamber",   color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  passed_both_chambers: { label: "Passed Both",      color: "border-ink/40 text-ink" },
-  signed:               { label: "Signed",           color: "bg-green-ink/10 text-green-ink border-green-ink/25" },
-  enacted:              { label: "Enacted",          color: "bg-green-ink/10 text-green-ink border-green-ink/25" },
-  failed:               { label: "Failed",           color: "bg-accent/10 text-accent border-accent/25" },
-  withdrawn:            { label: "Withdrawn",        color: "bg-ink/5 text-ink-soft border-rule" },
-  comment_closed:       { label: "Comment Closed",   color: "bg-ink/5 text-ink-soft border-rule" },
 };
 
 function formatDate(iso: string | null): string {
@@ -64,10 +47,7 @@ function isOpenForComment(p: ProposalCardData): boolean {
 
 /** `tags` stands in for the proposal's own, for a page that is sent before they are read (cc-513). */
 export function ProposalCard({ proposal, tags }: { proposal: ProposalCardData; tags?: ReactNode }) {
-  const statusBadge = STATUS_BADGE[proposal.status] ?? {
-    label: proposal.status,
-    color: "bg-ink/5 text-ink-soft border-rule",
-  };
+  const statusBadge = proposalStatusBadge(proposal);
   // FIX-1447 (D8): the shared label; the card has no bill number, so a federal
   // nomination reads "Appointment" here.
   const typeLabel = proposalTypeLabel(proposal.type, { metadata: proposal.metadata });

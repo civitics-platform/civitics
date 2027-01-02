@@ -25,6 +25,7 @@ import { PrintLetterhead, PrintProvenance } from "../../components/print/PrintRe
 import { EntityTags, type EntityTag } from "../../components/tags/EntityTags";
 import { Icon } from "@civitics/graph";
 import { proposalTypeLabel } from "@/lib/proposal-detail/labels";
+import { proposalStatusBadge } from "@/lib/proposal-detail/status";
 import {
   OFFICIAL_ROLL_COLUMNS,
   groupMembers,
@@ -90,7 +91,7 @@ export async function generateMetadata(
 
   const description = data.summary_plain
     ? data.summary_plain.slice(0, 160)
-    : `${data.type} · ${data.status}`;
+    : `${data.type} · ${proposalStatusBadge(data).label}`;
   // FIX-1447 (D5): "HR 1 — <title>" when a number exists and the title is not it.
   // FIX-1462 (B2): the title is the page's heading — the shorter of the stored
   // and short titles. The ref read is cached; the page reuses it.
@@ -135,28 +136,6 @@ type RelatedProposal = {
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-// Status gradient on the token palette: amber (open) → civic-blue (in
-// progress) → green-ink (enacted) → accent (failed) → neutral (closed).
-// passed-both-chambers uses ink outline — no purple/violet token by design.
-const STATUS_BADGE: Record<string, { label: string; color: string }> = {
-  open_comment:         { label: "Open for Comment", color: "bg-amber/25 text-ink border-amber/60" },
-  introduced:           { label: "Introduced",       color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  in_committee:         { label: "In Committee",     color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  passed_committee:     { label: "Passed Committee", color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  floor_vote:           { label: "Floor Vote",       color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  passed_chamber:       { label: "Passed Chamber",   color: "bg-civic-blue/10 text-civic-blue border-civic-blue/25" },
-  passed_both_chambers: { label: "Passed Both",      color: "border-ink/40 text-ink" },
-  signed:               { label: "Signed",           color: "bg-green-ink/10 text-green-ink border-green-ink/25" },
-  enacted:              { label: "Enacted",          color: "bg-green-ink/10 text-green-ink border-green-ink/25" },
-  failed:               { label: "Failed",           color: "bg-accent/10 text-accent border-accent/25" },
-  withdrawn:            { label: "Withdrawn",        color: "bg-ink/5 text-ink-soft border-rule" },
-  comment_closed:       { label: "Comment Closed",   color: "bg-ink/5 text-ink-soft border-rule" },
-  vetoed:               { label: "Vetoed",           color: "bg-accent/10 text-accent border-accent/25" },
-  veto_overridden:      { label: "Veto Overridden",  color: "bg-green-ink/10 text-green-ink border-green-ink/25" },
-  tabled:               { label: "Tabled",           color: "bg-ink/5 text-ink-soft border-rule" },
-  final_rule:           { label: "Final Rule",       color: "bg-ink/5 text-ink-soft border-rule" },
-};
 
 const VOTE_STYLES: Record<string, { label: string; color: string }> = {
   yes:        { label: "Yes",        color: "bg-green-ink/10 text-green-ink border-green-ink/25" },
@@ -233,7 +212,7 @@ export default async function ProposalDetailPage({
     is_synthetic:       proposalRow.is_synthetic ?? false,
   };
   const open = isOpenForComment(p);
-  const statusBadge = STATUS_BADGE[p.status] ?? { label: p.status, color: "bg-ink/5 text-ink-soft border-rule" };
+  const statusBadge = proposalStatusBadge(p);
   const typeLabel = proposalTypeLabel(p.type, { billNumber: bd?.bill_number, metadata: rawMeta });
   const agencyAcronym = p.metadata?.agency_id ?? null;
   const docType = p.metadata?.document_type ?? null;
@@ -1034,7 +1013,7 @@ export default async function ProposalDetailPage({
                 </h2>
                 <div className="space-y-2">
                   {related.map((r) => {
-                    const rStatus = STATUS_BADGE[r.status] ?? { label: r.status, color: "bg-ink/5 text-ink-soft border-rule" };
+                    const rStatus = proposalStatusBadge(r);
                     const rAgency = r.metadata?.agency_id ?? null;
                     return (
                       <a

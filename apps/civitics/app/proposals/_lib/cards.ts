@@ -31,7 +31,7 @@ export type ProposalRow = {
 };
 
 /** All of `metadata` a card prints or names its type by. The strip's cards are sent to the browser whole, so the rest of it stays here. */
-const CARD_METADATA = ["agency_id", "document_type", "court", "legistar_matter_type"] as const;
+const CARD_METADATA = ["agency_id", "document_type", "court", "legistar_matter_type", "legistar_client", "legistar_status"] as const;
 
 /** regulations_gov_id, congress_gov_url and comment_period_end live in proposals.metadata; the card wants them flat. */
 function toCard(r: ProposalRow): ProposalCardData {

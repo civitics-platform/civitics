@@ -33,6 +33,7 @@ import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { canonicalForEntity } from "@/lib/canonical";
 import { recentVoteLines, recentVoteRows, type RecentVote } from "@/lib/institution-recent-votes";
 import { theseBillsLine } from "@/lib/newest-bill";
+import { proposalStatusBadge } from "@/lib/proposal-detail/status";
 import { readOnRecord, recordEndsLine, recordMonth } from "@/lib/record-ends";
 import { agencySpendingBox } from "@/lib/federal-spending";
 import { PartialAwardsNote, partialAwardsCellNote } from "@civitics/graph/partial-awards-note";
@@ -80,6 +81,7 @@ type Proposal = {
   introduced_at: string | null;
   comment_period_end: string | null;
   summary_plain: string | null;
+  metadata: Record<string, unknown> | null;
 };
 
 type OfficialLink = {
@@ -159,6 +161,7 @@ const GB_TYPE_COLORS: Record<string, string> = {
   other:                   "bg-paper-2 text-ink-soft border-rule",
 };
 
+/** This page's own words for our states. A city's bill prints its clerk's, and a state not here reads as on the bill's page (proposalStatusBadge). */
 const PROPOSAL_STATUS: Record<string, { color: string; label: string }> = {
   open_comment:         { color: "bg-green-ink/10 text-green-ink", label: "Open Comment" },
   introduced:           { color: "bg-amber/20 text-ink",     label: "Proposed" },
@@ -403,6 +406,7 @@ async function AgencyView({
     introduced_at: row.introduced_at,
     comment_period_end: ((row.metadata ?? {}) as Record<string, string | null>)["comment_period_end"] ?? null,
     summary_plain: row.summary_plain,
+    metadata: row.metadata,
   });
 
   const activeRules: Proposal[] = (payload?.active_rules ?? []).map(mapProposal);
@@ -675,10 +679,7 @@ async function AgencyView({
               ) : (
                 <div className="flex flex-col gap-3">
                   {activeRules.map((rule) => {
-                    const statusStyle = PROPOSAL_STATUS[rule.status] ?? {
-                      color: "bg-paper-2 text-ink-soft",
-                      label: rule.status,
-                    };
+                    const statusStyle = proposalStatusBadge(rule, PROPOSAL_STATUS);
                     const isOpen = rule.status === "open_comment";
                     const isPastDeadline =
                       rule.comment_period_end &&
@@ -744,10 +745,7 @@ async function AgencyView({
                 <SectionHeader title="Recent Rules" subtitle="Closed or finalized" />
                 <div className="flex flex-col gap-2">
                   {recentRules.map((rule) => {
-                    const statusStyle = PROPOSAL_STATUS[rule.status] ?? {
-                      color: "bg-paper-2 text-ink-soft",
-                      label: rule.status,
-                    };
+                    const statusStyle = proposalStatusBadge(rule, PROPOSAL_STATUS);
                     return (
                       <div
                         key={rule.id}
@@ -1037,6 +1035,7 @@ async function GoverningBodyView({
     introduced_at: row.introduced_at,
     comment_period_end: ((row.metadata ?? {}) as Record<string, string | null>)["comment_period_end"] ?? null,
     summary_plain: row.summary_plain,
+    metadata: row.metadata,
   });
 
   const activeProposals: Proposal[] = (payload?.active_proposals ?? []).map(mapProposal);
@@ -1252,10 +1251,7 @@ async function GoverningBodyView({
               ) : (
                 <div className="flex flex-col gap-3">
                   {activeProposals.map((p) => {
-                    const statusStyle = PROPOSAL_STATUS[p.status] ?? {
-                      color: "bg-paper-2 text-ink-soft",
-                      label: p.status,
-                    };
+                    const statusStyle = proposalStatusBadge(p, PROPOSAL_STATUS);
                     return (
                       <a
                         key={p.id}
@@ -1299,10 +1295,7 @@ async function GoverningBodyView({
                 <SectionHeader title="Recent Proposals" subtitle="Closed or enacted" />
                 <div className="flex flex-col gap-2">
                   {recentProposals.map((p) => {
-                    const statusStyle = PROPOSAL_STATUS[p.status] ?? {
-                      color: "bg-paper-2 text-ink-soft",
-                      label: p.status,
-                    };
+                    const statusStyle = proposalStatusBadge(p, PROPOSAL_STATUS);
                     return (
                       <a
                         key={p.id}

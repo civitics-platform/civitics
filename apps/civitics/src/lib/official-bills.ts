@@ -17,6 +17,7 @@
 
 import { congressOf, ordinal } from "./official-votes";
 import { recordDate } from "./proposal-detail/bill-record";
+import { statusLabel } from "./proposal-detail/status";
 
 // ── The Congresses on record ─────────────────────────────────────────────────
 
@@ -358,26 +359,10 @@ export function shortDate(iso: string | null | undefined): string | null {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }
 
-/** The proposal status as the proposals list words it (ProposalCard's STATUS_BADGE). */
-const STATUS_WORDS: Record<string, string> = {
-  introduced: "Introduced",
-  in_committee: "In Committee",
-  passed_committee: "Passed Committee",
-  floor_vote: "Floor Vote",
-  passed_chamber: "Passed Chamber",
-  passed_both_chambers: "Passed Both",
-  signed: "Signed",
-  vetoed: "Vetoed",
-  veto_overridden: "Veto Overridden",
-  enacted: "Enacted",
-  failed: "Failed",
-  withdrawn: "Withdrawn",
-  tabled: "Tabled",
-};
-
+/** The proposal status as the proposals list words it. */
 export function statusWord(status: string | null | undefined): string | null {
   if (!status) return null;
-  return STATUS_WORDS[status] ?? status.replace(/_/g, " ").replace(/^./, (ch) => ch.toUpperCase());
+  return statusLabel(status);
 }
 
 /** "Showing 50 of 1,240" over the cosponsored list; the whole count includes the withdrawn rows. */

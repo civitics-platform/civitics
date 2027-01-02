@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { createClient } from "@supabase/supabase-js";
+import { proposalStatusBadge } from "@/lib/proposal-detail/status";
 import { withDbTimeout } from "@/lib/supabase-check";
 import {
   BrandCard,
@@ -27,21 +28,6 @@ const TYPE_LABEL: Record<string, string> = {
   treaty: "Treaty",
   referendum: "Referendum",
   resolution: "Resolution",
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  open_comment: "Open for Comment",
-  introduced: "Introduced",
-  in_committee: "In Committee",
-  passed_committee: "Passed Committee",
-  floor_vote: "Floor Vote",
-  passed_chamber: "Passed Chamber",
-  passed_both_chambers: "Passed Both Chambers",
-  signed: "Signed",
-  enacted: "Enacted",
-  failed: "Failed",
-  withdrawn: "Withdrawn",
-  comment_closed: "Comment Closed",
 };
 
 export default async function ProposalOgImage({
@@ -75,7 +61,7 @@ export default async function ProposalOgImage({
     const kicker = upperKicker([
       TYPE_LABEL[data.type] ?? data.type,
       agency,
-      STATUS_LABEL[data.status] ?? data.status,
+      proposalStatusBadge(data).label,
     ]);
 
     return new ImageResponse(
