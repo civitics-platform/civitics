@@ -1,0 +1,41 @@
+{
+  "cc": "549",
+  "prompt": "cc-prompt-549-fix1469-littlesis-repair-built-behind-a-switch-and-rehearsed-on-the-clone-an-id-beats-a-stored-tie-a-name-ties-nobody-the-release-and-its-way-back-code-and-four-prod-reads.md",
+  "started_at": "2027-01-02T10:20:37Z",
+  "finished_at": "2027-01-02T11:08:00Z",
+  "head_before": "4ff2be18",
+  "head_after": "b23d5d95",
+  "commits": [
+    {
+      "sha": "2e74aee7",
+      "subject": "[skip vercel] feat(littlesis): a switch under which an id beats a stored tie and a name ties nobody (FIX-1469, cc-549 Item 1)"
+    },
+    {
+      "sha": "8c97cfa2",
+      "subject": "[skip vercel] feat(littlesis): the review queue takes only a person an id points at (FIX-1605, cc-549 Item 2)"
+    },
+    {
+      "sha": "79e3b873",
+      "subject": "[skip vercel] feat(littlesis): the release of the ties a name made, and its way back (FIX-1469, cc-549 Item 3)"
+    },
+    {
+      "sha": "b23d5d95",
+      "subject": "[skip vercel] docs(littlesis): the repair rehearsed on the clone, its order for prod, and FIX-1607 filed (FIX-1469, cc-549 Item 5)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1607"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Read 5, the external arm's last five walls: not read. My one statement for it came back with passes that had nothing to do, and a second would have been a fifth prod read. The corrected statement is in the report.",
+    "An rm -f of a scratch file that did not exist, inside a longer command: denied. It was not needed, and the rest ran without it."
+  ],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
