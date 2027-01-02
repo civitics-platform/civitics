@@ -64,7 +64,7 @@ const EXPLAINED: Record<string, [reads: number, why: string]> = {
   "src/lib/district-maps/read-holders.ts": [1, "active rows only"],
   "src/lib/governor.ts": [1, "the governors' pass's active rows only"],
   "src/lib/official-state.ts": [1, "sitting members of Congress only"],
-  "src/lib/officials-directory-read.ts": [1, "active rows, former members of Congress, or the selected row, which is filtered by its caller"],
+  "src/lib/officials-directory-read.ts": [1, "active rows, those who have left Congress or a state legislature, or the selected row, which is filtered by its caller"],
   "src/lib/record-ends.ts": [1, "rows of one body; a marked row sits on none"],
   "src/lib/serving-judges.ts": [1, "active judges' ids, and no name"],
   "src/lib/user-districts.ts": [1, "active rows only"],

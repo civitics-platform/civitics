@@ -1,7 +1,8 @@
 import { ImageResponse } from "next/og";
 import { createClient } from "@supabase/supabase-js";
 import { COUNCIL_MEMBER_COLUMN, shownOfficial } from "@/lib/council-member";
-import { RECORD_ENDS_COLUMN, recordEndsLine, recordEndsOn, recordEndsRole } from "@/lib/record-ends";
+import { imageRoleLine, PERSON_OFFICES_SELECT } from "@/lib/official-header";
+import { RECORD_ENDS_COLUMN, recordEndsLine, recordEndsOn } from "@/lib/record-ends";
 import { withDbTimeout } from "@/lib/supabase-check";
 import {
   BrandCard,
@@ -18,7 +19,8 @@ import { loadOgFonts } from "../../_og/fonts";
 // resolves (nodejs fetch rejects the emitted /_next/static path as relative).
 //
 // ONE cheap indexed publishable-key read (anon RLS client, never the secret
-// key / createAdminClient); crawl cost is bounded by Next's default immutable
+// key / createAdminClient), and a second by key for a row that has left office
+// (cc-542); crawl cost is bounded by Next's default immutable
 // client cache (see the caching note in _og/cards.ts); and a try/catch +
 // withDbTimeout falls back to the static brand card on any error — the same
 // defensive contract as generateStaticParams.
@@ -46,7 +48,7 @@ export default async function OfficialOgImage({
     const { data } = (await withDbTimeout(
       supabase
         .from("officials")
-        .select(`full_name, role_title, party, district_name, is_active, jurisdictions!jurisdiction_id(name), ${COUNCIL_MEMBER_COLUMN}, ${RECORD_ENDS_COLUMN}`)
+        .select(`id, full_name, role_title, tier, party, district_name, is_active, jurisdictions!jurisdiction_id(name), ${COUNCIL_MEMBER_COLUMN}, ${RECORD_ENDS_COLUMN}`)
         .eq("id", params.id)
         .single(),
       3000,
@@ -61,8 +63,16 @@ export default async function OfficialOgImage({
     const stateName = data.jurisdictions?.name ?? data.district_name ?? null;
     // cc-512: a row whose record ends says so, as its page does.
     const recordEnds = recordEndsOn(data);
+    // cc-542: the page's role line. This row does not know whether its person holds
+    // another office now, so "Former" waits for their other records to say none is.
+    const roleLine = await imageRoleLine(data, () =>
+      withDbTimeout(
+        supabase.from("official_person_links").select(PERSON_OFFICES_SELECT).eq("official_id", data.id).maybeSingle(),
+        3000,
+        "og:official-person",
+      ));
     const kicker = upperKicker([
-      recordEnds ? recordEndsRole(data.role_title, recordEnds) : data.role_title,
+      roleLine,
       data.party ? cap(String(data.party)) : null,
       // The sentence under the name says which city.
       recordEnds ? null : stateName,

@@ -44,9 +44,8 @@ test("the header and the line, in words; the month is the stored day's own", () 
 
 test("the page: with the key no Former, no pill and no day somebody left; without it the header is as before", () => {
   const page = code("officials/[id]/page.tsx");
-  assert.match(page, /const recordEnds = hRec && hRec\.officialId !== official\.id \? null : recordEndsOn\(o\);/);
+  assert.match(page, /const \{ recordEnds, roleLine \} = header;/);
   assert.match(page, /if \(recordEnds\) headerLines\.term = \{ \.\.\.headerLines\.term, termEnd: null \};/);
-  assert.match(page, /const roleLine = recordEnds \? recordEndsRole\(header\.roleTitle, recordEnds\) : headerRoleLine\(header, headerIsCandidacy\);/);
   assert.match(page, /\{header\.former && !recordEnds && \(/);
   assert.match(page, /\{recordEnds && \([\s\S]{0,120}\{recordEndsLine\(official\.state_name, recordEnds\)\}/);
   // What the two lines it leaves alone then print: the start, and no end.
@@ -58,14 +57,12 @@ test("the page: with the key no Former, no pill and no day somebody left; withou
 
 test("the description says the same, for the row the header describes", () => {
   const page = code("officials/[id]/page.tsx");
-  assert.match(page, /const recordEnds = !person \|\| headerRecord\(person\.records\)\?\.officialId === data\.id \? recordEndsOn\(data\) : null;/);
-  assert.match(page, /recordEnds \? recordEndsRole\(roleTitle, recordEnds\) : roleTitle,/);
+  assert.match(page, /const \{ roleLine, recordEnds \} = officialHeader\(data, person\);/);
   assert.match(page, /recordEnds \? recordEndsLine\(data\.jurisdictions\?\.name, recordEnds\) : null,\s*\]\.filter\(Boolean\)/);
 });
 
 test("the share image prints both; a card without the sentence is the card it was", () => {
   const image = code("officials/[id]/opengraph-image.tsx");
-  assert.match(image, /recordEnds \? recordEndsRole\(data\.role_title, recordEnds\) : data\.role_title,/);
   assert.match(image, /\.\.\.\(recordEnds \? \{ note: recordEndsLine\(data\.jurisdictions\?\.name, recordEnds\) \} : \{\}\)/);
   assert.match(image, /is_active, [^`]*\$\{RECORD_ENDS_COLUMN\}/);
   const plain = renderToStaticMarkup(RecordCard({ kicker: "SUPERVISOR", title: "Rafael Mandelman" }));

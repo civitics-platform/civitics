@@ -44,8 +44,9 @@ import { getCachedOfficialPerson, getCachedRecordFigures } from "../_lib/get-off
 import { PersonRecords } from "../components/PersonRecords";
 import { DonorWords } from "../components/DonorWords";
 import { holdsIndexedOffice, isStateOfficeRow, moneyCell } from "@/lib/state-office-money";
-import { headerRecord, headerRoleLine, personHeader, recordAnchor, recordName, recordStatus, type RecordFigures } from "@/lib/person-records";
-import { recordEndsLine, recordEndsOn, recordEndsRole } from "@/lib/record-ends";
+import { officialHeader, personOfPage, saysFormer } from "@/lib/official-header";
+import { recordAnchor, recordName, type RecordFigures } from "@/lib/person-records";
+import { recordEndsLine } from "@/lib/record-ends";
 import { headerTermLine, yearsInOffice as yearsInOfficeOf, type TermFacts } from "@/lib/term-line";
 import {
   SyntheticMark,
@@ -90,21 +91,15 @@ export async function generateMetadata(
     contentBearing ? await getCachedOfficialPage(params.id) : null,
   );
 
-  // FIX-1475: a linked record's canonical is its person's page on every render
-  // (G7); the person's page names the person's current role (G8).
+  // FIX-1475: a linked record's canonical is its person's page on every render (G7).
   const person = personRes.status === "linked" ? personRes.person : null;
   const canonicalId = person?.pageOfficialId ?? data.id;
-  const roleTitle =
-    person && person.pageOfficialId === data.id
-      ? personHeader(person.records, { roleTitle: data.role_title, isActive: data.is_active }).roleTitle
-      : data.role_title;
 
-  // cc-512: a row whose record ends says so, as the page's header does; not
-  // where the header names another record of this person.
-  const recordEnds = !person || headerRecord(person.records)?.officialId === data.id ? recordEndsOn(data) : null;
+  // cc-542: the page's own role line, "Former" and all.
+  const { roleLine, recordEnds } = officialHeader(data, person);
 
   const description = [
-    recordEnds ? recordEndsRole(roleTitle, recordEnds) : roleTitle,
+    roleLine,
     data.party ? `(${data.party.charAt(0).toUpperCase() + data.party.slice(1)})` : null,
     data.district_name,
     recordEnds ? recordEndsLine(data.jurisdictions?.name, recordEnds) : null,
@@ -868,7 +863,7 @@ export default async function OfficialProfilePage({
   // A person left with one record (a link deleted, before the linker's next
   // run dissolves it) is no longer many records: the page renders unlinked.
   const linkedPerson = personRes.status === "linked" && personRes.person.records.length >= 2 ? personRes.person : null;
-  const personPage = linkedPerson && linkedPerson.pageOfficialId === official.id ? linkedPerson : null;
+  const personPage = personOfPage(linkedPerson, official.id);
   const otherRecordOf = linkedPerson && !personPage ? linkedPerson : null;
   const pageRecord = personPage?.records.find((r) => r.officialId === official.id) ?? null;
   const pageRecordName = pageRecord ? recordName(pageRecord) : null;
@@ -887,9 +882,8 @@ export default async function OfficialProfilePage({
       donationCents: donorDataPartial ? null : totalDonations,
     });
   }
-  const header = personPage
-    ? personHeader(personPage.records, { roleTitle: official.role_title, isActive: official.is_active })
-    : { roleTitle: official.role_title, former: official.is_active === false, active: official.is_active === true };
+  // cc-542: the role line, and every other place the title stands alone.
+  const header = officialHeader(o, linkedPerson);
   // G4/G9: where a label could be read as the person's total, it names the record.
   const ofRecord = (label: string) => (pageRecordName ? `${label} (${pageRecordName} record)` : label);
 
@@ -898,7 +892,7 @@ export default async function OfficialProfilePage({
   // the place, the chamber pill, the Term line and Years in office. A line that
   // record cannot fill is absent, never borrowed from this page's own row.
   // Unlinked (or another record of a person): this page's own row, as before.
-  const hRec = personPage ? headerRecord(personPage.records) : null;
+  const hRec = header.record;
   const headerLines: {
     bodyId: string | null;
     bodyName: string | null;
@@ -928,34 +922,35 @@ export default async function OfficialProfilePage({
       };
   // cc-512: a city's feed that stopped says who sat then, not who left or when.
   // Only where the header describes this page's own row.
-  const recordEnds = hRec && hRec.officialId !== official.id ? null : recordEndsOn(o);
+  const { recordEnds, roleLine } = header;
   if (recordEnds) headerLines.term = { ...headerLines.term, termEnd: null };
   // T7: counted to the end of a record that has ended, to today otherwise.
   const yearsInOffice = yearsInOfficeOf(headerLines.term, new Date());
   // T8: where the count is not this page's own record's, its label names the record.
   const yearsLabel = hRec && hRec.officialId !== official.id ? `Years in office (${recordName(hRec)} record)` : "Years in office";
-  // cc-472: the record the role line names is a candidacy, not an office held.
-  const headerIsCandidacy = hRec ? recordStatus(hRec) === "candidacy" : isCandidate;
-  const roleLine = recordEnds ? recordEndsRole(header.roleTitle, recordEnds) : headerRoleLine(header, headerIsCandidacy);
-  const termText = headerTermLine(headerLines.term, headerIsCandidacy, now);
+  const termText = headerTermLine(headerLines.term, header.isCandidacy, now);
 
   // ── JSON-LD structured data (schema.org/Person) ───────────────────────────
   const officialJsonLd = {
     "@context": "https://schema.org",
     "@type": "Person",
     name: official.full_name,
-    jobTitle: header.roleTitle,
+    jobTitle: roleLine,
     // FIX-1306: the same URL as the canonical.
     url: `${SITE_ORIGIN}${entityPath("official", official.id)}`,
     ...(official.photo_url ? { image: official.photo_url } : {}),
     ...(official.email ? { email: official.email } : {}),
     ...(official.website_url ? { sameAs: official.website_url } : {}),
     ...(official.district_name ? { description: official.district_name } : {}),
-    affiliation: {
-      "@type": "Organization",
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      name: (official as any).governing_bodies?.short_name ?? "U.S. Government",
-    },
+    ...(saysFormer(roleLine)
+      ? {}
+      : {
+          affiliation: {
+            "@type": "Organization",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            name: (official as any).governing_bodies?.short_name ?? "U.S. Government",
+          },
+        }),
     ...(official.party
       ? {
           memberOf: {

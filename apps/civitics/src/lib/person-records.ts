@@ -312,8 +312,7 @@ export function personHeader(
  * "Former Secretary of Homeland Security". The pill beside the name was the
  * only thing that did, and it is easy to miss. A candidacy is not an office
  * held, so it keeps its title; so does a title already stored as "Former …".
- * Only the role line is built here: the JSON-LD, the metadata and the OG image
- * print the title as stored.
+ * Every place the title stands alone takes it from official-header.ts.
  */
 export function headerRoleLine(header: Pick<PersonHeader, "roleTitle" | "former">, isCandidacy: boolean): string {
   if (!header.former || isCandidacy || /^former\s/i.test(header.roleTitle)) return header.roleTitle;

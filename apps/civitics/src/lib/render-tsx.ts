@@ -46,6 +46,26 @@ export function loadTsx(rel: string, stand: Record<string, unknown> = {}): Loade
   return load(join(APP, rel));
 }
 
+const nothing = () => null;
+/** A module whose every export draws nothing. */
+export const BLANK: Record<string, unknown> = new Proxy({}, { get: (_, k) => (k === "__esModule" ? true : nothing) });
+
+/** For a test of a page's own markup: every module of app/ it imports stands aside but the ones given, and so does what needs a request. */
+export function alone(given: Record<string, unknown> = {}): Record<string, unknown> {
+  const stand: Record<string, unknown> = {
+    "next/navigation": { notFound: () => { throw new Error("not found"); }, permanentRedirect: () => { throw new Error("redirected"); } },
+    "next/dynamic": { __esModule: true, default: () => nothing },
+    "next/link": BLANK,
+    "@civitics/graph": BLANK,
+    "@/lib/slow-mode": { getSlowMode: async () => null },
+    ...given,
+  };
+  return new Proxy(stand, {
+    has: (t, name) => name in t || (typeof name === "string" && name.startsWith(".")),
+    get: (t, name) => t[name as string] ?? BLANK,
+  });
+}
+
 /**
  * A page's element with its async components answered, which the server's React
  * does and the one the tests draw with does not (cc-513). `arrived: false` is the

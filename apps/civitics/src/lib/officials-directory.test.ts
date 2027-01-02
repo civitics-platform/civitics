@@ -66,6 +66,7 @@ const KIND = {
   plum: row({ role_title: "Governor", last_name: null, metadata: { source: "plum_book" } }), // the Postal Service's board
   nominee: row({ last_name: null, metadata: { source: "congress_nominations" }, jurisdictions: IL }),
   formerMember: row({ role_title: "Senator", is_active: false, source_ids: { congress_gov: "M000303" }, jurisdictions: NH, governing_bodies: SENATE }),
+  formerLegislator: row({ role_title: "State Representative", last_name: null, tier: "former", is_active: false, source_ids: { openstates_id: "ocd-person/3" }, jurisdictions: NH, governing_bodies: { short_name: "NH House", type: "legislature_lower" } }),
   formerJudge: row({ role_title: "Federal Judge", is_active: false, source_ids: { courtlistener_person_id: "9" } }),
 } satisfies Record<string, Row>;
 type Kind = keyof typeof KIND;
@@ -219,9 +220,14 @@ test("F: the count says officials, and the page says who they are; judges are na
 
 // ── E, I: former members, and the selected one ──────────────────────────────
 
-test("E: 'Include former' adds former members of Congress, a state's with a state picked, and no other former official", async () => {
+test("E: 'Include former' adds former members of Congress; a state's, and its former legislators, with a state picked; and no other former official", async () => {
   const read = async (state: string | null) => kinds((await readDirectory(clone(ONE_OF_EACH).db, { state, includeFormer: true, selected: null })).former);
-  assert.deepEqual([await read(null), await read("NH"), await read("IL")], [["formerMember"], ["formerMember"], []]);
+  assert.deepEqual([await read(null), await read("NH"), await read("IL")], [["formerMember"], ["formerLegislator", "formerMember"], []]);
+  // What is not asked for is not read, and the list beside them is the same list.
+  for (const state of [null, "NH"]) {
+    const plain = await readDirectory(clone(ONE_OF_EACH).db, { ...PLAIN, state }), with_ = await readDirectory(clone(ONE_OF_EACH).db, { ...PLAIN, state, includeFormer: true });
+    assert.deepEqual([plain.former, kinds(with_.listed)], [[], kinds(plain.listed)], String(state));
+  }
   assert.equal(directoryAsk({ status: "all" }).includeFormer, true);
   assert.equal(directoryAsk({ status: "former" }).includeFormer, false);
 });
@@ -293,6 +299,7 @@ test("G: the tag, the filter, the card's body and its level, for each kind", () 
     formerJudge: [null, null, null, "Federal"],
     council: [null, null, "City Council", "Local"],
     legislator: ["NH House", "NH House", "NH House", "State"],
+    formerLegislator: ["NH House", "NH House", "NH House", "State"],
     dcCouncil: ["DC Council", "DC Council", "DC Council", "District"],
     candidate: [null, null, null, null],
     houseCandidate: [null, null, null, null],
@@ -312,7 +319,7 @@ test("H, cc-505 G: a member with no vote stored has none on record yet, a legisl
   const line = (k: Kind) => noVotesLine(official(k));
   const said = Object.fromEntries((Object.keys(KIND) as Kind[]).map((k) => [k, line(k)]).filter(([, l]) => l !== null));
   const none = "No votes on record yet.", state = "State votes aren't loaded yet.";
-  assert.deepEqual(said, { senator: none, formerLegislatorNowMember: none, formerMember: none, legislator: state, dcCouncil: state });
+  assert.deepEqual(said, { senator: none, formerLegislatorNowMember: none, formerMember: none, legislator: state, dcCouncil: state, formerLegislator: state });
   assert.match(code("officials/components/OfficialCard.tsx"), /\{votesRead && \(votes\.length > 0 \|\| noVotes\) && <div/);
 });
 

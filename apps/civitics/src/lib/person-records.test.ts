@@ -270,17 +270,13 @@ test("cc-472 A: a linked person with no office held now reads Former before the 
   assert.equal(headerRoleLine(personHeader(recs, { roleTitle: "Senator", isActive: false }), recordStatus(first) === "candidacy"), "Former Senator");
 });
 
-test("cc-472 A/B: the page draws the two lines from the header's record, and the JSON-LD and the OG image keep the stored title", () => {
+test("cc-472 A/B: the page draws the two lines from the header's record; the role line is official-header.ts's (cc-542)", () => {
   const read = (rel: string) => readFileSync(join(__dirname, "..", "..", "app", "officials", "[id]", rel), "utf8").replace(/\r\n/g, "\n");
   const page = read("page.tsx");
-  assert.match(page, /const headerIsCandidacy = hRec \? recordStatus\(hRec\) === "candidacy" : isCandidate;/);
-  // cc-512: a row whose city's record ends has its own words; every other row, these.
-  assert.match(page, /const roleLine = recordEnds \? [^:]+ : headerRoleLine\(header, headerIsCandidacy\);/);
-  assert.match(page, /const termText = headerTermLine\(headerLines\.term, headerIsCandidacy, now\);/);
+  assert.match(page, /const header = officialHeader\(o, linkedPerson\);/);
+  assert.match(page, /const termText = headerTermLine\(headerLines\.term, header\.isCandidacy, now\);/);
   assert.match(page, /<p className="mt-0\.5 text-base text-ink-soft">\{roleLine\}<\/p>/);
-  assert.match(page, /jobTitle: header\.roleTitle,/);
-  assert.equal((page.match(/\broleLine\b/g) ?? []).length, 2, "built once, drawn once: the metadata does not use it");
-  assert.doesNotMatch(read("opengraph-image.tsx"), /headerRoleLine/);
+  for (const file of ["page.tsx", "opengraph-image.tsx"]) assert.doesNotMatch(read(file), /headerRoleLine|personHeader|recordEndsRole/, file);
 });
 
 // ─── G1 ─────────────────────────────────────────────────────────────────────

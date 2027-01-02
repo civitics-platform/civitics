@@ -14,8 +14,9 @@
  * serves (`leftOutAs` below). `?selected=` still opens one.
  *
  * A STATE (`?state=NH`) brings its legislators and keeps that state's rows of
- * the list. `?status=all` adds former members of Congress. `?selected=<id>`
- * adds that one row, whatever it is.
+ * the list. `?status=all` adds former members of Congress, and with a state
+ * picked that state's former legislators too (cc-542): without one the list has
+ * no legislators to add them to. `?selected=<id>` adds that one row, whatever it is.
  *
  * Every read pages past PostgREST's 1,000-row cap, is bounded, and is recorded
  * as degraded when it did not complete. The list, and the former members when
@@ -61,6 +62,7 @@ export const APPOINTEE_SOURCES = ["plum_book", "congress_nominations"] as const;
 const NOT_AN_APPOINTEE = `metadata->>source.is.null,metadata->>source.not.in.(${APPOINTEE_SOURCES.join(",")})`;
 /** isStateOfficeRow's rule: a member of Congress who was a state legislator is a member. */
 const NOT_A_STATE_LEGISLATOR = "source_ids->>openstates_id.is.null,source_ids->>congress_gov.not.is.null";
+const A_MEMBER_OR_A_STATE_LEGISLATOR = "source_ids->>congress_gov.not.is.null,source_ids->>openstates_id.not.is.null";
 
 /**
  * Whom `is_active` is not true of, by the source that wrote it (cc-505).
@@ -174,7 +176,10 @@ export async function readDirectory(
       return ask.state ? holders : holders.or(NOT_A_STATE_LEGISLATOR);
     }, "officials:directory", options),
     ask.includeFormer
-      ? readRows(db, ask.state, (q) => q.eq("is_active", false).not("source_ids->>congress_gov", "is", null), "officials:directory-former", options)
+      ? readRows(db, ask.state, (q) => {
+        const left = q.eq("is_active", false);
+        return ask.state ? left.or(A_MEMBER_OR_A_STATE_LEGISLATOR) : left.not("source_ids->>congress_gov", "is", null);
+      }, "officials:directory-former", options)
       : NOT_ASKED,
     ask.selected ? readRows(db, null, (q) => shownOfficials(q.eq("id", ask.selected)), "officials:directory-selected", options) : NOT_ASKED,
   ]);

@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadTsx, settle } from "../render-tsx";
+import { alone, BLANK, loadTsx, settle } from "../render-tsx";
 import { enumValues } from "./enums.test-helper";
 import { clerksWord, PROPOSAL_STATUS_BADGES, proposalStatusBadge, statusLabel } from "./status";
 
@@ -73,19 +73,6 @@ test("a list with words of its own keeps them for our states, and takes ours for
 // ── The surfaces ────────────────────────────────────────────────────────────
 
 const nothing = () => null;
-const blank = new Proxy({}, { get: (_, k) => (k === "__esModule" ? true : nothing) });
-/** Every component of app/ stands aside, but the ones named. */
-const only = (real: readonly string[], given: Record<string, unknown> = {}): Record<string, unknown> => new Proxy(given, {
-  has: (t, n) => n in t || (typeof n === "string" && n.startsWith(".") && !real.includes(n)),
-  get: (t, n) => t[n as string] ?? blank,
-});
-const SHELL = {
-  "next/navigation": { notFound: () => assert.fail("not found"), permanentRedirect: () => assert.fail("redirected") },
-  "next/dynamic": { __esModule: true, default: () => nothing },
-  "next/link": { __esModule: true, default: nothing },
-  "@civitics/graph": { Icon: nothing },
-  "@/lib/slow-mode": { getSlowMode: async () => null },
-};
 
 /** Answers each table's read, and [] for the rest. */
 function api(tables: Record<string, unknown>) {
@@ -104,8 +91,7 @@ const colourOf = (r: Row) => PROPOSAL_STATUS_BADGES[r.status]!.color;
 test("the bill's page: the badge, the Details row, the related list, the head's description and the structured data", async () => {
   for (const [name, r, says] of ROWS) {
     api({ proposals: [{ ...r, id: "r", title: "Another" }] });
-    const page = loadTsx("proposals/[id]/page.tsx", only([], {
-      ...SHELL,
+    const page = loadTsx("proposals/[id]/page.tsx", alone({
       "../_lib/get-proposal": {
         getCachedCongressRefs: async () => null,
         getCachedProposal: async () => ({ ...r, summary_plain: null, introduced_at: null, last_action_at: null, external_url: null, primary_source: null, bill_details: null, attribution: null }),
@@ -121,8 +107,8 @@ test("the bill's page: the badge, the Details row, the related list, the head's 
 });
 
 test("the card, from the row the lists read: cards.ts sends the word with it", async () => {
-  const { ProposalCard } = loadTsx("proposals/components/ProposalCard.tsx", only([], SHELL));
-  const { withSummaries } = loadTsx("proposals/_lib/cards.ts", only([], { "../components/agencyNames": { AGENCY_FULL_NAMES: {} } }));
+  const { ProposalCard } = loadTsx("proposals/components/ProposalCard.tsx", alone());
+  const { withSummaries } = loadTsx("proposals/_lib/cards.ts", alone({ "../components/agencyNames": { AGENCY_FULL_NAMES: {} } }));
   const none = { from: () => ({ select: () => ({ eq: () => ({ in: async () => ({ data: [] }) }) }) }) };
   for (const [name, r, says] of ROWS) {
     const [card] = await withSummaries(none, [{ ...r, summary_plain: null, summary_model: null, introduced_at: null }]);
@@ -150,7 +136,7 @@ test("a council's two lists: the clerk's word; for a row that is no city's, the 
     institutions: { id: ID, type: "municipal_council", name: "City Council", source_table: "governing_body", is_active: true, metadata: {}, is_synthetic: false },
     get_gb_page: { active_proposals: rows.map(([, r], i) => ({ ...r, id: `a${i}` })), recent_proposals: rows.map(([, r], i) => ({ ...r, id: `r${i}` })) },
   });
-  const page = loadTsx("institutions/[id]/page.tsx", only([], { ...SHELL, "@civitics/graph/partial-awards-note": blank }));
+  const page = loadTsx("institutions/[id]/page.tsx", alone({ "@civitics/graph/partial-awards-note": BLANK }));
   const html = await draw(await page["default"]({ params: Promise.resolve({ id: ID }) }));
   const printed = [...html.matchAll(/<span class="(?:shrink-0 )?rounded px-2\.5 py-0\.5 text-xs font-medium [^"]*">([^<]*)<\/span>/g)].map((m) => m[1]);
   const wanted = rows.map(([, , says]) => says);
