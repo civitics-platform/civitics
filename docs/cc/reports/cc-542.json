@@ -1,0 +1,57 @@
+{
+  "cc": "542",
+  "prompt": "cc-prompt-542-a-city-bill-prints-its-clerks-own-word-killed-reads-failed-a-former-officials-description-and-share-image-say-former-a-states-former-legislators-in-the-directory-three-small-pages-one-deploy.md",
+  "started_at": "2027-01-02T03:43:41Z",
+  "finished_at": "2027-01-02T05:01:03Z",
+  "head_before": "4cb86b64",
+  "head_after": "56aba397",
+  "commits": [
+    {
+      "sha": "52d3f33e",
+      "subject": "feat(app): a city's bill prints its clerk's own word, in our colour, on its page, its card, its share image and its council's page (FIX-1600, cc-542 Item 1)"
+    },
+    {
+      "sha": "42bdbf24",
+      "subject": "[skip vercel] fix(data): San Francisco's \"Killed\" reads failed, one word in the mapper; the clone's 1,445 re-read (FIX-1602, cc-542 Item 2)"
+    },
+    {
+      "sha": "4a93cc8e",
+      "subject": "feat(app): a former official's description, structured data and share image say Former, and a state's former legislators come back with \"Include former\" (FIX-1601, cc-542 Item 3)"
+    },
+    {
+      "sha": "66923788",
+      "subject": "fix(app): the dashboard's reads are not kept; an agency's, a bill's and an official's page no longer scroll sideways on a phone; /about/sources is in the sitemap (cc-542 Item 4)"
+    },
+    {
+      "sha": "7b45057f",
+      "subject": "[skip vercel] docs(ops): \"Killed\" reads failed and prod's 1,445 wait for cc-540's re-read; where a city bill's own word prints; plan step s5zzv (FIX-1602, FIX-1600, cc-542 Item 5)"
+    },
+    {
+      "sha": "56aba397",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1600 and FIX-1601 (cc-542) — both closed local-only, FIX-1602 open for cc-540; 44 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1600",
+    "FIX-1601"
+  ],
+  "fixes_filed": [
+    "FIX-1600",
+    "FIX-1601",
+    "FIX-1602"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1600",
+      "what": "Craig's look: a Seattle bill the council adopted reads Adopted, an appointment Confirmed, an Austin bill Agenda Ready, on the page, its card and the council's page",
+      "after": "2027-01-02T04:59:07Z"
+    }
+  ]
+}
