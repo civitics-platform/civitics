@@ -8568,7 +8568,7 @@ answer, and the 24 more on the clerks' own lists that no bill carries
 | the clerk writes | `status` |
 |---|---|
 | Passed, Passed at Full Council, Approved, Adopted, Confirmed | `enacted` |
-| Failed, Rejected, Did Not Pass, Disapproved | `failed` |
+| Failed, Rejected, Did Not Pass, Disapproved, Killed | `failed` |
 | Withdrawn | `withdrawn` |
 | Tabled (on Austin's list, on no bill) | `tabled` |
 | Vetoed, but not "Vetoed - Line Item" | `vetoed` |
@@ -8576,7 +8576,7 @@ answer, and the 24 more on the clerks' own lists that no bill carries
 | any other word | `introduced` |
 
 The clerk's no is read before any yes, and a yes is a whole word. **Under "any other" are words that do
-not say what became of the bill:** Filed, Killed, Retired, Rescinded, Granted, and Austin's "Agenda
+not say what became of the bill:** Filed, Retired, Rescinded, Granted, and Austin's "Agenda
 Ready", which 21,180 of its 21,194 bills carry, those of 2017 among them. The counts are in
 [`docs/audits/2026-12-29-legistar-bill-states.md`](audits/2026-12-29-legistar-bill-states.md). A word a
 clerk has begun to use shows up here:
@@ -8585,6 +8585,15 @@ clerk has begun to use shows up here:
 SELECT metadata->>'legistar_client', metadata->>'legistar_status', status, count(*)
   FROM proposals WHERE metadata ? 'legistar_status' GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC;
 ```
+
+**San Francisco's "Killed" reads `failed` since 2027-01-02** (FIX-1602, cc-542, Craig's ruling): 1,445 bills,
+all of 2020 or before. The clone's are re-read. **Prod's still say `introduced` and wait for cc-540's re-read,**
+`--states --metro sfgov`, which plans those 1,445 and nothing else.
+
+**What a page prints (FIX-1600, cc-542).** The clerk's own word, as written, wherever a city's bill shows its
+state: its page, its card, its share image, its council's page, and an initiative's linked legislation. The
+colour is our status's. The search box, the explorer, and every filter and count read our status. The words are
+in one place, `apps/civitics/src/lib/proposal-detail/status.ts`.
 
 **Reading every bill's state again: `--states`.** The weekly pass reads the bills a clerk has touched.
 When the table above changes, the rest are read by hand:
