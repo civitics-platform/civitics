@@ -1,0 +1,51 @@
+{
+  "cc": "548",
+  "prompt": "cc-prompt-548-fix1469-littlesis-ties-a-person-to-an-official-by-an-id-never-by-the-name-the-review-queue-stops-writing-itself-again-the-design-of-the-repair-on-measured-numbers-code-and-four-prod-reads.md",
+  "started_at": "2027-01-02T09:29:13Z",
+  "finished_at": "2027-01-02T10:07:00Z",
+  "head_before": "5a338c99",
+  "head_after": "9b04f486",
+  "commits": [
+    {
+      "sha": "12b81ef4",
+      "subject": "[skip vercel] feat(littlesis): an id ties a LittleSis person to an official, and a name never does (FIX-1469, cc-548 Item 1)"
+    },
+    {
+      "sha": "298d4b66",
+      "subject": "[skip vercel] feat(littlesis): the review queue takes a person once (FIX-1605, cc-548 Item 2)"
+    },
+    {
+      "sha": "9be947f8",
+      "subject": "[skip vercel] docs(fixes): FIX-1559 closed as a no-op, PLUM's file was not edited; the real fault filed as FIX-1606 (cc-548 Item 3)"
+    },
+    {
+      "sha": "5c7a9bec",
+      "subject": "[skip vercel] chore(fixes): sync status after cc-548 Items 1 to 3 — FIX-1559 closed as a no-op; FIX-1605 and FIX-1606 filed and open"
+    },
+    {
+      "sha": "9b04f486",
+      "subject": "[skip vercel] docs(audits): what LittleSis's ties stand on, measured, and the repair designed (FIX-1469, cc-548 Item 4)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1559"
+  ],
+  "fixes_filed": [
+    "FIX-1605",
+    "FIX-1606"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1469",
+      "what": "the weekly LittleSis run of 01-02: complete, every new official tie has metadata.by, and the queue grew only by people it did not hold",
+      "after": "2027-01-03T02:00Z"
+    }
+  ]
+}
