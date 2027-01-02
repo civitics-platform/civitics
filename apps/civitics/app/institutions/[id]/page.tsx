@@ -32,6 +32,7 @@ import { withDbTimeout } from "@/lib/supabase-check";
 import { assertRenderNotDegraded } from "@/lib/degraded-render";
 import { canonicalForEntity } from "@/lib/canonical";
 import { recentVoteLines, recentVoteRows, type RecentVote } from "@/lib/institution-recent-votes";
+import { recordDate } from "@/lib/proposal-detail/bill-record";
 import { theseBillsLine } from "@/lib/newest-bill";
 import { proposalStatusBadge } from "@/lib/proposal-detail/status";
 import { readOnRecord, recordEndsLine, recordMonth } from "@/lib/record-ends";
@@ -79,6 +80,8 @@ type Proposal = {
   bill_number: string | null;
   regulations_gov_id: string | null;
   introduced_at: string | null;
+  /** Only an entry of a body's closed list has it, and only once its function sends it (FIX-1604). */
+  last_action_at?: string | null;
   comment_period_end: string | null;
   summary_plain: string | null;
   metadata: Record<string, unknown> | null;
@@ -1026,7 +1029,7 @@ async function GoverningBodyView({
   // FIX-1522 (G4): an entry with no roll_call_id is a pre-FIX-1522 row — dropped.
   const recentVotes = recentVoteRows(payload?.recent_votes);
 
-  const mapProposal = (row: { id: string; title: string; status: string; type: string; introduced_at: string | null; summary_plain: string | null; metadata: Record<string, unknown> | null; bill_details?: { bill_number?: string | null } | null }): Proposal => ({
+  const mapProposal = (row: { id: string; title: string; status: string; type: string; introduced_at: string | null; last_action_at?: string | null; summary_plain: string | null; metadata: Record<string, unknown> | null; bill_details?: { bill_number?: string | null } | null }): Proposal => ({
     id: row.id,
     title: row.title,
     status: row.status,
@@ -1034,6 +1037,7 @@ async function GoverningBodyView({
     bill_number: row.bill_details?.bill_number ?? null,
     regulations_gov_id: ((row.metadata ?? {}) as Record<string, string | null>)["regulations_gov_id"] ?? null,
     introduced_at: row.introduced_at,
+    last_action_at: row.last_action_at ?? null,
     comment_period_end: ((row.metadata ?? {}) as Record<string, string | null>)["comment_period_end"] ?? null,
     summary_plain: row.summary_plain,
     metadata: row.metadata,
@@ -1297,6 +1301,7 @@ async function GoverningBodyView({
                 <div className="flex flex-col gap-2">
                   {recentProposals.map((p) => {
                     const statusStyle = proposalStatusBadge(p, PROPOSAL_STATUS);
+                    const lastAction = recordDate(p.last_action_at);
                     return (
                       <a
                         key={p.id}
@@ -1307,7 +1312,7 @@ async function GoverningBodyView({
                           <p className="truncate text-sm font-medium text-ink-soft" title={p.title}>{p.title}</p>
                           <p className="mt-0.5 text-xs text-ink-soft/70">
                             {p.bill_number ?? p.type}
-                            {p.introduced_at ? ` · ${formatDate(p.introduced_at)}` : ""}
+                            {lastAction ? ` · Last action ${lastAction}` : p.introduced_at ? ` · ${formatDate(p.introduced_at)}` : ""}
                           </p>
                         </div>
                         <span className={`shrink-0 rounded px-2.5 py-0.5 text-xs font-medium ${statusStyle.color}`}>

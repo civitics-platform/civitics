@@ -171,7 +171,10 @@ export function ledgerColumnDefs(kind: BrowseKind | null): LedgerColumn[] {
     cols.push({
       id: "source",
       header: "SOURCE",
-      render: (row) => <span className={`${DIM} block max-w-[110px] truncate font-mono text-[10.5px]`}>{row.primary_source ?? "—"}</span>,
+      // 24ch holds the longest source there is, austintexas.legistar.com (cc-544).
+      render: (row) => (
+        <span className={`${DIM} block max-w-[24ch] truncate font-mono text-[10.5px]`} title={row.primary_source ?? undefined}>{row.primary_source ?? "—"}</span>
+      ),
     });
   }
 

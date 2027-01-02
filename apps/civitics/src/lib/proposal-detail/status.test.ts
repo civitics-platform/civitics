@@ -143,6 +143,28 @@ test("a council's two lists: the clerk's word; for a row that is no city's, the 
   assert.deepEqual(printed, [...wanted, ...wanted]);
 });
 
+test("a council's closed bills print the day of their last action where the entry has it, and the day introduced where it has not (FIX-1604)", async () => {
+  // Seattle's IRC 540 and the House's HR 6644 on the clone, 2027-01-02, as the held function and today's send them.
+  const irc540 = { ...city("seattle", "Adopted", "enacted", "other"), bill_details: { bill_number: "IRC 540" }, introduced_at: "2026-11-09" };
+  const hr6644 = { ...row({ status: "enacted" }), bill_details: { bill_number: "HR 6644" }, introduced_at: "2025-12-11" };
+  const closed = [
+    { ...irc540, last_action_at: "2026-11-10" }, { ...hr6644, last_action_at: "2026-07-11" },
+    irc540, hr6644, { ...hr6644, last_action_at: null }, { ...hr6644, introduced_at: null, last_action_at: null },
+  ];
+  api({
+    institutions: { id: ID, type: "municipal_council", name: "City Council", source_table: "governing_body", is_active: true, metadata: {}, is_synthetic: false },
+    get_gb_page: { active_proposals: [{ ...hr6644, status: "introduced", last_action_at: "2026-07-11" }], recent_proposals: closed.map((r, i) => ({ ...r, id: `r${i}` })) },
+  });
+  const html = await draw(await loadTsx("institutions/[id]/page.tsx", alone({ "@civitics/graph/partial-awards-note": BLANK }))["default"]({ params: Promise.resolve({ id: ID }) }));
+  const introduced = (day: string) => new Date(day).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  assert.deepEqual([...html.matchAll(/<p class="mt-0\.5 text-xs text-ink-soft\/70">((?:IRC|HR) [^<]*)<\/p>/g)].map((m) => m[1]), [
+    "IRC 540 · Last action November 10, 2026", "HR 6644 · Last action July 11, 2026",
+    `IRC 540 · ${introduced("2026-11-09")}`, `HR 6644 · ${introduced("2025-12-11")}`, `HR 6644 · ${introduced("2025-12-11")}`, "HR 6644",
+  ]);
+  assert.equal(text(html).match(/Last action/g)?.length, 2, "the active list prints no last action");
+  assert.equal(html.match(/>Adopted<\/span>/g)?.length, 2, "the clerk's word stands beside the day, and beside none");
+});
+
 test("an initiative's linked legislation prints the clerk's word as written, and any other row's state as it did", () => {
   const page = readFileSync(join(__dirname, "..", "..", "..", "app", "initiatives", "[id]", "page.tsx"), "utf8").replace(/\r\n/g, "\n");
   assert.match(page, /clerks_word: +clerksWord\(meta\),/);
