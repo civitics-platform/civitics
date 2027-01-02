@@ -1,0 +1,46 @@
+{
+  "cc": "522",
+  "prompt": "cc-prompt-522-fix1587-the-cities-bills-on-prod-supervised-prods-dry-run-one-question-the-switch-the-bills-states-re-read-austin-then-seattle-in-sittings-of-five-minutes.md",
+  "started_at": "2027-01-02T01:20:31Z",
+  "finished_at": "2027-01-02T02:09:43Z",
+  "head_before": "1aa9113e",
+  "head_after": "0ad35a73",
+  "commits": [
+    {
+      "sha": "29413552",
+      "subject": "[skip vercel] docs(ops): FIX-1587 on prod — the cities' bills switched on and caught up: 1,940 bills, 313 meetings, 5,715 agenda items and 3,767 Seattle council votes; plan step s5zzq (FIX-1587, cc-522 Item 3)"
+    },
+    {
+      "sha": "344002d8",
+      "subject": "[skip vercel] chore(fixes): record FIX-1588 on prod — every stored city bill reads as its clerk says: 5,212 changed status, and the eight that read vetoed are marked so by their clerk (cc-522)"
+    },
+    {
+      "sha": "0ad35a73",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1587 (cc-522) — FIX-1587 closed local+prod, FIX-1588 recorded on prod; 43 open"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1587",
+    "FIX-1588"
+  ],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "on Craig's go, 01:48:18Z to 02:03:53Z 2027-01-02, seven gated commands: the switch legistar_bills_apply; the states of 67,155 stored city bills (5,212 changed status); Austin's catch-up; Seattle's in two sittings. 1,940 bills, 313 meetings, 5,715 agenda items and 3,767 votes made, 223 bills and 18 meetings changed, both cursors moved. Also one data_sync_log row for each of the 13 runs, dry ones included",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": [
+    {
+      "fix": "FIX-1587",
+      "what": "the first weekly block by itself (slot Sat 21:00Z): the nightly's legistar_bills log row with dry_run false, and each city's counts",
+      "after": "2027-01-03T08:00Z"
+    },
+    {
+      "fix": "FIX-1587",
+      "what": "Craig's look: Seattle's and Austin's pages say December; a bill Seattle's council adopted reads so beside its vote",
+      "after": "2027-01-02T07:03Z"
+    }
+  ]
+}
