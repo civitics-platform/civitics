@@ -1,0 +1,36 @@
+{
+  "cc": "551",
+  "prompt": "cc-prompt-551-after-the-first-night-a-desks-reviews-two-hours-apart-every-ready-prompt-in-one-review-a-design-before-a-delete-on-prod-one-file-of-what-is-craigs-stamped-times-code-only.md",
+  "started_at": "2027-01-02T21:00:17Z",
+  "finished_at": "2027-01-02T21:13:35Z",
+  "head_before": "f8b55f9f",
+  "head_after": "c91712d4",
+  "commits": [
+    {
+      "sha": "20420355",
+      "subject": "[skip vercel] feat(cc-runner): a desk's reviews are two hours apart, unless a run stops or fails verify (cc-551 Item 1)"
+    },
+    {
+      "sha": "3db2e891",
+      "subject": "[skip vercel] feat(cc): a time is stamped and a table's columns are one command (cc-551 Item 2)"
+    },
+    {
+      "sha": "c91712d4",
+      "subject": "[skip vercel] docs(cc): the review contract after the first night (cc-551 Item 3)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [
+    "Decision D, items 6 and 7 (the contract's part on desk/for-craig.md): not landed. The review guard denies a review's write to that file, and decision F says no rule of either guard changes.",
+    "node scripts/db-query.mjs --prod --columns votes, as the last of three commands on one line: the guard denied the line, because the prod one had no --timeout. I wanted to see its refusal by hand. The suite tests that refusal, and the two local commands ran alone.",
+    "pnpm board in Item 5: not run. The runner started this run, and its landing renders the board."
+  ],
+  "lane": "hygiene",
+  "project": "cc-runner",
+  "owed": []
+}
