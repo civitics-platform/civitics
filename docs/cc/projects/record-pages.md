@@ -84,6 +84,7 @@ steps:
   - {id: s5zzq, kind: cc, ref: "cc-522", title: "the cities' bills on prod, switched on (FIX-1587)", done: 2027-01-02}
   - {id: s5zzr, kind: cc, ref: "cc-523", title: "Illinois's seven by a reviewed file; Sr. is another person; the run fetches and removes its own files (FIX-1563)", done: 2026-12-31}
   - {id: s5zzs, kind: cc, ref: "cc-524", title: "Illinois's state campaign money on prod, loaded once by hand (FIX-1563)", done: 2027-01-01}
+  - {id: s5zzt, kind: cc, ref: "cc-541", title: "Illinois's donor names decoded the same on every Node; the two tables' types", done: 2027-01-02}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
@@ -676,6 +677,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   runner's Node 20 misreads curly quotes and dashes, and its run left 32 donor names on prod with a control
   character. Left to do: the decoding in `files.ts`, then the monthly slot with its registry row and the
   canary's line, then the page, which needs the two tables in `packages/db/src/types/database.ts` first.
+- **cc-541** (s5zzt) gave that decoding a table of its own (FIX-1599), so a run stores "Casey’s General Store" on
+  any Node, and a run now refuses a name with a control character. The two tables are in
+  `packages/db/src/types/database.ts`. Left to do: a run on prod, which puts the 32 names right, then the monthly
+  slot with its registry row and the canary's line, then the page.
 - **cc-414** (s5b) gave a member's page a Bills tab (FIX-1512): the measures
   they sponsored, then cosponsored, counted by Congress and labelled as what is
   on record here, with a link to their Congress.gov page; one route, two indexed

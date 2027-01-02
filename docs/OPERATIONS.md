@@ -8672,13 +8672,13 @@ them. Two of the 180 have left, Harry Benton (House 97) and Dale Fowler (Senate 
 serving until the pass in §Who serves in a state legislature is switched on, and the first run after that
 takes their rows away. The clone holds the files of 2026-12-30 for the 178 who serve.
 
-**32 donor rows on prod have a name with a control character in it, since 2027-01-01 05:09Z.** They are the
-names with a curly quote or a dash ("Casey’s General Store"). Node 20.20.2, the workflow's, reads
-`windows-1252` bytes 0x80 to 0x9F as control characters, where Node 24 reads the marks; `files.ts` leans on
-Node's `TextDecoder`. The load by hand on Node 24 had them right, and the workflow's run over the same files
-wrote those 32 names again. No amount, rank, count or total differs. **Put the decoding right before the
-workflow runs again:** a table of those 32 bytes in `files.ts`, and a test with one, which CI runs on Node 20.
-The next run after that writes the names back.
+**32 donor rows on prod have a name with a control character in it, since 2027-01-01 05:09Z, and the next run
+puts them right. It has not happened yet.** They are the names with a curly quote or a dash ("Casey’s General
+Store"). The load by hand on Node 24 had them right. The workflow's run over the same files wrote those 32 again,
+because Node 20.20.2's `TextDecoder` answers `windows-1252` bytes 0x80 to 0x9F with control characters. No
+amount, rank, count or total differs. **The decoding is fixed since `9ce480ac`** (FIX-1599, cc-541): `decode1252`
+in `files.ts` has its own table of those 32 bytes, so the answer is the same on every Node, and a test that CI
+runs on Node 20 holds each of them. The workflow may run again; starting it is Craig's.
 
 **The source** is seven of the files at
 [elections.il.gov/campaigndisclosuredatafiles](https://elections.il.gov/campaigndisclosuredatafiles/),
@@ -8749,6 +8749,10 @@ run over the same files writes nothing. It vacuums both tables after, and leaves
 
 - a file whose columns have changed, a folder whose fetch has not finished, or seven files of two days
   (fetched across a morning's remake);
+- a donor's or a committee's name to store that holds a control character (U+0000 to U+001F, U+007F to U+009F):
+  bytes read wrong. It says how many, and prints the first three with their officials as `misread:`. A dry run
+  refuses too. If the byte shown is `\x81`, `\x8D`, `\x8F`, `\x90` or `\x9D`, the state's own file holds a byte
+  Windows-1252 has no character for;
 - under 6,000,000 receipts, or more than one in a thousand without the cells they should have;
 - under 160 officials with a committee, of Illinois's 178 seats, or under nine in ten of the totals since 2012
   equal to the state's.
@@ -8797,8 +8801,8 @@ day's files by hand.
 5. The workflow, `.github/workflows/state-campaign-il.yml`. It starts by hand only. Run it once: whether the
    state's site answers a GitHub runner is not known. Done, 2027-01-01 (run 53090254453): **the site answers a
    GitHub runner**, all seven files in 1,355 s at 0.95 MB a second, the whole job 23.5 minutes. It also wrote
-   the 32 names above. Left: the decoding, then its monthly slot, a `job_registry` row and the canary's line,
-   in one change.
+   the 32 names above; the decoding is fixed since (cc-541). Left: its monthly slot, a `job_registry` row and the
+   canary's line, in one change.
 6. The page.
 
 **The way back.** `scripts/state-campaign-il-switch-off.sql` stops the writes. `scripts/fix1563-revert-state-campaign-money.sql`
