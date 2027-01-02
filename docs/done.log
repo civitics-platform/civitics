@@ -2177,3 +2177,5 @@
 2027-01-01 | FIX-1596 | 0d488115 | local-only | [skip vercel] fix(cc): FIX-1596 — the CC runner's timeout clocks go on when watch restarts, from runner/seen.json (cc-532)
 2027-01-01 | FIX-1597 | e77dd64d | local-only | [skip vercel] fix(cc): FIX-1597 — cc:verify reads CI for the report's own commits, not the newest tests.yml run on main (cc-536 Item 1)
 2027-01-02 | FIX-1598 | 4dc9b143 | local-only | [skip vercel] fix(data): FIX-1598 — the USASpending loader takes a work folder, can refuse a sitting with no fold before its claim, and its record file names the database (cc-537 Item 2)
+2027-01-02 | FIX-1587 | 29413552 | local+prod | [skip vercel] docs(ops): FIX-1587 on prod — the cities' bills switched on and caught up: 1,940 bills, 313 meetings, 5,715 agenda items and 3,767 Seattle council votes; plan step s5zzq (FIX-1587, cc-522 Item 3)
+2027-01-02 | FIX-1588 | 344002d8 | prod-only | [skip vercel] chore(fixes): record FIX-1588 on prod — every stored city bill reads as its clerk says: 5,212 changed status, and the eight that read vetoed are marked so by their clerk (cc-522)
