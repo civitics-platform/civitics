@@ -1,0 +1,39 @@
+{
+  "cc": "537",
+  "prompt": "cc-prompt-537-the-usaspending-loader-takes-a-work-folder-and-refuses-a-sitting-with-no-fold-before-its-claim-a-record-file-names-its-database-code-only.md",
+  "started_at": "2027-01-02T00:08:27Z",
+  "finished_at": "2027-01-02T00:20:54Z",
+  "head_before": "e01b07f9",
+  "head_after": "b0b236c7",
+  "commits": [
+    {
+      "sha": "c84f99ae",
+      "subject": "[skip vercel] chore(fixes): file FIX-1598, the USASpending loader's folds in the OS temp folder (cc-537 Item 1)"
+    },
+    {
+      "sha": "4dc9b143",
+      "subject": "[skip vercel] fix(data): FIX-1598 — the USASpending loader takes a work folder, can refuse a sitting with no fold before its claim, and its record file names the database (cc-537 Item 2)"
+    },
+    {
+      "sha": "618aa932",
+      "subject": "[skip vercel] docs(ops): a USASpending sitting reads its folds where they are kept, and what exit 3 means (cc-537 Item 4)"
+    },
+    {
+      "sha": "b0b236c7",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1598 (cc-537)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1598"
+  ],
+  "fixes_filed": [
+    "FIX-1598"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "owed": []
+}
