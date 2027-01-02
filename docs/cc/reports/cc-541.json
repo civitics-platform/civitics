@@ -1,0 +1,40 @@
+{
+  "cc": "541",
+  "prompt": "cc-prompt-541-illinois-donor-names-are-decoded-the-same-on-every-node-the-windows-1252-marks-by-the-pipelines-own-table-a-test-with-those-bytes-the-two-tables-types-code-only.md",
+  "started_at": "2027-01-02T02:15:31Z",
+  "finished_at": "2027-01-02T03:21:26Z",
+  "head_before": "35d253c4",
+  "head_after": "3fd80bae",
+  "commits": [
+    {
+      "sha": "9ce480ac",
+      "subject": "[skip vercel] fix(data): FIX-1599 — Illinois's campaign files are decoded by the pipeline's own table, the same on every Node, and a run refuses a name with a control character (cc-541 Item 1)"
+    },
+    {
+      "sha": "8f09d3b1",
+      "subject": "[skip vercel] feat(db): the types of state_campaign_totals and state_campaign_donors, as the generator writes them for the clone (cc-541 Item 2)"
+    },
+    {
+      "sha": "b9f731a0",
+      "subject": "[skip vercel] docs(ops): Illinois's donor names: the decoding is fixed, prod's 32 wait for the next run, and what a run refuses; plan step s5zzt (cc-541 Item 3)"
+    },
+    {
+      "sha": "3fd80bae",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1599 (cc-541)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1599"
+  ],
+  "fixes_filed": [
+    "FIX-1599"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "fec",
+  "project": "record-pages",
+  "owed": []
+}
