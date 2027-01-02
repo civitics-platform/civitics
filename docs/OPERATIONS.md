@@ -4011,51 +4011,58 @@ Craig's go, asked at 03:48Z 12-19.
   refresher. `promote_candidate_to_elected` names `official_content_ids` in a
   comment only.
 
-### Three held functions, one push (FIX-1589, FIX-1580, FIX-1603)
+### Four held files, one push (FIX-1589, FIX-1580, FIX-1603 with FIX-1604, FIX-1563)
 
-Built by cc-543 and rehearsed on the clone in transactions that were rolled
-back. Nothing of it is on prod, and nothing of it is a migration yet.
+Three functions and two rows, built by cc-543 and cc-544 and rehearsed on the
+clone in transactions that were rolled back. Nothing of them is on prod, and
+nothing of them is a migration yet.
 
-| file in `supabase/held/` | function, and its body's md5 | what changes | on the site |
+| file in `supabase/held/` | what it replaces or writes | what changes | when |
 |---|---|---|---|
 | `fix1589_search_source_is_the_rows_own.sql` | `rebuild_entity_search_index` `534ce69e…` → `3f5085be…` | a proposal's source in the search is its own, not congress.gov | after the next 06:03Z daily |
 | `fix1580_path_finder_skips_marked_rows.sql` | `find_entity_path` `2c0ebee7…` → `bf4c6a47…` | a city employee who never sat on a council is no end and no step of a path | at once |
-| `fix1603_body_page_newest_bills_first.sql` | `get_gb_page_live` `11d841b1…` → `426e34b1…` | a body's active bills newest first, undated last; vetoed, overridden and tabled bills in the closed list | after the next 06:03Z daily |
+| `fix1603_body_page_newest_bills_first.sql` | `get_gb_page_live` `11d841b1…` → `3dcf8a9d…` | a body's active bills newest first, undated last; its closed bills by the day of their own last action, which the page prints, with vetoed, overridden and tabled ones among them | after the next 06:03Z daily |
+| `fix1563_illinois_monthly_slot.sql` | one `job_registry` row, `state-campaign-il`, and one `rollup_watch_overrides` row, `state_campaign_il` | the catalog and the canary know Illinois's monthly run. **Neither row starts it** | at once |
 
 The daily is `refresh_derived_mvs('daily')`, which rebuilds the index and the
 page stores.
 
 **The order:**
 
-1. **Read prod's three md5s. cc-543 did not.** Each must be the old one above:
-   the file's guard refuses any other, and the whole push with it. On a miss,
-   leave that file held and build it again on prod's body.
+1. **Read prod's three md5s. Neither cc-543 nor cc-544 did.** Each must be the
+   old one above: the file's guard refuses any other, and the whole push with it.
+   On a miss, leave that file held and build it again on prod's body. The two
+   rows must be absent.
 
    ```sql
    SELECT proname, md5(prosrc) FROM pg_proc WHERE proname IN
      ('rebuild_entity_search_index', 'find_entity_path', 'get_gb_page_live');
+   SELECT (SELECT count(*) FROM job_registry WHERE job = 'state-campaign-il') AS job,
+          (SELECT count(*) FROM rollup_watch_overrides WHERE pipeline = 'state_campaign_il') AS watch;
    ```
-2. **Read the before.** The sources as stored and as they will be, the two
-   chambers' first bill, and a donor with the marked row a gift was matched to:
+2. **Read the before.** The sources as stored and as they will be, then the first
+   bill of each list for the House, the Senate, San Francisco's Board and
+   Seattle's council:
 
    ```sql
    SELECT primary_source, count(*) FROM entity_search_index WHERE kind = 'proposal' GROUP BY 1 ORDER BY 2 DESC;
    SELECT primary_source, count(*) FROM proposals GROUP BY 1 ORDER BY 2 DESC;
-   SELECT g.name, c.refreshed_at, c.payload->'active_proposals'->0->>'introduced_at' AS first_day
+   SELECT g.name, c.refreshed_at, c.payload->'active_proposals'->0->>'introduced_at' AS first_active_day,
+          c.payload->'recent_proposals'->0->'bill_details'->>'bill_number' AS first_closed,
+          c.payload->'recent_proposals'->0->>'last_action_at' AS its_day
      FROM gb_page_cache c JOIN governing_bodies g ON g.id = c.gb_id
-    WHERE g.id IN ('6dc41b0b-98c9-4d06-9148-cc911b67b718', '14ed162d-19c6-436a-8991-f4506c48de4a');
-   SELECT ec.from_id AS donor, ec.to_id AS marked FROM entity_connections ec
-     JOIN officials o ON o.id = ec.to_id AND o.metadata->>'council_member' = 'false'
-    WHERE ec.to_type = 'official' AND ec.evidence_source <> 'external_relationships' LIMIT 1;
+    WHERE g.id IN ('6dc41b0b-98c9-4d06-9148-cc911b67b718', '14ed162d-19c6-436a-8991-f4506c48de4a',
+                   '7c0574f7-c5de-4d38-aa02-49093a7e1ee0', 'abc33268-c461-4993-be27-1cb678a5a0c7');
    ```
 
-   A `primary_source` the file does not name is stored as no source. The clone
-   has none. The path itself is read through the site, `POST
-   /api/graph/pathfinder` with `{"from_id": <donor>, "to_id": <marked>}`:
-   `find_entity_path` makes temporary tables, which a read-only session refuses.
-3. **Move the files, one `git mv` each, names kept.** The three go to
-   `supabase/migrations/` under one date, their reverts to `scripts/`. The
-   three tests written with them find a file in either place.
+   `its_day` is empty until the new function has written the page. A
+   `primary_source` the first file does not name is stored as no source. The
+   clone has none. **The path finder is not read on prod:** it makes temporary
+   tables, which a read-only session refuses. Its proof there is its md5, and
+   what it answers is cc-543's clone test.
+3. **Move the files, one `git mv` each, names kept.** The four go to
+   `supabase/migrations/` under one date, their reverts to `scripts/`. The four
+   tests written with them find a file in either place.
 4. **Move the pins with them,** in the same commit:
    - `packages/data/src/__tests__/search-index-former-members.test.ts`: `LIVE`
      and `LIVE_MD5` name FIX-1589's file.
@@ -4066,22 +4073,62 @@ page stores.
    - `lib/proof-gate.ts`: the two paths under `fix1589 rebuild`.
    - `scripts/fix1522-refresh-gb-pages.sql` and `fix1522-rehearse-gb-pages.sql`
      pin `get_gb_page_live`: both stop on the new body until their md5 moves.
+   - `packages/data/src/scripts/canary-gha-dispatch.test.ts`: its clone case lists
+     the eight stems of the registry. The ninth is
+     `["state-campaign-il", "at 0 16 5 * *", "slot", 745]`, after `platform-snapshot`.
+
+   `pnpm check:job-registry` reads the fourth file's row with no problem and two
+   warnings: no live row until the nightly's next snapshot, and nothing that
+   starts it until step 7.
 5. **Apply to the clone and run the data tests with it,** then one class-P push
-   through the gate. The dry run lists these three files and no other.
-6. **Read the after.** At once: the three md5s, and the same `POST`, which
-   answers `{"path": []}`. After the 06:03Z daily: the same counts by source,
-   and each chamber's first day, which is its newest bill's.
+   through the gate. The dry run lists these four files and no other.
+6. **Read the after.** At once: the three md5s, the two counts of step 1, which
+   are 1 and 1, and what the canary will judge Illinois by, which is 744 h from
+   `override`, 1,116 and 1,860:
+
+   ```sql
+   SELECT x->>'cadence_hours', x->>'cadence_source', x->>'report_after_hours', x->>'escalate_after_hours'
+     FROM jsonb_array_elements(list_scheduled_rollup_pipelines()->'pipelines') x WHERE x->>'pipeline' = 'state_campaign_il';
+   ```
+
+   After the 06:03Z daily: step 2's reads again. Each chamber's first day is its
+   newest bill's, and every `its_day` is filled.
+7. **Last, what starts the monthly run,** in a commit of its own, because the run
+   writes to prod. In `apps/civitics/vercel.json`:
+
+   ```json
+   { "path": "/api/cron/gha-dispatch/state-campaign-il", "schedule": "0 16 5 * *" }
+   ```
+
+   With it change: the case in `apps/civitics/src/lib/gha-dispatch.test.ts` that
+   holds the file to no such line; the comments that say nothing starts the run,
+   in `gha-dispatch.ts` and in the workflow's header; the route's header, which
+   lists its stems; §Vercel crons below, and step 5 of §State campaign money. Once
+   the deployment is Ready, the next 5th at 16:00Z runs. Read it by
+   `gh run list --workflow state-campaign-il.yml -L 3`, `pipeline_state`'s
+   `gha_dispatch_state-campaign-il`, and the run's `data_sync_log` row.
 
 **The way back** is each file's own revert (`<name>_revert.sql`), through the
 gate; they do not depend on each other. An older revert of the same function
 runs after it: FIX-1558's, FIX-1496's, FIX-1488's and FIX-1478's after
 FIX-1589's, and `scripts/fix1477-revert-withheld-edges-sql.sql`, which FIX-1471
-needs, after FIX-1580's.
+needs, after FIX-1580's. **The fourth file's revert deletes its two rows and does
+not stop the run.** Taking the line out of `vercel.json` does, so do that first.
+`scripts/state-campaign-il-switch-off.sql` stops what a run writes.
 
-What the clone says: 81,552 proposals change their source and no other column of
-the index moves. Twenty pairs, warm, keep their path, and their median goes from
-57.5 ms to 57.2 ms. The House's page, the Senate's, and those of Seattle's
-council, Austin's and San Francisco's Board answer within 1 ms of before.
+**What the clone says.** 81,552 proposals change their source and no other column
+of the index moves. Twenty pairs, warm, keep their path, and their median goes
+from 57.5 ms to 57.2 ms. The House's page, the Senate's, and those of Seattle's
+council, Austin's and San Francisco's Board answer within 1 ms of before. The
+first closed bill of each, before and after:
+
+| body | today | after |
+|---|---|---|
+| House | HJRES 131, 2025-12-11 | HR 6644, 2026-07-11 |
+| Senate | S 284, 2025-12-26 | S 603, 2026-09-25 |
+| San Francisco's Board | 110513, 2011-05-17 | 181149, 2018-12-04 |
+| Seattle's council | IRC 544, 2026-12-15 | the same |
+| Austin's council | no closed bill | the same |
 
 ### Jurisdiction names in the row (FIX-1524, cc-441, cc-443)
 
@@ -8882,8 +8929,12 @@ day's files by hand.
 5. The workflow, `.github/workflows/state-campaign-il.yml`. It starts by hand only. Run it once: whether the
    state's site answers a GitHub runner is not known. Done, 2027-01-01 (run 53090254453): **the site answers a
    GitHub runner**, all seven files in 1,355 s at 0.95 MB a second, the whole job 23.5 minutes. It also wrote
-   the 32 names above; the decoding is fixed since (cc-541). Left: its monthly slot, a `job_registry` row and the
-   canary's line, in one change.
+   the 32 names above; the decoding is fixed since (cc-541). **Its monthly slot is built and held** (cc-544): the 5th
+   at 16:00Z, after the morning's files, and from 2027-02 after the last day the state's list may take to name the new
+   legislature (02-04). The `job_registry` row and the canary's are in
+   `supabase/held/fix1563_illinois_monthly_slot.sql`, and the route already knows the workflow. What is left is that
+   push and, after it, the line in `vercel.json` that starts the run: §Four held files, one push. Until then it
+   starts by hand only.
 6. The page.
 
 **The way back.** `scripts/state-campaign-il-switch-off.sql` stops the writes. `scripts/fix1563-revert-state-campaign-money.sql`
@@ -8967,7 +9018,7 @@ edit. Each is judged by its rule:
 
 | rule | stems today | stale when |
 |---|---|---|
-| `at` / `by <cron>` — a slot | nightly, sync-canary-check (25 h); platform-snapshot (0.5 h); irs990, audit (169 h) | the stamp is older than the cron's period plus slack: weekly 169 h, daily 25 h, sub-hourly three periods. An absent stamp is stale only once the row's `updated_at` is older than that limit (and not before a `DISPATCH_FIRST_SLOT` entry) |
+| `at` / `by <cron>` — a slot | nightly, sync-canary-check (25 h); platform-snapshot (0.5 h); irs990, audit (169 h) | the stamp is older than the cron's period plus slack: monthly 745 h (one day, 1 to 28, every month; cc-544), weekly 169 h, daily 25 h, sub-hourly three periods. An absent stamp is stale only once the row's `updated_at` is older than that limit (and not before a `DISPATCH_FIRST_SLOT` entry) |
 | `stale_after …` — a request-gated walker | crs-summaries, bill-details | **by its request, not its stamp's age** (a walker rests for days on `next_due_at`, and a hold leaves it unarmed for hours): `gha_dispatch_request_<stem>` reaped `missed`, or unconsumed 25 min after `requested_at`, or a `dispatch_log` `missed` row in the last 24 h newer than the stem's stamp. No request key means never armed: not stale |
 | anything else, or a cron it cannot size | — | `unjudged (<rule>)` in the detail, counted in neither condition |
 

@@ -3,7 +3,7 @@
 --
 -- HELD, NOT A MIGRATION (cc-543). It is outside supabase/migrations/ so that no
 -- push carries it before its own prompt, which moves it there with one git mv
--- (docs/OPERATIONS.md §Three held functions, one push). Its revert is beside it:
+-- (docs/OPERATIONS.md §Four held files, one push). Its revert is beside it:
 -- fix1589_search_source_is_the_rows_own_revert.sql.
 --
 -- FIX-1589: the search names each bill's own source. The body wrote congress.gov

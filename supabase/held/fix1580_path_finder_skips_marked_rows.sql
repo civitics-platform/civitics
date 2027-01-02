@@ -3,7 +3,7 @@
 --
 -- HELD, NOT A MIGRATION (cc-543). It is outside supabase/migrations/ so that no
 -- push carries it before its own prompt, which moves it there with one git mv
--- (docs/OPERATIONS.md §Three held functions, one push). Its revert is beside it:
+-- (docs/OPERATIONS.md §Four held files, one push). Its revert is beside it:
 -- fix1580_path_finder_skips_marked_rows_revert.sql.
 --
 -- FIX-1580: the path finder never holds a row marked council_member false. Those
