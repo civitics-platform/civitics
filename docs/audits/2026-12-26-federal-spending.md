@@ -1429,6 +1429,8 @@ written to `financial_relationships`.** Sitting 1 ended by itself after 10 secon
 | 01:47:20 | the hold ended early on Craig's word; `fe-crawl` started at 01:49:02 |
 
 - **Why the loader did not refuse:** a missing fold is a normal case for it. It downloads.
+  Since cc-537 a sitting can refuse before its claim and read the folds where they are kept:
+  `--work-dir` and `--require-folds`, `docs/OPERATIONS.md` §The USASpending loader, *In sittings*, step 0.
 - **Left on prod:** `usaspending_bulk_state.contracts.runInProgress`, begun 01:19:31Z, with
   the two December files and no line loaded; and one `failed` row, `a78450c8`. The baseline
   is still `20260924`. While USASpending lists the same files, the next run goes on with it and

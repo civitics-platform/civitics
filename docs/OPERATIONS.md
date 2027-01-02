@@ -7142,8 +7142,8 @@ the lines in parts of 250,000 awards, and then checks itself. Every fact below i
 | take a load back | `node ../../scripts/usaspending-undo.mjs`, below |
 
 A resumed run says `Going on from line N`. The archive and its fold stay in the
-temp folder (`usaspending-bulk/`) until the category completes, about 4.5 GB for
-all four December files. A run that names other files starts over; the log says
+work folder until the category completes, about 4.5 GB for all four December files:
+`usaspending-bulk/` in the temp folder, or the one `--work-dir` names. A run that names other files starts over; the log says
 `Discarded …`.
 
 **A listing that was refused.** `status = failed`, and `error_message` starts with
@@ -7189,20 +7189,36 @@ USASpending's award record, one a second at most (1.4 s each on 12-26). Those ro
 - Only a new reading replaces such a row. A later file that names one has it read
   again first, beside the 1,000; not answered, the row is left
   (`awards.left_record`). The list is `pipeline_state.usaspending_award_records`.
-- The answers are in the temp folder beside the folds, so a resumed run does not ask
+- The answers are in the work folder beside the folds, so a resumed run does not ask
   again. The witness never draws these awards: it would compare a figure with itself,
   or with a record that was refused.
 
 **In sittings** (cc-503). A load by hand on prod is not one run. It is the same
 command with `--max-minutes 55`, again and again, until it says `complete`:
 
-0. **The folds, looked at last.** On Craig's machine the `TempSweep` task deletes
-   what is older than 3 days in `%TEMP%`, 10 minutes after a logon and at 20:00 PST. On
-   2026-12-30 it took both contracts folds in the half hour before sitting 1 (cc-516).
-   So they are kept in `~/civitics-undo/folds/`, the zips in `~/civitics-undo/archives/`.
-   Before the hold, copy each fold and its `.reduced.json` into the temp folder's
-   `usaspending-bulk/`: a copy counts as new for 3 days. List that folder again right
-   before sitting 1. A missing fold is not refused: the sitting downloads the archive.
+0. **The folds, where they are kept** (FIX-1598). Start every sitting with
+   `--work-dir C:/Users/Craig/civitics-undo/folds --require-folds`. The loader reads its
+   folds in that folder and keeps its record file there. Nothing is copied into the temp
+   folder: on 2026-12-30 Craig's `TempSweep` task, which deletes what is older than 3 days
+   in `%TEMP%`, took both contracts folds out of it just before sitting 1 (cc-516).
+   - **Before its claim** the sitting reads USASpending's list and looks for the fold of
+     each file it plans. All there: `Folds: 2 of 2 planned files`, and it goes on.
+   - **Exit 3: a fold is missing.** One line a file, `No fold for <file> (<MB> MB) in
+     <folder>`, then `Refused before the claim: --require-folds`. Nothing was claimed,
+     written or downloaded. Either the fold is gone, or USASpending lists another file now:
+     a fold counts for one file at one size. Without `--require-folds` the same sitting
+     downloads the archive and folds it, under its claim. The check comes after step 1's
+     hold, so list the folder before that.
+   - **Exit 1 with `The folds could not be checked`:** USASpending's list did not answer,
+     or the plan is refused (*A gap*, above). Nothing was claimed or written there either.
+   - **A finished contracts run removes its own files** from that folder: both folds with
+     their `.reduced.json`, the record file, and a zip of the same name if one lies there.
+     Everything else in it stays, and so does `~/civitics-undo/archives/`, where the zips are.
+     The same line once more then ends with 3, and that is right: there is nothing to load.
+   - **The record file names its database.** One that a clone run left there is not taken by
+     a prod sitting; it is renamed `contracts.records.jsonl.aside-<time>`, and the log says so.
+   - A run without the two flags works in the temp folder as before: copy each fold and its
+     `.reduced.json` into `usaspending-bulk/` there the same day, and list it right before sitting 1.
 1. **The hold first.** `scripts/usaspending-load-hold.sql`, on a copy, with its instant
    at the start + 6 h. The dispatcher holds itself after the nightly's landing and for
    nothing else, and each sitting lets its claim go at its end. Without a hold the
