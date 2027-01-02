@@ -26,14 +26,17 @@ const REVERT = read(path.join(ROOT, REVERT_PATH));
 /** Comments off, string literals blanked, the read-back's DO block out: what the file does. */
 const code = (sql: string) => stripComments(sql).replace(/DO \$\$[\s\S]*?END \$\$;/g, "").replace(/'(?:[^']|'')*'/g, "''");
 
-test("B: one migration is FIX-1563's and the only one that names either table; its header says so; supabase/held/ holds no copy (cc-524)", () => {
-  const named = fs.readdirSync(MIGRATIONS).filter((f) => /fix1563/i.test(f) || /state_campaign_(totals|donors)/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8")));
+/** FIX-1563's other file, the monthly slot's two rows (cc-544): held until its push, a migration after it. Its own test is fix1563-illinois-slot's. */
+const SLOT = /(^|_)fix1563_illinois_monthly_slot(_revert)?\.sql$/;
+
+test("B: one migration makes either table and no other names one; its header says so; supabase/held/ holds no copy (cc-524)", () => {
+  const named = fs.readdirSync(MIGRATIONS).filter((f) => !SLOT.test(f) && (/fix1563/i.test(f) || /state_campaign_(totals|donors)/.test(fs.readFileSync(path.join(MIGRATIONS, f), "utf8"))));
   assert.deepEqual(named, [NAME]);
   assert.match(FILE, /^-- A MIGRATION SINCE cc-524\./m);
   assert.doesNotMatch(FILE, /HELD, NOT A MIGRATION/);
   assert.ok(FILE.includes(REVERT_PATH) && REVERT.includes(NAME), "each names the other");
   const held = path.join(ROOT, "supabase", "held");
-  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1563/i.test(f)) : [], [], "supabase/held/ holds no FIX-1563 file");
+  assert.deepEqual(fs.existsSync(held) ? fs.readdirSync(held).filter((f) => /fix1563/i.test(f) && !SLOT.test(f)) : [], [], "supabase/held/ holds no copy of it");
 });
 
 test("A: two tables and no other; nothing is written, and no table but officials is named", () => {

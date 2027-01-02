@@ -115,6 +115,12 @@ export interface DispatchTarget {
  * pushed after cc-331's prod chunk (09:13Z): from then on the dispatcher is
  * the walker's only starter. Stop it by scripts/fix1448-revert-vote-rolls-row.sql
  * through the gate: with no row this poll reads no request and fires nothing.
+ *
+ * FIX-1563 (cc-544): state-campaign-il, Illinois's state campaign money, is a
+ * plain dispatch like irs990, once a month. NOBODY CALLS IT YET: its cron is not
+ * in vercel.json, because with it there the run starts by itself and writes to
+ * prod. The cron (`0 16 5 * *`) goes in once its job_registry row is on prod
+ * (docs/OPERATIONS.md §Four held files, one push), and taking it out stops the run.
  */
 export const GHA_DISPATCH_WORKFLOWS: ReadonlyMap<string, DispatchTarget> = new Map<string, DispatchTarget>([
   [
@@ -130,6 +136,7 @@ export const GHA_DISPATCH_WORKFLOWS: ReadonlyMap<string, DispatchTarget> = new M
   ["platform-snapshot", { workflow: "platform-snapshot.yml", stem: "platform-snapshot", inputs: {} }],
   ["irs990", { workflow: "irs990.yml", stem: "irs990", inputs: {} }],
   ["audit", { workflow: "audit.yml", stem: "audit", inputs: {} }],
+  ["state-campaign-il", { workflow: "state-campaign-il.yml", stem: "state-campaign-il", inputs: {} }],
   [
     "crs-summaries-request",
     { workflow: "crs-summaries.yml", stem: "crs-summaries", inputs: { max_minutes: "15" }, gate: "request" },

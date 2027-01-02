@@ -46,12 +46,12 @@ function only(places: string[]): string {
   return read(hits[0]!);
 }
 
-export function heldFile(h: HeldFunction): string {
+export function heldFile(h: Pick<HeldFunction, "name">): string {
   const moved = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(`_${h.name}.sql`)).map((f) => path.join(MIGRATIONS, f));
   return only([path.join(ROOT, "supabase", "held", `${h.name}.sql`), ...moved]);
 }
 
-export const revertFile = (h: HeldFunction): string =>
+export const revertFile = (h: Pick<HeldFunction, "name">): string =>
   only([path.join(ROOT, "supabase", "held", `${h.name}_revert.sql`), path.join(ROOT, "scripts", `${h.name}_revert.sql`)]);
 
 export const newBody = (h: HeldFunction) => body(heldFile(h), sig(h));

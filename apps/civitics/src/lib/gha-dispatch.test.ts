@@ -35,7 +35,7 @@ function fakeFetch(status: number, body: string, calls: Call[] = []): typeof fet
 const nightly = resolveDispatchTarget("nightly-request") as DispatchTarget;
 
 describe("resolveDispatchTarget — the allowlist", () => {
-  it("knows exactly the seven dispatched workflows (the nightly and the two congress.gov walkers through request targets), keyed by path segment", () => {
+  it("knows exactly the nine dispatched workflows (the nightly and the three walkers through request targets), keyed by path segment", () => {
     assert.deepEqual([...GHA_DISPATCH_WORKFLOWS.keys()].sort(), [
       "audit",
       "bill-details-request",
@@ -43,6 +43,7 @@ describe("resolveDispatchTarget — the allowlist", () => {
       "irs990",
       "nightly-request",
       "platform-snapshot",
+      "state-campaign-il",
       "sync-canary-check",
       "vote-rolls-request",
     ]);
@@ -90,6 +91,23 @@ describe("resolveDispatchTarget — the allowlist", () => {
       const t = resolveDispatchTarget(stem) as DispatchTarget;
       assert.deepEqual(t, { workflow: `${stem}.yml`, stem, inputs: {} }, stem);
     }
+  });
+
+  it("FIX-1563 (cc-544): state-campaign-il is a plain dispatch of its own file, which declares no input", () => {
+    const t = resolveDispatchTarget("state-campaign-il") as DispatchTarget;
+    assert.deepEqual(t, { workflow: "state-campaign-il.yml", stem: "state-campaign-il", inputs: {} });
+    assert.equal(resolveDispatchTarget("state-campaign-il-request"), null, "no dispatcher door: its rule is an at-rule");
+    const { url, init } = buildDispatchRequest(t, "tok");
+    assert.equal(url, "https://api.github.com/repos/civitics-platform/civitics/actions/workflows/state-campaign-il.yml/dispatches");
+    assert.equal(init.body, JSON.stringify({ ref: "main", inputs: {} }));
+    const yml = readFileSync(join(__dirname, "..", "..", "..", "..", ".github", "workflows", "state-campaign-il.yml"), "utf8").replace(/\r\n/g, "\n");
+    assert.match(yml, /^ {2}workflow_dispatch: \{\}$/m, "an undeclared input would be a 422");
+  });
+
+  // cc-545 turns this case round when it puts the line in: one cron, "0 16 5 * *".
+  it("FIX-1563 (cc-544): vercel.json has no cron for state-campaign-il yet, so nothing starts it", () => {
+    const v = JSON.parse(readFileSync(join(__dirname, "..", "..", "vercel.json"), "utf8")) as { crons: Array<{ path: string; schedule: string }> };
+    assert.deepEqual(v.crons.filter((c) => c.path.includes("state-campaign")), []);
   });
 
   it("FIX-1455 (cc-318): crs-summaries-request is the CRS walker's request target with max_minutes 15; the Saturday slot is gone", () => {

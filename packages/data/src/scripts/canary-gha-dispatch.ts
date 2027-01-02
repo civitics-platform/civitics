@@ -23,7 +23,7 @@
  * unit_call is `gha-dispatch:<stem>`), and each is judged by its rule's class:
  *
  *   `at <cron>` / `by <cron>` — a SLOT. The stamp's age against the cron's
- *     period plus slack: weekly 169 h, daily 25 h, sub-hourly three periods
+ *     period plus slack: monthly 745 h, weekly 169 h, daily 25 h, sub-hourly three periods
  *     (`*\/10` → 0.5 h). An absent stamp is stale once the row is older than
  *     its limit (D3), or after DISPATCH_FIRST_SLOT for the stems it names.
  *   `stale_after …` — a REQUEST-GATED WALKER (crs-summaries, bill-details). It
@@ -138,15 +138,21 @@ export type DispatchJudgement =
 
 /**
  * FIX-1460 D2 — a slot cron's stale limit in hours, or null when it is not one
- * of the three shapes this sizes (parsed by cron-next's parseCronSchedule):
+ * of the four shapes this sizes (parsed by cron-next's parseCronSchedule):
+ *   monthly    — one minute, one hour, one day 1 to 28, every month → 31 days + 1 h
+ *                (cc-544; a 29th, 30th or 31st is not in every month, so it is not sized)
  *   weekly     — one minute, one hour, one day-of-week   → 168 h + 1 h
  *   daily      — one minute, one hour, every day         → 24 h + 1 h
  *   sub-hourly — every N minutes (60 % N = 0), every hour → 3 × N minutes
  */
 export function slotLimitHours(cron: string): number | null {
   const c = parseCronSchedule(cron);
-  if (c === null || c.dom !== null || c.months !== null) return null;
+  if (c === null || c.months !== null) return null;
   const oneSlotADay = c.minutes.length === 1 && c.hours.length === 1;
+  if (c.dom !== null) {
+    // A day of the month AND a day of the week is cron's "either one": not monthly.
+    return oneSlotADay && c.dow === null && c.dom.size === 1 && Math.max(...c.dom) <= 28 ? 31 * 24 + 1 : null;
+  }
   // parseCronSchedule adds 0 beside a 7, so Sunday is one day either way.
   if (oneSlotADay && c.dow !== null && new Set([...c.dow].map((d) => d % 7)).size === 1) return 7 * 24 + 1;
   if (oneSlotADay && c.dow === null) return 24 + 1;

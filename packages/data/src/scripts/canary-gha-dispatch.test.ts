@@ -174,7 +174,7 @@ test("FIX-1460 D2: a slot's limit is its cron's period plus slack — the five s
   assert.equal(slotLimitHours("0 5 * * *"), 25);
   assert.equal(slotLimitHours("*/10 * * * *"), 0.5);
   assert.equal(slotLimitHours("*/5 * * * *"), 0.25);
-  for (const unsized of ["0 11 3 * *", "0 */6 * * *", "5,35 * * * *", "0 9 * * 1-5", "*/7 * * * *", "not a cron"]) {
+  for (const unsized of ["0 */6 * * *", "5,35 * * * *", "0 9 * * 1-5", "*/7 * * * *", "not a cron"]) {
     assert.equal(slotLimitHours(unsized), null, unsized);
   }
   for (const r of REGISTRY) {
@@ -184,6 +184,35 @@ test("FIX-1460 D2: a slot's limit is its cron's period plus slack — the five s
   }
   assert.deepEqual(judgeRule("stale_before 3 days"), { kind: "unjudged" });
   assert.deepEqual(judgeRule(null), { kind: "unjudged" });
+});
+
+test("cc-544 D: a monthly slot is 31 days and an hour; a day some months lack, two days, named months, or a weekday beside the day are not sized", () => {
+  for (const monthly of ["0 16 5 * *", "0 11 3 * *", "59 23 28 * *", "0 0 1 * *"]) assert.equal(slotLimitHours(monthly), 745, monthly);
+  for (const unsized of [
+    "0 16 29 * *", "0 16 30 * *", "0 16 31 * *", "0 16 5,20 * *", "0 16 5-6 * *", "0 16 */7 * *",
+    "0 16 5 1 *", "0 16 5 1,7 *", "0 16 5 */3 *", "0 16 5 * 1", "0,30 16 5 * *", "0 4,16 5 * *", "0 * 5 * *",
+  ]) assert.equal(slotLimitHours(unsized), null, unsized);
+  assert.deepEqual(judgeRule("at 0 16 5 * *"), { kind: "slot", limit_hours: 745 });
+});
+
+/** The held file's row (supabase/held/fix1563_illinois_monthly_slot.sql), written `updatedH` hours before T. */
+const illinois = (updatedH: number): DispatchRegistryRow[] => [
+  { job: "state-campaign-il", unit_call: "gha-dispatch:state-campaign-il", deadline_rule: "at 0 16 5 * *", updated_at: ago(updatedH) },
+];
+
+test("cc-544 D: Illinois's monthly stem — no stamp inside the row's first 745 hours is not stale, after them it is; a stamp is good for 745", () => {
+  const at = (updatedH: number, stampH: number | null) => classifyGhaDispatch(
+    stampH === null ? {} : { "gha_dispatch_state-campaign-il": { at: ago(stampH), status: "dispatched", http_status: 204 } }, T, illinois(updatedH), []);
+  for (const h of [0, 24, 744, 744.9]) {
+    assert.equal(stem(at(h, null), "state-campaign-il")?.stale, false, `${h} h after the push, never called`);
+    assert.equal(at(h, null).stale.detail, "every dispatcher stamp is inside its cadence");
+  }
+  const never = at(746, null);
+  assert.equal(never.stale.severity, 1);
+  assert.match(never.stale.detail, /state-campaign-il never stamped — check the Vercel crons for \/api\/cron\/gha-dispatch\/state-campaign-il$/);
+  // The longest month between two slots is 744 h: on time, and late by an hour and a bit.
+  assert.equal(stem(at(5000, 744), "state-campaign-il")?.stale, false);
+  assert.match(at(5000, 745.5).stale.detail, /state-campaign-il last stamped .* \(745\.5 h ago, limit 745 h\)/);
 });
 
 test("FIX-1460: the six stems with today's rows read exactly as today — same limits, same two texts", () => {
@@ -299,7 +328,7 @@ test("FIX-1460 D3: a slot row with no stamp is stale only once the row is older 
 test("FIX-1460 D2: a rule in neither class, or a cron this cannot size, is `unjudged` — in the detail, in neither condition", () => {
   const reg: DispatchRegistryRow[] = [
     ...WITHOUT_BILL_DETAILS,
-    { job: "monthly", unit_call: "gha-dispatch:monthly", deadline_rule: "at 0 11 3 * *", updated_at: ago(1000) },
+    { job: "monthly", unit_call: "gha-dispatch:monthly", deadline_rule: "at 0 11 31 * *", updated_at: ago(1000) },
     { job: "odd", unit_call: "gha-dispatch:odd", deadline_rule: "every tuesday", updated_at: ago(1000) },
   ];
   const c = classifyGhaDispatch(
@@ -311,7 +340,7 @@ test("FIX-1460 D2: a rule in neither class, or a cron this cannot size, is `unju
   assert.equal(stem(c, "odd")?.refused, false, "counted in neither condition");
   assert.equal(c.stale.tier, null);
   assert.equal(c.refused.tier, null);
-  assert.equal(c.stale.detail, "every dispatcher stamp is inside its cadence; unjudged: monthly (at 0 11 3 * *), odd (every tuesday)");
+  assert.equal(c.stale.detail, "every dispatcher stamp is inside its cadence; unjudged: monthly (at 0 11 31 * *), odd (every tuesday)");
 });
 
 test("FIX-1460 D5: the registry unread (or empty) — today's hand list, and the detail says so first", () => {
