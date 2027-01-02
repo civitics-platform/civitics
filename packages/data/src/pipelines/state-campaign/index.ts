@@ -29,6 +29,7 @@ import { prodSessionHoldReason } from "../nightly-hold";
 import { completeSync, failSync, skipSync, startSync } from "../sync-log";
 import { checkWhole, fetchFiles, fetchSitting, fileDay, removeFiles } from "./files";
 import { planOf, STATE, type Plan } from "./plan";
+import type { Official } from "./rules";
 import { changesOf, countOf, isNothing, planRows, readOfficials, readStored, TABLE_NAMES, writePlan, type Changes, type Db } from "./store";
 
 const PIPELINE = "state_campaign_il";
@@ -52,8 +53,19 @@ const MIN_RECEIPTS = 6_000_000;
 const MIN_MATCHED = 160;
 const NINE_TENTHS = 0.9;
 
-/** Why a plan must not be written, or null: files cut short or misread, or a match that has come apart. */
-export function refusal(c: Plan["counts"]): string | null {
+/**
+ * The donors' and committees' names a plan would store that hold a control character,
+ * one entry a row, each with its official's: bytes read wrong, since no name has one.
+ */
+export function misread(plan: Pick<Plan, "totals" | "donors">, officials: ReadonlyArray<Pick<Official, "id" | "name">>): string[] {
+  const names = [...plan.donors.map((d) => [d.official_id, d.donor] as const), ...plan.totals.flatMap((t) => t.committees.map((c) => [t.official_id, c.name] as const))];
+  const shown = (name: string) => name.replace(/\p{Cc}/gu, (c) => `\\x${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")}`);
+  return names.filter(([, name]) => /\p{Cc}/u.test(name)).map(([id, name]) => `"${shown(name)}" (${officials.find((o) => o.id === id)?.name ?? id})`);
+}
+
+/** Why a plan must not be written, or null: names or files misread, files cut short, or a match that has come apart. */
+export function refusal(c: Plan["counts"], misreadNames: number): string | null {
+  if (misreadNames) return `${misreadNames} name(s) to store hold a control character`;
   if (c.receipts < MIN_RECEIPTS) return `Receipts.txt has ${c.receipts} rows, under ${MIN_RECEIPTS}: it is not whole`;
   if (c.malformed * 1000 > c.receipts) return `${c.malformed} of ${c.receipts} receipts have not the cells they should`;
   if (c.with_a_committee < MIN_MATCHED) return `${c.with_a_committee} officials have a committee, under ${MIN_MATCHED} of the 178 seats`;
@@ -126,9 +138,10 @@ export async function runStateCampaignIl(opts: RunOptions, { yields }: { yields:
     checkWhole(dir);
     const fileDate = opts.fileDate ?? fileDay(dir);
     const plan = await planOf(dir, officials, { day: new Date().toISOString().slice(0, 10), fileDate });
-    const no = refusal(plan.counts);
+    const bad = misread(plan, officials), no = refusal(plan.counts, bad.length);
     const planned = await withDirectClient(async (db) => { const s = await readStored(db, STATE); return s && changesOf(planRows(plan), s); });
     print(plan, planned);
+    if (bad.length) console.error(`  misread: ${[...new Set(bad)].slice(0, 3).join(", ")}`); // here alone: the plan file and the sync row name no donor
     if (opts.planFile) writeFileSync(opts.planFile, JSON.stringify({ counts: plan.counts, refused: no, changes: planned && countOf(planned), unmatched: plan.unmatched, reviewed_not_taken: plan.reviewed_not_taken, totals: plan.totals }, null, 1) + "\n");
     if (no) throw new Error(`refused, nothing written: ${no}`);
     if (!apply) { console.info("  ✓ Done (dry: nothing written)"); return; }

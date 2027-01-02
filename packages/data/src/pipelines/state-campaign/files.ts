@@ -30,7 +30,15 @@ export const HEADERS = {
 export type FileName = keyof typeof HEADERS;
 export const FILE_NAMES = Object.keys(HEADERS) as FileName[];
 
-const latin = new TextDecoder("windows-1252");
+/** Bytes 0x80 to 0x9F of Windows-1252, by the WHATWG index: 27 marks, and the five bytes it gives no mark stay U+0081, U+008D, U+008F, U+0090 and U+009D. */
+const MARKS = "€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8DŽ\x8F\x90‘’“”•–—˜™š›œ\x9DžŸ";
+
+/**
+ * Windows-1252 bytes as a string, one character a byte, the same on every Node.
+ * Not Node's TextDecoder: Node 20, the workflow's, answers 0x80 to 0x9F with control
+ * characters, and wrote 32 donors' names so on 2027-01-01 (cc-524, cc-541).
+ */
+export const decode1252 = (bytes: Buffer): string => bytes.toString("latin1").replace(/[\x80-\x9F]/g, (c) => MARKS[c.charCodeAt(0) - 0x80]!);
 
 /** The file's lines after its header; no CR, no blank line. A header that is not the known one throws. */
 export async function* linesOf(dir: string, name: FileName): AsyncGenerator<string> {
@@ -39,7 +47,7 @@ export async function* linesOf(dir: string, name: FileName): AsyncGenerator<stri
     if (line.trimEnd().replaceAll("\t", "|") !== HEADERS[name]) throw new Error(`${name}.txt: its columns have changed, and nothing is decided`);
   };
   for await (const buf of createReadStream(join(dir, `${name}.txt`), { highWaterMark: 1 << 22 })) {
-    const parts = (carry + latin.decode(buf as Buffer)).split("\n"); // one byte is one character, so a chunk's edge is safe
+    const parts = (carry + decode1252(buf as Buffer)).split("\n"); // one byte is one character, so a chunk's edge is safe
     carry = parts.pop()!;
     for (const p of parts) {
       if (header) { check(p); header = false; continue; }

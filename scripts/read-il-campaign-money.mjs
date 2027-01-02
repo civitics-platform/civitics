@@ -41,7 +41,9 @@ import { createGzip } from "node:zlib";
 import { pathToFileURL } from "node:url";
 
 const LOCAL_DSN = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-const latin = new TextDecoder("windows-1252");
+/** Windows-1252, by the pipeline's own table (files.ts, decode1252): Node 20's TextDecoder misreads 0x80 to 0x9F. */
+const MARKS = "€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8DŽ\x8F\x90‘’“”•–—˜™š›œ\x9DžŸ";
+export const decode1252 = (bytes) => bytes.toString("latin1").replace(/[\x80-\x9F]/g, (c) => MARKS[c.charCodeAt(0) - 0x80]);
 export const PARTS = { 1: "contributions", 2: "transfers_in", 3: "loans", 4: "other", 5: "in_kind" };
 export const TOP_N = [25, 100, 1000];
 
@@ -179,7 +181,7 @@ export const topN = (donors, n) => [...donors].sort((a, b) => b.cents - a.cents 
 async function* linesOf(path) {
   let carry = "", header = true;
   for await (const buf of createReadStream(path, { highWaterMark: 1 << 22 })) {
-    const parts = (carry + latin.decode(buf)).split("\n"); // one byte is one character, so a chunk edge is safe
+    const parts = (carry + decode1252(buf)).split("\n"); // one byte is one character, so a chunk edge is safe
     carry = parts.pop();
     for (const p of parts) { if (header) { header = false; continue; } const l = p.endsWith("\r") ? p.slice(0, -1) : p; if (l) yield l; }
   }

@@ -13,8 +13,8 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { checkWhole, dayInIllinois, FILE_NAMES, fetchFile, fetchSitting, fileDay, heldIn, HEADERS, removeFiles, type FileName } from "./files";
-import { parseArgs, refusal, runStateCampaignIl, writesNothing } from "./index";
+import { checkWhole, dayInIllinois, decode1252, FILE_NAMES, fetchFile, fetchSitting, fileDay, heldIn, HEADERS, linesOf, removeFiles, type FileName } from "./files";
+import { misread, parseArgs, refusal, runStateCampaignIl, writesNothing } from "./index";
 import { planOf, type Plan } from "./plan";
 import { REVIEWED, type Reviewed } from "./reviewed";
 import * as rules from "./rules";
@@ -33,6 +33,25 @@ const line = (file: FileName, cells: Record<string, string | number>): string =>
 };
 const receipt = (cells: Record<string, string | number>) => line("Receipts", {
   ID: 1, CommitteeID: 77, FiledDocID: 900, LastOnlyName: "Example", FirstName: "Pat", RcvDate: "2025-03-04 00:00:00", Amount: "250.10", AggregateAmount: "250.10", LoanAmount: "0", D2Part: "1A", Archived: "False", ...cells,
+});
+
+// ── cc-541: the files' bytes ─────────────────────────────────────────────────
+
+const EVERY_BYTE = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+/** What the WHATWG index for windows-1252 gives bytes 0x80 to 0x9F. Written apart from files.ts's own table. */
+const INDEX_1252 = [
+  0x20ac, 0x0081, 0x201a, 0x0192, 0x201e, 0x2026, 0x2020, 0x2021, 0x02c6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008d, 0x017d, 0x008f,
+  0x0090, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x02dc, 0x2122, 0x0161, 0x203a, 0x0153, 0x009d, 0x017e, 0x0178,
+];
+/** What TextDecoder("windows-1252") answers on Node 20.20.2, the workflow's and CI's: each byte as its own number (cc-524). */
+const node20 = (bytes: Buffer) => bytes.toString("latin1");
+
+test("cc-541: every byte of Windows-1252 is its own character, on any Node, and a chunk's edge harms none", () => {
+  const points = (s: string) => Array.from({ length: s.length }, (_, i) => s.charCodeAt(i));
+  const want = Array.from({ length: 256 }, (_, i) => INDEX_1252[i - 0x80] ?? i);
+  assert.deepEqual(points(decode1252(EVERY_BYTE)), want);
+  assert.notDeepEqual(points(node20(EVERY_BYTE)), want, "Node 20's own answer is not this");
+  for (const at of [0x80, 0x92, 0x93, 0xa0]) assert.equal(decode1252(EVERY_BYTE.subarray(0, at)) + decode1252(EVERY_BYTE.subarray(at)), decode1252(EVERY_BYTE));
 });
 
 // ── C: the rules are the script's ───────────────────────────────────────────
@@ -63,6 +82,7 @@ test("C: every rule gives what scripts/read-il-campaign-money.mjs gives", async 
     const mine = rules.parseReceipt(l), theirs = script.parseReceipt(l);
     assert.deepEqual(mine && (({ day, ...r }) => ({ ...r, date: day }))(mine), theirs);
   }
+  assert.equal(script.decode1252(EVERY_BYTE), decode1252(EVERY_BYTE), "both read the files' bytes the same");
   const full = ["Bill Example", "Lisa Example", "Ana Del Example", "Q Example", "Ana Du Example", "Ana Example", "José O'Example Jr.", "Example", "Ana Example Sample", "Ann-Marie Example"];
   const filed = [["Example", "William"], ["Example", "Elizabeth (Lisa)"], ["Del Example", "Ana"], ["DuExample", "Ana"], ["Example Sample", "Ana"], ["Example", "Boris"], ["Sample", "Ana"], ["O'Example", "Jose"], ["", "Ana"], ["Example", ""], ["Example", "Quentin R."]] as const;
   for (const f of full) for (const [last, first] of filed) assert.equal(rules.nameCheck(f, last, first), script.nameCheck(f, last, first), `${f} / ${last}, ${first}`);
@@ -418,16 +438,44 @@ test("a file whose columns have changed decides nothing", async () => {
   await assert.rejects(planOf(dir, [ANA], { day: DAY, fileDate: DAY }), /D2Totals\.txt: its columns have changed/);
 });
 
+test("cc-541: a file's marks reach the stored names: Casey\\x92s General Store is Casey’s, and a dash is a dash", async () => {
+  const marks = String.fromCharCode(...EVERY_BYTE.subarray(0x80, 0xa0)); // files() writes each as its one byte
+  const donors = ["Casey\x92s General Store", "Example \x96 Sample", `All ${marks}`];
+  const dir = files({ Receipts: donors.map((LastOnlyName, i) => receipt({ LastOnlyName, FirstName: "", Amount: 300 - i })) });
+  assert.ok(readFileSync(join(dir, "Receipts.txt")).includes(Buffer.from([0x43, 0x61, 0x73, 0x65, 0x79, 0x92, 0x73])), "the file holds the byte itself");
+  const read: string[] = [];
+  for await (const l of linesOf(dir, "Receipts")) read.push(l.split("\t")[4]!);
+  const want = ["Casey’s General Store", "Example – Sample", `All ${String.fromCharCode(...INDEX_1252)}`];
+  assert.deepEqual(read, want);
+  assert.notDeepEqual(donors.map((d) => node20(Buffer.from(d, "latin1"))), want, "Node 20's own answer fails this case");
+  const plan = await planOf(dir, [ANA], { day: DAY, fileDate: DAY });
+  assert.deepEqual(plan.donors.map((d) => d.donor), want);
+});
+
+test("cc-541 D: a name that holds a control character is refused, a donor's or a committee's, and the run says whose", async () => {
+  const bad = async (over: Parameters<typeof files>[0]) => misread(await planOf(files(over), [ANA], { day: DAY, fileDate: DAY }), [ANA]);
+  const giftsOf = (...names: string[]) => ({ Receipts: names.map((LastOnlyName, i) => receipt({ LastOnlyName, FirstName: "", Amount: 300 - i })) });
+  assert.deepEqual(await bad(giftsOf("Casey\x92s General Store", "Jos\xe9 \x93Pat\x94 Example", "No\xa0Break")), [], "marks and accents are names");
+  // U+0000 to U+001F but the five that are white space (a donor's name closes those up to one space), U+007F, and the five bytes with no mark.
+  const controls = [...Array.from({ length: 0x20 }, (_, i) => i).filter((i) => i < 9 || i > 13), 0x7f, 0x81, 0x8d, 0x8f, 0x90, 0x9d];
+  for (const c of controls) assert.deepEqual(await bad(giftsOf(`A${String.fromCharCode(c)}B`)), [`"A\\x${c.toString(16).toUpperCase().padStart(2, "0")}B" (Ana Example)`]);
+  assert.deepEqual(await bad({ Committees: [line("Committees", { ID: 77, TypeOfCommittee: "Candidate", Name: "Friends of Ana\x9d", Status: "A" })] }), ['"Friends of Ana\\x9D" (Ana Example)']);
+  const read20 = { totals: [], donors: [{ official_id: ANA.id, donor: node20(Buffer.from("Casey\x92s", "latin1")) }] } as unknown as Plan;
+  assert.deepEqual(misread(read20, [ANA]), ['"Casey\\x92s" (Ana Example)'], "what Node 20 made of the 32 on prod");
+});
+
 // ── F: what a run may do ────────────────────────────────────────────────────
 
 test("F: files cut short, misread, or a match that has come apart are refused", () => {
   const good = { receipts: 6_595_104, malformed: 32, officials: 178, with_a_committee: 171, pairs_since_2012: 924, agree_since_2012: 910 } as Plan["counts"];
-  assert.equal(refusal(good), null);
-  assert.match(refusal({ ...good, receipts: 5_000_000 })!, /not whole/);
-  assert.match(refusal({ ...good, malformed: 7_000 })!, /have not the cells/);
-  assert.match(refusal({ ...good, with_a_committee: 159 })!, /159 officials have a committee, under 160 of the 178 seats/);
-  assert.equal(refusal({ ...good, officials: 204 }), null, "those who left in January are still in our list, beside the new");
-  assert.match(refusal({ ...good, agree_since_2012: 800 })!, /800 of 924/);
+  const no = (over: Partial<Plan["counts"]> = {}) => refusal({ ...good, ...over }, 0);
+  assert.equal(refusal(good, 32), "32 name(s) to store hold a control character");
+  assert.equal(no(), null);
+  assert.match(no({ receipts: 5_000_000 })!, /not whole/);
+  assert.match(no({ malformed: 7_000 })!, /have not the cells/);
+  assert.match(no({ with_a_committee: 159 })!, /159 officials have a committee, under 160 of the 178 seats/);
+  assert.equal(no({ officials: 204 }), null, "those who left in January are still in our list, beside the new");
+  assert.match(no({ agree_since_2012: 800 })!, /800 of 924/);
 });
 
 test("F: an unknown flag is an error, and a day goes with a folder", () => {
@@ -454,6 +502,7 @@ test("A, I: the pipeline names no table but its two, officials with its jurisdic
   const src = ["index", "plan", "store", "files", "rules", "reviewed"].map((f) => readFileSync(join(__dirname, `${f}.ts`), "utf8")).join("\n");
   assert.deepEqual([...new Set([...src.matchAll(/\bpublic\.(\w+)/g)].map((m) => m[1]))].sort(), ["jurisdictions", "officials", "pipeline_state", "state_campaign_donors", "state_campaign_totals"]);
   assert.doesNotMatch(src, /\b(INSERT INTO|UPDATE|DELETE FROM) public\./, "every write is by TABLES' names");
+  assert.doesNotMatch(src, /new TextDecoder/, "its answer is the Node version's (cc-541)");
   const workflow = readFileSync(join(__dirname, "..", "..", "..", "..", "..", ".github", "workflows", "state-campaign-il.yml"), "utf8").replace(/#.*$/gm, "");
   assert.match(workflow, /^on:\s*\n\s+workflow_dispatch: \{\}\s*\n\s*\npermissions:/m);
   assert.doesNotMatch(workflow, /schedule|cron|upload-artifact|actions\/cache/);
