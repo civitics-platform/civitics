@@ -1,0 +1,38 @@
+{
+  "cc": "543",
+  "prompt": "cc-prompt-543-fix1589-fix1580-the-search-names-each-bills-own-source-the-path-finder-skips-a-city-employee-a-bodys-page-lists-its-newest-bills-first-three-functions-built-and-held-code-only.md",
+  "started_at": "2027-01-02T07:07:26Z",
+  "finished_at": "2027-01-02T07:50:30Z",
+  "head_before": "b26952fe",
+  "head_after": "e3bdea5b",
+  "commits": [
+    {
+      "sha": "acb6a1f0",
+      "subject": "[skip vercel] feat(db): the search names each bill's own source, built and held (FIX-1589, cc-543 Item 1)"
+    },
+    {
+      "sha": "e0bab9bb",
+      "subject": "[skip vercel] feat(db): the path finder skips a city employee who never sat on a council, built and held (FIX-1580, cc-543 Item 2)"
+    },
+    {
+      "sha": "2739e7fc",
+      "subject": "[skip vercel] feat(db): a body's page lists its newest bills first, built and held (FIX-1603, cc-543 Item 3)"
+    },
+    {
+      "sha": "e3bdea5b",
+      "subject": "[skip vercel] docs(ops): the order that puts three held functions on prod, what moves with them, and the way back; plan step s5zzw (FIX-1589, FIX-1580, FIX-1603, cc-543 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1603"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
