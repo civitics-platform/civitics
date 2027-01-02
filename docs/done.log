@@ -2176,3 +2176,4 @@
 2027-01-01 | FIX-1595 | 64f04076 | local-only | [skip vercel] fix(cc): FIX-1595 — cc:verify passes a reopen claim when done.log has a reopen row dated inside the run, whatever closed the FIX later (cc-531)
 2027-01-01 | FIX-1596 | 0d488115 | local-only | [skip vercel] fix(cc): FIX-1596 — the CC runner's timeout clocks go on when watch restarts, from runner/seen.json (cc-532)
 2027-01-01 | FIX-1597 | e77dd64d | local-only | [skip vercel] fix(cc): FIX-1597 — cc:verify reads CI for the report's own commits, not the newest tests.yml run on main (cc-536 Item 1)
+2027-01-02 | FIX-1598 | 4dc9b143 | local-only | [skip vercel] fix(data): FIX-1598 — the USASpending loader takes a work folder, can refuse a sitting with no fold before its claim, and its record file names the database (cc-537 Item 2)
