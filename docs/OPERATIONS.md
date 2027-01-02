@@ -4011,6 +4011,78 @@ Craig's go, asked at 03:48Z 12-19.
   refresher. `promote_candidate_to_elected` names `official_content_ids` in a
   comment only.
 
+### Three held functions, one push (FIX-1589, FIX-1580, FIX-1603)
+
+Built by cc-543 and rehearsed on the clone in transactions that were rolled
+back. Nothing of it is on prod, and nothing of it is a migration yet.
+
+| file in `supabase/held/` | function, and its body's md5 | what changes | on the site |
+|---|---|---|---|
+| `fix1589_search_source_is_the_rows_own.sql` | `rebuild_entity_search_index` `534ce69e…` → `3f5085be…` | a proposal's source in the search is its own, not congress.gov | after the next 06:03Z daily |
+| `fix1580_path_finder_skips_marked_rows.sql` | `find_entity_path` `2c0ebee7…` → `bf4c6a47…` | a city employee who never sat on a council is no end and no step of a path | at once |
+| `fix1603_body_page_newest_bills_first.sql` | `get_gb_page_live` `11d841b1…` → `426e34b1…` | a body's active bills newest first, undated last; vetoed, overridden and tabled bills in the closed list | after the next 06:03Z daily |
+
+The daily is `refresh_derived_mvs('daily')`, which rebuilds the index and the
+page stores.
+
+**The order:**
+
+1. **Read prod's three md5s. cc-543 did not.** Each must be the old one above:
+   the file's guard refuses any other, and the whole push with it. On a miss,
+   leave that file held and build it again on prod's body.
+
+   ```sql
+   SELECT proname, md5(prosrc) FROM pg_proc WHERE proname IN
+     ('rebuild_entity_search_index', 'find_entity_path', 'get_gb_page_live');
+   ```
+2. **Read the before.** The sources as stored and as they will be, the two
+   chambers' first bill, and a donor with the marked row a gift was matched to:
+
+   ```sql
+   SELECT primary_source, count(*) FROM entity_search_index WHERE kind = 'proposal' GROUP BY 1 ORDER BY 2 DESC;
+   SELECT primary_source, count(*) FROM proposals GROUP BY 1 ORDER BY 2 DESC;
+   SELECT g.name, c.refreshed_at, c.payload->'active_proposals'->0->>'introduced_at' AS first_day
+     FROM gb_page_cache c JOIN governing_bodies g ON g.id = c.gb_id
+    WHERE g.id IN ('6dc41b0b-98c9-4d06-9148-cc911b67b718', '14ed162d-19c6-436a-8991-f4506c48de4a');
+   SELECT ec.from_id AS donor, ec.to_id AS marked FROM entity_connections ec
+     JOIN officials o ON o.id = ec.to_id AND o.metadata->>'council_member' = 'false'
+    WHERE ec.to_type = 'official' AND ec.evidence_source <> 'external_relationships' LIMIT 1;
+   ```
+
+   A `primary_source` the file does not name is stored as no source. The clone
+   has none. The path itself is read through the site, `POST
+   /api/graph/pathfinder` with `{"from_id": <donor>, "to_id": <marked>}`:
+   `find_entity_path` makes temporary tables, which a read-only session refuses.
+3. **Move the files, one `git mv` each, names kept.** The three go to
+   `supabase/migrations/` under one date, their reverts to `scripts/`. The
+   three tests written with them find a file in either place.
+4. **Move the pins with them,** in the same commit:
+   - `packages/data/src/__tests__/search-index-former-members.test.ts`: `LIVE`
+     and `LIVE_MD5` name FIX-1589's file.
+   - `fix1488-switch.test.ts`: its `rebuild_entity_search_index` pin, and the
+     same md5 in `scripts/fix1488-switch-on.sql`.
+   - `search-index-person-rows.test.ts`: both clone cases run FIX-1589's revert
+     before FIX-1558's, whose guard refuses the new body.
+   - `lib/proof-gate.ts`: the two paths under `fix1589 rebuild`.
+   - `scripts/fix1522-refresh-gb-pages.sql` and `fix1522-rehearse-gb-pages.sql`
+     pin `get_gb_page_live`: both stop on the new body until their md5 moves.
+5. **Apply to the clone and run the data tests with it,** then one class-P push
+   through the gate. The dry run lists these three files and no other.
+6. **Read the after.** At once: the three md5s, and the same `POST`, which
+   answers `{"path": []}`. After the 06:03Z daily: the same counts by source,
+   and each chamber's first day, which is its newest bill's.
+
+**The way back** is each file's own revert (`<name>_revert.sql`), through the
+gate; they do not depend on each other. An older revert of the same function
+runs after it: FIX-1558's, FIX-1496's, FIX-1488's and FIX-1478's after
+FIX-1589's, and `scripts/fix1477-revert-withheld-edges-sql.sql`, which FIX-1471
+needs, after FIX-1580's.
+
+What the clone says: 81,552 proposals change their source and no other column of
+the index moves. Twenty pairs, warm, keep their path, and their median goes from
+57.5 ms to 57.2 ms. The House's page, the Senate's, and those of Seattle's
+council, Austin's and San Francisco's Board answer within 1 ms of before.
+
 ### Jurisdiction names in the row (FIX-1524, cc-441, cc-443)
 
 **Why a name was out of line.** `jurisdictions.boundary_geometry` and

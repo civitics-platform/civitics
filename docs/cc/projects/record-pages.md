@@ -86,6 +86,7 @@ steps:
   - {id: s5zzs, kind: cc, ref: "cc-524", title: "Illinois's state campaign money on prod, loaded once by hand (FIX-1563)", done: 2027-01-01}
   - {id: s5zzt, kind: cc, ref: "cc-541", title: "Illinois's donor names decoded the same on every Node; the two tables' types", done: 2027-01-02}
   - {id: s5zzv, kind: cc, ref: "cc-542", title: "a city bill prints its clerk's own word; a former official says so in the description and share image; a state's former legislators in the directory", done: 2027-01-02}
+  - {id: s5zzw, kind: cc, ref: "cc-543", title: "the search's source, the path finder and a body's list of bills, built and held (FIX-1589, FIX-1580, FIX-1603)", done: 2027-01-02}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
 ---
 
