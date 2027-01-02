@@ -13,9 +13,11 @@
  *
  * The rule (cc-343 W1): an edge is withheld when its evidence_source is
  * 'external_relationships' AND either end is an official. An external edge
- * between two non-officials stays — no name match stands behind it. The rule
- * keys on the source, not the type: agency-leadership also writes
- * `appointment`.
+ * between two non-officials stays shown, though a name can stand behind it too:
+ * LittleSis people are tied to FEC donors' rows by the name alone, and how many
+ * of those ties are right is in docs/audits/2027-01-02-littlesis-ties.md
+ * (cc-548). The rule keys on the source, not the type: agency-leadership also
+ * writes `appointment`.
  *
  * Every `.from("entity_connections")` read under apps/civitics and
  * packages/db/src either calls withoutWithheldEdges() in its WHERE (before
