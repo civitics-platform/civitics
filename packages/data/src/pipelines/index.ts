@@ -39,6 +39,7 @@ import {
   UsaSpendingFlagError,
   type UsaSpendingFlags,
 } from "./usaspending-bulk/flags";
+import { openWorkDir } from "./usaspending-bulk/work-dir";
 import { runCourtListenerPipeline } from "./courtlistener";
 import { runOpenStatesPipeline } from "./openstates";
 import { runStateLegislatorsPipeline } from "./openstates-bulk/membership";
@@ -1611,6 +1612,7 @@ export async function runUsaSpendingBulk(argv: string[] = process.argv.slice(3))
   let flags: UsaSpendingFlags;
   try {
     flags = parseUsaSpendingFlags(argv, "ci");
+    openWorkDir(flags.workDir);
   } catch (err) {
     if (!(err instanceof UsaSpendingFlagError)) throw err;
     console.error(`✗ ${err.message}`);

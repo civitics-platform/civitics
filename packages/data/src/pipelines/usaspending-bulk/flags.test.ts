@@ -7,6 +7,7 @@
 
 import { test } from "node:test";
 import assert   from "node:assert/strict";
+import * as path from "node:path";
 import {
   parseUsaSpendingFlags,
   UsaSpendingFlagError,
@@ -20,7 +21,7 @@ test("defaults: both categories, gate 1800 s, breather 60 s, keep-archive ON sta
   assert.deepEqual(s, {
     category: "both", categories: ["contracts", "assistance"], force: false,
     maxParts: null, maxMinutes: null, gateWaitS: DEFAULT_GATE_WAIT_S, breatherS: DEFAULT_BREATHER_S,
-    keepArchive: true, localArchive: null, fullFy: null, acceptGap: false,
+    keepArchive: true, localArchive: null, workDir: null, requireFolds: false, fullFy: null, acceptGap: false,
     onlyStored: false, witness: 200, records: 1000, undo: true, shard: null, shardKeys: null, allowProd: false,
   });
   assert.equal(DEFAULT_GATE_WAIT_S, 1800);
@@ -102,6 +103,22 @@ test("--only-stored is for prod too; --shard and --witness 0 are not", () => {
   assert.throws(() => parseUsaSpendingFlags(["--records", "5001"], "standalone"), UsaSpendingFlagError);
   assert.equal(parseUsaSpendingFlags(["--no-undo"], "standalone").undo, false);
   assert.throws(() => parseUsaSpendingFlags(["--no-undo", "--allow-prod"], "standalone"), /no way back/);
+});
+
+test("FIX-1598 --work-dir is an absolute path, for both entries; --require-folds is for a sitting by hand, and not with a zip to fold", () => {
+  const folds = path.resolve("folds");
+  const f = parseUsaSpendingFlags(["--category", "contracts", "--force", "--work-dir", folds, "--require-folds", "--allow-prod"], "standalone");
+  assert.deepEqual([f.workDir, f.requireFolds], [folds, true]);
+  assert.equal(parseUsaSpendingFlags([`--work-dir=${folds}`, "--allow-prod"], "ci").workDir, folds);
+  for (const bad of ["folds", "./folds", "../folds", ""]) {
+    assert.throws(() => parseUsaSpendingFlags([`--work-dir=${bad}`], "standalone"), /expected an absolute path/, JSON.stringify(bad));
+  }
+  assert.throws(() => parseUsaSpendingFlags(["--work-dir"], "standalone"), /needs a value/);
+  assert.throws(() => parseUsaSpendingFlags(["--require-folds"], "ci"), /a CI run folds as it goes/);
+  assert.throws(
+    () => parseUsaSpendingFlags(["--category", "contracts", "--require-folds", "--local-archive", "x.zip"], "standalone"),
+    /--require-folds contradicts it/,
+  );
 });
 
 test("bad values and unknown flags are errors, not silent defaults", () => {

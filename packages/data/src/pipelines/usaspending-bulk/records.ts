@@ -27,7 +27,10 @@
  *
  * THE FIGURES are kept in one file beside the folds: the stamp of the run's files
  * and the awards chosen, then a line an answer as it comes. A resumed run asks
- * for what is missing and nothing else. The file goes with the folds.
+ * for what is missing and nothing else. The file goes with the folds. Its stamp
+ * names the database too (FIX-1598): which awards are asked for depends on what is
+ * stored there, and a clone run's file can lie beside the folds a prod run takes.
+ * A file under another stamp is not taken, and is set aside, never written over.
  */
 
 import * as fs from "fs";
@@ -184,7 +187,11 @@ export interface RecordFile {
   answers: Map<string, number | null>;
 }
 
-export const recordsPath = (dir: string): string => path.join(dir, "contracts.records.jsonl");
+export const RECORD_FILE = "contracts.records.jsonl";
+export const recordsPath = (dir: string): string => path.join(dir, RECORD_FILE);
+
+/** What a record file is good for: these folds and limits, on this database (its host, no secret). */
+export const recordStamp = (run: string, database: string): string => `${run}|${database}`;
 
 /** What an earlier invocation of the same run asked and was told, or null. */
 export function readRecordFile(dir: string, stamp: string): RecordFile | null {
@@ -209,14 +216,32 @@ export function readRecordFile(dir: string, stamp: string): RecordFile | null {
   }
 }
 
-/** Written whole, so a half line at the end of the old one does not meet a new one. */
-export function writeRecordFile(dir: string, stamp: string, file: RecordFile): void {
+/**
+ * Written whole, so a half line at the end of the old one does not meet a new one.
+ * A file there that is not this run's is set aside first; its new name comes back.
+ */
+export function writeRecordFile(dir: string, stamp: string, file: RecordFile): string | null {
+  const aside = readRecordFile(dir, stamp) ? null : setAside(dir);
   const lines = [JSON.stringify({ stamp, chosen: file.chosen }), ...[...file.answers].map((a) => JSON.stringify(a))];
   fs.writeFileSync(recordsPath(dir), `${lines.join("\n")}\n`);
+  return aside;
 }
 
-export function removeRecordFile(dir: string): void {
-  try { fs.unlinkSync(recordsPath(dir)); } catch { /* not there */ }
+function setAside(dir: string): string | null {
+  if (!fs.existsSync(recordsPath(dir))) return null;
+  const base = `${RECORD_FILE}.aside-${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}`;
+  let name = base;
+  for (let n = 2; fs.existsSync(path.join(dir, name)); n++) name = `${base}-${n}`;
+  fs.renameSync(recordsPath(dir), path.join(dir, name));
+  return name;
+}
+
+/** The file goes when the run is done with it. Another database's stays. */
+export function removeRecordFile(dir: string, database: string): void {
+  try {
+    const { stamp } = JSON.parse(fs.readFileSync(recordsPath(dir), "utf8").split("\n")[0]!) as { stamp: string };
+    if (stamp.endsWith(`|${database}`)) fs.unlinkSync(recordsPath(dir));
+  } catch { /* not there, or not one of ours */ }
 }
 
 interface RecordPair {

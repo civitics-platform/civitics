@@ -246,8 +246,8 @@ export function describeState(
 
 const LEGACY_STATE_FILE = path.join(__dirname, "../../../.usaspending-bulk-state.json");
 
-/** Stable env identifier derived from the active Supabase URL (host + port). */
-function envKey(): string {
+/** Stable env identifier derived from the active Supabase URL (host + port). No secret in it. */
+export function envKey(): string {
   const url = process.env["NEXT_PUBLIC_SUPABASE_URL"];
   if (!url) return "unknown";
   try { return new URL(url).host; } catch { return "unknown"; }
@@ -307,7 +307,11 @@ export function readLegacyBaselines(
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = any;
 
-export async function loadState(db: Db): Promise<UsaSpendingBulkState> {
+/** `readOnly`: the legacy lift stays in memory. For a look at the plan before the claim (./work-dir.ts). */
+export async function loadState(
+  db:   Db,
+  opts: { readOnly?: boolean; legacyFile?: string } = {},
+): Promise<UsaSpendingBulkState> {
   try {
     const { data, error } = await db
       .from("pipeline_state")
@@ -327,11 +331,12 @@ export async function loadState(db: Db): Promise<UsaSpendingBulkState> {
   }
 
   // DB key absent — one-time lift from the legacy file (active env only).
-  const legacy = readLegacyBaselines();
+  const legacy = readLegacyBaselines(opts.legacyFile);
   const state  = createEmptyState();
   if (legacy) {
     if (legacy.contracts)  state.contracts  = { baseline: legacy.contracts };
     if (legacy.assistance) state.assistance = { baseline: legacy.assistance };
+    if (opts.readOnly) return state;
     console.info(
       `  [usaspending-state] migrated legacy file state into pipeline_state for env "${envKey()}"`,
     );

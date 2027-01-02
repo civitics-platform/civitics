@@ -53,7 +53,8 @@
  * and stoppable (ENGINEERING_PLAYBOOK rule C9):
  *   - the dials (./flags.ts): --category, --max-parts, --max-minutes,
  *     --gate-wait-s, --breather-s, --keep-archive, --local-archive, --fy,
- *     --accept-gap, --only-stored, --witness, --records;
+ *     --accept-gap, --only-stored, --witness, --records, --work-dir,
+ *     --require-folds;
  *   - the box gate: box_backoff_gate('usaspending-bulk', N) before each part and
  *     at every 100k awards; not clear after the wait → the category stops
  *     `partial` with metadata.gate;
@@ -82,7 +83,6 @@ import * as https    from "https";
 import * as http     from "http";
 import * as fs       from "fs";
 import * as path     from "path";
-import * as os       from "os";
 import type { Client } from "pg";
 import { createAdminClient } from "@civitics/db";
 import {
@@ -102,6 +102,7 @@ import {
   readRecordFile,
   readUnchecked,
   RECORD_AWARDS,
+  recordStamp,
   refusedOf,
   removeRecordFile,
   SPLIT_AWARDS,
@@ -161,7 +162,9 @@ import {
   markArchiveDone,
   completeRun,
   describeState,
+  envKey,
 } from "./state";
+import { cleanTempDir, cleanWorkDir, mbOf, TEMP_WORK_DIR } from "./work-dir";
 
 export type { GateReading, StopReason, StopSignal } from "./load";
 
@@ -172,12 +175,6 @@ export {
   type ArchiveFile,
   type RunPlan,
 } from "./listing";
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
-
-const TMP_DIR           = path.join(os.tmpdir(), "usaspending-bulk");
 
 // ---------------------------------------------------------------------------
 // Category config
@@ -208,7 +205,7 @@ const CATEGORY_CONFIGS: Record<BulkCategory, CategoryConfig> = {
 // Fiscal year helper
 // ---------------------------------------------------------------------------
 
-function currentFy(): number {
+export function currentFy(): number {
   const now = new Date();
   // FY runs Oct 1 → Sep 30; month is 0-based, so month >= 9 means Oct+
   return now.getUTCMonth() >= 9 ? now.getUTCFullYear() + 1 : now.getUTCFullYear();
@@ -497,15 +494,19 @@ async function readStoredBasis(client: Client, keys: string[]): Promise<StoredBa
  */
 async function readRecords(
   db:         ReturnType<typeof createAdminClient>,
+  workDir:    string,
   reductions: Reduction[],
   opts: {
     limit: number; onlyStored: boolean; agencyMap: Map<string, string>;
     wanted?: (key: string) => boolean; goOn: () => Promise<boolean>;
   },
 ): Promise<{ figures: Map<string, number>; refused: Set<string>; file: RecordFile } | null> {
-  const stamp = `${reductions.map((r) => `${r.stamp.archive}:${r.stamp.size}:${r.stamp.version}`).join("+")}|${opts.limit}+${SPLIT_AWARDS}|${opts.onlyStored}`;
+  const stamp = recordStamp(
+    `${reductions.map((r) => `${r.stamp.archive}:${r.stamp.size}:${r.stamp.version}`).join("+")}|${opts.limit}+${SPLIT_AWARDS}|${opts.onlyStored}`,
+    envKey(),
+  );
   const known = await loadRecordKeys(db);
-  let file = readRecordFile(TMP_DIR, stamp);
+  let file = readRecordFile(workDir, stamp);
   if (file) {
     console.info(`  [records] going on: ${file.answers.size} of ${file.chosen.length} awards were asked for already`);
   } else {
@@ -519,8 +520,9 @@ async function readRecords(
     file = { chosen, answers: new Map() };
     console.info(`  [records] ${found.unchecked.size.toLocaleString()} awards no file can check; asking USASpending for ${chosen.length}, one a second (${chosen.filter((c) => c.why === "split").length} for showing two transaction numbers)`);
   }
-  writeRecordFile(TMP_DIR, stamp, file);
-  const { stopped } = await askRecords(TMP_DIR, file, { total: fetchAwardTotal, sleep, goOn: opts.goOn });
+  const aside = writeRecordFile(workDir, stamp, file);
+  if (aside) console.info(`  [records] the record file that was there is another run's or another database's: kept as ${aside}`);
+  const { stopped } = await askRecords(workDir, file, { total: fetchAwardTotal, sleep, goOn: opts.goOn });
   if (stopped === "deadline") return null;
   const r = describeRecords(file);
   if (stopped === "refused") console.warn(`  ⚠ [records] USASpending refused too many in a row; ${r.not_asked} not asked. They keep the running total`);
@@ -553,31 +555,6 @@ function printWitness(w: WitnessReading): void {
     console.info(`    off: ${m.key} ours $${m.ours.toLocaleString()} theirs $${m.theirs.toLocaleString()}`);
   }
   if (w.asked > 0 && w.read === 0) console.warn("  ⚠ [witness] nothing was read: these amounts are not confirmed");
-}
-
-// ---------------------------------------------------------------------------
-// Temp dir helpers
-// ---------------------------------------------------------------------------
-
-function ensureTmpDir(): void {
-  if (!fs.existsSync(TMP_DIR)) fs.mkdirSync(TMP_DIR, { recursive: true });
-}
-
-/**
- * Clear the tmp dir. With `keep` the zips and the finished reductions stay (the
- * other category's too), and only what an interrupted run left half made goes.
- */
-function cleanTmpDir(keep = false): void {
-  try {
-    if (!fs.existsSync(TMP_DIR)) return;
-    for (const f of fs.readdirSync(TMP_DIR)) {
-      if (keep && !/\.csv$|\.reducing\.|\.zip\.part$/i.test(f)) continue;
-      fs.unlinkSync(path.join(TMP_DIR, f));
-    }
-    if (fs.readdirSync(TMP_DIR).length === 0) fs.rmdirSync(TMP_DIR);
-  } catch {
-    // best effort
-  }
 }
 
 /** `06 169,310, F006 13,676` — most rows first. */
@@ -632,6 +609,10 @@ export interface BulkPipelineOpts {
   keepArchive?:  boolean;
   /** Dev lever: this zip is the run's one archive. */
   localArchive?: string | null;
+  /** --work-dir: a folder of the operator's (./work-dir.ts). Absent or null = the loader's own, in the OS temp folder. */
+  workDir?:      string | null;
+  /** --require-folds: a file with no fold fails the category; nothing is downloaded. */
+  requireFolds?: boolean;
   /** --fy: that year's Full alone; the baseline does not move. */
   fullFy?:       number | null;
   /** --accept-gap: read a delta although one before it may have been missed. */
@@ -664,6 +645,12 @@ export async function runUsaSpendingBulkPipeline(
   const breatherS   = opts.breatherS ?? DEFAULT_BREATHER_S;
   const maxParts    = opts.maxParts ?? null;
   const deadlineMs  = opts.deadlineMs ?? null;
+  const workDir     = opts.workDir ?? TEMP_WORK_DIR;
+  let planned: ArchiveFile[] = [];
+  const cleanUp = (): void => {
+    if (opts.workDir) cleanWorkDir(workDir, keepArchive, { files: planned, category: cfg.category, database: envKey() });
+    else cleanTempDir(workDir, keepArchive);
+  };
 
   console.info(`\n=== USASpending bulk archive pipeline (${cfg.category}) ===`);
   const logId = await startSync(cfg.syncLogName);
@@ -691,6 +678,7 @@ export async function runUsaSpendingBulkPipeline(
       breather_s:   breatherS,
       keep_archive: keepArchive,
       local_archive: opts.localArchive ? path.basename(opts.localArchive) : null,
+      require_folds: opts.requireFolds ?? false,
       only_stored:   opts.onlyStored ?? false,
       witness,
       records:       recordAwards,
@@ -730,6 +718,7 @@ export async function runUsaSpendingBulkPipeline(
       fullFy:       opts.fullFy ?? null,
       acceptGap:    opts.acceptGap ?? false,
     });
+    planned = plan.files;
     fyMeta = plan.fyMeta;
     runMeta["run_type"] = plan.mode;
     if (plan.chain) runMeta["chain"] = plan.chain;
@@ -740,7 +729,7 @@ export async function runUsaSpendingBulkPipeline(
       }
     }
     for (const f of plan.files) {
-      console.info(`  To read: ${f.name} (${f.size === null ? "size unknown" : `${(f.size / 1024 / 1024).toFixed(0)} MB`})`);
+      console.info(`  To read: ${f.name} (${mbOf(f.size)})`);
     }
     if (plan.chain?.broken && !plan.error) {
       console.warn(
@@ -796,7 +785,7 @@ export async function runUsaSpendingBulkPipeline(
 
     // ── [4/5] Reduce every archive, read the records, then load part by part ─
     console.info("\n  [4/5] Processing archive files...");
-    ensureTmpDir();
+    fs.mkdirSync(workDir, { recursive: true });
 
     const archives: Array<Record<string, unknown>> = [];
     runMeta["archives"] = archives;
@@ -814,7 +803,7 @@ export async function runUsaSpendingBulkPipeline(
     for (const archiveFile of plan.files) {
       const name = archiveFile.name;
       console.info(`\n  Processing ${name}...`);
-      let reduction = findReduction(TMP_DIR, name, archiveFile.size);
+      let reduction = findReduction(workDir, name, archiveFile.size);
       if (reduction) console.info(`    Reusing its reduction (${reduction.stamp.awards.toLocaleString()} awards)`);
       if (isArchiveDone(state, cfg.category, name)) {
         console.info("    Already loaded by this run — skipping");
@@ -823,12 +812,13 @@ export async function runUsaSpendingBulkPipeline(
       }
 
       if (!reduction) {
-        const zipPath = archiveFile.localPath ?? path.join(TMP_DIR, name);
+        if (opts.requireFolds) throw new Error(`No fold for ${name} (${mbOf(archiveFile.size)}): --require-folds, so it was not downloaded`);
+        const zipPath = archiveFile.localPath ?? path.join(workDir, name);
         try {
           if (!archiveFile.localPath) await ensureArchive(archiveFile, zipPath, keepArchive);
           console.info(`    Archive ${zipPath} — ${(fs.statSync(zipPath).size / 1024 / 1024).toFixed(0)} MB`);
           reduction = await reduceArchive({
-            category: cfg.category, zipPath, archive: name, dir: TMP_DIR,
+            category: cfg.category, zipPath, archive: name, dir: workDir,
             onPart: async (k, of) => {
               if (deadlineMs !== null && Date.now() >= deadlineMs) return false;
               await beat(`reducing ${name} ${k}/${of}`);
@@ -876,7 +866,7 @@ export async function runUsaSpendingBulkPipeline(
 
     // The largest awards nothing in these files can check (./records.ts).
     if (!stop && recordAwards > 0 && toLoad.length > 0) {
-      const got = await readRecords(db, reductions, {
+      const got = await readRecords(db, workDir, reductions, {
         limit: recordAwards, onlyStored: opts.onlyStored ?? false, agencyMap, wanted,
         goOn: async () => {
           if (deadlineMs !== null && Date.now() >= deadlineMs) return false;
@@ -985,7 +975,7 @@ export async function runUsaSpendingBulkPipeline(
     if (stop) {
       runMeta["stop_reason"] = stop.reason;
       if (stop.gate) runMeta["gate"] = stop.gate;
-      cleanTmpDir(keepArchive);
+      cleanUp();
       console.info(
         `\n  ⏸  ${cfg.category} stopped (${stop.reason}) — ${describeState(state, cfg.category)}; ` +
         `the next invocation goes on from there`,
@@ -1034,16 +1024,16 @@ export async function runUsaSpendingBulkPipeline(
     printWitness(reading);
 
     // The category completed: a kept archive and its reduction have done their job.
-    if (cfg.category === "contracts") removeRecordFile(TMP_DIR);
+    if (cfg.category === "contracts") removeRecordFile(workDir, envKey());
     for (const f of plan.files) {
-      removeReduction(TMP_DIR, f.name);
+      removeReduction(workDir, f.name);
       if (f.localPath) continue;
       try {
-        const p = path.join(TMP_DIR, f.name);
+        const p = path.join(workDir, f.name);
         if (fs.existsSync(p)) fs.unlinkSync(p);
       } catch { /* ok */ }
     }
-    cleanTmpDir(keepArchive);
+    cleanUp();
 
     if (reading.failed) {
       runMeta["stop_reason"] = "witness";
@@ -1090,7 +1080,7 @@ export async function runUsaSpendingBulkPipeline(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`  USASpending bulk pipeline (${cfg.category}) fatal error:`, msg);
-    cleanTmpDir(keepArchive);
+    cleanUp();
     undoMeta();
     await failSync(logId, msg, rowMeta());
     return {
@@ -1137,6 +1127,8 @@ export async function runUsaSpendingBulkInvocation(
       breatherS:    flags.breatherS,
       keepArchive:  flags.keepArchive,
       localArchive: flags.localArchive,
+      workDir:      flags.workDir,
+      requireFolds: flags.requireFolds,
       fullFy:       flags.fullFy,
       acceptGap:    flags.acceptGap,
       onlyStored:   flags.onlyStored,

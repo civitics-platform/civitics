@@ -29,6 +29,15 @@
  *   --keep-archive / --no-keep-archive     keep the downloaded zip and its
  *                                          reduction across invocations
  *                                          (standalone default ON, CI OFF)
+ *   --work-dir <path>                      the folder for every file the loader
+ *                                          makes: folds, stamps, zips, the record
+ *                                          file. Absolute; made if it is not there.
+ *                                          Default: usaspending-bulk/ in the OS
+ *                                          temp folder (work-dir.ts)
+ *   --require-folds                        standalone only: a planned file with no
+ *                                          fold in that folder ends the sitting
+ *                                          before its claim, exit 3. Without it the
+ *                                          run downloads the archive
  *   --witness N                            awards to compare with USASpending's
  *                                          own record when a category completes,
  *                                          0..200, default 200 (witness.ts)
@@ -61,6 +70,7 @@
  * threshold would get a live run reaped.
  */
 
+import * as path from "path";
 import type { BulkCategory } from "./index";
 import { RECORD_AWARDS } from "./records";
 import { WITNESS_AWARDS } from "./witness";
@@ -80,6 +90,9 @@ export interface UsaSpendingFlags {
   breatherS:    number;
   keepArchive:  boolean;
   localArchive: string | null;
+  /** --work-dir: a folder of the operator's. null = the loader's own, in the OS temp folder. */
+  workDir:      string | null;
+  requireFolds: boolean;
   /** --fy: that year's Full alone. null = the plan decides. */
   fullFy:       number | null;
   acceptGap:    boolean;
@@ -110,9 +123,9 @@ export class UsaSpendingFlagError extends Error {
 
 const VALUE_FLAGS = new Set([
   "--category", "--max-parts", "--max-minutes", "--gate-wait-s", "--breather-s", "--local-archive", "--fy",
-  "--witness", "--records", "--shard", "--shard-keys",
+  "--witness", "--records", "--shard", "--shard-keys", "--work-dir",
 ]);
-const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap", "--only-stored", "--no-undo"]);
+const BOOLEAN_FLAGS = new Set(["--force", "--keep-archive", "--no-keep-archive", "--allow-prod", "--accept-gap", "--only-stored", "--no-undo", "--require-folds"]);
 
 function toNumber(flag: string, raw: string, opts: { integer: boolean; min: number; max?: number }): number {
   const n = Number(raw);
@@ -180,6 +193,11 @@ export function parseUsaSpendingFlags(
     throw new UsaSpendingFlagError(`--shard ${JSON.stringify(shardRaw)}: expected K/N with 0 <= K < N`);
   }
 
+  const workDirRaw = values.get("--work-dir");
+  if (workDirRaw !== undefined && !path.isAbsolute(workDirRaw)) {
+    throw new UsaSpendingFlagError(`--work-dir ${JSON.stringify(workDirRaw)}: expected an absolute path`);
+  }
+
   if (bools.has("--keep-archive") && bools.has("--no-keep-archive")) {
     throw new UsaSpendingFlagError("--keep-archive and --no-keep-archive are mutually exclusive");
   }
@@ -202,6 +220,8 @@ export function parseUsaSpendingFlags(
         ? false
         : entry === "standalone",
     localArchive: values.get("--local-archive") ?? null,
+    workDir:      workDirRaw === undefined ? null : path.resolve(workDirRaw),
+    requireFolds: bools.has("--require-folds"),
     fullFy:       fyRaw === undefined ? null : toNumber("--fy", fyRaw, { integer: true, min: FIRST_FULL_FY }),
     acceptGap:    bools.has("--accept-gap"),
     onlyStored:   bools.has("--only-stored"),
@@ -246,6 +266,12 @@ export function parseUsaSpendingFlags(
   }
   if (flags.localArchive !== null && flags.force) {
     throw new UsaSpendingFlagError("--local-archive is the run's one archive — --force (a Full re-run) contradicts it");
+  }
+  if (flags.requireFolds && entry === "ci") {
+    throw new UsaSpendingFlagError("--require-folds is for a sitting by hand: a CI run folds as it goes (FIX-1598)");
+  }
+  if (flags.requireFolds && flags.localArchive !== null) {
+    throw new UsaSpendingFlagError("--local-archive hands the loader a zip to fold — --require-folds contradicts it");
   }
   if (flags.fullFy !== null && (flags.force || flags.localArchive !== null)) {
     throw new UsaSpendingFlagError("--fy names the one Full to read — it cannot go with --force or --local-archive");

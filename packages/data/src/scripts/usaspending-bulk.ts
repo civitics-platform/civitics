@@ -19,13 +19,18 @@
  * When writers are live the claim refuses (exit 2) — wait for them.
  *
  * The dials (`--category`, `--max-parts`, `--max-minutes`, `--gate-wait-s`,
- * `--breather-s`, `--keep-archive`, `--local-archive`) are parsed by
+ * `--breather-s`, `--keep-archive`, `--work-dir`, `--local-archive`) are parsed by
  * pipelines/usaspending-bulk/flags.ts — the same parser the CI entry uses.
  * `--keep-archive` defaults ON here. The pipeline itself is
  * pipelines/usaspending-bulk/index.ts.
  *
+ * `--require-folds` is read HERE, before the claim (FIX-1598): every planned file
+ * has its fold in the work folder, or the sitting ends with nothing claimed,
+ * written or downloaded (pipelines/usaspending-bulk/work-dir.ts).
+ *
  * Exit codes: 0 complete or a dial stop (`partial`, resumable); 1 a category
- * failed; 2 a refused flag or a refused claim.
+ * failed, or --require-folds could not build the plan; 2 a refused flag or a
+ * refused claim; 3 --require-folds found a fold missing, before the claim.
  */
 
 import { createAdminClient } from "@civitics/db";
@@ -35,7 +40,13 @@ import {
   UsaSpendingFlagError,
   type UsaSpendingFlags,
 } from "../pipelines/usaspending-bulk/flags";
-import { runUsaSpendingBulkInvocation } from "../pipelines/usaspending-bulk";
+import { currentFy, runUsaSpendingBulkInvocation } from "../pipelines/usaspending-bulk";
+import {
+  openWorkDir,
+  readFolds,
+  refuseWithoutFolds,
+  TEMP_WORK_DIR,
+} from "../pipelines/usaspending-bulk/work-dir";
 
 /** The claim's estimate: the wall dial when there is one. */
 export const DEFAULT_EXPECTED_MINUTES = 240;
@@ -44,6 +55,7 @@ if (require.main === module) {
   let flags: UsaSpendingFlags;
   try {
     flags = parseUsaSpendingFlags(process.argv.slice(2), "standalone");
+    openWorkDir(flags.workDir);
   } catch (err) {
     if (!(err instanceof UsaSpendingFlagError)) throw err;
     console.error(`✗ ${err.message}`);
@@ -51,19 +63,31 @@ if (require.main === module) {
   }
   // FIX-158's target guard BEFORE the claim — the claim connects through
   // buildDbUrl(), which does not consult --allow-prod.
-  createAdminClient();
+  const db = createAdminClient();
 
-  runUnderProdSession(
-    {
-      script:          "usaspending-bulk",
-      expectedMinutes: Math.ceil(flags.maxMinutes ?? DEFAULT_EXPECTED_MINUTES),
-      force:           false,
-    },
-    async () => {
-      const outcomes = await runUsaSpendingBulkInvocation(flags);
-      process.exitCode = outcomes.some((o) => o.status === "failed") ? 1 : 0;
-    },
-  )
+  const sitting = async (): Promise<void> => {
+    if (flags.requireFolds) {
+      const dir = flags.workDir ?? TEMP_WORK_DIR;
+      const refused = await refuseWithoutFolds(() => readFolds(db, flags.categories, flags, dir, currentFy()), dir);
+      if (refused !== null) {
+        process.exitCode = refused;
+        return;
+      }
+    }
+    await runUnderProdSession(
+      {
+        script:          "usaspending-bulk",
+        expectedMinutes: Math.ceil(flags.maxMinutes ?? DEFAULT_EXPECTED_MINUTES),
+        force:           false,
+      },
+      async () => {
+        const outcomes = await runUsaSpendingBulkInvocation(flags);
+        process.exitCode = outcomes.some((o) => o.status === "failed") ? 1 : 0;
+      },
+    );
+  };
+
+  sitting()
     .then(() => { setTimeout(() => process.exit(process.exitCode ?? 0), 500); })
     .catch((err) => {
       console.error("Pipeline failed:", err);
