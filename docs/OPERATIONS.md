@@ -7516,7 +7516,7 @@ node scripts/db-query.mjs --prod "SELECT started_at, status, error_message, meta
 
 ### IRS 990 archives and `partial` (FIX-1400)
 
-`irs990.yml` (Mon 15:00Z) downloads each year's TEOS ZIPs and streams them
+`irs990.yml` (Tue 15:00Z) downloads each year's TEOS ZIPs and streams them
 through `unzipper`, which inflates with Node's zlib — Deflate (ZIP method 8)
 only. Some archives are Deflate64 (method 9: `2025_TEOS_XML_05A.zip` and
 `_11B.zip`). zlib fails those with `invalid distance too far back` or
@@ -7531,8 +7531,53 @@ object ids unresolved. `metadata.zips_failed` lists `[{zip, error}]` and
 `metadata.object_ids_unresolved` lists the ids. A downloads page that lists no
 archive counts as a download failure. `metadata.zips_via_unzip` names the
 archives the fallback read. A clean run is `complete` with no new key. The
-year's watermark stays withheld while ids remain, so the next Monday retries
+year's watermark stays withheld while ids remain, so the next Tuesday retries
 them.
+
+### What is stored of a nonprofit's officer (FIX-1469, cc-546)
+
+`irs990_officers` holds one row an officer, a filing and a title: the name as
+the filing prints it, the title, the hours a week and the pay. **An officer is
+tied to no official.** The three match columns (`matched_entity_type`,
+`matched_entity_id`, `match_confidence`) land NULL, and a run reads nothing of
+`officials`. Nothing in a 990 says which person of a name the officer is.
+
+Until `fbce966a` (cc-546, 2027-01-02) the import tied an officer to the one
+`officials` row of the name, at confidence 1.0. Prod still holds those ties:
+
+| the official's `metadata.source`, prod, 2027-01-02 | officer rows | officials |
+|---|---|---|
+| `fec_bulk_cn`, `fec_bulk_ie`: candidates | 30 | 15 |
+| `plum_book` | 11 | 9 |
+| none | 17 | 7 |
+| all | 58 | 31 |
+
+Nothing prints them. On prod the one routine or view that names the table is
+`promote_candidate_to_elected`, which moves a tie to the promoted row.
+
+**The held file** is `supabase/held/fix1469_officers_tied_by_name.sql`. It sets
+the three columns to NULL on every row tied to an official, and keeps what they
+held on the row, in `metadata.name_tie_removed` (`official_id`, `confidence`). It
+stops over 200 tied rows. A tie to a `financial_entity` and `irs990_grants_out`
+are not its concern. It is class P and waits for a supervised push.
+
+**The line a push prompt needs:** `git mv` the file to
+`supabase/migrations/<version>_fix1469_officers_tied_by_name.sql` and its revert to
+`scripts/`; no pin moves with them and no test. Read this before and after, and
+expect `58 | 0`, then `0 | 58`:
+
+```sql
+SELECT count(*) FILTER (WHERE matched_entity_type = 'official') AS tied,
+       count(*) FILTER (WHERE metadata ? 'name_tie_removed')    AS kept FROM irs990_officers;
+```
+
+**The way back** is `fix1469_officers_tied_by_name_revert.sql`, through the gate. It
+ties again the rows that hold the key, and takes the key off. It does not make the
+import tie anyone.
+
+**The day a page wants an officer beside an official,** the tie comes from a
+reviewed list of pairs, as `person-links-reviewed.tsv` makes it for people, never
+from the name. The table's comment in the database still describes the old rule.
 
 ### The executive seed's one row per seed id (FIX-1428, FIX-1429)
 
