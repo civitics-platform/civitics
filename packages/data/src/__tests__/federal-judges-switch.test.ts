@@ -1,7 +1,7 @@
 /**
- * cc-507 I, cc-508 H, cc-517 F, cc-518 C, cc-520 E — the switches of the federal
- * judges, the city councils, Illinois's campaign money, the cities' bills and the
- * state legislators, each as two committed files:
+ * cc-507 I, cc-508 H, cc-517 F, cc-518 C, cc-520 E, cc-549 A — the switches of the
+ * federal judges, the city councils, Illinois's campaign money, the cities' bills,
+ * the state legislators and LittleSis's ids, each as two committed files:
  *   scripts/<pass>-switch-on.sql    the one INSERT
  *   scripts/<pass>-switch-off.sql   its rollback, the one DELETE
  *
@@ -20,6 +20,7 @@ import { Client } from "pg";
 import { APPLY_SWITCH_KEY as JUDGES_KEY } from "../pipelines/federal-judges";
 import { APPLY_SWITCH_KEY as CITY_BILLS_KEY } from "../pipelines/legistar/bills";
 import { APPLY_SWITCH_KEY as COUNCILS_KEY } from "../pipelines/legistar/council-membership";
+import { APPLY_SWITCH_KEY as LITTLESIS_KEY } from "../pipelines/littlesis";
 import { APPLY_SWITCH_KEY as LEGISLATORS_KEY } from "../pipelines/openstates-bulk/membership";
 import { APPLY_SWITCH_KEY as IL_MONEY_KEY } from "../pipelines/state-campaign";
 import { read, stripComments } from "./lib/migration-text";
@@ -33,6 +34,7 @@ const PASSES = [
   { pass: "state-campaign-il", key: IL_MONEY_KEY, others: /agency.leadership|governor|judge|fjc|plum|council/i },
   { pass: "legistar-bills", key: CITY_BILLS_KEY, others: /agency.leadership|governor|judge|fjc|plum|council|--undo/i },
   { pass: "state-legislators", key: LEGISLATORS_KEY, others: /agency.leadership|governor|judge|fjc|plum|council|weekly/i },
+  { pass: "littlesis-ids", key: LITTLESIS_KEY, others: /agency.leadership|governor|judge|fjc|plum|council|illinois|campaign/i },
 ];
 /** Each prod key, and the minutes its own claim says it needs. */
 const PROD_KEYS = { "federal-judges": 5, "council-membership": 5, "courts-judges": 5, "state-campaign-il": 5, "legistar-bills": 15, "state-legislators": 5 };

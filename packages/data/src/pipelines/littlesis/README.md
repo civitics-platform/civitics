@@ -79,12 +79,33 @@ entity's `attributes` say who a politician is:
 A tie stored before this rule still wins (`known` in `pass1AnchorMatch`), until the
 repair in `docs/audits/2027-01-02-littlesis-ties.md`. It has no `metadata.by`.
 
+### The ids switch
+
+`pipeline_state.littlesis_ids_apply`, exactly `{"enabled": true}`, is read once at the
+start of a run, printed, and kept on the run's `data_sync_log` row as
+`metadata.ids_apply` (cc-549). Absent, or any other value, a run ties people as the rest
+of this section says. A switch that cannot be read fails the run. On:
+
+1. **An id beats a stored tie to a `financial_entities` row.** The person's tie, and the
+   relationships the file still lists, move to the official. A relationship LittleSis has
+   since dropped stays on the old row: nothing stored says which person it was.
+2. **A name ties no person to any row.** No donor is asked for by name, and neither is
+   `resolve_entity_by_canonical`. Two people of one name get two rows. A person with no
+   tie first takes the row an earlier run made of them, which carries their id in
+   `metadata.littlesis_id`: of several, the one a relationship points at, else the lowest
+   id, and none that another LittleSis person is tied to. Only then is a row made.
+3. **A stored tie to a `financial_entities` row that no id contradicts stays.**
+
+Orgs are matched alike in both. The row's `metadata` then also says `ids_moved`,
+`own_rows` and `new_rows`. The switch goes on with the release, never by itself first:
+`docs/OPERATIONS.md` §LittleSis's repair.
+
 Everyone else, by `canonicalizeEntityName` (the cross-pipeline normalizer from
 `fec-bulk/writer.ts`):
 
 - **high** — an org: one row of the canonical name
 - **medium** — a donor: one row of the name, and no official of the surname. It is the
-  name alone, whatever the state or the employer
+  name alone, whatever the state or the employer. Not with the ids switch on
 - **queue** — the name fits an official: `name_only` when it fits one, by the surname and
   the first three letters of the first name, else one of the older reasons. Or several
   donors or orgs hold the name
@@ -106,7 +127,8 @@ Run again on the same dumps → zero new rows:
 
 - `external_relationships UNIQUE(source, source_id)` — LittleSis relationship id
 - `external_source_refs UNIQUE(source, external_id)` — LittleSis entity id binding
-- `financial_entities UNIQUE(canonical_name, entity_type)` — hop-1 entity dedup
+- hop-1 rows of `financial_entities`: no key stops a second one. A tied entity makes
+  none, and with the ids switch on a person's own earlier row is taken first
 - `pipeline_state.littlesis_state.{entities_sha, relationships_sha}` — both
   SHA256s match → `skipSync(reason='dumps_unchanged')`, full pipeline
   short-circuits

@@ -17,7 +17,7 @@ import {
   shouldSkipCategory,
   streamGzipJson,
 } from "./util";
-import { matchOrg, matchPerson, type MatchIndex, type TiedBy } from "./matcher";
+import { matchOfficialById, matchOrg, matchPerson, type MatchIndex, type TiedBy } from "./matcher";
 
 // Defaults sized for NODE_OPTIONS=--max-old-space-size=8192. Lower these
 // (env LITTLESIS_RSS_ABORT_MB) if running on a smaller heap. The pipeline
@@ -54,6 +54,8 @@ export interface AmbiguousMatch {
 export interface P1Result {
   byId:       Map<number, LittleSisEntity>;
   anchorMap:  Map<number, AnchorMatch>;
+  /** With the ids switch on: the people whose stored tie an id beat, so the tie is written again. */
+  moved:      Set<number>;
   ambiguous:  AmbiguousMatch[];
   stats: {
     entities_seen: number;
@@ -68,9 +70,12 @@ export async function pass1AnchorMatch(
   entitiesPath: string,
   idx: MatchIndex,
   alreadyKnown: Map<number, AnchorMatch>,
+  /** `pipeline_state.littlesis_ids_apply` (cc-549). */
+  ids = false,
 ): Promise<P1Result> {
   const byId      = new Map<number, LittleSisEntity>();
   const anchorMap = new Map<number, AnchorMatch>(alreadyKnown);
+  const moved     = new Set<number>();
   const ambiguous: AmbiguousMatch[] = [];
   const stats = { entities_seen: 0, high_matches: 0, medium_matches: 0, queued: 0, missed: 0 };
 
@@ -92,7 +97,16 @@ export async function pass1AnchorMatch(
       }
     }
 
-    if (anchorMap.has(ent.id)) continue;   // already-known from external_source_refs pre-load
+    const stored = anchorMap.get(ent.id);   // already-known from external_source_refs pre-load
+    if (stored) {
+      // An id beats a stored tie to a row that is no official's. Any other stored tie stays.
+      if (!ids || stored.civitics_type !== "financial_entity" || ent.primary_ext !== "Person") continue;
+      const byId = matchOfficialById(ent, idx.officialsByIds);
+      if (byId?.kind !== "high" || !("by" in byId)) continue;
+      anchorMap.set(ent.id, { civitics_type: "official", civitics_id: byId.civitics_id, confidence: "high", by: byId.by });
+      moved.add(ent.id);
+      continue;
+    }
 
     const match = ent.primary_ext === "Person" ? matchPerson(ent, idx)
                  : ent.primary_ext === "Org"   ? matchOrg(ent, idx)
@@ -119,7 +133,7 @@ export async function pass1AnchorMatch(
     }
   }
 
-  return { byId, anchorMap, ambiguous, stats };
+  return { byId, anchorMap, moved, ambiguous, stats };
 }
 
 // ---------------------------------------------------------------------------

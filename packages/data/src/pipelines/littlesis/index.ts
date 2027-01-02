@@ -31,6 +31,10 @@
  *   8. Upsert all edges into external_relationships.
  *   9. Persist fingerprints + complete sync log.
  *
+ * The switch `pipeline_state.littlesis_ids_apply` (cc-549): on, an id beats a
+ * stored tie to a financial_entities row, and a name ties no person to any row.
+ * Absent or off, a run ties people as it did before. README §The ids switch.
+ *
  * Run:
  *   pnpm --filter @civitics/data data:littlesis
  *   pnpm --filter @civitics/data data:littlesis -- --force   # bypass freshness gate
@@ -38,6 +42,7 @@
 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { createAdminClient } from "@civitics/db";
 import { completeSync, failSync, skipSync, startSync, type PipelineResult } from "../sync-log";
@@ -64,6 +69,21 @@ import {
   type SourceRefBinding,
 } from "./writer";
 
+/** `pipeline_state` key: exactly {"enabled": true} puts the three rules of cc-549 on. */
+export const APPLY_SWITCH_KEY = "littlesis_ids_apply";
+
+/**
+ * A switch that cannot be read fails the run. The other passes read it as off,
+ * which there writes nothing; here off ties people by the name.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function applySwitch(db: any): Promise<{ on: boolean; why: string }> {
+  const { data, error } = await db.from("pipeline_state").select("value").eq("key", APPLY_SWITCH_KEY).maybeSingle();
+  if (error) throw new Error(`pipeline_state.${APPLY_SWITCH_KEY} could not be read: ${error.message}`);
+  const on = isDeepStrictEqual(data?.value, { enabled: true });
+  return { on, why: `pipeline_state.${APPLY_SWITCH_KEY} is ${data ? (on ? "on" : "not enabled") : "absent"}` };
+}
+
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -80,6 +100,10 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
   const relPath = join(tmpdir(), `littlesis-relationships-${process.pid}.json.gz`);
 
   try {
+    const { on: ids, why } = await applySwitch(db);
+    result.metadata = { ids_apply: ids };
+    console.info(`  ${ids ? "An id ties a person, and a name ties nobody" : "A name still ties a person to a donor's row"}: ${why}`);
+
     // ── Download + fingerprint ───────────────────────────────────────────
     console.info("  Downloading entities.json.gz...");
     const ent = await downloadAndFingerprint(LITTLESIS_ENTITIES_URL, entPath);
@@ -115,11 +139,12 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
     // in it. Unfiltered, the map held 2,551,270 keys and the build peaked at
     // 1,282 MB RSS on the prod clone — for a dump that asks about a few tens of
     // thousands of people.
-    console.info("  Collecting LittleSis person sort keys from the entities dump...");
-    const personKeys = await collectLittleSisPersonKeys(entPath);
+    // With the ids switch on no person is looked up by name, so there is no key to collect.
+    if (!ids) console.info("  Collecting LittleSis person sort keys from the entities dump...");
+    const personKeys = ids ? undefined : await collectLittleSisPersonKeys(entPath);
 
     console.info("  Building match index from Civitics rows...");
-    const idx = await buildMatchIndex(personKeys);
+    const idx = await buildMatchIndex(personKeys, ids);
     console.info(
       `    officials lastname keys=${idx.officialsByLastName.size}` +
       `, persons sort-keys=${idx.personsBySortKey.size}` +
@@ -132,12 +157,13 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
 
     // ── P1 ───────────────────────────────────────────────────────────────
     console.info("  P1: matching entities against Civitics...");
-    const p1 = await pass1AnchorMatch(entPath, idx, known);
+    const p1 = await pass1AnchorMatch(entPath, idx, known, ids);
     console.info(
       `    entities=${p1.stats.entities_seen.toLocaleString()}` +
       ` high=${p1.stats.high_matches} medium=${p1.stats.medium_matches}` +
       ` queued=${p1.stats.queued} missed=${p1.stats.missed}`,
     );
+    if (ids) console.info(`    ${p1.moved.size} people moved to the official an id names`);
 
     // ── P2 + P3 ──────────────────────────────────────────────────────────
     console.info("  P2: streaming relationships for 0-hop edges + 1-hop candidates...");
@@ -170,9 +196,11 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
       if (ent) hop1Entities.push(ent);
     }
     console.info(`  Materializing ${hop1Entities.length} hop-1 entities...`);
-    const hop1Upsert = await upsertHop1FinancialEntities(hop1Entities);
+    const hop1Upsert = await upsertHop1FinancialEntities(hop1Entities, idx.ownRows);
+    if (ids) Object.assign(result.metadata, { ids_moved: p1.moved.size, own_rows: hop1Upsert.ownRow, new_rows: hop1Upsert.inserted });
     console.info(
       `    inserted=${hop1Upsert.inserted} matched=${hop1Upsert.matched}` +
+      (ids ? ` own_row=${hop1Upsert.ownRow}` : "") +
       ` failed=${hop1Upsert.failed} rpcErrors=${hop1Upsert.rpcErrors}`,
     );
     result.inserted += hop1Upsert.inserted + hop1Upsert.matched;
@@ -200,9 +228,10 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
     //
     // `known` is the preloaded set (read from external_source_refs at the
     // start of this run); anchorMap = known ∪ matched-this-run. We only
-    // upsert the difference — preloaded entries are already in the table.
+    // upsert the difference — preloaded entries are already in the table, but
+    // for the people an id moved (cc-549): their row is rewritten.
     for (const [lsId, anchor] of p1.anchorMap) {
-      if (known.has(lsId)) continue;
+      if (known.has(lsId) && !p1.moved.has(lsId)) continue;
       bindings.push({
         lsId,
         entity_type: anchor.civitics_type,

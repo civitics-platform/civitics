@@ -26,6 +26,10 @@
  *            several donors hold
  *   miss   — zero candidates; the entity becomes a hop-1 financial_entity if a
  *            future edge references it
+ *
+ * With `pipeline_state.littlesis_ids_apply` on (cc-549), a name ties no person
+ * to a donor either: the index holds no individual by name, so there is no
+ * `medium` for a person and no queue of several donors. Orgs are as before.
  */
 
 import { canonicalizeEntityName } from "../fec-bulk/writer";
@@ -51,6 +55,8 @@ export interface FinancialEntityRow {
   id:             string;
   canonical_name: string;
   entity_type:    string;
+  /** Read only with the ids switch on. */
+  littlesis_id?:  string | null;
 }
 
 /** The id both sides hold, in the order the matcher asks. Stored as `metadata.by` of the tie. */
@@ -69,8 +75,14 @@ export type OfficialIdIndex = Record<TiedBy, Map<string, OfficialIdRow[]>>;
 export interface MatchIndex {
   officialsByIds:      OfficialIdIndex;
   officialsByLastName: Map<string, OfficialRow[]>;
+  /** Empty with the ids switch on: a name ties no person to a row. */
   personsBySortKey:    Map<string, FinancialEntityRow[]>;
   orgsByCanonical:     Map<string, FinancialEntityRow[]>;
+  /**
+   * With the ids switch on: the rows an earlier run made of a person, by that
+   * person's LittleSis id (`metadata.littlesis_id`; an individual, no donor's row).
+   */
+  ownRows?:            Map<number, string[]>;
 }
 
 // ---------------------------------------------------------------------------
@@ -213,6 +225,44 @@ export async function collectLittleSisPersonKeys(
   return keys;
 }
 
+/** File a page of the financial_entities walk. `ids`: the switch (cc-549). Returns the individuals seen. */
+export function indexEntityRows(
+  rows: readonly FinancialEntityRow[],
+  into: Pick<MatchIndex, "personsBySortKey" | "orgsByCanonical"> & { ownRows: Map<number, string[]> },
+  opts: { personKeys?: ReadonlySet<string>; ids?: boolean } = {},
+): number {
+  let individuals = 0;
+  for (const r of rows) {
+    if (!r.canonical_name) continue;
+    if (r.entity_type !== "individual") {
+      const list = into.orgsByCanonical.get(r.canonical_name) ?? [];
+      list.push(r);
+      into.orgsByCanonical.set(r.canonical_name, list);
+      continue;
+    }
+    if (opts.ids) {
+      individuals++;
+      const lsId = Number(r.littlesis_id ?? NaN);
+      if (Number.isInteger(lsId)) into.ownRows.set(lsId, [...(into.ownRows.get(lsId) ?? []), r.id]);
+      continue;
+    }
+    const key = personSortKey(r.canonical_name);
+    if (!key) continue;
+    individuals++;
+    // FIX-1159 — the lever. A key the LittleSis dump never asks about can
+    // never be looked up (matchPerson is the only reader, and it only ever
+    // looks up a key derived from a LittleSis Person name), so holding its rows
+    // is pure memory cost. The walk still STREAMS every individual — there is
+    // no SQL twin of personSortKey, so the key has to be computed here — but it
+    // RETAINS only members.
+    if (opts.personKeys && !opts.personKeys.has(key)) continue;
+    const list = into.personsBySortKey.get(key) ?? [];
+    list.push(r);
+    into.personsBySortKey.set(key, list);
+  }
+  return individuals;
+}
+
 /**
  * FIX-294 — load the index via a direct pg.Client, not PostgREST `.range()`
  * pagination.
@@ -242,9 +292,12 @@ export async function buildMatchIndex(
    * still gets a working index.
    */
   personKeys?: ReadonlySet<string>,
+  /** The ids switch (cc-549): no individual is held by name, and the rows a person's own id is on are. */
+  ids = false,
 ): Promise<MatchIndex> {
   const personsBySortKey    = new Map<string, FinancialEntityRow[]>();
   const orgsByCanonical     = new Map<string, FinancialEntityRow[]>();
+  const ownRows             = new Map<number, string[]>();
   let officialsByIds: OfficialIdIndex;
   let officialsByLastName: Map<string, OfficialRow[]>;
   let personsSeen = 0;
@@ -291,37 +344,18 @@ export async function buildMatchIndex(
     // knob. The run prints rss and both map sizes on every build, so read that
     // line rather than this comment before deciding anything.
     const CHUNK  = 100_000;
+    // A donor's metadata is not opened: only a row LittleSis made holds the id.
+    const ownId  = ids ? ", CASE WHEN entity_type = 'individual' AND donor_fingerprint IS NULL THEN metadata->>'littlesis_id' END AS littlesis_id" : "";
     let   lastId = "00000000-0000-0000-0000-000000000000";
     while (true) {
       const page = await client.query<FinancialEntityRow>(
-        "SELECT id, canonical_name, entity_type FROM financial_entities " +
+        `SELECT id, canonical_name, entity_type${ownId} FROM financial_entities ` +
           "WHERE id > $1 ORDER BY id LIMIT $2",
         [lastId, CHUNK],
       );
       const rows = page.rows;
       if (rows.length === 0) break;
-      for (const r of rows) {
-        if (!r.canonical_name) continue;
-        if (r.entity_type === "individual") {
-          const key  = personSortKey(r.canonical_name);
-          if (!key) continue;
-          personsSeen++;
-          // FIX-1159 — the lever. A key the LittleSis dump never asks about can
-          // never be looked up (matchPerson is the only reader, and it only
-          // ever looks up a key derived from a LittleSis Person name), so
-          // holding its rows is pure memory cost. The walk still STREAMS every
-          // individual — there is no SQL twin of personSortKey, so the key has
-          // to be computed here — but it now RETAINS only members.
-          if (personKeys && !personKeys.has(key)) continue;
-          const list = personsBySortKey.get(key) ?? [];
-          list.push(r);
-          personsBySortKey.set(key, list);
-        } else {
-          const list = orgsByCanonical.get(r.canonical_name) ?? [];
-          list.push(r);
-          orgsByCanonical.set(r.canonical_name, list);
-        }
-      }
+      personsSeen += indexEntityRows(rows, { personsBySortKey, orgsByCanonical, ownRows }, { personKeys, ids });
       lastId = rows[rows.length - 1]!.id;
       if (rows.length < CHUNK) break;
     }
@@ -334,14 +368,17 @@ export async function buildMatchIndex(
   console.info(
     `[littlesis] match index built in ${secs}s, rss=${rssMb}MB, ` +
     `officials=${officialsByLastName.size}, persons=${personsBySortKey.size}, orgs=${orgsByCanonical.size}` +
-    (personKeys
+    (ids
+      ? ` (ids switch on: ${personsSeen.toLocaleString()} individuals streamed, none held by name, ` +
+        `${ownRows.size.toLocaleString()} people have a row of their own)`
+      : personKeys
       ? ` (FIX-1159: ${personsSeen.toLocaleString()} individuals streamed, ` +
         `${personsBySortKey.size.toLocaleString()} keys retained against a ` +
         `${personKeys.size.toLocaleString()}-key LittleSis set)`
       : " (FIX-1159 filter OFF — every individual retained)"),
   );
 
-  return { officialsByIds, officialsByLastName, personsBySortKey, orgsByCanonical };
+  return { officialsByIds, officialsByLastName, personsBySortKey, orgsByCanonical, ...(ids ? { ownRows } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -397,7 +434,7 @@ export function surnameAgrees(ent: LittleSisEntity, official: Pick<OfficialIdRow
 }
 
 /** The official who holds one of the person's ids; null when no row of ours does. */
-function matchOfficialById(ent: LittleSisEntity, idx: OfficialIdIndex): MatchResult | null {
+export function matchOfficialById(ent: LittleSisEntity, idx: OfficialIdIndex): MatchResult | null {
   const candidate = ent.extensions?.PoliticalCandidate;
   const held: Record<TiedBy, string[]> = {
     bioguide: idsOf(ent.extensions?.ElectedRepresentative?.bioguide_id),

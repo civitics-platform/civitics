@@ -11,7 +11,7 @@
  *   external_relationships_review_queue   (ambiguous matches for FIX-252 human review)
  */
 
-import type { Client } from "pg";
+import type { Client, Pool } from "pg";
 import type { createAdminClient, ReadResult } from "@civitics/db";
 import { selectAllKeyset } from "@civitics/db";
 import { withDirectClient, withDirectPool, bulkUpsert, refreshPrimarySourceDirect } from "../../lib/direct-pg-upsert";
@@ -151,14 +151,19 @@ interface UpsertHop1Result {
   rpcErrors:    number;
   /** lsIds that came from RPC match (caller stamps confidence='canonical_match') */
   matchedLsIds: Set<number>;
+  /** With the ids switch on: people who took the row that carries their own LittleSis id. */
+  ownRow:       number;
 }
+
+/** What the statements here run on: the pool, or a test's one client. */
+type Queries = Pick<Pool, "query">;
 
 // FIX-586: runs over a direct-pg Pool (raised session timeout) instead of the
 // admin PostgREST client. The per-entity resolve_entity_by_canonical RPC and
 // the single-row INSERT both timed out at the 8s role cap on prod 2026-06-14
 // (`resolve_entity_by_canonical failed for LS:...`) as financial_entities grew.
 async function resolveOrInsertHop1(
-  pool: import("pg").Pool,
+  pool: Queries,
   ent: LittleSisEntity,
 ): Promise<{ id: string; created: boolean; rpcError: boolean } | null> {
   const canonical = canonicalizeEntityName(ent.name);
@@ -189,6 +194,11 @@ async function resolveOrInsertHop1(
     return { id: matchedId, created: false, rpcError: false };
   }
 
+  const id = await insertHop1(pool, ent, canonical, entityType);
+  return id ? { id, created: true, rpcError } : null;
+}
+
+async function insertHop1(pool: Queries, ent: LittleSisEntity, canonical: string, entityType: string): Promise<string | null> {
   const metadata = {
     source:        "littlesis",
     littlesis_id:  ent.id,
@@ -205,19 +215,63 @@ async function resolveOrInsertHop1(
        RETURNING id`,
       [canonical, (ent.name ?? "").slice(0, 255), entityType, JSON.stringify(metadata)],
     );
-    const id = ins.rows[0]?.id;
-    if (!id) return null;
-    return { id, created: true, rpcError };
+    return ins.rows[0]?.id ?? null;
   } catch (err) {
     console.warn(`  [littlesis] financial_entities insert failed for LS:${ent.id}: ${err instanceof Error ? err.message : String(err)}`);
     return null;
   }
 }
 
+// ---------------------------------------------------------------------------
+// With the ids switch on (cc-549): a person is never asked of
+// resolve_entity_by_canonical and never grouped by name. They take the row an
+// earlier run made of them, else a new one: two people of one name, two rows.
+// ---------------------------------------------------------------------------
+
+/** People asked about in one statement. */
+const OWN_ROW_CHUNK = 5000;
+
+/**
+ * Of the rows that carry a person's own LittleSis id, the one they take: a row
+ * a relationship points at before one none does, then the lowest id. A row
+ * another LittleSis person is tied to is not taken.
+ */
+async function takeOwnRows(pool: Queries, people: LittleSisEntity[], ownRows: ReadonlyMap<number, string[]>): Promise<Map<number, string>> {
+  const pairs = people.flatMap((e) => (ownRows.get(e.id) ?? []).map((id) => [e.id, id] as const));
+  const taken = new Map<number, string>();
+  for (let i = 0; i < pairs.length; i += OWN_ROW_CHUNK) {
+    const chunk = pairs.slice(i, i + OWN_ROW_CHUNK);
+    const res = await pool.query<{ ls: string; id: string }>(
+      `SELECT c.ls, c.id FROM unnest($1::text[], $2::uuid[]) AS c(ls, id)
+        WHERE NOT EXISTS (SELECT 1 FROM public.external_source_refs r
+                           WHERE r.entity_type = 'financial_entity' AND r.entity_id = c.id
+                             AND r.source = 'littlesis' AND r.external_id <> c.ls)
+        ORDER BY (EXISTS (SELECT 1 FROM public.external_relationships f WHERE f.from_type = 'financial_entity' AND f.from_id = c.id)
+               OR EXISTS (SELECT 1 FROM public.external_relationships t WHERE t.to_type = 'financial_entity' AND t.to_id = c.id)) DESC, c.id`,
+      [chunk.map(([ls]) => String(ls)), chunk.map(([, id]) => id)],
+    );
+    for (const r of res.rows) if (!taken.has(Number(r.ls))) taken.set(Number(r.ls), r.id);
+  }
+  return taken;
+}
+
 // FIX-586: no `db` param — all writes go through the direct-pg pool opened
-// inside (resolve_entity_by_canonical RPC + financial_entities INSERT).
+// inside (resolve_entity_by_canonical RPC + financial_entities INSERT). Each
+// connection carries the raised session timeout, so the per-entity RPC + INSERT
+// no longer die at the 8s PostgREST role cap.
 export async function upsertHop1FinancialEntities(
   entities: LittleSisEntity[],
+  /** The index's, and only with the ids switch on: a person's rows by their own LittleSis id. */
+  ownRows?: ReadonlyMap<number, string[]>,
+): Promise<UpsertHop1Result> {
+  return withDirectPool((pool) => placeHop1(pool, entities, ownRows), 10);
+}
+
+/** The body of upsertHop1FinancialEntities, on a connection the caller holds. */
+export async function placeHop1(
+  pool: Queries,
+  all: LittleSisEntity[],
+  ownRows?: ReadonlyMap<number, string[]>,
 ): Promise<UpsertHop1Result> {
   const idMap        = new Map<number, string>();
   const matchedLsIds = new Set<number>();
@@ -225,7 +279,19 @@ export async function upsertHop1FinancialEntities(
   let matched   = 0;
   let failed    = 0;
   let rpcErrors = 0;
-  if (entities.length === 0) return { idMap, inserted, matched, failed, rpcErrors, matchedLsIds };
+  let ownRow    = 0;
+  const entities = ownRows ? all.filter((e) => e.primary_ext !== "Person") : all;
+
+  if (ownRows) {
+    const people = all.filter((e) => e.primary_ext === "Person" && canonicalizeEntityName(e.name));
+    for (const [lsId, id] of await takeOwnRows(pool, people, ownRows)) { idMap.set(lsId, id); ownRow++; }
+    const without = people.filter((e) => !idMap.has(e.id));
+    for (let i = 0; i < without.length; i += RESOLVE_BATCH) {
+      const chunk = without.slice(i, i + RESOLVE_BATCH);
+      const ids = await Promise.all(chunk.map((e) => insertHop1(pool, e, canonicalizeEntityName(e.name), "individual")));
+      ids.forEach((id, j) => { if (id) { idMap.set(chunk[j]!.id, id); inserted++; } else failed++; });
+    }
+  }
 
   // FIX-273: intra-source dedupe. Two LittleSis entities with the same
   // canonical_name + entity_type that both arrive in the same ingest race
@@ -255,36 +321,32 @@ export async function upsertHop1FinancialEntities(
     console.info(`  [littlesis] intra-source dedupe: ${entities.length} entities → ${representatives.length} groups (${dupesCollapsed} duplicates folded)`);
   }
 
-  // FIX-586: resolve/insert over a direct-pg Pool. RESOLVE_BATCH-wide
-  // Promise.all keeps `max` connections in flight (a single Client would
-  // serialise them); each connection carries the raised session timeout so the
-  // per-entity RPC + INSERT no longer die at the 8s PostgREST role cap.
-  await withDirectPool(async (pool) => {
-    for (let i = 0; i < representatives.length; i += RESOLVE_BATCH) {
-      const chunk = representatives.slice(i, i + RESOLVE_BATCH);
-      const results = await Promise.all(chunk.map((ent) => resolveOrInsertHop1(pool, ent)));
-      for (let j = 0; j < chunk.length; j++) {
-        const rep = chunk[j]!;
-        const res = results[j];
-        if (res === null) { failed++; continue; }
-        // Map every LS-id in the rep's group to the resolved/inserted entity.
-        const canonical = canonicalizeEntityName(rep.name);
-        const entityType = rep.primary_ext === "Person"
-          ? "individual"
-          : littleSisOrgEntityType(rep.types);
-        const group = groups.get(`${canonical}|${entityType}`) ?? [rep];
-        for (const member of group) {
-          idMap.set(member.id, res.id);
-          if (!res.created) matchedLsIds.add(member.id);
-        }
-        if (res.created) inserted++;
-        else            matched++;
-        if (res.rpcError) rpcErrors++;
+  // RESOLVE_BATCH-wide Promise.all keeps the pool's `max` connections in flight;
+  // a single Client would serialise them.
+  for (let i = 0; i < representatives.length; i += RESOLVE_BATCH) {
+    const chunk = representatives.slice(i, i + RESOLVE_BATCH);
+    const results = await Promise.all(chunk.map((ent) => resolveOrInsertHop1(pool, ent)));
+    for (let j = 0; j < chunk.length; j++) {
+      const rep = chunk[j]!;
+      const res = results[j];
+      if (!res) { failed++; continue; }
+      // Map every LS-id in the rep's group to the resolved/inserted entity.
+      const canonical = canonicalizeEntityName(rep.name);
+      const entityType = rep.primary_ext === "Person"
+        ? "individual"
+        : littleSisOrgEntityType(rep.types);
+      const group = groups.get(`${canonical}|${entityType}`) ?? [rep];
+      for (const member of group) {
+        idMap.set(member.id, res.id);
+        if (!res.created) matchedLsIds.add(member.id);
       }
+      if (res.created) inserted++;
+      else            matched++;
+      if (res.rpcError) rpcErrors++;
     }
-  }, 10);
+  }
 
-  return { idMap, inserted, matched, failed, rpcErrors, matchedLsIds };
+  return { idMap, inserted, matched, failed, rpcErrors, matchedLsIds, ownRow };
 }
 
 // ---------------------------------------------------------------------------
