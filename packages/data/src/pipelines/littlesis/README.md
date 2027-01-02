@@ -57,25 +57,44 @@ See `util.ts:SKIPPED_CATEGORIES`.
 
 ## Matching is deterministic-only
 
-No AI in the default code path. The matcher (`matcher.ts`) uses
-`canonicalizeEntityName` (mandatory cross-pipeline normalizer from
-`fec-bulk/writer.ts`) + last-name index + first-name 3-char prefix + state
-hint parsed from LittleSis `types`/`aliases`.
+No AI in the default code path (`matcher.ts`).
 
-Confidence levels:
+**An id ties a person to an official, and a name never does** (FIX-1469). Each
+entity's `attributes` say who a politician is:
 
-- **high** — exact canonical match, single candidate (or single after state-narrow)
-- **medium** — single candidate, narrowing wasn't possible but no other candidates competed
-- **queue** — 2+ candidates that survive narrowing → `external_relationships_review_queue`,
-  or a lone surname whose first name disagrees (`lone_surname_first_mismatch`, FIX-1468:
-  a lone official binds only when its first name — or `full_name`'s first token — starts
-  with the first three letters of the LittleSis first token)
-- **miss** — zero candidates; entity becomes a hop-1 `financial_entity` if a future edge references it
+| LittleSis | our `officials.source_ids` | `metadata.by` of the tie |
+|---|---|---|
+| `extensions.ElectedRepresentative.bioguide_id` | `congress_gov` | `bioguide` |
+| `extensions.PoliticalCandidate.house_fec_id`, `senate_fec_id`, `pres_fec_id` | `fec_candidate_id`, `fec_id` | `fec` |
+| `qid` | `wikidata_id` | `wikidata` |
+
+- The surname has to agree too, by the name, `name_last` or an alias. One person at
+  LittleSis carries another member's bioguide id. If it does not agree, the person is
+  queued as `id_surname_disagrees`.
+- Two rows hold the ids (one person's two candidacies): the row with a bioguide id.
+  With none, or two, nobody is tied, and the person is queued as `id_two_rows`.
+- A row merged into another is no candidate. A governor's row is, by its Wikidata id.
+- `misattributed_fec_id` is never read.
+
+A tie stored before this rule still wins (`known` in `pass1AnchorMatch`), until the
+repair in `docs/audits/2027-01-02-littlesis-ties.md`. It has no `metadata.by`.
+
+Everyone else, by `canonicalizeEntityName` (the cross-pipeline normalizer from
+`fec-bulk/writer.ts`):
+
+- **high** — an org: one row of the canonical name
+- **medium** — a donor: one row of the name, and no official of the surname. It is the
+  name alone, whatever the state or the employer
+- **queue** — the name fits an official: `name_only` when it fits one, by the surname and
+  the first three letters of the first name, else one of the older reasons. Or several
+  donors or orgs hold the name
+- **miss** — none of these. Missed and queued alike, the entity becomes a hop-1
+  `financial_entity` if something we hold has an edge to it
 
 Ambiguous matches are stored in `external_relationships_review_queue` for
 future human-in-the-loop resolution. They are **never** auto-linked.
 
-Person matching uses an alphabetical-token sort key so that
+Matching a person to a donor uses an alphabetical-token sort key so that
 `"Elon Musk"` (LittleSis FIRST-LAST) and `"MUSK ELON R"` (FEC indiv
 LAST-FIRST-MIDDLE) hash to the same lookup key.
 

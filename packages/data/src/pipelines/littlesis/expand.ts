@@ -17,7 +17,7 @@ import {
   shouldSkipCategory,
   streamGzipJson,
 } from "./util";
-import { matchOrg, matchPerson, type MatchIndex } from "./matcher";
+import { matchOrg, matchPerson, type MatchIndex, type TiedBy } from "./matcher";
 
 // Defaults sized for NODE_OPTIONS=--max-old-space-size=8192. Lower these
 // (env LITTLESIS_RSS_ABORT_MB) if running on a smaller heap. The pipeline
@@ -40,6 +40,8 @@ export interface AnchorMatch {
   civitics_type: "official" | "financial_entity";
   civitics_id:   string;
   confidence:    "high" | "medium";
+  /** The id that made the tie, on an official tied in this run (FIX-1469). */
+  by?:           TiedBy;
 }
 
 export interface AmbiguousMatch {
@@ -101,6 +103,7 @@ export async function pass1AnchorMatch(
         civitics_type: match.civitics_type,
         civitics_id:   match.civitics_id,
         confidence:    match.kind,
+        ...("by" in match ? { by: match.by } : {}),
       });
       if (match.kind === "high") stats.high_matches++; else stats.medium_matches++;
     } else if (match.kind === "queue") {

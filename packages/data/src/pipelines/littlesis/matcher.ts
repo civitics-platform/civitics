@@ -1,8 +1,9 @@
 /**
  * FIX-251 · LittleSis matcher — deterministic entity resolution.
  *
- * No AI in the default path. Three indices built from existing Civitics rows:
- *   - officialsByLastName  →  politicians (federal + state)
+ * No AI in the default path. Four indices built from existing Civitics rows:
+ *   - officialsByIds       →  officials by bioguide, FEC candidate and Wikidata id
+ *   - officialsByLastName  →  the same rows by surname, for the review queue only
  *   - personsBySortKey     →  individual donors from FEC bulk (FIX-239 dedup)
  *   - orgsByCanonical      →  PACs, corps, unions, party committees
  *
@@ -10,15 +11,19 @@
  * "Elon Musk" matches a FEC indiv "MUSK ELON R" without us needing to know
  * which slot is the surname.
  *
+ * An id ties a person to an official, and a name never does (FIX-1469, cc-548).
+ * Until then the surname and three letters of the first name did, and at least
+ * 31,354 of prod's 41,443 ties sat on the wrong person.
+ *
  * Match outcomes:
- *   high   — exact canonical match, single candidate (or single after state-narrow)
- *   medium — single candidate, narrowing wasn't possible (state hint missing) but
- *            no other candidates competed
- *            (an official always also agrees on the first three letters of the
- *            first name — FIX-1468; a lone surname alone is not a match)
- *   queue  — 2-3+ candidates that survive narrowing → human-in-loop FIX-252, or
- *            a lone surname whose first name disagrees
- *            (`lone_surname_first_mismatch`)
+ *   high   — an official: LittleSis and our row hold the same id, and the
+ *            surname agrees (`by` says which id); an org: one canonical match
+ *   medium — a donor: one row of the name, whatever the state or the employer
+ *   queue  — a name that fits an official (`name_only`, or one of the older
+ *            reasons when it fits several rows or its first name disagrees);
+ *            an id without the surname (`id_surname_disagrees`); an id pair on
+ *            two rows with no bioguide id between them (`id_two_rows`); a name
+ *            several donors hold
  *   miss   — zero candidates; the entity becomes a hop-1 financial_entity if a
  *            future edge references it
  */
@@ -26,6 +31,7 @@
 import { canonicalizeEntityName } from "../fec-bulk/writer";
 import { type LittleSisEntity, parseStateHint, streamGzipJson } from "./util";
 import { isGovernorsSource } from "../../lib/governors-rows";
+import { foldDiacritics } from "../congress/diacritics";
 import { buildDbUrl } from "../../lib/heavy-rebuild";
 
 // ---------------------------------------------------------------------------
@@ -47,7 +53,21 @@ export interface FinancialEntityRow {
   entity_type:    string;
 }
 
+/** The id both sides hold, in the order the matcher asks. Stored as `metadata.by` of the tie. */
+export const TIED_BY = ["bioguide", "fec", "wikidata"] as const;
+export type TiedBy = (typeof TIED_BY)[number];
+
+/** An official as the id index holds it. */
+export interface OfficialIdRow {
+  id: string; full_name: string; last_name: string | null;
+  has_bioguide: boolean;
+}
+
+/** Which rows hold an id: two can, for one person's two candidacies. */
+export type OfficialIdIndex = Record<TiedBy, Map<string, OfficialIdRow[]>>;
+
 export interface MatchIndex {
+  officialsByIds:      OfficialIdIndex;
   officialsByLastName: Map<string, OfficialRow[]>;
   personsBySortKey:    Map<string, FinancialEntityRow[]>;
   orgsByCanonical:     Map<string, FinancialEntityRow[]>;
@@ -62,6 +82,34 @@ export interface StoredOfficialName {
   id: string; full_name: string;
   first_name: string | null; last_name: string | null;
   metadata: Record<string, unknown> | null; role_title: string | null;
+  source_ids: Record<string, unknown> | null;
+}
+
+/** The ids among `values`, as both sides spell them. */
+const idsOf = (...values: unknown[]): string[] =>
+  values.flatMap((v) => (typeof v === "string" && v.trim() ? [v.trim().toUpperCase()] : []));
+
+/**
+ * The officials by the ids LittleSis also carries. A row merged into another is
+ * left out. A governor's row is in: an id names its holder, a name does not.
+ * `misattributed_fec_id` is an id found on the wrong person, so it is not read.
+ */
+export function indexOfficialsByIds(rows: Iterable<StoredOfficialName>): OfficialIdIndex {
+  const index: OfficialIdIndex = { bioguide: new Map(), fec: new Map(), wikidata: new Map() };
+  for (const r of rows) {
+    const ids = r.source_ids ?? {};
+    if (ids["merged_into"] != null || r.metadata?.["merged_into"] != null) continue;
+    const held: Record<TiedBy, string[]> = {
+      bioguide: idsOf(ids["congress_gov"]),
+      fec:      idsOf(ids["fec_candidate_id"], ids["fec_id"]),
+      wikidata: idsOf(ids["wikidata_id"]),
+    };
+    const row: OfficialIdRow = { id: r.id, full_name: r.full_name, last_name: r.last_name, has_bioguide: held.bioguide.length > 0 };
+    for (const by of TIED_BY) {
+      for (const id of new Set(held[by])) index[by].set(id, [...(index[by].get(id) ?? []), row]);
+    }
+  }
+  return index;
 }
 
 /** The officials by surname. A governor's row is left out: this match is by name (cc-482 D). */
@@ -197,6 +245,7 @@ export async function buildMatchIndex(
 ): Promise<MatchIndex> {
   const personsBySortKey    = new Map<string, FinancialEntityRow[]>();
   const orgsByCanonical     = new Map<string, FinancialEntityRow[]>();
+  let officialsByIds: OfficialIdIndex;
   let officialsByLastName: Map<string, OfficialRow[]>;
   let personsSeen = 0;
 
@@ -212,7 +261,8 @@ export async function buildMatchIndex(
     // -- officials (single direct query; 37,294 rows) ---------------------
     // FIX-976: was "~28.6k". Re-counted on prod 2026-09-04.
     const officials = await client.query<StoredOfficialName>(
-      "SELECT id, full_name, first_name, last_name, metadata, role_title FROM officials");
+      "SELECT id, full_name, first_name, last_name, metadata, role_title, source_ids FROM officials");
+    officialsByIds = indexOfficialsByIds(officials.rows);
     officialsByLastName = indexOfficialsByLastName(officials.rows);
 
     // -- financial_entities, keyset-chunked to bound memory (5,204,854 rows) --
@@ -291,7 +341,7 @@ export async function buildMatchIndex(
       : " (FIX-1159 filter OFF — every individual retained)"),
   );
 
-  return { officialsByLastName, personsBySortKey, orgsByCanonical };
+  return { officialsByIds, officialsByLastName, personsBySortKey, orgsByCanonical };
 }
 
 // ---------------------------------------------------------------------------
@@ -299,8 +349,8 @@ export async function buildMatchIndex(
 // ---------------------------------------------------------------------------
 
 export type MatchResult =
-  | { kind: "high";   civitics_type: "official" | "financial_entity"; civitics_id: string }
-  | { kind: "medium"; civitics_type: "official" | "financial_entity"; civitics_id: string }
+  | { kind: "high"; civitics_type: "official"; civitics_id: string; by: TiedBy }
+  | { kind: "high" | "medium"; civitics_type: "financial_entity"; civitics_id: string }
   | { kind: "queue";  candidates: Array<{ id: string; type: string; reason: string }>; reason: string }
   | { kind: "miss" };
 
@@ -317,23 +367,88 @@ function officialFirstName(o: OfficialRow): string {
 }
 
 // ---------------------------------------------------------------------------
+// Official match, by id
+// ---------------------------------------------------------------------------
+
+const NAME_SUFFIXES: ReadonlySet<string> = new Set(["JR", "SR", "II", "III", "IV", "V", "MD", "PHD", "ESQ"]);
+
+/** A name's words: accents and punctuation folded, the suffix dropped. */
+function nameWords(name: string | null | undefined): string[] {
+  const words = foldDiacritics(name ?? "").toUpperCase().replace(/['’‘`.]/g, "").split(/[^A-Z0-9]+/).filter(Boolean);
+  while (words.length > 0 && NAME_SUFFIXES.has(words[words.length - 1]!)) words.pop();
+  return words;
+}
+
+/**
+ * Whether the official's surname is one the entity goes by: its `name_last`, or
+ * words after the first of its name or of an alias ("Nancy Kassebaum Baker" goes
+ * by Kassebaum). Compared with the spaces out, so "Miller-Meeks" is "Miller
+ * Meeks" and "De Fazio" is "DeFazio". One word of a double surname is enough
+ * from four letters up: "Leger Fernandez" is LittleSis's "Fernandez".
+ */
+export function surnameAgrees(ent: LittleSisEntity, official: Pick<OfficialIdRow, "full_name" | "last_name">): boolean {
+  const own = nameWords(official.last_name);
+  const ours = own.length > 0 ? own : nameWords(official.full_name).slice(-1);
+  const surname = ours.join("");
+  if (!surname) return false;
+  const theirs = [nameWords(ent.extensions?.Person?.name_last), ...[ent.name, ...(ent.aliases ?? [])].map((n) => nameWords(n).slice(1))];
+  return theirs.some((words) => words.some((word, from) =>
+    (word.length >= 4 && ours.includes(word)) || words.some((_, to) => to >= from && words.slice(from, to + 1).join("") === surname)));
+}
+
+/** The official who holds one of the person's ids; null when no row of ours does. */
+function matchOfficialById(ent: LittleSisEntity, idx: OfficialIdIndex): MatchResult | null {
+  const candidate = ent.extensions?.PoliticalCandidate;
+  const held: Record<TiedBy, string[]> = {
+    bioguide: idsOf(ent.extensions?.ElectedRepresentative?.bioguide_id),
+    fec:      idsOf(candidate?.house_fec_id, candidate?.senate_fec_id, candidate?.pres_fec_id),
+    wikidata: idsOf(ent.qid),
+  };
+  // Each row once, under the first kind of id that reached it.
+  const hits = new Map<string, { row: OfficialIdRow; by: TiedBy }>();
+  for (const by of TIED_BY) {
+    for (const id of held[by]) {
+      for (const row of idx[by].get(id) ?? []) if (!hits.has(row.id)) hits.set(row.id, { row, by });
+    }
+  }
+  if (hits.size === 0) return null;
+
+  const all = [...hits.values()];
+  const queue = (reason: string, rows: typeof all): MatchResult => ({
+    kind: "queue", reason,
+    candidates: rows.slice(0, 5).map((h) => ({ id: h.row.id, type: "official", reason: `same_${h.by}_id` })),
+  });
+  // Two rows: one person's two candidacies. The member's row is the one with a bioguide id.
+  const members = all.filter((h) => h.row.has_bioguide);
+  const only = all.length === 1 ? all[0]! : members.length === 1 ? members[0]! : null;
+  if (!only) return queue("id_two_rows", all);
+  // An id can be wrong at LittleSis: one person there carries another member's.
+  if (!surnameAgrees(ent, only.row)) return queue("id_surname_disagrees", [only]);
+  return { kind: "high", civitics_type: "official", civitics_id: only.row.id, by: only.by };
+}
+
+// ---------------------------------------------------------------------------
 // Person match (LittleSis primary_ext === "Person")
 //
 // Order:
-//   1. Try officials by last_name. Narrow by state hint + first-name prefix.
-//   2. If no official match: try financial_entities individuals by sort key.
-//   3. Otherwise: miss.
+//   1. An official by id. The only way a person is tied to one.
+//   2. An official by surname: the person is queued, never tied.
+//   3. No official of the surname: a donor by sort key.
+//   4. Otherwise: miss.
 // ---------------------------------------------------------------------------
 
 export function matchPerson(ent: LittleSisEntity, idx: MatchIndex): MatchResult {
   if (ent.primary_ext !== "Person") return { kind: "miss" };
+
+  const byId = matchOfficialById(ent, idx.officialsByIds);
+  if (byId) return byId;
 
   const canonical = canonicalizeEntityName(ent.name);
   if (!canonical) return { kind: "miss" };
   const tokens = canonical.split(/\s+/).filter(Boolean);
   if (tokens.length < 2) return { kind: "miss" };  // single-name LittleSis entries are too risky
 
-  // ── Officials match ─────────────────────────────────────────────────────
+  // ── Officials of the surname: queued, never tied ────────────────────────
   // LittleSis Person names are FIRST-LAST order: last token is surname.
   const lsLast  = tokens[tokens.length - 1]!.replace(/[^A-Z]/g, "");
   const lsFirst = tokens[0]!.replace(/[^A-Z]/g, "");
@@ -346,20 +461,16 @@ export function matchPerson(ent: LittleSisEntity, idx: MatchIndex): MatchResult 
       : officials;
     const pool = stateNarrowed.length > 0 ? stateNarrowed : officials;
 
-    // FIX-1468 (cc-342 G3) — a lone surname needs the first name. This branch
-    // bound on the surname alone (the state hint narrows the pool; it does
-    // not name the person), so on prod 2026-11-28 5,920 officials each held
-    // two or more LittleSis people — one row held 547. The lone row now takes
-    // the test the next branch applies, FIX-929's rule for fec-bulk's lone
-    // surname: its first name starts with the first three letters of the
-    // LittleSis first token. Shorter token, or a disagreement → the queue.
+    // `name_only` is what this block tied until FIX-1469: one row left, and its
+    // first name starts with the first three letters of the LittleSis first
+    // token (FIX-1468). On prod that put 547 people on one row.
     if (pool.length === 1) {
       const only = pool[0]!;
       if (lsFirst.length >= 3 && officialFirstName(only).startsWith(lsFirst.slice(0, 3))) {
         return {
-          kind: stateHint && stateNarrowed.length === 1 ? "high" : "medium",
-          civitics_type: "official",
-          civitics_id:   only.id,
+          kind: "queue",
+          reason: "name_only",
+          candidates: [{ id: only.id, type: "official", reason: "lone_surname" }],
         };
       }
       return {
@@ -375,9 +486,9 @@ export function matchPerson(ent: LittleSisEntity, idx: MatchIndex): MatchResult 
       );
       if (firstNarrowed.length === 1) {
         return {
-          kind: stateHint ? "high" : "medium",
-          civitics_type: "official",
-          civitics_id:   firstNarrowed[0]!.id,
+          kind: "queue",
+          reason: "name_only",
+          candidates: [{ id: firstNarrowed[0]!.id, type: "official", reason: "narrowed_by_state_and_first" }],
         };
       }
       if (firstNarrowed.length > 1) {

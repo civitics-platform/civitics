@@ -61,6 +61,7 @@ import {
   upsertReviewQueue,
   upsertSourceRefs,
   type EdgeResolveTarget,
+  type SourceRefBinding,
 } from "./writer";
 
 // ---------------------------------------------------------------------------
@@ -181,7 +182,7 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
     // FIX-280: matched-existing rows are stamped 'canonical_match' so the
     // metadata distinguishes RPC-resolved cross-source bindings from pure
     // hop-1 inserts.
-    const bindings = [...hop1Upsert.idMap].map(([lsId, entity_id]) => ({
+    const bindings: SourceRefBinding[] = [...hop1Upsert.idMap].map(([lsId, entity_id]) => ({
       lsId,
       entity_type: "financial_entity",
       entity_id,
@@ -207,6 +208,7 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
         entity_type: anchor.civitics_type,
         entity_id:   anchor.civitics_id,
         confidence:  anchor.confidence,
+        by:          anchor.by,
       });
     }
 

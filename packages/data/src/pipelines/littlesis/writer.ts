@@ -23,6 +23,7 @@ import {
   littleSisOrgEntityType,
 } from "./util";
 import type { AnchorMatch, AmbiguousMatch } from "./expand";
+import type { TiedBy } from "./matcher";
 
 type Db = ReturnType<typeof createAdminClient>;
 
@@ -316,9 +317,19 @@ function safeLittleSisDate(s: string | null | undefined): string | null {
 // external_source_refs binding for newly-inserted hop1 entities
 // ---------------------------------------------------------------------------
 
+export interface SourceRefBinding {
+  lsId: number; entity_type: string; entity_id: string; confidence?: string;
+  /** Which id made the tie: on every tie to an official made since FIX-1469. */
+  by?: TiedBy;
+}
+
+/** A tie's stored `metadata`. */
+export const refMetadata = (b: SourceRefBinding): Record<string, string> =>
+  ({ confidence: b.confidence ?? "hop1", ...(b.by ? { by: b.by } : {}) });
+
 export async function upsertSourceRefs(
   db: Db,
-  bindings: Array<{ lsId: number; entity_type: string; entity_id: string; confidence?: string }>,
+  bindings: SourceRefBinding[],
 ): Promise<{ inserted: number; failed: number }> {
   let inserted = 0, failed = 0;
   if (bindings.length === 0) return { inserted, failed };
@@ -332,7 +343,7 @@ export async function upsertSourceRefs(
       entity_id:    b.entity_id,
       source_url:   `https://littlesis.org/entities/${b.lsId}`,
       last_seen_at: new Date().toISOString(),
-      metadata:     { confidence: b.confidence ?? "hop1" },
+      metadata:     refMetadata(b),
     }));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error } = await (db as any)

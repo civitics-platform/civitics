@@ -19,9 +19,11 @@ import {
   matchPerson,
   personSortKey,
   collectLittleSisPersonKeys,
+  indexOfficialsByIds,
+  indexOfficialsByLastName,
   type MatchIndex,
   type FinancialEntityRow,
-  type OfficialRow,
+  type StoredOfficialName,
 } from "./matcher";
 import { canonicalizeEntityName } from "../fec-bulk/writer";
 import type { LittleSisEntity } from "./util";
@@ -76,15 +78,16 @@ const FE_ORGS: FinancialEntityRow[] = [
   { id: "fe-acme", canonical_name: canonicalizeEntityName("Acme Corporation"), entity_type: "corporation" },
 ];
 
-/** Pritzker is an OFFICIAL, so matchPerson returns before reaching the donor map. */
-const OFFICIALS: OfficialRow[] = [
+/** An official has Pritzker's name, so matchPerson returns before reaching the donor map. */
+const OFFICIALS: StoredOfficialName[] = [
   {
     id: "off-pritzker",
     full_name: "Penny Pritzker",
     first_name: "Penny",
     last_name: "Pritzker",
-    state_abbr: "IL",
+    metadata: { state: "IL" },
     role_title: "Secretary",
+    source_ids: { congress_gov: "P000001" },
   },
 ];
 
@@ -95,14 +98,9 @@ const OFFICIALS: OfficialRow[] = [
  * connection).
  */
 function makeIndex(personKeys?: ReadonlySet<string>): MatchIndex {
-  const officialsByLastName = new Map<string, OfficialRow[]>();
   const personsBySortKey = new Map<string, FinancialEntityRow[]>();
   const orgsByCanonical = new Map<string, FinancialEntityRow[]>();
 
-  for (const o of OFFICIALS) {
-    const last = (o.last_name ?? "").toUpperCase().replace(/[^A-Z]/g, "");
-    officialsByLastName.set(last, [...(officialsByLastName.get(last) ?? []), o]);
-  }
   for (const r of [...FE_INDIVIDUALS, ...FE_ORGS]) {
     if (!r.canonical_name) continue;
     if (r.entity_type === "individual") {
@@ -114,7 +112,10 @@ function makeIndex(personKeys?: ReadonlySet<string>): MatchIndex {
       orgsByCanonical.set(r.canonical_name, [...(orgsByCanonical.get(r.canonical_name) ?? []), r]);
     }
   }
-  return { officialsByLastName, personsBySortKey, orgsByCanonical };
+  return {
+    officialsByIds: indexOfficialsByIds(OFFICIALS), officialsByLastName: indexOfficialsByLastName(OFFICIALS),
+    personsBySortKey, orgsByCanonical,
+  };
 }
 
 // ── Tests ───────────────────────────────────────────────────────────────────
@@ -204,9 +205,12 @@ describe("FIX-1159 — the filtered index matches identically", () => {
     const adelson = matchPerson(lsPerson(2, "Sheldon Adelson"), filtered);
     assert.equal(adelson.kind, "queue");
 
-    // An official beats the donor map and returns before it is consulted.
+    // An official of the name queues the person, and an id ties them: both
+    // return before the donor map is consulted (FIX-1469).
     const pritzker = matchPerson(lsPerson(3, "Penny Pritzker"), filtered);
-    assert.equal(pritzker.kind === "medium" && pritzker.civitics_type, "official");
+    assert.equal(pritzker.kind === "queue" && pritzker.reason, "name_only");
+    const byId = matchPerson({ ...lsPerson(3, "Penny Pritzker"), extensions: { ElectedRepresentative: { bioguide_id: "P000001" } } }, filtered);
+    assert.deepEqual(byId, { kind: "high", civitics_type: "official", civitics_id: "off-pritzker", by: "bioguide" });
 
     // Single-token entries stay a miss.
     assert.deepEqual(matchPerson(lsPerson(5, "Madonna"), filtered), { kind: "miss" });

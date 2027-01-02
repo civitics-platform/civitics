@@ -46,6 +46,16 @@ export interface LittleSisEntity {
   end_date?: string | null;
   aliases?: string[];
   types?: string[];
+  /** A Wikidata id, "Q…". Few entities have one. */
+  qid?: string | null;
+  /** Each type's own fields. Only what the matcher reads is named here. */
+  extensions?: {
+    Person?: { name_last?: string | null } | null;
+    ElectedRepresentative?: { bioguide_id?: string | null } | null;
+    PoliticalCandidate?: {
+      house_fec_id?: string | null; senate_fec_id?: string | null; pres_fec_id?: string | null;
+    } | null;
+  } | null;
 }
 
 export interface LittleSisRelationship {
