@@ -1,9 +1,9 @@
 -- =============================================================================
 -- supabase/held/fix1603_body_page_newest_bills_first.sql
 --
--- HELD, NOT A MIGRATION (cc-543). It is outside supabase/migrations/ so that no
+-- HELD, NOT A MIGRATION (cc-543, cc-544). It is outside supabase/migrations/ so that no
 -- push carries it before its own prompt, which moves it there with one git mv
--- (docs/OPERATIONS.md §Three held functions, one push). Its revert is beside it:
+-- (docs/OPERATIONS.md §Four held files, one push). Its revert is beside it:
 -- fix1603_body_page_newest_bills_first_revert.sql.
 --
 -- FIX-1603: a body's page lists its newest bills first. The active list ordered
@@ -11,14 +11,21 @@
 -- 2,099 of the House's 2,363 active bills have no day and 1,809 of the Senate's
 -- 2,913, so both pages list fifteen undated bills and never the newest.
 --
--- THE RULE (cc-543 E):
+-- FIX-1604 (cc-544): the closed list goes by the bill's own last action. Its
+-- order was updated_at, the moment we last wrote the row, so a re-read of ours
+-- chose the five: on the clone after cc-542's, 298 killed bills of San
+-- Francisco's Board carry one stamp, and its page lists five of them, all of
+-- 2011. Of the 20,586 closed bills that have a body, one has no last_action_at.
+--
+-- THE RULE (cc-543 E, cc-544 A):
 --   active_proposals  introduced_at DESC NULLS LAST, id
---   recent_proposals  vetoed, veto_overridden and tabled beside enacted, signed,
---                     failed and withdrawn; its order is as it was
--- The limits, the keys and the shape of the answer are as they were.
+--   recent_proposals  last_action_at DESC NULLS LAST, id; vetoed,
+--                     veto_overridden and tabled beside enacted, signed, failed
+--                     and withdrawn; each entry gains the key last_action_at
+-- The limits and every other key are as they were.
 --
 -- PINS: get_gb_page_live 11d841b15bf2e3fb48d830ef194ad361
---    -> 426e34b136c96a85371b9c2b8639b669
+--    -> 3dcf8a9dc9e479b0a7ba9190c481c3f9
 -- The old body is 20260627001000_fix681_agency_gb_page_cache.sql's.
 -- Prod's md5 is unread here: the guard refuses any other body, and the push
 -- prompt reads it first. Language, volatility, SECURITY, every SET and the
@@ -38,8 +45,8 @@ DECLARE
 BEGIN
   SELECT md5(prosrc) INTO v_md5 FROM pg_proc WHERE oid = to_regprocedure('public.get_gb_page_live(uuid)');
   RAISE NOTICE '[fix1603] guard: get_gb_page_live %', COALESCE(v_md5, '(no function)');
-  IF v_md5 IS DISTINCT FROM '11d841b15bf2e3fb48d830ef194ad361' AND v_md5 IS DISTINCT FROM '426e34b136c96a85371b9c2b8639b669' THEN
-    RAISE EXCEPTION '[fix1603] get_gb_page_live md5 % is neither 11d841b15bf2e3fb48d830ef194ad361 nor 426e34b136c96a85371b9c2b8639b669: rebuild this file on the live body', COALESCE(v_md5, '(no function)');
+  IF v_md5 IS DISTINCT FROM '11d841b15bf2e3fb48d830ef194ad361' AND v_md5 IS DISTINCT FROM '3dcf8a9dc9e479b0a7ba9190c481c3f9' THEN
+    RAISE EXCEPTION '[fix1603] get_gb_page_live md5 % is neither 11d841b15bf2e3fb48d830ef194ad361 nor 3dcf8a9dc9e479b0a7ba9190c481c3f9: rebuild this file on the live body', COALESCE(v_md5, '(no function)');
   END IF;
 END $$;
 
@@ -135,25 +142,27 @@ AS $function$
     ), '[]'::jsonb),
 
     -- Recent proposals: status in (enacted, signed, failed, withdrawn, vetoed,
-    -- veto_overridden, tabled; the last three since FIX-1603), order updated_at
-    -- DESC, limit 5. NULLS FIRST = PostgREST/PG default for DESC.
+    -- veto_overridden, tabled; the last three since FIX-1603), by the day of the
+    -- bill's own last action, the newest first, limit 5 (cc-544). Before it the
+    -- order was updated_at's, the moment we last wrote the row, so a re-read of
+    -- ours chose the five. Each entry carries the day, which the page prints.
     'recent_proposals', COALESCE((
       SELECT jsonb_agg(jsonb_build_object(
         'id', p.id, 'title', p.title, 'status', p.status, 'type', p.type,
         'introduced_at', p.introduced_at, 'summary_plain', p.summary_plain,
-        'metadata', p.metadata,
+        'metadata', p.metadata, 'last_action_at', p.last_action_at,
         'bill_details', (
           SELECT jsonb_build_object('bill_number', bd.bill_number)
           FROM public.bill_details bd WHERE bd.proposal_id = p.id LIMIT 1
         )
-      ) ORDER BY p.updated_at DESC NULLS FIRST)
+      ) ORDER BY p.last_action_at DESC NULLS LAST, p.id)
       FROM (
-        SELECT id, title, status, type, introduced_at, summary_plain, metadata, updated_at
+        SELECT id, title, status, type, introduced_at, summary_plain, metadata, last_action_at
         FROM public.proposals
         WHERE governing_body_id = p_id
           AND status IN ('enacted', 'signed', 'failed', 'withdrawn',
                          'vetoed', 'veto_overridden', 'tabled')
-        ORDER BY updated_at DESC NULLS FIRST
+        ORDER BY last_action_at DESC NULLS LAST, id
         LIMIT 5
       ) p
     ), '[]'::jsonb),
@@ -226,12 +235,12 @@ BEGIN
          (SELECT string_agg(a::text, ',' ORDER BY a::text COLLATE "C") FROM unnest(proacl) AS a)
     INTO v_md5, v_cfg, v_sec, v_vol, v_acl
     FROM pg_proc WHERE oid = to_regprocedure('public.get_gb_page_live(uuid)');
-  IF v_md5 IS DISTINCT FROM '426e34b136c96a85371b9c2b8639b669'
+  IF v_md5 IS DISTINCT FROM '3dcf8a9dc9e479b0a7ba9190c481c3f9'
      OR v_cfg IS DISTINCT FROM 'search_path=public, extensions'
      OR v_sec IS DISTINCT FROM false
      OR v_vol IS DISTINCT FROM 's'
      OR v_acl IS DISTINCT FROM 'anon=X/postgres,authenticated=X/postgres,postgres=X/postgres,service_role=X/postgres' THEN
-    RAISE EXCEPTION '[fix1603] read-back failed: md5 % (expected 426e34b136c96a85371b9c2b8639b669), proconfig %, prosecdef %, provolatile %, proacl %',
+    RAISE EXCEPTION '[fix1603] read-back failed: md5 % (expected 3dcf8a9dc9e479b0a7ba9190c481c3f9), proconfig %, prosecdef %, provolatile %, proacl %',
       v_md5, v_cfg, v_sec, v_vol, v_acl;
   END IF;
   RAISE NOTICE '[fix1603] get_gb_page_live % (was 11d841b15bf2e3fb48d830ef194ad361)', v_md5;

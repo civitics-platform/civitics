@@ -5,7 +5,7 @@
 -- get_gb_page_live returns to 20260627001000_fix681_agency_gb_page_cache.sql's body, byte for
 -- byte, with its attributes and grants. At the push it moves to scripts/.
 --
--- PINS (back): get_gb_page_live 426e34b136c96a85371b9c2b8639b669
+-- PINS (back): get_gb_page_live 3dcf8a9dc9e479b0a7ba9190c481c3f9
 --           -> 11d841b15bf2e3fb48d830ef194ad361
 -- EFFECT: none at the revert for a body with a stored page. gb_page_cache follows
 -- at the next refresh-derived-mvs-daily (06:03Z), which writes every active
@@ -19,8 +19,8 @@ DECLARE
 BEGIN
   SELECT md5(prosrc) INTO v_md5 FROM pg_proc WHERE oid = to_regprocedure('public.get_gb_page_live(uuid)');
   RAISE NOTICE '[fix1603-revert] guard: get_gb_page_live %', COALESCE(v_md5, '(no function)');
-  IF v_md5 IS DISTINCT FROM '426e34b136c96a85371b9c2b8639b669' AND v_md5 IS DISTINCT FROM '11d841b15bf2e3fb48d830ef194ad361' THEN
-    RAISE EXCEPTION '[fix1603-revert] get_gb_page_live md5 % is neither 426e34b136c96a85371b9c2b8639b669 nor 11d841b15bf2e3fb48d830ef194ad361: rebuild this file on the live body', COALESCE(v_md5, '(no function)');
+  IF v_md5 IS DISTINCT FROM '3dcf8a9dc9e479b0a7ba9190c481c3f9' AND v_md5 IS DISTINCT FROM '11d841b15bf2e3fb48d830ef194ad361' THEN
+    RAISE EXCEPTION '[fix1603-revert] get_gb_page_live md5 % is neither 3dcf8a9dc9e479b0a7ba9190c481c3f9 nor 11d841b15bf2e3fb48d830ef194ad361: rebuild this file on the live body', COALESCE(v_md5, '(no function)');
   END IF;
 END $$;
 
@@ -214,5 +214,5 @@ BEGIN
     RAISE EXCEPTION '[fix1603-revert] read-back failed: md5 % (expected 11d841b15bf2e3fb48d830ef194ad361), proconfig %, prosecdef %, provolatile %, proacl %',
       v_md5, v_cfg, v_sec, v_vol, v_acl;
   END IF;
-  RAISE NOTICE '[fix1603-revert] get_gb_page_live % (was 426e34b136c96a85371b9c2b8639b669)', v_md5;
+  RAISE NOTICE '[fix1603-revert] get_gb_page_live % (was 3dcf8a9dc9e479b0a7ba9190c481c3f9)', v_md5;
 END $$;
