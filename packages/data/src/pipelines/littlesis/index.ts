@@ -24,7 +24,7 @@
  *   3a. Stream entities once to collect the person sort keys this run can ask
  *       about (FIX-1159), so step 3b can bound what it holds in memory.
  *   3b. Build match index from existing Civitics rows (officials + financial_entities).
- *   4. P1: stream entities, match each → anchor map + ambiguous review queue.
+ *   4. P1: stream entities, match each → anchor map + the ones that fit several rows.
  *   5. P2: stream relationships, collect 0-hop edges + identify 1-hop entity ids.
  *   6. P3: stream relationships, collect 2-hop edges connecting (anchor ∪ hop1).
  *   7. Materialize hop-1 financial_entities for any LittleSis id referenced by an edge.
@@ -61,6 +61,7 @@ import { buildMatchIndex, collectLittleSisPersonKeys } from "./matcher";
 import { pass1AnchorMatch, pass2CollectEdges, pass3CollectEdges, type AnchorMatch } from "./expand";
 import {
   preloadKnownLittleSisIds,
+  splitQueue,
   upsertExternalRelationships,
   upsertHop1FinancialEntities,
   upsertReviewQueue,
@@ -262,9 +263,11 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
     result.failed   += relUpsert.failed;
 
     // ── Review queue ─────────────────────────────────────────────────────
-    if (p1.ambiguous.length > 0) {
-      console.info(`  Queueing ${p1.ambiguous.length} ambiguous entity matches for review...`);
-      const queue = await upsertReviewQueue(p1.ambiguous);
+    const { queue: forReview, counted } = splitQueue(p1.ambiguous);
+    for (const [reason, n] of counted) console.info(`  not tied, not queued: ${reason} ${n}`);
+    if (forReview.length > 0) {
+      console.info(`  Queueing ${forReview.length} people an id points at...`);
+      const queue = await upsertReviewQueue(forReview);
       console.info(`    queued=${queue.inserted} already_queued=${queue.held} failed=${queue.failed}`);
     }
 

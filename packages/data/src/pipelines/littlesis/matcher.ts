@@ -19,7 +19,9 @@
  *   high   — an official: LittleSis and our row hold the same id, and the
  *            surname agrees (`by` says which id); an org: one canonical match
  *   medium — a donor: one row of the name, whatever the state or the employer
- *   queue  — a name that fits an official (`name_only`, or one of the older
+ *   queue  — not tied, for one of these reasons; only the two about an id are
+ *            stored for review (writer.ts QUEUED_REASONS), the rest are counted:
+ *            a name that fits an official (`name_only`, or one of the older
  *            reasons when it fits several rows or its first name disagrees);
  *            an id without the surname (`id_surname_disagrees`); an id pair on
  *            two rows with no bioguide id between them (`id_two_rows`); a name

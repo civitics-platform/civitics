@@ -8,7 +8,7 @@
  *   external_source_refs                  (binds LittleSis entity id → financial_entity uuid;
  *                                          UNIQUE(source, external_id) is the idempotency arbiter)
  *   external_relationships                (edges, UNIQUE(source, source_id))
- *   external_relationships_review_queue   (ambiguous matches for FIX-252 human review)
+ *   external_relationships_review_queue   (people an id points at and cannot tie)
  */
 
 import type { Client, Pool } from "pg";
@@ -552,6 +552,24 @@ export async function upsertExternalRelationships(
 // ---------------------------------------------------------------------------
 // review queue upsert (ambiguous matches)
 // ---------------------------------------------------------------------------
+
+/**
+ * What the queue takes (cc-549): a person an id points at, and something holds
+ * back. A shared name is no work for anybody: 132,258 people on the clone, and
+ * the import can print the same list from the public file on any day.
+ */
+export const QUEUED_REASONS: ReadonlySet<string> = new Set(["id_two_rows", "id_surname_disagrees"]);
+
+/** The matches that are queued, and how many of each other reason there were, the largest first. */
+export function splitQueue(ambiguous: AmbiguousMatch[]): { queue: AmbiguousMatch[]; counted: [reason: string, n: number][] } {
+  const counted = new Map<string, number>();
+  const queue = ambiguous.filter((a) => {
+    if (QUEUED_REASONS.has(a.reason)) return true;
+    counted.set(a.reason, (counted.get(a.reason) ?? 0) + 1);
+    return false;
+  });
+  return { queue, counted: [...counted].sort((a, b) => b[1] - a[1]) };
+}
 
 /** People asked about in one statement. */
 const QUEUE_ASK_CHUNK = 5000;

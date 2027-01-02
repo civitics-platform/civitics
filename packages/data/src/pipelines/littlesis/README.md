@@ -112,10 +112,13 @@ Everyone else, by `canonicalizeEntityName` (the cross-pipeline normalizer from
 - **miss** — none of these. Missed and queued alike, the entity becomes a hop-1
   `financial_entity` if something we hold has an edge to it
 
-Ambiguous matches are stored in `external_relationships_review_queue` for
-future human-in-the-loop resolution. They are **never** auto-linked. A person is
+**What is stored for review** in `external_relationships_review_queue` is a person an id
+points at and something holds back: `id_two_rows` and `id_surname_disagrees`
+(`QUEUED_REASONS` in `writer.ts`, cc-549). Every other reason is a shared name and
+no work for anybody, so a run prints one line of each with its count and stores none.
+Nobody reads the queue yet, and nothing in it is ever linked by itself. A person is
 queued once: a run asks who has a row already, whatever its status, and inserts the
-rest (FIX-1605). Until then each weekly run wrote all of them again.
+rest (FIX-1605). The rows stored before stay until Craig says what becomes of them.
 
 Matching a person to a donor uses an alphabetical-token sort key so that
 `"Elon Musk"` (LittleSis FIRST-LAST) and `"MUSK ELON R"` (FEC indiv
@@ -163,16 +166,14 @@ Duration is `completed_at - started_at` in `data_sync_log`.
 - **It does not use the LittleSis API.** The API is reserved for future
   incremental hydration (per-entity lookups when a user views an
   unseen-in-bulk profile). Initial seed is bulk-only.
-- **It does not auto-merge ambiguous matches.** Low-confidence matches sit
-  in the review queue until a human-in-loop FIX (planned FIX-252) drains them.
+- **It does not link a doubtful match.** No screen for the review queue exists, and
+  none is planned. FIX-252, which this line used to name as that plan, was the licence
+  text on `/about/sources`.
 
 ## Surfaces that need attention later
 
-- **FIX-252** — UI attribution. The graph snapshot route surfaces
-  `evidence_source` but no page renders a "Sources & Licenses" footer
-  attributing LittleSis. Add to `/about` (or create one) before any UI
-  surfaces these edges to end users. CC-BY-SA 4.0 attribution is a hard
-  license obligation.
+- **The licence text** is on `/about/sources` (FIX-252, done). A new surface that shows
+  these edges links to it: CC-BY-SA 4.0 attribution is a hard license obligation.
 - **Removed-upstream edges.** LittleSis rarely retracts relationships.
   v1 doesn't tombstone vanished rows on re-fetch; the row stays until
   manually cleaned. Track if it becomes a problem.
