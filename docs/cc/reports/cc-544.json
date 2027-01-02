@@ -1,0 +1,38 @@
+{
+  "cc": "544",
+  "prompt": "cc-prompt-544-a-bodys-closed-bills-by-the-day-of-their-last-action-the-explorers-source-column-fits-a-citys-site-illinoiss-monthly-run-built-and-held-one-deploy-code-only.md",
+  "started_at": "2027-01-02T08:03:56Z",
+  "finished_at": "2027-01-02T08:33:00Z",
+  "head_before": "14d4bcc8",
+  "head_after": "007eb2e8",
+  "commits": [
+    {
+      "sha": "f7332a2e",
+      "subject": "[skip vercel] feat(db): a body's closed bills go by the day of their last action, in the held file (FIX-1604, FIX-1603, cc-544 Item 1)"
+    },
+    {
+      "sha": "5f48262f",
+      "subject": "feat(app): a body's closed bills print the day of their last action, and the explorer's SOURCE column fits a city's site (FIX-1604, cc-544 Item 2)"
+    },
+    {
+      "sha": "ed1a0cee",
+      "subject": "feat(data): Illinois's monthly campaign-money run, built and held: its two rows, the dispatch target nobody calls yet, and a canary that sizes a monthly slot (FIX-1563, cc-544 Item 3)"
+    },
+    {
+      "sha": "007eb2e8",
+      "subject": "[skip vercel] docs(ops): the order that puts four held files on prod, what starts Illinois's monthly run and what stops it; plan step s5zzx (FIX-1589, FIX-1580, FIX-1603, FIX-1604, FIX-1563, cc-544 Item 4)"
+    }
+  ],
+  "fixes_closed": [],
+  "fixes_filed": [
+    "FIX-1604"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "app",
+  "project": "record-pages",
+  "owed": []
+}
