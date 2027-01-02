@@ -4,6 +4,9 @@
 // rule for /dashboard in next.config.mjs (30 min s-maxage + SWR), which gives
 // us most of the ISR benefit without depending on build-time data fetching.
 export const dynamic = "force-dynamic";
+// Without the next line Next would keep these reads for a year, the hourly snapshot
+// among them: no cookies() call tells it not to (cc-519, cc-542).
+export const fetchCache = "force-no-store";
 // degraded-ok: no list of its own; a part that was not read is left out, and "none" is a read that found none
 
 import { createAdminClient } from "@civitics/db";

@@ -102,7 +102,7 @@ test("a case file's evidence and citations come with it", async () => {
 });
 
 test("a held page rendered per request says itself that its reads are not kept: no cookies() call does", () => {
-  for (const page of ["page.tsx", "agencies/page.tsx", "agencies/[slug]/page.tsx", "commons/page.tsx"]) {
+  for (const page of ["page.tsx", "agencies/page.tsx", "agencies/[slug]/page.tsx", "commons/page.tsx", "dashboard/page.tsx"]) {
     const { dynamic, fetchCache } = loadTsx(page, new Proxy({}, { has: (_, name) => name !== "react/jsx-runtime", get: () => ({}) }));
     assert.deepEqual([dynamic, fetchCache], ["force-dynamic", "force-no-store"], page);
   }

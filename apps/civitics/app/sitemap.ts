@@ -58,9 +58,9 @@ const STATIC_PATHS = [
   // submitting a 404 to search engines. Restore alongside a real index page.
   // cc-411 — "/districts" is back: its index page finds a district on a map.
   // cc-519 — "/donors" and "/about" are out, as "/meetings" is: neither has a page of
-  // its own (app/donors holds [id] alone, app/about its sources).
+  // its own (app/donors holds [id] alone, app/about its sources, listed since cc-542).
   // nav-links.test.ts holds every path here to a page.
-  "/districts", "/initiatives",
+  "/districts", "/initiatives", "/about/sources",
 ];
 
 type IdRow = { id: string };

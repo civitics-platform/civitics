@@ -845,7 +845,8 @@ export function EntityComments({
 
   return (
     <section className="mt-8">
-      <div className="mb-3 flex items-center justify-between">
+      {/* The controls are wider than a phone beside the heading: they go under it (cc-542). */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-y-2">
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
@@ -859,7 +860,7 @@ export function EntityComments({
           {startCollapsed && <span className="text-xs text-ink-soft/60">{open ? "▲" : "▼"}</span>}
         </button>
         {open && (
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             {lensEnabled && (
               <button
                 type="button"

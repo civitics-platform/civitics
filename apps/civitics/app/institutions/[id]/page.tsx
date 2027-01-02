@@ -585,7 +585,7 @@ async function AgencyView({
                     href={agency.website_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-sm text-accent hover:text-accent transition-colors"
+                    className="min-w-0 break-words text-sm text-accent hover:text-accent transition-colors"
                   >
                     {agency.website_url.replace(/^https?:\/\//, "")} ↗
                   </a>
@@ -670,7 +670,8 @@ async function AgencyView({
           </div>
         )}
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        {/* grid-cols-1: as a council's below (cc-519). */}
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="min-w-0 lg:col-span-2 flex flex-col gap-6">
             <section>
               <SectionHeader title="Active Rulemaking" />
