@@ -6011,6 +6011,141 @@ export type Database = {
         }
         Relationships: []
       }
+      state_campaign_donors: {
+        Row: {
+          amount_cents: number
+          cycle: number
+          donor: string
+          gifts: number
+          kind: string
+          official_id: string
+          rank: number
+          state: string
+        }
+        Insert: {
+          amount_cents: number
+          cycle: number
+          donor: string
+          gifts: number
+          kind: string
+          official_id: string
+          rank: number
+          state: string
+        }
+        Update: {
+          amount_cents?: number
+          cycle?: number
+          donor?: string
+          gifts?: number
+          kind?: string
+          official_id?: string
+          rank?: number
+          state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "state_campaign_donors_official_id_fkey"
+            columns: ["official_id"]
+            isOneToOne: false
+            referencedRelation: "official_homepage_stats_mv"
+            referencedColumns: ["official_id"]
+          },
+          {
+            foreignKeyName: "state_campaign_donors_official_id_fkey"
+            columns: ["official_id"]
+            isOneToOne: false
+            referencedRelation: "officials"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      state_campaign_totals: {
+        Row: {
+          committees: Json
+          contributions_cents: number
+          cycle: number
+          file_date: string
+          in_kind_cents: number
+          in_kind_not_itemized_cents: number
+          itemized_agrees: boolean
+          loans_cents: number
+          named_donors: number
+          not_itemized_cents: number
+          notices: number
+          notices_cents: number
+          notices_in_kind_cents: number
+          official_id: string
+          other_receipts_cents: number
+          own_gifts_cents: number
+          own_loans_cents: number
+          reports_through: string | null
+          state: string
+          state_total_cents: number
+          transfers_in_cents: number
+        }
+        Insert: {
+          committees: Json
+          contributions_cents: number
+          cycle: number
+          file_date: string
+          in_kind_cents: number
+          in_kind_not_itemized_cents: number
+          itemized_agrees: boolean
+          loans_cents: number
+          named_donors: number
+          not_itemized_cents: number
+          notices: number
+          notices_cents: number
+          notices_in_kind_cents: number
+          official_id: string
+          other_receipts_cents: number
+          own_gifts_cents: number
+          own_loans_cents: number
+          reports_through?: string | null
+          state: string
+          state_total_cents: number
+          transfers_in_cents: number
+        }
+        Update: {
+          committees?: Json
+          contributions_cents?: number
+          cycle?: number
+          file_date?: string
+          in_kind_cents?: number
+          in_kind_not_itemized_cents?: number
+          itemized_agrees?: boolean
+          loans_cents?: number
+          named_donors?: number
+          not_itemized_cents?: number
+          notices?: number
+          notices_cents?: number
+          notices_in_kind_cents?: number
+          official_id?: string
+          other_receipts_cents?: number
+          own_gifts_cents?: number
+          own_loans_cents?: number
+          reports_through?: string | null
+          state?: string
+          state_total_cents?: number
+          transfers_in_cents?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "state_campaign_totals_official_id_fkey"
+            columns: ["official_id"]
+            isOneToOne: false
+            referencedRelation: "official_homepage_stats_mv"
+            referencedColumns: ["official_id"]
+          },
+          {
+            foreignKeyName: "state_campaign_totals_official_id_fkey"
+            columns: ["official_id"]
+            isOneToOne: false
+            referencedRelation: "officials"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       statement_votes: {
         Row: {
           created_at: string
