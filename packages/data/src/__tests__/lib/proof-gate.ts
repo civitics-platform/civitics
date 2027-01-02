@@ -1,7 +1,8 @@
 /**
  * The clone proofs' gate (cc-402). Eleven clone cases each run for 10 s or more
  * on the local clone: 1,456 s of pass 2's 1,673 s in cc-395's two timed runs
- * (docs/audits/2026-12-11-data-suite-census.md). Each takes
+ * (docs/audits/2026-12-11-data-suite-census.md). A twelfth since cc-543: a whole
+ * rebuild of the search index. Each takes
  *
  *   test("<its name>", { skip: proofGate("<key>") }, async (t) => { … })
  *
@@ -118,7 +119,7 @@ const CRAWL_KEYS = [
   "entity_connections_votes", "fec_bulk_run_state", "prod_session",
 ] as const;
 
-/** The eleven (cc-395's cases of 10 s or more), slowest first. */
+/** The eleven (cc-395's cases of 10 s or more), slowest first, and those added since. */
 export const CLONE_PROOFS: Readonly<Record<string, ProofDeclaration>> = {
   "fix1443 D4 (stats)": {
     file: "__tests__/fix1443-conn-windows-upper-bound.test.ts",
@@ -231,6 +232,21 @@ export const CLONE_PROOFS: Readonly<Record<string, ProofDeclaration>> = {
       "scripts/fix1458-revert-ec-cosponsors-analyze.sql",
     ],
     seconds: 10.4,
+  },
+  // cc-543. The push that moves the two held files names their new paths here.
+  "fix1589 rebuild": {
+    file: "__tests__/fix1589-search-source.test.ts",
+    case: "clone: a rebuild stores each row's own source",
+    objects: [
+      "rebuild_entity_search_index", "entity_search_index", "browse_facet_counts", "entity_search_conn_window",
+      "ec_stats_table_currency", "primary_industry_tag", "person_search_rows", "rebuild_browse_facet_counts",
+    ],
+    stateKeys: ["search_index_person_rows"],
+    sources: [
+      "supabase/held/fix1589_search_source_is_the_rows_own.sql",
+      "supabase/held/fix1589_search_source_is_the_rows_own_revert.sql",
+    ],
+    seconds: 49,
   },
 };
 

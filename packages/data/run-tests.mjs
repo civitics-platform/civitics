@@ -88,7 +88,7 @@ if (process.env.CIVITICS_TEST_TIMINGS) {
   process.exit(await runTimed({ concurrent, cloneClass }));
 }
 
-// cc-402: with the clone, eleven slow proofs take a gate (src/__tests__/lib/proof-gate.ts,
+// cc-402: with the clone, twelve slow proofs take a gate (src/__tests__/lib/proof-gate.ts,
 // CIVITICS_CLONE_PROOFS). Each gated case logs its decision to a temp file; after
 // pass 2 the runner prints them as one block, and the last full run's stamp.
 const clone = process.env.CIVITICS_CLONE_TESTS === "1";

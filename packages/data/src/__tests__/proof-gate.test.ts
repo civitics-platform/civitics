@@ -166,6 +166,9 @@ test("a list takes a state key as it takes an object (cc-406 H3)", () => {
   assert.match(miss.reason, /names none of its objects or keys/);
 });
 
+/** Entries added since cc-395's census: cc-543's rebuild of the search index. */
+const ADDED_SINCE = ["fix1589 rebuild"];
+
 test("G5 (cc-406 H5): the last three pushes' two migration files each, as auto reads them", () => {
   const PUSHES: [string, string[]][] = [
     ["cc-388", ["20261208002000", "20261208003000"]],
@@ -182,6 +185,7 @@ test("G5 (cc-406 H5): the last three pushes' two migration files each, as auto r
       return { path: `supabase/migrations/${f[0]}`, text: read(path.join(dir, f[0]!)) };
     });
     ran[push] = Object.entries(CLONE_PROOFS)
+      .filter(([key]) => !ADDED_SINCE.includes(key))
       .map(([key, d]) => [key, decide(AUTO, { ok: true, files }, d)] as const)
       .filter(([, r]) => r.run)
       .map(([key, r]) => [key, r.on]);
@@ -264,9 +268,10 @@ test("proofGate with the clone: a skip value names the variable; a run is false;
   }
 });
 
-test("the eleven: cc-395's cases of 10 s or more, 1,456.1 s between them", () => {
-  const all = Object.values(CLONE_PROOFS);
+test("the eleven: cc-395's cases of 10 s or more, 1,456.1 s between them; and one added since", () => {
+  const all = Object.entries(CLONE_PROOFS).filter(([k]) => !ADDED_SINCE.includes(k)).map(([, d]) => d);
   assert.equal(all.length, 11);
+  assert.equal(Object.keys(CLONE_PROOFS).length, 11 + ADDED_SINCE.length);
   assert.equal(new Set(all.map((d) => d.file)).size, 8);
   assert.equal(Math.round(all.reduce((a, d) => a + d.seconds, 0) * 10) / 10, 1456.1);
   assert.ok(all.every((d) => d.seconds >= 10));
@@ -303,10 +308,10 @@ test("every declaration (cc-406 H3): no pipeline_state or data_sync_log among it
   const corpus = migrations.map((f) => read(path.join(ROOT, "supabase", "migrations", f))).join("\n");
   const keys = new Set(Object.values(CLONE_PROOFS).flatMap((d) => d.stateKeys));
   for (const k of keys) assert.ok(corpus.includes(`'${k}'`), `no migration carries the key '${k}'`);
-  // The six that read state, as cc-406 read them.
+  // The six that read state, as cc-406 read them, and cc-543's rebuild.
   assert.deepEqual(
     Object.entries(CLONE_PROOFS).filter(([, d]) => d.stateKeys.length > 0).map(([k]) => k).sort(),
-    ["fix1409 _votes_full", "fix1409 incremental", "fix1416 D8", "fix1441 08-20 landing", "fix1493 (a) M5", "fix1493 (f) M4"],
+    ["fix1409 _votes_full", "fix1409 incremental", "fix1416 D8", "fix1441 08-20 landing", "fix1493 (a) M5", "fix1493 (f) M4", "fix1589 rebuild"],
   );
 });
 
