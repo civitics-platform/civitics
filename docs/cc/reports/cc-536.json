@@ -1,0 +1,35 @@
+{
+  "cc": "536",
+  "prompt": "cc-prompt-536-cc-verify-reads-ci-for-the-reports-own-commits-not-the-newest-run-on-main-and-a-claimed-number-clears-every-report-and-marker-code-only.md",
+  "started_at": "2027-01-01T23:53:05Z",
+  "finished_at": "2027-01-02T00:01:47Z",
+  "head_before": "2e86744a",
+  "head_after": "b6dbe369",
+  "commits": [
+    {
+      "sha": "e77dd64d",
+      "subject": "[skip vercel] fix(cc): FIX-1597 — cc:verify reads CI for the report's own commits, not the newest tests.yml run on main (cc-536 Item 1)"
+    },
+    {
+      "sha": "243794c1",
+      "subject": "[skip vercel] fix(cc): a claimed cc number is above every prompt, every marker file and every report on main (cc-536 Item 2)"
+    },
+    {
+      "sha": "b6dbe369",
+      "subject": "[skip vercel] chore(fixes): sync after FIX-1597 (cc-536)"
+    }
+  ],
+  "fixes_closed": [
+    "FIX-1597"
+  ],
+  "fixes_filed": [
+    "FIX-1597"
+  ],
+  "fixes_reopened": [],
+  "migrations_pushed": [],
+  "prod_writes": "none",
+  "ci": "green",
+  "stopped_items": [],
+  "lane": "hygiene",
+  "owed": []
+}
