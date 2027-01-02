@@ -2180,3 +2180,5 @@
 2027-01-02 | FIX-1587 | 29413552 | local+prod | [skip vercel] docs(ops): FIX-1587 on prod — the cities' bills switched on and caught up: 1,940 bills, 313 meetings, 5,715 agenda items and 3,767 Seattle council votes; plan step s5zzq (FIX-1587, cc-522 Item 3)
 2027-01-02 | FIX-1588 | 344002d8 | prod-only | [skip vercel] chore(fixes): record FIX-1588 on prod — every stored city bill reads as its clerk says: 5,212 changed status, and the eight that read vetoed are marked so by their clerk (cc-522)
 2027-01-02 | FIX-1599 | 9ce480ac | local-only | [skip vercel] fix(data): FIX-1599 — Illinois's campaign files are decoded by the pipeline's own table, the same on every Node, and a run refuses a name with a control character (cc-541 Item 1)
+2027-01-02 | FIX-1600 | 52d3f33e | local-only | feat(app): a city's bill prints its clerk's own word, in our colour, on its page, its card, its share image and its council's page (FIX-1600, cc-542 Item 1)
+2027-01-02 | FIX-1601 | 4a93cc8e | local-only | feat(app): a former official's description, structured data and share image say Former, and a state's former legislators come back with "Include former" (FIX-1601, cc-542 Item 3)
