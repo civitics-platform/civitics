@@ -42,6 +42,8 @@ The 47 pairs nobody has read are all `unknown`, and none has a post open.
 
 The 41 are not the untie's. PLUM edited its published file and left the dataset's date at 2026-10-12 (FIX-1559):
 
+*2027-01-02: it did not. OpenSanctions lists a post's spellings in another order at each export, and the import takes the first (cc-547, FIX-1606).*
+
 - 16 titles reworded, on the row and on the appointment: six at Homeland Security, five of them one office's "SECRETARY BRIEFING BOOK COORDINATOR", four at EPA, three at Justice, one each at Energy, HHS and Agriculture.
 - Stuart Bender's PLUM id, on the row and on the appointment, and Emil Michael's, on the row and on the record beside the confirmation, become the ids PLUM uses now.
 - The five judges' ids above would go back on, because each still holds the appointment. After the untie they do not.
