@@ -49,16 +49,17 @@ export function matterTypeToProposalType(typeName: string | null): string {
  * read before any yes, and a yes is a whole word: "Not Adopted" holds "adopted",
  * "Disapproved" holds "approved", and "For Immediate Adoption" is neither.
  * `vetoed` is a mayor's, and only for a word that says so; "Vetoed - Line Item"
- * is of a bill that stands.
+ * is of a bill that stands. San Francisco's "Killed" is a no, whoever killed it
+ * (cc-542, Craig's ruling).
  *
- * A word that does not say by itself what became of the bill ("Filed", "Killed",
- * "Retired", Austin's "Agenda Ready") reads as it did before cc-521; the clerk's
- * own word is on the row, metadata.legistar_status. Every word the three clerks
- * use is in bill-states.test.ts with its answer.
+ * A word that does not say by itself what became of the bill ("Filed", "Retired",
+ * Austin's "Agenda Ready") reads as it did before cc-521; the clerk's own word is
+ * on the row, metadata.legistar_status. Every word the three clerks use is in
+ * bill-states.test.ts with its answer.
  */
 export function matterStatusToProposalStatus(statusName: string | null): string {
   const s = (statusName ?? "").toLowerCase();
-  if (/\b(failed|denied|rejected|disapproved|did not pass|not (passed|adopted|approved|confirmed|enacted))\b/.test(s)) return "failed";
+  if (/\b(failed|killed|denied|rejected|disapproved|did not pass|not (passed|adopted|approved|confirmed|enacted))\b/.test(s)) return "failed";
   if (/\bvetoed\b(?!.*line item)/.test(s))                                         return "vetoed";
   if (/\bwithdrawn\b/.test(s))                                                    return "withdrawn";
   if (/\b(tabled|postponed indefinitely|indefinitely postponed)\b/.test(s))       return "tabled";

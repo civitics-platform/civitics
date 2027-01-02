@@ -20,13 +20,13 @@ noDatabase();
 
 const CENSUS: Readonly<Record<string, readonly string[]>> = {
   enacted: ["Passed", "Approved", "Confirmed", "Adopted"],
-  failed: ["Rejected", "Did Not Pass", "Failed", "Disapproved"],
+  failed: ["Rejected", "Did Not Pass", "Failed", "Disapproved", "Killed"],
   withdrawn: ["Withdrawn"],
   vetoed: ["Vetoed"],
   in_committee: ["Heard in Committee", "In Committee", "Not heard in Committee"],
   // The word does not say what became of the bill, or says it is on its way.
   introduced: [
-    "Agenda Ready", "Filed", "Filed with City Clerk", "Discussed and Filed", "Killed", "Retired", "Rescinded", "Granted", "Heard", "Proposed",
+    "Agenda Ready", "Filed", "Filed with City Clerk", "Discussed and Filed", "Retired", "Rescinded", "Granted", "Heard", "Proposed",
     "Committee Agenda Ready", "Full Council Agenda Ready", "Pending Committee Action", "Scheduled for Committee Hearing", "To be Scheduled for Public Hearing",
     "Mayors Office", "Litigation-Attorney", "New Business", "Unfinished Business", "Unfinished Business-Final Passage", "Special Order", "Consent Agenda",
     "First Reading", "First Reading, Consent", "Final Passage, Consent", "For Immediate Adoption", "30 Day Rule", "30 Day Rule Pending Approval As To Form",
