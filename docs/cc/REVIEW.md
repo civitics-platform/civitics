@@ -10,6 +10,9 @@ The prompts folder is the one `--folder` names, else the configured one
 `--folder` was given, put `CIVITICS_CC_PROMPTS_DIR="<folder>"` in front of each
 `pnpm cc:prompt` and `pnpm cc:stub` command.
 
+**The first git command of a review is `git --no-optional-locks status --short`.** A
+bare `git status` is denied.
+
 ## 1. The batch
 
 - `runner/status.json`: your desk's numbers under `review.awaiting`.
@@ -30,7 +33,8 @@ one JSON line:
 {"at": "2027-01-02T04:10:00Z", "cc": [540, 541], "by": "cc-review ops"}
 ```
 
-Times come from `date -u +%Y-%m-%dT%H:%M:%SZ`, never from memory.
+Its time, and the one in `.reviewed`, come from `date -u +%Y-%m-%dT%H:%M:%SZ`, never from
+memory.
 
 ## 3. Read first
 
@@ -57,7 +61,8 @@ Times come from `date -u +%Y-%m-%dT%H:%M:%SZ`, never from memory.
 - Read `cc-<n>.landed` if there is one. Read CI yourself:
   `gh run list --workflow tests.yml --branch main -L 20 --json headSha,status,conclusion,databaseId`.
 - Do again every sum and count that the tree or the local clone can give:
-  `node scripts/db-query.mjs --local "SELECT …"`.
+  `node scripts/db-query.mjs --local "SELECT …"`. Before a query names a column, print
+  the table's: `node scripts/db-query.mjs --local --columns <table>`.
 - Read the code behind any claim the next prompt will rest on.
 - Note what it puts to Craig, and its `stopped_items`.
 
@@ -73,13 +78,33 @@ Times come from `date -u +%Y-%m-%dT%H:%M:%SZ`, never from memory.
 | B | A default that stands unless he objects | It holds from when the prompt's `when:` opens |
 | C | A prod write, a delete, a restart, a spend, his calendar, anything a visitor reads | It waits for him. Your recommendation comes first and the options have letters. Build nothing on one he has not answered |
 
+**Work that ends by deleting or rewriting stored rows on prod stops at its design**
+(Craig, 2027-01-02). A run may measure it and write the design as a file in
+`docs/audits/`: what goes and what changes, with counts read on prod; the way back; what
+a visitor sees before and after. That file is a class C item, put to Craig by its path.
+Until he answers, write no prompt that builds the apply, rehearses it on the clone, or
+runs it. A function or a schema change built and held for a push is not this: it waits at
+the push, as now.
+
 ### The next prompts
 
+- **Write every prompt that is ready, in this review.** Ready: nothing it rests on is
+  still to come, neither a report nor a ruling of Craig's. The runner starts them one
+  after another, and reviews the desk again no sooner than two hours after this review
+  began, unless a run stops or fails verify. A prompt that rests on a run that has not
+  landed is left to that run's review: written ahead, it has to be corrected after
+  (cc-545, after cc-544).
 - To the template, in the shape of the desk's recent ones, with `desk:` and with a
   `concurrent_with:` for every prompt it may run beside.
 - Take its number first: `pnpm cc:prompt --claim` prints it and leaves
   `cc-<n>.claim`. Then write `cc-prompt-<n>-<words>.md`.
-- Run `pnpm cc:prompt <n>` and correct the prompt until `problems` is empty.
+- **Never type a time.** In a prompt's header, a handoff's first line and a `Revised in
+  place at`, write `{{now}}`, and stamp the file when it is finished:
+  `pnpm cc:prompt --stamp <n>` for a prompt, `pnpm cc:prompt --stamp --file <path>` for
+  another file in the prompts folder. Stamp last. While a prompt holds a `{{now}}` the
+  runner does not start it. One in backticks is text, and stays.
+- Run `pnpm cc:prompt <n>` and correct the prompt until its one problem is the `{{now}}`.
+  Stamp it, and run that again: `problems` is empty.
 - An `unattended-ok` prompt holds none of these:
   - a prod command without its own `--timeout`;
   - a `:prod` package script, `.env.local.prod` or `--allow-prod`;
@@ -95,8 +120,10 @@ Times come from `date -u +%Y-%m-%dT%H:%M:%SZ`, never from memory.
 ### The handoff
 
 `desk/handoffs/<desk>/handoff-<date>[letter]-<a few words>.md`. Keep the name under 80
-characters; the long title is the file's first line. In the shape of the recent ones,
-with these parts:
+characters; the long title is the file's first line. Never type its time: write `{{now}}`
+there, and when the handoff is finished run
+`pnpm cc:prompt --stamp --file desk/handoffs/<desk>/<its name>`. Stamp last. In the shape
+of the recent ones, with these parts:
 
 1. What the other desks need to know, with the next free cc number.
 2. Verified: each report, what you did again and what it gave.
@@ -130,9 +157,10 @@ Your last message lists what is his: each class C item with your recommendation,
 each prompt only he can start, with the line he types. Then stop. The session stays
 open.
 
-When he answers in it, write his words and the time under `## Craig` in that handoff.
-Then revise any prompt of yours that has not started, and run `pnpm cc:prompt <n>` on
-it again. Leave one that has started: what changes goes in the next prompt.
+When he answers in it, write his words and `{{now}}` under `## Craig` in that handoff,
+and stamp it again. Then revise any prompt of yours that has not started, with
+`Revised in place at {{now}}` in its header, stamp it again, and run `pnpm cc:prompt <n>`
+on it. Leave one that has started: what changes goes in the next prompt.
 
 ## What a review never does
 

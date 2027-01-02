@@ -131,7 +131,11 @@ the checklist below.
    changed. Without the file, the board simply draws no footer row.
 1. **Header** — what it is, when it runs, what it must not run concurrently
    with, and the one-line posture: code-only, or which prod contact is
-   sanctioned.
+   sanctioned. **Never type its time** (cc-551): write `{{now}}`, in a
+   `Revised in place at` too, and run `pnpm cc:prompt --stamp <n>` when the
+   prompt is finished. Stamp last: `cc:prompt <n>` gives a problem while a
+   `{{now}}` is there, and the runner starts no prompt with a problem. One in
+   backticks or in a code block is text.
 2. **Design of record** — the Cowork doc this implements, and the standing
    instruction: *where the tree contradicts the doc, STOP that item and report.*
 3. **Phase 0 — reads before any edit** — numbered, each one a question with an

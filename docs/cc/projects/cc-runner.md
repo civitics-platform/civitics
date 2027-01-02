@@ -18,6 +18,7 @@ steps:
   - {id: s8, kind: cc, ref: "cc-534", title: "the runner says when a review is due, per desk: drained, a runner stop or a verify FAIL, or four hours; it fires nothing (Craig, 01-01); an hourly schedule only if that proves a bottleneck", done: 2027-01-01}
   - {id: s8a, kind: cc, ref: "cc-535", title: "the local reviewer — the contract, the command, the review guard, the runner's start, the limits, the strip", done: 2027-01-01}
   - {id: s8b, kind: op, ref: "", title: "the first review the runner starts, on a lane's batch"}
+  - {id: s8c, kind: cc, ref: "cc-551", title: "after the first night: a desk's reviews two hours apart, every ready prompt in one review, a design before a delete on prod, stamped times", done: 2027-01-02}
   - {id: s9, kind: receipt, ref: "FIX-1591", title: "a week of runner starts — no command past the guard, no session left in needs-input, every report verified"}
   - {id: s10, kind: cc, ref: "", title: "plan-step runs — kind step, the step's fields in a plan file, at most three unreviewed"}
   - {id: s11, kind: op, ref: "", title: "the first design built by plan steps"}
@@ -76,6 +77,15 @@ the prompts folder, and reads no prod. The guard has a mode for it.
 `REVIEW_BOUNDARY_CLOSED` in `scripts/lib/cc-reviews.mjs` turns every review start off
 again from the code. A day holds at most 12 runs and 6 reviews, unless the config
 says otherwise.
+
+**After the first night** (Craig, 2027-01-02; cc-551). Six reviews of one desk for eight
+runs: each wrote the next prompt or two, and the last landing of those drained the desk
+again. So a desk that has only drained is reviewed at most once in two hours, and a review
+writes every prompt that is ready. Work that ends by deleting or rewriting stored rows on
+prod stops at its design until Craig answers.
+A time is stamped by `cc:prompt --stamp`, and a prompt that is not stamped does not start.
+One file of what waits on Craig, `desk/for-craig.md`, is ruled and not in the contract
+yet: the review guard does not let a review write it.
 
 This is not the paced-ops runner, which paces one prod operation.
 

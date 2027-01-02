@@ -13,6 +13,9 @@ The CC runner starts this by itself when a desk's reports are due a review.
 
 The arguments are: $ARGUMENTS
 
+**The first git command of a review is `git --no-optional-locks status --short`.** A
+bare `git status` is denied.
+
 1. The first word is the desk: one of `desks` in `docs/cc/cc.config.json`, or `none`
    for prompts that name no desk. Anything else, or nothing: say what you were given
    and stop.
