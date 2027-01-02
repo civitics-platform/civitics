@@ -36,8 +36,9 @@ connection calls `noDatabase()`. `clone-gate.test.ts` fails any other way, and
 `entity_connections` from the source tables: `donation` (with `ie_support`),
 `opposition` (`ie_oppose`), `contract_award` (FR `contract` + `grant`) and the
 other money edges from `financial_relationships`; the vote and nomination-vote
-edges from `votes`; `co_sponsorship`; `appointment` / `holds_position` (career
-history plus matched `irs990_officers`); `oversight`. The scheduled path is the `ec-crawl` unit
+edges from `votes`; `co_sponsorship`; `appointment` (career history);
+`holds_position` (an open stock, bond or property row of
+`financial_relationships`); `oversight`. The scheduled path is the `ec-crawl` unit
 (`run_entity_connections_rebuild`, sync-log pipeline `entity_connections_rebuild`).
 `pnpm --filter @civitics/data data:rebuild-connections` refreshes derived edges
 against the local Docker DB. Which roll decides a vote edge (FIX-1409: final,
@@ -127,9 +128,10 @@ financial summary.
   `disclosure_form_id = 'irs990:{object_id}:{to_entity_id}:{amount_cents}'` as
   the re-run dedup key.
 - EIN binding: `external_source_refs(source='irs_990', external_id=EIN)`.
-- Officer matching is high-precision only: exact canonical name
-  (`canonicalizePersonName`). Matching against individual donor rows is
-  deferred: false-positive risk on common names is too high.
+- **An officer is tied to no official and no donor** (FIX-1469): a 990 gives a
+  name, a title, hours and pay, and none of them says which person of that name
+  it is. `irs990_officers`' three match columns land NULL. A tie, the day a page
+  wants one, comes from a reviewed list of pairs.
 - Runs weekly, after FEC bulk, so grant recipients see freshly upserted PAC
   entities. `IRS990_TAX_YEARS=2022,2023,2024` overrides the default three years.
 

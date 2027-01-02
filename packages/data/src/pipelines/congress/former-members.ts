@@ -644,7 +644,7 @@ export interface NameRow {
 
 export type NameIndex = Map<string, NameRow[]>;
 
-/** plum-book's key (lower-cased, whitespace collapsed `full_name`) and irs990's two, namespaced. */
+/** plum-book's key (lower-cased, whitespace collapsed `full_name`) and the two irs990 tied an officer by until cc-546, namespaced. */
 export function nameKeys(n: { full: string | null; first: string | null; last: string | null }): string[] {
   const keys = new Set<string>();
   const plum = (n.full ?? "").trim().toLowerCase().replace(/\s+/g, " ");

@@ -8313,9 +8313,8 @@ take it. Each of these leaves it out of what it reads, by `isGovernorsSource`
 | the PLUM Book import (`plum-book/index.ts`) | name | give the Governor of Tennessee the post of a federal employee named Bill Lee |
 | agency-leadership, a nominee (`resolveNominee`) | nomination id, then name | list the governor beside a nominee of the name, and take the row once it held a post there |
 | agency-leadership, the heads (`officialsByQid`) | Q id | give Deb Haaland's governor's row a second Interior appointment, when it is read last |
-| irs990, the officers (`buildOfficialNameIndex`) | name | bind a nonprofit's officer of the name to the governor, at confidence 1.0 |
 | LittleSis (`indexOfficialsByLastName`) | surname and first name | bind the person, or send them to the review queue |
-| the former members' script (`buildNameIndex`) | name | print a name collision that neither resolver above can have |
+| the former members' script (`buildNameIndex`) | name | print a name collision that no pass above can have |
 
 agency-leadership's recovery lookup, after an insert that failed, asks for the head's Q id
 among its own rows. Until cc-482 it asked for any row of the name.
