@@ -92,7 +92,9 @@ Everyone else, by `canonicalizeEntityName` (the cross-pipeline normalizer from
   `financial_entity` if something we hold has an edge to it
 
 Ambiguous matches are stored in `external_relationships_review_queue` for
-future human-in-the-loop resolution. They are **never** auto-linked.
+future human-in-the-loop resolution. They are **never** auto-linked. A person is
+queued once: a run asks who has a row already, whatever its status, and inserts the
+rest (FIX-1605). Until then each weekly run wrote all of them again.
 
 Matching a person to a donor uses an alphabetical-token sort key so that
 `"Elon Musk"` (LittleSis FIRST-LAST) and `"MUSK ELON R"` (FEC indiv

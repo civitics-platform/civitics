@@ -236,7 +236,7 @@ export async function runLittleSisPipeline(opts: { force?: boolean } = {}): Prom
     if (p1.ambiguous.length > 0) {
       console.info(`  Queueing ${p1.ambiguous.length} ambiguous entity matches for review...`);
       const queue = await upsertReviewQueue(p1.ambiguous);
-      console.info(`    queued=${queue.inserted} failed=${queue.failed}`);
+      console.info(`    queued=${queue.inserted} already_queued=${queue.held} failed=${queue.failed}`);
     }
 
     // ── Persist fingerprints ─────────────────────────────────────────────

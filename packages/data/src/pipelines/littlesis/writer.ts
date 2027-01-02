@@ -11,6 +11,7 @@
  *   external_relationships_review_queue   (ambiguous matches for FIX-252 human review)
  */
 
+import type { Client } from "pg";
 import type { createAdminClient, ReadResult } from "@civitics/db";
 import { selectAllKeyset } from "@civitics/db";
 import { withDirectClient, withDirectPool, bulkUpsert, refreshPrimarySourceDirect } from "../../lib/direct-pg-upsert";
@@ -490,18 +491,36 @@ export async function upsertExternalRelationships(
 // review queue upsert (ambiguous matches)
 // ---------------------------------------------------------------------------
 
-// FIX-741: no `db` param — routes through the direct-pg client, same as
-// upsertExternalRelationships. source_relationship_id is NULL for LittleSis
-// rows, so ON CONFLICT (source,source_entity_id,source_relationship_id) never
-// fires (Postgres treats NULLs as distinct) — this reproduces the insert-only
-// behavior the prior PostgREST NULL-conflict fallback relied on, minus the 8s
-// role cap that was dropping chunks.
-export async function upsertReviewQueue(
-  rows: AmbiguousMatch[],
-): Promise<{ inserted: number; failed: number }> {
-  if (rows.length === 0) return { inserted: 0, failed: 0 };
+/** People asked about in one statement. */
+const QUEUE_ASK_CHUNK = 5000;
 
-  const records = rows.map((r) => ({
+/**
+ * Queue the people who have no row yet, whatever its status (FIX-1605). The
+ * table's key cannot say so: source_relationship_id is NULL on a LittleSis row,
+ * and NULLs are distinct in a unique key, so every weekly run wrote every person
+ * again. EDGAR's way, the entity's id in that column, would not do on its own:
+ * the rows already stored hold NULL.
+ */
+export async function queueNewPeople(
+  client: Pick<Client, "query">,
+  rows: AmbiguousMatch[],
+): Promise<{ inserted: number; held: number; failed: number }> {
+  const byPerson = new Map(rows.map((r) => [r.source_entity_id, r]));
+  const asked = [...byPerson.keys()];
+  for (let i = 0; i < asked.length; i += QUEUE_ASK_CHUNK) {
+    // One probe of exr_queue_source (source, source_entity_id) a person, and it
+    // stops at the first row: a person has about seven on prod.
+    const res = await client.query(
+      `SELECT p.id FROM unnest($1::text[]) AS p(id)
+        CROSS JOIN LATERAL (SELECT 1 FROM public.external_relationships_review_queue q
+                             WHERE q.source = 'littlesis' AND q.source_entity_id = p.id LIMIT 1) held`,
+      [asked.slice(i, i + QUEUE_ASK_CHUNK)],
+    );
+    for (const { id } of res.rows as { id: string }[]) byPerson.delete(id);
+  }
+
+  const held = asked.length - byPerson.size;
+  const records = [...byPerson.values()].map((r) => ({
     source:                 "littlesis",
     source_entity_id:       r.source_entity_id,
     source_relationship_id: null,
@@ -520,15 +539,22 @@ export async function upsertReviewQueue(
     r.source_payload, r.candidate_matches, r.reason, r.status,
   ]);
 
-  const { upserted, failed } = await withDirectClient((client) =>
-    bulkUpsert(client, {
-      table:           "external_relationships_review_queue",
-      label:           "littlesis-review_queue",
-      columns:         QUEUE_COLUMNS,
-      conflictColumns: ["source", "source_entity_id", "source_relationship_id"],
-      jsonbColumns:    ["source_payload", "candidate_matches"],
-      rows:            dataRows,
-    }),
-  );
-  return { inserted: upserted, failed };
+  const { upserted, failed } = await bulkUpsert(client as Client, {
+    table:           "external_relationships_review_queue",
+    label:           "littlesis-review_queue",
+    columns:         QUEUE_COLUMNS,
+    conflictColumns: ["source", "source_entity_id", "source_relationship_id"],
+    jsonbColumns:    ["source_payload", "candidate_matches"],
+    rows:            dataRows,
+  });
+  return { inserted: upserted, held, failed };
+}
+
+// FIX-741: no `db` param — routes through the direct-pg client, same as
+// upsertExternalRelationships, past the 8s role cap that was dropping chunks.
+export async function upsertReviewQueue(
+  rows: AmbiguousMatch[],
+): Promise<{ inserted: number; held: number; failed: number }> {
+  if (rows.length === 0) return { inserted: 0, held: 0, failed: 0 };
+  return withDirectClient((client) => queueNewPeople(client, rows));
 }
