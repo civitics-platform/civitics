@@ -1546,7 +1546,7 @@ Pipelines run as Node.js scripts in `packages/data/`. They are NOT part of the N
 | `data:courts` | CourtListener → federal judges' names, and court opinions | Free |
 | `data:federal-judges` | Federal Judicial Center → which federal judges serve, on which court, since when; dry until switched on (cc-507; see "Which federal judges serve" below) | Free |
 | `data:council-membership` | Seattle's, San Francisco's and Austin's own office records → who sits on the council, since when, under which title; dry until switched on (cc-508; see "Who sits on a city's council" below) | Free |
-| `data:legistar-bills` | Seattle's and Austin's bills, meetings and council votes, since each city's cursor; `-- --states` reads again what each clerk says of every bill; dry until switched on (FIX-1587, FIX-1588; see "The cities' bills" below) | Free |
+| `data:legistar-bills` | Seattle's and Austin's bills, meetings and council votes, since each city's cursor; `-- --states` reads again what each clerk says of every bill; weekly in the nightly, and on since 2027-01-02 (FIX-1587, FIX-1588; see "The cities' bills" below) | Free |
 | `data:state-campaign:il` | Illinois State Board of Elections → what our Illinois legislators and governor raised for state office, and from whom; dry until switched on (FIX-1563; see "State campaign money, Illinois" below) | Free |
 | `data:tag-rules` | Rule-based entity tagging (urgency, sector, etc.) | Free |
 | `data:ai-summaries` | AI plain-language summaries via Claude Haiku | ~$0.035/run |
@@ -8535,6 +8535,12 @@ and the full Legistar ingest (`data:legistar`) runs it as its second half. It co
 Austin. What a week costs and sets off, read on the clone:
 [`docs/audits/2026-12-28-legistar-bills-timed.md`](audits/2026-12-28-legistar-bills-timed.md).
 
+**Where it is.** On prod since 2027-01-02: the switch went on at 01:48Z on Craig's go, every stored bill of the
+three cities reads as its clerk says since 01:53Z, and both cities are caught up since 02:04Z (cc-522). That
+brought in 1,940 bills, 313 meetings, 5,715 agenda items and 3,767 of Seattle's council votes:
+[`docs/audits/2027-01-02-legistar-bills-prod.md`](audits/2027-01-02-legistar-bills-prod.md). The weekly run
+writes from then on.
+
 **What it asks**, one request at a time: the bodies; every matter changed since the city's cursor,
 less 14 days; every meeting from that day on, those ahead among them; each meeting's items
 (`Events/<id>/EventItems`: the feed refuses `EventItems?$filter=…` with a 403); and, for the council's
@@ -8601,8 +8607,8 @@ the feed marks one. Those stored before 2026-12-29 stay.
 `{"enabled": true}`. Otherwise it is dry: it asks the feed, prints what it would write, moves no
 cursor, and writes only its `data_sync_log` row (pipeline `legistar_bills`), with
 `metadata.dry_run: true`. `scripts/legistar-bills-switch-on.sql` and `-off.sql` set it. `data:legistar`
-does not ask the switch. While it is off the cursor stands still, so each week's dry run asks for everything since
-April 2026 again: about 800 requests and 6 minutes of the phase's 120.
+does not ask the switch. While it is off the cursor stands still, so each week's dry run asks again for everything
+since the cursor: about 800 requests and 6 minutes for the eight months to December 2026.
 
 **The bound.** A city has 15 minutes and 1,500 requests (`BUDGET`). `--max-minutes` and `--max-requests` set others by hand. At either the run
 ends, and the cursor (`pipeline_state` `legistar_<client>_last_run`) goes to the day of the meeting it
@@ -8619,24 +8625,30 @@ councils' own test) is a feed that has stopped. San Francisco's newest is of 202
 answers every request for meetings with a 400, for a setting the city has not made. It comes back in by
 itself on the first weekly run that finds a newer bill.
 
-**On prod, in this order,** from the primary's `packages/data`:
+**On prod, in this order,** from the primary's `packages/data`. It is how cc-522 did it, for when the switch has
+been off. **One city a command, in the foreground:** each then ends inside the Bash tool's 10 minutes.
 
-1. `pnpm run data:legistar-bills:prod -- --dry-run`. Read each city's counts, the votes left out, and
-   where the cursor would go. No `✗` and no `STOPPED` line. It takes about 6 minutes from an April cursor.
-2. **The question to Craig,** with those counts.
+1. `pnpm run data:legistar-bills:prod -- --dry-run --metro austintexas`, then `--metro seattle`. Read each city's
+   counts, the votes left out, and where the cursor would go. No `✗` and no `STOPPED` line. From an April cursor
+   Austin takes 1 minute and Seattle 5. Then step 4's dry run.
+2. **The question to Craig,** with those counts. **If the go comes more than 30 minutes after the question,** make
+   the dry runs again first, and write only if no count moved by more than a fiftieth; else say what moved and
+   ask once more.
 3. `scripts/legistar-bills-switch-on.sql`, by the gated line in its header.
 4. **The states, before the catch-up** (FIX-1588), so no bill the council adopted stands beside its vote as
-   "Introduced". First dry, all three cities: `pnpm run data:legistar-bills:prod -- --states --dry-run`.
+   "Introduced". Dry, all three cities: `pnpm run data:legistar-bills:prod -- --states --dry-run`.
    The words and what they change should read as the audit's table, less the bills since April. Then one
    city a command, each under the gate, `seattle`, `austintexas`, `sfgov`:
    `pnpm run session:wait-for-gate:prod --expected-minutes 5 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "city bill states" --then "pnpm run data:legistar-bills:prod -- --states --metro seattle"`
-   Read the disk between two cities: every bill's row is rewritten, about 12 to 15 KB of WAL each, near
-   1 GB for the three. Seattle holds 5,211 of the 5,413 states that change; Austin's change none and only
-   gain the word. After the last, `VACUUM (ANALYZE) public.proposals` under the gate (12 s on the clone),
-   and the dry run again: it plans nothing.
-5. `pnpm run session:wait-for-gate:prod --expected-minutes 15 --census stop --poll-seconds 60 --max-wait-minutes 8 --reason "city bills" --then "pnpm run data:legistar-bills:prod"`
-   This is the catch-up from each city's cursor. It outlasts the Bash tool's 10 minutes: run it in the
-   background, or in a terminal.
+   Read the disk between two cities, by `data:box-health:series -- --hours 1`: a row that has no word yet is
+   rewritten, about 12 to 15 KB of WAL each, near 1 GB when it is all of them. That was so once; on prod it kept
+   the disk at most 18.5 % busy, and autovacuum took `proposals` by itself 38 s after the last city. Then the dry
+   run again: it plans nothing.
+5. **The catch-up, a city a command.** Austin whole:
+   `pnpm run session:wait-for-gate:prod --expected-minutes 6 --census stop --poll-seconds 60 --max-wait-minutes 4 --reason "city bills" --then "pnpm run data:legistar-bills:prod -- --metro austintexas"`
+   Seattle the same way in sittings, `--metro seattle --max-minutes 5`, until its dry run plans almost nothing. A
+   sitting that reaches its minutes prints `STOPPED`, ends cleanly and leaves the cursor at the day it was at; the
+   next goes on from there. Eight months took two.
 6. Step 1 again: `would make` and `would change` near 0 for both cities.
 
 The vote arm takes a vote once it is an hour old. The cities' and the councils' pages, the search and the

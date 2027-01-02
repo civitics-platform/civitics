@@ -81,6 +81,7 @@ steps:
   - {id: s5zzn, kind: cc, ref: "cc-519", title: "a held page is read as nobody; a strip not read is left out (FIX-1583, FIX-1584)", done: 2026-12-29}
   - {id: s5zzo, kind: cc, ref: "cc-520", title: "a state legislator no longer on their state's list has left, built dry; the 51 lists read (FIX-1550)", done: 2026-12-29}
   - {id: s5zzp, kind: cc, ref: "cc-521", title: "a city bill says what its clerk says; the clerk's word kept; the re-read timed", done: 2026-12-29}
+  - {id: s5zzq, kind: cc, ref: "cc-522", title: "the cities' bills on prod, switched on (FIX-1587)", done: 2027-01-02}
   - {id: s5zzr, kind: cc, ref: "cc-523", title: "Illinois's seven by a reviewed file; Sr. is another person; the run fetches and removes its own files (FIX-1563)", done: 2026-12-31}
   - {id: s5zzs, kind: cc, ref: "cc-524", title: "Illinois's state campaign money on prod, loaded once by hand (FIX-1563)", done: 2027-01-01}
   - {id: s6, kind: cc, ref: "", title: "wave 2: AI enrichment"}
@@ -661,6 +662,10 @@ walker already reports `metadata.next_due_at` on an empty selection (cc-318 D7).
   Hampshire. Left to do: the supervised run on prod (OPERATIONS §Who serves in a state legislature). The
   lists run one to three weeks behind, so January's new members come late
   (`docs/audits/2026-12-29-state-legislators-lists.md`). FIX-1550 was cc-476's already.
+- **cc-522** (s5zzq) put the cities' bills on prod and switched the weekly run on, on Craig's go (FIX-1587):
+  1,940 bills, 313 meetings, 5,715 agenda items and 3,767 Seattle council votes came in, and 5,212 stored bills
+  changed status to what their clerk says (`docs/audits/2027-01-02-legistar-bills-prod.md`). Left to do: the
+  clerk's own word on the pages (cc-521's note above), and a class for committees' votes (FIX-1594).
 - **cc-523** (s5zzr) took the last seven of Illinois's 178 officials, each to one committee Craig named, and
   loaded all 178 on the clone (FIX-1563). A donor filed "Sr." is no longer the official, and one filed "Jr." or
   "III" is only where the state's own record has the official so. The run fetches the state's files itself in
